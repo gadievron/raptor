@@ -636,7 +636,7 @@ def _identity_for(pid: int) -> dict[str, str] | None:
     return fields
 
 
-def record_session(project: str | None, pid: int | None = None,
+def _record_session(project: str | None, pid: int | None = None,
                    token: str | None = None,
                    seeded_by: str | None = None) -> int | None:
     """Bind this session to *project* (None REMOVES the entry — the
@@ -788,7 +788,7 @@ def bind_session(project: str | None, pid: int | None = None,
                  seeded_by: str | None = None) -> int | None:
     """In-session binding write: ``None`` means bound-to-none (sentinel
     ``-``), NOT entry removal. This is what ``/project none`` calls."""
-    return record_session(
+    return _record_session(
         NONE_SENTINEL if project is None else project, pid=pid,
         seeded_by=seeded_by)
 

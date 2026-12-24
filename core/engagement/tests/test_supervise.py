@@ -481,7 +481,7 @@ def _register_session(monkeypatch):
     monkeypatch.setattr(sessions, "_comm",
                         lambda pid: "claude" if pid == os.getpid()
                         else None)
-    sessions.record_session("engsup", pid=os.getpid())
+    sessions._record_session("engsup", pid=os.getpid())
 
 
 def test_drain_request_pauses_at_the_boundary(tmp_path, monkeypatch):

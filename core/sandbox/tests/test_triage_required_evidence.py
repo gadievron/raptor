@@ -173,7 +173,7 @@ def test_historical_retriage_requires_recorded_posture(
     monkeypatch.setattr(
         sessions, "_comm",
         lambda pid: "claude" if pid == os.getpid() else None)
-    sessions.record_session(sessions.NONE_SENTINEL, pid=os.getpid())
+    sessions._record_session(sessions.NONE_SENTINEL, pid=os.getpid())
     assert sessions.ledger_record_posture(
         run, summary.get_run_posture(run), pid=os.getpid())
     assert triage._cli_main([str(run), "--require-evidence", "--json"]) == 0

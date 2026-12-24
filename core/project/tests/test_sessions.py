@@ -88,7 +88,7 @@ class _RegistryCase(unittest.TestCase):
 class SessionsRegistryTest(_RegistryCase):
 
     def test_record_and_read_roundtrip(self):
-        pid = sessions.record_session("myapp", pid=os.getpid())
+        pid = sessions._record_session("myapp", pid=os.getpid())
         self.assertEqual(pid, os.getpid())
         entries = sessions.read_sessions()
         self.assertEqual(entries[os.getpid()]["project"], "myapp")
@@ -96,7 +96,7 @@ class SessionsRegistryTest(_RegistryCase):
         self.assertEqual(entries[os.getpid()]["v"], "2")
 
     def test_record_stamps_identity(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         fields = sessions._parse_entry(self.sessions_dir / str(os.getpid()))
         self.assertTrue(fields.get("starttime"))
         self.assertTrue(fields.get("boot_id"))
@@ -104,9 +104,9 @@ class SessionsRegistryTest(_RegistryCase):
             self.assertTrue(fields.get("pidns"))
 
     def test_record_none_clears_entry_and_ledger(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         sessions.ledger_record_start(self._tmp.name, pid=os.getpid())
-        sessions.record_session(None, pid=os.getpid())
+        sessions._record_session(None, pid=os.getpid())
         self.assertNotIn(os.getpid(), sessions.read_sessions())
         self.assertFalse(
             (self.sessions_dir / f"{os.getpid()}.run").exists())
@@ -114,26 +114,26 @@ class SessionsRegistryTest(_RegistryCase):
     def test_record_without_session_pid_is_noop(self):
         with patch.object(sessions, "resolve_session_pid",
                           return_value=None):
-            self.assertIsNone(sessions.record_session("myapp"))
+            self.assertIsNone(sessions._record_session("myapp"))
         self.assertFalse(self.sessions_dir.exists())
 
     def test_record_refuses_invalid_name(self):
         self.assertIsNone(
-            sessions.record_session("../evil", pid=os.getpid()))
+            sessions._record_session("../evil", pid=os.getpid()))
         self.assertIsNone(
-            sessions.record_session("a\nb", pid=os.getpid()))
+            sessions._record_session("a\nb", pid=os.getpid()))
 
     def test_record_preserves_seeded_by_and_token_on_rebind(self):
-        sessions.record_session("myapp", pid=os.getpid(),
+        sessions._record_session("myapp", pid=os.getpid(),
                                 token="ab" * 16, seeded_by="flag")
-        sessions.record_session("other", pid=os.getpid())
+        sessions._record_session("other", pid=os.getpid())
         fields = sessions._parse_entry(self.sessions_dir / str(os.getpid()))
         self.assertEqual(fields["project"], "other")
         self.assertEqual(fields["token"], "ab" * 16)
         self.assertEqual(fields["seeded_by"], "flag")
 
     def test_record_refreshes_stale_identity_stamp(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         fields = sessions._parse_entry(entry)
         good_start = fields["starttime"]
@@ -143,12 +143,12 @@ class SessionsRegistryTest(_RegistryCase):
             entry.read_text(encoding="utf-8").replace(
                 f"starttime={good_start}", "starttime=1"),
             encoding="utf-8")
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         fields = sessions._parse_entry(entry)
         self.assertEqual(fields["starttime"], good_start)
 
     def test_control_chars_stripped_from_fields(self):
-        sessions.record_session("myapp", pid=os.getpid(),
+        sessions._record_session("myapp", pid=os.getpid(),
                                 seeded_by="use\x1b[2J\nproject=evil")
         entry = self.sessions_dir / str(os.getpid())
         text = entry.read_text(encoding="utf-8")
@@ -176,7 +176,7 @@ class SessionsRegistryTest(_RegistryCase):
     # stamps and are never positively-mismatch pruned.
     @pytest.mark.linux_native
     def test_stale_v2_prunes_ledger_too(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         sessions.ledger_record_start(self._tmp.name, pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         # Positively mismatching stamp on a live pid → stale → pruned.
@@ -195,7 +195,7 @@ class SessionsRegistryTest(_RegistryCase):
         # unlink the LIVE canonical pid's ledger and lock files — the
         # derived-int aliasing was the '007 prunes pid 7' hole.
         pid = os.getpid()
-        sessions.record_session("myapp", pid=pid)
+        sessions._record_session("myapp", pid=pid)
         sessions.ledger_record_start(self._tmp.name, pid=pid)
         padded = self.sessions_dir / f"0{pid}"
         padded.write_text("v=2\nproject=x\nstarttime=1\nboot_id=x\n",
@@ -231,7 +231,7 @@ class SessionsRegistryTest(_RegistryCase):
 
     @unittest.skipUnless(sys.platform == "linux", "pidns identity")
     def test_same_boot_different_pidns_is_foreign(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         fields = sessions._parse_entry(entry)
         entry.write_text(
@@ -269,7 +269,7 @@ class SessionsRegistryTest(_RegistryCase):
 
     def test_registry_dir_is_private(self):
         self.sessions_dir.mkdir(parents=True, mode=0o755)
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         self.assertEqual(self.sessions_dir.stat().st_mode & 0o777, 0o700)
 
     def test_hostile_since_field_is_escaped_and_bounded(self):
@@ -375,7 +375,7 @@ class SessionBindingTest(_RegistryCase):
     """The authoritative binding state machine."""
 
     def test_bound(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         self.assertEqual(sessions.session_binding(pid=os.getpid()),
                          ("myapp", "bound"))
 
@@ -412,6 +412,7 @@ class SessionBindingTest(_RegistryCase):
     def _write_v2_binding(self, project: str):
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         stamp = sessions._identity_for(os.getpid())
+        assert stamp is not None, "fixture requires a current process identity"
         (self.sessions_dir / str(os.getpid())).write_text(
             f"v=2\nproject={project}\nsince=x\n"
             + "".join(f"{k}={v}\n" for k, v in stamp.items()),
@@ -455,7 +456,7 @@ class SessionBindingTest(_RegistryCase):
 
     @unittest.skipUnless(sys.platform == "linux", "starttime identity")
     def test_identity_mismatch_is_absent(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         fields = sessions._parse_entry(entry)
         entry.write_text(
@@ -467,7 +468,7 @@ class SessionBindingTest(_RegistryCase):
 
     def test_env_credential_resolution(self):
         token = sessions.mint_token()
-        sessions.record_session("myapp", pid=os.getpid(), token=token)
+        sessions._record_session("myapp", pid=os.getpid(), token=token)
         with patch.dict(os.environ, {
             sessions.ENV_SESSION_PID: str(os.getpid()),
             sessions.ENV_SESSION_TOKEN: token,
@@ -479,7 +480,7 @@ class SessionBindingTest(_RegistryCase):
         }):
             self.assertIsNone(sessions._env_session_pid())
         # Tokenless entry: env path unusable even with a "matching" var.
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         content = entry.read_text(encoding="utf-8")
         entry.write_text(
@@ -503,7 +504,7 @@ class RunLedgerTest(_RegistryCase):
         self.run_root.mkdir()
         # Ledger records belong to REGISTERED sessions only — give the
         # test pids entries (mandatory-seed invariant).
-        sessions.record_session("ledgerapp", pid=os.getpid())
+        sessions._record_session("ledgerapp", pid=os.getpid())
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         (self.sessions_dir / "777777").write_text(
             "project=ledgerapp\nsince=x\n", encoding="utf-8")
@@ -655,7 +656,7 @@ class AllSessionsRunningRunsTest(_RegistryCase):
         super().setUp()
         self.run_root = Path(self._tmp.name) / "runs"
         self.run_root.mkdir()
-        sessions.record_session("obsapp", pid=os.getpid())
+        sessions._record_session("obsapp", pid=os.getpid())
 
     def _mk_run(self, name: str) -> Path:
         d = self.run_root / name
@@ -798,6 +799,7 @@ class UseCommandAwarenessTest(unittest.TestCase):
     def _write_legacy_binding(self, project: str):
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         stamp = sessions._identity_for(self.FAKE_SELF)
+        assert stamp is not None, "fixture requires a current process identity"
         (self.sessions_dir / str(self.FAKE_SELF)).write_text(
             f"v=2\nproject={project}\nsince=x\n"
             + "".join(f"{k}={v}\n" for k, v in stamp.items()),
@@ -1002,7 +1004,7 @@ class LayeredChokepointTest(unittest.TestCase):
         self.startup = startup
 
     def test_binding_beats_bookmark_in_both_chokepoints(self):
-        sessions.record_session("bound-proj", pid=os.getpid())
+        sessions._record_session("bound-proj", pid=os.getpid())
         self.assertEqual(self.mgr.get_active(), "bound-proj")
         self.assertEqual(self.startup.get_active_name(), "bound-proj")
 
@@ -1030,7 +1032,7 @@ class LayeredChokepointTest(unittest.TestCase):
     def test_stale_binding_never_falls_through(self):
         self.mgr.create("doomed", str(Path(self._tmp.name) / "code"),
                         output_dir=str(Path(self._tmp.name) / "out" / "d"))
-        sessions.record_session("doomed", pid=os.getpid())
+        sessions._record_session("doomed", pid=os.getpid())
         (self.projects_dir / "doomed.json").unlink()
         self.assertIsNone(self.mgr.get_active())
         self.assertIsNone(self.startup.get_active_name())
@@ -1045,7 +1047,7 @@ class LayeredChokepointTest(unittest.TestCase):
         """a review finding/a review finding: the expiry vet fired via a session binding
         must never destroy the machine-wide bookmark."""
         self._make_expired_machine_project("corpus-999")
-        sessions.record_session("corpus-999", pid=os.getpid())
+        sessions._record_session("corpus-999", pid=os.getpid())
         self.assertIsNone(self.mgr.get_active())
         # Binding re-bound to none...
         name, state = sessions.session_binding(pid=os.getpid())
@@ -1093,13 +1095,13 @@ class ProjectMutationHygieneTest(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def test_delete_nulls_live_bindings(self):
-        sessions.record_session("victim", pid=os.getpid())
+        sessions._record_session("victim", pid=os.getpid())
         self.mgr.delete("victim")
         name, state = sessions.session_binding(pid=os.getpid())
         self.assertEqual((name, state), (None, "none"))
 
     def test_rename_repoints_live_bindings(self):
-        sessions.record_session("victim", pid=os.getpid())
+        sessions._record_session("victim", pid=os.getpid())
         self.mgr.rename("victim", "renamed")
         name, state = sessions.session_binding(pid=os.getpid())
         self.assertEqual((name, state), ("renamed", "bound"))
@@ -1220,7 +1222,7 @@ class SessionsSubcommandTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def test_rows_and_states(self):
-        sessions.record_session("myapp", pid=os.getpid())      # live
+        sessions._record_session("myapp", pid=os.getpid())      # live
         (self.sessions_dir / str(DEAD_PID)).write_text(
             "project=myapp\nsince=x\n", encoding="utf-8")      # v1 dead
         (self.sessions_dir / "111").write_text(
@@ -1245,7 +1247,7 @@ class SessionsSubcommandTest(unittest.TestCase):
         mgr.create("bookmarked", str(Path(self._tmp.name) / "code"),
                    output_dir=str(Path(self._tmp.name) / "out" / "b"))
         mgr.set_active("bookmarked")
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         with patch.object(sessions, "resolve_session_pid",
                           return_value=os.getpid()):
             code, out, _ = self._run("list")
@@ -1267,7 +1269,7 @@ class LedgerHardeningTest(_RegistryCase):
         return d
 
     def test_stale_refresh_drops_token_and_seeded_by(self):
-        sessions.record_session("myapp", pid=os.getpid(),
+        sessions._record_session("myapp", pid=os.getpid(),
                                 token="ab" * 16, seeded_by="flag")
         entry = self.sessions_dir / str(os.getpid())
         fields = sessions._parse_entry(entry)
@@ -1275,13 +1277,13 @@ class LedgerHardeningTest(_RegistryCase):
             entry.read_text(encoding="utf-8").replace(
                 f"starttime={fields['starttime']}", "starttime=1"),
             encoding="utf-8")
-        sessions.record_session("other", pid=os.getpid())
+        sessions._record_session("other", pid=os.getpid())
         fields = sessions._parse_entry(entry)
         self.assertNotIn("token", fields)
         self.assertNotIn("seeded_by", fields)
 
     def test_stale_refresh_clears_inherited_ledger(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_old")
         sessions.ledger_record_start(d, pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
@@ -1292,7 +1294,7 @@ class LedgerHardeningTest(_RegistryCase):
             encoding="utf-8")
         # Recycled pid re-registers: the dead session's run records
         # must not become this session's history.
-        sessions.record_session("other", pid=os.getpid())
+        sessions._record_session("other", pid=os.getpid())
         self.assertEqual(sessions.ledger_runs(pid=os.getpid()), [])
 
     def test_orphan_ledger_reaped(self):
@@ -1303,7 +1305,7 @@ class LedgerHardeningTest(_RegistryCase):
         self.assertFalse(orphan.exists())
 
     def test_finish_requires_matching_dir_not_just_run_id(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_1")
         sessions.ledger_record_start(d, pid=os.getpid())
         # Colliding basename, different dir: must NOT CAS the record.
@@ -1332,7 +1334,7 @@ class RegistryHostileInputTest(_RegistryCase):
     def test_hostile_comm_bytes_never_crash_the_registry(self):
         # A same-boot entry whose pid's comm decodes badly must not
         # blow up read_sessions / session_binding with UnicodeDecodeError.
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         with patch.object(
                 sessions, "_comm",
                 lambda pid: "cl�aude"):  # replace-decoded hostile name
@@ -1342,7 +1344,7 @@ class RegistryHostileInputTest(_RegistryCase):
             self.assertIsInstance(binding, tuple)
 
     def test_same_basename_siblings_keep_both_records(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         a = Path(self._tmp.name) / "a" / "out"
         b = Path(self._tmp.name) / "b" / "out"
         for d in (a, b):
@@ -1360,7 +1362,7 @@ class RegistryHostileInputTest(_RegistryCase):
         self.assertEqual(by_dir[str(b.resolve())], "running")
 
     def test_pin_witness_roundtrip_and_survival(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_w")
         sessions.ledger_record_start(d, pid=os.getpid(),
                                      pin_project="appx", record_pin=True)
@@ -1376,7 +1378,7 @@ class RegistryHostileInputTest(_RegistryCase):
         self.assertEqual(project, "appx")
 
     def test_pin_witness_projectless_sentinel(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_wn")
         sessions.ledger_record_start(d, pid=os.getpid(),
                                      pin_project=None, record_pin=True)
@@ -1386,7 +1388,7 @@ class RegistryHostileInputTest(_RegistryCase):
         self.assertIsNone(project)
 
     def test_no_witness_reads_as_not_found(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_nw")
         sessions.ledger_record_start(d, pid=os.getpid())  # no pin line
         found, _project, _src = sessions.ledger_pin_witness(
@@ -1408,7 +1410,7 @@ class RegistryHostileInputTest(_RegistryCase):
         d = self._mk_run("scan_v1")
         sessions.ledger_record_start(d, pid=os.getpid())
         self.assertEqual(len(sessions.ledger_runs(pid=os.getpid())), 1)
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         self.assertEqual(len(sessions.ledger_runs(pid=os.getpid())), 1)
 
 
@@ -1424,7 +1426,7 @@ class WitnessLifecycleTest(_RegistryCase):
         return d
 
     def test_resume_append_preserves_the_witness(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_rw")
         sessions.ledger_record_start(d, pid=os.getpid(),
                                      pin_project="appx", record_pin=True,
@@ -1439,7 +1441,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertEqual(source, "session")
 
     def test_witness_rename_rewrite(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_rn")
         sessions.ledger_record_start(d, pid=os.getpid(),
                                      pin_project="oldname",
@@ -1452,7 +1454,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertEqual(source, "argv")
 
     def test_ledger_runs_pinned_to_finds_external_runs(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_ext")
         sessions.ledger_record_start(d, pid=os.getpid(),
                                      pin_project="appy", record_pin=True)
@@ -1462,7 +1464,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertEqual(sessions.ledger_runs_pinned_to("other"), [])
 
     def test_large_ledger_not_zeroed_and_budget_enforced(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         # Long parent paths: 40 finished + 1 running with witnesses
         # once exceeded the old 64KB read cap and read as EMPTY.
         deep = Path(self._tmp.name) / ("p" * 200) / ("q" * 200)
@@ -1482,7 +1484,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertLessEqual(size, sessions._MAX_LEDGER_BYTES)
 
     def test_unknown_line_types_survive_rewrites(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = self._mk_run("scan_u")
         sessions.ledger_record_start(d, pid=os.getpid())
         ledger = self.sessions_dir / f"{os.getpid()}.run"
@@ -1495,7 +1497,7 @@ class WitnessLifecycleTest(_RegistryCase):
     def test_write_refused_once_entry_gone(self):
         # The resurrection gate: entry removed → no writer may
         # recreate the ledger, even one that passed the pre-lock gate.
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         records = [{"status": "running", "epoch": 1,
                     "run_id": "r1", "run_dir": "/tmp/r1"}]
         (self.sessions_dir / str(os.getpid())).unlink()
@@ -1504,7 +1506,7 @@ class WitnessLifecycleTest(_RegistryCase):
             (self.sessions_dir / f"{os.getpid()}.run").exists())
 
     def test_stale_stamp_refuses_new_ledger_records(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         fields = sessions._parse_entry(entry)
         entry.write_text(
@@ -1527,7 +1529,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertEqual(state, "none")
 
     def test_bom_entry_still_reads_v2(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         entry = self.sessions_dir / str(os.getpid())
         entry.write_bytes(b"\xef\xbb\xbf" + entry.read_bytes())
         name, state = sessions.session_binding(pid=os.getpid())
@@ -1537,7 +1539,7 @@ class WitnessLifecycleTest(_RegistryCase):
         self.assertFalse(sessions._valid_run_dir("/"))
 
     def test_rebind_session_if_is_conditional(self):
-        sessions.record_session("appa", pid=os.getpid())
+        sessions._record_session("appa", pid=os.getpid())
         self.assertFalse(sessions.rebind_session_if(
             os.getpid(), "other", "appb"))
         self.assertTrue(sessions.rebind_session_if(
@@ -1553,7 +1555,7 @@ class LedgerBudgetDisciplineTest(_RegistryCase):
     EMPTY and the next RMW would wipe every record AND witness."""
 
     def test_witness_hoard_cannot_push_the_file_over_budget(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         deep = Path(self._tmp.name) / ("p" * 220) / ("q" * 220)
         pins = []
         wire_bytes = 0
@@ -1593,7 +1595,7 @@ class LedgerBudgetDisciplineTest(_RegistryCase):
         self.assertEqual(retained[-1]["run_id"], newest.name)
 
     def test_unicode_ledger_rows_respect_byte_budget(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         budget = sessions._MAX_LEDGER_BYTES
         rows = ["future " + "é" * (budget // 2), "future \udcff", "future é"]
         self.assertLess(sum(len(row) + 1 for row in rows), budget)
@@ -1606,7 +1608,7 @@ class LedgerBudgetDisciplineTest(_RegistryCase):
         self.assertEqual(unknown, [rows[-1]])
 
     def test_finish_refuses_stale_stamped_entries(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = Path(self._tmp.name) / "runs" / "scan_fs"
         d.mkdir(parents=True)
         (d / ".raptor-run.json").write_text(
@@ -1625,7 +1627,7 @@ class LedgerBudgetDisciplineTest(_RegistryCase):
         self.assertNotIn("completed", text)
 
     def test_far_future_epochs_clamped_on_rewrite(self):
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         d = Path(self._tmp.name) / "runs" / "scan_ep"
         d.mkdir(parents=True)
         (d / ".raptor-run.json").write_text(
@@ -1649,7 +1651,7 @@ class OwnRepairContinuityTest(_RegistryCase):
         # A live session repairing its OWN corrupt entry (env
         # credential names this pid) keeps records AND pin witnesses —
         # the wipe is for dead predecessors.
-        sessions.record_session("myapp", pid=os.getpid(),
+        sessions._record_session("myapp", pid=os.getpid(),
                                 token="cd" * 16)
         d = Path(self._tmp.name) / "runs" / "scan_keep"
         d.mkdir(parents=True)
@@ -1669,7 +1671,7 @@ class OwnRepairContinuityTest(_RegistryCase):
             sessions.ENV_SESSION_PID: str(os.getpid()),
             sessions.ENV_SESSION_TOKEN: "cd" * 16,
         }):
-            sessions.record_session("myapp", pid=os.getpid())
+            sessions._record_session("myapp", pid=os.getpid())
         self.assertTrue(sessions.ledger_runs(pid=os.getpid()),
                         "own-repair must keep the ledger")
         found, project, _s = sessions.ledger_pin_witness(
@@ -1683,7 +1685,7 @@ class OwnRepairContinuityTest(_RegistryCase):
         # A recycled pid whose env credential does NOT match the old
         # entry's token (a dead predecessor's entry) gets the wipe —
         # the token match is the discriminator.
-        sessions.record_session("myapp", pid=os.getpid(),
+        sessions._record_session("myapp", pid=os.getpid(),
                                 token="ab" * 16)
         d = Path(self._tmp.name) / "runs" / "scan_wipe"
         d.mkdir(parents=True)
@@ -1701,7 +1703,7 @@ class OwnRepairContinuityTest(_RegistryCase):
             sessions.ENV_SESSION_PID: str(os.getpid()),
             sessions.ENV_SESSION_TOKEN: "ef" * 16,  # different token
         }):
-            sessions.record_session("myapp", pid=os.getpid())
+            sessions._record_session("myapp", pid=os.getpid())
         self.assertEqual(sessions.ledger_runs(pid=os.getpid()), [])
 
 
@@ -1715,7 +1717,7 @@ class DrainRequestTest(_RegistryCase):
         super().setUp()
         self.run_root = Path(self._tmp.name) / "runs"
         self.run_root.mkdir()
-        sessions.record_session("drainapp", pid=os.getpid())
+        sessions._record_session("drainapp", pid=os.getpid())
 
     def _mk_run(self, name: str) -> Path:
         d = self.run_root / name
