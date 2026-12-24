@@ -36,6 +36,7 @@ with (_path_patch.object(sys, "path", sys.path.copy())
         KNOWN_DEAD,
         dead_public_exports,
         main,
+        referenced_names,
     )
 
 
@@ -284,3 +285,75 @@ def test_gate_is_wired_into_the_pr_gate_and_daily_sweep() -> None:
     assert wired in sweep, (
         "dead-public-export ratchet dropped from the daily sweep"
     )
+
+
+
+def _write_reference_bytes(root, relative, source):
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(source)
+    return path
+
+
+class TestPythonReferenceDecoding:
+    @pytest.mark.parametrize("definition_encoding,caller_encoding,caller_kind", [
+        ("utf-8", "latin-1", "module"),
+        ("latin-1", "latin-1", "module"),
+        ("latin-1", "utf-8", "module"),
+        ("utf-8", "utf-8-sig", "module"),
+        ("utf-8", "latin-1", "launcher"),
+    ])
+    def test_valid_python_callers_keep_unicode_exports_live(
+            self, tmp_path, definition_encoding, caller_encoding, caller_kind):
+        name = "caf\u00e9_public_function"
+        definition = f"# coding: {definition_encoding}\ndef {name}():\n    return None\n"
+        _write_reference_bytes(tmp_path, "core/owned/target.py", definition.encode(definition_encoding))
+        cookie = "utf-8" if caller_encoding == "utf-8-sig" else caller_encoding
+        header = "#!/usr/bin/env python3\n" if caller_kind == "launcher" else ""
+        caller = header + f"# coding: {cookie}\nfrom core.owned.target import {name}\n{name}()\n"
+        relative = "libexec/owned-python" if caller_kind == "launcher" else "packages/owned/caller.py"
+        _write_reference_bytes(tmp_path, relative, caller.encode(caller_encoding))
+        assert Path(dead_public_exports.__code__.co_filename).resolve() == SCRIPT.resolve()
+        assert dead_public_exports(tmp_path) == (set(), 1)
+
+    @pytest.mark.parametrize("encoding,referenced", [("utf-8", True), ("latin-1", False)])
+    def test_non_python_shell_text_keeps_utf8_replacement_policy(self, tmp_path, encoding, referenced):
+        name = "caf\u00e9_public_function"
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               f"def {name}():\n    return None\n".encode("utf-8"))
+        shell = f"#!/bin/sh\n# coding: {encoding}\n# {name}\n"
+        _write_reference_bytes(tmp_path, "libexec/owned-shell", shell.encode(encoding))
+        assert dead_public_exports(tmp_path) == (set() if referenced else {name}, 1)
+
+    @pytest.mark.parametrize("caller", [
+        b"# coding: owned_unknown_codec\npublic_reference_function()\n",
+        b"# coding: utf-8\n# invalid byte \xff\npublic_reference_function()\n",
+        b"\xef\xbb\xbf# coding: latin-1\npublic_reference_function()\n",
+        b"# coding: base64_codec\npublic_reference_function()\n",
+    ])
+    def test_invalid_reference_encodings_keep_original_text_fallback(self, tmp_path, caller):
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               b"def public_reference_function():\n    return None\n")
+        _write_reference_bytes(tmp_path, "packages/owned/caller.py", caller)
+        assert dead_public_exports(tmp_path) == (set(), 1)
+
+    def test_python_decoding_keeps_near_identifier_boundaries(self, tmp_path):
+        name = "public_reference_function"
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               f"def {name}():\n    return None\n".encode("utf-8"))
+        caller = f"# coding: latin-1\n\u00e9{name} = lambda: None\n\u00e9{name}()\n"
+        _write_reference_bytes(tmp_path, "packages/owned/caller.py", caller.encode("latin-1"))
+        assert dead_public_exports(tmp_path) == ({name}, 1)
+
+    def test_invalid_candidate_encoding_still_refuses(self, tmp_path, capsys):
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               b"# coding: owned_unknown_codec\ndef public_reference_function():\n    pass\n")
+        assert main(["--root", str(tmp_path), "--budget", "0"]) == 1
+        assert "unparseable module" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("suffix", [".py", ""])
+    def test_missing_reference_read_still_propagates(self, tmp_path, suffix):
+        path = _write_reference_bytes(tmp_path, "core/owned/target.py",
+                                      b"def public_reference_function():\n    return None\n")
+        with pytest.raises(FileNotFoundError):
+            referenced_names({"public_reference_function": path}, [tmp_path / ("missing" + suffix)])

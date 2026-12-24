@@ -51,6 +51,7 @@ import argparse
 import ast
 import re
 import sys
+import tokenize
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -888,7 +889,15 @@ def referenced_names(
     names = frozenset(candidates)
     referenced: set[str] = set()
     for path in files:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        if runtime_universe.is_runtime_python_file(path):
+            try:
+                with tokenize.open(path) as source:
+                    text = source.read()
+            except (SyntaxError, UnicodeError, LookupError):
+                # Preserve the old reference-text policy for invalid encodings.
+                text = path.read_text(encoding="utf-8", errors="replace")
+        else:
+            text = path.read_text(encoding="utf-8", errors="replace")
         for name in names.intersection(token_re.findall(text)):
             if name not in referenced and path != candidates[name]:
                 referenced.add(name)
