@@ -3609,7 +3609,7 @@ def main() -> int:
     # so each CC dispatch site below re-invokes check_repo_claude_trust
     # immediately before dispatching (the scan cache is keyed on a
     # config-file fingerprint, so an unchanged repo re-checks for free).
-    check_repo_claude_trust(original_repo_path)
+    check_repo_claude_trust(str(original_repo_path))
 
     # ========================================================================
     # PHASE 1: CODE SCANNING (Semgrep + CodeQL)
@@ -3677,7 +3677,7 @@ def main() -> int:
             agentic_out_dir=out_dir,
             max_cost_usd=helper_max_cost_usd,
             # Re-check at dispatch time — the pre-scan verdict may be stale.
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
         )
         if prepass_result.ran:
             logger.info(
@@ -4283,7 +4283,7 @@ def main() -> int:
                 # Re-check at dispatch time — the pre-scan verdict may
                 # be stale by the time the lane actually dispatches.
                 block_cc_dispatch=check_repo_claude_trust(
-                    original_repo_path),
+                    str(original_repo_path)),
             )
 
         _understand_bg = _BackgroundPhase(
@@ -5623,7 +5623,7 @@ def main() -> int:
                 llm_config=llm_config,
                 # Re-check at dispatch time — scanning phases ran untrusted
                 # target code after the pre-scan; the verdict may be stale.
-                block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+                block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
                 accept_weakened_defenses=args.accept_weakened_defenses,
                 dataflow_validation_enabled=not getattr(args, "no_validate_dataflow", False),
                 deep_validate=getattr(args, "deep_validate", False),
@@ -5677,7 +5677,7 @@ def main() -> int:
             args, llm_env,
             # Re-check at dispatch time — the pre-scan verdict may be
             # stale (scanning ran untrusted target code since).
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
         )
         if _audit_skip is None:
             audit_postpass = run_audit_postpass(
@@ -5724,7 +5724,7 @@ def main() -> int:
             analysis_report=validate_input_report,
             max_cost_usd=helper_max_cost_usd,
             # Re-check at dispatch time — the pre-scan verdict may be stale.
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
             allow_unreachable=getattr(args, "allow_unreachable", False),
             # --gap-audit: the sibling audit run's findings join the
             # selection, so one validate pass covers both pipelines.
