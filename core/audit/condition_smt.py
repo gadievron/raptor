@@ -5444,8 +5444,7 @@ def _check_integer_narrowing_go(lines: list[str], *, origin_context=None) -> Int
     wide_vars: dict[str, tuple[str, int]] = {}
 
     for i, line in enumerate(lines):
-        am = _GO_ATOI_RE.search(line)
-        if am:
+        for am in _GO_ATOI_RE.finditer(line):
             wide_vars[am.group(1)] = ("int", 64)
 
     for i, line in enumerate(lines):
@@ -5453,51 +5452,48 @@ def _check_integer_narrowing_go(lines: list[str], *, origin_context=None) -> Int
         if stripped.startswith("//"):
             continue
 
-        cm = _GO_CAST_RE.search(line)
-        if not cm:
-            continue
+        for cm in _GO_CAST_RE.finditer(line):
+            dest_type = cm.group(2)
+            src_var = cm.group(3)
 
-        dest_type = cm.group(2)
-        src_var = cm.group(3)
+            dest_width = _GO_TYPE_WIDTHS.get(dest_type)
+            if not dest_width:
+                continue
 
-        dest_width = _GO_TYPE_WIDTHS.get(dest_type)
-        if not dest_width:
-            continue
+            src_info = wide_vars.get(src_var)
+            if not src_info:
+                continue
+            src_type, src_width = src_info
+            if src_width <= dest_width:
+                continue
 
-        src_info = wide_vars.get(src_var)
-        if not src_info:
-            continue
-        src_type, src_width = src_info
-        if src_width <= dest_width:
-            continue
+            unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
+            dest_range = ((0, (1 << dest_width) - 1) if unsigned
+                          else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
+            column = len(line[:cm.start(2)].encode()) - (first_column if i == guards._line_bias else 0)
+            if _go_narrowing_known_lossless_binding(guards, calls, bindings, declared,
+                                                   line=i, column=column, variable=src_var,
+                                                   destination_type=dest_type, dest_range=dest_range):
+                continue
+            if guards.protects(line=i, variable=src_var, destination_type=dest_type,
+                               source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
+                               dest_range=dest_range):
+                continue
 
-        unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
-        dest_range = ((0, (1 << dest_width) - 1) if unsigned
-                      else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
-        column = len(line[:cm.start(2)].encode()) - (first_column if i == guards._line_bias else 0)
-        if _go_narrowing_known_lossless_binding(guards, calls, bindings, declared,
-                                               line=i, column=column, variable=src_var,
-                                               destination_type=dest_type, dest_range=dest_range):
-            continue
-        if guards.protects(line=i, variable=src_var, destination_type=dest_type,
-                           source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
-                           dest_range=dest_range):
-            continue
-
-        return IntegerNarrowingResult(
-            narrowing_found=True,
-            source_type=src_type,
-            dest_type=dest_type,
-            source_width=src_width,
-            dest_width=dest_width,
-            assign_line=i + 1,
-            reasoning=(
-                f"'{src_var}' ({src_type}, {src_width}-bit) narrowed "
-                f"to {dest_type} ({dest_width}-bit) via explicit cast "
-                f"at line {i + 1} without a recognized stable full-range guard "
-                f"under the diagnostic {src_width}-bit int model"
-            ),
-        )
+            return IntegerNarrowingResult(
+                narrowing_found=True,
+                source_type=src_type,
+                dest_type=dest_type,
+                source_width=src_width,
+                dest_width=dest_width,
+                assign_line=i + 1,
+                reasoning=(
+                    f"'{src_var}' ({src_type}, {src_width}-bit) narrowed "
+                    f"to {dest_type} ({dest_width}-bit) via explicit cast "
+                    f"at line {i + 1} without a recognized stable full-range guard "
+                    f"under the diagnostic {src_width}-bit int model"
+                ),
+            )
 
     return IntegerNarrowingResult(
         reasoning="no unchecked integer narrowing found",
