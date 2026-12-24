@@ -247,8 +247,19 @@ def test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss():
 
 def test_bytecode_restores_are_optional_and_prefix_hits_validate_entries():
     workflow = (ROOT / '.github/workflows/tests.yml').read_text()
+    try:
+        jobs = workflow_source.load_mapping(workflow).get('jobs', {})
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    assert isinstance(jobs, dict), 'literal workflow jobs required'
+    job = jobs.get('python-unit-tests-fast', {})
+    assert isinstance(job, dict), 'literal fast-test job required'
+    steps = job.get('steps', [])
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    caches = [step for step in steps if step.get('id') == 'pycache']
+    assert len(caches) == 1, 'unique bytecode cache owner required'
+    assert caches[0].get('continue-on-error') == 'true'
     block = workflow.split('        id: pycache\n', 1)[1].split('      - name: Start LLM hostname tripwire', 1)[0]
-    assert 'continue-on-error: true' in block
     assert "steps.pycache.outcome != 'success' || steps.pycache.outputs.cache-hit != 'true'" in block
     assert 'steps.fast_venv.outputs.cache-key' in block
     assert "'packages/**/*.py', '*.py'" in block
@@ -649,3 +660,57 @@ def test_library_checkout_contract_binds_same_inputs_not_source_order(tmp_path, 
     else:
         with pytest.raises(AssertionError):
             test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('canonical', True), ('quoted-true', True),
+    ('comment-decoy', False), ('foreign-input', False), ('foreign-step', False),
+    ('missing-owner', False), ('duplicate-owner', False), ('foreign-job', False),
+])
+def test_bytecode_optional_restore_binds_its_actual_cache_owner(
+        tmp_path, monkeypatch, variant, accepted):
+    text = ('jobs:\n  python-unit-tests-fast:\n    steps:\n'
+            '      - name: Owned bytecode source fixture\n        id: pycache\n'
+            '        continue-on-error: true\n        with:\n          path: |\n'
+            '            core/**/__pycache__\n            packages/**/__pycache__\n            __pycache__\n'
+            "          key: pycache-v2-${{ steps.fast_venv.outputs.cache-key }}-${{ hashFiles('core/**/*.py', 'packages/**/*.py', '*.py', '.github/scripts/compile_checked_bytecode.py') }}\n"
+            '      - name: Inert compiler source fixture\n'
+            "        if: ${{ steps.pycache.outcome != 'success' || steps.pycache.outputs.cache-hit != 'true' }}\n"
+            '        run: python .github/scripts/compile_checked_bytecode.py core packages *.py\n'
+            '      - name: Start LLM hostname tripwire\n        run: echo inert source fixture\n')
+    original = text
+    if variant == 'quoted-true':
+        text = text.replace('continue-on-error: true', 'continue-on-error: "true"', 1)
+    elif variant == 'comment-decoy':
+        text = text.replace('        continue-on-error: true\n',
+                            '        # continue-on-error: true\n', 1)
+    elif variant == 'foreign-input':
+        text = text.replace('        continue-on-error: true\n', '', 1)
+        text = text.replace('        with:\n', '        with:\n          continue-on-error: true\n', 1)
+    elif variant == 'foreign-step':
+        text = text.replace('        continue-on-error: true\n', '', 1)
+        text = text.replace('      - name: Inert compiler source fixture\n',
+                            '      - id: unrelated-owned\n        continue-on-error: true\n'
+                            '        run: echo inert source fixture\n'
+                            '      - name: Inert compiler source fixture\n', 1)
+    elif variant == 'missing-owner':
+        text = text.replace('id: pycache', 'id: unrelated-owned', 1)
+    elif variant == 'duplicate-owner':
+        text = text.replace('      - name: Inert compiler source fixture\n',
+                            '      - id: pycache\n        run: echo inert source fixture\n'
+                            '      - name: Inert compiler source fixture\n', 1)
+    elif variant == 'foreign-job':
+        text = text.replace('  python-unit-tests-fast:\n', '  unrelated-owned:\n', 1)
+    else:
+        assert variant == 'canonical'
+    if variant != 'canonical':
+        assert text != original
+    path = tmp_path / '.github/workflows/tests.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_bytecode_restores_are_optional_and_prefix_hits_validate_entries()
+    else:
+        with pytest.raises(AssertionError):
+            test_bytecode_restores_are_optional_and_prefix_hits_validate_entries()
