@@ -609,14 +609,41 @@ def _parallel_creator(path_str: str, barrier, queue) -> None:
 
 
 def _retire_creator(process):
+    import sys
+    from core.llm.budget_errors import LLMBudgetExceededError
+
+    primary = sys.exception()
+    faults = []
+    deadline = time.monotonic() + 5
     if process.pid is not None:
         try:
             if process.is_alive():
                 process.kill()
-        finally:
-            process.join(timeout=5)
-        assert not process.is_alive(), "test-owned key creator survived cleanup"
-    process.close()
+        except BaseException as error:
+            faults.append(error)
+        # A boundary fault may precede the actual join. One drain shares
+        # the original five-second budget and never re-enters the barrier.
+        for _ in range(2):
+            try:
+                process.join(timeout=max(0, deadline - time.monotonic()))
+                break
+            except BaseException as error:
+                faults.append(error)
+    try:
+        assert process.pid is None or not process.is_alive(), (
+            "test-owned key creator survived cleanup")
+        process.close()
+    except BaseException as error:
+        faults.append(error)
+    if faults:
+        choices = ([primary] if primary is not None else []) + faults
+        selected = next((error for error in choices
+                         if not isinstance(error, Exception)
+                         or isinstance(error, LLMBudgetExceededError)),
+                        choices[0])
+        if selected is primary:
+            raise selected from faults[0]
+        raise selected from primary
 
 
 class TestParallelCreators:
