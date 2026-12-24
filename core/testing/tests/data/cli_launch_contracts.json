@@ -1087,7 +1087,7 @@
     "packages/autonomous/tests/conftest.py": "8b8730a0b16ffe59f10934176f43bd4d1283b716508eab0019f19ab5608d3141",
     "packages/autonomous/tests/test_exploit_validator_compiler_detect.py": "bad135e79989a46fd60327203734de959509b9cae7ed55e0a13d2b8d5bb0af84",
     "packages/autonomous/tests/test_exploit_validator_sanitizers.py": "6bf482441febfba87a9921267d8bbfc6c57b8afcc52120cf2f2cc923c81ac4ee",
-    "packages/autonomous/tests/test_phase_timeout.py": "b1845ca04585c266e61367ff8cd6482c0fda1f3f450268b3c2c89bbff1dd5ec4",
+    "packages/autonomous/tests/test_phase_timeout.py": "5688c287cc154a2e5fe3e97ab8ae454251754ae77fdeb84b0e8b3df50b33f378",
     "packages/autonomous/tests/test_pipe_drainer.py": "09e0058a54cea278b29956a4b33da0489fa7661919f46fec06530de5cedb9721",
     "packages/autonomous/tests/test_raptor_agentic_wrapper.py": "ba1a20ea69832116632fbbc2109afb775b249d1b2e1a4e828f80358fc596c60f",
     "packages/autonomous/tests/test_relay_handler_scoping.py": "c610adbdc1bf9d523190138b8ee917c71ce4d07d4f071227676d245fd6825d72",
