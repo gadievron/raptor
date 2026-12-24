@@ -5803,6 +5803,11 @@ def check_parsed_int_contract(
                 end = offsets[i] + m.end()
                 if not complete or visible[start:end] != source[start:end]:
                     continue
+                lhs_cursor = start - 1
+                while lhs_cursor >= 0 and visible[lhs_cursor] in " \t\r\n\v\f":
+                    lhs_cursor -= 1
+                if lhs_cursor >= 0 and visible[lhs_cursor] == ".":
+                    continue
                 parsed_vars.setdefault(m.group(1), i)
                 parse_events.setdefault(m.group(1), set()).add(i)
         if wrapper_re:
