@@ -494,7 +494,9 @@ def build_include_graph(
 
     for path in sorted(edges_by_file):
         for e in edges_by_file[path]:
-            site_line = e.get("line") if isinstance(e.get("line"), int) else 0
+            site_line = e.get("line")
+            if not isinstance(site_line, int):
+                site_line = 0
             site = (path, site_line)
             edge_site_counts[site] = edge_site_counts.get(site, 0) + 1
             shape = str(e.get("shape") or "dynamic")

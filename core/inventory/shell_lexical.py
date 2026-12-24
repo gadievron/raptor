@@ -247,9 +247,10 @@ def shell_body_ends(
             result[header_line] = None
             reasons.add("shell-function-body-unmodelled")
         else:
-            result[header_line] = closing.get(pos)
-            if (result[header_line] is not None
-                    and result[header_line] > header_line + _BODY_SCAN_LINE_CAP):
+            end_line = closing.get(pos)
+            result[header_line] = end_line
+            if (end_line is not None
+                    and end_line > header_line + _BODY_SCAN_LINE_CAP):
                 result[header_line] = None
                 reasons.add("shell-function-scan-limit")
             if result[header_line] is None:

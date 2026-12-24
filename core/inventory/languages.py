@@ -390,7 +390,7 @@ def _inc_c_evidence_masks_asm(head: str) -> bool:
         return False  # Active/unknown assembler directives or macro contexts.
     # One brace pass binds a complete file-scope function-shaped body. This
     # is bounded lexical evidence, not a C/C++/assembler grammar verdict.
-    stack = []
+    stack: list[int] = []
     closed = {}
     depths = {}
     for pos, char in enumerate(masked):
