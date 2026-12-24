@@ -1241,6 +1241,9 @@ def _check_site(
             check.evidence = "non-negative integer literal"
             return check
         if _API_NEGATIVE_DECIMAL_RE.fullmatch(stripped):
+            if "u" in stripped.lower():
+                check.evidence = "unsigned literal; parameter conversion is not established"
+                return check
             check.verdict = "unguarded"
             check.evidence = (
                 "negative literal passed where the contract forbids it"
