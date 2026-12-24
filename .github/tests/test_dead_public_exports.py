@@ -196,6 +196,31 @@ class TestCensusClassification:
         (tree / caller).unlink()
         assert dead_public_exports(tree) == ({name}, 1)
 
+    @pytest.mark.parametrize("caller,referenced", [
+        ("libexec/tests/caller.sh", False),
+        ("libexec/fixtures/caller.sh", False),
+        ("libexec/.cache/caller.sh", False),
+        ("libexec/__pycache__/caller.sh", False),
+        ("libexec/node_modules/caller.sh", False),
+        ("libexec/scripts/caller.sh", False),
+        ("libexec/caller.sh", True),
+        ("libexec/tools/caller.sh", True),
+        ("libexec/core/testing/caller.sh", True),
+        ("libexec/tests_extra/caller.sh", True),
+        ("libexec/tools/.caller.sh", True),
+    ])
+    def test_supplemental_launchers_preserve_runtime_directory_exclusions(
+        self, tmp_path, caller, referenced,
+    ):
+        name = "public_reference_function"
+        tree = _plant(tmp_path, {
+            "core/owned/target.py": f"def {name}():\n    return None\n",
+            caller: f"#!/bin/sh\n# {name}\n",
+        })
+        dead, total = dead_public_exports(tree)
+        assert total == 1
+        assert dead == (set() if referenced else {name})
+
 
 class TestGateDirections:
     def test_within_budget_passes_and_over_budget_fails(

@@ -31,6 +31,9 @@ a package ``__init__.py`` or a mention in another module's
 ``__all__`` therefore counts as a reference — both live in files
 other than the defining module.
 
+This lexical census does not establish unusedness for external callers
+or dynamic registration.
+
 The gate compares the dead count against ``DEAD_EXPORT_BUDGET``.
 ``KNOWN_DEAD`` is a diagnostic snapshot only — it never gates; it
 exists so a failure can name the NEWLY dead exports instead of
@@ -837,6 +840,10 @@ def _reference_files(root: Path, runtime_files: Iterable[Path]) -> list[Path]:
             if path.is_file()
             and path not in known
             and not _is_test_named(path.name)
+            and not runtime_universe._is_excluded(
+                ("libexec", *path.relative_to(libexec).parts),
+                runtime_universe.EXCLUDED_PARTS | {runtime_universe.DEV_SCRIPTS_PART},
+            )
         )
     return files
 
@@ -988,9 +995,10 @@ def main(argv: list[str] | None = None) -> int:
             for name in dead:
                 print(f"  {name}")
         print(
-            "[dead-exports] a public module-level function nothing else "
-            "references is internals wearing an API name: give it a "
-            "leading underscore (or its real caller). The budget in "
+            "[dead-exports] these names lack references in the censused runtime "
+            "files. Review external API and dynamic registration contracts "
+            "before removing or privatizing an export; use a leading underscore "
+            "only for confirmed internals. The budget in "
             ".github/scripts/check_dead_public_exports.py only ever "
             "moves DOWN.",
         )
