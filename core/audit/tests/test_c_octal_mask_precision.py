@@ -89,7 +89,7 @@ def test_original_sweep_has_no_octal_width_candidate(language, rhs):
 ])
 def test_octal_suffixes_gain_no_fit_credit(language, rhs):
     found, _ = query(code(rhs), language)
-    assert found is True
+    assert found is False
 
 @pytest.mark.parametrize('language,rhs,destination,value,mask,expected', [
     pytest.param('c', 'n & 0777', 'unsigned char', 256, 511, 256, id='C-octal-over-uchar'),

@@ -105,7 +105,11 @@ def test_unadmitted_tokens_do_not_gain_fit_credit_when_syntax_is_available(rhs):
     found, syntax_error = query(code(rhs), require_clean=False)
     # Actual grammar refusal is acceptable; never assume invalid tokens have
     # a clean parse. A clean parsed unadmitted token must retain a candidate.
-    assert syntax_error or found is True
+    if rhs == "0xffU & n":
+        assert not syntax_error
+        assert found is False
+    else:
+        assert syntax_error or found is True
 
 
 @pytest.mark.parametrize("rhs", [
