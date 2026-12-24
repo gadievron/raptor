@@ -24,7 +24,7 @@ from core.llm.multi_model.calibrated_aggregation import (
 )
 from core.llm.scorecard.priors import (
     uniform_prior,
-    weak_informative_prior,
+    _weak_informative_prior,
 )
 
 
@@ -69,7 +69,7 @@ def test_multi_model_finding_uses_dawid_skene():
 
 
 def test_class_prior_reflects_priors_by_class():
-    strong_prior = weak_informative_prior(mean=0.05, strength=200.0)
+    strong_prior = _weak_informative_prior(mean=0.05, strength=200.0)
     results = {
         "F1": _make_finding("F1", "rule-x", analyses=[
             _entry("m1", True), _entry("m2", True), _entry("m3", True),
@@ -306,7 +306,7 @@ def test_priors_by_class_overrides_default():
             _entry("m1", True), _entry("m2", True),
         ]) for i in range(5)
     }
-    strong_prior = weak_informative_prior(mean=0.05, strength=200.0)
+    strong_prior = _weak_informative_prior(mean=0.05, strength=200.0)
     verdicts = calibrate_results(
         results,
         default_prior=uniform_prior(),
@@ -323,7 +323,7 @@ def test_unknown_class_uses_default_prior():
             _entry("m1", True), _entry("m2", True),
         ]) for i in range(5)
     }
-    strong_prior = weak_informative_prior(mean=0.05, strength=200.0)
+    strong_prior = _weak_informative_prior(mean=0.05, strength=200.0)
     # priors_by_class has no entry for "agentic:rule-y" → falls to default.
     verdicts = calibrate_results(
         results,
