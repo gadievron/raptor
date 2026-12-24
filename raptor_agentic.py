@@ -24,7 +24,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 from collections.abc import Callable
-from typing import Generic, NoReturn, TypeVar, cast
+from typing import Generic, NoReturn, TypedDict, TypeVar, cast
 
 # Add the repo root to sys.path. resolve() first: invoked through a
 # symlink (or relatively on interpreters that don't absolutise
@@ -51,6 +51,49 @@ from core.security.cc_trust import check_repo_claude_trust, set_trust_override
 from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = get_logger()
+
+
+class _ThreatModelSummary(TypedDict, total=False):
+    enabled: bool
+    completed: bool
+    refresh: bool
+    allow_stale: bool
+    entry_points: int
+    trust_boundaries: int
+    sinks: int
+    unchecked_flows: int
+    hardcoded_literal_count: int
+    generated_candidates: int
+    threat_model_json: str | None
+    threat_model_markdown: str | None
+    candidate_sarif: str | None
+    context_map: str | None
+    skipped_reason: str | None
+    reused_context_map: bool
+    stale_files: list[str]
+    reused_graph: str
+    model_preserved: bool
+    model_refreshed: bool
+    model_migrated: bool
+    threat_model_report: str
+    threat_model_lint: str
+    threat_model_drift: str
+    threats: str
+    threats_count: int
+    controls_count: int
+    evidence_count: int
+    lint_issues: int
+    drifted: bool
+    verified_outcomes_linked: int
+
+
+class _AgenticReport(TypedDict, total=False):
+    timestamp: str
+    repository: str
+    duration_seconds: float
+    tools_used: dict[str, bool]
+    phases: dict
+    outputs: dict
 
 
 def _parent_death_preexec() -> Callable[[], None] | None:
@@ -364,9 +407,9 @@ def _materialise_threat_model_phase(
     prepass_result,
     refresh: bool = False,
     allow_stale: bool = False,
-) -> dict:
+) -> _ThreatModelSummary:
     """Create project/run threat-model artefacts from an understand pre-pass."""
-    summary = {
+    summary: _ThreatModelSummary = {
         "enabled": True,
         "completed": False,
         "refresh": bool(refresh),
@@ -732,7 +775,7 @@ def _write_threat_model_candidate_sarif(context_map: dict, sarif_path: Path) -> 
     return len(results)
 
 
-def _print_threat_model_phase(summary: dict) -> None:
+def _print_threat_model_phase(summary: _ThreatModelSummary) -> None:
     print("\n" + "=" * 70)
     print("THREAT MODEL PHASE")
     print("=" * 70)
@@ -922,8 +965,8 @@ def run_command_streaming(
                 pass
             token_fd = None
 
-        stdout_lines = []
-        stderr_lines = []
+        stdout_lines: list[str] = []
+        stderr_lines: list[str] = []
 
         # Create threads to read stdout and stderr concurrently.
         #
@@ -3611,7 +3654,7 @@ def main() -> int:
             args.understand = True
 
     prepass_result = None
-    threat_model_phase = {"enabled": bool(args.threat_model), "completed": False}
+    threat_model_phase: _ThreatModelSummary = {"enabled": bool(args.threat_model), "completed": False}
     # Serial pre-scan execution is required ONLY when --threat-model
     # consumes the context map before the scanners launch (the phase's
     # candidate SARIF joins all_sarif_files ahead of the scanner spawn).
@@ -3661,7 +3704,7 @@ def main() -> int:
 
         if args.threat_model_only:
             report_file = out_dir / "raptor_agentic_report.json"
-            final_report = {
+            final_report: _AgenticReport = {
                 "repository": str(original_repo_path),
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "duration_seconds": time.time() - workflow_start,
@@ -6289,7 +6332,7 @@ def main() -> int:
         orch = orchestration_result.get("orchestration", {})
         mode = orch.get("mode", "unknown")
         if mode == "cc_dispatch":
-            via = "Claude Code"
+            via: str | None = "Claude Code"
         elif mode == "external_llm":
             via = orch.get("analysis_model") or "external LLM"
         elif mode == "cc_fallback":
@@ -6343,7 +6386,7 @@ def main() -> int:
         metadata["Model"] = via
 
     # Build extra summary (scanning/dedup metrics go before findings counts)
-    extra_summary = {}
+    extra_summary: dict[str, int | str] = {}
     if threat_model_phase.get("completed"):
         extra_summary["Threat model candidates"] = threat_model_phase.get("generated_candidates", 0)
         extra_summary["Unchecked flows"] = threat_model_phase.get("unchecked_flows", 0)
