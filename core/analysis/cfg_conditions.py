@@ -102,19 +102,19 @@ def extract_references(text: str) -> frozenset[str]:
                 if isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Attribute)
             }
-            refs: set[str] = set()
+            expression_refs: set[str] = set()
             for node in nodes:
                 if isinstance(node, ast.Name) and node.id not in keywords:
-                    refs.add(node.id)
+                    expression_refs.add(node.id)
                 elif isinstance(node, ast.Attribute) and id(node) not in intermediate:
                     parts = []
-                    base = node
-                    while isinstance(base, ast.Attribute):
-                        parts.append(base.attr)
-                        base = base.value
-                    if isinstance(base, ast.Name):
-                        refs.add(".".join([base.id, *reversed(parts)]))
-            return frozenset(refs)
+                    attribute_base: ast.expr = node
+                    while isinstance(attribute_base, ast.Attribute):
+                        parts.append(attribute_base.attr)
+                        attribute_base = attribute_base.value
+                    if isinstance(attribute_base, ast.Name):
+                        expression_refs.add(".".join([attribute_base.id, *reversed(parts)]))
+            return frozenset(expression_refs)
     refs: set[str] = set()
     for m in _IDENT_RE.finditer(text):
         name = m.group(1)
