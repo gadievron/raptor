@@ -1249,9 +1249,15 @@ def _check_site(
                 "negative literal passed where the contract forbids it"
             )
             return check
-        if _UNSIGNED_VALUED_RE.search(arg) or _API_UNSIGNED_CAST_RE.search(arg):
+        if _UNSIGNED_VALUED_RE.search(arg):
             check.verdict = "guarded"
             check.evidence = "unsigned-valued argument"
+            return check
+        if _API_UNSIGNED_CAST_RE.search(arg):
+            check.evidence = (
+                "unsigned cast; whole argument and parameter "
+                "conversion are not established"
+            )
             return check
         if base:
             # Bounded condition window (see the NULL-guard scan).
