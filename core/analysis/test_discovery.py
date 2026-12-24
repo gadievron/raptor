@@ -501,7 +501,7 @@ def _python_test_function_spans(source: str) -> List[tuple] | None:
     for line in lines:
         starts.append(position)
         position += len(line) + 1
-    pending = [tree]
+    pending: list[ast.AST] = [tree]
     visited = 0
     functions = []
     async_prefix = re.compile(r"async\s+")
@@ -552,7 +552,7 @@ def _go_discovery_view(source: str) -> tuple[str, list[tuple[str, int, int]]] | 
     if len(source) >= _TEST_FILE_BYTE_LIMIT:
         return None
     view = list(source)
-    tokens = []
+    tokens: list[tuple[str, int, int]] = []
     for match in _GO_DISCOVERY_TOKEN.finditer(source):
         if len(tokens) >= 50000:
             return None
