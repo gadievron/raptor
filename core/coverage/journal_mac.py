@@ -364,6 +364,8 @@ def _read_existing_key(path: Path, *, terminal_type=None, strict_io=False, probe
         descriptor_scope=descriptor_scope, require_single_link=require_single_link)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
 def _legacy_load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
@@ -379,7 +381,8 @@ def _legacy_load_or_create_key() -> bytes | None:
         scope._fail(mac_key.ExistingKeyRefused("verification scope cannot load or create keys"))
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key)
+        read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
+                       else _read_existing_key))
 
 
 def key_usable() -> bool:

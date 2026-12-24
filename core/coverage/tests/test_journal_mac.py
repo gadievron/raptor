@@ -158,19 +158,236 @@ def _race_warn_calls(monkeypatch):
 
 
 @pytest.fixture()
-def _lose_creation_race(monkeypatch, tmp_path):
-    """Make the key-create os.open lose the O_EXCL race."""
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    real_open = os.open
+def _lose_creation_race(
+    monkeypatch, tmp_path, _isolated_mac_keys, _owned_tool_scratch,
+):
+    """Use actual original reads and a naturally losing creation attempt."""
+    import stat
+    import sys
 
-    def fake_open(path, flags, mode=0o777):
-        if flags & os.O_EXCL:
-            raise FileExistsError(path)
-        return real_open(path, flags, mode)
+    data_home = tmp_path / "xdg"
+    data_home.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
+    original_reader = journal_mac._read_existing_key
+    expected_key = data_home / "raptor" / "journal-mac.key"
 
-    patch_module_attribute(monkeypatch, _os_fault_consumer, "os", "open", fake_open)
+    def scripted_reader(payloads):
+        payloads = iter(payloads)
+        current_payload = next(payloads)
+        winner_identity = None
+        retries_read = 0
+
+        def require_winner(fd, path):
+            info = os.fstat(fd)
+            linked = os.stat(path, follow_symlinks=False)
+            for observed in (info, linked):
+                assert stat.S_ISREG(observed.st_mode)
+                assert observed.st_uid == os.geteuid()
+                assert stat.S_IMODE(observed.st_mode) == 0o600
+                assert observed.st_nlink == 1
+                assert (observed.st_dev, observed.st_ino) == winner_identity
+            return info
+
+        def write_payload(fd, path, payload):
+            require_winner(fd, path)
+            assert os.fstat(fd).st_size == 0
+            remaining = memoryview(payload)
+            while remaining:
+                written = os.write(fd, remaining)
+                if written <= 0:
+                    raise OSError("race winner write made no progress")
+                remaining = remaining[written:]
+            require_winner(fd, path)
+            assert os.fstat(fd).st_size == len(payload)
+
+        def read(path):
+            nonlocal current_payload, winner_identity, retries_read
+            assert path == expected_key
+            if winner_identity is None:
+                # Preserve actual absence and original participation, then
+                # create the winner BEFORE returning to loader O_EXCL.
+                result = original_reader(path)
+                read.calls += 1
+                assert result is None
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                parent = os.stat(path.parent, follow_symlinks=False)
+                assert stat.S_ISDIR(parent.st_mode) and parent.st_uid == os.geteuid()
+                assert stat.S_IMODE(parent.st_mode) & 0o077 == 0
+                fd = os.open(
+                    path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                    | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
+                )
+                try:
+                    info = os.fstat(fd)
+                    winner_identity = info.st_dev, info.st_ino
+                    write_payload(fd, path, current_payload)
+                finally:
+                    os.close(fd)
+                return result
+            if retries_read:
+                payload = next(payloads)
+                if payload != current_payload:
+                    # Fill only the captured, still-empty winner inode.
+                    fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                    try:
+                        write_payload(fd, path, payload)
+                    finally:
+                        os.close(fd)
+                    current_payload = payload
+            linked = os.stat(path, follow_symlinks=False)
+            assert (linked.st_dev, linked.st_ino) == winner_identity
+            assert stat.S_ISREG(linked.st_mode) and linked.st_uid == os.geteuid()
+            assert stat.S_IMODE(linked.st_mode) == 0o600 and linked.st_nlink == 1
+            result = original_reader(path)
+            read.calls += 1
+            retries_read += 1
+            return result  # Exact original result object, including empty bytes.
+
+        read.calls = 0
+        return read
+
+    # Keep only the existing no-delay seam. Actual os.open is never patched;
+    # loader O_EXCL naturally loses to the already-created winner inode.
     patch_module_attribute(monkeypatch, mac_key, "time", "sleep", lambda s: None)
+    if sys.platform != "linux":
+        yield scripted_reader
+        return
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+    from core.llm.budget_errors import LLMBudgetExceededError
 
+    data_home_text = os.environ.get("XDG_DATA_HOME")
+    assert type(data_home_text) is str and Path(data_home_text).is_absolute()
+    data_home = Path(data_home_text)
+    assert data_home.resolve() == data_home
+    expected_key = data_home / "raptor" / "journal-mac.key"
+    selector = journal_mac._key_path
+    selector_code = selector.__code__
+    record_type = mac_key._NormalKeyDenialRecord
+    owner = mac_key._parent_owner_state()
+    credentials = mac_key._normal_launch_credentials()
+
+    def data_home_identity():
+        info = os.stat(data_home, follow_symlinks=False)
+        assert stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+        assert stat.S_IMODE(info.st_mode) & 0o077 == 0
+        return info.st_dev, info.st_ino
+
+    home_identity = data_home_identity()
+
+    def require_owner():
+        current = mac_key._parent_owner_state()
+        assert current[:2] == owner[:2] and current[2] is owner[2]
+        assert current[3] == owner[3]
+        assert mac_key._normal_launch_credentials() == credentials
+        assert os.environ.get("XDG_DATA_HOME") == data_home_text
+        assert data_home_identity() == home_identity
+        assert journal_mac._key_path is selector and selector.__code__ is selector_code
+        assert mac_key._NormalKeyDenialRecord is record_type
+        assert selector() == expected_key
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        require_owner()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None and native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+
+    # Mechanical metadata ownership only: never load/create/read a key here.
+    mac_key._normal_denial_process()  # Before a possibly inherited mutex.
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        try:
+            os.stat(expected_key, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("race winner key must start absent")
+        scope = mac_key._original_process_metadata_scope()
+        assert type(scope) is descriptors._ProcessMetadataScope
+    body_error = None
+    try:
+        yield scripted_reader  # No NORMAL/material lock spans the body.
+    except BaseException as error:
+        body_error = error
+        raise
+    finally:
+        faults = []
+        try:
+            mac_key._normal_denial_process()  # Never take an inherited mutex.
+            require_owner()
+            with mac_key._NORMAL_DENIAL_LOCK:
+                require_clean_phase()
+                assert mac_key._NORMAL_METADATA_SCOPE is scope
+                assert mac_key._NORMAL_DENIAL_RECORDS is registry
+                assert descriptors._ACTIVE == {scope}
+                scope.require_active()
+                scope.require_cleanup_owner()
+                owned = tuple(registry.items())
+                # One source-proven purpose, never two arbitrary key objects.
+                assert len(owned) <= 1
+                try:
+                    info = os.stat(expected_key, follow_symlinks=False)
+                except FileNotFoundError:
+                    assert not owned
+                else:
+                    assert len(owned) == 1
+                    assert owned[0][0] == mac_key._normal_key_metadata(info)
+                tokens = []
+                for identity, record_owner in owned:
+                    assert type(record_owner) is record_type
+                    assert record_owner.identity == identity
+                    record_owner.require_current()
+                    for record in record_owner.records:
+                        token = record["child_token"]
+                        assert token.scope is scope
+                        tokens.append(token)
+                assert len(tokens) == len(scope.records)
+                assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                try:
+                    for _, record_owner in owned:
+                        try:
+                            faults.extend(mac_key._retire_key_fd_records(record_owner.records))
+                        except BaseException as error:
+                            faults.append(error)
+                finally:
+                    # Scope retirement is independent of every record close,
+                    # including a protected exception raised by the closer.
+                    try:
+                        faults.extend(scope.retire())
+                    except BaseException as error:
+                        faults.append(error)
+                if not faults:
+                    assert scope.closed and not descriptors._ACTIVE
+                    assert all(token.state == "closed" for token in tokens)
+                    require_clean_phase()
+                    for identity, record_owner in owned:
+                        assert registry[identity] is record_owner
+                        del registry[identity]
+                    assert not registry and mac_key._NORMAL_METADATA_SCOPE is scope
+                    mac_key._NORMAL_METADATA_SCOPE = None
+        except BaseException as error:
+            faults.append(error)
+        if faults:
+            # Keep uncertain/foreign/partially retired state unavailable. The
+            # original selector preserves protected body/retirement failures.
+            mac_key._finish_parent_context(body_error, faults, LLMBudgetExceededError)
 
 def test_race_loser_retries_through_empty_read(
         monkeypatch, _race_warn_calls, _lose_creation_race) -> None:
@@ -180,27 +397,29 @@ def test_race_loser_retries_through_empty_read(
     the first short read left the loser's rows unstamped (no verdict
     reuse) and flagged the operator's healthy key as suspect."""
     full_key = b"k" * 32
-    reads = iter([None, b"", full_key])
+    reads = _lose_creation_race([b"", full_key])
     monkeypatch.setattr(
-        journal_mac, "_read_existing_key", lambda path: next(reads),
+        journal_mac, "_read_existing_key", reads,
     )
 
     assert journal_mac._load_or_create_key() == full_key
     assert _race_warn_calls == []
+    assert reads.calls == 3
 
 
 def test_persistent_wrong_length_warns_after_retries(
         monkeypatch, _race_warn_calls, _lose_creation_race) -> None:
     """A key file that STAYS short is genuinely suspect: the loop runs
     out of retries, warns once, and refuses (None)."""
-    reads = itertools.chain([None], itertools.repeat(b"short"))
+    reads = _lose_creation_race(itertools.repeat(b"short"))
     monkeypatch.setattr(
-        journal_mac, "_read_existing_key", lambda path: next(reads),
+        journal_mac, "_read_existing_key", reads,
     )
 
     assert journal_mac._load_or_create_key() is None
     assert len(_race_warn_calls) == 1
     assert "wrong length" in _race_warn_calls[0][1]
+    assert reads.calls == 1 + mac_key._RACE_RETRIES
 
 
 class TestAdditiveFieldForwardCompat:
@@ -314,3 +533,59 @@ class TestAdditiveFieldForwardCompat:
         entry = load_entries(run)[0]
         assert entry.body == note
         assert journal_mac.entry_provenance(entry) == journal_mac.ROW_VERIFIED
+
+
+@pytest.mark.parametrize("replace_reader", [False, True], ids=["original", "replaced"])
+def test_journal_loader_selects_shared_default_or_preserves_replacement(
+        tmp_path, monkeypatch, replace_reader):
+    """The default uses shared dispatch; replacements stay opaque to the caller."""
+    path = tmp_path / "journal-mac.key"
+    calls = []
+
+    def replacement(_path):
+        raise AssertionError("the journal caller must not invoke a custom reader")
+
+    if replace_reader:
+        monkeypatch.setattr(journal_mac, "_read_existing_key", replacement)
+    monkeypatch.setattr(journal_mac, "_key_path", lambda: path)
+
+    def capture(selected_path, *, key_len, warn, read_existing):
+        calls.append((selected_path, key_len, warn, read_existing))
+        return None
+
+    monkeypatch.setattr(mac_key, "load_or_create_key", capture)
+    assert journal_mac._legacy_load_or_create_key() is None
+    assert len(calls) == 1
+    selected_path, key_len, warn, reader = calls[0]
+    assert selected_path is path
+    assert key_len == journal_mac._KEY_LEN
+    assert warn is journal_mac._warn_once_suspect_key
+    assert reader is (replacement if replace_reader else None)
+
+
+@pytest.mark.parametrize("replace_reader", [False, True], ids=["original", "replaced"])
+def test_journal_loader_propagates_shared_key_refusal(
+        tmp_path, monkeypatch, replace_reader):
+    """Reader selection never turns a shared-loader refusal into key material."""
+    path = tmp_path / "journal-mac.key"
+    stop = mac_key.ExistingKeyRefused("owned journal loader refusal")
+    calls = []
+
+    def replacement(_path):
+        raise AssertionError("the journal caller must not invoke a custom reader")
+
+    if replace_reader:
+        monkeypatch.setattr(journal_mac, "_read_existing_key", replacement)
+    monkeypatch.setattr(journal_mac, "_key_path", lambda: path)
+
+    def refuse(selected_path, *, key_len, warn, read_existing):
+        calls.append((selected_path, read_existing))
+        raise stop
+
+    monkeypatch.setattr(mac_key, "load_or_create_key", refuse)
+    with pytest.raises(mac_key.ExistingKeyRefused) as caught:
+        journal_mac._legacy_load_or_create_key()
+    assert caught.value is stop
+    assert len(calls) == 1
+    assert calls[0][0] is path
+    assert calls[0][1] is (replacement if replace_reader else None)
