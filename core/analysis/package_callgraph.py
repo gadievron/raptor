@@ -605,6 +605,12 @@ class _DefRecord:
     # for a bare-name call. None for non-nested defs.
     enclosing_span: tuple[int, int] | None = None
 
+    @property
+    def _strict_end_line(self) -> int:
+        """The end of a span already proved complete by fact collection."""
+        assert self.strict_span and self.end_line is not None
+        return self.end_line
+
 
 @dataclass
 class _FileFacts:
@@ -968,6 +974,8 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
     private_rows = (_normalise_python_private_methods(cg.get("python_private_methods"))
                     if record.get("language") == "python" else None)
     for row in private_rows or ():
+        if classes_raw is None:
+            raise TypeError("'NoneType' object is not iterable")
         owners = [owner for owner in classes_raw if isinstance(owner, dict)
                   and owner.get("name") == row["class"]
                   and owner.get("line") == row["class_line"]
@@ -975,12 +983,13 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         entry = facts.classes.get(row["class"])
         if len(owners) != 1 or entry is None or entry[1]:
             continue
-        matches = entry[0].get(row["raw"], ())
-        if (len(matches) != 1 or not matches[0].strict_span
-                or (matches[0].line, matches[0].end_line) != (row["line"], row["end"])):
+        private_matches: list[_DefRecord] | tuple[_DefRecord, ...] = entry[0].get(
+            row["raw"], ())
+        if (len(private_matches) != 1 or not private_matches[0].strict_span
+                or (private_matches[0].line, private_matches[0].end_line) != (row["line"], row["end"])):
             continue
-        facts.python_private_defs[row["class"] + "." + row["name"]] = matches[0]
-        asm.python_mangled_nodes.add(matches[0].node.node_id)
+        facts.python_private_defs[row["class"] + "." + row["name"]] = private_matches[0]
+        asm.python_mangled_nodes.add(private_matches[0].node.node_id)
 
     # Import table: absolute entries as written; relative quads
     # resolved against this file's package (the package IS the
@@ -1104,6 +1113,7 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         for site in scoped:
             if site["import_target"] != "":
                 continue
+            assert calls_raw is not None
             raw = calls_raw[site["call_index"]]
             parameter = _normalise_receiver_parameter(
                 raw.get("receiver_parameter"), raw.get("chain"),
@@ -1430,21 +1440,22 @@ def _resolve_chain(
             # the existing conservative fan-out rather than gaining exactness.
             if (in_scope_nested and facts.class_scopes_absent
                     and all(r.strict_span for r in facts.defs)):
-                spans = {r.enclosing_span for r in in_scope_nested}
+                spans = {r.enclosing_span for r in in_scope_nested
+                         if r.enclosing_span is not None}
                 nearest = min(spans, key=lambda span: (span[1] - span[0], span))
                 owners = [r for r in facts.defs
                           if (r.line, r.end_line) == nearest]
                 containing = [r for r in facts.defs
-                              if r.line <= line <= r.end_line]
-                width = min(r.end_line - r.line for r in containing)
+                              if r.line <= line <= r._strict_end_line]
+                width = min(r._strict_end_line - r.line for r in containing)
                 direct = [r for r in containing
-                          if r.end_line - r.line == width]
+                          if r._strict_end_line - r.line == width]
                 nearest_defs = [r for r in in_scope_nested
                                 if r.enclosing_span == nearest]
                 if (len(owners) == 1 and direct == owners
                         and all(start <= nearest[0] and nearest[1] <= end
                                 for start, end in spans)
-                        and all(r.end_line < line for r in nearest_defs)):
+                        and all(r._strict_end_line < line for r in nearest_defs)):
                     in_scope_nested = nearest_defs
             visible = in_scope_nested or [
                 r for r in candidates if not r.nested_in_function
@@ -1619,13 +1630,13 @@ def _resolve_named_receiver(
     """Consume only a matched fresh parameter fact, at convention tier."""
     if (parameter is None or len(chain) != 2 or parameter != chain[0]
             or receiver_class is None or caller_class != receiver_class
-            or caller is None or caller.kind != "function"):
+            or caller is None or caller.kind != "function" or caller_name is None):
         return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
     records = facts.defs_by_bare.get(caller_name, ())
     if not records or any(not record.strict_span for record in records):
         return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
     containing = [record for record in records
-                  if record.line <= line <= record.end_line]
+                  if record.line <= line <= record._strict_end_line]
     if (len(containing) != 1 or containing[0].nested_in_function
             or containing[0].node.node_id != caller.node_id
             or containing[0].class_name != receiver_class):
@@ -1650,7 +1661,7 @@ def _resolve_imported_function_copy(
     if not records or any(not record.strict_span for record in records):
         return unknown
     containing = [record for record in records
-                  if record.line <= line <= record.end_line]
+                  if record.line <= line <= record._strict_end_line]
     if len(containing) != 1 or containing[0].node.node_id != caller.node_id:
         return unknown
     nodes = asm.functions_q.get(target, ())
