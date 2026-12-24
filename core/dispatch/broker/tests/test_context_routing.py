@@ -6,7 +6,7 @@ import pytest
 
 from core.dispatch.broker.context_routing import (
     ContextRoutingError,
-    models_fitting,
+    _models_fitting,
     select_by_context,
 )
 from core.dispatch.broker.hints import defer, prefer, require
@@ -140,14 +140,14 @@ class TestSelectByContext:
 
 class TestModelsFitting:
     def test_returns_sorted_by_cost(self):
-        result = models_fitting(1_000)
+        result = _models_fitting(1_000)
         assert len(result) > 0
         assert isinstance(result[0], str)
 
     def test_large_prompt_filters_small_models(self):
-        result = models_fitting(500_000)
+        result = _models_fitting(500_000)
         assert "claude-haiku-4-5" not in result
 
     def test_impossibly_large_returns_empty(self):
-        result = models_fitting(999_999_999)
+        result = _models_fitting(999_999_999)
         assert result == []

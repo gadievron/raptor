@@ -110,7 +110,7 @@ def select_by_context(
     return eligible[0]
 
 
-def models_fitting(
+def _models_fitting(
     prompt_tokens: int,
     *,
     headroom: float = 0.9,
