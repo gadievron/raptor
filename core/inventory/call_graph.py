@@ -1030,7 +1030,7 @@ class FileCallGraph:
         definitions = _normalise_python_definitions(self.python_definitions)
         if definitions is not None:
             out["python_definitions"] = definitions
-        channel = {}
+        channel: dict[str, object] = {}
         if self.scoped_import_calls:
             channel["scoped_import_calls"] = self.scoped_import_calls
         if self.scoped_import_receipt is not None:
@@ -1820,11 +1820,11 @@ def _python_eager_class_namespace_writes(node: ast.ClassDef) -> tuple[set[str], 
 
     roots, direct_roots = set(), set()
     ambiguous = False
-    pending = [(node, set())]
+    pending: list[tuple[ast.ClassDef, set[str]]] = [(node, set())]
     while pending:
         owner, inherited_shadows = pending.pop()
         shadows = inherited_shadows | class_bindings(owner)
-        stack = [(child, False) for child in owner.body]
+        stack: list[tuple[ast.AST, bool]] = [(child, False) for child in owner.body]
         while stack:
             child, implicit = stack.pop()
             if isinstance(child, ast.Call) and isinstance(child.func, ast.Lambda):
@@ -1996,7 +1996,8 @@ def _python_import_frame(node: ast.AST, depth: int) -> dict:
     # PEP 695 names are AST strings, not Name(Store) children. Record
     # their existing lexical body binding without treating annotation/default
     # evaluation as a new call-owner or flow proof.
-    type_parameters: set[str] | None = set()
+    parameter_names: set[str] = set()
+    type_parameters: set[str] | None = parameter_names
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         declarations = node.type_params
         if len(declarations) > _SCOPED_IMPORT_CALL_CAP:
@@ -2007,10 +2008,10 @@ def _python_import_frame(node: ast.AST, depth: int) -> dict:
                 if (not isinstance(parameter, (ast.TypeVar, ast.TypeVarTuple, ast.ParamSpec))
                         or not isinstance(name, str) or not name.isidentifier()
                         or len(name.encode("utf-8")) > 4096
-                        or name in type_parameters):
+                        or name in parameter_names):
                     type_parameters = None
                     break
-                type_parameters.add(name)
+                parameter_names.add(name)
         # This is an enclosing annotation-scope binding, not a body write.
         # A proven ordinary body-local import/definition takes precedence.
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
@@ -2082,28 +2083,28 @@ def _python_import_frame(node: ast.AST, depth: int) -> dict:
             mark([child.id])
         if (isinstance(child, (ast.Attribute, ast.Subscript))
                 and isinstance(child.ctx, (ast.Store, ast.Del))):
-            target = child
-            while isinstance(target, (ast.Attribute, ast.Subscript)):
-                target = target.value
-            if isinstance(target, ast.Name):
-                mark([target.id])
+            mutation_target: ast.expr = child
+            while isinstance(mutation_target, (ast.Attribute, ast.Subscript)):
+                mutation_target = mutation_target.value
+            if isinstance(mutation_target, ast.Name):
+                mark([mutation_target.id])
         if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)
                 and child.func.attr in {"update", "setdefault", "pop", "popitem",
                                         "clear", "__setitem__", "__delitem__", "__ior__"}
                 and isinstance(child.func.value, ast.Attribute)
                 and child.func.value.attr == "__dict__"):
-            target = child.func.value.value
-            while isinstance(target, (ast.Attribute, ast.Subscript)):
-                target = target.value
-            if isinstance(target, ast.Name):
-                mark([target.id])
+            mutation_target = child.func.value.value
+            while isinstance(mutation_target, (ast.Attribute, ast.Subscript)):
+                mutation_target = mutation_target.value
+            if isinstance(mutation_target, ast.Name):
+                mark([mutation_target.id])
         if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
                 and child.func.id in ("setattr", "delattr") and child.args):
-            target = child.args[0]
-            while isinstance(target, (ast.Attribute, ast.Subscript)):
-                target = target.value
-            if isinstance(target, ast.Name):
-                mark([target.id])
+            mutation_target = child.args[0]
+            while isinstance(mutation_target, (ast.Attribute, ast.Subscript)):
+                mutation_target = mutation_target.value
+            if isinstance(mutation_target, ast.Name):
+                mark([mutation_target.id])
         if isinstance(child, (ast.Global, ast.Nonlocal)):
             mark(child.names)
         if isinstance(child, ast.ExceptHandler) and child.name:
@@ -2180,14 +2181,14 @@ def _normalise_scoped_import_channel(data: dict) -> tuple[list[dict], dict | Non
     valid = (isinstance(receipt, dict) and type(version) is int
              and version in (1, 2) and type(receipt.get("count")) is int
              and 0 <= receipt["count"] <= _SCOPED_IMPORT_CALL_CAP)
-    if valid and version == 1:
+    if valid and isinstance(receipt, dict) and version == 1:
         valid = set(receipt) == {"version", "count"}
-    elif valid:
+    elif valid and isinstance(receipt, dict):
         valid = (set(receipt) == {"version", "count", "copy_count"}
                  and type(receipt.get("copy_count")) is int
                  and 1 <= receipt["copy_count"] <= receipt["count"])
-    sites, loss = _normalise_scoped_import_calls(raw, version if valid else 0)
-    if not valid:
+    sites, loss = _normalise_scoped_import_calls(raw, version if valid and isinstance(version, int) else 0)
+    if not valid or not isinstance(receipt, dict):
         receipt = None
         loss = True
     else:
@@ -2216,11 +2217,11 @@ def _python_eager_class_global_classmethod_write(node: ast.Module) -> bool:
             elif isinstance(value, list):
                 yield from (item for item in value if isinstance(item, ast.AST))
 
-    pending = [node]
+    pending: list[ast.Module | ast.ClassDef] = [node]
     while pending:
         owner = pending.pop()
         declared = written = opaque = False
-        stack = [(child, False) for child in owner.body]
+        stack: list[tuple[ast.AST, bool]] = [(child, False) for child in owner.body]
         while stack:
             child, implicit = stack.pop()
             if isinstance(child, ast.Call) and isinstance(child.func, ast.Lambda):
@@ -2305,7 +2306,8 @@ def _python_direct_class_method_calls(node: ast.ClassDef) -> set[int]:
                 and isinstance(statement.value.func, ast.Name)):
             return set()
         call = statement.value
-        candidates = definitions.get(call.func.id, ())
+        call_func = statement.value.func
+        candidates = definitions.get(call_func.id, ())
         if len(candidates) != 1:
             return set()
         previous = candidates[0]
@@ -2398,9 +2400,9 @@ class _PythonCallGraph(ast.NodeVisitor):
                     and [*item.args.posonlyargs, *item.args.args][0].arg not in ("self", "cls")
                     for item in owner.body):
                 continue
-            method_names = set()
+            method_names: set[str] = set()
             ambiguous = False
-            pending = list(owner.body)
+            pending: list[ast.AST] = list(owner.body)
             while pending:
                 item = pending.pop()
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -3725,11 +3727,13 @@ class _JsCallGraph:
                 ))
                 quoted = (self._plain_quoted_method_name(c)
                           if self._language == "javascript" else None)
-                if m_name is not None or quoted is not None:
-                    methods.append((
-                        m_name.text.decode() if m_name is not None else quoted,
-                        c.start_point[0] + 1,
-                    ))
+                if m_name is not None:
+                    method_name = m_name.text.decode()
+                elif quoted is not None:
+                    method_name = quoted
+                else:
+                    continue
+                methods.append((method_name, c.start_point[0] + 1))
         self.graph.classes.append(ClassDef(
             name=name,
             line=cls_node.start_point[0] + 1,
@@ -4953,8 +4957,12 @@ class _GoCallGraph:
             retained as unresolved events, never named edges.
         """
         callee = generic_callee if generic_callee is not None else self._call_callee(node)
-        chain = ([self._token(callee)] if generic_callee is not None else
-                 self._callee_chain(callee) if callee is not None else None)
+        chain: list[str] | None
+        if generic_callee is not None:
+            generic_name = self._token(callee)
+            chain = [generic_name] if generic_name is not None else None
+        else:
+            chain = self._callee_chain(callee) if callee is not None else None
         # A selected interface method passed as data is not an invocation.
         # Preserve its unclosed callback use without synthesising a call edge.
         for arguments in node.named_children:
@@ -5095,7 +5103,7 @@ class _GoCallGraph:
                 or parameters.child_count > 32
                 or parameters.end_byte - parameters.start_byte > 4096):
             return False
-        names = []
+        names: list[str | None] = []
         for parameter in parameters.named_children:
             if parameter.type == "comment":
                 continue
@@ -5191,10 +5199,12 @@ class _GoCallGraph:
             if c.type == self._ARG_LIST_NODE:
                 args = c
                 break
-        if args is None and argument_nodes is None:
-            return []
+        if argument_nodes is None:
+            if args is None:
+                return []
+            argument_nodes = args.children
         out: list[str] = []
-        for c in (args.children if argument_nodes is None else argument_nodes):
+        for c in argument_nodes:
             if not c.is_named:
                 continue
             if c.type == self._IDENT_NODE:
@@ -5229,10 +5239,12 @@ class _GoCallGraph:
             if c.type == self._ARG_LIST_NODE:
                 args = c
                 break
-        if args is None and argument_nodes is None:
-            return []
+        if argument_nodes is None:
+            if args is None:
+                return []
+            argument_nodes = args.children
         out: list[str] = []
-        for c in (args.children if argument_nodes is None else argument_nodes):
+        for c in argument_nodes:
             if not c.is_named:
                 continue
             if c.type == self._IDENT_NODE:
@@ -6432,18 +6444,22 @@ class _RustCallGraph:
                 pending.extend(children)
             return self._scoped_parts(path_node)
 
-        pending = [(node, ())]
+        pending: list[tuple[Node, tuple[str, ...] | None]] = [(node, ())]
         while pending:
             current, inherited = pending.pop()
             if current.type == self._SCOPED_USE_LIST:
-                prefix = list(inherited) if inherited is not None else None
+                prefix: list[str] | None = list(inherited) if inherited is not None else None
                 list_node = None
                 for child in current.children:
                     if child.type == self._USE_LIST:
                         list_node = child
                     elif child.type == self._IDENT:
                         if prefix is not None:
-                            prefix.append(child.text.decode())
+                            child_text = child.text
+                            if child_text is None:
+                                prefix = None
+                            else:
+                                prefix.append(child_text.decode())
                     elif child.type == self._SCOPED_IDENT:
                         parts = path_parts(child)
                         if parts and prefix is not None:
@@ -6465,8 +6481,10 @@ class _RustCallGraph:
             elif inherited is None:
                 continue
             elif current.type == self._IDENT:
-                name = current.text.decode()
-                self.graph.imports[name] = self._import_path((*inherited, name))
+                current_text = current.text
+                if current_text is not None:
+                    name = current_text.decode()
+                    self.graph.imports[name] = self._import_path((*inherited, name))
             elif current.type == self._USE_AS_CLAUSE:
                 original = next((part for part in current.children if part.is_named), None)
                 if (original is not None and
@@ -6833,7 +6851,8 @@ class _RubyCallGraph:
                     name = None
             else:
                 name = self._first_child_of_type(node, (self._IDENT,))
-            method_name = name.text.decode() if name else "<anon>"
+            name_text = name.text if name else None
+            method_name = name_text.decode() if name_text is not None else "<anon>"
             if self._class_stack and not self._enclosing:
                 self._class_stack[-1].methods.append(
                     (method_name, node.start_point[0] + 1),
