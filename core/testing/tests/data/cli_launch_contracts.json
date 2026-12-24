@@ -1404,7 +1404,8 @@
     "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
     ".github/tests/test_required_executed_collection_skip.py": "c7e732982158d041451a82e3a295050f18a96418f304de6151eae537403874bb",
     ".github/scripts/check_console_chokepoint.py": "29d7216fec980b5ff1aa76510288c3054cb86474153f583a9b352e74e5f11a75",
-    ".github/scripts/tests/test_console_gate_source.py": "6846408ee643a90bd767815c9a4340fa2632a636132d5c213ba5bc4afe6c84d0"
+    ".github/scripts/tests/test_console_gate_source.py": "6846408ee643a90bd767815c9a4340fa2632a636132d5c213ba5bc4afe6c84d0",
+    ".github/scripts/tests/test_ci_safe_temp.py": "439b3e573fb5f7d5508fbb44373e387347bd5c9d44c98fae5c168511b53da09f"
   },
   "sites": [
     {
@@ -54230,6 +54231,30 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the fixed installed .github/scripts/ci_workflow_yaml.py into a private module object to inspect the original workflow mapping. No application import, subprocess or runtime authority is supplied by this source loader."
+    },
+    {
+      "contract": "owned-in-process",
+      "count": 1,
+      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "purpose": "Load the adjacent temporary-placement helper for Linux-only descriptor and environment controls.",
+      "scope": "CITemporaryDirectories.setUpClass",
+      "signature": "674e70ebf1fe6d3a057daa3eda2baac108381842526583ba679e555ff497af11"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "purpose": "Run the exact interpreter without site initialization in a bounded temporary-placement control, preserving TMPDIR observation with no key or native backend use.",
+      "scope": "CITemporaryDirectories.test_no_site_interpreter_observes_admitted_tmp_before_registry_lookup",
+      "signature": "dbd431843acf23e5ccbb9d008bff4fafe4c2634afc547959c88bea6c3dd20c64"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "purpose": "Run the exact interpreter in a bounded temporary-placement control, with explicit child arguments and environment and no key or native backend use.",
+      "scope": "CITemporaryDirectories.test_isolated_bootstrap_publishes_without_tempfile_or_site_initialization",
+      "signature": "c12ca7b9c65e64b5b4f8fceab4d8c66200cc4a3cfd2bedd957cc4b513b2f813a"
     }
   ],
   "shell_routers": {

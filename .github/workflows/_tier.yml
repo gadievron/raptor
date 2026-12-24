@@ -80,6 +80,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Prepare private Linux test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
+
       - name: Reconcile deps
         # Require the grammar profile as well as matching manifests.
         # Older base-only images must reconcile even when hashes match.
@@ -205,6 +210,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Prepare private Linux test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
+
       - name: Enable unprivileged user namespaces
         # Ubuntu 24.04 runners block unprivileged user namespaces via
         # AppArmor by default; the sandbox's mount-ns backend needs them

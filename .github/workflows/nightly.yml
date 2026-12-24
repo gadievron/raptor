@@ -166,6 +166,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare private Linux test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
+
+
       - name: Enable unprivileged user namespaces
         # Ubuntu 24.04 runners block unprivileged user namespaces via
         # AppArmor by default; the sandbox's mount-ns backend needs them

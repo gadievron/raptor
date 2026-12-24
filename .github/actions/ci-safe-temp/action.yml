@@ -1,0 +1,10 @@
+name: Prepare private Linux test temporary directories
+description: Validate a local owned parent and publish separate startup and pytest temp roots.
+runs:
+  using: composite
+  steps:
+    - name: Admit private temporary directories
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -I -S -B "$GITHUB_ACTION_PATH/../../scripts/ci_safe_temp.py" --env-file "$GITHUB_ENV"
