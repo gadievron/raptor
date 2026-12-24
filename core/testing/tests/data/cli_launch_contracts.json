@@ -386,7 +386,7 @@
     "core/dataflow/tests/test_sourceless_module_origin.py": "a7cea00b8910ca29aab985473744c7546d7f031cb49635940861f0562446a0b7",
     "core/detectors/tests/test_compiler.py": "bbf0bc3eb113594a9d6a6cc64a7e3264835a360570a9d8b99999fef9002270df",
     "core/detectors/tests/test_python_sql.py": "cde1c0de282f646f13e543286a0477013d255aa9d752ee48e4cf6b210984df70",
-    "core/detectors/tests/test_scalar_aliasing.py": "b38c73577926df61f795c08da74e92db3cf98a86501416ddf814c64ddab231da",
+    "core/detectors/tests/test_scalar_aliasing.py": "356ca1d489b6f90256bf866ccd505384dfbd3c609e6c1ab2af9d702eac1a04a9",
     "core/domains/tests/test_public_suffix.py": "89de012e35588a18219ea1a4f5f7cd20228b8b6dca979c85974f46085fb9fa7a",
     "core/engagement/tests/conftest.py": "00f05b606aa4c3b2a652cad6f98cfef14022c5056395a38750c296012985ed9d",
     "core/engagement/tests/test_report.py": "302b6f4dfffd39ebfe2a3b432f4311c340cd990ce0a9081bf685b6eb1e58b1be",

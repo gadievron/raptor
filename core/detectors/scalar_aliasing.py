@@ -264,7 +264,7 @@ class _Function:
         return self.proofs
 
 
-def scalar_access_proofs(ast: Any, source: bytes) -> list[dict[str, Any]]:
+def _scalar_access_proofs(ast: Any, source: bytes) -> list[dict[str, Any]]:
     """Return narrow language-level access proofs, never a clean verdict."""
     if len(source) > _MAX_SOURCE_BYTES or not isinstance(ast, dict):
         raise _Unsupported("source/AST cap")
@@ -396,7 +396,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
                 capture_error = None
             if proc.returncode != 0 or len(payload) > _MAX_AST_BYTES:
                 raise _Unsupported("Clang AST failed or exceeded its output cap")
-            proofs = scalar_access_proofs(json.loads(payload), source)
+            proofs = _scalar_access_proofs(json.loads(payload), source)
             candidate_points = {(c["file"], c["line"]) for c in candidates}
             for proof in proofs:
                 origin = view.origin_of(proof["line"])
