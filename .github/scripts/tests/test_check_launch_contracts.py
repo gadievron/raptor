@@ -255,3 +255,59 @@ def test_path_diagnostics_escape_control_characters(gate):
     report = gate._bounded([path], "paths")
     assert repr(path) in report
     assert "\n" not in report and "\r" not in report and "\t" not in report
+
+
+
+@pytest.mark.parametrize("missing_digest", ["old-missing", "MISSING"])
+def test_pin_diagnostics_retain_sorted_reviewed_current_and_missing(
+        gate, tmp_path, monkeypatch, missing_digest):
+    import hashlib
+    from types import SimpleNamespace
+
+    (tmp_path / "z.py").write_bytes(b"current-z")
+    (tmp_path / "a.py").write_bytes(b"current-a")
+    reviewed = {"z.py": "old-z", "missing.py": missing_digest, "a.py": "old-a"}
+    _write_catalogue(tmp_path, {
+        "sites": [], "sources": reviewed, "shell_routers": {}})
+    monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
+        inventory=lambda root, paths: [],
+        source_witnesses=lambda root, paths, rows: reviewed))
+    original_read = Path.read_bytes
+    reads = []
+
+    def read(path):
+        if path.parent == tmp_path:
+            reads.append(path.name)
+        return original_read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    failures = gate.closure_failures(tmp_path, [])
+    assert len(failures) == 1
+    report = failures[0]
+    assert repr(("a.py", "old-a", hashlib.sha256(b"current-a").hexdigest())) in report
+    assert repr(("missing.py", missing_digest, "MISSING")) in report
+    assert repr(("z.py", "old-z", hashlib.sha256(b"current-z").hexdigest())) in report
+    assert report.index("'a.py'") < report.index("'missing.py'") < report.index("'z.py'")
+    assert sorted(reads) == ["a.py", "z.py"]
+
+
+def test_router_diagnostics_show_reviewed_current_and_missing(gate, tmp_path, monkeypatch):
+    import hashlib
+    from types import SimpleNamespace
+
+    router = tmp_path / "bin/route"
+    router.parent.mkdir()
+    body = b"#!/bin/sh\nexec python3 route.py\n"
+    router.write_bytes(body)
+    _write_catalogue(tmp_path, {
+        "sites": [], "sources": {},
+        "shell_routers": {"bin/route": "old", "bin/retired": "old-retired"}})
+    monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
+        inventory=lambda root, paths: [], source_witnesses=lambda *args: {},
+        shell_routes=lambda *args: {"delegates": True, "modules": []}))
+    failures = gate.closure_failures(tmp_path, ["bin/route"])
+    assert len(failures) == 1
+    report = failures[0]
+    assert repr(("bin/retired", "old-retired", "MISSING")) in report
+    assert repr(("bin/route", "old", hashlib.sha256(body).hexdigest())) in report
+    assert report.index("'bin/retired'") < report.index("'bin/route'")
