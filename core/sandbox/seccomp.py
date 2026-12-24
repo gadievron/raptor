@@ -815,7 +815,7 @@ def check_seccomp_available() -> bool:
         return True
 
 
-def _make_seccomp_preexec(profile: str, block_udp: bool = False,
+def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                           audit_mode: bool = False,
                           observe_mode: bool = False,
                           allow_unix_sockets: bool = False,

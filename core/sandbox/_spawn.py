@@ -2386,7 +2386,7 @@ def run_sandboxed(
 
     if _native_retirement_owner is not None and skip_pid_ns:
         _disable_native_retirement(
-            SandboxSetupError("private PID namespace retirement is unavailable"))
+            RuntimeError("private PID namespace retirement is unavailable"))
     try:
         _key_launch_exclusions = existing_key_launch_exclusions()
     except (ExistingKeyRefused, OSError) as error:
@@ -3572,7 +3572,7 @@ def run_sandboxed(
             if (_audit_engaged or _proxy_forwarder_fn is not None
                     or _unix_scope_parent_sock is not None
                     or not hasattr(os, "pidfd_open")):
-                _disable_native_retirement(SandboxSetupError(
+                _disable_native_retirement(RuntimeError(
                     "native terminal certification is unavailable for this owner set"))
             else:
                 try:
