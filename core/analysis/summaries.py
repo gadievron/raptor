@@ -236,7 +236,7 @@ def _parse_evidence_tier(data: dict[str, Any]) -> EvidenceTier:
     return EvidenceTier.XREF_BACKED
 
 
-def parse_taint_lines(raw: str) -> list[TaintRule]:
+def _parse_taint_lines(raw: str) -> list[TaintRule]:
     """Parse SUMMARY_TAINT: lines from Joern query output."""
     rules = []
     for line in raw.splitlines():
@@ -258,7 +258,7 @@ def parse_taint_lines(raw: str) -> list[TaintRule]:
     return rules
 
 
-def parse_guard_lines(raw: str) -> list[Precondition]:
+def _parse_guard_lines(raw: str) -> list[Precondition]:
     """Parse SUMMARY_GUARD: lines from Joern query output."""
     guards = []
     for line in raw.splitlines():
@@ -278,7 +278,7 @@ def parse_guard_lines(raw: str) -> list[Precondition]:
     return guards
 
 
-def parse_return_lines(raw: str) -> list[ReturnCondition]:
+def _parse_return_lines(raw: str) -> list[ReturnCondition]:
     """Parse SUMMARY_RETURN: lines from Joern query output."""
     returns = []
     for line in raw.splitlines():
@@ -298,7 +298,7 @@ def parse_return_lines(raw: str) -> list[ReturnCondition]:
     return returns
 
 
-def parse_error_lines(raw: str) -> list[str]:
+def _parse_error_lines(raw: str) -> list[str]:
     """Parse SUMMARY_ERROR: lines from Joern query output."""
     errors = []
     for line in raw.splitlines():
@@ -313,7 +313,7 @@ def parse_error_lines(raw: str) -> list[str]:
     return errors
 
 
-def build_summary_from_query_outputs(
+def _build_summary_from_query_outputs(
     function: str,
     file: str,
     *,
@@ -331,10 +331,10 @@ def build_summary_from_query_outputs(
     return FunctionSummary(
         function=function,
         file=file,
-        taint_rules=parse_taint_lines(taint_output),
-        preconditions=parse_guard_lines(guard_output),
-        returns=parse_return_lines(return_output),
-        error_paths=parse_error_lines(error_output),
+        taint_rules=_parse_taint_lines(taint_output),
+        preconditions=_parse_guard_lines(guard_output),
+        returns=_parse_return_lines(return_output),
+        error_paths=_parse_error_lines(error_output),
         callees=callees or [],
         callers=callers or [],
         state_transitions=state_transitions or [],
