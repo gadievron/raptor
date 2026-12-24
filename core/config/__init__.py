@@ -293,7 +293,7 @@ class RaptorConfig:
     CODEQL_THREAT_MODELS: ClassVar[tuple] = ("local",)
 
     # Timeout Configuration (seconds)
-    DEFAULT_TIMEOUT = 1800          # 30 minutes
+    DEFAULT_TIMEOUT: int | None = 1800          # 30 minutes
     SEMGREP_TIMEOUT = 900            # 15 minutes (scan over local rule dirs)
     SEMGREP_PACK_TIMEOUT = 300       # 5 minutes (registry pack: fetch + scan)
     SEMGREP_RULE_TIMEOUT = 120       # 2 minutes per rule
