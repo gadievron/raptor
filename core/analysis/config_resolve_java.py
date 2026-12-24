@@ -492,7 +492,7 @@ def _receiver_discipline(method_node, receiver: str,
             scope.type == "for_statement" and any(
                 child == declaration for child in scope.children_by_field_name("init")))))
     if (declaration is None or declaration.type != "local_variable_declaration"
-            or not local_scope or load_node is None
+            or not local_scope or scope is None or load_node is None
             or declaration.end_byte > load_node.start_byte
             or not (scope.start_byte <= load_node.start_byte
                     and load_node.end_byte <= scope.end_byte
