@@ -348,7 +348,7 @@ _INC_C_RE = re.compile(
 # Same bounded ordinary signature arm as _INC_C_RE, separated only to
 # demand stronger NEW override evidence than a preprocessor directive.
 _INC_C_FUNCTION_RE = re.compile(
-    r'(?m)^[^\S\n]*(?:[\w*][\w* \t]*)?[\w* \t]\w\s*\([^;{)]*\)\s*\{'
+    r'(?m)^[^\S\n]*+(?:[\w*][\w* \t]*\w|(?<=[ \t])\w)\s*+\([^;{)]*+\)\s*+\{'
 )
 
 

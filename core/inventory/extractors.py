@@ -462,11 +462,11 @@ class JavaScriptExtractor:
     })
 
     _COMMENT_DECLARATION = re.compile(
-        r'^[ \t]*(?:(export)[ \t]+)?(?:async[ \t]+)?function[ \t]+'
-        r'(?:\*[ \t]*)?([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*\('
-        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*'
-        r'(?:,[ \t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*)*)?)'
-        r'\)[ \t]*\{'
+        r'^[ \t]*+(?:(export)[ \t]++)?(?:async[ \t]++)?function[ \t]++'
+        r'(?:\*[ \t]*+)?([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*+\('
+        r'([ \t]*+(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+)*)?)'
+        r'\)[ \t]*+\{'
     )
 
     @classmethod
@@ -2021,7 +2021,7 @@ class JavaExtractor:
                     if (return_type == "record"
                             and brace_depth - _count_braces_outside_strings(line) == 0
                             and re.fullmatch(
-                                r"[ \t]*(?:(?:public|final|abstract)[ \t]+)*record[ \t]+",
+                                r"[ \t]*+(?:(?:public|final|abstract)[ \t]++)*record[ \t]++",
                                 line[:match.start(3)],
                             ) is not None):
                         continue
@@ -2630,9 +2630,9 @@ class PerlExtractor:
 class ShellExtractor:
     """Extract physical shell headers with bounded brace/subshell ownership."""
 
-    _NAME = r'[A-Za-z_][\w.-]*(?:::[A-Za-z_][\w.-]*)*'
-    _POSIX_RE = re.compile(r'^[ \t]*(' + _NAME + r')[ \t]*\([ \t]*\)')
-    _BASH_RE = re.compile(r'^[ \t]*function[ \t]+(' + _NAME + r')(?=$|[ \t(])[ \t]*(?:\([ \t]*\))?')
+    _NAME = r'[A-Za-z_][\w.-]*+(?:::[A-Za-z_][\w.-]*+)*'
+    _POSIX_RE = re.compile(r'^[ \t]*+(' + _NAME + r')[ \t]*+\([ \t]*+\)')
+    _BASH_RE = re.compile(r'^[ \t]*+function[ \t]++(' + _NAME + r')(?=$|[ \t(])[ \t]*+(?:\([ \t]*+\))?')
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
         functions, _ = self.extract_with_limitations(filepath, content)
@@ -3173,17 +3173,17 @@ class GenericExtractor:
 
     # Closed Kotlin type-parameter headers; raw declaration observations only.
     _KT_GENERIC_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
-    _KT_GENERIC_LAYOUT = r"[ \t\r\n]*"
+    _KT_GENERIC_LAYOUT = r"[ \t\r\n]*+"
     _KT_GENERIC_PARAM = (_KT_GENERIC_IDENT + _KT_GENERIC_LAYOUT + r":"
                          + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT)
     _KT_GENERIC_HEAD = re.compile(
-        r"^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
-        r"operator|infix|override|open|final)[ \t]+){0,8}fun[ \t]+"
+        r"^[ \t]*+(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]++){0,8}fun[ \t]++"
         r"(?P<generic><" + _KT_GENERIC_LAYOUT + r"(?P<typeparams>"
         + _KT_GENERIC_IDENT + r"(?:" + _KT_GENERIC_LAYOUT + r","
         + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT + r"){0,3})"
         + _KT_GENERIC_LAYOUT + r">)" + _KT_GENERIC_LAYOUT
-        + r"(?P<name>" + _KT_GENERIC_IDENT + r")[ \t\r\n]*\("
+        + r"(?P<name>" + _KT_GENERIC_IDENT + r")[ \t\r\n]*+\("
         + _KT_GENERIC_LAYOUT + r"(?P<parameters>(?:" + _KT_GENERIC_PARAM
         + r"(?:" + _KT_GENERIC_LAYOUT + r"," + _KT_GENERIC_LAYOUT
         + _KT_GENERIC_PARAM + r"){0,7})?)" + _KT_GENERIC_LAYOUT + r"\)"
@@ -3243,12 +3243,12 @@ class GenericExtractor:
     _KT_EXTENSION_PARAM = (_KT_EXTENSION_IDENT + r"[ \t]*:[ \t]*"
                            + _KT_EXTENSION_IDENT)
     _KT_EXTENSION_HEAD = re.compile(
-        r"^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
-        r"operator|infix|override|open|final)[ \t]+){0,8}fun[ \t]+"
-        + _KT_EXTENSION_IDENT + r"\.(?P<name>" + _KT_EXTENSION_IDENT + r")[ \t]*\("
-        r"[ \t]*(?:" + _KT_EXTENSION_PARAM + r"(?:[ \t]*,[ \t]*"
-        + _KT_EXTENSION_PARAM + r"){0,7})?[ \t]*\)[ \t]*"
-        r"(?::[ \t]*" + _KT_EXTENSION_IDENT + r"[ \t]*)?\{"
+        r"^[ \t]*+(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]++){0,8}fun[ \t]++"
+        + _KT_EXTENSION_IDENT + r"\.(?P<name>" + _KT_EXTENSION_IDENT + r")[ \t]*+\("
+        r"[ \t]*+(?:" + _KT_EXTENSION_PARAM + r"(?:[ \t]*+,[ \t]*+"
+        + _KT_EXTENSION_PARAM + r"){0,7})?[ \t]*+\)[ \t]*+"
+        r"(?::[ \t]*+" + _KT_EXTENSION_IDENT + r"[ \t]*+)?\{"
     )
 
     @classmethod
@@ -3313,13 +3313,13 @@ class GenericExtractor:
         return found
 
     _RUST_RAW_FN_HEAD = re.compile(
-        r'^[ \t]*(?:pub[ \t]+)?(?:async[ \t]+)?fn[ \t]+'
-        r'(r\#[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*'
-        r'\([ \t]*(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
-        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*'
-        r'(?:,[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
-        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*)*)?\)[ \t]*'
-        r'(?:->[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*)?\{'
+        r'^[ \t]*+(?:pub[ \t]++)?(?:async[ \t]++)?fn[ \t]++'
+        r'(r\#[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*+'
+        r'\([ \t]*+(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+)*)?\)[ \t]*+'
+        r'(?:->[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+)?\{'
     )
 
     @classmethod
@@ -3356,14 +3356,14 @@ class GenericExtractor:
         return found
 
     _SCALA_SYMBOLIC_HEAD = re.compile(
-        r'^[ \t]*(?:(?:private|protected|override|final|implicit|inline|transparent|'
-        r'infix)[ \t]+){0,8}def[ \t]+'
-        r'([!%&*+\-:=>?^|~]{1,16})[ \t]*'
-        r'\([ \t]*(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
-        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*'
-        r'(?:,[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
-        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*)*)?\)[ \t]*'
-        r':[ \t]*[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*=[ \t]*(?=\S)'
+        r'^[ \t]*+(?:(?:private|protected|override|final|implicit|inline|transparent|'
+        r'infix)[ \t]++){0,8}def[ \t]++'
+        r'([!%&*+\-:=>?^|~]{1,16})[ \t]*+'
+        r'\([ \t]*+(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+)*)?\)[ \t]*+'
+        r':[ \t]*+[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+=[ \t]*+(?=\S)'
     )
 
     @classmethod

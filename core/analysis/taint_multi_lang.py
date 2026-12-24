@@ -174,12 +174,12 @@ _JAVA_FUNC = re.compile(
 
 _GO_RECEIVER_TYPE_ARGS = (
     r"(?=\[[^\]]{1,400}\])"
-    r"\[\s*[^\W\d]\w*(?:\s*,\s*[^\W\d]\w*)*(?:\s*,)?\s*\]"
+    r"\[\s*+[^\W\d]\w*+(?:\s*+,\s*+[^\W\d]\w*+)*(?:\s*+,)?\s*+\]"
 )
 
 _GO_FUNC = re.compile(
-    r"func\s+(?:\(\s*(?:\w+\s+)?\*?\w+"
-    rf"(?:\s*{_GO_RECEIVER_TYPE_ARGS})?\s*\)\s+)?(?!func\b)(\w+)\s*\(([^)]{{0,400}})\)"
+    r"func\s++(?:\(\s*+(?:\w+\s++)?\*?\w+"
+    rf"(?:\s*+{_GO_RECEIVER_TYPE_ARGS})?\s*+\)\s++)?(?!func\b)(\w+)\s*+\(([^)]{{0,400}})\)"
 )
 
 # The whitespace before the parameter list rides inside the optional
@@ -938,7 +938,7 @@ def _extract_go_functions(
                 result_shapes[body_start] = shape
             if receiver_info is not None or receiver_bindings is not None:
                 header = content[match.start():match.start(1)]
-                receiver = re.match(r"func\s+\(\s*(\w+)\s+\*?(\w+)", header)
+                receiver = re.match(r"func\s++\(\s*+(\w+)\s++\*?(\w+)", header)
                 if receiver is not None:
                     key = (name, body_start, body_end)
                     if receiver_bindings is not None:
@@ -1370,8 +1370,8 @@ def _extract_go_alias_flows(
             # Only initialized identifier declarations, optionally string,
             # share the copy rules. Complex types stay unsupported.
             match = re.fullmatch(
-                r"(?:var|const)\s+(\w+(?:\s*,\s*\w+)*)"
-                r"(?:\s+string)?\s*=\s*(.+)", statement,
+                r"(?:var|const)\s++(\w++(?:\s*+,\s*+\w++)*)"
+                r"(?:\s++string)?\s*+=(?:\s(?=[\s\S]))*+(\S.*|[^\S\n])", statement,
             )
             if match is None:
                 break
