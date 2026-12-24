@@ -30,32 +30,6 @@ class JournalProtectionCheckFailed(JournalProtectionRefused):
         self._original_context = BaseException.__context__.__get__(original, type(original))
         self._original_suppressed = BaseException.__suppress_context__.__get__(original, type(original))
 
-    def reraise_original(self):
-        original = self.original
-        # Optional diagnostics must never prevent restoration of the primary.
-        # Accept only builtin containers so note discovery cannot invoke an
-        # arbitrary iterator or consume an unbounded iterable.
-        try:
-            notes = getattr(self, "__notes__", ())
-            notes = notes[:32] if type(notes) in (list, tuple) else ()
-        except BaseException:
-            notes = ()
-        for note in notes:
-            try:
-                if note not in getattr(original, "__notes__", ()):
-                    BaseException.add_note(original, note)
-            except BaseException:
-                pass  # Diagnostics never replace the selected primary.
-        try:
-            # Same original object/failure frames; transport adds frames.
-            raise BaseException.with_traceback(original, self._original_tb)
-        finally:
-            # Avoid retaining an original<->carrier automatic context cycle.
-            BaseException.__cause__.__set__(original, self._original_cause)
-            BaseException.__context__.__set__(original, self._original_context)
-            BaseException.__suppress_context__.__set__(original, self._original_suppressed)
-
-
 @contextmanager
 def original_journal_protection_check():
     """Transport failures from a FIRST-PARTY protection operation only.

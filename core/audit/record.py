@@ -781,59 +781,8 @@ def _load_verified_audit_log_disclosed(out_dir: Path, *, original_record_out=Non
     return verified, disclosure, dropped
 
 
-def load_existing_verified_audit_log(
-    out_dir: Path, *, expected_data_home: Path,
-) -> list[dict[str, Any]]:
-    """Read authenticated rows using an existing key and an owning scope.
-
-    The caller selects the trusted data home and supplies any required writer
-    exclusion. No key is created. Key-custody and cleanup failures propagate;
-    they are not converted into an empty authoritative result. The return
-    occurs after postvalidation and descriptor cleanup have completed.
-
-    An already-active scope is refused: nested readers must use
-    load_verified_audit_log within their owner's lifetime and defer their
-    final success acknowledgement until that owner exits.
-    """
-    from core.coverage import journal_mac
-    from core.security.mac_key import ExistingKeyRefused
-
-    if journal_mac._verification_context_if_present() is not None:
-        raise ExistingKeyRefused("audit log read requires its own verification scope")
-    with journal_mac.existing_key_verification(
-        expected_data_home=expected_data_home, out_dir=out_dir,
-    ):
-        verified = load_verified_audit_log(out_dir)
-    return verified
-
-
 class AuditLogGateInputRefused(JournalProtectionRefused):
     """Known input loss cannot justify absence-dependent original gates."""
-
-
-def load_existing_record_gate_audit_log(out_dir: Path, *, expected_data_home: Path):
-    """Original authenticated read refusing observed loss before G3.
-
-    No known loss does NOT attest undeleted, ordered history. This API only
-    prevents parser/filter/budget losses from masquerading as complete input.
-    Security acceptance of observable-list G3 remains a separate condition.
-    """
-    from core.coverage import journal_mac
-    from core.security.mac_key import ExistingKeyRefused
-
-    if journal_mac._verification_context_if_present() is not None:
-        raise ExistingKeyRefused("record gate read requires its own verification scope")
-    with journal_mac.existing_key_verification(
-        expected_data_home=expected_data_home, out_dir=out_dir,
-        require_material_custody=True,
-    ):
-        verified, disclosure, dropped = _load_verified_audit_log_disclosed(
-            out_dir, original_record_out=out_dir)
-        if not disclosure.complete or dropped:
-            raise AuditLogGateInputRefused(
-                "record gate input has known loss; preserve and inspect the original trail",
-            )
-    return verified
 
 
 def load_existing_record_intake(

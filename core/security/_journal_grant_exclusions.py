@@ -452,33 +452,6 @@ def consume_original_grant_policy(prepared, *, reads_restricted):
     return snapshot
 
 
-def capture_original_grant_exclusions(*, reads_restricted):
-    """Observe original metadata before native rule/target preparation.
-
-    Default unowned calls do no account/config/key discovery. Selected calls
-    require a fresh readonly original participant; no key load/mint/read is
-    permitted here. This snapshot cannot authorize native execution.
-    """
-    origin_module = sys.modules.get("core.startup._journal_initial_origin")
-    journal_mac = sys.modules.get("core.coverage.journal_mac")
-    if origin_module is None and journal_mac is None:
-        return None
-    with original_journal_protection_check():
-        origin = (None if origin_module is None
-                  else origin_module._initial_journal_origin_if_present())
-        if origin is None:
-            if journal_mac is not None and (
-                    journal_mac._EXISTING_VERIFICATION.get() is not None
-                    or journal_mac._JOURNAL_MATERIAL.get() is not None):
-                raise OriginalGrantExclusionRefused("original initial configuration association required")
-            return None
-        if reads_restricted is not True:
-            raise OriginalGrantExclusionRefused("original key requires read-restricted final rules")
-        if journal_mac is None:
-            from core.coverage import journal_mac
-        return _capture_owned(origin, journal_mac)
-
-
 def _validate_snapshot(snapshot):
     if type(snapshot) is not tuple or len(snapshot) != 4:
         raise OriginalGrantExclusionRefused("original captured exclusion shape required")
