@@ -589,3 +589,168 @@ def test_journal_loader_propagates_shared_key_refusal(
     assert len(calls) == 1
     assert calls[0][0] is path
     assert calls[0][1] is (replacement if replace_reader else None)
+
+
+@pytest.fixture(autouse=True)
+def _owned_additive_journal_metadata(request):
+    """Own the four declared DATA-only journal operations, lazily."""
+    selected = request.node.cls is TestAdditiveFieldForwardCompat and request.node.originalname in (
+        "test_covered_additive_field_demotes_to_tampered",
+        "test_uncovered_additive_field_is_ignored_and_unauthenticated",
+        "test_run_path_stamped_resolved_and_mac_covered",
+        "test_covered_body_field_round_trips_verified",
+    )
+    if not selected:
+        yield
+        return
+    # These are genuine coverage fixtures; teardown stays inside their
+    # existing patch, egress, scratch and inherited-XDG lifetimes.
+    for dependency in ("_isolated_mac_keys", "_owned_tool_scratch"):
+        request.getfixturevalue(dependency)
+    tmp_path = request.getfixturevalue("tmp_path")
+    import stat
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+    from core.llm.budget_errors import LLMBudgetExceededError
+
+    owner = mac_key._parent_owner_state()
+    credentials = mac_key._normal_launch_credentials()
+    inherited_text = os.environ.get("XDG_DATA_HOME")
+    assert type(inherited_text) is str and Path(inherited_text).is_absolute()
+    inherited = Path(inherited_text)
+    final_home = tmp_path / "xdg"
+    final_text = str(final_home)
+    assert inherited != final_home
+    expected_key = final_home / "raptor" / "journal-mac.key"
+    selector = journal_mac._key_path
+    selector_code = selector.__code__
+    record_type = mac_key._NormalKeyDenialRecord
+    scope_type = descriptors._ProcessMetadataScope
+
+    def private_directory_identity(path):
+        assert path.is_absolute() and path.resolve() == path
+        info = os.stat(path, follow_symlinks=False)
+        assert stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+        assert stat.S_IMODE(info.st_mode) & 0o077 == 0
+        return info.st_dev, info.st_ino
+
+    inherited_identity = private_directory_identity(inherited)
+    temporary_identity = private_directory_identity(tmp_path)
+
+    def require_owner(*, final):
+        current = mac_key._parent_owner_state()
+        assert current[:2] == owner[:2] and current[2] is owner[2]
+        # Only the bodies' declared XDG transition is permitted. HOME and
+        # explicit configuration, process/task and credentials stay original.
+        assert current[3][0] == owner[3][0] and current[3][2] == owner[3][2]
+        assert current[3][1] == (final_text if final else inherited_text)
+        assert mac_key._normal_launch_credentials() == credentials
+        assert private_directory_identity(inherited) == inherited_identity
+        assert private_directory_identity(tmp_path) == temporary_identity
+        assert journal_mac._key_path is selector and selector.__code__ is selector_code
+        assert mac_key._NormalKeyDenialRecord is record_type
+        assert descriptors._ProcessMetadataScope is scope_type
+        if final:
+            private_directory_identity(final_home)
+            assert selector() == expected_key
+        else:
+            assert selector() == inherited / "raptor" / "journal-mac.key"
+
+    def require_clean_phase(*, final):
+        mac_key._normal_denial_process()
+        require_owner(final=final)
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None and native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+
+    mac_key._normal_denial_process()  # Before any possibly inherited mutex.
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase(final=False)
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        # No final root or key is acquired here. Original bodies create it
+        # only after their explicit final-XDG selection and actual append.
+        try:
+            os.stat(final_home, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("additive journal data home must start absent")
+        scope = mac_key._original_process_metadata_scope()
+        assert type(scope) is scope_type
+    body_error = None
+    try:
+        yield  # No NORMAL/material lock or material context spans the body.
+    except BaseException as error:
+        body_error = error
+        raise
+    finally:
+        faults = []
+        try:
+            mac_key._normal_denial_process()
+            require_owner(final=True)
+            with mac_key._NORMAL_DENIAL_LOCK:
+                require_clean_phase(final=True)
+                assert mac_key._NORMAL_METADATA_SCOPE is scope
+                assert mac_key._NORMAL_DENIAL_RECORDS is registry
+                assert descriptors._ACTIVE == {scope}
+                scope.require_active()
+                scope.require_cleanup_owner()
+                owned = tuple(registry.items())
+                assert len(owned) == 1  # Exactly the real journal purpose.
+                info = os.stat(expected_key, follow_symlinks=False)
+                assert owned[0][0] == mac_key._normal_key_metadata(info)
+                tokens = []
+                for identity, record_owner in owned:
+                    assert type(record_owner) is record_type
+                    assert record_owner.identity == identity
+                    record_owner.require_current()  # Original root/name/FD chain.
+                    for record in record_owner.records:
+                        token = record["child_token"]
+                        assert token.scope is scope
+                        tokens.append(token)
+                assert len({id(token) for token in tokens}) == len(tokens)
+                assert len(tokens) == len(scope.records)
+                assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                try:
+                    for _, record_owner in owned:
+                        try:
+                            faults.extend(mac_key._retire_key_fd_records(record_owner.records))
+                        except BaseException as error:
+                            faults.append(error)
+                finally:
+                    try:
+                        faults.extend(scope.retire())
+                    except BaseException as error:
+                        faults.append(error)
+                if not faults:
+                    assert scope.closed and not descriptors._ACTIVE
+                    assert all(token.state == "closed" for token in tokens)
+                    require_clean_phase(final=True)
+                    for identity, record_owner in owned:
+                        assert registry[identity] is record_owner
+                        del registry[identity]
+                    assert not registry and mac_key._NORMAL_METADATA_SCOPE is scope
+                    mac_key._NORMAL_METADATA_SCOPE = None
+        except BaseException as error:
+            faults.append(error)
+        if faults:
+            mac_key._finish_parent_context(body_error, faults, LLMBudgetExceededError)
