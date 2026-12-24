@@ -1401,7 +1401,8 @@
     "core/security/tests/test_original_store_native_view.py": "b8f1c94cf7ffa8ef7e975b154dd1f4c3cea2b93c0d3fda301ece6c549761cbad",
     "core/security/tests/test_record_platform_dispatch.py": "3f7a94a0ce5a486d230033823860df8f366b380795404d3853bc1d5a5e6267a5",
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
-    "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81"
+    "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
+    ".github/tests/test_required_executed_collection_skip.py": "c7e732982158d041451a82e3a295050f18a96418f304de6151eae537403874bb"
   },
   "sites": [
     {
@@ -54163,6 +54164,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Fresh -B Python child exercises the actual scorecard fixture through cold client import, nested owners and reload, checking loader metadata and restoration of real methods. The caller supplies source-first PYTHONPATH, captures child output and waits with a 60-second subprocess timeout; no SDK client is constructed."
+    },
+    {
+      "path": ".github/tests/test_required_executed_collection_skip.py",
+      "scope": "gate",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Owned source-loaded stdlib CI gate definitions; synthetic JUnit and empty temporary public test files only. No declared witness/compiler/ASAN/native modules or bodies imported or executed; no process launch."
     }
   ],
   "shell_routers": {
