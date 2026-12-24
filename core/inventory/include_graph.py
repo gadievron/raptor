@@ -994,7 +994,7 @@ def _norm_key(file_path: str) -> str:
             if file_path else "")
 
 
-def executed_before(
+def _executed_before(
     graph: dict[str, Any], entry: str, file_path: str,
     line: int | None = None,
 ) -> bool | None:
@@ -1208,7 +1208,7 @@ def bootstrap_context_for_file(
     return ctx
 
 
-def directly_requestable_library(entry: dict[str, Any]) -> bool:
+def _directly_requestable_library(entry: dict[str, Any]) -> bool:
     """The "dual" QUERY (never a stored label): included by others
     AND carrying no file-scope direct-access guard."""
     return (entry.get("role") == "library"
