@@ -131,6 +131,8 @@ jobs:
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             -n auto --dist loadfile --no-loadscope-reorder \
             "${core_key_nodes[@]/#/--deselect=}" \
+            "--deselect=core/audit/tests/test_detector_cache.py::TestPerFilePartialInvalidation::test_only_the_changed_file_recomputes" \
+            "--deselect=core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane" \
             -q --durations=25 --tb=short \
             --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml" || status=$?
           index=0
@@ -180,6 +182,55 @@ jobs:
           PY_CHECK
           exit "$status"
 
+      - name: Run process-isolated detector controls
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/audit/tests/test_detector_cache.py::TestPerFilePartialInvalidation::test_only_the_changed_file_recomputes"
+            "core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-detector-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-detector-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-detector-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, cls, method = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-detector-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".") + "." + cls
+              assert (case.get("classname"), case.get("name")) == (classname, method)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            rc=1
+          fi
+          exit "$rc"
+
       - name: Stop LLM hostname tripwire and check connections
         if: always()
         run: |
@@ -195,6 +246,9 @@ jobs:
           for index in {1..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
           done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-detector-fresh-${index}.xml")
+          done
           python3 .github/scripts/check_skip_budget.py \
             --lane nightly-default --full "${junit_args[@]}"
 
@@ -207,6 +261,8 @@ jobs:
             ${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml
             ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml
             ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv
+            ${{ runner.temp }}/pytest-detector-fresh-*.xml
+            ${{ runner.temp }}/pytest-detector-fresh-pids.txt
             ${{ runner.temp }}/llm-tripwire/**/*.jsonl
             ${{ runner.temp }}/llm-hosts/*.jsonl
             ${{ runner.temp }}/llm-hosts/endpoints.json
