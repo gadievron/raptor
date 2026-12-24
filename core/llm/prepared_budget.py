@@ -29,6 +29,7 @@ _FIELDS = frozenset({
     "top_p", "top_k", "stop", "stop_sequences", "tools", "tool_choice", "response_format",
     "parallel_tool_calls", "thinking", "metadata", "output_config", "betas", "stream",
     "seed", "user", "logprobs", "top_logprobs", "n",
+    "reasoning_effort",
 })
 
 
@@ -187,6 +188,12 @@ def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
         raise LLMCallAdmissionRefused("prepared request unavailable: invalid JSON") from error
     if not isinstance(payload, dict) or set(payload) - _FIELDS:
         _unavailable("unsupported envelope fields")
+    if "reasoning_effort" in payload and (
+        path not in _CHAT_PATHS
+        or payload["reasoning_effort"] not in
+        ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+    ):
+        _unavailable("unsupported reasoning effort")
     if (not isinstance(payload.get("model"), str)
             or payload["model"] != provider.config.model_name):
         _unavailable("model mismatch")

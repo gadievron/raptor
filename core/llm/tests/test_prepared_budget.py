@@ -60,6 +60,26 @@ def test_actual_wire_ceiling_overrides_the_cached_configuration_default():
     assert quote.reservation_tokens == len(request.content) + 2
 
 
+def test_reasoning_effort_is_quoted_within_the_completion_ceiling():
+    provider = _provider("gpt-6-sol")
+    body = _body("gpt-6-sol", max_tokens=None,
+                 max_completion_tokens=128, reasoning_effort="high",
+                 response_format={"type": "json_object"})
+    body.pop("max_tokens")
+    request = _request(body)
+    quote = quote_prepared_request(request, provider)
+    assert quote.reservation_tokens == len(request.content) + 128
+
+
+@pytest.mark.parametrize("effort", ["unlimited", 7, None])
+def test_unrecognised_reasoning_effort_is_unavailable(effort):
+    body = _body("gpt-6-sol", max_tokens=None,
+                 max_completion_tokens=128, reasoning_effort=effort)
+    body.pop("max_tokens")
+    with pytest.raises(LLMCallAdmissionRefused, match="reasoning effort"):
+        quote_prepared_request(_request(body), _provider("gpt-6-sol"))
+
+
 def test_positive_configured_price_includes_input_when_catalogue_entry_is_absent():
     provider = _provider("quoted-rate-control", rate=0.02)
     request = _request(_body(provider.config.model_name))

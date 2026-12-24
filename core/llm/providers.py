@@ -35,6 +35,7 @@ from .model_capabilities import (
     supports_temperature as supports_temperature,
     thinking_shares_output_budget as thinking_shares_output_budget,
 )
+from .model_data import PROVIDER_ENDPOINTS
 
 # Wire-shape types for tool-use turn primitive. These live in
 # ``core.llm.tool_use.types`` (zero dependencies on this module);
@@ -1718,6 +1719,7 @@ def _openai_sampling_kwargs(
     model_name: str,
     max_tokens: int,
     temperature: float | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Return the correct token-limit (+ optional temperature) kwargs for an
     OpenAI chat.completions call, branching on the reasoning-model contract.
@@ -1726,7 +1728,10 @@ def _openai_sampling_kwargs(
     only). Classic models → ``max_tokens`` and the requested temperature.
     """
     if _is_openai_reasoning_model(model_name):
-        return {"max_completion_tokens": max_tokens}
+        kw: dict[str, Any] = {"max_completion_tokens": max_tokens}
+        if reasoning_effort is not None:
+            kw["reasoning_effort"] = reasoning_effort
+        return kw
     kw: dict[str, Any] = {"max_tokens": max_tokens}
     if temperature is not None:
         kw["temperature"] = temperature
@@ -1749,19 +1754,15 @@ class OpenAICompatibleProvider(LLMProvider):
             msg = "OpenAI SDK not installed. Run: pip install openai"
             raise ImportError(msg)
 
-        # Dispatcher route only when (a) dispatcher session is set,
-        # (b) provider is OpenAI proper (not Ollama / vLLM / LM Studio),
-        # AND (c) ``api_base`` is None — i.e., default upstream is
-        # ``api.openai.com``. Operators routing through a custom
-        # OpenAI-compatible gateway (e.g. corporate proxy at
-        # ``my-corp-gw/v1``) keep their ``api_base`` and the
-        # dispatcher's hard-coded ``api.openai.com`` upstream would
-        # be the wrong destination — fall back to env-direct in
-        # that case.
+        # The dispatcher serves OpenAI's public endpoint. Keep custom
+        # gateways on the direct SDK path so requests reach their configured host.
         use_dispatcher = (
             os.environ.get("RAPTOR_LLM_SOCKET")
             and config.provider == "openai"
-            and not config.api_base
+            and (
+                not config.api_base
+                or config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]
+            )
         )
         from core.llm.model_brokers import model_broker
         broker = model_broker(config.provider)
@@ -1809,7 +1810,18 @@ class OpenAICompatibleProvider(LLMProvider):
                 "OpenAICompatibleProvider: direct SDK (no dispatcher) provider=%s", config.provider
             )
 
-        self._init_instructor(lambda: instructor.from_openai(self.client))
+        # GPT-6 Sol/Luna Chat Completions only allow function calling at
+        # reasoning_effort=none. JSON mode keeps structured review at the
+        # requested effort without changing the review schema.
+        json_reasoning = (
+            config.provider == "openai"
+            and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
+            and config.reasoning_effort != "none"
+        )
+        self._init_instructor(lambda: instructor.from_openai(
+            self.client,
+            mode=instructor.Mode.JSON if json_reasoning else instructor.Mode.TOOLS,
+        ))
 
         # Flips on first detection that this provider's bound model
         # rejects function-calling (older Ollama models, smaller
@@ -1818,7 +1830,7 @@ class OpenAICompatibleProvider(LLMProvider):
         # straight to the JSON-protocol synthesis fallback rather
         # than wasting another round-trip. Per-instance, not
         # persisted — a fresh process re-detects on first turn.
-        self._tool_use_unsupported = False
+        self._tool_use_unsupported = json_reasoning
 
         # _endpoint_display, never the raw api_base: with OLLAMA_HOST
         # pointed at a remote inference server, the raw value would
@@ -1846,6 +1858,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     self.config.model_name,
                     kwargs.get("max_tokens", self.config.max_tokens),
                     kwargs.get("temperature", self.config.temperature),
+                    self.config.reasoning_effort,
                 ),
             )
             duration = time.monotonic() - t_start
@@ -1981,6 +1994,7 @@ class OpenAICompatibleProvider(LLMProvider):
                         self.config.model_name,
                         kwargs.get("max_tokens", self.config.max_tokens),
                         temperature,
+                        self.config.reasoning_effort,
                     ),
                 )
                 duration = time.monotonic() - t_start
@@ -2146,7 +2160,10 @@ class OpenAICompatibleProvider(LLMProvider):
         kwargs: dict[str, Any] = {
             "model": self.config.model_name,
             "messages": wire_messages,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(
+                self.config.model_name, max_tokens,
+                reasoning_effort=self.config.reasoning_effort,
+            ),
         }
         if tool_schemas:
             kwargs["tools"] = tool_schemas
@@ -2405,7 +2422,10 @@ class OpenAICompatibleProvider(LLMProvider):
             "model": self.config.model_name,
             "messages": wire_messages,
             "stream": True,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(
+                self.config.model_name, max_tokens,
+                reasoning_effort=self.config.reasoning_effort,
+            ),
         }
         # Without include_usage the OpenAI streaming API sends NO
         # usage payload at all — every streamed turn recorded zero

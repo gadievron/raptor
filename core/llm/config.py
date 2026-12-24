@@ -284,6 +284,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                                 temperature=0.7,
                                 cost_per_1k_tokens=cost_per_1k,
                                 role=entry_role or None,
+                                reasoning_effort=model_entry.get("reasoning_effort") or None,
                             )
                         break
 
@@ -1196,6 +1197,7 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         temperature=0.7,
         cost_per_1k_tokens=cost_per_1k,
         role=entry.get("role") or None,
+        reasoning_effort=entry.get("reasoning_effort") or None,
         bedrock_api=bedrock_api,
         aws_profile=aws_profile,
         aws_region=aws_region,
@@ -1651,6 +1653,7 @@ class ModelConfig:
     cost_per_1k_tokens: float = 0.0  # Fallback rate — used only when model not in MODEL_COSTS
     enabled: bool = True
     role: str | None = None  # "analysis", "code", "consensus", "fallback", "judge", "aggregate"
+    reasoning_effort: str | None = None  # OpenAI reasoning models; omitted by default
     # Bedrock-only: which Bedrock surface to route this model through.
     # ``"mantle"`` (default) → ``bedrock-mantle.<region>.api.aws/anthropic/
     # v1/messages`` (native Anthropic Messages API, bare model IDs, full

@@ -1,4 +1,4 @@
-"""Characterize current auth/transport boundaries before catalog migration.
+"""Characterize auth and transport boundaries for configured models.
 
 These assertions capture current account and transport selection, including
 known differences between direct SDK calls and dispatcher authentication.
@@ -104,10 +104,10 @@ def sdk_routes(monkeypatch, isolated_credentials):
 
 @pytest.mark.parametrize("api_base,expected_base,expected_key", [
     (None, "http://_/openai/v1", "dummy-not-used"),
-    ("https://api.openai.com/v1", "https://api.openai.com/v1", "worker-account"),
+    ("https://api.openai.com/v1", "http://_/openai/v1", "dummy-not-used"),
     ("https://gateway.example.test/v1", "https://gateway.example.test/v1", "worker-account"),
 ])
-def test_openai_proxy_depends_on_absent_base_not_standard_endpoint(
+def test_openai_dispatcher_serves_default_endpoint_only(
     sdk_routes, api_base, expected_base, expected_key,
 ):
     config = ModelConfig(
@@ -123,7 +123,7 @@ def test_openai_proxy_depends_on_absent_base_not_standard_endpoint(
 
 
 @pytest.mark.parametrize("source", ["file-entry", "environment-builder"])
-def test_normal_openai_resolution_materializes_base_and_bypasses_proxy(
+def test_normal_openai_resolution_uses_dispatcher_for_default_endpoint(
     sdk_routes, monkeypatch, source,
 ):
     if source == "file-entry":
@@ -135,10 +135,11 @@ def test_normal_openai_resolution_materializes_base_and_bypasses_proxy(
         monkeypatch.setenv("OPENAI_API_KEY", "worker-account")
         config = _build_openai_compat_config("openai")
     assert config is not None
+    assert config.api_base == "https://api.openai.com/v1"
     provider = sdk_routes.create_provider(config)
     try:
-        assert str(provider.client.base_url).rstrip("/") == "https://api.openai.com/v1"
-        assert provider.client.api_key == "worker-account"
+        assert str(provider.client.base_url).rstrip("/") == "http://_/openai/v1"
+        assert provider.client.api_key == "dummy-not-used"
     finally:
         provider.client.close()
 
