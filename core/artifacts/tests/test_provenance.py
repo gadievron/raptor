@@ -29,7 +29,7 @@ from core.artifacts.provenance import (
     VARIANTS_TEXT_SCHEMA,
     check_free_text_idempotent,
     check_provenance,
-    iter_free_text_fields,
+    _iter_free_text_fields,
     mark_schema_validated,
     provenance_of,
     sanitise_artifact_text,
@@ -241,7 +241,7 @@ class TestFreeText(unittest.TestCase):
 
     def test_iter_yields_nothing_for_unmarked_schema(self):
         self.assertEqual(
-            list(iter_free_text_fields({"a": "# x"}, {"properties": {
+            list(_iter_free_text_fields({"a": "# x"}, {"properties": {
                 "a": {"type": "string"}}})),
             [])
 
