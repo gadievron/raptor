@@ -5792,8 +5792,6 @@ def check_parsed_int_contract(
                     parse_events.setdefault(m.group(1), set()).add(i)
                 continue
             for m in rex.finditer(line):
-                if m.group(1) in ("_", "err"):
-                    continue
                 if c_visibility is None:
                     from core.smt_solver.call_arguments import mask_non_code
 
