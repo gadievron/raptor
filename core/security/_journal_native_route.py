@@ -147,6 +147,8 @@ def bind_original_linux_native_body(execute):
                 route["epoch"] = preparation["epoch"]  # Borrow; only original context closes.
                 preparation["phase"] = "native-dispatching"
             # CompletedProcess is never all-descendant terminal authority.
+            from core.security import _normal_launch_retirement
+            _normal_launch_retirement.note_non_native_execution()
             _mac._NORMAL_DENIAL_SEALED = True
             route["phase"] = "ready"
             result = execute(*args, **kwargs)
@@ -336,6 +338,8 @@ class _OriginalContextPreparation:
             self.lease = _mac.normal_key_launch_epoch()
             preparation["epoch"] = self.lease.__enter__()
             self.entered = True
+            from core.security import _normal_launch_retirement
+            _normal_launch_retirement.note_non_native_execution()
             _mac._NORMAL_DENIAL_SEALED = True
             preparation["phase"] = "ready"
         except BaseException as error:
@@ -420,6 +424,14 @@ def enter_original_context_native_dispatch():
                                    "sandbox.<locals>.run.<locals>._run_spawn_backend")
     if selected and sys._getframe(1).f_locals["skip_mount"] is not False:
         raise OriginalJournalExecutionUnsupported("selected context refuses mountless retry")
+    # Route bookkeeping only; actual namespace terminal proof remains required.
+    caller = sys._getframe(1)
+    expected = "sandbox.<locals>.run.<locals>._run_spawn_backend"
+    if (caller.f_code.co_qualname == expected
+            and caller.f_globals is _context_module().__dict__
+            and caller.f_code is _context_code(expected)):
+        from core.security import _normal_launch_retirement
+        _normal_launch_retirement.note_original_native_context_entry()
     return selected
 
 

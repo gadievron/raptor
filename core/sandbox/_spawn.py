@@ -1791,6 +1791,124 @@ def _conclude_attestation(attest_w: int, foreign: bool) -> None:
         os.close(attest_w)
 
 
+# Hold the builtin C traceback getter before any transport can fail. Foreign
+# exception metadata is not consulted until every owned retirement was tried.
+_NATIVE_RETIREMENT_TRACEBACK = BaseException.__dict__["__traceback__"].__get__
+
+
+def _finish_native_retirement_transport(primary, faults, terminal_type, *, unavailable=False):
+    def protected(error):
+        return (error is not None and
+                (not isinstance(error, Exception)
+                 or (terminal_type is not None and isinstance(error, terminal_type))))
+
+    selected = primary
+    for error in faults:
+        if selected is None or (protected(error) and not protected(selected)):
+            selected = error
+    if selected is not None:
+        if unavailable and not protected(selected):
+            return selected  # Negative transport outcome, never permission.
+        trace = _NATIVE_RETIREMENT_TRACEBACK(selected, BaseException)
+        raise BaseException.with_traceback(selected, trace)
+    return None
+
+
+def _send_native_init_retirement_fd(sock, terminal_type=None, *, death_ready=True):
+    """Export genuine PID1's handle, or report optional proof unavailable.
+
+    R then C orders successful parent attachment before any target fork.
+    Ordinary proof faults preserve the original guarded execution; protected
+    faults propagate only after this helper retires its own descriptors.
+    """
+    primary = None
+    faults = []
+    fd = None
+    sent = False
+    try:
+        sock.settimeout(15.0)
+        if os.getpid() != 1 or not death_ready:
+            raise OSError("native init lifetime proof is unavailable")
+        fd = os.pidfd_open(os.getpid(), 0)
+        rights = array.array("i", [fd])
+        if sock.sendmsg([b"N1"], [(_socket_mod.SOL_SOCKET,
+                                  _socket_mod.SCM_RIGHTS, rights)]) != 2:
+            raise OSError("native init lifetime handle was not transferred")
+        sent = True
+    except BaseException as error:
+        primary = error
+    if fd is not None:
+        owned_fd, fd = fd, None
+        try:
+            os.close(owned_fd)
+        except BaseException as error:
+            faults.append(error)
+    # No protected error is selected until both owned FD and channel closes
+    # have been attempted. Ordinary failure sends U1 instead of claiming C.
+    try:
+        if primary is not None or faults:
+            sock.send(b"U1")
+        elif sent:
+            if sock.recv(2) != b"R":
+                raise OSError("native init lifetime attachment is unavailable")
+            if sock.send(b"C") != 1:
+                raise OSError("native init lifetime confirmation is unavailable")
+    except BaseException as error:
+        faults.append(error)
+    control_close_failed = False
+    try:
+        sock.close()
+    except BaseException as error:
+        control_close_failed = True
+        faults.append(error)
+    # C establishes protocol ordering, not successful final local retirement.
+    # An actual owned-channel close fault must reach the original child setup
+    # failure path; it cannot be ignored as optional acquisition unavailable.
+    return _finish_native_retirement_transport(
+        primary, faults, terminal_type, unavailable=not control_close_failed)
+
+
+def _receive_native_init_retirement_fd(sock, owner, terminal_type=None):
+    """Attach one private-channel FD; ordinary unavailable is negative DATA."""
+    received = []
+    primary = None
+    faults = []
+    try:
+        sock.settimeout(15.0)
+        rights = array.array("i")
+        msg, ancillary, flags, _address = sock.recvmsg(
+            8, _socket_mod.CMSG_SPACE(rights.itemsize),
+            getattr(_socket_mod, "MSG_CMSG_CLOEXEC", 0))
+        for level, kind, data in ancillary:
+            if level == _socket_mod.SOL_SOCKET and kind == _socket_mod.SCM_RIGHTS:
+                values = array.array("i")
+                values.frombytes(data[:len(data) - len(data) % values.itemsize])
+                received.extend(values)
+        if (msg != b"N1" or flags & (_socket_mod.MSG_TRUNC | _socket_mod.MSG_CTRUNC)
+                or len(received) != 1):
+            raise OSError("native init lifetime channel is unavailable")
+        fd = received[0]
+        os.set_inheritable(fd, False)
+        owner.attach_namespace_init_fd(fd)  # owns FD ONLY after successful return
+        received.clear()
+        if sock.send(b"R") != 1 or sock.recv(2) != b"C":
+            raise OSError("native init lifetime confirmation is unavailable")
+    except BaseException as error:
+        primary = error
+    while received:
+        fd = received.pop()
+        try:
+            os.close(fd)
+        except BaseException as error:
+            faults.append(error)
+    try:
+        sock.close()
+    except BaseException as error:
+        faults.append(error)
+    return _finish_native_retirement_transport(
+        primary, faults, terminal_type, unavailable=True)
+
+
 def _pid1_split_for_waiter(
     wstat_w: int | None = None, attest_w: int | None = None
 ) -> None:
@@ -2232,8 +2350,43 @@ def run_sandboxed(
     # Read-unrestricted helpers retain access to configuration as before.
     from core.security.mac_key import (
         ExistingKeyRefused, existing_key_launch_exclusions,
+        _normal_native_retirement_owner,
     )
     from .errors import SandboxSetupError
+    # Original current dispatch only; this private lookup accepts no caller
+    # authority and performs no child-side metadata access.
+    _native_retirement_owner = _normal_native_retirement_owner()
+    _native_retirement_terminal_type = None
+    if _native_retirement_owner is not None:
+        # Original known protected class, captured in the parent before fork.
+        from core.llm.budget_errors import LLMBudgetExceededError
+        _native_retirement_terminal_type = LLMBudgetExceededError
+    _native_retirement_faults = []
+    _native_retirement_parent_sock = _native_retirement_child_sock = None
+
+    def _fail_native_retirement(error):
+        if _native_retirement_owner is not None:
+            _retire_parent_resources(
+                lambda: _native_retirement_owner.fail_native_cleanup(error),
+                primary_error=error)
+
+    def _disable_native_retirement(error):
+        nonlocal _native_retirement_owner
+        record, _native_retirement_owner = _native_retirement_owner, None
+        faults = []
+        if record is not None:
+            try:
+                record.fail_native_cleanup(error)
+            except BaseException as fault:
+                faults.append(fault)
+        # Ordinary unavailable changes certification only. Protected failures
+        # still reach the original parent cleanup/exception path.
+        _finish_native_retirement_transport(
+            error, faults, _native_retirement_terminal_type, unavailable=True)
+
+    if _native_retirement_owner is not None and skip_pid_ns:
+        _disable_native_retirement(
+            SandboxSetupError("private PID namespace retirement is unavailable"))
     try:
         _key_launch_exclusions = existing_key_launch_exclusions()
     except (ExistingKeyRefused, OSError) as error:
@@ -2710,15 +2863,27 @@ def run_sandboxed(
             return
         # Consume ownership before a close can release the number and raise.
         _parent_fds.discard(fd)
-        if not close_death_w(fd):
-            os.close(fd)
+        try:
+            if not close_death_w(fd):
+                os.close(fd)
+        except BaseException as error:
+            if _native_retirement_owner is not None:
+                _native_retirement_faults.append(error)
+            raise
+
+    def _close_native_retirement_channels():
+        nonlocal _native_retirement_parent_sock, _native_retirement_child_sock
+        sockets = (_native_retirement_parent_sock, _native_retirement_child_sock)
+        _native_retirement_parent_sock = _native_retirement_child_sock = None
+        _retire_parent_resources(*(sock.close for sock in sockets if sock is not None))
 
     def _close_leftover() -> None:
         def close_one(fd):
             with contextlib.suppress(OSError):
                 _close_parent_fd(fd)
-        _retire_parent_resources(*(lambda fd=fd: close_one(fd)
-                                   for fd in tuple(_parent_fds)))
+        _retire_parent_resources(
+            *(lambda fd=fd: close_one(fd) for fd in tuple(_parent_fds)),
+            _close_native_retirement_channels)
 
     def _close_scope_socket(sock) -> None:
         with contextlib.suppress(OSError):
@@ -3401,9 +3566,24 @@ def run_sandboxed(
         # Namespace ownership still grants setup capabilities before exec;
         # exec of the non-root Node image drops those capabilities normally.
         _mapped_id = 1000 if (seccomp_profile == "chromium" or _key_launch_exclusions) else 0
+        if _native_retirement_owner is not None:
+            # These existing side owners currently swallow some teardown
+            # faults. Do not certify them through this narrower first bridge.
+            if (_audit_engaged or _proxy_forwarder_fn is not None
+                    or _unix_scope_parent_sock is not None
+                    or not hasattr(os, "pidfd_open")):
+                _disable_native_retirement(SandboxSetupError(
+                    "native terminal certification is unavailable for this owner set"))
+            else:
+                try:
+                    _native_retirement_parent_sock, _native_retirement_child_sock = (
+                        _socket_mod.socketpair(_socket_mod.AF_UNIX, _socket_mod.SOCK_SEQPACKET))
+                except BaseException as error:
+                    _disable_native_retirement(error)
         with _DEATH_W_LOCK:
             child_pid = os.fork()
-    except BaseException:
+    except BaseException as error:
+        _fail_native_retirement(error)
         sockets = [sock for sock in (locals().get("_unix_scope_parent_sock"),
                                      locals().get("_unix_scope_child_sock"))
                    if sock is not None]
@@ -3416,6 +3596,8 @@ def run_sandboxed(
         raise
     if child_pid == 0:
         # ================ CHILD ================
+        if _native_retirement_parent_sock is not None:
+            _native_retirement_parent_sock.close()
         # Close the ends of the pipes we don't use.
         os.close(p_ready_r)
         os.close(p_go_w)
@@ -3744,6 +3926,8 @@ def run_sandboxed(
                     _forwarder_death_w = _fwd_death_w
                     _forwarder_pid = os.fork()
                     if _forwarder_pid == 0:
+                        if _native_retirement_child_sock is not None:
+                            _native_retirement_child_sock.close()
                         os.close(_fwd_death_w)
                         os.close(status_w)
                         # Bind-source pins belong to the mount-setup
@@ -3968,11 +4152,13 @@ def run_sandboxed(
                 # could not load libc) takes the same warn path the
                 # old in-child load failure did.
                 _libc = _parent_libc
+                _native_init_death_ready = False
                 try:
                     if _libc is None:
                         msg = "libc unavailable (pre-fork resolution)"
                         raise OSError(msg)
-                    _libc.prctl(1, int(signal.SIGKILL), 0, 0, 0)
+                    _native_init_death_ready = (
+                        _libc.prctl(1, int(signal.SIGKILL), 0, 0, 0) == 0)
                 except Exception:  # noqa: BLE001
                     warn_post_fork(
                         b"_spawn: grandchild PR_SET_PDEATHSIG failed; "
@@ -3980,6 +4166,14 @@ def run_sandboxed(
                         b"leave the target running\n"
                     )
                     _libc = None
+                if _native_retirement_child_sock is not None:
+                    # Original guards still decide whether execution proceeds.
+                    # Only a complete R/C exchange can support terminal facts.
+                    _retirement_sock, _native_retirement_child_sock = (
+                        _native_retirement_child_sock, None)
+                    _send_native_init_retirement_fd(
+                        _retirement_sock, _native_retirement_terminal_type,
+                        death_ready=_native_init_death_ready)
                 # Step 11: fresh /proc.
                 # /proc was bind-mounted from HOST in setup_mount_ns
                 # (step 6) before the pid-ns existed, so it exposes
@@ -4295,6 +4489,9 @@ def run_sandboxed(
                     os._exit(126)
                 os._exit(125)  # unreachable
             else:
+                if _native_retirement_child_sock is not None:
+                    _native_retirement_child_sock.close()
+                    _native_retirement_child_sock = None
                 # Drop our copy of the waiter's wait-status write end
                 # NOW: the post-reap read below must see EOF once the
                 # waiter (sole remaining writer) exits, and a held
@@ -4615,6 +4812,9 @@ def run_sandboxed(
             for _pin_fd in _bind_src_fds.values():
                 with contextlib.suppress(OSError):
                     _close_parent_fd(_pin_fd)
+        if _native_retirement_child_sock is not None:
+            _native_retirement_child_sock.close()
+            _native_retirement_child_sock = None
         # Close the ends the child owns — parent doesn't write to them.
         _close_parent_fd(p_ready_w)
         _close_parent_fd(p_go_r)
@@ -5093,6 +5293,15 @@ def run_sandboxed(
         else:
             _close_parent_fd(p_go_w)
 
+        if _native_retirement_parent_sock is not None:
+            _retirement_sock, _native_retirement_parent_sock = (
+                _native_retirement_parent_sock, None)
+            _retirement_error = _receive_native_init_retirement_fd(
+                _retirement_sock, _native_retirement_owner,
+                _native_retirement_terminal_type)
+            if _retirement_error is not None:
+                _disable_native_retirement(_retirement_error)
+
         # Step 8.9: deliver the live grandchild pid to the caller.
         # Blocks (bounded) until the intermediate has forked the
         # grandchild and written its pid — i.e. after mount/Landlock/
@@ -5130,7 +5339,8 @@ def run_sandboxed(
                         "exec_pid_callback raised; continuing with the "
                         "sandboxed run", exc_info=True,
                     )
-    except BaseException:
+    except BaseException as error:
+        _fail_native_retirement(error)
         def retire_setup_target():
             if child_pid > 0:
                 try:
@@ -5376,6 +5586,7 @@ def run_sandboxed(
             status = 9
     except BaseException as error:
         collection_error = error
+        _fail_native_retirement(error)
         raise
     finally:
         def retire_status():
@@ -5432,7 +5643,11 @@ def run_sandboxed(
         # owner still retires if status, supervisor or tracer cleanup fails.
         callbacks.extend((_retire_audit_config, _retire_evidence, _close_leftover,
                           lambda: _cleanup_stub(_root_dir)))
-        _retire_parent_resources(*callbacks, primary_error=collection_error)
+        try:
+            _retire_parent_resources(*callbacks, primary_error=collection_error)
+        except BaseException as error:
+            _fail_native_retirement(error)
+            raise
 
     if os.WIFEXITED(status):
         returncode = os.WEXITSTATUS(status)
@@ -5520,4 +5735,24 @@ def run_sandboxed(
         # the empty stream decodes to unattested, so consumers refuse
         # rather than mistake lane selection for a clean namespace.
         _record_pidns_attestation(cp, _decode_attestation(_attest_data))
+    if _native_retirement_owner is not None:
+        if ("echild" in wait_origin or _native_retirement_faults
+                or setup_status is not None or caller_kill_exemption_applied
+                or status_observation is None
+                or status_observation[0] is not None
+                or status_observation[1] != "read-eof"
+                or status_observation[3] is not True
+                or wait_origin not in ("capture-poll-waitpid", "final-poll-waitpid",
+                                       "final-blocking-waitpid")):
+            _native_retirement_owner.fail_native_cleanup(
+                SandboxSetupError("native original cleanup could not be certified"))
+        else:
+            # The original owner independently requires its retained init
+            # pidfd POLLIN and exact epoch identity. This call alone is not
+            # authority, nor is the CompletedProcess returned below.
+            try:
+                _native_retirement_owner.complete_native_cleanup()
+            except BaseException as error:
+                _fail_native_retirement(error)
+                raise
     return cp

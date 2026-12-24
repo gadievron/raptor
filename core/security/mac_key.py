@@ -1444,14 +1444,20 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
             if identity in _NORMAL_DENIAL_RECORDS:
                 _NORMAL_DENIAL_RECORDS[identity].require_current()
                 return
+            retired_publication = False
             if _NORMAL_DENIAL_SEALED:
-                raise ExistingKeyRefused("new key identity requires verified child retirement")
+                if not _normal_key_publication_available():
+                    raise ExistingKeyRefused("new key identity requires verified child retirement")
+                retired_publication = True
             if len(_NORMAL_DENIAL_RECORDS) >= _NORMAL_DENIAL_CAP:
                 raise ExistingKeyRefused("normal key denial registry is full")
             value.pin(path, source_fd)
             # This publication precedes the caller's first os.read/os.write.
             _NORMAL_DENIAL_RECORDS[value.identity] = value
             _NORMAL_DENIAL_GENERATION += 1
+            if retired_publication:
+                from core.security import _normal_launch_retirement as retirement
+                retirement._commit_original_publication(value.identity, value)
             return
         except BaseException as error:
             _NORMAL_DENIAL_FAILURE = True
@@ -1709,6 +1715,33 @@ def _normal_note_original_reader_result(path, result):
             token["receipt"] = (path, result)
 
 
+def _normal_key_publication_available():
+    """Original NORMAL-custody query; absent/incomplete proof returns False."""
+    global _NORMAL_DENIAL_FAILURE
+    _normal_denial_process()
+    if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_FAILURE
+            or _NORMAL_DENIAL_IMPORT_PENDING or _NORMAL_DENIAL_PREPARING
+            or _NORMAL_DENIAL_CALLBACK is not None):
+        return False
+    try:
+        from core.security import _normal_launch_retirement as retirement
+        return retirement._publication_window_available()
+    except BaseException:
+        _NORMAL_DENIAL_FAILURE = True
+        raise
+
+
+def _normal_native_retirement_owner():
+    """Original live dispatch bookkeeping only; no key publication grant.
+
+    Outside a guarded original dispatch return None. The actual native owner
+    alone attaches its validated namespace-init pidfd and cleanup facts.
+    """
+    _normal_denial_process()
+    from core.security import _normal_launch_retirement as retirement
+    return retirement._current_native_owner()
+
+
 def _guard_key_launch(execute):
     """Hold an original lease through synchronous execution and its cleanup.
 
@@ -1756,23 +1789,58 @@ def _guard_key_launch(execute):
             raise SandboxSetupError("original key launch protection is unavailable") from error
         # A CompletedProcess is not an all-descendant terminal receipt. Do not
         # authorize new keys merely because this synchronous call later ends.
+        retirement_prior_sealed = _NORMAL_DENIAL_SEALED
         _NORMAL_DENIAL_SEALED = True
-        if nested:
-            return execute(*args, **kwargs)
-        primary = cleanup = None
+        primary = None
+        cleanup = []
+        dispatch = None
         result = None
         try:
+            if not nested:
+                # Source-owned pre-seal history, never caller permission.
+                # All fallible bookkeeping stays inside original retirement.
+                _NORMAL_DENIAL_ACTIVE._normal_retirement_guard_start = (
+                    _NORMAL_DENIAL_ACTIVE,
+                    (*_parent_owner_state()[:3], _normal_launch_credentials()),
+                    retirement_prior_sealed,
+                    _NORMAL_DENIAL_ACTIVE.generation,
+                    _NORMAL_DENIAL_ACTIVE.identities,
+                )
+            from core.security import _normal_launch_retirement as retirement
+            dispatch = retirement._begin_original_dispatch(
+                _NORMAL_DENIAL_ACTIVE, _normal_launch_credentials(),
+                LLMBudgetExceededError)
             result = execute(*args, **kwargs)
         except BaseException as error:
             primary = error
+        # Native facts retire while the original epoch is still alive. This
+        # bookkeeping grants no late key publication or closed-world coverage.
+        if dispatch is not None:
+            try:
+                dispatch.close(primary)
+            except BaseException as error:
+                cleanup.append(error)
         # No foreign body traceback setter participates in lease retirement.
-        try:
-            lease.__exit__(None, None, None)
-        except BaseException as error:
-            cleanup = error
+        if not nested:
+            try:
+                lease.__exit__(None, None, None)
+            except BaseException as error:
+                cleanup.append(error)
+            else:
+                if dispatch is not None and dispatch.owned:
+                    try:
+                        retirement._acknowledge_original_lease_retirement(dispatch)
+                    except BaseException as error:
+                        cleanup.append(error)
+        if dispatch is not None:
+            try:
+                retirement._finish_original_dispatch(dispatch, primary, cleanup)
+            except BaseException as error:
+                cleanup.append(error)
         selected = primary
-        if selected is None or (cleanup is not None and terminal(cleanup) and not terminal(selected)):
-            selected = cleanup
+        for error in cleanup:
+            if selected is None or (terminal(error) and not terminal(selected)):
+                selected = error
         if selected is not None:
             raise BaseException.with_traceback(selected, trace(selected))
         return result

@@ -270,15 +270,16 @@ def prepare_frame_key() -> bool:
 
     Call only at an original production operation that will write inventory,
     before any guarded subprocess attempt. This preserves unusable-key False;
-    it returns neither key bytes nor permission to launch. It cannot unseal a
-    process, retire descendants, or initialize a selected private store.
+    it returns neither key bytes nor permission to launch. A later operation
+    requires the original lifetime owner to have verified complete native
+    retirement; this function cannot unseal, retire, or issue that evidence.
     Normal denial metadata remains process-owned after this call returns.
     """
     import sys
     if sys.platform != "linux":
         return key_usable()
     with mac_key._original_normal_custody():
-        if (mac_key._NORMAL_DENIAL_SEALED
+        if (not mac_key._normal_key_publication_available()
                 or mac_key._NORMAL_DENIAL_CALLBACK is not None):
             raise mac_key.ExistingKeyRefused(
                 "checklist preparation must precede guarded execution")
@@ -287,7 +288,7 @@ def prepare_frame_key() -> bool:
         key = _load_or_create_key()
         if (_key_path() != path
                 or tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME")) != environment
-                or mac_key._NORMAL_DENIAL_SEALED
+                or not mac_key._normal_key_publication_available()
                 or mac_key._NORMAL_DENIAL_FAILURE
                 or mac_key._NORMAL_DENIAL_IMPORT_PENDING
                 or mac_key._NORMAL_DENIAL_PREPARING

@@ -562,6 +562,10 @@ def _run_teardown_first_timeout(
         pk["stdin"] = subprocess.PIPE
     bounded = (BoundedCommunicator(max(0, int(max_capture_bytes)))
                if max_capture_bytes is not None else None)
+    # Group/fallback execution cannot certify native subtree retirement.
+    _retirement = sys.modules.get("core.security._normal_launch_retirement")
+    if _retirement is not None:
+        _retirement.note_non_native_execution()
     proc = subprocess.Popen(cmd, start_new_session=start_new_session, **pk)
     primary_failure: BaseException | None = None
     try:
@@ -5043,6 +5047,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 )
             if _original_native_context:
                 _enter_original_context_floor_execution()
+            # Negative bookkeeping only. Native labels confer no permission:
+            # exact native entry, kernel PID1 terminal ownership and complete
+            # cleanup remain mandatory before any retirement conclusion.
+            if lane not in ("mount-ns spawn", "mountless namespace backend"):
+                _retirement = sys.modules.get(
+                    "core.security._normal_launch_retirement")
+                if _retirement is not None:
+                    _retirement.note_non_native_execution()
             _executed = executor()
             if _max_capture_bytes is not None:
                 # Result-size clamp for the lanes whose capture is not
