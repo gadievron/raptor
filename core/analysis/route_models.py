@@ -1310,23 +1310,8 @@ def _call_routes(
         )
 
 
-def _first_positional_ref(
-    args: CallArgumentFacts,
-) -> list[str] | None:
-    """First name/attribute-chain argument past the pattern slot."""
-    for pos, chain in args.ref_args:
-        if pos >= 1:
-            return chain
-    return None
 
 
-def _first_positional_call_ref(
-    args: CallArgumentFacts,
-) -> list[str] | None:
-    for pos, chain in args.call_ref_args:
-        if pos >= 1:
-            return chain
-    return None
 
 
 def _urlconf_route(

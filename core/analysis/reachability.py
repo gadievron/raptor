@@ -516,9 +516,6 @@ def _go_receiver_unbound(file_record, call) -> bool:
             and len(chain) >= 2 and call.get("receiver_unbound", False) is not False)
 
 
-def _go_unbound_receiver_tails(file_record) -> set[str]:
-    return {call["chain"][-1] for call in (file_record.get("call_graph") or {}).get("calls", ())
-            if _go_receiver_unbound(file_record, call)}
 
 
 def _js_formal_root_unbound(file_record, call) -> bool:
