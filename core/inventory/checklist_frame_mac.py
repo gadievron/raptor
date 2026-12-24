@@ -265,6 +265,47 @@ def key_usable() -> bool:
         return False
 
 
+def prepare_frame_key() -> bool:
+    """Prepare ordinary checklist material before this operation's first launch.
+
+    Call only at an original production operation that will write inventory,
+    before any guarded subprocess attempt. This preserves unusable-key False;
+    it returns neither key bytes nor permission to launch. It cannot unseal a
+    process, retire descendants, or initialize a selected private store.
+    Normal denial metadata remains process-owned after this call returns.
+    """
+    import sys
+    if sys.platform != "linux":
+        return key_usable()
+    with mac_key._original_normal_custody():
+        if (mac_key._NORMAL_DENIAL_SEALED
+                or mac_key._NORMAL_DENIAL_CALLBACK is not None):
+            raise mac_key.ExistingKeyRefused(
+                "checklist preparation must precede guarded execution")
+        environment = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME"))
+        path = _key_path()
+        key = _load_or_create_key()
+        if (_key_path() != path
+                or tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME")) != environment
+                or mac_key._NORMAL_DENIAL_SEALED
+                or mac_key._NORMAL_DENIAL_FAILURE
+                or mac_key._NORMAL_DENIAL_IMPORT_PENDING
+                or mac_key._NORMAL_DENIAL_PREPARING
+                or mac_key._NORMAL_DENIAL_CALLBACK is not None):
+            raise mac_key.ExistingKeyRefused("checklist preparation changed or is uncertain")
+        if key is None:
+            return False  # Existing unavailable-key behavior, not a launch grant.
+        try:
+            identity = mac_key._retained_fd_identity(os.stat(path, follow_symlinks=False))
+            owner = mac_key._NORMAL_DENIAL_RECORDS.get(identity)
+            if type(owner) is not mac_key._NormalKeyDenialRecord:
+                raise mac_key.ExistingKeyRefused("original checklist denial owner required")
+            owner.require_current()
+        except OSError as error:
+            raise mac_key.ExistingKeyRefused("original checklist preparation unavailable") from error
+        return True
+
+
 def frame_binding(slot_dir: Path | str) -> str:
     """The slot identity bound into frame tokens: the resolved
     directory holding the ``checklist.json`` slot. Derived on both
