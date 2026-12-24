@@ -76,14 +76,17 @@ def _load_inventory_module(root: Path) -> ModuleType:
 
 def tracked_paths(root: Path) -> list[str]:
     listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=root, capture_output=True, text=True, check=True, timeout=60,
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=root, capture_output=True, check=True, timeout=60,
     )
-    return sorted(set(listed.stdout.splitlines()))
+    return sorted(set(path for path in
+                      listed.stdout.decode("utf-8", errors="strict").split("\0")
+                      if path))
 
 
 def _bounded(items: list, label: str) -> str:
-    shown = ", ".join(str(item) for item in items[:_REPORT_LIMIT])
+    shown = ", ".join(repr(item) if isinstance(item, str) else str(item)
+                      for item in items[:_REPORT_LIMIT])
     extra = len(items) - _REPORT_LIMIT
     suffix = f" (+{extra} more)" if extra > 0 else ""
     return f"{label}: {shown}{suffix}"
@@ -201,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         paths = tracked_paths(root)
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
         print(f"error: git file listing failed: {exc}", file=sys.stderr)
         return 2
 

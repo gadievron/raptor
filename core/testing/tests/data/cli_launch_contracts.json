@@ -14,7 +14,7 @@
     ".devcontainer/test_devcontainer.py": "00c05a56b81f19a6fe0bd9890c0bee220f3c2954d70dd69e48770c6cc0f2ab62",
     ".github/evals/test_replay_eval_diagnostics.py": "c43e4f6f8a5553389bf6b09e888d64929ce5b431f4554b600593f8497feb6e91",
     ".github/evals/test_replay_offline_initialization.py": "17b3711ad57a1455559b972ed6af9851aa44ec8a7eea537c6ee0b50346a6b920",
-    ".github/scripts/check_launch_contracts.py": "0678673af7619347e2ee65939e61b8c994102d9e556ef98bef5bb68313489b30",
+    ".github/scripts/check_launch_contracts.py": "bed402db752956959042f1d39e63fe31c46740ba8dcd24a6898a8ad95ae0f7e8",
     ".github/scripts/check_mypy_universe.py": "51bb12f49fcaf62eedbe6e943bc19142600091d29b7b746965e72b7bd00297e2",
     ".github/scripts/check_node_release.py": "4431eeffdf7a7b2e0c123afef40702d8bf57fe81a3546bf42654e1e028a917c9",
     ".github/scripts/check_playwright_source.py": "ddc86e55b2cf2f8f2fce9798aa27a54455085ca5db875910facdd7e84b061864",
@@ -38,7 +38,7 @@
     ".github/scripts/tests/test_check_canonical_json.py": "32063bf1594c28340697542e2cb12db9e6c925ee07354439c5a834f459d43961",
     ".github/scripts/tests/test_check_command_metadata.py": "42c1729a52932ba245306c10a02f53bbdd969b40d950f7a2dbeb385af2a9463d",
     ".github/scripts/tests/test_check_env_docs.py": "bd7fc47ce74554ae941053ad21bb888f50b3403b383649ee774d2d632ace74f8",
-    ".github/scripts/tests/test_check_launch_contracts.py": "1d526f36695131dc5087ae593d593b1b427be885e8e715bcb6298c978cfb4b76",
+    ".github/scripts/tests/test_check_launch_contracts.py": "eb8c17463ce6028ec790304d3e5e13e813897bc05dab674526d9017c97791f37",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
     ".github/scripts/tests/test_check_optional_dep_imports.py": "cd22813065840222b5aecec9c1d62f54b07d5cbb697108684d7e5231b46d248d",
@@ -52230,7 +52230,7 @@
     {
       "path": ".github/scripts/check_launch_contracts.py",
       "scope": "tracked_paths",
-      "signature": "fe4b03d4a4077454f07815dc56a6950fdc27ed19d57c8a79a35913ef93760403",
+      "signature": "8c73a34bb93afce78c2b0a5d6081ff8e9aac8ac30ab72710d7816d70103d4da2",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Owned subprocess.run executes literal git ls-files --cached --others --exclude-standard at the checked root, captures output with check=True and timeout60. Read-only repository listing; no refs/index mutation or provider/backend."

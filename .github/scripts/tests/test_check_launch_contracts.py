@@ -197,3 +197,61 @@ def test_live_tree_closure_is_green(gate) -> None:
     the live tree exactly."""
     paths = gate.tracked_paths(_REPO)
     assert gate.closure_failures(_REPO, paths) == []
+
+
+@pytest.mark.parametrize("name", [
+    "normal.py", "with spaces.py", "caf\u00e9.py", 'with"quote.py', "with\nnewline.py",
+])
+def test_tracked_paths_preserves_nul_delimited_names(gate, tmp_path, monkeypatch, name):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(stdout=(name + "\0").encode("utf-8"))
+
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(run=run))
+    assert gate.tracked_paths(tmp_path) == [name]
+    assert calls == [(["git", "ls-files", "--cached", "--others",
+                       "--exclude-standard", "-z"],
+                      {"cwd": tmp_path, "capture_output": True,
+                       "check": True, "timeout": 60})]
+
+
+def test_tracked_paths_keeps_sorted_unique_and_empty_listing(gate, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    outputs = iter([b"z.py\0a.py\0z.py\0", b""])
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=next(outputs))))
+    assert gate.tracked_paths(tmp_path) == ["a.py", "z.py"]
+    assert gate.tracked_paths(tmp_path) == []
+
+
+def test_tracked_paths_rejects_non_utf8(gate, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=b"bad-\xff.py\0")))
+    with pytest.raises(UnicodeDecodeError):
+        gate.tracked_paths(tmp_path)
+
+
+def test_non_utf8_listing_is_a_usage_error(gate, tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    _write_catalogue(tmp_path, {})
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=b"bad-\xff.py\0"),
+        SubprocessError=gate.subprocess.SubprocessError))
+    assert gate.main(["--root", str(tmp_path)]) == 2
+    assert "git file listing failed" in capsys.readouterr().err
+
+
+
+def test_path_diagnostics_escape_control_characters(gate):
+    path = "line\n::warning::\r\tname.py"
+    report = gate._bounded([path], "paths")
+    assert repr(path) in report
+    assert "\n" not in report and "\r" not in report and "\t" not in report
