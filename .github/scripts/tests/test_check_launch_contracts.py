@@ -211,12 +211,15 @@ def test_tracked_paths_preserves_nul_delimited_names(gate, tmp_path, monkeypatch
         calls.append((argv, kwargs))
         return SimpleNamespace(stdout=(name + "\0").encode("utf-8"))
 
-    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(run=run))
-    assert gate.tracked_paths(tmp_path) == [name]
-    assert calls == [(["git", "ls-files", "--cached", "--others",
-                       "--exclude-standard", "-z"],
-                      {"cwd": tmp_path, "capture_output": True,
-                       "check": True, "timeout": 60})]
+    with monkeypatch.context() as scoped:
+        scoped.setattr(gate, "os", SimpleNamespace(environ={"LANG": "owned-test"}))
+        scoped.setattr(gate, "subprocess", SimpleNamespace(run=run))
+        assert gate.tracked_paths(tmp_path) == [name]
+        assert calls == [(["git", "ls-files", "--cached", "--others",
+                           "--exclude-standard", "-z"],
+                          {"cwd": tmp_path, "capture_output": True,
+                           "check": True, "timeout": 60,
+                           "env": {"LANG": "owned-test"}})]
 
 
 def test_tracked_paths_keeps_sorted_unique_and_empty_listing(gate, tmp_path, monkeypatch):
@@ -311,3 +314,44 @@ def test_router_diagnostics_show_reviewed_current_and_missing(gate, tmp_path, mo
     assert repr(("bin/retired", "old-retired", "MISSING")) in report
     assert repr(("bin/route", "old", hashlib.sha256(body).hexdigest())) in report
     assert report.index("'bin/retired'") < report.index("'bin/route'")
+
+
+
+@pytest.mark.parametrize('redirected', [False, True])
+def test_tracked_paths_keeps_root_and_scrubs_only_git_environment(
+        gate, tmp_path, monkeypatch, redirected):
+    from types import SimpleNamespace
+
+    preserved = {
+        'PATH': '/owned/bin', 'HOME': '/owned/home', 'LANG': 'owned-locale',
+        'GIT': 'literal-name', 'git_dir': 'lowercase-name', 'X_GIT_DIR': 'ordinary-name',
+    }
+    inherited = dict(preserved)
+    if redirected:
+        inherited.update({
+            'GIT_DIR': '/other/repo.git', 'GIT_WORK_TREE': '/other/tree',
+            'GIT_INDEX_FILE': '/other/index', 'GIT_CONFIG': '/other/config',
+            'GIT_CONFIG_GLOBAL': '/other/global', 'GIT_CONFIG_SYSTEM': '/other/system',
+            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_PARAMETERS': 'redirected',
+            'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.worktree',
+            'GIT_CONFIG_VALUE_0': '/other/worktree', 'GIT_FUTURE_SETTING': 'unknown',
+        })
+    original = dict(inherited)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        effective = kwargs.get('env', inherited)
+        output = b'other.py\0' if 'GIT_DIR' in effective else b'owned.py\0'
+        return SimpleNamespace(stdout=output)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(gate, 'os', SimpleNamespace(environ=inherited))
+        scoped.setattr(gate, 'subprocess', SimpleNamespace(run=run))
+        assert gate.tracked_paths(tmp_path) == ['owned.py']
+        assert calls == [(['git', 'ls-files', '--cached', '--others',
+                           '--exclude-standard', '-z'],
+                          {'cwd': tmp_path, 'capture_output': True,
+                           'check': True, 'timeout': 60, 'env': preserved})]
+        assert calls[0][1]['env'] is not inherited
+        assert inherited == original

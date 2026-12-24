@@ -42,6 +42,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -78,6 +79,8 @@ def tracked_paths(root: Path) -> list[str]:
     listed = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
         cwd=root, capture_output=True, check=True, timeout=60,
+        env={name: value for name, value in os.environ.items()
+             if not name.startswith("GIT_")},
     )
     return sorted(set(path for path in
                       listed.stdout.decode("utf-8", errors="strict").split("\0")
