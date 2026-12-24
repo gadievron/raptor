@@ -391,7 +391,7 @@
     "core/engagement/tests/conftest.py": "00f05b606aa4c3b2a652cad6f98cfef14022c5056395a38750c296012985ed9d",
     "core/engagement/tests/test_report.py": "302b6f4dfffd39ebfe2a3b432f4311c340cd990ce0a9081bf685b6eb1e58b1be",
     "core/env/tests/conftest.py": "3a31c453f9c967e4b38e3be483540c889fbd3d7f62c3b8673a0eb82f4fdc6e72",
-    "core/forensics/tests/test_bq_query.py": "59c556a200a82f58b9aefd7695c9374a9fea9ddfa8722fb019e492d84a199c3d",
+    "core/forensics/tests/test_bq_query.py": "da7f6c193536dcb73d17b2c2b3c2304e594227b8c45381c40bf4f70e9e6f3057",
     "core/forensics/tests/test_bq_query_cli.py": "e5b23a933dd12d06a3ca8cc0573038262aa2507974f030a90fdd92df0bebf2d7",
     "core/git/tests/conftest.py": "92a8b8d7d4702110c1524a8548f4cbfd9441eae14c2d411143e6fcc7068bac0a",
     "core/git/tests/test_clone.py": "8f1aea31c8afd4bfb05274306387df432d20fdc69a4e34ec45f2b7c515b75916",
