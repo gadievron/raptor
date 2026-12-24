@@ -1019,7 +1019,7 @@ def read_sessions(prune: bool = True,
 # advisory surfaces (unchanged semantics)
 # ---------------------------------------------------------------------------
 
-def other_sessions(project: str, exclude_pid: int | None = None) -> list[dict]:
+def _other_sessions(project: str, exclude_pid: int | None = None) -> list[dict]:
     """Live sessions (other than *exclude_pid*) with *project* active."""
     from core.security.log_sanitisation import sanitise_for_terminal
     out = []
@@ -1043,7 +1043,7 @@ def awareness_lines(project: str, exclude_pid: int | None = None) -> list[str]:
     return [
         f"project {project} is also active in session pid {e['pid']} "
         f"(since {e['since']})"
-        for e in other_sessions(project, exclude_pid)
+        for e in _other_sessions(project, exclude_pid)
     ]
 
 

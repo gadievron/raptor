@@ -261,11 +261,11 @@ class SessionsRegistryTest(_RegistryCase):
     def test_other_sessions_filters_project_and_self(self):
         self._write_v1(os.getpid(), "myapp",
                        since="2026-08-20T01:00:00+00:00")
-        others = sessions.other_sessions("myapp")
+        others = sessions._other_sessions("myapp")
         self.assertEqual([e["pid"] for e in others], [os.getpid()])
         self.assertEqual(
-            sessions.other_sessions("myapp", exclude_pid=os.getpid()), [])
-        self.assertEqual(sessions.other_sessions("otherapp"), [])
+            sessions._other_sessions("myapp", exclude_pid=os.getpid()), [])
+        self.assertEqual(sessions._other_sessions("otherapp"), [])
 
     def test_registry_dir_is_private(self):
         self.sessions_dir.mkdir(parents=True, mode=0o755)

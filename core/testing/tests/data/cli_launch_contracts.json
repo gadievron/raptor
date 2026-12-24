@@ -473,7 +473,7 @@
     "core/project/tests/test_merge_publication_transaction.py": "7750f75175dbd18ba60e743bd1f3516d234960684d4a2312f8eb9f9b25b7b50a",
     "core/project/tests/test_operation_lock_lifecycle.py": "7ee83b0033844f408c804cff4c3669fe1209ca49037827276155609ed17eeb44",
     "core/project/tests/test_package_exports.py": "1a95152f7b00425b5c1de42cfc456eeb348cb46b1a1b5885283b84f4dfd9d98f",
-    "core/project/tests/test_sessions.py": "137a8dfabdbe5e634a2650db718c6d7758f099ff8b2d1e74ed2b4ccac4128c55",
+    "core/project/tests/test_sessions.py": "a18e8ec797028d9807e2be852bb2d3d56afb02ed0c32c99352ae1cc237927c5b",
     "core/project/tests/test_startup_check_display.py": "0a3c663abbf818d33d8a6308bfbbc22019af275c35a0f14cd067c7b96cff9a5f",
     "core/recall/tests/conftest.py": "ccb85a03ff630f9fada66e406450a892cd859f7e2bbffd3d3301bd5fb2bc1e58",
     "core/recall/tests/test_cvefix_manifest.py": "1b5a9243345f8ec1edc2168c5936bb3c589c30b0abf52f28958f7b836dc12f5b",
