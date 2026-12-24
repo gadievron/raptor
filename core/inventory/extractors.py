@@ -1061,8 +1061,8 @@ class CExtractor:
         r'^[ \t]*extern[ \t]+(?P<linkage>"C")[ \t]+'
         r'(?P<type>' + _C_LINKAGE_TYPE + r')[ \t]+'
         r'(?P<name>' + _C_LINKAGE_IDENT + r')[ \t]*\('
-        r'[ \t]*(?:void|' + _C_LINKAGE_PARAM
-        + r'(?:[ \t]*,[ \t]*' + _C_LINKAGE_PARAM + r'){0,7})?'
+        r'(?:[ \t]*(?:void|' + _C_LINKAGE_PARAM
+        + r'(?:[ \t]*,[ \t]*' + _C_LINKAGE_PARAM + r'){0,7}))?'
         r'[ \t]*\)[ \t]*\{'
     )
 
@@ -3068,7 +3068,7 @@ class GenericExtractor:
     _CS_EXPR_HEAD = re.compile(
         r"^[ \t]*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)[ \t]+){0,8}"
         + _CS_EXPR_TYPE + r"[ \t]+(?P<name>" + _CS_EXPR_IDENT + r")[ \t]*\("
-        r"[ \t]*(?:" + _CS_EXPR_PARAM + r"(?:[ \t]*,[ \t]*" + _CS_EXPR_PARAM + r"){0,7})?"
+        r"(?:[ \t]*" + _CS_EXPR_PARAM + r"(?:[ \t]*,[ \t]*" + _CS_EXPR_PARAM + r"){0,7})?"
         r"[ \t]*\)[ \t]*=>[ \t]*" + _CS_EXPR_ATOM
         + r"(?:[ \t]*[+*/%\-][ \t]*" + _CS_EXPR_ATOM + r"){0,7}[ \t]*;[ \t]*$"
     )
@@ -3434,7 +3434,7 @@ class GenericExtractor:
     )
     _CS_CTOR_HEAD = re.compile(
         r'^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
-        r'[ \t]*(?:' + _CS_EXPR_PARAM + r'(?:[ \t]*,[ \t]*' + _CS_EXPR_PARAM + r'){0,7})?'
+        r'(?:[ \t]*' + _CS_EXPR_PARAM + r'(?:[ \t]*,[ \t]*' + _CS_EXPR_PARAM + r'){0,7})?'
         r'[ \t]*\)[ \t]*\{'
     )
     _CS_CTOR_OTHER_OWNER = re.compile(r'\b(?:class|struct|interface|record|enum|namespace)\b')
