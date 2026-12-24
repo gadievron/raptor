@@ -234,9 +234,10 @@ def _resolve_estimate_model(child_args: list | None) -> str:
     decision in both directions.
     """
     explicit: str | None = None
-    for i, a in enumerate(child_args or []):
-        if a == "--model" and i + 1 < len(child_args):
-            explicit = child_args[i + 1]
+    model_args = child_args or []
+    for i, a in enumerate(model_args):
+        if a == "--model" and i + 1 < len(model_args):
+            explicit = model_args[i + 1]
             break
         if a.startswith("--model="):
             explicit = a.split("=", 1)[1]
