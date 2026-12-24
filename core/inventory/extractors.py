@@ -447,7 +447,7 @@ class JavaScriptExtractor:
     _NAMED_GENERATOR = re.compile(
         r'^[ \t]*(?:export[ \t]+)?(?:async[ \t]+)?function[ \t]*\*[ \t]*'
         r'([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*\('
-        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*'
+        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+'
         r'(?:,[ \t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*)*)?)'
         r'\)[ \t]*\{'
     )

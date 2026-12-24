@@ -98,3 +98,33 @@ def test_single_event_scan_and_no_header_preflight_contract(tmp_path,monkeypatch
     calls.clear()
     assert _rows("const number = 1;\n","direct",tmp_path,monkeypatch) == []
     assert calls == []
+
+
+@pytest.mark.parametrize("prefix", ["function*", "async function *", "export async function*"])
+def test_generator_parameter_delimiters_preserve_original_capture_and_span(prefix):
+    import re
+
+    original = re.compile('^[ \\t]*(?:export[ \\t]+)?(?:async[ \\t]+)?function[ \\t]*\\*[ \\t]*([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \\t]*\\(([ \\t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \\t]*(?:,[ \\t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \\t]*)*)?)\\)[ \\t]*\\{')
+    for name in ('values', 'a' * 128, 'a' * 129):
+        for parameters in ('', ' \t', 'first', ' first \t', 'first \t, second \t',
+                           'a' * 128, 'a' * 129, 'first,', 'first second'):
+            for closing in (') {', ') ;', '!'):
+                source = prefix + ' ' + name + '(' + parameters + closing
+                before = original.match(source)
+                after = extractors.JavaScriptExtractor._NAMED_GENERATOR.match(source)
+                assert (after is None) is (before is None)
+                if before is not None:
+                    assert after.span() == before.span()
+                    assert after.groups() == before.groups()
+
+
+@pytest.mark.parametrize("mode", ["direct", "factory", "builder"])
+@pytest.mark.parametrize("parameters", ['first \t', 'first \t, second \t', ' \t'])
+def test_generator_parameter_layout_preserves_physical_span_and_metadata(parameters, mode, tmp_path, monkeypatch):
+    source = 'export async function* values(' + parameters + ') {\n yield 1;\n}\n'
+    rows = _rows(source, mode, tmp_path, monkeypatch)
+    assert [(row['name'], row['line_start'], row['line_end']) for row in rows] == [('values', 1, 3)]
+    assert rows[0]['signature'] is None
+    assert rows[0]['metadata']['visibility'] == 'exported'
+    assert rows[0]['metadata']['parameters'] == []
+    assert rows[0]['metadata']['class_name'] is None
