@@ -595,8 +595,8 @@ def test_module_abort_trumps_framework_callable_in_prefilter(tmp_path):
     src.mkdir()
     (src / "api.py").write_text(
         "from flask import Flask, request\n"
-        "app = Flask(__name__)\n"
         "raise ImportError('disabled')\n"
+        "app = Flask(__name__)\n"
         "\n"
         "@app.route('/users')\n"
         "def list_users():\n"
