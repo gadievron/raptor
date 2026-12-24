@@ -541,7 +541,7 @@ def _materialise_threat_model_phase(
         mgr = None
 
     project_backed = project is not None
-    if project_backed:
+    if project is not None:
         json_path, markdown_path = project_threat_model_paths(project)
     else:
         json_path = out_dir / "threat-model.json"
@@ -1232,7 +1232,7 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
     env.setdefault("UBSAN_OPTIONS", "abort_on_error=1:symbolize=1:print_stacktrace=1")
 
     for crash_file in crash_files:
-        entries = []
+        entries: list[dict[str, str | int | bool]] = []
         if not crash_file.is_file():
             # Same basename key as the replayed path below — a mixed
             # absolute-path/basename summary would silently detach
@@ -3882,8 +3882,8 @@ def main() -> int:
     codeql_cmd = None
     semgrep_proc = None
     codeql_proc = None
-    semgrep_drain = None
-    codeql_drain = None
+    semgrep_drain: _PipeDrainer
+    codeql_drain: _PipeDrainer
 
     # Propagate sandbox CLI flags to the scanner subprocesses. Without
     # this, `python raptor.py agentic --audit` would set audit mode in
