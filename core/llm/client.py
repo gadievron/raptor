@@ -1100,6 +1100,21 @@ def _is_governed_structured_shape_retry(error: Exception) -> bool:
                for item in chain)
 
 
+def _is_completed_fallback_schema_failure(error: Exception) -> bool:
+    """A JSON fallback response was received and failed typed validation.
+
+    The fallback stamps completed response usage on its validation error.
+    Require that stamp so unrelated Pydantic errors cannot authorize another
+    model call.
+    """
+    try:
+        from pydantic import ValidationError
+    except ImportError:
+        return False
+    return (isinstance(error, ValidationError)
+            and getattr(error, "billed_tokens_total", None) is not None)
+
+
 def _is_response_shape_failure(error: Exception) -> bool:
     """True when a failed structured attempt points at the RESPONSE
     SHAPE (parse failure / schema mismatch / validation) — the only
@@ -5203,8 +5218,10 @@ class LLMClient:
                             last_error = _veto
                             break
 
-                        if not (_is_retryable_error(e) or (prepared_mode
-                                and _is_governed_structured_shape_retry(e))):
+                        shape_retry = (prepared_mode and (
+                            _is_governed_structured_shape_retry(e)
+                            or _is_completed_fallback_schema_failure(e)))
+                        if not (_is_retryable_error(e) or shape_retry):
                             logger.info("Non-retryable error — skipping remaining retries for %s/%s", model.provider, model.model_name)
                             break
 
@@ -5223,9 +5240,8 @@ class LLMClient:
                         # already-governed next attempt, never an SDK re-ask.
                         # No completion, exception text or source field is copied.
                         format_retry_reminder = (
-                            prepared_mode is True
-                            and _is_governed_structured_shape_retry(e)
-                            and _instructor_typed_causes(e) == ()
+                            shape_retry
+                            and _instructor_typed_causes(e) in (None, ())
                             and (system_prompt is None or type(system_prompt) is str))
 
                         if attempt < self.config.max_retries - 1:
