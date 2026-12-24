@@ -105,6 +105,17 @@ jobs:
       - name: Shuffled default-tier tests (seed ${{ matrix.iteration }})
         run: |
           source $VENV_PATH/bin/activate
+          core_key_nodes=(
+            "core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_stable_short_key_warns_after_poll"
+            "core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_empty_key_converges_on_winner"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_persistent_wrong_length_warns_after_retries"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_refused_read_mid_race_refuses"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_race_loser_retries_through_empty_read"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_existing_usable_key_reads_before_the_directory_gate"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_symlinked_parent_directory_refuses_creation"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_group_other_read_on_directory_is_tolerated"
+          )
+          status=0
           seed="${{ github.run_id }}-${{ matrix.iteration }}"
           echo "seed=${seed}"
           RAPTOR_RANDOMISE_TESTS="$seed" \
@@ -114,8 +125,55 @@ jobs:
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             -n auto --dist loadfile --no-loadscope-reorder \
+            "${core_key_nodes[@]/#/--deselect=}" \
             -q --durations=25 --tb=short \
-            --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml"
+            --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml" || status=$?
+          index=0
+          : > "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}.pids.tsv"
+          for node in "${core_key_nodes[@]}"; do
+            index=$((index + 1))
+            RAPTOR_RANDOMISE_TESTS="$seed" \
+            RAPTOR_MAX_SESSION_SECONDS=2400 \
+              python -m pytest -n0 "$node" \
+              -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/core-key-${index}" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -q --durations=25 --tb=short \
+              --junitxml="$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml" &
+            case_pid=$!
+            printf '%s\t%s\n' "$node" "$case_pid" >> "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}.pids.tsv"
+            wait "$case_pid" || status=$?
+          done
+          python - "$RUNNER_TEMP" "${{ matrix.iteration }}" "${core_key_nodes[@]}" <<'PY_CHECK' || status=$?
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          iteration = sys.argv[2]
+          nodes = sys.argv[3:]
+          rows = (root / f"core-key-iter-{iteration}.pids.tsv").read_text().splitlines()
+          if len(rows) != len(nodes):
+              raise SystemExit("ERROR: isolated core-key process evidence is incomplete.")
+          pids = set()
+          for index, (node, row) in enumerate(zip(nodes, rows), 1):
+              fields = row.split("\t")
+              if (len(fields) != 2 or fields[0] != node or not fields[1].isdigit()
+                      or int(fields[1]) <= 0 or fields[1] in pids):
+                  raise SystemExit("ERROR: isolated core-key process identity is invalid.")
+              pids.add(fields[1])
+              try:
+                  cases = list(ET.parse(root / f"core-key-iter-{iteration}-{index}.xml").getroot().iter("testcase"))
+              except (OSError, ET.ParseError):
+                  raise SystemExit("ERROR: isolated core-key report is missing or invalid.")
+              module, owner, name = node.split("::")
+              classname = module.removesuffix(".py").replace("/", ".") + "." + owner
+              if (len(cases) != 1 or cases[0].get("classname") != classname
+                      or cases[0].get("name") != name
+                      or any(cases[0].find(tag) is not None for tag in ("skipped", "failure", "error"))):
+                  raise SystemExit("ERROR: isolated core-key case did not execute successfully.")
+          PY_CHECK
+          exit "$status"
 
       - name: Stop LLM hostname tripwire and check connections
         if: always()
@@ -123,16 +181,17 @@ jobs:
           sudo "$PWD/$VENV_PATH/bin/python" "$PWD/core/testing/llm_hosts_tripwire.py" stop \
             --directory "$RUNNER_TEMP/llm-hosts"
 
-      # The full default-tier collection in one invocation — the
-      # authoritative skip census for the default markers (the PR
-      # tiers dispatch dynamic subsets, so their per-batch counts are
-      # not stable keys). Every iteration checks: the collection is
-      # identical across seeds, so the counts must be too.
+      # The bulk and isolated reports together cover the full default
+      # tier. Keep all reports in the authoritative skip census for
+      # the default markers; the collection is identical across seeds.
       - name: Check default-tier skip count against its recorded budget
         run: |
+          junit_args=(--junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml")
+          for index in {1..8}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
+          done
           python3 .github/scripts/check_skip_budget.py \
-            --lane nightly-default --full \
-            --junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml"
+            --lane nightly-default --full "${junit_args[@]}"
 
       - name: Upload test results
         if: always()
@@ -141,6 +200,8 @@ jobs:
           name: nightly-shuffled-fast-iter-${{ matrix.iteration }}
           path: |
             ${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml
+            ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml
+            ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv
             ${{ runner.temp }}/llm-tripwire/**/*.jsonl
             ${{ runner.temp }}/llm-hosts/*.jsonl
             ${{ runner.temp }}/llm-hosts/endpoints.json
