@@ -62,8 +62,12 @@ def test_original_parameter_type_and_signature_are_invariant_to_valid_dimension_
         function = _one(_extract("class C {\n " + declaration + "\n}\n"), name)
         assert function.line_start == function.line_end == 2
         assert function.metadata.parameters == [("value", expected)]
-        assert function.metadata.return_type is None
-        assert function.signature == f"{name}(value: {expected})"
+        expected_return = "void" if kind == "method" else None
+        assert function.metadata.return_type == expected_return
+        expected_signature = f"{name}(value: {expected})"
+        if kind == "method":
+            expected_signature += " -> void"
+        assert function.signature == expected_signature
 
 
 @pytest.mark.parametrize("prefix,suffix,expected", [
@@ -125,15 +129,17 @@ def test_scalar_parameter_behavior_is_not_broadened_by_unrelated_array_locals(pt
     source = "class C { void take(" + ptype + " value) { String local[] = null; } }"
     function = _one(_extract(source), "take")
     assert function.metadata.parameters == [("value", expected)]
-    assert function.metadata.return_type is None
+    assert function.metadata.return_type == "void"
+    assert function.signature == (f"take(value: {expected}) -> void" if expected
+                                  else "take(value) -> void")
 
 
 @pytest.mark.parametrize("rtype,body", [("String", "return null;"), ("void", "")])
-def test_existing_scalar_and_void_return_unknown_contract_stays_unchanged(rtype, body):
+def test_declared_scalar_and_void_returns_are_independent_of_unrelated_array_locals(rtype, body):
     source = "class C { " + rtype + " get() { String local[] = null; " + body + " } }"
     function = _one(_extract(source), "get")
-    assert function.metadata.return_type is None
-    assert function.signature == "get()"
+    assert function.metadata.return_type == rtype
+    assert function.signature == f"get() -> {rtype}"
 
 
 @pytest.mark.parametrize("source,name", [
@@ -143,7 +149,10 @@ def test_existing_scalar_and_void_return_unknown_contract_stays_unchanged(rtype,
 def test_malformed_dimensions_cannot_be_reported_as_a_proven_scalar_type(source, name):
     functions = [item for item in _extract(source, clean=False) if item.name == name]
     for function in functions:
-        assert function.metadata.return_type is None
+        # Invalid parameter dimensions cannot donate a parameter type, but
+        # they do not erase the independently declared void return. Invalid
+        # return dimensions still cannot establish a scalar return type.
+        assert function.metadata.return_type == ("void" if name == "take" else None)
         assert all(ptype is None for _name, ptype in function.metadata.parameters)
 
 
