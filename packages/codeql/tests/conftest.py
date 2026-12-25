@@ -2,7 +2,9 @@
 
 from collections.abc import Iterator
 import os
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -16,7 +18,7 @@ def _owned_tool_scratch():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_cache_mac_key(tmp_path_factory, monkeypatch):
+def _isolated_cache_mac_key(tmp_path_factory, monkeypatch, request):
     """Point XDG_DATA_HOME at a per-test tmp dir.
 
     Every ``DatabaseManager.save_metadata`` now mints an HMAC key
@@ -31,6 +33,21 @@ def _isolated_cache_mac_key(tmp_path_factory, monkeypatch):
     monkeypatch.setenv(
         "XDG_DATA_HOME", str(isolated_test_dir(tmp_path_factory, "xdg-data")),
     )
+
+    def metadata_scope_snapshot():
+        loaded = sys.modules.get("core.security.mac_key")
+        if type(loaded) is not ModuleType:
+            return "module-not-loaded"
+        return "none" if vars(loaded).get("_NORMAL_METADATA_SCOPE") is None else "present"
+
+    worker = getattr(request.config, "workerinput", {})
+    worker_id = worker.get("workerid", "main") if type(worker) is dict else "unknown"
+    request.node.user_properties.append(("codeql_worker_id", worker_id))
+    request.node.user_properties.append(("codeql_metadata_scope_before", metadata_scope_snapshot()))
+    try:
+        yield
+    finally:
+        request.node.user_properties.append(("codeql_metadata_scope_after", metadata_scope_snapshot()))
 
 
 @pytest.fixture(autouse=True)
