@@ -74,6 +74,8 @@ from .observe import (
 )
 from .preexec import _DEFAULT_LIMITS, _load_user_limits, _make_preexec_fn
 from .profiles import (
+    _degraded_udp_filter_policy,
+    _fallback_udp_block,
     _SANDBOX_KWARGS,
     _validate_inner_run_kwargs,
     DEFAULT_PROFILE,
@@ -1726,26 +1728,12 @@ def _nproc_eagain_retry_decision(
 
 
 def _require_degraded_udp_filter(seccomp_profile: str | None) -> None:
-    """Refuse a TCP-only Landlock fallback when seccomp cannot block UDP.
-
-    A profile without seccomp cannot supply the missing UDP layer.
-    Profile selection does not waive block_network; callers accepting
-    unrestricted fallback networking must use degraded_net_deny=False.
-    Explicitly disabled runs are handled before this gate.
-    """
-    if (not seccomp_profile or seccomp_profile == "none"
-            or not check_seccomp_available()):
-        from .errors import SandboxSetupError
-        raise SandboxSetupError(
-            "Sandbox: network namespace unavailable; Landlock only "
-            "restricts TCP, and the required seccomp UDP/DNS block "
-            "cannot engage \N{em dash} refusing network-blocked execution.",
-            "Enable network namespaces, or select a seccomp-enabled "
-            "profile with working libseccomp. "
-            "degraded_net_deny=False explicitly accepts open egress "
-            "on this fallback; a containment-floor waiver does not "
-            "waive the required UDP/DNS filter.",
-        )
+    """Require the original degraded UDP policy without changing probe order."""
+    _degraded_udp_filter_policy(
+        seccomp_profile,
+        bool(seccomp_profile) and seccomp_profile != "none"
+        and check_seccomp_available(),
+    )
 
 
 #: Run-root ``output=`` seam warning: fired once per (process,
@@ -3275,16 +3263,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                            and check_landlock_available()
                            and _get_landlock_abi() >= 4)
         if _ll_net_capable:
-            if strict_required:
-                # strict defers to its own aggregation gate — the UDP
-                # axis is covered by the seccomp-available check there.
-                seccomp_block_udp = (bool(seccomp_profile)
-                                     and seccomp_profile != "none"
-                                     and check_seccomp_available())
-            else:
-                _require_degraded_udp_filter(seccomp_profile)  # type: ignore[arg-type]
-                seccomp_block_udp = (bool(seccomp_profile)
-                                     and seccomp_profile != "none")
+            # Preserve strict aggregation and the existing lazy capability probe.
+            seccomp_block_udp = _degraded_udp_filter_policy(
+                seccomp_profile,
+                bool(seccomp_profile) and seccomp_profile != "none"
+                and check_seccomp_available(),
+                strict_required=strict_required,
+            )
         if _ll_net_capable and not allowed_tcp_ports:
             _degraded_tcp_deny = True
             if state.warn_once("_degraded_tcp_deny_warned"):
@@ -8442,8 +8427,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             else writable_paths),
                         allowed_tcp_ports=allowed_tcp_ports,
                         seccomp_profile=seccomp_profile,  # type: ignore[arg-type]
-                        seccomp_block_udp=(seccomp_block_udp
-                                           or _demoted_net_deny),
+                        seccomp_block_udp=(_fallback_udp_block(seccomp_block_udp, _demoted_net_deny)),
                         readable_paths=_preexec_readable,
                         deny_all_tcp_connect=(_degraded_tcp_deny
                                               or _demoted_net_deny),
@@ -8631,13 +8615,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     deny_all_tcp_connect=(
                                         _degraded_tcp_deny
                                         or _demoted_net_deny),
-                                    deny_all_udp=(seccomp_block_udp
-                                                  or _demoted_net_deny),
+                                    deny_all_udp=(_fallback_udp_block(seccomp_block_udp, _demoted_net_deny)),
                                 )
                             _sc_preexec = _la_make_seccomp(
                                 seccomp_profile,  # type: ignore[arg-type]
-                                block_udp=(seccomp_block_udp
-                                           or _demoted_net_deny),
+                                block_udp=(_fallback_udp_block(seccomp_block_udp, _demoted_net_deny)),
                                 audit_mode=True,
                                 observe_mode=bool(observe and nonlocal_audit_mode),
                                 # The audit fallback executes the BARE

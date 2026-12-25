@@ -216,3 +216,37 @@ def _validate_inner_run_kwargs(
             f"sandbox() context. Open a new sandbox(...) block to change it."
         )
         raise TypeError(msg_0)
+
+
+def _degraded_udp_filter_policy(
+        seccomp_profile: object, seccomp_available: bool, *,
+        strict_required: bool = False) -> bool:
+    """Resolve existing UDP-filter configuration from observed facts.
+
+    The result configures a filter; it supplies no backend, custody, floor
+    or execution authority. Strict aggregation retains its original deferred
+    refusal, while ordinary fallback requires the original UDP layer.
+    """
+    if strict_required:
+        return (bool(seccomp_profile) and seccomp_profile != "none"
+                and seccomp_available)
+    if (not seccomp_profile or seccomp_profile == "none"
+            or not seccomp_available):
+        from .errors import SandboxSetupError
+        raise SandboxSetupError(
+            "Sandbox: network namespace unavailable; Landlock only "
+            "restricts TCP, and the required seccomp UDP/DNS block "
+            "cannot engage \N{em dash} refusing network-blocked execution.",
+            "Enable network namespaces, or select a seccomp-enabled "
+            "profile with working libseccomp. "
+            "degraded_net_deny=False explicitly accepts open egress "
+            "on this fallback; a containment-floor waiver does not "
+            "waive the required UDP/DNS filter.",
+        )
+    return bool(seccomp_profile) and seccomp_profile != "none"
+
+
+def _fallback_udp_block(
+        seccomp_block_udp: bool, demoted_net_deny: bool) -> bool:
+    """Carry either existing UDP-denial source into rebuilt filters."""
+    return seccomp_block_udp or demoted_net_deny
