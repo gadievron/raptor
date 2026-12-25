@@ -34,6 +34,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from typing import TextIO, TypedDict, Unpack
+
+    class _PrintOptions(TypedDict, total=False):
+        sep: str | None
+        end: str | None
+        file: TextIO | None
+        flush: bool
+
+if TYPE_CHECKING:
     from core.reporting.service import ReportingResult
     from packages.ghidra.model import REDatabase, REFunction
 
@@ -119,12 +128,25 @@ def _parse_study_libs(
     return tuple(pairs)
 
 
-def _print_scrubbed(text: object, **kwargs: object) -> None:
+def _print_scrubbed(text: object, **kwargs: Unpack[_PrintOptions]) -> None:
     """Terminal print for values that can carry target-/LLM-derived
     bytes (rule descriptions, sweep errors, report summaries):
     non-printables are escaped so a hostile string cannot inject
     ANSI/OSC sequences into the operator's terminal."""
     print(escape_nonprintable(str(text), preserve_newlines=True), **kwargs)
+
+
+def _gap_coverage_records(out_dir: Path) -> list[dict]:
+    """Normalize legacy record lists without swallowing loader failures."""
+    from core.coverage.record import load_records
+
+    records: list[dict] = []
+    for record in load_records(out_dir):
+        if isinstance(record, list):
+            records.extend(item for item in record if isinstance(item, dict))
+        else:
+            records.append(record)
+    return records
 
 
 def cmd_gaps(args: argparse.Namespace) -> int:
@@ -135,7 +157,6 @@ def cmd_gaps(args: argparse.Namespace) -> int:
         truncate_gaps_to_budget,
         write_gaps,
     )
-    from core.coverage.record import load_records
 
     out_dir = Path(args.out)
 
@@ -198,7 +219,7 @@ def cmd_gaps(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
-    coverage_records = load_records(out_dir)
+    coverage_records = _gap_coverage_records(out_dir)
     context_map = load_context_map(out_dir)
 
     if not context_map:
@@ -282,7 +303,7 @@ def cmd_gaps(args: argparse.Namespace) -> int:
     path = write_gaps(gaps, out_dir)
     print(f"gaps: {len(gaps)} unreviewed functions → {path}")
 
-    by_priority = {}
+    by_priority: dict[int, int] = {}
     for g in gaps:
         p = g["priority"]
         by_priority[p] = by_priority.get(p, 0) + 1
@@ -853,7 +874,7 @@ def cmd_record(args: argparse.Namespace, *, expected_data_home: Path | None = No
                 if fe.get("path") == args.file
                 for item in fe.get("items") or []
             )
-            if fn_defined:
+            if fn_defined and inventory is not None:
                 try:
                     from core.analysis.reachability import (
                         InternalFunction,
@@ -1618,7 +1639,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     report = generate_report(out_dir, target_path=target_path)
     write_report(report, out_dir)
-    reporting = []
+    reporting: list[ReportingResult] = []
     write_markdown_report(report, out_dir, target_path=target_path, report_options=getattr(args, "report_options", None), reporting_sink=reporting)
 
     _print_scrubbed(report["summary"])
@@ -3304,21 +3325,21 @@ def cmd_backlog(args: argparse.Namespace) -> int:
 
     if sub == "regrade":
         try:
-            rep = regrade(run_dir, Path(args.overlay))
+            regrade_report = regrade(run_dir, Path(args.overlay))
         except BacklogError as exc:
             print(f"error: {sanitise_for_terminal(str(exc), max_len=500)}",
                   file=sys.stderr)
             return 1
-        print(f"backlog regrade: {rep.overlay_rows} overlay row(s) in "
+        print(f"backlog regrade: {regrade_report.overlay_rows} overlay row(s) in "
               f"{sanitise_for_terminal(str(args.overlay), max_len=300)}")
-        print(f"  moved: {rep.moved}   unmatched: {rep.unmatched}   "
-              f"no-cwe: {rep.no_cwe}   "
-              f"malformed-cwe: {rep.malformed_cwe}   "
-              f"unusable: {rep.skipped_unusable}")
-        print(f"  listed: {rep.listed_before} -> {rep.listed_after} "
+        print(f"  moved: {regrade_report.moved}   unmatched: {regrade_report.unmatched}   "
+              f"no-cwe: {regrade_report.no_cwe}   "
+              f"malformed-cwe: {regrade_report.malformed_cwe}   "
+              f"unusable: {regrade_report.skipped_unusable}")
+        print(f"  listed: {regrade_report.listed_before} -> {regrade_report.listed_after} "
               f"(a move never changes the listing)   "
-              f"clusters: {rep.clusters_before} -> {rep.clusters_after}")
-        for record in rep.rows:
+              f"clusters: {regrade_report.clusters_before} -> {regrade_report.clusters_after}")
+        for record in regrade_report.rows:
             # Row fields come from an agent-writable overlay — escape
             # every value before it reaches the terminal.
             bits = []
@@ -3334,9 +3355,9 @@ def cmd_backlog(args: argparse.Namespace) -> int:
             if reason:
                 bits.append(sanitise_for_terminal(str(reason), max_len=160))
             print("  " + "  ".join(bits))
-        if rep.rows_truncated:
+        if regrade_report.rows_truncated:
             print("  … per-row listing truncated (counts above are exact)")
-        if not rep.changed:
+        if not regrade_report.changed:
             print("  artifact unchanged (no listed unclassified match)")
         return 0
 
@@ -4461,7 +4482,6 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         from core.llm.billing import can_estimate_api_spend
         from core.audit.gaps import compute_gaps, load_context_map
         from core.coverage.journal import INDEX_FILENAME
-        from core.coverage.record import load_records
 
         project_dir = (
             out_dir.parent
@@ -4469,7 +4489,7 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         )
         gaps = compute_gaps(
             checklist_data,
-            load_records(out_dir),
+            _gap_coverage_records(out_dir),
             context_map=load_context_map(out_dir),
             strategy_filter=args.strategy,
             budget=args.budget,
@@ -4502,8 +4522,10 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         priors = filter_priors_to_checklist(priors, checklist_data)
         density = predicted_suspicious_density(gaps, priors)
         queue_keys = {
-            (g.get("file"), g.get("name"))
+            (file_path, function_name)
             for g in gaps if isinstance(g, dict)
+            if isinstance(file_path := g.get("file"), str)
+            and isinstance(function_name := g.get("name"), str)
         }
         seed = seed_rereview_mass(priors, queue_keys)
         return forecast_audit_cost(
