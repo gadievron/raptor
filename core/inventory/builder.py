@@ -2230,9 +2230,9 @@ def _process_single_file(
         # as mutually CALLED). Tagged here (not in each extractor) so
         # detection lives in one place per language; field is set only
         # when dead so inventory size stays flat.
-        dead_ranges = detect_dead_scopes(
+        dead_ranges = (detect_dead_scopes(
             language, parse_text if language == "python" else content,
-        )  # type: ignore[arg-type]
+        ) if language is not None else [])
         if dead_ranges:
             for item_dict in record['items']:
                 ls = item_dict.get('line_start') or 0
@@ -2351,9 +2351,9 @@ def _process_single_file(
         # NOT_REACHED gate. Stored only when detected so the field
         # is absent (not False) on the overwhelming majority of
         # files — keeps inventory size flat.
-        abort = detect_module_load_abort(
+        abort = (detect_module_load_abort(
             language, parse_text if language == "python" else content,
-        )  # type: ignore[arg-type]
+        ) if language is not None else None)
         if abort is not None:
             record['module_aborts_on_load'] = {
                 'line': abort.line,
