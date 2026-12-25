@@ -31,7 +31,7 @@
     ".github/scripts/retry_macos_allocation.py": "395141fba521bd376f73d571923b01d7a4d67075ed5dae86ee05dcd2a51afe1f",
     ".github/scripts/review_partition_closure.py": "25e7682810b7583c1c02512f6a44fc3d2308e40d66132ab991b9c88f5dac0e08",
     ".github/scripts/ruff_scope.py": "1600e56689b6d0ec5b1e0bb7891324a7f31f09d57828b880506ddfbc4e8dbbae",
-    ".github/scripts/run_sandbox_wrapper_tests.py": "34297c3521d2e73e27de6fc1d7926b8e972fcdacfdf26cabd0ca6a991c19b9a8",
+    ".github/scripts/run_sandbox_wrapper_tests.py": "9ae051589d1b58164dbbc07078c5a25459db6ca3ab8de01610a027a7d7de765a",
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_ast_census.py": "ad139b3ff37e7c8bc692d05b2ca4b2134232383743eaa28f67dbea87b8e25207",
@@ -156,6 +156,7 @@
     ".github/tests/test_workflow_open_pr_selection.py": "37593d37d345f5fea57bce7367142fd99dc68d5775a47ed04e0f3075e3c3ea24",
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
+    ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
@@ -2686,10 +2687,18 @@
     {
       "path": ".github/scripts/run_sandbox_wrapper_tests.py",
       "scope": "main.run_group",
-      "signature": "79b1d3de6c0f3f522c9a726b6b1f2218c71107681ea94f8e5547307155fb487f",
+      "signature": "767ed3e6bb377382035d4b5ef4dcdca84c2c949f71e68511d8f415954ce46f1e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/run_sandbox_wrapper_tests.py:main.run_group: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/scripts/run_sandbox_wrapper_tests.py:main.run_group: original registered pytest cells under the existing isolated environment and shared lane deadline; dedicated child PID and exact report validation for the one selected fresh replay control and remaining contract batch. Not native admission proof."
+    },
+    {
+      "path": ".github/scripts/run_sandbox_wrapper_tests.py",
+      "scope": "main.run_group",
+      "signature": "7d11caafc6aa450e91c91cb1c9b2c15554c9295cba03102dd951bd9d7e6a44cf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/run_sandbox_wrapper_tests.py:main.run_group: original registered pytest cells under the existing isolated environment and shared lane deadline; unchanged non-isolated/native subprocess path and timeout calculation, with current command source pinned."
     },
     {
       "path": ".github/scripts/sandbox_wrapper_scope.py",
@@ -8394,6 +8403,54 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Exercise registered contracts with inherited plugin name; require seven synthetic cases including third selector, removed PYTEST_PLUGINS, and unchanged caller mapping. Exact owned Python module import executes definitions and stdlib/helper imports, not a product package initializer or CLI main. Actual runner main runs after fake subprocess, synthetic registry and InlinePool installation; real tempfile/report filesystem operations remain. No actual child pytest/native tool/process or worker-thread launch from this test path. Synthetic collection/environment and cleanup contract only; no hosted CI/native acceptance or arbitrary import-safety claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "exercise",
+      "signature": "e23f2d7cc8c8967d1d5f51fbb630bfec9bebabf253446ccaff4b830bb07a2a88",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:exercise: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "test_list_is_readonly",
+      "signature": "59874dcb52b41ba03e380b5981dd638745d6f17472f9a03e9c4548fbb5098138",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_list_is_readonly: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "test_malformed_selection_lists_refuse_without_fallback",
+      "signature": "e23f2d7cc8c8967d1d5f51fbb630bfec9bebabf253446ccaff4b830bb07a2a88",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_malformed_selection_lists_refuse_without_fallback: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "test_refusal_retains_residual_batch",
+      "signature": "08cf1bd23b85942625b82885e1b4f8847543aac899d1a9a28cf62433e14686b8",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_refusal_retains_residual_batch: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "test_residual_status_preserved",
+      "signature": "66e066c398ac4d1fa7abf6ce011c20edff5d228fb0542ef0cc20bdedc7a0f1e5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_residual_status_preserved: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
+    },
+    {
+      "path": ".github/tests/test_wrapper_runner_fresh_process.py",
+      "scope": "test_selection_pid_flags_environment_and_cleanup",
+      "signature": "e9f0fcdc0b9be8e955e8a57fe2b8284c6772a7a43981caa2c3c61153268940fb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_selection_pid_flags_environment_and_cleanup: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
     },
     {
       "path": ".github/tests/test_wrapper_runner_parallelism.py",
