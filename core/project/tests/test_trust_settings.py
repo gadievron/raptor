@@ -13,7 +13,7 @@ from core.project.project import (
     VALID_TARGET_KINDS,
     VALID_TRUST_MARKERS,
     Project,
-    split_setting_key,
+    _split_setting_key,
 )
 from core.project.schema import _validate_project as validate_project
 
@@ -153,11 +153,11 @@ class TestSettingsRegistry(unittest.TestCase):
             p.get_setting("nope")
 
     def test_split_setting_key(self):
-        self.assertEqual(split_setting_key("notes"), ("notes", None))
-        self.assertEqual(split_setting_key("build-command.rust"),
+        self.assertEqual(_split_setting_key("notes"), ("notes", None))
+        self.assertEqual(_split_setting_key("build-command.rust"),
                          ("build-command", "rust"))
         with self.assertRaises(ValueError):
-            split_setting_key("build.command")
+            _split_setting_key("build.command")
 
 
 class TestSchemaRoundTrip(unittest.TestCase):
