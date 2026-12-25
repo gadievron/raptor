@@ -840,7 +840,7 @@ class JavaScriptExtractor:
         if not functions and not single_candidates and not generator_candidates and not comment_candidates:
             return functions
         events = self._scan_events(lines)
-        code_lines = getattr(events, 'code_lines', frozenset())
+        code_lines: set[int] | frozenset[int] = getattr(events, 'code_lines', frozenset())
         by_line = {item.line_start: [item] for item in functions}
         # Legacy captures and their seen-name choices are authoritative;
         # adding this capability must not replace an inner/property function.
@@ -1791,7 +1791,7 @@ class JavaExtractor:
         )
         lines = masked.split("\n")
         raw_lines = raw_content.split("\n")
-        additional = {}
+        additional: dict[int, list[re.Match[str]]] = {}
         for start, first in enumerate(lines):
             if "(" not in first or len(raw_lines[start]) > cls._MAX_JAVA_LINE:
                 continue
@@ -1877,7 +1877,7 @@ class JavaExtractor:
         """
         depth = 0
         owners: dict[int, str] = {}
-        additional = {}
+        additional: dict[int, list[tuple[re.Match[str], str]]] = {}
         multiline = multiline or {}
         for row, line in enumerate(masked.split("\n"), 1):
             openings = {
@@ -3160,15 +3160,15 @@ class GenericExtractor:
                 continue
             for match in re.finditer(cls._CS_ESCAPED_BRACE_PATTERN, line):
                 found.append(FunctionInfo(name=match.group(1), line_start=i))
-            match = re.search(cls._CS_ESCAPED_ALLMAN_HEAD, line)
-            if match is None:
+            allman_match = re.search(cls._CS_ESCAPED_ALLMAN_HEAD, line)
+            if allman_match is None:
                 continue
             j = i
             stop = min(len(lines), i + 1 + cls._ALLMAN_BRACE_LOOKAHEAD)
             while j < stop and not lines[j].strip():
                 j += 1
             if j < stop and lines[j].lstrip().startswith("{"):
-                found.append(FunctionInfo(name=match.group(1), line_start=i))
+                found.append(FunctionInfo(name=allman_match.group(1), line_start=i))
         return found
 
     # Closed Kotlin type-parameter headers; raw declaration observations only.
@@ -3460,7 +3460,7 @@ class GenericExtractor:
         if owner in cls._CONTROL_FLOW_NAMES:
             return []
         depth = 1
-        found = []
+        found: list[FunctionInfo] = []
         closed = False
         fresh_member = True
         member_equal = False
@@ -3590,7 +3590,7 @@ class GenericExtractor:
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
-        patterns = self.PATTERNS
+        patterns: Sequence[str] = self.PATTERNS
         if str(_filepath).lower().endswith(".cs"):
             patterns = (self.PATTERNS[0], self._CS_BRACE_PATTERN)
 
@@ -3717,7 +3717,7 @@ class RubyExtractor:
     def _operator_methods(cls, content: str) -> list[FunctionInfo] | None:
         if len(content) > cls._OPERATOR_SOURCE_CAP:
             return None
-        found = []
+        found: list[FunctionInfo] = []
         for i, raw in enumerate(content.split("\n"), 1):
             line = raw.removesuffix("\r")
             if len(line) > cls._OPERATOR_LINE_CAP or "\r" in line:
@@ -4383,7 +4383,7 @@ class TreeSitterExtractor:
                     if prop_name is not None:
                         direction = accessor_types[child.type] or next(
                             (c.type for c in child.children if c.type in ("get", "set", "init", "add", "remove")), "access")
-                        owner = _declaration_scope(child)
+                        owner: str | None = _declaration_scope(child)
                         name: str | None; name = f"{prop_name.text.decode()}.{direction}"
                         functions.append(FunctionInfo(
                             name=f"{owner}::{name}" if owner else name,
@@ -5535,7 +5535,7 @@ class TreeSitterExtractor:
         return None
 
     def _extract_parameters(self, node) -> list[tuple[str, str | None]]:
-        params = []
+        params: list[tuple[str, str | None]] = []
         for child in node.children:
             if child.type in ("parameters", "formal_parameters", "parameter_list"):
                 for param in child.children:
@@ -6124,7 +6124,8 @@ def _extract_top_level_ts(root_node, language: str, *,
                     end_row = expression.end_lineno
                     col = expression.col_offset
                     end_col = expression.end_col_offset
-                    if (not all(type(value) is int for value in (row, end_row, col, end_col))
+                    if (type(row) is not int or type(end_row) is not int
+                            or type(col) is not int or type(end_col) is not int
                             or not 1 <= row <= end_row <= len(raw_lines)
                             or not 0 <= col <= len(raw_lines[row - 1].removesuffix(b"\r"))
                             or not 0 <= end_col <= len(raw_lines[end_row - 1].removesuffix(b"\r"))):
