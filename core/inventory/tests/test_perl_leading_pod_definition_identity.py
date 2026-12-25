@@ -53,13 +53,13 @@ def test_pod_like_text_after_code_does_not_hide_later_actual_definition(source, 
     assert [(item.name, item.line_start) for item in PerlExtractor().extract("sample.pl", source)] == [("real", line)]
 
 
-@pytest.mark.parametrize("source,line", [
-    (" =pod\nsub real {}\n", 2),
-    ("=podcast\nsub real {}\n", 2),
-    ("=cut\nsub real {}\n", 2),
+@pytest.mark.parametrize("source,expected", [
+    (" =pod\nsub real {}\n", [("real", 2)]),
+    ("=podcast\nsub real {}\n", []),
+    ("=cut\nsub real {}\n", [("real", 2)]),
 ])
-def test_unproved_or_non_directive_prefix_does_not_activate_doc_guard(source, line):
-    assert [(item.name, item.line_start) for item in PerlExtractor().extract("sample.pl", source)] == [("real", line)]
+def test_only_column_one_pod_commands_activate_doc_guard(source, expected):
+    assert [(item.name, item.line_start) for item in PerlExtractor().extract("sample.pl", source)] == expected
 
 
 @pytest.mark.parametrize("declaration,name", [
