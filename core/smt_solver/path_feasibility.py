@@ -1977,11 +1977,11 @@ def make_var(name: str, vars_: dict[str, Any], *, profile: BVProfile) -> Any:
         raise ValueError("variable registry must be a mutable dictionary")
     if not isinstance(name, str) or not name:
         raise ValueError("variable registry names must be nonempty strings")
-    value = vars_.get(name)
+    value = dict.get(vars_, name)
     _validate_var_binding(name, value, profile, z3.main_ctx())
     if value is None:
         value = _mk_var(name, profile.width)
-        vars_[name] = value
+        dict.__setitem__(vars_, name, value)
     return value
 
 
