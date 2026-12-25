@@ -54,7 +54,7 @@ def test_console_gate_preserves_import_state_and_uses_installed_helper(tmp_path,
 
     def genuine_namespace():
         namespace = runpy.run_path(str(AUDIT))
-        function = namespace["runtime_console_offences"]
+        function = namespace["_runtime_console_offences"]
         assert Path(function.__code__.co_filename).resolve() == AUDIT
         assert function.__globals__["_candidates"].__globals__ is function.__globals__
         # Only the fresh helper's Git transport changes; all detector/walker
@@ -71,7 +71,7 @@ def test_console_gate_preserves_import_state_and_uses_installed_helper(tmp_path,
             package_imports.append((name, sys.path[0]))
             if mode.startswith("load-"):
                 raise failure
-            return SimpleNamespace(runtime_console_offences=genuine["runtime_console_offences"])
+            return SimpleNamespace(_runtime_console_offences=genuine["_runtime_console_offences"])
         if name == "core" or name.startswith("core."):
             raise AssertionError("application package imports are outside this source-only control")
         return original_import(name, globals, locals, fromlist, level)

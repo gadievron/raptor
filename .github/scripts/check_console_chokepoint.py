@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
 
     audit = runpy.run_path(str(_DEFAULT_ROOT / "core/logging/console_audit.py"))
-    offenders = audit["runtime_console_offences"](root)
+    offenders = audit["_runtime_console_offences"](root)
     if offenders:
         print("console-handler configuration outside the chokepoint in "
               "runtime source — route it through "
