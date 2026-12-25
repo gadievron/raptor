@@ -2203,6 +2203,24 @@ def _validate_native_pass_fds(pass_fds: Sequence[int]) -> tuple[int, ...]:
     return pass_fds
 
 
+class _NativeUnixScopeHandoffUnavailable(RuntimeError):
+    """Negative handoff outcome, never native retirement authority."""
+
+
+def _retire_scope_after_setup(retire, setup_status, record_failure):
+    try:
+        return retire()
+    except _NativeUnixScopeHandoffUnavailable as error:
+        # Only the original status pipe's explicit setup refusal can retain
+        # its result over this synthetic absent-handoff outcome. Unknown
+        # execution, real receiver/worker faults and excess owners still raise.
+        if (type(error) is not _NativeUnixScopeHandoffUnavailable
+                or type(setup_status) is not tuple or len(setup_status) != 2
+                or setup_status[0] not in ("M", "L", "S", "U", "X", "P", "F", "C")):
+            raise
+        record_failure(error)
+
+
 class _NativeUnixScopeRegistry(list):
     """Retain the actual receiver and supervisors until their cleanup finishes."""
 
@@ -2278,7 +2296,9 @@ class _NativeUnixScopeRegistry(list):
         for supervisor in supervisors:
             attempt(lambda supervisor=supervisor: supervisor.retire_native(deadline))
         if parent_socket is not None and len(supervisors) != 1:
-            faults.append(RuntimeError("unix-scope receiver handoff is incomplete"))
+            error_type = (_NativeUnixScopeHandoffUnavailable if not supervisors
+                          else RuntimeError)
+            faults.append(error_type("unix-scope receiver handoff is incomplete"))
         with self._lock:
             self._faults.extend(faults)
             faults = list(self._faults)
@@ -2607,9 +2627,22 @@ def _collect_parent_result(
                 _close_parent_fd(att_r)
             _attest_data = b"".join(chunks)
 
+        def record_absent_scope(error):
+            nonlocal _native_retirement_owner
+            # This path retains a negative result rather than re-raising its
+            # synthetic transport error. Real owner-recording faults must
+            # therefore propagate directly, including protected exceptions.
+            if _native_retirement_owner is not None:
+                _native_retirement_owner.fail_native_cleanup(error)
+                # The actual owner consumed its negative native record. Drop
+                # only this collector reference: never retire it twice or
+                # attempt completion after a reported setup refusal.
+                _native_retirement_owner = None
+
         callbacks = [retire_status, retire_attestation,
                      lambda: _close_parent_fd(death_w),
-                     retire_scope_endpoints]
+                     lambda: _retire_scope_after_setup(
+                         retire_scope_endpoints, setup_status, record_absent_scope)]
         if tracer_pid is not None:
             callbacks.append(lambda: _reap_tracer(tracer_pid))
         # The tracer must finish before evidence verification. Every remaining
