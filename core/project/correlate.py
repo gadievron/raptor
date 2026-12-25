@@ -71,7 +71,7 @@ def get_finding_status(finding: dict) -> str:
 # --- Main entry point ---
 
 
-def correlate_sandbox_triage(
+def _correlate_sandbox_triage(
     run_dirs: list[Path],
 ) -> dict[str, Any] | None:
     """Correlate authenticated denial signatures; see sandbox_campaign."""
@@ -124,7 +124,7 @@ def correlate_project(project) -> dict[str, Any]:
     n_persistent = len(persistent)
     n_total_unique = join.site_count()
 
-    sandbox_campaign = correlate_sandbox_triage(run_dirs)
+    sandbox_campaign = _correlate_sandbox_triage(run_dirs)
 
     result = {
         "actions": actions,
