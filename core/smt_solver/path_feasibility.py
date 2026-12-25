@@ -249,7 +249,9 @@ class PathSMTResult:
     # every candidate axiom was vacuous under the active profile.
     # Consumers treat these as the assumptions the verdict is
     # conditional on; an axiom label can also appear in ``unsatisfied``
-    # when it participates in an unsat core.
+    # when it participates in an unsat core or supplies a source-bound
+    # expression type used to encode one of the core's guards. The latter
+    # is diagnostic provenance, not a claim that its axiom is in the core.
     summary_axioms: list[str] = field(default_factory=list)
 
     # --- Phase 8: weakest-precondition predicate (additive) ---
@@ -269,6 +271,10 @@ class PathSMTResult:
     # True: at least one core assertion uses a call term or call axiom.
     # None: unavailable core or unclassified intrinsic assertion.
     refutation_uses_call_terms: bool | None = None
+
+    # Internal proof consumers retain native conflicts before display attribution.
+    _native_conflicts: list[str] | None = field(default=None, repr=False, compare=False)
+
 
 
     def __post_init__(self):
@@ -1059,6 +1065,7 @@ def _substitute_calls(
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
     unsigned_sink: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> str:
     """Replace balanced ``<ident>(...)`` subterms with free Z3 variables.
 
@@ -1126,6 +1133,8 @@ def _substitute_calls(
                                     or builder is _sizeof_summary
                                     or result_signedness == [False]):
                                 unsigned_sink.add(placeholder)
+                                if summary_type_sink is not None:
+                                    summary_type_sink.append(summary[0])
                 out.append(f" {placeholder} ")
                 i = j
                 continue
@@ -1156,6 +1165,7 @@ def _parse_condition(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> Any | Rejection:
     """Commit bindings, call occurrences and axioms for one complete guard.
 
@@ -1167,9 +1177,11 @@ def _parse_condition(
     pending_vars = dict(vars_)
     pending_calls: dict[str, str] | None = {} if anon_map is not None else None
     pending_axioms: list[tuple[str, Any]] | None = [] if axiom_sink is not None else None
+    pending_summary_types: list[str] = []
     result = _parse_condition_in_frame(
         text, pending_vars, profile=profile, anon_map=pending_calls,
         axiom_sink=pending_axioms, reserved_native_names=reserved_native_names,
+        summary_type_sink=pending_summary_types,
     )
     if not isinstance(result, Rejection):
         vars_.update(pending_vars)
@@ -1177,6 +1189,8 @@ def _parse_condition(
             anon_map.update(pending_calls)
         if axiom_sink is not None and pending_axioms is not None:
             axiom_sink.extend(pending_axioms)
+        if summary_type_sink is not None:
+            summary_type_sink.extend(pending_summary_types)
     return result
 
 
@@ -1185,6 +1199,7 @@ def _parse_condition_in_frame(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> Any | Rejection:
     """Parse a single condition string into a Z3 boolean expression.
 
@@ -1269,6 +1284,7 @@ def _parse_condition_in_frame(
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
         unsigned_sink=unsigned_results,
+        summary_type_sink=summary_type_sink,
     )
 
     # Early paren-balance scan.  ``_parse_expr`` would catch most imbalances
@@ -1373,6 +1389,7 @@ def _classify_text_condition(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> tuple[str | None, tuple[str, Any] | None, Rejection | None]:
     """Parse one text condition and classify it.
 
@@ -1395,6 +1412,7 @@ def _classify_text_condition(
         anon_map=anon_map,
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
+        summary_type_sink=summary_type_sink,
     )
     if isinstance(expr, Rejection):
         _get_logger().debug(
@@ -1432,6 +1450,7 @@ class _ConditionBatch:
     pending_call_terms: list[bool] = field(default_factory=list)
     pending_epochs: list[int] = field(default_factory=list)
     axiom_epochs: list[int] = field(default_factory=list)
+    pending_summary_types: list[tuple[str, ...]] = field(default_factory=list)
 
 
 def _classify_conditions(
@@ -1456,11 +1475,13 @@ def _classify_conditions(
     for cond in conditions:
         previous_calls = len(batch.anon_map)
         previous_axioms = len(batch.axioms)
+        summary_types: list[str] = []
         sat_display, pending_pair, rejection = _classify_text_condition(
             cond, vars_, solver, profile=profile,
             anon_map=batch.anon_map,
             axiom_sink=batch.axioms if use_call_summaries else None,
             reserved_native_names=reserved_native_names,
+            summary_type_sink=summary_types,
         )
         batch.axiom_epochs.extend([epoch] * (len(batch.axioms) - previous_axioms))
         if sat_display is not None:
@@ -1475,6 +1496,7 @@ def _classify_conditions(
             batch.pending.append(pending_pair)
             batch.pending_epochs.append(epoch)
             batch.pending_call_terms.append(len(batch.anon_map) > previous_calls)
+            batch.pending_summary_types.append(tuple(summary_types))
     return batch
 
 
@@ -1589,6 +1611,7 @@ def _solve_pending(
     pending_call_terms: Sequence[bool | None] | None = None,
     pending_epochs: Sequence[int | None] | None = None,
     axiom_epochs: Sequence[int | None] | None = None,
+    pending_summary_types: Sequence[Sequence[str]] | None = None,
 ) -> PathSMTResult:
     """Run the solver over pending predicates and produce a verdict.
 
@@ -1620,6 +1643,13 @@ def _solve_pending(
         raise ValueError("call dependency count must match pending constraints")
     if any(flag is not None and type(flag) is not bool for flag in call_flags):
         raise ValueError("call dependencies must be booleans or None")
+    type_summaries = (tuple(tuple(group) for group in pending_summary_types)
+                      if pending_summary_types is not None else ((),) * len(pending))
+    if len(type_summaries) != len(pending):
+        raise ValueError("summary type provenance must match pending constraints")
+    registered_summaries = {label for label, _ in axioms or ()}
+    if any(label not in registered_summaries for group in type_summaries for label in group):
+        raise ValueError("summary type provenance must name an asserted summary")
     mode = profile.describe()
 
     # Apply the witness-direction objective before solving.  Silently
@@ -1790,13 +1820,26 @@ def _solve_pending(
                 if unmodeled_mutation or assumption_axioms else "conflict"
             )
             reasoning += f"; {label}: {' ⊥ '.join(conflicts[:3])}"
+        # A summary's unsigned type can make a guard contradictory while
+        # its widened range axiom is tautological and absent from the native
+        # core. Keep that guard's source attribution in diagnostics only;
+        # all verdict, assumption-tier and epoch decisions above use the
+        # original native core, not these additional display labels.
+        diagnostic_conflicts = list(conflict_set)
+        if conflicts and indices is not None:
+            for index in indices:
+                if index < len(pending):
+                    for label in type_summaries[index]:
+                        if label not in diagnostic_conflicts:
+                            diagnostic_conflicts.append(label)
         return PathSMTResult(
             wp_complete=reduce_constraints and not has_mutation,
             refutation_uses_call_terms=uses_calls,
             feasible=(
                 None if unmodeled_mutation or assumption_axioms else False
             ),
-            satisfied=satisfied, unsatisfied=conflict_set, unknown=unknown,
+            satisfied=satisfied, unsatisfied=diagnostic_conflicts, unknown=unknown,
+            _native_conflicts=list(conflict_set),
             unknown_reasons=unknown_reasons,
             model={}, smt_available=True,
             reasoning=reasoning,
@@ -2023,6 +2066,7 @@ def check_verb_feasibility(
         pending_call_terms=[*([None] * len(intrinsic)), *batch.pending_call_terms],
         pending_epochs=[*([None] * len(intrinsic)), *batch.pending_epochs],
         axiom_epochs=[*([None] * len(operand_axioms)), *batch.axiom_epochs],
+        pending_summary_types=[*([()] * len(intrinsic)), *batch.pending_summary_types],
         reduce_constraints=reduce_constraints,
     )
 
@@ -2196,6 +2240,7 @@ def check_path_feasibility(
         axioms=batch.axioms, wp_timeout_ms=timeout_ms, reduce_constraints=reduce_constraints,
         pending_call_terms=batch.pending_call_terms,
         pending_epochs=batch.pending_epochs, axiom_epochs=batch.axiom_epochs,
+        pending_summary_types=batch.pending_summary_types,
     )
 
 
@@ -2390,8 +2435,12 @@ def check_path_feasibility_dual(
         # then degenerate to the full set, which still refutes only
         # via a single-identifier contradiction. Per-variable profiles
         # remain the full fix.
-        primary_core = frozenset(primary.unsatisfied)
-        sibling_core = frozenset(sibling.unsatisfied)
+        primary_core = frozenset(
+            primary.unsatisfied if primary._native_conflicts is None else primary._native_conflicts
+        )
+        sibling_core = frozenset(
+            sibling.unsatisfied if sibling._native_conflicts is None else sibling._native_conflicts
+        )
         candidates: list[frozenset[str]] = []
         for candidate in (
             primary_core & sibling_core, primary_core, sibling_core,
