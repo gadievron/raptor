@@ -512,7 +512,7 @@ def _strict_append_jsonl_bytes(
         fd = original_opened.fd
     original_primary = None
     write_failed = False
-    view = memoryview(line) if original_opened is None else original_view
+    view = memoryview(line) if original_view is None else original_view
     written = 0
     try:
         st = os.fstat(fd)
