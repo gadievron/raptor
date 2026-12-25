@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from unittest import mock
 
 import pytest
@@ -101,7 +101,9 @@ def test_cmd_resolves_nowhere_classification() -> None:
         ["sh"], "/nonexistent-dir") is False
     # a child PATH value alone cannot rescue a name that also misses
     # the caller's PATH unless it actually contains the tool
-    sh_dir = str(Path(shutil.which("sh")).parent)
+    sh_path = shutil.which("sh")
+    assert sh_path is not None
+    sh_dir = str(Path(sh_path).parent)
     assert context._cmd_resolves_nowhere(
         ["definitely-no-such-tool-zq9"], sh_dir) is True
     # absolute: existence decides
@@ -118,6 +120,25 @@ def test_cmd_resolves_nowhere_classification() -> None:
 # ---------------------------------------------------------------------------
 
 
+if TYPE_CHECKING:
+    class _RecordedProcess(subprocess.CompletedProcess[str]):
+        """The fields assigned by these existing recorder fixtures."""
+
+        _setup_status: tuple[str, str] | None
+        sandbox_info: dict[str, object]
+else:
+    # Retain the exact constructor and object type used by the original fixtures.
+    _RecordedProcess = subprocess.CompletedProcess
+
+
+class _SandboxOptions(TypedDict, total=False):
+    target: str
+    output: str
+    profile: str
+    audit: bool
+    audit_run_dir: str
+
+
 class _SpawnRecorder:
     """Recorder for _spawn.run_sandboxed: returns one scripted
     ``_setup_status`` per call (clean when the script runs out)."""
@@ -132,7 +153,7 @@ class _SpawnRecorder:
         self.calls.append(kw)
         if self.exc is not None:
             raise self.exc
-        cp = subprocess.CompletedProcess(cmd, returncode=0,
+        cp = _RecordedProcess(cmd, returncode=0,
                                          stdout="", stderr="")
         cp._setup_status = (self.statuses.pop(0)
                             if self.statuses else None)
@@ -171,13 +192,13 @@ class _Driver:
 
 
 def _clean_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
-               *, sandbox_kwargs: dict | None = None,
+               *, sandbox_kwargs: _SandboxOptions | None = None,
                run_kwargs: dict | None = None,
                statuses: list | None = None,
                **driver_kwargs: Any) -> tuple[Any, _SpawnRecorder, _Driver]:
     rec = _SpawnRecorder(statuses)
     drv = _Driver(monkeypatch, rec, **driver_kwargs)
-    skw = {"target": str(tmp_path)}
+    skw: _SandboxOptions = {"target": str(tmp_path)}
     skw.update(sandbox_kwargs or {})
     rkw = {"capture_output": True, "timeout": 60}
     rkw.update(run_kwargs or {})
@@ -251,14 +272,50 @@ def test_disabled_info_vs_unavailable_warning(
 # ---------------------------------------------------------------------------
 
 
-def test_trusted_default_floor_is_none(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A plain run() without the untrusted-contract kwarg is TRUSTED:
-    floor 'none', source 'default'. Classifying absent-kwarg as
-    untrusted would raise every plain call's floor to mount-ns."""
-    result, _, _ = _clean_run(monkeypatch, tmp_path)
-    assert result.sandbox_info["containment_floor"] == "none"
-    assert result.sandbox_info["floor_source"] == "default"
+def test_trusted_default_floor_is_none() -> None:
+    """Trusted policy defaults are BARE/default, independently of admission.
+
+    Source pins below retain the nested context input/stamp wiring;
+    they do not represent a delivered execution tier or key authority.
+    """
+    import ast
+
+    from core.sandbox.tiers import resolve_call_floor, tier_label
+
+    floor, source = resolve_call_floor(
+        operator_disabled=False, require_fresh_procfs=None,
+        untrusted_workload=False,
+    )
+    assert tier_label(floor) == "none"
+    assert source == "default"
+
+    context_tree = ast.parse((REPO / "core/sandbox/context.py").read_text())
+    sandbox_definition = next(
+        node for node in context_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "sandbox"
+    )
+    floor_calls = [
+        node for node in ast.walk(sandbox_definition)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and ast.unparse(node.func) == "_tiers.resolve_call_floor"
+    ]
+    assert len(floor_calls) == 1
+    assert {kw.arg: ast.unparse(kw.value) for kw in floor_calls[0].keywords} == {
+        "operator_disabled": "effectively_disabled",
+        "require_fresh_procfs": "_rfp_kwarg",
+        "untrusted_workload": "_untrusted_workload",
+        "waiver_active": "_degraded_untrusted_waiver()",
+        "explicit_floor": "_explicit_tier",
+        "explicit_source": "_explicit_src",
+        "host_floor": "_host_consented_floor()",
+    }
+    statements = {ast.unparse(node) for node in ast.walk(sandbox_definition)
+                  if isinstance(node, ast.Assign)}
+    assert "_untrusted_workload = kwargs.pop('_untrusted_workload', False)" in statements
+    assert "_rfp_kwarg = kwargs.pop('require_fresh_procfs', None)" in statements
+    assert "_tier_info['containment_floor'] = _tiers.tier_label(_floor)" in statements
+    assert "_tier_info['floor_source'] = _floor_source" in statements
 
 
 def test_spawn_lane_stamps_mount_ns_tier(
@@ -1272,7 +1329,7 @@ def test_readable_grants_join_the_identity_pin(
                 import shutil as _shutil
                 _shutil.rmtree(swap_me)
                 swap_me.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1386,7 +1443,7 @@ def test_seatbelt_lane_audit_dir_prefers_audit_run_dir_alone(
 
     def fake_mac(cmd: Any, **kw: Any) -> subprocess.CompletedProcess:
         captured.update(kw)
-        cp = subprocess.CompletedProcess(cmd, returncode=0,
+        cp = _RecordedProcess(cmd, returncode=0,
                                          stdout="", stderr="")
         cp._setup_status = None
         cp.sandbox_info = {"backend": "macos-seatbelt"}
@@ -1511,7 +1568,7 @@ def test_grant_pin_refuses_simulated_inode_recycling(
                 _shutil.rmtree(readable)
                 readable.mkdir()
                 forger.armed = True
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1544,7 +1601,7 @@ def test_grant_pin_refuses_real_swap_on_any_filesystem(
                 import shutil as _shutil
                 _shutil.rmtree(readable)
                 readable.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1599,7 +1656,7 @@ def test_grant_pin_unpinnable_path_that_appears_is_refused(
         def __call__(self, cmd: Any, **kw: Any):
             if not self.calls:
                 ghost.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
