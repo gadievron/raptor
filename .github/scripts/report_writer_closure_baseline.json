@@ -148,10 +148,10 @@
     "core/audit/corpus/corpus_metrics.py::main::unsanitised_llm_value::format_report": {
       "note": "dev corpus/bench harness terminal lane over self-produced corpora; sanitise + register on next functional touch"
     },
-    "core/audit/corpus/rule_eval.py::evaluate::unsanitised_llm_value::message": {
+    "core/audit/corpus/rule_eval.py::_evaluate::unsanitised_llm_value::message": {
       "note": "corpus evaluator: engine hit message written into the machine-readable label_rows JSON artifact (save_json lane), from local tool runs over the checked-in corpus fixtures; not a rendered operator report"
     },
-    "core/audit/corpus/rule_eval.py::format_summary::unsanitised_llm_value::reason": {
+    "core/audit/corpus/rule_eval.py::_format_summary::unsanitised_llm_value::reason": {
       "note": "dev corpus/bench harness terminal lane over self-produced corpora; sanitise + register on next functional touch"
     },
     "core/audit/corpus/rule_eval.py::main::unsanitised_llm_value::reason": {
