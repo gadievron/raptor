@@ -38,7 +38,7 @@ def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def normalize_quote(text: str) -> str:
+def _normalize_quote(text: str) -> str:
     """Fold layout whitespace without changing quoted literal contents."""
     # Do not restart a quote regex at every escaped quote in an
     # unterminated literal. Each character is consumed exactly once.
@@ -104,7 +104,7 @@ def load_cases(path: Path) -> list[dict]:
     return cases
 
 
-def build_request(case: dict) -> tuple[str, dict]:
+def _build_request(case: dict) -> tuple[str, dict]:
     """Allowlist inputs: IDs, splits, labels and rationales never reach the model."""
     prompt = json.dumps({"sources": case["sources"], "actor_expressions": case["actor_expressions"]}, indent=2)
     actor = {"type": "string", "enum": list(dict.fromkeys(case["actor_expressions"] + ["unknown"]))}
@@ -145,25 +145,25 @@ def grade(case: dict, response: dict) -> dict:
                 or not item["quote"].strip() or len(item["quote"]) > 400):
             errors.append("invalid evidence")
             continue
-        if normalize_quote(item["quote"]) not in normalize_quote(case["sources"].get(item.get("source"), "")):
+        if _normalize_quote(item["quote"]) not in _normalize_quote(case["sources"].get(item.get("source"), "")):
             errors.append("unanchored evidence")
             continue
         valid.append(item)
     for required in expected.get("required_evidence", []):
-        if not any(item["source"] == required["source"] and normalize_quote(required["quote"])
-                   in normalize_quote(item["quote"]) for item in valid):
+        if not any(item["source"] == required["source"] and _normalize_quote(required["quote"])
+                   in _normalize_quote(item["quote"]) for item in valid):
             errors.append("missing mechanism evidence: " + required["quote"])
     return {"match": not errors, "errors": errors}
 
 
-def run_cases(cases: list[dict], generate, *, model: str, prior: dict | None = None, on_result=None) -> dict:
+def _run_cases(cases: list[dict], generate, *, model: str, prior: dict | None = None, on_result=None) -> dict:
     """Run or explicitly reuse each independent response, then regrade it."""
     previous = {row["id"]: row for row in (prior or {}).get("cases", [])}
     report: dict = {"scope": "synthetic class-focused diagnostic, not real-corpus recall", "model": model,
               "fixtures_sha256": digest(cases),
               "prompt_sha256": digest(SYSTEM_PROMPT), "cases": [], "new_cost_usd": 0.0, "reused": 0}
     for case in cases:
-        prompt, schema = build_request(case)
+        prompt, schema = _build_request(case)
         fingerprint = digest({"system": SYSTEM_PROMPT, "prompt": prompt, "schema": schema,
                               "model": model, "temperature": 0, "max_tokens": 1800})
         old = previous.get(case["id"], {})
@@ -228,7 +228,7 @@ def main(argv=None) -> int:
         def unavailable(prompt, schema):
             raise ValueError("no matching captured response; a fresh provider call is required")
 
-        report = run_cases(cases, unavailable, model=prior["model"], prior=prior, on_result=progress)
+        report = _run_cases(cases, unavailable, model=prior["model"], prior=prior, on_result=progress)
         print(f"Offline actor identity: {report['passed']}/{report['total']} strict passes; no provider calls")
         return 0 if report["passed"] == report["total"] else 1
     if not args.run:
@@ -253,7 +253,7 @@ def main(argv=None) -> int:
         return response.result, response.cost, response.model or model
 
     prior = load_json(args.resume) if args.resume else None
-    report = run_cases(cases, generate, model=model or args.model or "haiku", prior=prior, on_result=progress)
+    report = _run_cases(cases, generate, model=model or args.model or "haiku", prior=prior, on_result=progress)
     print(f"Actor identity: {report['passed']}/{report['total']} strict passes; "
           f"${report['new_cost_usd']:.4f} new spend; {report['reused']} reused")
     return 0 if report["passed"] == report["total"] else 1
