@@ -34,7 +34,7 @@ Contract (operator-schedulable, cron-safe):
 * Per-stage budgets are coordinated with the envelope: under a spend
   envelope, when no ``--max-cost`` is in force, each funded segment
   derives its LLM stage children's budget from the reservation the
-  governor just charged (:func:`derive_stage_budget`), disclosed on
+  governor just charged (:func:`_derive_stage_budget`), disclosed on
   the segment launch line. The figure is a per-stage TOTAL. For the
   study stage it never sinks below the stage's flag-less posture —
   the per-scan default PER PASS times the study CLI's default pass
@@ -136,7 +136,7 @@ _STATE_MAX_BYTES = 1024 * 1024
 _MAX_PASSES = 8
 
 #: LLM stage directories under one artifact's chain dir — the spend
-#: evidence surfaces ``measured_artifact_spend`` sums over.
+#: evidence surfaces ``_measured_artifact_spend`` sums over.
 _LLM_STAGE_DIRS = ("study", "audit", "audit-rereview")
 
 #: Code-pin fields compared on resume (M6). Deliberately NOT the pin's
@@ -175,17 +175,17 @@ def _now() -> str:
 
 # ── Durable state (M6 code pin + segment counter) ────────────────────
 
-def state_path(output_dir: Path | str) -> Path:
+def _state_path(output_dir: Path | str) -> Path:
     return Path(output_dir) / STATE_FILENAME
 
 
-def load_state(output_dir: Path | str) -> dict[str, Any] | None:
-    doc = load_json(state_path(output_dir), max_bytes=_STATE_MAX_BYTES)
+def _load_state(output_dir: Path | str) -> dict[str, Any] | None:
+    doc = load_json(_state_path(output_dir), max_bytes=_STATE_MAX_BYTES)
     return doc if isinstance(doc, dict) else None
 
 
 def _save_state(output_dir: Path | str, state: dict[str, Any]) -> None:
-    sp = state_path(output_dir)
+    sp = _state_path(output_dir)
     with artifact_lock(sp, subject="engagement state"):
         save_json(sp, state)
 
@@ -204,7 +204,7 @@ def _models_config_hash() -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def code_snapshot() -> dict[str, Any]:
+def _code_snapshot() -> dict[str, Any]:
     """The M6 pin: framework source-control snapshot (base sha, dirty
     flag, diff hash — from ``core.run.provenance``) plus the models
     config hash. ``base_sha=None`` means the framework checkout is
@@ -214,7 +214,7 @@ def code_snapshot() -> dict[str, Any]:
     A dirty snapshot's dirt-accounting fields (``_PIN_RECORD_FIELDS``)
     ride along verbatim so the recorded pin is verifiable — a reader
     can tell WHAT was dirty and why ``diff_sha256`` is null. They are
-    record-only: ``pin_drift`` never compares them."""
+    record-only: ``_pin_drift`` never compares them."""
     from core.run.provenance import source_control_snapshot
     snap = source_control_snapshot()
     pin: dict[str, Any] = {
@@ -229,7 +229,7 @@ def code_snapshot() -> dict[str, Any]:
     return pin
 
 
-def pin_drift(pin: dict[str, Any],
+def _pin_drift(pin: dict[str, Any],
               current: dict[str, Any]) -> list[str]:
     """The pin fields that changed since launch. An unverifiable pin
     (``base_sha=None`` at launch) compares only the models hash —
@@ -243,7 +243,7 @@ def pin_drift(pin: dict[str, Any],
 
 # ── Park registry (M5: park is not silence) ──────────────────────────
 
-def parks_path(output_dir: Path | str) -> Path:
+def _parks_path(output_dir: Path | str) -> Path:
     return Path(output_dir) / PARKS_FILENAME
 
 
@@ -252,7 +252,7 @@ def marker_path(output_dir: Path | str) -> Path:
 
 
 def list_parks(output_dir: Path | str) -> list[dict[str, Any]]:
-    doc = load_json(parks_path(output_dir), max_bytes=_STATE_MAX_BYTES)
+    doc = load_json(_parks_path(output_dir), max_bytes=_STATE_MAX_BYTES)
     if not isinstance(doc, dict):
         return []
     parks = doc.get("parks")
@@ -260,7 +260,7 @@ def list_parks(output_dir: Path | str) -> list[dict[str, Any]]:
         if isinstance(parks, list) else []
 
 
-def unacknowledged_parks(
+def _unacknowledged_parks(
         output_dir: Path | str,
         scope: str | None = None) -> list[dict[str, Any]]:
     return [p for p in list_parks(output_dir)
@@ -272,7 +272,7 @@ def _write_marker(output_dir: Path | str) -> None:
     """The durable PARKED marker: present iff at least one
     unacknowledged park exists; carries the park summaries the
     project status view surfaces."""
-    parks = unacknowledged_parks(output_dir)
+    parks = _unacknowledged_parks(output_dir)
     mp = marker_path(output_dir)
     if not parks:
         try:
@@ -297,7 +297,7 @@ def _write_marker(output_dir: Path | str) -> None:
 
 def _registry_append(output_dir: Path | str,
                      park: dict[str, Any]) -> bool:
-    pp = parks_path(output_dir)
+    pp = _parks_path(output_dir)
     with artifact_lock(pp, subject="engagement parks"):
         doc = load_json(pp, max_bytes=_STATE_MAX_BYTES)
         if not isinstance(doc, dict):
@@ -310,7 +310,7 @@ def _registry_append(output_dir: Path | str,
     return True
 
 
-def mint_park(output_dir: Path | str, *, scope: str, kind: str,
+def _mint_park(output_dir: Path | str, *, scope: str, kind: str,
               reason: str,
               artifact_id: str | None = None) -> dict[str, Any]:
     """Mint a registry park record (the governor's ledger-side park
@@ -335,7 +335,7 @@ def mint_park(output_dir: Path | str, *, scope: str, kind: str,
 
 
 def _stamp_acknowledged(output_dir: Path | str, park_id: str) -> bool:
-    pp = parks_path(output_dir)
+    pp = _parks_path(output_dir)
     with artifact_lock(pp, subject="engagement parks"):
         doc = load_json(pp, max_bytes=_STATE_MAX_BYTES)
         if not isinstance(doc, dict):
@@ -366,7 +366,7 @@ def _reset_reservation_deaths(output_dir: Path | str,
     set_artifact_policy(output_dir, artifact_id, reservation=fresh)
 
 
-def acknowledge_park(output_dir: Path | str,
+def _acknowledge_park(output_dir: Path | str,
                      park_id: str) -> tuple[bool, str]:
     """Operator acknowledgment of one park (the M5 sticky-park key).
     Engagement-scope: clears the governor's engagement park record.
@@ -380,7 +380,7 @@ def acknowledge_park(output_dir: Path | str,
         # Registry-derived ids are sandbox-writable bytes — escape
         # each one before it joins an operator-facing message.
         known = [_esc(str(p.get("park_id")), 24) for p in
-                 unacknowledged_parks(output_dir)]
+                 _unacknowledged_parks(output_dir)]
         return False, (
             f"no unacknowledged park named {_esc(str(park_id), 64)}"
             + (f" — unacknowledged: {', '.join(known)}" if known
@@ -432,7 +432,7 @@ def _adopt_governor_park(output_dir: Path | str,
     none is waiting."""
     if not governor.is_engagement_parked(doc):
         return
-    if unacknowledged_parks(output_dir, scope="engagement"):
+    if _unacknowledged_parks(output_dir, scope="engagement"):
         return
     block = doc.get("policy") or {}
     parked = block.get("parked") if isinstance(block, dict) else {}
@@ -440,7 +440,7 @@ def _adopt_governor_park(output_dir: Path | str,
     kind = ("feasibility_conflict"
             if reason.startswith("feasibility_conflict")
             else "governor_park")
-    mint_park(output_dir, scope="engagement", kind=kind, reason=reason)
+    _mint_park(output_dir, scope="engagement", kind=kind, reason=reason)
 
 
 def parked_run_line(run_dir: Path | str) -> str | None:
@@ -466,11 +466,11 @@ def parked_run_line(run_dir: Path | str) -> str | None:
 
 # ── Interim engagement report (M5) ───────────────────────────────────
 
-def interim_report_path(output_dir: Path | str) -> Path:
+def _interim_report_path(output_dir: Path | str) -> Path:
     return Path(output_dir) / INTERIM_REPORT_FILENAME
 
 
-def write_interim_report(output_dir: Path | str, *,
+def _write_interim_report(output_dir: Path | str, *,
                          trigger: str) -> Path:
     """The M5 interim report: parking (or pausing) is never silence.
     Rebuilt whole on every supervisor exit — policy, feasibility,
@@ -479,7 +479,7 @@ def write_interim_report(output_dir: Path | str, *,
     governor renderers or here."""
     out = Path(output_dir)
     doc = load_ledger(out) or {}
-    state = load_state(out) or {}
+    state = _load_state(out) or {}
     lines: list[str] = [
         "# Engagement interim report",
         "",
@@ -553,7 +553,7 @@ def write_interim_report(output_dir: Path | str, *,
     lines.append("## Ledger status")
     lines.extend(render_status_lines(doc, out))
     lines.append("")
-    path = interim_report_path(out)
+    path = _interim_report_path(out)
     from core.atomic_fs import write_text_atomically
     write_text_atomically(path, "\n".join(lines) + "\n")
     return path
@@ -650,7 +650,7 @@ def _study_floor_usd() -> float:
     return float(_DEFAULT_STAGE_CAP_USD * _DEFAULT_STUDY_MAX_PASSES)
 
 
-def derive_stage_budget(
+def _derive_stage_budget(
         reservation: dict[str, Any] | None) -> tuple[float, str] | None:
     """Per-stage LLM budget for a funded segment's chain children,
     used ONLY under a spend envelope with no operator ``--max-cost``
@@ -690,7 +690,7 @@ def derive_stage_budget(
 
 # ── Spend measurement (segment reconcile evidence) ───────────────────
 
-def measured_artifact_spend(output_dir: Path | str,
+def _measured_artifact_spend(output_dir: Path | str,
                             artifact_id: str) -> float:
     """Cumulative measured LLM spend for one artifact's chain: the
     max-of-evidence per LLM stage directory (spend floor vs reconciled
@@ -745,7 +745,7 @@ def _pause(output_dir: Path, state: dict[str, Any],
     state["last_pause"] = {"kind": kind, "detail": detail,
                            "at": _now()}
     _save_state(output_dir, state)
-    write_interim_report(output_dir, trigger=f"{kind}: {detail}")
+    _write_interim_report(output_dir, trigger=f"{kind}: {detail}")
     _say(f"engagement paused ({kind}): {_esc(detail)} — "
          "resume with --resume")
     return RC_DRAINED
@@ -774,8 +774,8 @@ def _engagement_parked_exit(output_dir: Path,
                             doc: dict[str, Any]) -> int:
     _adopt_governor_park(output_dir, doc)
     _write_marker(output_dir)
-    write_interim_report(output_dir, trigger="engagement parked")
-    for park in unacknowledged_parks(output_dir, scope="engagement"):
+    _write_interim_report(output_dir, trigger="engagement parked")
+    for park in _unacknowledged_parks(output_dir, scope="engagement"):
         _say(f"engagement parked [{_esc(str(park.get('park_id')), 24)}]"
              f": {_esc(str(park.get('reason') or ''), 300)}")
     _say("resume with: libexec/raptor-engage-supervise <run-dir> "
@@ -817,7 +817,7 @@ def supervise(output_dir: Path | str, *,
              "budget figures or the explicit uncapped choice, not "
              "both")
         return RC_USAGE
-    state = load_state(out)
+    state = _load_state(out)
     if state is None and resume:
         _say("nothing to resume — no engagement state here; launch "
              "without --resume first")
@@ -854,7 +854,7 @@ def supervise(output_dir: Path | str, *,
     maybe_start_orphan_watchdog("engage-supervise")
 
     # ── M6 code pin ──
-    current_pin = code_snapshot()
+    current_pin = _code_snapshot()
     if state is None:
         if current_pin.get("base_sha") is None:
             append_residual(
@@ -911,7 +911,7 @@ def supervise(output_dir: Path | str, *,
                 death = governor.record_segment_death(
                     out, dead_aid, detail="supervisor-fatal segment")
                 if death and death.get("parked"):
-                    mint_park(
+                    _mint_park(
                         out, scope="artifact", kind="segment_deaths",
                         artifact_id=dead_aid,
                         reason=f"{death['deaths']} unreconciled "
@@ -973,7 +973,7 @@ def supervise(output_dir: Path | str, *,
                 "choice: engagement LLM spend has no ceiling by "
                 "operator choice")
         pin = state.get("code_pin")
-        changed = pin_drift(pin if isinstance(pin, dict) else {},
+        changed = _pin_drift(pin if isinstance(pin, dict) else {},
                             current_pin)
         if changed and accept_code_drift:
             state.setdefault("code_drift_acceptances", []).append(
@@ -990,15 +990,15 @@ def supervise(output_dir: Path | str, *,
             })
             # The flag is the informed consent for code-drift parks —
             # acknowledge any that are waiting.
-            for park in unacknowledged_parks(out, scope="engagement"):
+            for park in _unacknowledged_parks(out, scope="engagement"):
                 if park.get("kind") == "code_drift":
-                    acknowledge_park(out, str(park.get("park_id")))
+                    _acknowledge_park(out, str(park.get("park_id")))
         elif changed:
-            if not unacknowledged_parks(out, scope="engagement"):
+            if not _unacknowledged_parks(out, scope="engagement"):
                 reason = ("code moved under the engagement: "
                           f"{','.join(changed)} changed since launch")
                 governor.park_engagement(out, reason)
-                mint_park(out, scope="engagement", kind="code_drift",
+                _mint_park(out, scope="engagement", kind="code_drift",
                           reason=reason + " — resume with "
                           "--accept-code-drift to proceed under the "
                           "moved code")
@@ -1024,7 +1024,7 @@ def supervise(output_dir: Path | str, *,
 
     # ── operator acknowledgment (M5) ──
     if acknowledge:
-        ok, message = acknowledge_park(out, acknowledge)
+        ok, message = _acknowledge_park(out, acknowledge)
         _say(message)
         if not ok:
             return RC_USAGE
@@ -1032,7 +1032,7 @@ def supervise(output_dir: Path | str, *,
     # ── sticky park gate ──
     doc = load_ledger(out) or doc
     if (governor.is_engagement_parked(doc)
-            or unacknowledged_parks(out, scope="engagement")):
+            or _unacknowledged_parks(out, scope="engagement")):
         return _engagement_parked_exit(out, doc)
 
     # ── policy + feasibility (S16) ──
@@ -1128,7 +1128,7 @@ def supervise(output_dir: Path | str, *,
             if (stage_budget is None
                     and (envelope_usd is not None
                          or _persisted_envelope(doc) is not None)):
-                derived = derive_stage_budget(reservation)
+                derived = _derive_stage_budget(reservation)
                 if derived is not None:
                     stage_budget, basis = derived
                     _say(f"segment {state['segments']} "
@@ -1155,7 +1155,7 @@ def supervise(output_dir: Path | str, *,
                 mechanical_only=mechanical_only)
             state.pop("in_flight", None)
             _save_state(out, state)
-            actual = measured_artifact_spend(out, aid)
+            actual = _measured_artifact_spend(out, aid)
             if rc in (chain_elf.RC_OK, chain_elf.RC_NOTHING):
                 governor.reconcile_segment(out, aid, actual)
                 if rc == chain_elf.RC_OK:
@@ -1168,7 +1168,7 @@ def supervise(output_dir: Path | str, *,
                     # The governor already parked the row (status +
                     # residual + amendment) — mint the operator-facing
                     # park-id it cannot mint itself.
-                    mint_park(
+                    _mint_park(
                         out, scope="artifact", kind="segment_deaths",
                         artifact_id=aid,
                         reason=f"{death['deaths']} unreconciled "
@@ -1194,11 +1194,11 @@ def supervise(output_dir: Path | str, *,
             reason = ("envelope_exhausted: reservation(s) refused "
                       "over the envelope with no funded progress")
             governor.park_engagement(out, reason)
-            mint_park(out, scope="engagement",
+            _mint_park(out, scope="engagement",
                       kind="envelope_exhausted", reason=reason)
         doc = load_ledger(out) or {}
         return _engagement_parked_exit(out, doc)
-    write_interim_report(
+    _write_interim_report(
         out,
         trigger=(f"supervisor exit: progressed={total_progressed} "
                  f"failed={last_failed} refused={last_refused}"))
@@ -1209,7 +1209,7 @@ def supervise(output_dir: Path | str, *,
     if total_progressed > 0:
         _say(f"advanced {total_progressed} segment(s)")
         return RC_OK
-    waiting = unacknowledged_parks(out)
+    waiting = _unacknowledged_parks(out)
     if waiting:
         _say(f"{len(waiting)} park(s) awaiting acknowledgment — "
              "see the interim report")
