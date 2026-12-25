@@ -780,8 +780,17 @@ def test_bare_override_flag_in_sarif_properties_ignored(
 
 
 @pytest.fixture(autouse=True)
-def _owned_reachability_key_metadata(_isolated_cache_mac_key):
+def _owned_reachability_key_metadata(_isolated_cache_mac_key, request):
     """Retain only this source fixture's synthetic checklist metadata."""
+    if (request.node.cls is None and request.node.originalname in (
+        "test_path_to_module_simple",
+        "test_path_to_module_handles_windows_separators",
+        "test_path_to_module_returns_none_without_extension",
+        "test_path_to_module_strips_extension",
+        "test_path_to_module_empty",
+    )):
+        yield
+        return
     import os
     from pathlib import Path
     from core.testing.key_metadata import _owned_test_key_metadata
