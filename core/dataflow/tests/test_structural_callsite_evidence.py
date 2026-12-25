@@ -162,7 +162,8 @@ def test_existing_cross_file_import_heuristic_is_not_changed(tmp_path):
     result = _validate(tmp_path, """
         from target import sink_side
         def source_side():
-            return input()  # source
+            value = input()  # source
+            return sink_side(value)
     """, """
         def sink_side(value):
             return eval(value)  # sink
