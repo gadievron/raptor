@@ -151,8 +151,8 @@ class TestInlinePatchGatedAtMerge:
             _prep_report([_finding(fixture_repo)]),
             [_cc_result(patch_code=_fenced(_make_diff(VULN_C, FIXED_C)))],
         )
-        from core.reporting.findings import build_finding_detail
-        section = build_finding_detail(merged["results"][0], 1)
+        from core.reporting.findings import _build_finding_detail
+        section = _build_finding_detail(merged["results"][0], 1)
         assert "Patch gate:" in section.content
         assert "format: unified-diff" in section.content
 
