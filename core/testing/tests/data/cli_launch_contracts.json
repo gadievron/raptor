@@ -263,7 +263,7 @@
     "core/audit/tests/test_processing_limitations.py": "0bcd63630200b6f12ef84acd1594d03dad47fe369117f8330fe8d697cf5695c7",
     "core/audit/tests/test_prose_never_clean.py": "e467a8514678182fe54ebe81a63148f53c9d4dda4f1791180c750739e6744314",
     "core/audit/tests/test_publication_finalization_integration.py": "04446b6fb01fea84e2d6c235729146b50906cb8054e78110c77a6f7311222b7e",
-    "core/audit/tests/test_record_file_inputs.py": "e60e68114a8e8bdef60aa983fb5db53dacf92ecc8a6585fc22408fba6c257887",
+    "core/audit/tests/test_record_file_inputs.py": "e67d0ed1d2ca396e032138ab820f875bf268d3c97f9e440a8d9a866b2876868b",
     "core/audit/tests/test_record_g2_classifier_fallback.py": "83ea124d72896d6c45f9b7661b373a07444295bbe6f2800d59c035d0fefa7949",
     "core/audit/tests/test_record_g7_inventory.py": "a3e3466abab891d7bc4562ed5ec3e2b97a0075f68e2dfb662d8db127af665c86",
     "core/audit/tests/test_record_legacy_checklist_keys.py": "d055e640380bcf9517c4b58397159b431a348e9f03f2257ef98bf33be8746a9e",
