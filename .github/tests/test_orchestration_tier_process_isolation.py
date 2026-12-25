@@ -81,6 +81,8 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
     reports.mkdir()
     calls = tmp_path / 'calls.jsonl'
     env = dict(os.environ)
+    # The owned shell must supply its budget instead of borrowing the author environment.
+    env.pop("RAPTOR_MAX_SESSION_SECONDS", None)
     env.update({
         'PATH': str(tools) + os.pathsep + env['PATH'],
         'RUNNER_TEMP': str(reports), 'TEST_PATH': selection,

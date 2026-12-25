@@ -404,7 +404,7 @@ jobs:
               orchestration_owner_main_used=true
             fi
             orchestration_owner_cell_status=0
-            python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
+            RAPTOR_MAX_SESSION_SECONDS=300 python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
               --junitxml="$orchestration_owner_junit" &
             orchestration_owner_pid=$!
             printf '%s %s\n' "$orchestration_owner_pid" "$orchestration_owner_node" >> "$RUNNER_TEMP/pytest-orchestration-owner-fresh.pid"
@@ -888,7 +888,7 @@ jobs:
               orchestration_owner_main_used=true
             fi
             orchestration_owner_cell_status=0
-            python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
+            RAPTOR_MAX_SESSION_SECONDS=300 python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
               --junitxml="$orchestration_owner_junit" &
             orchestration_owner_pid=$!
             printf '%s %s\n' "$orchestration_owner_pid" "$orchestration_owner_node" >> "$RUNNER_TEMP/pytest-orchestration-owner-fresh.pid"
