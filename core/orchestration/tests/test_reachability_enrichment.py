@@ -678,8 +678,8 @@ class TestModuleLoadAbortGate:
         target = _project(tmp_path, {
             "src/api.py": (
                 "from flask import Flask\n"
-                "app = Flask(__name__)\n"
                 "raise ImportError('disabled')\n"
+                "app = Flask(__name__)\n"
                 "\n"
                 "@app.route('/users')\n"
                 "def list_users():\n"
@@ -696,6 +696,32 @@ class TestModuleLoadAbortGate:
         func = checklist["files"][0]["items"][0]
         assert func["priority"] == "low"
         assert func["priority_reason"] == "reachability:module_aborts"
+
+    def test_prior_factory_call_declines_whole_file_abort(self, tmp_path):
+        # An earlier factory call may execute code. Preserve the detector's
+        # conservative refusal rather than erase that work with a later raise.
+        target = _project(tmp_path, {
+            "src/api.py": (
+                "from flask import Flask\n"
+                "app = Flask(__name__)\n"
+                "raise ImportError('disabled')\n"
+                "\n"
+                "@app.route('/users')\n"
+                "def list_users():\n"
+                "    return []\n"
+            ),
+        })
+        checklist = _checklist({
+            "src/api.py": [{
+                "name": "list_users", "kind": "function",
+                "line_start": 6, "line_end": 7,
+            }],
+        })
+        mark_unreachable_low_priority(checklist, target)
+        func = checklist["files"][0]["items"][0]
+        assert func.get("priority") != "low"
+        assert func.get("priority_reason") != "reachability:module_aborts"
+
 
     def test_allow_unreachable_suppresses_module_abort_demotion(
         self, tmp_path,
