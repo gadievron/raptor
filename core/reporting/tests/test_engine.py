@@ -242,17 +242,17 @@ def test_diagram_fallback_is_a_note_not_a_failed_report(tmp_path):
 def test_failed_project_export_preserves_previous_and_sibling_user_files(tmp_path, monkeypatch):
     import core.project.report as reports
     original = [{"id": "F1", "file": "a.c", "line": 1, "vuln_type": "bounds"}]
-    reports.export_findings_directory(original, tmp_path)
+    reports._export_findings_directory(original, tmp_path)
     notes = tmp_path / "operator-notes.txt"
     notes.write_text("keep this")
-    reports.export_findings_directory([], tmp_path)
+    reports._export_findings_directory([], tmp_path)
     assert notes.read_text() == "keep this"
     before = (tmp_path / "findings" / "manifest.json").read_bytes()
     def fail(*args, **kwargs):
         raise OSError("failed staging")
     monkeypatch.setattr(reports, "_write_findings_directory", fail)
     with pytest.raises(OSError):
-        reports.export_findings_directory(original, tmp_path)
+        reports._export_findings_directory(original, tmp_path)
     assert (tmp_path / "findings" / "manifest.json").read_bytes() == before
     assert notes.read_text() == "keep this"
 

@@ -425,11 +425,11 @@ class TestMergeRunsIntegration:
 class TestReportSection:
 
     def test_section_rendered_with_counts_and_condition(self):
-        from core.project.report import render_grouped_findings_markdown
+        from core.project.report import _render_grouped_findings_markdown
         records = detect_contradictions([
             ("run-1", [_disproof()]), ("run-2", [_claim()]),
         ])
-        md = render_grouped_findings_markdown(
+        md = _render_grouped_findings_markdown(
             [_claim()], "proj", readjudication=records)
         assert "## Re-adjudication queue" in md
         assert ("1 recorded disproof(s) contradicted by new signals — "
@@ -438,32 +438,32 @@ class TestReportSection:
         assert QUEUE_FILENAME in md
 
     def test_truncation_restated_in_report_section(self):
-        from core.project.report import render_grouped_findings_markdown
+        from core.project.report import _render_grouped_findings_markdown
         records = detect_contradictions([
             ("run-1", [_disproof()]), ("run-2", [_claim()]),
         ])
         records.append({"kind": "readjudication", "action": "truncated",
                         "suppressed": 7, "note": "caps"})
-        md = render_grouped_findings_markdown(
+        md = _render_grouped_findings_markdown(
             [_claim()], "proj", readjudication=records)
         # A capped queue must never render as complete.
         assert "7 further contradiction(s) not recorded" in md
         assert "bounded sample" in md
 
     def test_no_section_without_records(self):
-        from core.project.report import render_grouped_findings_markdown
-        md = render_grouped_findings_markdown([_claim()], "proj")
+        from core.project.report import _render_grouped_findings_markdown
+        md = _render_grouped_findings_markdown([_claim()], "proj")
         assert "Re-adjudication" not in md
 
     def test_hostile_record_text_sanitised(self):
-        from core.project.report import render_grouped_findings_markdown
+        from core.project.report import _render_grouped_findings_markdown
         records = detect_contradictions([
             ("run-1", [_disproof(disproved_because={
                 "would_reconsider_if": "# fake heading\n\x1b[31mANSI",
             })]),
             ("run-2\n# injected", [_claim()]),
         ])
-        md = render_grouped_findings_markdown(
+        md = _render_grouped_findings_markdown(
             [_claim()], "proj", readjudication=records)
         # Finding-derived text cannot mint headings or carry raw ESC.
         assert "\n# fake heading" not in md
@@ -944,8 +944,8 @@ class TestReportSectionShapes:
 
     @staticmethod
     def _render(records):
-        from core.project.report import render_grouped_findings_markdown
-        return render_grouped_findings_markdown(
+        from core.project.report import _render_grouped_findings_markdown
+        return _render_grouped_findings_markdown(
             [_claim()], "proj", readjudication=records)
 
     def test_overturn_and_split_worded_by_shape(self):
