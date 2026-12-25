@@ -5,6 +5,9 @@ from core.audit import orchestrator as orch
 from core.coverage.journal import load_entries
 
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
 def test_provisional_row_keeps_the_declared_outcome_occurrence(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     target, out = tmp_path / "target", tmp_path / "out"
