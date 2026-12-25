@@ -71,10 +71,10 @@ def test_single_header_not_doubled_and_existing_token_negatives_preserved():
     assert [(x.name,x.line_start) for x in extractors.ShellExtractor().extract('s.sh',source)]==[('ns::run',4)]
 
 
-def test_existing_literal_heredoc_limitation_is_not_silently_fixed():
+def test_literal_heredoc_body_does_not_create_physical_declaration():
     source="cat <<'DOC'\nrun() { :; }\nDOC\nrun() { :; }\n"
-    # This quality limitation remains: the mapper still sees a literal ghost.
-    assert [(x.name,x.line_start) for x in extractors.ShellExtractor().extract('s.sh',source)]==[('run',2),('run',4)]
+    # Quoted heredoc text is literal; only the real header retains its line.
+    assert [(x.name,x.line_start) for x in extractors.ShellExtractor().extract('s.sh',source)]==[('run',4)]
 
 
 def test_other_names_between_redefinitions_keep_physical_order():
