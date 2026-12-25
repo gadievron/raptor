@@ -296,7 +296,7 @@ def _closed_null_param_callees(root, cls_node, methods) -> frozenset[tuple[str, 
             or b"\\u" in raw_source
             or any(byte not in (9, 10, 13) and not 32 <= byte <= 126 for byte in raw_source)):
         return frozenset()
-    imports_by_name = {name: [] for name in SOURCE_RECEIVER_TYPES}
+    imports_by_name: dict[str, list[str]] = {name: [] for name in SOURCE_RECEIVER_TYPES}
     for child in root.children:
         if child.type == "import_declaration":
             spelling = _text(child).strip()
