@@ -1359,7 +1359,7 @@
     "packages/web/api_testing.py": "97d7607c275f922fc2604c6474b7318ae8d7355d2d8f4325f723dc8cf183510e",
     "packages/web/tests/conftest.py": "a34911c2a9764f008d0aaba30c947365e5310e29e5c53915c6ceba245b3e9be2",
     "packages/web/tests/http_server.py": "00ac282f184f7828d8291f020d18defe26540cb640fd9b6aa8c03928ee23db52",
-    "packages/web/tests/test_browser_sandbox_policy.py": "8221052eb5ea300ac972bda97c35e631b24b549042b8d2fd445be5f2539740ce",
+    "packages/web/tests/test_browser_sandbox_policy.py": "a09f8815785f2ae4b153b1ecd91bc6f8fed0cecddd85f79e50e8798385919804",
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_nuclei_live.py": "32ec449bad2ed8827453757b520ca5c354014f0d1c73cc9baf97654771f8b686",

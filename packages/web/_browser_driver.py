@@ -34,6 +34,14 @@ def run_driver(config, argv):
     for name in ('PW_LANG_NAME', 'PW_LANG_NAME_VERSION', 'PW_CLI_DISPLAY_VERSION'):
         if name in os.environ:
             env[name] = os.environ[name]
+    if config.get('diagnostics') is True:
+        # stderr is separate from Playwright's stdout transport. These are
+        # planned inputs, not evidence of the environment Node received.
+        print('Browser driver configuration: ' + json.dumps({
+            'configured_browsers': config.get('browsers'),
+            'forwarded_browsers': env.get('PLAYWRIGHT_BROWSERS_PATH'),
+            'driver_home': env['HOME'],
+        }, sort_keys=True), file=sys.stderr, flush=True)
     result = run(['/usr/bin/env', 'TMPDIR='+work, 'TMP='+work, 'TEMP='+work,
                   config['node'], config['cli'], 'run-driver'],
                  profile='chromium', block_network=False,
