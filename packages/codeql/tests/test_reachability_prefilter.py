@@ -788,6 +788,8 @@ def _owned_reachability_key_metadata(_isolated_cache_mac_key, request):
         "test_path_to_module_returns_none_without_extension",
         "test_path_to_module_strips_extension",
         "test_path_to_module_empty",
+        "test_reachability_failed_build_doesnt_retry",
+        "test_allow_unreachable_empties_earned_set_so_nothing_suppresses",
     )):
         yield
         return
