@@ -2613,8 +2613,15 @@ class PerlExtractor:
             # name; it must not mint a shorter physical subroutine identity.
             if i + 1 not in lexical_rows and rest.startswith('::'):
                 continue
-            if i + 1 not in lexical_rows and rest.startswith(';'):
-                continue
+            if i + 1 not in lexical_rows:
+                declaration_tail = rest
+                if rest.startswith('('):
+                    prototype_end = rest.find(')')
+                    if (prototype_end >= 1
+                            and not any(char in rest[1:prototype_end] for char in '({}')):
+                        declaration_tail = rest[prototype_end + 1:].lstrip()
+                if declaration_tail.startswith(';'):
+                    continue
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
