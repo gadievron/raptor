@@ -8,6 +8,7 @@ Consumers include CodeQL database creation and target-shape description.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -1016,6 +1017,19 @@ class BuildDetector:
             return False
 
         try:
+            # Resolve relative PATH entries from the same neutral cwd as the
+            # version command. Absence is an unvalidated build, not a reason
+            # to attempt child execution or relax its protection requirements.
+            search_path = os.pathsep.join(
+                os.path.join(self._PROBE_CWD, entry)
+                for entry in os.get_exec_path()
+            )
+            if shutil.which(validation_cmd[0], path=search_path) is None:
+                logger.warning(
+                    "✗ %s not found in PATH (probe: %s)",
+                    build_system.type, validation_cmd[0],
+                )
+                return False
             result = _run_trusted(  # --version checks only
                 validation_cmd,
                 stdout=subprocess.PIPE,

@@ -319,7 +319,7 @@
     "core/binary/tests/test_radare2_policy_native.py": "363a80451256091d9752d527a6b3f2cc41d2dfe8afd092f4c1aa2f0594d39b64",
     "core/build/tests/test_build_script_timeout.py": "642f84e59dfe04e99619fe6f4292411427f0786e3146013a8417136f6c1c1452",
     "core/build/tests/test_synthesised_javac_hardening.py": "31ee761086093f561a5b9cc89dbd30cbaf4a8310a12393e2560ec78817a4ef5f",
-    "core/build/tests/test_validate_probe_cwd.py": "7d753a0f1f6aaa0f7742f6d389b0812b34d3b3fd4e22ac8c022f268e2ea7967f",
+    "core/build/tests/test_validate_probe_cwd.py": "b59b104b0ab4124cc88d1e9cace7de6803b6c4d5173e8dec8a8f958db4d89000",
     "core/concepts/tests/_study_cli.py": "a123febd0398fb11845db18a35e03df2237efbf7a0718d92e8134c50f5ff9710",
     "core/concepts/tests/test_compile_invariants_cli.py": "f0bcee19c6ee348a4b0b86dcd38643892f40105ab1f603c25aed02a73fef9884",
     "core/concepts/tests/test_llm_dispatcher_bootstrap.py": "a6539ccfbf0ec559e7548ca4518a6919fcb750b1e34dff79fd15e6000250ef5b",
