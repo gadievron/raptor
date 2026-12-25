@@ -6,26 +6,26 @@ from core.audit.degradation import (
     DegradationReport,
     TriageSignalAvailability,
     assess_degradation,
-    format_capabilities_table,
+    _format_capabilities_table,
     format_degradation_report,
-    get_fallback,
+    _get_fallback,
 )
 
 
 class TestFallback:
     def test_known_tool(self):
-        fb = get_fallback("joern")
+        fb = _get_fallback("joern")
         assert fb is not None
         assert fb.fallback_tool == "tree-sitter + LLM"
 
     def test_unknown_tool(self):
-        assert get_fallback("mystery") is None
+        assert _get_fallback("mystery") is None
 
     def test_case_insensitive(self):
-        assert get_fallback("R2") is not None
+        assert _get_fallback("R2") is not None
 
     def test_to_dict(self):
-        fb = get_fallback("frida")
+        fb = _get_fallback("frida")
         assert fb is not None
         d = fb.to_dict()
         assert d["tool"] == "frida"
@@ -35,7 +35,7 @@ class TestFallback:
     def test_all_major_tools_have_fallbacks(self):
         for tool in ["joern", "frida", "r2", "binary", "semgrep",
                       "coccinelle", "codeql", "ghidra", "dwarf", "cxxfilt"]:
-            assert get_fallback(tool) is not None, f"missing fallback for {tool}"
+            assert _get_fallback(tool) is not None, f"missing fallback for {tool}"
 
 
 class TestAssessDegradation:
@@ -74,7 +74,7 @@ class TestFormatReport:
         assert "joern" in s
 
     def test_degraded(self):
-        fb = get_fallback("joern")
+        fb = _get_fallback("joern")
         report = DegradationReport(degraded=[fb])
         s = format_degradation_report(report)
         assert "Degraded" in s
@@ -88,7 +88,7 @@ class TestFormatReport:
         assert "custom" in s
 
     def test_combined(self):
-        fb = get_fallback("r2")
+        fb = _get_fallback("r2")
         report = DegradationReport(
             available=["joern"],
             degraded=[fb],
@@ -103,7 +103,7 @@ class TestFormatReport:
 class TestCapabilitiesTable:
     def test_markdown_format(self):
         caps = {"joern": True, "r2": False, "frida": True}
-        s = format_capabilities_table(caps)
+        s = _format_capabilities_table(caps)
         assert "| Tool |" in s
         assert "| joern | Yes |" in s
         assert "| r2 | No |" in s
@@ -111,7 +111,7 @@ class TestCapabilitiesTable:
 
     def test_fallback_shown(self):
         caps = {"joern": False}
-        s = format_capabilities_table(caps)
+        s = _format_capabilities_table(caps)
         assert "tree-sitter" in s
 
 
