@@ -79,6 +79,6 @@ def test_native_archive_identity_and_chunk_boundaries_are_preserved(tmp_path, mo
     source, expected, streams, reads = _case(tmp_path, monkeypatch, 'all', close_fails=False)
     snapshot = {'archive_sha256': expected, 'archive_name': source.name, 'format': 'zip'}
     assert provenance.archive_snapshot(source) == snapshot
-    assert provenance.archive_target_identity(source) == {'source': 'archive', **snapshot}
+    assert provenance._archive_target_identity(source) == {'source': 'archive', **snapshot}
     assert len(streams) == 4 and all(stream.closed for stream in streams)
     assert reads == [512, 1 << 20, 1 << 20] * 2

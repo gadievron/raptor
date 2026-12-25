@@ -494,7 +494,7 @@
     "core/run/tests/test_lifecycle_hook.py": "57cba343c5c40daae702cd08064fed21355174e13b26cd86b69290491803008d",
     "core/run/tests/test_metadata.py": "c2d3dafcd6c5739ae822dfa6bd1e9cc60ace6c08c3c894a50d0536add1134d79",
     "core/run/tests/test_parent_liveness.py": "378ed7a5ab742f38e45456a8256b74a93f557d117a4a4e26b11069cd2a21430f",
-    "core/run/tests/test_provenance.py": "99bafbc21975c56578c8ad62ecdc68fa68fa8fabe230c8299e75ec980939817a",
+    "core/run/tests/test_provenance.py": "81d69db5811a5982fcca6e52d722e881094cd8b430608f5e72bed7523550dcaf",
     "core/run/tests/test_provenance_describe_readonly.py": "21defd8081603f4835937b414cc5d9459ca856b9dff8651870999990e2ea2a27",
     "core/run/tests/test_readjudication_refresh_hook.py": "eb3d32b1fdd539772cdde8a77fa38f66279b81b3855d1fdb556bb7a26b3e16b6",
     "core/run/tests/test_resume.py": "3d4a38aebbfbf2c8b200fb544ccf0439a2ce35f0433ae344e5b5b8459f96e887",
