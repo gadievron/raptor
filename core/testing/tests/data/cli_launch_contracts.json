@@ -34,7 +34,6 @@
     ".github/scripts/run_sandbox_wrapper_tests.py": "9ae051589d1b58164dbbc07078c5a25459db6ca3ab8de01610a027a7d7de765a",
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
-    ".github/scripts/tests/test_ast_census.py": "ad139b3ff37e7c8bc692d05b2ca4b2134232383743eaa28f67dbea87b8e25207",
     ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
@@ -2754,14 +2753,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/test_impact.py:main: delegates through reviewed helper(s) get_changed_files_from_diff; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/tests/test_ast_census.py",
-      "scope": "visitor_module",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ast_census.py:visitor_module: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_check_miswiring_detector.py",
