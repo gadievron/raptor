@@ -617,7 +617,7 @@ def _python_eager_default_observations(file_record) -> dict[int, str]:
         chain = call.get("chain")
         target = _normalise_python_eager_default_import(
             call.get("python_eager_default_import"), chain, call.get("caller"), call.get("line"))
-        if target is None or call.get("receiver_unbound", False) is not False:
+        if target is None or chain is None or call.get("receiver_unbound", False) is not False:
             continue
         binding = imports.get(chain[0])
         if (type(binding) is not str or not binding or binding.startswith('.')
@@ -2139,10 +2139,10 @@ def _get_or_build_index(
             caller_name: str | None = call.get("caller")
             if file_record.get("language") in _NAMESPACE_LANGUAGES:
                 caller_node = namespace_environment[0].get((path, call.get("caller_definition_id")))
-                targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
+                namespace_targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
                 if caller_node is not None:
                     if complete:
-                        for target in targets:
+                        for target in namespace_targets:
                             idx.forward.setdefault(caller_node, set()).add(target)
                             idx.reverse.setdefault(target, set()).add(caller_node)
                             _record_call_line(call_lines_acc, caller_node, target, line)
@@ -2152,7 +2152,7 @@ def _get_or_build_index(
                         # PHP function lookup is case-insensitive. Retain the
                         # physical candidate's spelling for caller recall too.
                         if file_record.get("language") == "php":
-                            for target in targets:
+                            for target in namespace_targets:
                                 if isinstance(target, InternalFunction):
                                     idx.method_match.setdefault(target.name, set()).add((caller_node, None))
                         idx.uncertain_callees.setdefault(caller_node, set()).add(".".join(chain))
