@@ -2203,6 +2203,88 @@ def _validate_native_pass_fds(pass_fds: Sequence[int]) -> tuple[int, ...]:
     return pass_fds
 
 
+class _NativeUnixScopeRegistry(list):
+    """Retain the actual receiver and supervisors until their cleanup finishes."""
+
+    def __init__(self):
+        super().__init__()
+        self._lock = threading.Lock()
+        self._stopping = False
+        self._faults: list[BaseException] = []
+        self.receiver: threading.Thread | None = None
+        self.receiver_ready = threading.Event()
+
+    def record_failure(self, error: BaseException) -> None:
+        with self._lock:
+            self._faults.append(error)
+
+    def append(self, supervisor) -> None:
+        with self._lock:
+            super().append(supervisor)
+            stopping = self._stopping
+        self.receiver_ready.set()
+        # A late handoff belongs to this registry as well. Closing before
+        # serve_forever prevents a receiver-registration race with retirement.
+        if stopping:
+            supervisor.close()
+
+    def retire(self, parent_socket, child_socket, terminal_type) -> None:
+        deadline = time.monotonic() + _CHILD_CLEANUP_TIMEOUT_S
+        faults: list[BaseException] = []
+
+        def attempt(callback):
+            try:
+                callback()
+            except BaseException as error:
+                faults.append(error)
+
+        # The target can exit before the receiver gets scheduled. Let its
+        # already-sent handoff register before stopping, under this same
+        # cleanup deadline. This event describes a local owner, not a proof.
+        receiver = self.receiver
+        if receiver is not None and receiver.ident is not None:
+            attempt(lambda: self.receiver_ready.wait(
+                max(0.0, deadline - time.monotonic())))
+        with self._lock:
+            self._stopping = True
+            supervisors = tuple(self)
+        # Wake recvmsg before waiting for its actual owning thread. Endpoint
+        # close is attempted even when shutdown or a supervisor close fails.
+        if parent_socket is not None:
+            def shutdown():
+                try:
+                    parent_socket.shutdown(_socket_mod.SHUT_RDWR)
+                except OSError as error:
+                    if error.errno not in (errno.EBADF, errno.ENOTCONN):
+                        raise
+            attempt(shutdown)
+        for supervisor in supervisors:
+            attempt(supervisor.close)
+        for endpoint in (parent_socket, child_socket):
+            if endpoint is not None:
+                attempt(endpoint.close)
+        receiver = self.receiver
+        if receiver is not None:
+            if receiver.ident is not None:
+                attempt(lambda: receiver.join(max(0.0, deadline - time.monotonic())))
+                if receiver.is_alive():
+                    faults.append(TimeoutError("unix-scope receiver did not retire"))
+            else:
+                faults.append(RuntimeError("unix-scope receiver did not start"))
+        # Joining seals registration. A late constructor closed by append is
+        # included here, and every supervisor must retire its own workers.
+        with self._lock:
+            supervisors = tuple(self)
+        for supervisor in supervisors:
+            attempt(lambda supervisor=supervisor: supervisor.retire_native(deadline))
+        if parent_socket is not None and len(supervisors) != 1:
+            faults.append(RuntimeError("unix-scope receiver handoff is incomplete"))
+        with self._lock:
+            self._faults.extend(faults)
+            faults = list(self._faults)
+        _finish_native_retirement_transport(None, faults, terminal_type)
+
+
 def _retire_parent_scope_endpoints(supervisors, parent_socket, child_socket, close_socket) -> None:
     """Retire supplied scope endpoints without acquiring execution authority."""
     callbacks = [supervisor.close for supervisor in supervisors]
@@ -4028,10 +4110,9 @@ def run_sandboxed(
         # exec of the non-root Node image drops those capabilities normally.
         _mapped_id = 1000 if (seccomp_profile == "chromium" or _key_launch_exclusions) else 0
         if _native_retirement_owner is not None:
-            # These existing side owners currently swallow some teardown
-            # faults. Do not certify them through this narrower first bridge.
+            # Audit and proxy owners still lack a complete retirement join.
+            # The UNIX owner below retains its receiver and every worker.
             if (_audit_engaged or _proxy_forwarder_fn is not None
-                    or _unix_scope_parent_sock is not None
                     or not hasattr(os, "pidfd_open")):
                 _disable_native_retirement(RuntimeError(
                     "native terminal certification is unavailable for this owner set"))
@@ -5126,10 +5207,19 @@ def run_sandboxed(
     # the handshake below is never blocked; the thread exits on EOF
     # (child died before the export) or when the run's finally closes
     # the supervisor.
-    _unix_scope_supervisor: list = []
+    _unix_scope_supervisor: list = (
+        _NativeUnixScopeRegistry() if _native_retirement_owner is not None else [])
     tracer_pid: int | None = None
 
     def retire_scope_endpoints():
+        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+            try:
+                return _unix_scope_supervisor.retire(
+                    _unix_scope_parent_sock, _unix_scope_child_sock,
+                    _native_retirement_terminal_type)
+            except BaseException as error:
+                _native_retirement_faults.append(error)
+                raise
         return _retire_parent_scope_endpoints(
             _unix_scope_supervisor, _unix_scope_parent_sock, _unix_scope_child_sock, _close_scope_socket)
 
@@ -5164,7 +5254,9 @@ def run_sandboxed(
                         flags = getattr(_socket_mod2, "MSG_CMSG_CLOEXEC", 0)
                         msg, ancdata, _fl, _ad = sp.recvmsg(
                             64, _socket_mod2.CMSG_SPACE(fds.itemsize), flags)
-                    except (OSError, TimeoutError):
+                    except (OSError, TimeoutError) as error:
+                        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                            _unix_scope_supervisor.record_failure(error)
                         return
                     for _lvl, _typ, _data in ancdata:
                         if (_lvl == _socket_mod2.SOL_SOCKET
@@ -5230,25 +5322,52 @@ def run_sandboxed(
                         private_tmpfs_devs=_tmpfs_devs)
                     _unix_scope_supervisor.append(sup)
                     sup.serve_forever()
-                except Exception:  # noqa: BLE001 — supervisor thread must never propagate
+                except Exception as error:  # noqa: BLE001 — supervisor thread must never propagate
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        _unix_scope_supervisor.record_failure(error)
                     logger.debug("unix-scope receiver failed", exc_info=True)
+                except BaseException as error:
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        _unix_scope_supervisor.record_failure(error)
+                    raise
                 finally:
                     # Constructor success acknowledges ownership. Until then
                     # every installed right belongs to this receiver, including
                     # after validation/CLOEXEC failures. Later registration or
                     # service failures still retire the constructed supervisor.
                     def close_received(fd):
-                        with contextlib.suppress(OSError):
+                        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
                             os.close(fd)
+                        else:
+                            with contextlib.suppress(OSError):
+                                os.close(fd)
                     callbacks: list[Callable[[], object]] = (
                         [sup.close] if sup is not None else
                         [partial(close_received, fd) for fd in fds])
-                    callbacks.append(lambda: _close_scope_socket(sp))
-                    _retire_parent_resources(*callbacks)
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        callbacks.append(sp.close)
+                        cleanup_faults = []
+                        try:
+                            for callback in callbacks:
+                                try:
+                                    callback()
+                                except BaseException as error:
+                                    cleanup_faults.append(error)
+                                    _unix_scope_supervisor.record_failure(error)
+                        finally:
+                            _unix_scope_supervisor.receiver_ready.set()
+                        _finish_native_retirement_transport(
+                            None, cleanup_faults, _native_retirement_terminal_type)
+                    else:
+                        callbacks.append(lambda: _close_scope_socket(sp))
+                        _retire_parent_resources(*callbacks)
 
-            threading.Thread(target=_unix_scope_receiver,
-                             name=f"unix-scope-recv-{child_pid}",
-                             daemon=True).start()
+            _scope_receiver = threading.Thread(target=_unix_scope_receiver,
+                                               name=f"unix-scope-recv-{child_pid}",
+                                               daemon=True)
+            if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                _unix_scope_supervisor.receiver = _scope_receiver
+            _scope_receiver.start()
         if child_pid_callback is not None:
             try:
                 child_pid_callback(child_pid)

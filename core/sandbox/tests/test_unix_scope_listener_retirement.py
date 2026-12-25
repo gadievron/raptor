@@ -81,6 +81,8 @@ def _supervisor(fd):
     supervisor._fd = fd
     supervisor._owns_fd = True
     supervisor._close_lock = threading.RLock()
+    supervisor._fault_lock = threading.Lock()
+    supervisor._retirement_faults = []
     supervisor._closed = threading.Event()
     return supervisor
 
