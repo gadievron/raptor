@@ -129,7 +129,7 @@ def _unique_rows(rows, *, shadow=False):
     return result
 
 
-def comparison_inputs(export, claim_index, shadow):
+def _comparison_inputs(export, claim_index, shadow):
     """Produce review pairs without defining status equivalence or severity."""
     indexed = _unique_rows(claim_index.get("claims"))
     reduced = _unique_rows(shadow.get("claims"), shadow=True)
@@ -231,7 +231,7 @@ def write_comparison_inputs(export, out_dir):
                 or shadow.get("authoritative") is not False or shadow.get("policy_version") != POLICY_VERSION
                 or not isinstance(observed.get("claim_index"), dict)):
             return unavailable
-        payload = comparison_inputs(export, observed["claim_index"], shadow)
+        payload = _comparison_inputs(export, observed["claim_index"], shadow)
         payload["inputs"] = {CLAIM_OBSERVATIONS_FILENAME: observed_hash, SHADOW_FILENAME: shadow_hash}
         save_json(Path(out_dir) / FILENAME, payload)
         return {"artifact": FILENAME, "status": "recorded", "role": ROLE, "authoritative": False,
