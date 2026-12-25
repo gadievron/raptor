@@ -29,6 +29,8 @@ import pytest
 
 from core.audit import record
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 
 def _plant_raw_rows(path: Path, rows: list[dict]) -> None:
     """Write rows WITHOUT the integrity stamp (legacy / forged
