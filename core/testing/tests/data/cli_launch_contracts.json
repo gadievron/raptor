@@ -142,7 +142,7 @@
     ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
     ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "cf1af403d80e6fee495615e15452d54ec52a6660115753eed683cf2594030114",
+    ".github/tests/test_scheduled_ci_provisioning.py": "9686ace55c0c15a2d4106df81cb38166ad4e032736400ed27edc4b78c1c4d95c",
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
@@ -7939,7 +7939,7 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "_shuffled_guard_shell",
-      "signature": "de1ff34144bb3cde98e4f14f504a2743b2f04c41c4f2fa648c38b77819b11d2a",
+      "signature": "b392c7142a164afc52419227a4c4e459f45a1f2d5bef8a725a46e55363e90be0",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_scheduled_ci_provisioning.py:_shuffled_guard_shell: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."

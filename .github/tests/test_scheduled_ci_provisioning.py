@@ -23,6 +23,8 @@ CONSUMERS = [
 
 
 _workflow_spec = importlib.util.spec_from_file_location('scheduled_provisioning_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+if _workflow_spec is None or _workflow_spec.loader is None:
+    raise RuntimeError('workflow source loader unavailable')
 _workflow_source = importlib.util.module_from_spec(_workflow_spec)
 _workflow_spec.loader.exec_module(_workflow_source)
 
@@ -502,6 +504,18 @@ def test_shuffled_nightly_uses_the_pr_fast_tripwire_lifecycle():
     assert items.index(named_step(source, stop)) < items.index(named_step(source, 'Check default-tier skip count against its recorded budget'))
 
 
+CORE_KEY_SELECTORS = (
+    'core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_stable_short_key_warns_after_poll',
+    'core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_empty_key_converges_on_winner',
+    'core/security/tests/test_mac_key.py::TestCreationRace::test_persistent_wrong_length_warns_after_retries',
+    'core/security/tests/test_mac_key.py::TestCreationRace::test_refused_read_mid_race_refuses',
+    'core/security/tests/test_mac_key.py::TestCreationRace::test_race_loser_retries_through_empty_read',
+    'core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_existing_usable_key_reads_before_the_directory_gate',
+    'core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_symlinked_parent_directory_refuses_creation',
+    'core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_group_other_read_on_directory_is_tolerated',
+)
+
+
 def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
     """Execute the workflow shell with owned commands and no host changes."""
     bin_dir = tmp_path / '.venv/bin'
@@ -515,8 +529,38 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
     python.write_text(f'#!{sys.executable}\n' + textwrap.dedent('''
         import json, os, sys, time
         from pathlib import Path
+        import xml.etree.ElementTree as ET
         args = sys.argv[1:]
-        verb = 'pytest' if args[:2] == ['-m', 'pytest'] else args[1]
+        runner = Path(os.environ['RUNNER_TEMP'])
+        selectors = json.loads(os.environ['KEY_SELECTORS'])
+        index = None
+        if args[:5] == ['-m', 'pytest', 'core', 'packages', 'engine']:
+            verb = 'pytest'
+        elif args[:3] == ['-m', 'pytest', '-n0'] and len(args) > 3 and args[3] in selectors:
+            index = selectors.index(args[3]) + 1
+            assert args == [
+                '-m', 'pytest', '-n0', selectors[index - 1],
+                '-p', 'core.testing.llm_tripwire',
+                '--llm-tripwire-dir', str(runner / 'llm-tripwire' / ('core-key-' + str(index))),
+                '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                '-q', '--durations=25', '--tb=short',
+                '--junitxml=' + str(runner / ('core-key-iter-2-' + str(index) + '.xml')),
+            ], 'unexpected isolated pytest command'
+            verb = 'key-pytest-' + str(index)
+        elif args == ['-', str(runner), '2', *selectors]:
+            verb = 'key-report'
+        else:
+            relative = 'core/testing/llm_hosts_tripwire.py'
+            absolute = str(Path.cwd() / relative)
+            commands = {
+                'prepare': [relative, 'prepare', '--directory', str(runner / 'llm-hosts')],
+                'serve': [absolute, 'serve', '--directory', str(runner / 'llm-hosts'), '--hosts-file', '/etc/hosts'],
+                'wait': [relative, 'wait', '--directory', str(runner / 'llm-hosts')],
+                'stop': [absolute, 'stop', '--directory', str(runner / 'llm-hosts')],
+            }
+            matches = [name for name, expected in commands.items() if args == expected]
+            assert len(matches) == 1, 'unexpected owned command'
+            verb = matches[0]
         trace = Path(os.environ['GUARD_TRACE'])
         (trace / (verb + '.json')).write_text(json.dumps({
             'args': args, 'seed': os.environ.get('RAPTOR_RANDOMISE_TESTS'),
@@ -524,6 +568,16 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
         }))
         if verb == 'pytest':
             raise SystemExit(int(os.environ['PYTEST_STATUS']))
+        if index is not None:
+            module, owner, name = selectors[index - 1].split('::')
+            report = ET.Element('testsuite', tests='1')
+            ET.SubElement(report, 'testcase', classname=module.removesuffix('.py').replace('/', '.') + '.' + owner, name=name)
+            ET.ElementTree(report).write(runner / ('core-key-iter-2-' + str(index) + '.xml'), encoding='unicode')
+            raise SystemExit(0)
+        if verb == 'key-report':
+            # Run the unchanged workflow's stdlib JUnit/PID validator from stdin.
+            # Only this exact published selector/report argv reaches the exec.
+            os.execv(sys.executable, [sys.executable, *args])
         directory = Path(args[args.index('--directory') + 1])
         if verb == os.environ['FAIL_VERB']:
             if verb == 'serve':
@@ -555,7 +609,8 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
         cwd=tmp_path, capture_output=True, text=True, timeout=10,
         env=dict(os.environ, VENV_PATH='.venv', RUNNER_TEMP=str(runner),
                  PATH=str(bin_dir) + os.pathsep + os.environ.get('PATH', ''),
-                 GUARD_TRACE=str(trace), FAIL_VERB=fail_verb, PYTEST_STATUS=str(pytest_status)),
+                 GUARD_TRACE=str(trace), FAIL_VERB=fail_verb, PYTEST_STATUS=str(pytest_status),
+                 KEY_SELECTORS=json.dumps(CORE_KEY_SELECTORS)),
     )
     calls = {path.stem: json.loads(path.read_text()) for path in trace.glob('*.json')}
     return result, calls, runner
@@ -567,17 +622,28 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
     run = script(named_step(source, 'Shuffled default-tier tests (seed ${{ matrix.iteration }})'))
     result, calls, runner = _shuffled_guard_shell(tmp_path, run, pytest_status=status)
     assert result.returncode == status, result.stdout + result.stderr
-    assert set(calls) == {'pytest'}
+    assert set(calls) == {'pytest', 'key-report'} | {f'key-pytest-{i}' for i in range(1, 9)}
     assert calls['pytest'] == {
         'args': ['-m', 'pytest', 'core', 'packages', 'engine',
                  '-p', 'core.testing.llm_tripwire',
                  '--llm-tripwire-dir', str(runner / 'llm-tripwire'),
                  '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
                  '-n', 'auto', '--dist', 'loadfile', '--no-loadscope-reorder',
+                 *('--deselect=' + node for node in CORE_KEY_SELECTORS),
                  '-q', '--durations=25', '--tb=short',
                  '--junitxml=' + str(runner / 'fast-iter-2.xml')],
         'seed': '12345-2', 'budget': '2400',
     }
+    for index, node in enumerate(CORE_KEY_SELECTORS, 1):
+        assert calls[f'key-pytest-{index}'] == {
+            'args': ['-m', 'pytest', '-n0', node, '-p', 'core.testing.llm_tripwire',
+                     '--llm-tripwire-dir', str(runner / 'llm-tripwire' / f'core-key-{index}'),
+                     '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                     '-q', '--durations=25', '--tb=short',
+                     '--junitxml=' + str(runner / f'core-key-iter-2-{index}.xml')],
+            'seed': '12345-2', 'budget': '2400',
+        }
+    assert calls['key-report']['args'] == ['-', str(runner), '2', *CORE_KEY_SELECTORS]
 
 
 @pytest.mark.parametrize('failure', ['', 'prepare', 'serve', 'wait'],
@@ -621,6 +687,8 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
     assert upload['with'].get('retention-days') == '14'
     assert set(upload['with']['path'].splitlines()) == {
         '${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml',
+        '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml',
+        '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv',
         '${{ runner.temp }}/llm-tripwire/**/*.jsonl',
         '${{ runner.temp }}/llm-hosts/*.jsonl',
         '${{ runner.temp }}/llm-hosts/endpoints.json',
