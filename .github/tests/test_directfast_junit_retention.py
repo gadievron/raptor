@@ -16,6 +16,7 @@ UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 yaml_spec = importlib.util.spec_from_file_location(
     'fast_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
 )
+assert yaml_spec is not None and yaml_spec.loader is not None
 workflow_source = importlib.util.module_from_spec(yaml_spec)
 yaml_spec.loader.exec_module(workflow_source)
 
@@ -78,8 +79,31 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
         '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire',
         '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
         '--junitxml=$RUNNER_TEMP/pytest-fast.xml',
-        '-n', 'auto', '--dist', 'worksteal', '$TEST_FILES', '||', 'rc=$?',
+        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}',
+        '$TEST_FILES', '||', 'rc=$?',
     ]
+    # The bulk batch excludes exactly the cases owned by the serial fresh-key step.
+    fresh = _required_step('key_fresh_tests')
+    fresh_script = field(fresh, 'run')
+    assert field(fresh, 'if') == '${{ !cancelled() }}'
+    assert fresh.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
+    deselect = re.search(
+        r'(?m)^    key_deselect=\(\n((?:      "--deselect=[^"\n]+"\n)+)    \)$',
+        script,
+    )
+    selected = re.search(
+        r'(?m)^selectors=\(\n((?:  "[^"\n]+"\n)+)\)$', fresh_script,
+    )
+    assert deselect is not None and selected is not None
+    deselected = shlex.split(deselect[1])
+    selectors = shlex.split(selected[1])
+    assert len(selectors) == len(set(selectors)) == 8
+    assert all(value.startswith('core/security/tests/test_mac_key.py::')
+               for value in selectors)
+    assert deselected == ['--deselect=' + value for value in selectors]
+    assert re.search(r'(?m)^    -n 0 "\$selector" \\$', fresh_script)
+    assert '--junitxml="$RUNNER_TEMP/pytest-key-fresh-$index.xml" &' in fresh_script
+    assert 'wait "$pid" || rc=$?' in fresh_script
     assert input_field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
     assert step.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
     assert re.search(r'(?m)^set -f(?:[ \t]+#.*)?$', script)
