@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 
 from core.analysis.reach_witness import (
     STRUCTURALLY_SUPPRESSIBLE_KINDS,
@@ -775,3 +777,15 @@ def test_bare_override_flag_in_sarif_properties_ignored(
         )
     assert result.skipped_reason == "reachability_module_aborts"
     assert "IGNORED" in caplog.text
+
+
+@pytest.fixture(autouse=True)
+def _owned_reachability_key_metadata(_isolated_cache_mac_key):
+    """Retain only this source fixture's synthetic checklist metadata."""
+    import os
+    from pathlib import Path
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home):
+        yield
