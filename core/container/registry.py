@@ -126,7 +126,7 @@ def candidate_refs(product: str, version: str) -> list[str]:
     product would smuggle an arbitrary registry authority or pin into
     the bare ``{product}:{version}`` candidates. ``version`` must be a
     valid docker tag. The registry-authority allowlist in
-    :func:`probe_manifest_once` backstops this shape check.
+    :func:`_probe_manifest_once` backstops this shape check.
     """
     p = product.strip().lower()
     v = version.strip()
@@ -164,7 +164,7 @@ def candidate_refs(product: str, version: str) -> list[str]:
     return out
 
 
-def normalize_registry_token(raw: str) -> str:
+def _normalize_registry_token(raw: str) -> str:
     """Normalize an operator-supplied registry token to a comparable host.
 
     Accepts URL-ish inputs (``https://docker.io/v2/``), host:port
@@ -205,7 +205,7 @@ def filter_denied_registries(candidates: list[str], denied_str: str) -> list[str
     denied = {
         normalized
         for d in denied_str.split(",")
-        if (normalized := normalize_registry_token(d))
+        if (normalized := _normalize_registry_token(d))
     }
     if not denied:
         return candidates
@@ -217,7 +217,7 @@ def filter_denied_registries(candidates: list[str], denied_str: str) -> list[str
     out: list[str] = []
     for c in candidates:
         cl = c.lower()
-        first_seg = normalize_registry_token(cl.split("/", 1)[0])
+        first_seg = _normalize_registry_token(cl.split("/", 1)[0])
         if first_seg in denied:
             continue
         if drop_dockerhub:
@@ -251,7 +251,7 @@ def _split_host_port(segment: str) -> tuple[str, str]:
     return segment, ""
 
 
-def registry_authority(image_ref: str) -> str:
+def _registry_authority(image_ref: str) -> str:
     """The registry authority a docker CLI would contact for
     ``image_ref``, as ``host`` or ``host:port``.
 
@@ -268,12 +268,12 @@ def registry_authority(image_ref: str) -> str:
     if "." in first or ":" in first or first.lower() == "localhost":
         host, port = _split_host_port(first)
         if ":" not in host:  # bare IPv6 literals must not be re-split
-            host = normalize_registry_token(host)
+            host = _normalize_registry_token(host)
         return f"{host}:{port}" if port else host
     return "docker.io"
 
 
-def allowed_registry_hosts() -> frozenset[str]:
+def _allowed_registry_hosts() -> frozenset[str]:
     """:data:`DEFAULT_REGISTRY_ALLOWLIST` plus the operator's
     ``RAPTOR_REGISTRY_ALLOW`` additions (comma-separated, URL-ish forms
     accepted; Docker Hub aliases collapse). Entries carrying an
@@ -289,14 +289,14 @@ def allowed_registry_hosts() -> frozenset[str]:
         token = token.split("/", 1)[0].split("?", 1)[0]
         host, port = _split_host_port(token)
         if ":" not in host:  # bare IPv6 literals must not be re-split
-            host = normalize_registry_token(host)
+            host = _normalize_registry_token(host)
         if not host:
             continue
         hosts.add(f"{host}:{port}" if port else host)
     return frozenset(hosts)
 
 
-def classify_inspect_failure(stderr: str) -> InspectClass:
+def _classify_inspect_failure(stderr: str) -> InspectClass:
     """Map docker-manifest-inspect stderr to a class."""
     if not stderr:
         return "transport"  # subprocess died w/o stderr -> assume transport
@@ -330,7 +330,7 @@ def worst_inspect_class(seen: set[InspectClass] | set[str]) -> InspectClass:
     return "not_found"
 
 
-def parse_inspect_payload(
+def _parse_inspect_payload(
     data: object,
 ) -> tuple[list[str], dict[str, str]]:
     """Parse a ``docker manifest inspect -v`` payload into
@@ -404,7 +404,7 @@ def pick_digest_for_host(
     return None
 
 
-def probe_manifest_once(
+def _probe_manifest_once(
     image_ref: str, *, timeout_seconds: int
 ) -> tuple[tuple[list[str], dict[str, str]] | None, InspectClass, str]:
     """Single inspect attempt. Returns ``(parsed_or_None, class, stderr_tail)``.
@@ -417,8 +417,8 @@ def probe_manifest_once(
     chokepoint that keeps agent-shaped refs from steering the probe at
     arbitrary hosts.
     """
-    authority = registry_authority(image_ref)
-    if authority not in allowed_registry_hosts():
+    authority = _registry_authority(image_ref)
+    if authority not in _allowed_registry_hosts():
         return (
             None,
             "denied",
@@ -440,7 +440,7 @@ def probe_manifest_once(
     if outcome.returncode != 0:
         return (
             None,
-            classify_inspect_failure(outcome.stderr or ""),
+            _classify_inspect_failure(outcome.stderr or ""),
             (outcome.stderr or "")[:400],
         )
     if not outcome.stdout.strip():
@@ -449,7 +449,7 @@ def probe_manifest_once(
         data = json.loads(outcome.stdout)
     except json.JSONDecodeError:
         return None, "transport", "non-JSON stdout"
-    return parse_inspect_payload(data), "ok", ""
+    return _parse_inspect_payload(data), "ok", ""
 
 
 def probe_manifest(
@@ -467,7 +467,7 @@ def probe_manifest(
     that meter waits themselves) and retries once; permanent classes
     (``not_found``, ``auth``) surface immediately.
     """
-    result, klass, _stderr = probe_manifest_once(
+    result, klass, _stderr = _probe_manifest_once(
         image_ref, timeout_seconds=timeout_seconds
     )
     if (klass == "ok" or klass in ("not_found", "auth", "denied")
@@ -483,7 +483,7 @@ def probe_manifest(
         klass, image_ref, backoff,
     )
     sleep(backoff)
-    retry_result, retry_klass, _retry_stderr = probe_manifest_once(
+    retry_result, retry_klass, _retry_stderr = _probe_manifest_once(
         image_ref, timeout_seconds=timeout_seconds
     )
     return retry_result, retry_klass
