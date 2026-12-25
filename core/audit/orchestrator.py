@@ -31972,7 +31972,7 @@ def _resweep_zero_dispatch_suspicious(
         ) -> None:
             # Best-effort pass by contract: a failed item loses only
             # its own receipts.
-            logger.debug(
+            logger.warning(
                 "zero-dispatch re-sweep item failed for %s:%s: %s",
                 item[1].file, item[1].function, exc, exc_info=True,
             )
