@@ -927,6 +927,7 @@ def _require_material_lease(lease, data_home, writer):
     if descriptor_scope is not None:
         descriptor_scope.require_active()
     lease.require_current()
+    return lease
 
 
 def _invalidate_original_journal_child_contexts():
@@ -1431,8 +1432,8 @@ def _load_or_create_key_body(*, expected_data_home: Path | None = None) -> bytes
     # later ambient change cannot select another key during this operation.
     from core.llm.budget_errors import LLMBudgetExceededError
 
-    _require_material_lease(_JOURNAL_MATERIAL.get(), Path(raw), True)
-    descriptor_scope = _JOURNAL_MATERIAL.get()._journal_descriptor_scope
+    material = _require_material_lease(_JOURNAL_MATERIAL.get(), Path(raw), True)
+    descriptor_scope = material._journal_descriptor_scope
 
     # Use the actual original strict reader rather than an opaque callback.
     # Its same-FD gate remains usable for a pre-enrolled object after sealing;
