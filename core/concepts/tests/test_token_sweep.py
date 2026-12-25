@@ -17,7 +17,7 @@ from core.concepts.token_sweep import (
     FALLBACK_SEEDS_FILENAME,
     MAX_SWEEP_SEEDS,
     SWEEP_PRODUCER,
-    finding_is_token_premised,
+    _finding_is_token_premised,
     sweep_seeds_for_finding,
     write_sweep_payload,
 )
@@ -57,17 +57,17 @@ def _finding(**over) -> dict:
 
 class TestTrigger:
     def test_learned_check_name_triggers(self):
-        assert finding_is_token_premised(_finding(), _token_map())
+        assert _finding_is_token_premised(_finding(), _token_map())
 
     def test_cwe_352_tag_triggers(self):
         f = _finding(title="forgeable state change", description="",
                      cwe="CWE-352")
-        assert finding_is_token_premised(f, _token_map())
+        assert _finding_is_token_premised(f, _token_map())
 
     def test_unrelated_finding_never_triggers(self):
         f = _finding(title="SQL injection in search",
                      description="string-built query")
-        assert not finding_is_token_premised(f, _token_map())
+        assert not _finding_is_token_premised(f, _token_map())
 
     def test_generic_seed_words_alone_never_trigger(self):
         # "csrf token" prose without the learned name or the CWE tag:
@@ -75,7 +75,7 @@ class TestTrigger:
         # seeds.
         f = _finding(title="csrf token missing somewhere",
                      description="a token would help")
-        assert not finding_is_token_premised(f, _token_map())
+        assert not _finding_is_token_premised(f, _token_map())
 
     def test_unconfirmed_finding_emits_nothing(self):
         seeds = sweep_seeds_for_finding(
