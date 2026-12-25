@@ -4,7 +4,7 @@ import hashlib
 import pytest
 
 from core.reporting.document import MAX_JSON_BYTES, ReportDocument, encode
-from core.reporting.writer import load_document, regenerate
+from core.reporting.writer import _load_document, regenerate
 
 
 @pytest.mark.parametrize("output_overflows", [False, True])
@@ -21,7 +21,7 @@ def test_saved_json_regeneration_at_production_byte_boundary(tmp_path, output_ov
     destination.write_bytes(b"previous export")
 
     # Both files are valid saved documents at the real input-admission limit.
-    restored = load_document(source)
+    restored = _load_document(source)
     assert len(restored.metadata["payload"]) == len(document.metadata["payload"])
     if output_overflows:
         with pytest.raises(ValueError, match="Rendered report exceeds"):

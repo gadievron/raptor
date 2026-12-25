@@ -17,7 +17,7 @@ from core.reporting.renderers import render_document
 from core.reporting.service import complete_reporting
 from core.reporting.spec import ReportSection, ReportSpec
 from core.reporting.summary import build_operator_summary, render_operator_summary
-from core.reporting.writer import load_document, publish_report, regenerate
+from core.reporting.writer import _load_document, publish_report, regenerate
 
 
 def sarif(tmp_path: Path, *, count: int = 2, name: str = "combined.sarif", tool: str = "Semgrep") -> Path:
@@ -115,7 +115,7 @@ def test_portable_document_roundtrip_and_offline_render(tmp_path, format):
     c = context()
     d = build_document(c)
     pub = publish_report(c, d, tmp_path, options=ReportOptions(formats=(format,)))
-    captured = load_document(tmp_path / "report-document.json")
+    captured = _load_document(tmp_path / "report-document.json")
     assert captured.to_dict() == d.to_dict()
     assert pub.snapshot_id == c.snapshot_id
     dest = tmp_path / "offline-output"
