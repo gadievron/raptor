@@ -15,6 +15,7 @@ UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 yaml_spec = importlib.util.spec_from_file_location(
     'tier_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
 )
+assert yaml_spec is not None and yaml_spec.loader is not None
 workflow_source = importlib.util.module_from_spec(yaml_spec)
 yaml_spec.loader.exec_module(workflow_source)
 
@@ -55,10 +56,12 @@ def input_field(step, name):
 
 
 def report_paths(step, runner_temp):
-    """Resolve only the declared report inputs, not the upload action itself."""
+    """Resolve only declared report and PID evidence inputs, not the upload action."""
     paths = [line.strip() for line in input_field(step, 'path').splitlines()]
     assert paths == ['${{ runner.temp }}/pytest-junit.xml',
-                     '${{ runner.temp }}/pytest-native-junit.xml']
+                     '${{ runner.temp }}/pytest-native-junit.xml',
+                     '${{ runner.temp }}/pytest-witness-fresh.xml',
+                     '${{ runner.temp }}/pytest-witness-fresh.pid']
     return [Path(path.replace('${{ runner.temp }}', str(runner_temp))) for path in paths]
 
 
@@ -82,6 +85,13 @@ def test_each_path_retains_reports_after_failure(branch):
     pytest.param(('pytest-junit.xml',), id='default-only'),
     pytest.param(('pytest-native-junit.xml',), id='native-only-not-completeness'),
     pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml'), id='both-present'),
+    pytest.param(('pytest-witness-fresh.xml',), id='witness-report-only'),
+    pytest.param(('pytest-witness-fresh.pid',), id='witness-pid-only-not-completeness'),
+    pytest.param(('pytest-junit.xml', 'pytest-witness-fresh.xml',
+                  'pytest-witness-fresh.pid'), id='default-and-witness'),
+    pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml',
+                  'pytest-witness-fresh.xml', 'pytest-witness-fresh.pid'),
+                 id='all-owned-inputs'),
 ])
 def test_owned_report_inputs_keep_partitions_optional_without_broad_upload(tmp_path, branch, present):
     step = publication(branch)
@@ -226,11 +236,15 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
     ('duplicate-upload', False), ('missing-budget', False),
     ('caller-decoy', False), ('nested-write-permission', False),
     ('input-env-decoy', False), ('artifact-name-collision', False),
+    ('missing-witness-report', False), ('missing-witness-pid', False),
+    ('wrong-witness-report', False), ('broad-report-glob', False),
+    ('extra-unowned-input', False), ('duplicate-witness-input', False),
 ])
 def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch, variant, accepted):
     import importlib.util
     import json
     spec = importlib.util.spec_from_file_location('owned_tier_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    assert spec is not None and spec.loader is not None
     reader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reader)
     source = reader.load_mapping(WORKFLOW.read_text())
@@ -247,6 +261,25 @@ def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch,
                 step['name'] = 'Owned display ' + str(i)
         elif variant == 'wrong-report-path':
             upload['with']['path'] = '${{ runner.temp }}/unrelated.xml'
+        elif variant in {'missing-witness-report', 'missing-witness-pid',
+                         'wrong-witness-report', 'broad-report-glob',
+                         'extra-unowned-input', 'duplicate-witness-input'}:
+            paths = upload['with']['path'].splitlines()
+            witness = '${{ runner.temp }}/pytest-witness-fresh.xml'
+            pid = '${{ runner.temp }}/pytest-witness-fresh.pid'
+            if variant == 'missing-witness-report':
+                paths.remove(witness)
+            elif variant == 'missing-witness-pid':
+                paths.remove(pid)
+            elif variant == 'wrong-witness-report':
+                paths[paths.index(witness)] = '${{ runner.temp }}/unrelated.xml'
+            elif variant == 'broad-report-glob':
+                paths = ['${{ runner.temp }}/*.xml']
+            elif variant == 'extra-unowned-input':
+                paths.append('${{ runner.temp }}/unrelated.xml')
+            else:
+                paths.append(witness)
+            upload['with']['path'] = '\n'.join(paths) + '\n'
         elif variant == 'unguarded-upload':
             upload['if'] = 'success()'
         elif variant == 'duplicate-upload':
