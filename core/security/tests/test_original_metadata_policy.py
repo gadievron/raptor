@@ -61,9 +61,16 @@ def test_every_required_spelling_must_resolve(name, unresolved):
         seen.append(current)
         return unresolved if current == name else 10 + len(seen)
 
-    with pytest.raises(JournalProtectionRefused, match="cannot be resolved: " + name):
-        policy._key_metadata_rule_plan(resolve, 0xC000003E)
-    assert seen[-1] == name
+    recent = {"setxattrat": 463, "removexattrat": 466}
+    if type(unresolved) is int and unresolved == -1 and name in recent:
+        rules = policy._key_metadata_rule_plan(resolve, 0xC000003E)
+        assert next(rule for rule in rules if rule[0] == name) == (
+            name, recent[name], policy._SCMP_ACT_ERRNO(errno.EPERM))
+        assert tuple(seen) == policy._KEY_METADATA_MUTATIONS
+    else:
+        with pytest.raises(JournalProtectionRefused, match="cannot be resolved: " + name):
+            policy._key_metadata_rule_plan(resolve, 0xC000003E)
+        assert seen[-1] == name
 
 
 @pytest.mark.parametrize("arch", [0, 0x40000003, 0x4000003E, True, None])

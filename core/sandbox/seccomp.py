@@ -152,6 +152,15 @@ _KEY_METADATA_MUTATIONS = (
 _KEY_METADATA_NATIVE_ABIS = frozenset((0xC000003E, 0xC00000B7))  # x86-64, AArch64
 _X32_SYSCALL_BIT = 0x40000000
 
+# Linux v6.13 UAPI numbers on the supported native ABIs. Older libseccomp
+# name tables may omit these calls even on a kernel that implements them.
+# Keep the hard deny by number; never treat an unknown name as absence.
+# arch/x86/entry/syscalls/syscall_64.tbl; include/uapi/asm-generic/unistd.h.
+_KEY_METADATA_ABI_NUMBERS = {
+    0xC000003E: {"setxattrat": 463, "removexattrat": 466},
+    0xC00000B7: {"setxattrat": 463, "removexattrat": 466},
+}
+
 
 class _MetadataBpfInstruction(ctypes.Structure):
     _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
@@ -196,6 +205,8 @@ def _key_metadata_rule_plan(resolve, native_arch):
     rules = []
     for name in _KEY_METADATA_MUTATIONS:
         number = resolve(name)
+        if type(number) is int and number == -1:
+            number = _KEY_METADATA_ABI_NUMBERS.get(native_arch, {}).get(name, number)
         if type(number) is not int or number < 0:
             raise KeyMetadataProtectionRefused(
                 "required key metadata syscall cannot be resolved: " + name)
