@@ -288,22 +288,24 @@ def prepare_frame_key() -> bool:
         key = _load_or_create_key()
         if (_key_path() != path
                 or tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME")) != environment
-                or not mac_key._normal_key_publication_available()
                 or mac_key._NORMAL_DENIAL_FAILURE
                 or mac_key._NORMAL_DENIAL_IMPORT_PENDING
                 or mac_key._NORMAL_DENIAL_PREPARING
                 or mac_key._NORMAL_DENIAL_CALLBACK is not None):
             raise mac_key.ExistingKeyRefused("checklist preparation changed or is uncertain")
+        if key is not None:
+            try:
+                identity = mac_key._retained_fd_identity(os.stat(path, follow_symlinks=False))
+                owner = mac_key._NORMAL_DENIAL_RECORDS.get(identity)
+                if type(owner) is not mac_key._NormalKeyDenialRecord:
+                    raise mac_key.ExistingKeyRefused("original checklist denial owner required")
+                owner.require_current()
+            except OSError as error:
+                raise mac_key.ExistingKeyRefused("original checklist preparation unavailable") from error
+        if not mac_key._normal_key_publication_available():
+            raise mac_key.ExistingKeyRefused("checklist preparation changed or is uncertain")
         if key is None:
             return False  # Existing unavailable-key behavior, not a launch grant.
-        try:
-            identity = mac_key._retained_fd_identity(os.stat(path, follow_symlinks=False))
-            owner = mac_key._NORMAL_DENIAL_RECORDS.get(identity)
-            if type(owner) is not mac_key._NormalKeyDenialRecord:
-                raise mac_key.ExistingKeyRefused("original checklist denial owner required")
-            owner.require_current()
-        except OSError as error:
-            raise mac_key.ExistingKeyRefused("original checklist preparation unavailable") from error
         return True
 
 
