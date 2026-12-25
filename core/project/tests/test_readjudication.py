@@ -23,11 +23,11 @@ from core.project.readjudication import (
     SHAPE_INTRA_RUN_SPLIT,
     SHAPE_OVERTURN,
     SITE_RECORD_CAP,
-    build_queue_record,
+    _build_queue_record,
     contradicted_disproof_count,
     detect_contradictions,
     detect_project_contradictions,
-    is_confirmed_tier,
+    _is_confirmed_tier,
     is_disproof,
     queued_count,
     record_shape,
@@ -247,7 +247,7 @@ class TestDetectContradictions:
         # Uncapped mechanism strings were the one field that bypassed
         # _TEXT_CAP — a 10MB vuln_type must not bloat the record (or
         # the pair-dedup key, which is built from the same set).
-        rec = build_queue_record(
+        rec = _build_queue_record(
             _claim(vuln_type="v" * 10_000_000, cwe_id="CWE-" + "9" * 100_000),
             "s1", _disproof(), "s0",
         )
@@ -271,7 +271,7 @@ class TestDetectContradictions:
         claim = _claim(description=None, title=None)
         del claim["description"]
         claim["candidate_reasoning"] = "unchecked memcpy length"
-        rec = build_queue_record(claim, "s1", _disproof(), "s0")
+        rec = _build_queue_record(claim, "s1", _disproof(), "s0")
         assert rec["new_claim"]["summary"] == "unchecked memcpy length"
 
     def test_non_dict_rows_tolerated(self):
@@ -283,7 +283,7 @@ class TestDetectContradictions:
 
     def test_free_text_fields_capped(self):
         long_text = "x" * 5000
-        rec = build_queue_record(
+        rec = _build_queue_record(
             _claim(description=long_text), "s1",
             _disproof(disproved_because={
                 "conclusion": long_text,
@@ -332,7 +332,7 @@ class TestWriteQueue:
         victim.write_text("keep")
         link = tmp_path / QUEUE_FILENAME
         os.symlink(victim, link)
-        records = [build_queue_record(_claim(), "s1", _disproof(), "s0")]
+        records = [_build_queue_record(_claim(), "s1", _disproof(), "s0")]
         assert write_queue(tmp_path, records) is None
         assert victim.read_text() == "keep"  # never written through
         assert link.is_symlink()             # plant left as evidence
@@ -347,7 +347,7 @@ class TestWriteQueue:
         # the loudest possible signal.
         fifo = tmp_path / QUEUE_FILENAME
         os.mkfifo(fifo)
-        records = [build_queue_record(_claim(), "s1", _disproof(), "s0")]
+        records = [_build_queue_record(_claim(), "s1", _disproof(), "s0")]
         assert write_queue(tmp_path, records) is None
         assert fifo.exists()  # plant left as evidence, never opened
         # Empty-records arm: same gate, no unlink through the special.
@@ -358,7 +358,7 @@ class TestWriteQueue:
         # Atomic tempfile+rename: concurrent merged-view regenerations
         # replace the file whole. The visible contract here: the write
         # lands complete and no tempfile debris survives.
-        records = [build_queue_record(_claim(), "s1", _disproof(), "s0")]
+        records = [_build_queue_record(_claim(), "s1", _disproof(), "s0")]
         path = write_queue(tmp_path, records)
         assert path is not None
         assert len(load_jsonl(path)) == 1
@@ -475,21 +475,21 @@ class TestConfirmedTierPredicate:
 
     def test_confirmed_tier_statuses(self):
         for status in CONFIRMED_TIER_STATUSES:
-            assert is_confirmed_tier(_claim(status=status)), status
+            assert _is_confirmed_tier(_claim(status=status)), status
 
     def test_hypothesis_and_disproof_statuses_are_not_confirmed_tier(self):
         # poc_success is an intermediate pipeline marker (ranked below
         # the disproof family by the merge vocabulary), not a verdict.
         for status in ("not_disproven", "poc_success", "suspicious",
                        "dark", "disproven", "ruled_out", ""):
-            assert not is_confirmed_tier(_claim(status=status)), status
+            assert not _is_confirmed_tier(_claim(status=status)), status
 
     def test_ruling_ruled_out_wins_the_overlap(self):
         # status claims confirmed, ruling records ruled_out — the row
         # is a disproof, never an overturnable claim.
         row = _claim(status="confirmed", ruling={"status": "ruled_out"})
         assert is_disproof(row)
-        assert not is_confirmed_tier(row)
+        assert not _is_confirmed_tier(row)
 
 
 class TestOverturnDirection:
