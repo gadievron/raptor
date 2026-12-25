@@ -40,7 +40,10 @@ def _readiness_block(site, reader, private_os):
     wrapper.end_lineno = blocks[0].end_lineno
     bindings = dict(vars(spawn))
     owned = {reader}
+    # This pure readiness pipe has no native dispatch or retirement owner.
+    # Bind the original closure's optional bookkeeping, never certification.
     bindings.update(os=private_os, _parent_fds=owned,
+                    _native_retirement_owner=None, _native_retirement_faults=[],
                     close_death_w=lambda fd: False, **{descriptor: reader})
     module = ast.fix_missing_locations(ast.Module(body=[owners[0], wrapper], type_ignores=[]))
     exec(compile(module, spawn.__file__, 'exec'), bindings)
