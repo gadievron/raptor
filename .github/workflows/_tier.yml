@@ -175,6 +175,9 @@ jobs:
           # Delegate only the selected witness cell to a fresh Python process.
           witness_node="packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
           witness_module="${witness_node%%::*}"
+          codeql_floor_node="packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry"
+          codeql_floor_module="${codeql_floor_node%%::*}"
+          codeql_floor_selected=false
           witness_selected=false
           witness_bulk_needed=false
           witness_had_target=false
@@ -188,12 +191,19 @@ jobs:
                 witness_selected=true
                 witness_bulk_needed=true
                 ;;
+              "$codeql_floor_node") ;;
               *) witness_bulk_needed=true ;;
+            esac
+            case "$normalized" in
+              "$codeql_floor_node"|"$codeql_floor_module"|packages/codeql/tests|packages/codeql|packages|.|"")
+                codeql_floor_selected=true
+                ;;
             esac
           done
           # An omitted target retains pytest's original implicit repository selection.
           if [ "$witness_had_target" = false ]; then
             witness_selected=true
+            codeql_floor_selected=true
             witness_bulk_needed=true
           fi
           witness_deselect=""
@@ -228,20 +238,58 @@ jobs:
               witness_report_status=1
             fi
           fi
-          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ]; then
+          codeql_floor_deselect=""
+          codeql_floor_status=0
+          codeql_floor_report_status=0
+          if [ "$codeql_floor_selected" = true ]; then
+            codeql_floor_deselect="--deselect=$codeql_floor_node"
+            codeql_floor_junit="$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+            if [ "$witness_bulk_needed" = false ] && [ "$witness_selected" = false ]; then
+              codeql_floor_junit="$RUNNER_TEMP/pytest-junit.xml"
+            fi
+            python -m pytest "$codeql_floor_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$codeql_floor_junit" &
+            codeql_floor_pid=$!
+            printf '%s\n' "$codeql_floor_pid" > "$RUNNER_TEMP/pytest-codeql-floor-fresh.pid"
+            wait "$codeql_floor_pid" || codeql_floor_status=$?
+            codeql_floor_other_pid=""
+            if [ "$witness_selected" = true ]; then
+              codeql_floor_other_pid="$witness_pid"
+            fi
+            if ! python - "$codeql_floor_junit" "$codeql_floor_node" "$codeql_floor_pid" "$$" "$codeql_floor_other_pid" <<'PY_FLOOR'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent, other = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          assert not other or child != other
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"failure", "error"} for item in root.iter())
+          module, name = selector.split("::")
+          assert cases[0].get("classname") == module.removesuffix(".py").replace("/", ".")
+          assert cases[0].get("name") == name
+          # The original capability skip remains in this actual report for existing gates.
+          PY_FLOOR
+            then
+              codeql_floor_report_status=1
+            fi
+          fi
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
           if [ "$witness_bulk_needed" = true ]; then
-            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
             native_status=0
-            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
               --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
           fi
@@ -259,7 +307,13 @@ jobs:
           if [ "$witness_status" -ne 0 ]; then
             exit "$witness_status"
           fi
-          exit "$witness_report_status"
+          if [ "$witness_report_status" -ne 0 ]; then
+            exit "$witness_report_status"
+          fi
+          if [ "$codeql_floor_status" -ne 0 ]; then
+            exit "$codeql_floor_status"
+          fi
+          exit "$codeql_floor_report_status"
 
       # Skip-count budget over the junit the run just wrote. The lane
       # key carries the execution path — the two paths run under
@@ -279,6 +333,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/image" \
             "$@"
@@ -297,6 +354,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
 
       - name: Retain per-profile JUnit reports
@@ -309,6 +369,8 @@ jobs:
             ${{ runner.temp }}/pytest-native-junit.xml
             ${{ runner.temp }}/pytest-witness-fresh.xml
             ${{ runner.temp }}/pytest-witness-fresh.pid
+            ${{ runner.temp }}/pytest-codeql-floor-fresh.xml
+            ${{ runner.temp }}/pytest-codeql-floor-fresh.pid
           if-no-files-found: error
 
   # Fallback path: fork PRs can't pull the private image, so install into
@@ -371,6 +433,9 @@ jobs:
           # Delegate only the selected witness cell to a fresh Python process.
           witness_node="packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
           witness_module="${witness_node%%::*}"
+          codeql_floor_node="packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry"
+          codeql_floor_module="${codeql_floor_node%%::*}"
+          codeql_floor_selected=false
           witness_selected=false
           witness_bulk_needed=false
           witness_had_target=false
@@ -384,12 +449,19 @@ jobs:
                 witness_selected=true
                 witness_bulk_needed=true
                 ;;
+              "$codeql_floor_node") ;;
               *) witness_bulk_needed=true ;;
+            esac
+            case "$normalized" in
+              "$codeql_floor_node"|"$codeql_floor_module"|packages/codeql/tests|packages/codeql|packages|.|"")
+                codeql_floor_selected=true
+                ;;
             esac
           done
           # An omitted target retains pytest's original implicit repository selection.
           if [ "$witness_had_target" = false ]; then
             witness_selected=true
+            codeql_floor_selected=true
             witness_bulk_needed=true
           fi
           witness_deselect=""
@@ -424,20 +496,58 @@ jobs:
               witness_report_status=1
             fi
           fi
-          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ]; then
+          codeql_floor_deselect=""
+          codeql_floor_status=0
+          codeql_floor_report_status=0
+          if [ "$codeql_floor_selected" = true ]; then
+            codeql_floor_deselect="--deselect=$codeql_floor_node"
+            codeql_floor_junit="$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+            if [ "$witness_bulk_needed" = false ] && [ "$witness_selected" = false ]; then
+              codeql_floor_junit="$RUNNER_TEMP/pytest-junit.xml"
+            fi
+            python -m pytest "$codeql_floor_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$codeql_floor_junit" &
+            codeql_floor_pid=$!
+            printf '%s\n' "$codeql_floor_pid" > "$RUNNER_TEMP/pytest-codeql-floor-fresh.pid"
+            wait "$codeql_floor_pid" || codeql_floor_status=$?
+            codeql_floor_other_pid=""
+            if [ "$witness_selected" = true ]; then
+              codeql_floor_other_pid="$witness_pid"
+            fi
+            if ! python - "$codeql_floor_junit" "$codeql_floor_node" "$codeql_floor_pid" "$$" "$codeql_floor_other_pid" <<'PY_FLOOR'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent, other = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          assert not other or child != other
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"failure", "error"} for item in root.iter())
+          module, name = selector.split("::")
+          assert cases[0].get("classname") == module.removesuffix(".py").replace("/", ".")
+          assert cases[0].get("name") == name
+          # The original capability skip remains in this actual report for existing gates.
+          PY_FLOOR
+            then
+              codeql_floor_report_status=1
+            fi
+          fi
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
           if [ "$witness_bulk_needed" = true ]; then
-            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
             native_status=0
-            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
               --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
           fi
@@ -455,7 +565,13 @@ jobs:
           if [ "$witness_status" -ne 0 ]; then
             exit "$witness_status"
           fi
-          exit "$witness_report_status"
+          if [ "$witness_report_status" -ne 0 ]; then
+            exit "$witness_report_status"
+          fi
+          if [ "$codeql_floor_status" -ne 0 ]; then
+            exit "$codeql_floor_status"
+          fi
+          exit "$codeql_floor_report_status"
 
       # Same skip-count budget as the image path, recorded under its
       # own lane key — this path installs onto the bare runner, so
@@ -472,6 +588,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/runner" \
             "$@"
@@ -486,6 +605,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-codeql-floor-fresh.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
       - name: Retain per-profile JUnit reports
         if: always()
@@ -497,4 +619,6 @@ jobs:
             ${{ runner.temp }}/pytest-native-junit.xml
             ${{ runner.temp }}/pytest-witness-fresh.xml
             ${{ runner.temp }}/pytest-witness-fresh.pid
+            ${{ runner.temp }}/pytest-codeql-floor-fresh.xml
+            ${{ runner.temp }}/pytest-codeql-floor-fresh.pid
           if-no-files-found: error

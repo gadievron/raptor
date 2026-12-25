@@ -61,7 +61,9 @@ def report_paths(step, runner_temp):
     assert paths == ['${{ runner.temp }}/pytest-junit.xml',
                      '${{ runner.temp }}/pytest-native-junit.xml',
                      '${{ runner.temp }}/pytest-witness-fresh.xml',
-                     '${{ runner.temp }}/pytest-witness-fresh.pid']
+                     '${{ runner.temp }}/pytest-witness-fresh.pid',
+                     '${{ runner.temp }}/pytest-codeql-floor-fresh.xml',
+                     '${{ runner.temp }}/pytest-codeql-floor-fresh.pid']
     return [Path(path.replace('${{ runner.temp }}', str(runner_temp))) for path in paths]
 
 
@@ -92,6 +94,12 @@ def test_each_path_retains_reports_after_failure(branch):
     pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml',
                   'pytest-witness-fresh.xml', 'pytest-witness-fresh.pid'),
                  id='all-owned-inputs'),
+    pytest.param(('pytest-codeql-floor-fresh.xml',), id='floor-report-only'),
+    pytest.param(('pytest-codeql-floor-fresh.pid',), id='floor-pid-only-not-completeness'),
+    pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml',
+                  'pytest-witness-fresh.xml', 'pytest-witness-fresh.pid',
+                  'pytest-codeql-floor-fresh.xml', 'pytest-codeql-floor-fresh.pid'),
+                 id='all-partition-inputs'),
 ])
 def test_owned_report_inputs_keep_partitions_optional_without_broad_upload(tmp_path, branch, present):
     step = publication(branch)
@@ -239,6 +247,8 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
     ('missing-witness-report', False), ('missing-witness-pid', False),
     ('wrong-witness-report', False), ('broad-report-glob', False),
     ('extra-unowned-input', False), ('duplicate-witness-input', False),
+    ('missing-floor-report', False), ('missing-floor-pid', False),
+    ('wrong-floor-report', False), ('duplicate-floor-input', False),
 ])
 def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch, variant, accepted):
     import importlib.util
@@ -263,10 +273,14 @@ def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch,
             upload['with']['path'] = '${{ runner.temp }}/unrelated.xml'
         elif variant in {'missing-witness-report', 'missing-witness-pid',
                          'wrong-witness-report', 'broad-report-glob',
-                         'extra-unowned-input', 'duplicate-witness-input'}:
+                         'extra-unowned-input', 'duplicate-witness-input',
+                         'missing-floor-report', 'missing-floor-pid',
+                         'wrong-floor-report', 'duplicate-floor-input'}:
             paths = upload['with']['path'].splitlines()
             witness = '${{ runner.temp }}/pytest-witness-fresh.xml'
             pid = '${{ runner.temp }}/pytest-witness-fresh.pid'
+            floor = '${{ runner.temp }}/pytest-codeql-floor-fresh.xml'
+            floor_pid = '${{ runner.temp }}/pytest-codeql-floor-fresh.pid'
             if variant == 'missing-witness-report':
                 paths.remove(witness)
             elif variant == 'missing-witness-pid':
@@ -277,6 +291,14 @@ def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch,
                 paths = ['${{ runner.temp }}/*.xml']
             elif variant == 'extra-unowned-input':
                 paths.append('${{ runner.temp }}/unrelated.xml')
+            elif variant == 'missing-floor-report':
+                paths.remove(floor)
+            elif variant == 'missing-floor-pid':
+                paths.remove(floor_pid)
+            elif variant == 'wrong-floor-report':
+                paths[paths.index(floor)] = '${{ runner.temp }}/unrelated.xml'
+            elif variant == 'duplicate-floor-input':
+                paths.append(floor)
             else:
                 paths.append(witness)
             upload['with']['path'] = '\n'.join(paths) + '\n'

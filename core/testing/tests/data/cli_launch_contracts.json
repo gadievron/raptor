@@ -1391,7 +1391,7 @@
     ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
     ".github/tests/test_specialty_junit_retention.py": "adb54d2ab9f34698ac83d450a7079a884bbe0fdd193a713a9b035029e2244496",
-    ".github/tests/test_tier_junit_retention.py": "13bde6a2bc082ce2588675fbd7438150a42e944af22fe3dba9c725ab89eb055b",
+    ".github/tests/test_tier_junit_retention.py": "787eb21a0aefd363109593c76940432c81803dc832e195de1ccf6422f2ce7e62",
     ".github/tests/test_workflow_glob_idiom.py": "da445998bb87f60a272535e2618d4bee923b138ffd6b6f9fe00734bd35d01600",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
