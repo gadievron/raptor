@@ -1,6 +1,7 @@
 """Check tier report-publication policy without executing workflows or actions."""
 
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 from pathlib import Path
 import re
 
@@ -12,12 +13,13 @@ WORKFLOW = ROOT / '.github/workflows/_tier.yml'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 
 
-yaml_spec = importlib.util.spec_from_file_location(
-    'tier_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
-)
-assert yaml_spec is not None and yaml_spec.loader is not None
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+with _import_path_patch.object(sys, "path", [str(ROOT / '.github/scripts'), *sys.path]):
+    import ci_workflow_yaml as workflow_source
+
+if (workflow_source.__file__ is None
+        or Path(workflow_source.__file__).resolve()
+        != (ROOT / '.github/scripts/ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 
 
 def _source(path):
@@ -271,12 +273,8 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
     ('wrong-floor-report', False), ('duplicate-floor-input', False),
 ])
 def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
     import json
-    spec = importlib.util.spec_from_file_location('owned_tier_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    assert spec is not None and spec.loader is not None
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = workflow_source
     source = reader.load_mapping(WORKFLOW.read_text())
     for branch in ('image', 'runner'):
         steps = source['jobs'][branch]['steps']

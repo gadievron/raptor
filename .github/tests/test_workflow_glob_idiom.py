@@ -42,7 +42,8 @@ Unparseable source retains the original text detector.
 from __future__ import annotations
 
 import ast
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 import re
 from pathlib import Path
 
@@ -50,9 +51,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 
-yaml_spec = importlib.util.spec_from_file_location('workflow_glob_source', REPO / '.github/scripts/ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+with _import_path_patch.object(sys, "path", [str(REPO / '.github/scripts'), *sys.path]):
+    import ci_workflow_yaml as workflow_source
+
+if (workflow_source.__file__ is None
+        or Path(workflow_source.__file__).resolve()
+        != (REPO / '.github/scripts/ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 
 # Adjudicated exceptions: "<repo-relative-path>::<pattern>" -> reason
 # the narrow glob is correct THERE. Every row must name why the

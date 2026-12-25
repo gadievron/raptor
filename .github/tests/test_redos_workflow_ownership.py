@@ -1,7 +1,8 @@
 """A deduplicated census must still execute on every supported event."""
 
 import ast
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 import json
 from pathlib import Path
 import re
@@ -11,9 +12,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-yaml_spec = importlib.util.spec_from_file_location('redos_owner_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+with _import_path_patch.object(sys, "path", [str(ROOT / '.github/scripts'), *sys.path]):
+    import ci_workflow_yaml as workflow_source
+
+if (workflow_source.__file__ is None
+        or Path(workflow_source.__file__).resolve()
+        != (ROOT / '.github/scripts' / 'ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 CENSUS = ".github/tests/test_redos_idiom_census.py"
 AUTOMATIC = {"pull_request", "push", "merge_group"}
 FULL = {"schedule", "workflow_dispatch"}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-import importlib.util
+from unittest.mock import patch as _import_path_patch
 from pathlib import Path
 
 import pytest
@@ -17,9 +17,13 @@ else:  # pragma: no cover — env-dependent
 
 REPO = Path(__file__).resolve().parents[2]
 
-_WORKFLOW_SPEC = importlib.util.spec_from_file_location('ci_controls_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')
-_WORKFLOW_SOURCE = importlib.util.module_from_spec(_WORKFLOW_SPEC)
-_WORKFLOW_SPEC.loader.exec_module(_WORKFLOW_SOURCE)
+with _import_path_patch.object(sys, "path", [str(REPO / '.github/scripts'), *sys.path]):
+    import ci_workflow_yaml as _WORKFLOW_SOURCE
+
+if (_WORKFLOW_SOURCE.__file__ is None
+        or Path(_WORKFLOW_SOURCE.__file__).resolve()
+        != (REPO / '.github/scripts/ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 
 
 def _workflow_files(directory: Path) -> list[Path]:

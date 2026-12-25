@@ -3,7 +3,8 @@
 from itertools import product
 from pathlib import Path
 import re
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 import json
 
 import pytest
@@ -12,9 +13,13 @@ import pytest
 WORKFLOW = Path(__file__).resolve().parents[1] / 'workflows/tests.yml'
 _OUTPUTS = ('python', 'sandbox', 'sca', 'exploit_feasibility')
 
-_SPEC = importlib.util.spec_from_file_location('fast_dependency_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py')
-_SOURCE = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_SOURCE)
+with _import_path_patch.object(sys, "path", [str(WORKFLOW.parents[1] / 'scripts'), *sys.path]):
+    import ci_workflow_yaml as _SOURCE
+
+if (_SOURCE.__file__ is None
+        or Path(_SOURCE.__file__).resolve()
+        != (WORKFLOW.parents[1] / 'scripts' / 'ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 
 
 def _job(name):

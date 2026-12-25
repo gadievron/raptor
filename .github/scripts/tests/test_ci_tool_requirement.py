@@ -1,15 +1,19 @@
 """CI installs read TOML requirements without matching prose or truncating pins."""
 
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 from pathlib import Path
 
 import pytest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci_tool_requirement.py"
-spec = importlib.util.spec_from_file_location("ci_tool_requirement_under_test", SCRIPT)
-tool = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tool)
+with _import_path_patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    import ci_tool_requirement as tool
+
+if (tool.__file__ is None
+        or Path(tool.__file__).resolve() != SCRIPT.resolve()):
+    raise ImportError('CI requirement reader belongs to a different checkout')
 
 
 def manifest(repo, text):

@@ -1380,20 +1380,13 @@
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/scripts/tests/test_ci_changed_files.py": "0b4710dbb4d2b7496b9604d42d80cdb5e6f9f9e748f09de0c0542496f5ee17ad",
-    ".github/scripts/tests/test_ci_tool_requirement.py": "e45d44476161801412aa416ad8baee813f9ca41c11a8f9b4647169670ae72d23",
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
-    ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
-    ".github/tests/test_directfast_junit_retention.py": "f154b58235ca84a42a3da32cd6bdf5a0815344cc7cd83a262e40f2ed6361ed3c",
-    ".github/tests/test_fast_tier_dependency_scope.py": "e5b13c4be2c1ce9687f5b5a8315b24048ef9b95746cce7695d811897bd5cf281",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
-    ".github/tests/test_redos_workflow_ownership.py": "6da0fc8be0e8aa1327bd0163795df5370398575d22db2a098bf377d653820bd0",
     ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
     ".github/tests/test_specialty_junit_retention.py": "adb54d2ab9f34698ac83d450a7079a884bbe0fdd193a713a9b035029e2244496",
-    ".github/tests/test_tier_junit_retention.py": "79ec9abf1ea27f04a68de4b1925d48557f34f970b4ae458bceb1689730e3abbe",
-    ".github/tests/test_workflow_glob_idiom.py": "da445998bb87f60a272535e2618d4bee923b138ffd6b6f9fe00734bd35d01600",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
     "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
@@ -53375,14 +53368,6 @@
       "purpose": ".github/scripts/tests/test_ci_changed_files.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_ci_changed_files', SCRIPT)."
     },
     {
-      "path": ".github/scripts/tests/test_ci_tool_requirement.py",
-      "scope": "",
-      "signature": "58190465f218673b25fd58656ee521e34473ca972a86c9abecd1096c1950b8eb",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ci_tool_requirement.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_tool_requirement_under_test', SCRIPT)."
-    },
-    {
       "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
       "scope": "",
       "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
@@ -53551,14 +53536,6 @@
       "purpose": ".github/tests/test_changed_files_step.py:test_pull_request_cap_never_publishes_a_truncated_list: Execute actual changed-files helper against owned GH pagination/cap fixture, requiring no truncated-list publication; custom source-bound CI script launch, no real provider traffic claim."
     },
     {
-      "path": ".github/tests/test_ci_controls_docs.py",
-      "scope": "",
-      "signature": "1b062312df89fafa8f330425bd162f2c6e28d96b1582a374c5c1800da060e10a",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_ci_controls_docs.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_controls_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
       "path": ".github/tests/test_codeql_job_scope.py",
       "scope": "",
       "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
@@ -53629,30 +53606,6 @@
       "count": 3,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_shell_syntax_contract_does_not_depend_on_step_population: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
-    },
-    {
-      "path": ".github/tests/test_directfast_junit_retention.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_directfast_junit_retention.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('fast_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_directfast_junit_retention.py",
-      "scope": "test_owned_fast_report_fields_keep_real_roles",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_directfast_junit_retention.py:test_owned_fast_report_fields_keep_real_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_fast_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_fast_tier_dependency_scope.py",
-      "scope": "",
-      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_fast_tier_dependency_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('fast_dependency_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_nightly_marker_selection.py",
@@ -53757,14 +53710,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_genuine_pytest_failures_keep_metadata_and_original_exit: Real pytest/progress on three self-authored inert tests, isolated child config/explicitplugins/-B; expected failure1 retained, not repository cases."
-    },
-    {
-      "path": ".github/tests/test_redos_workflow_ownership.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_redos_workflow_ownership.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('redos_owner_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_replay_workflow_inputs.py",
@@ -54007,22 +53952,6 @@
       "purpose": ".github/tests/test_test_scope.py:TestPytestLaneClosure._tracked_test_files: External Git -C/NUL ls-files over owned mini-repository; no first-party CLI launch."
     },
     {
-      "path": ".github/tests/test_tier_junit_retention.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_tier_junit_retention.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('tier_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_tier_junit_retention.py",
-      "scope": "test_owned_tier_report_fields_and_actual_caller_roles",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_tier_junit_retention.py:test_owned_tier_report_fields_and_actual_caller_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
       "path": ".github/tests/test_tier_marker_selection.py",
       "scope": "",
       "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
@@ -54053,14 +53982,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_layout_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_workflow_glob_idiom.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_workflow_glob_idiom.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('workflow_glob_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": "core/testing/tests/test_audit_review_cold_import_order.py",

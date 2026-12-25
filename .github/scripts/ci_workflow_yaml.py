@@ -3,6 +3,9 @@
 This is a source-contract reader, not an Actions expression/schema validator.
 """
 
+from collections.abc import Callable
+from re import Pattern
+
 import yaml
 
 
@@ -12,10 +15,13 @@ class SourceError(ValueError):
 
 class _SourceLoader(yaml.BaseLoader):
     # Do not inherit application-added constructors or implicit type resolvers.
-    yaml_constructors = {}
-    yaml_multi_constructors = {}
-    yaml_implicit_resolvers = {}
-    yaml_path_resolvers = {}
+    yaml_constructors: dict[str | None, Callable[["_SourceLoader", yaml.Node], object]] = {}
+    yaml_multi_constructors: dict[str | None, Callable[["_SourceLoader", str, yaml.Node], object]] = {}
+    yaml_implicit_resolvers: dict[str | None, list[tuple[str, Pattern[str]]]] = {}
+    yaml_path_resolvers: dict[
+        tuple[tuple[tuple[type[yaml.Node] | str | None, str | int | None], ...],
+              type[yaml.Node] | None], str
+    ] = {}
 
     def construct_object(self, node, deep=False):
         if node.tag not in {

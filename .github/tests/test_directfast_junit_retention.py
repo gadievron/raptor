@@ -1,6 +1,7 @@
 """Inspect direct fast-shard retention without executing a shell or action."""
 
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 from pathlib import Path
 import re
 import shlex
@@ -13,12 +14,13 @@ WORKFLOW = ROOT / '.github/workflows/tests.yml'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 
 
-yaml_spec = importlib.util.spec_from_file_location(
-    'fast_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
-)
-assert yaml_spec is not None and yaml_spec.loader is not None
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+with _import_path_patch.object(sys, "path", [str(ROOT / '.github/scripts'), *sys.path]):
+    import ci_workflow_yaml as workflow_source
+
+if (workflow_source.__file__ is None
+        or Path(workflow_source.__file__).resolve()
+        != (ROOT / '.github/scripts/ci_workflow_yaml.py').resolve()):
+    raise ImportError('workflow source reader belongs to a different checkout')
 
 
 def fast_job():
@@ -262,11 +264,8 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
     ('wrong-findings-report', False),
 ])
 def test_owned_fast_report_fields_keep_real_roles(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
     import json
-    spec = importlib.util.spec_from_file_location('owned_fast_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = workflow_source
     original = WORKFLOW.read_text()
     source = reader.load_mapping(original)
     owners = {'Upload fast-tier test results': 'fast_reports',
