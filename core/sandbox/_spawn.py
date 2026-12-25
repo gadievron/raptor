@@ -3148,9 +3148,11 @@ def run_sandboxed(
             # If the context.py list ever changes, this list MUST be
             # updated AND test_audit_system_ro_matches_context (in
             # test_audit_filter.py) verifies the parity.
+            # Pseudo-filesystems are not unconditional restricted reads.
+            # Any permitted proc/sys view arrives through readable_paths.
             _system_ro = (
                 "/usr", "/lib", "/lib64", "/bin", "/sbin",
-                "/etc", "/proc", "/sys",
+                "/etc",
             )
             # Write-intent allowlist: writable_paths + /tmp + output.
             # Read-intent allowlist: writable_paths + /tmp + output +
