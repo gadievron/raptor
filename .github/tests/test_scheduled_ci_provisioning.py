@@ -71,6 +71,13 @@ METADATA_CAPACITY_SELECTORS = (
     'core/inventory/tests/test_frame_key_preparation.py::test_original_loader_refuses_new_identity_after_one_way_seal',
     'core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[budget]',
     'core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[interrupt]',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_refuses_world_readable_keyed',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_group_readable_also_refuses',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_env_loads_with_warning',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_requires_exact_one',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_keyless_loose_only_warns',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_symlink_to_loose_target_refuses',
+    'core/llm/tests/test_direct_loader_perm_gate.py::test_compose_hole_closed_both_loaders_refuse',
     'core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity',
     'core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes',
     'core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token',
@@ -904,6 +911,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload process-isolated orchestration metadata ownership results',
         'Upload process-isolated models configuration results',
         'Upload process-isolated metadata capacity results',
+        'Upload process-isolated direct loader results',
         'Upload process-isolated frame preparation results',
     }
     assert len(uploads) == len(expected_names)
@@ -915,6 +923,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated orchestration metadata ownership results', 'orchestration-owner-fresh'),
         ('Upload process-isolated models configuration results', 'models-config-fresh'),
         ('Upload process-isolated metadata capacity results', 'metadata-capacity-fresh'),
+        ('Upload process-isolated direct loader results', 'direct-loader-fresh'),
         ('Upload process-isolated frame preparation results', 'frame-preparation-fresh'),
     )
     isolated = named_step(source, 'Upload isolated original-route control results')

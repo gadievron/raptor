@@ -161,6 +161,13 @@ jobs:
             "--deselect=core/inventory/tests/test_frame_key_preparation.py::test_original_loader_refuses_new_identity_after_one_way_seal" \
             "--deselect=core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[budget]" \
             "--deselect=core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[interrupt]" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_refuses_world_readable_keyed" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_group_readable_also_refuses" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_env_loads_with_warning" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_requires_exact_one" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_keyless_loose_only_warns" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_symlink_to_loose_target_refuses" \
+            "--deselect=core/llm/tests/test_direct_loader_perm_gate.py::test_compose_hole_closed_both_loaders_refuse" \
             "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity" \
             "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes" \
             "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token" \
@@ -593,6 +600,75 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Run process-isolated direct loader controls
+        id: direct_loader_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_refuses_world_readable_keyed"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_group_readable_also_refuses"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_env_loads_with_warning"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_requires_exact_one"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_keyless_loose_only_warns"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_symlink_to_loose_target_refuses"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_compose_hole_closed_both_loaders_refuse"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-direct-loader-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/direct-loader-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-direct-loader-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-direct-loader-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 7
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-direct-loader-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated direct loader results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-direct-loader-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-direct-loader-fresh-*.xml
+            ${{ runner.temp }}/pytest-direct-loader-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run process-isolated frame preparation controls
         id: frame_preparation_fresh_tests
         if: ${{ !cancelled() }}
@@ -933,6 +1009,9 @@ jobs:
           done
           for index in {0..5}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-metadata-capacity-fresh-${index}.xml")
+          done
+          for index in {0..6}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-direct-loader-fresh-${index}.xml")
           done
           for index in {0..18}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-frame-preparation-fresh-${index}.xml")
