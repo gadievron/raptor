@@ -6,6 +6,8 @@ from core.audit import collector as collector_mod
 from core.audit.journal import ReviewJournalEntry, load_entries
 from core.audit.orchestrator import ReviewOutcome
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 
 @pytest.fixture
 def owned(tmp_path):
