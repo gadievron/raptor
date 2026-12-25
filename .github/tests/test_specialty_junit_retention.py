@@ -18,7 +18,7 @@ PHASES = [
      '-n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} '
      '--durations-path packages/sca/test-durations.json $SCA_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox",
-     '-n "$workers" --dist loadfile $SANDBOX_FILES'),
+     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node || bulk_rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated",
      '-n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native",
@@ -119,6 +119,12 @@ def test_upload_runs_after_failure_and_selects_only_declared_reports(job):
     expected = [f"${{{{ runner.temp }}}}/{prefix}-{phase}.{extension}"
                 for owner, _, phase, _ in PHASES if owner == job
                 for prefix, extension in (("pytest", "xml"), ("guards", "json"))]
+    if job == "python-unit-tests-sandbox":
+        expected[2:2] = [
+            "${{ runner.temp }}/pytest-sandbox-disabled.xml",
+            "${{ runner.temp }}/pytest-sandbox-disabled.pid",
+            "${{ runner.temp }}/guards-sandbox-disabled.json",
+        ]
     assert actual == expected
     # Optional later phases may be absent after a failure or a gate. An
     # uploaded subset is retained evidence, not proof all phases completed.

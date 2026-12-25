@@ -1493,6 +1493,9 @@ jobs:
       # AppArmor blocks unprivileged userns on Ubuntu 24.04 runners;
       # the sandbox's mount-ns backend needs them (full rationale in
       # the composite).
+      - name: Prepare private test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
       - name: Enable unprivileged user namespaces
         uses: ./.github/actions/enable-userns
 
@@ -1511,6 +1514,7 @@ jobs:
 
       - name: Run sandbox tests
         run: |
+          set -euo pipefail
           source $VENV_PATH/bin/activate
           # `python -m pytest` (rather than bare `pytest`) puts the repo
           # root on sys.path so `from core.security.redaction import ...`
@@ -1518,8 +1522,57 @@ jobs:
           # `core` is included in the args (e.g. `pytest core packages`).
           set -f
           workers="$(python .github/scripts/pytest_workers.py $SANDBOX_FILES)"
+          disabled_node=core/sandbox/tests/test_sandbox.py::TestSandboxRun::test_disabled
+          disabled_selected=false
+          bulk_needed=false
+          for selection in $SANDBOX_FILES; do
+            selection="${selection#./}"
+            if [ "$selection" != "$disabled_node" ]; then bulk_needed=true; fi
+            case "$disabled_node" in
+              "$selection"|"${selection%/}"/*|"$selection"::*) disabled_selected=true ;;
+            esac
+          done
+          disabled_rc=0
+          if [ "$disabled_selected" = true ]; then
+            absent_models="${RAPTOR_CI_TEMP_ROOT:?}/sandbox-disabled-absent-models.json"
+            if [ -e "$absent_models" ] || [ -L "$absent_models" ]; then
+              echo "sandbox disabled input must be an absent models path" >&2
+              exit 1
+            fi
+            RAPTOR_CONFIG="$absent_models" \
+              RAPTOR_MAX_TEST_SECONDS=10 RAPTOR_MAX_SESSION_SECONDS=300 \
+              RAPTOR_PYTEST_GUARD_REPORT="$RUNNER_TEMP/guards-sandbox-disabled.json" \
+              RAPTOR_PYTEST_GUARD_ATTEMPT="${RAPTOR_PYTEST_GUARD_ATTEMPT}-disabled" \
+              python -m pytest -n 0 "$disabled_node" \
+                --basetemp="${PYTEST_DEBUG_TEMPROOT:?}/sandbox-disabled" \
+                --junitxml="$RUNNER_TEMP/pytest-sandbox-disabled.xml" &
+            disabled_pid=$!
+            printf '%s\n' "$disabled_pid" > "$RUNNER_TEMP/pytest-sandbox-disabled.pid"
+            wait "$disabled_pid" || disabled_rc=$?
+            python - "$RUNNER_TEMP/pytest-sandbox-disabled.xml" "$RUNNER_TEMP/pytest-sandbox-disabled.pid" "$disabled_pid" "$$" <<'PY_DISABLED_REPORT' || disabled_rc=1
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report, receipt, child, parent = sys.argv[1:]
+          assert child.isdecimal() and int(child) > 0 and child != parent
+          assert pathlib.Path(receipt).read_text().strip() == child
+          cases = list(ET.parse(report).getroot().iter("testcase"))
+          assert len(cases) == 1
+          case = cases[0]
+          assert case.get("classname") == "core.sandbox.tests.test_sandbox.TestSandboxRun"
+          assert case.get("name") == "test_disabled"
+          assert not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))
+          PY_DISABLED_REPORT
+          fi
+          bulk_rc=0
+          if [ "$bulk_needed" = true ]; then
           python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
-            --junitxml="$RUNNER_TEMP/pytest-sandbox.xml"
+            --deselect="$disabled_node" \
+            --junitxml="$RUNNER_TEMP/pytest-sandbox.xml" || bulk_rc=$?
+          fi
+          if [ "$disabled_rc" -ne 0 ]; then exit "$disabled_rc"; fi
+          exit "$bulk_rc"
         env:
           RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox.json
           RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-sandbox
@@ -1611,6 +1664,9 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-sandbox.xml
             ${{ runner.temp }}/guards-sandbox.json
+            ${{ runner.temp }}/pytest-sandbox-disabled.xml
+            ${{ runner.temp }}/pytest-sandbox-disabled.pid
+            ${{ runner.temp }}/guards-sandbox-disabled.json
             ${{ runner.temp }}/pytest-sandbox-emulated.xml
             ${{ runner.temp }}/guards-sandbox-emulated.json
             ${{ runner.temp }}/pytest-sandbox-native.xml

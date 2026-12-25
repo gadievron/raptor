@@ -1386,7 +1386,7 @@
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
     ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
-    ".github/tests/test_specialty_junit_retention.py": "adb54d2ab9f34698ac83d450a7079a884bbe0fdd193a713a9b035029e2244496",
+    ".github/tests/test_specialty_junit_retention.py": "a43cd91ef22b4e6b8e700b340a56c76fd17c21bb8f0808da3370e6e90a353bf7",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
     "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
@@ -1412,7 +1412,8 @@
     ".github/tests/test_inner_sandbox_argument_component.py": "3350d43f01f7c95e4e67abeb0903356a1c276b31814c90bd54fa290f8f29d437",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "96166c12d4ac7c1a44d6278c33901a39ed2f3e025055925b51e849bf418a1499",
     ".github/tests/test_orchestration_tier_process_isolation.py": "38e341259abc84c6ee8c5ee9d785052136ab04979aeb987ecac09ab5b4ef5a78",
-    ".github/tests/test_dns_filter_policy_component.py": "b601aa5ed84931175fe256ff332a450b806bc2cd6525a9d5921dce444f323740"
+    ".github/tests/test_dns_filter_policy_component.py": "b601aa5ed84931175fe256ff332a450b806bc2cd6525a9d5921dce444f323740",
+    ".github/tests/test_sandbox_disabled_process_isolation.py": "08ff223a28f472995664bd84ad61eb35c45b1b549baefaf13231b11cd9dcf60e"
   },
   "sites": [
     {
@@ -54574,6 +54575,54 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_dns_filter_policy_component.py:policy: explicit standalone errors/profiles policy source and exact unguarded UDP validation under controlled observation facts; guarded context is AST data only, no native/probe/KEY/executor or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "_run",
+      "signature": "5813638cba7898d5b5db78de92419ffbf3f5e9e15201a792a32a864cb3fa8dad",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "test_selected_case_has_one_fresh_exec_and_preserves_parent",
+      "signature": "d94e899636f3b5bc2d344bd295b2d4a28dfdaaa56563ea85e753b7bced132a08",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "test_fresh_refusals_do_not_suppress_bulk",
+      "signature": "34a3cd955ff6b4b5744491e37a51f705b7312d569a6bcef78c0b7dd2cb630fa9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "test_original_bulk_nonzero_remains_nonzero",
+      "signature": "423f7aa9334e39b79d420dc58febf8667954cc7c6167eac8bab908d9a2f5ab7b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "test_existing_config_locator_is_refused_without_mutation",
+      "signature": "9c2004155d469afeb05470faf312e26952b1860281ede4edd449445bd935d961",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
+      "scope": "test_unrelated_selection_has_no_fresh_entry",
+      "signature": "960253c9965df6532c26fdaca06ff2a15a3d37a324e507d7b8975bf01c017014",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake Python stubs and temporary resources exercise the original sandbox-job shell, config-locator refusal, process/report identity and status propagation; no product sandbox, KEY or native test bodies."
     }
   ],
   "shell_routers": {
