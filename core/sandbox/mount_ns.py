@@ -1278,7 +1278,11 @@ def setup_mount_ns(target: str | None, output: str | None,
     `fresh_netns`: the caller unshared a NEW network namespace for
     this child. Enables the fresh per-namespace sysfs at /sys (only
     mountable when the userns owns the netns), which hides host NIC
-    names/MACs; False keeps the host /sys rbind.
+    names/MACs. False keeps the host /sys rbind only for unprotected views.
+
+    `protected_key_view`: never expose host sysfs. Shared-network execution
+    receives an empty read-only private /sys; a fresh-network view requires
+    its own fresh sysfs and still refuses if that mount cannot be made.
 
     `protected_read_paths`: parent-resolved config paths to mask after all
     binds/staging. This optional read hardening does not change host files.
@@ -1531,8 +1535,17 @@ def setup_mount_ns(target: str | None, output: str | None,
                 b"sandbox\n")
     if not _fresh_sys:
         if protected_key_view:
-            raise OSError(_EACCES, "key protection requires fresh sysfs")
-        _mount("/sys", f"{root}/sys", None, MS_BIND | MS_REC)
+            if fresh_netns:
+                raise OSError(_EACCES, "key protection requires fresh sysfs")
+            # Shared-network calls cannot mount sysfs in this userns. Give
+            # them no sysfs data at all instead of importing the host view
+            # or changing their declared network policy. A failed private
+            # mount propagates; there is never a host /sys fallback here.
+            _mount("tmpfs", f"{root}/sys", "tmpfs",
+                   MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC,
+                   "mode=555,size=4096,nr_inodes=1")
+        else:
+            _mount("/sys", f"{root}/sys", None, MS_BIND | MS_REC)
 
     # 6. /proc: bind host /proc. Fresh procfs would require a pid-ns
     # which we haven't entered yet at this point. Host pids remain
