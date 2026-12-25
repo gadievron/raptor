@@ -41,6 +41,8 @@ from core.audit.strategy import strategies_from_item
 from core.audit.verdict_reuse import outcome_from_entry
 from core.coverage.journal import load_entries, load_index, merge_run_into_index
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 _PHP = (
     "<?php\nfunction getUser($pdo, $id) {\n"
     "  return $pdo->query(\"SELECT * FROM users WHERE id = \" . $id);\n"
