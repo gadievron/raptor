@@ -628,7 +628,7 @@
     "core/sandbox/tests/test_python_child_bytecode_policy.py": "85f479734024fea5019d33dd44de8d4779a2a98ffa089a5917ea6b989101529e",
     "core/sandbox/tests/test_r2_sandboxed_wrapper.py": "5353f9eaab8762f98df0c1209f98c0cdfbc6a8f2ea0fdf8d4ff366736c8a49fd",
     "core/sandbox/tests/test_readonly_tmp_routing.py": "8bbf80ab16794988875740848c5c349d9492f7741d66b9a4c80c57d6f3dc404c",
-    "core/sandbox/tests/test_relative_cwd.py": "49d2a493364a7a915c283031fa74091a8d0ad214940825f699c84adc5230bb20",
+    "core/sandbox/tests/test_relative_cwd.py": "993b35034afbc945fe98773e9e1039802f7ec7ed9322c55d8eb4b8810c15db44",
     "core/sandbox/tests/test_rootfs_mode.py": "d0b71f48739fb0d6a2973ce7eccf3ff04beb815410f0ae1be7b1608e4945f777",
     "core/sandbox/tests/test_rr_capabilities.py": "b0dbba7493ecb21cec4dac7b1d163a4923fe718a69fb91360e18652fa3bb0956",
     "core/sandbox/tests/test_rr_unix_scope.py": "c659ea8f9a7d103e37394fb3b0346ad702fbdf58a7ed2d57c986461e209b3166",

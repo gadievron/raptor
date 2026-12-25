@@ -2183,6 +2183,472 @@ from core.security._journal_native_route import (
 )
 
 
+def _prepare_native_cwd(cwd: str | None, *, rootfs: str | None) -> str | None:
+    """Keep image cwd in its image view; resolve only non-image relative cwd."""
+    if rootfs is None and cwd is not None:
+        _cwd_path = os.fsdecode(cwd)
+        if _cwd_path and not os.path.isabs(_cwd_path):
+            cwd = os.path.join(os.getcwd(), _cwd_path)
+
+    return cwd
+
+
+def _validate_native_pass_fds(pass_fds: Sequence[int]) -> tuple[int, ...]:
+    """Validate supplied descriptors before the launcher allocates its pipes."""
+    pass_fds = tuple(sorted(set(pass_fds)))
+    for descriptor in pass_fds:
+        if not isinstance(descriptor, int) or descriptor < 0:
+            raise ValueError("pass_fds must contain nonnegative descriptors")
+        os.fstat(descriptor)
+    return pass_fds
+
+
+def _retire_parent_scope_endpoints(supervisors, parent_socket, child_socket, close_socket) -> None:
+    """Retire supplied scope endpoints without acquiring execution authority."""
+    callbacks = [supervisor.close for supervisor in supervisors]
+    if parent_socket is not None:
+        def shutdown_scope_socket():
+            with contextlib.suppress(OSError):
+                parent_socket.shutdown(_socket_mod.SHUT_RDWR)
+        callbacks.extend((shutdown_scope_socket,
+                          lambda: close_socket(parent_socket)))
+    if child_socket is not None:
+        callbacks.append(lambda: close_socket(child_socket))
+    _retire_parent_resources(*callbacks, primary_error=None)
+
+
+def _collect_parent_result(
+    *,
+    SandboxSetupError: type[BaseException],
+    cmd: Sequence[str],
+    child_pid: int,
+    timeout: float | None,
+    text: bool,
+    pidns_attest: bool,
+    _capture_any: bool,
+    _capture_stdout: bool,
+    _capture_stderr: bool,
+    _capture_cap: int,
+    out_r,
+    err_r,
+    status_r: int,
+    att_r: int | None,
+    death_w: int,
+    tracer_pid: int | None,
+    _exec_pid_delivered: bool,
+    _execution_handoff,
+    _parent_fds: set[int],
+    _root_dir: str,
+    _native_retirement_owner,
+    _native_retirement_faults: list[BaseException],
+    _close_parent_fd,
+    retire_scope_endpoints,
+    _retire_audit_config,
+    _retire_evidence,
+    _close_leftover,
+    _fail_native_retirement,
+) -> subprocess.CompletedProcess:
+    """Collect an already-started child and retire only supplied parent owners.
+
+    This component does not enter native execution, establish key custody, or
+    authorize retirement. The guarded launcher supplies its actual owners.
+    """
+    # Step 15: collect output and wait. Everything from here down runs
+    # under a try/finally so a TimeoutExpired (or any other unexpected
+    # exception) still cleans up the mkdtemp stub — otherwise every
+    # sandboxed command that exceeds `timeout` would leak a
+    # .raptor-sbx-* dir under /tmp.
+    stdout_buf = b"" if _capture_any else None
+    stderr_buf = b"" if _capture_any else None
+    _truncated = {1: False, 2: False}
+
+    def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
+        """Timeout carrying the capture owner's truncation facts.
+
+        Consumers triaging the partial output off the exception get
+        the same out-of-band clip flags as a success result — clipped
+        data must never present as complete (the in-band marker is
+        display-only and target-forgeable).
+        """
+        exc = subprocess.TimeoutExpired(
+            list(cmd), timeout,  # type: ignore[arg-type]
+            output=stdout_buf if _capture_stdout else None,
+            stderr=stderr_buf if _capture_stderr else None,
+        )
+        _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
+        return exc
+
+    # Raw wait-status once the capture loop's exit poll reaps the
+    # child (None = not yet reaped there).
+    child_status = None
+    wait_origin = "not-observed"
+    # time.monotonic() for deadline math — see _reap_tracer() above for the
+    # NTP/wall-clock-jump rationale; same hazard applies here.
+    # `is not None`, NOT truthiness: timeout=0 means "zero budget
+    # remaining — immediate deadline", while a falsy check turned it
+    # into NO deadline (unbounded run) exactly when the caller asked
+    # for none at all.
+    deadline = (time.monotonic() + timeout) if timeout is not None else None
+    # Exec-status verdict — populated in the finally so the pipe is read and
+    # status_r reclaimed on EVERY exit path (success, timeout, exception).
+    setup_status = None
+    status_observation = None
+    # Attestation channel bytes, drained in the finally alongside the
+    # status pipe (att_r is reclaimed on every exit path).
+    _attest_data = b""
+    collection_error: BaseException | None = None
+    try:
+        if _capture_any:
+            fds = [out_r, err_r]
+            # Exit/drain decoupling: waiting for plain pipe EOF couples
+            # this run's return to every retained sibling write-end
+            # copy (see _POST_EXIT_DRAIN_SECONDS). Reap-poll the child
+            # inside the loop; once it has exited, drain what is
+            # readable for a BOUNDED window and stop — and never call
+            # an exited-0 target a timeout.
+            #
+            # List-accumulate + join, not `bytes +=`: CPython bytes
+            # has no in-place resize, so each append near the capture
+            # cap costs a full-buffer memcpy — quadratic in total,
+            # and the byte PACING is attacker-chosen (fill fast to
+            # near-cap, then dribble 1-byte writes; each wakes
+            # select() and forced tens of milliseconds of
+            # trusted-parent copy work, total bounded only by
+            # cap²/chunk). Same idiom as the audit lane's
+            # _drain_pipes_until_eof. `_materialize` folds the
+            # pending chunks into stdout_buf/stderr_buf at every loop
+            # exit (including the in-loop TimeoutExpired raises and
+            # the finally, so no path observes a stale buffer).
+            stdout_chunks: list[bytes] = []
+            stderr_chunks: list[bytes] = []
+            out_len = err_len = 0
+
+            def _materialize() -> None:
+                nonlocal stdout_buf, stderr_buf
+                if stdout_chunks:
+                    stdout_buf += b"".join(stdout_chunks)  # type: ignore[operator]
+                    stdout_chunks.clear()
+                if stderr_chunks:
+                    stderr_buf += b"".join(stderr_chunks)  # type: ignore[operator]
+                    stderr_chunks.clear()
+
+            drain_deadline = None
+            _capture_error: BaseException | None = None
+            try:
+                while fds:
+                    if child_status is None:
+                        try:
+                            pid_, st = os.waitpid(child_pid, os.WNOHANG)
+                        except ChildProcessError:
+                            wait_origin = "capture-poll-echild"
+                            # Already reaped elsewhere — status lost;
+                            # same SIGKILL synthesis as the wait below.
+                            logger.warning(
+                                "waitpid: child %d already reaped "
+                                "(ECHILD); exit status unknown",
+                                child_pid,
+                            )
+                            child_status = 9
+                        else:
+                            if pid_ != 0:
+                                wait_origin = "capture-poll-waitpid"
+                                child_status = st
+                        if child_status is not None:
+                            drain_deadline = (
+                                time.monotonic() + _POST_EXIT_DRAIN_SECONDS
+                            )
+                    now = time.monotonic()
+                    remaining = ((deadline - now)
+                                 if deadline is not None else None)
+                    if remaining is not None and remaining <= 0:
+                        if child_status is not None:
+                            # The target already exited — the deadline
+                            # expiring during the post-exit drain must
+                            # not misfire TimeoutExpired.
+                            break
+                        # Death-pipe EOF BEFORE killing the
+                        # intermediate — see _teardown_target: a
+                        # setsid()'d target escapes the killpg sweep
+                        # and only the (still-alive) watcher can
+                        # reach it by pid.
+                        _teardown_target(child_pid, death_w, _parent_fds)
+                        _materialize()
+                        # In-band markers on this early exit too — the
+                        # post-loop append below is skipped by the
+                        # raise, and a clipped stream must carry the
+                        # same display annotation on every path.
+                        if _truncated[1]:
+                            stdout_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stdout capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        if _truncated[2]:
+                            stderr_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stderr capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        raise _timeout_with_capture_facts()
+                    waits = []
+                    if remaining is not None:
+                        waits.append(remaining)
+                    if drain_deadline is not None:
+                        drain_left = drain_deadline - now
+                        if drain_left <= 0:
+                            break
+                        waits.append(drain_left)
+                    else:
+                        # Reap-poll cadence while the child is alive
+                        # (same order as the waitpid poll loop below).
+                        waits.append(0.05)
+                    _capture_ready_fds = _readable_fds(fds, min(waits))
+                    for _capture_fd in _capture_ready_fds:
+                        chunk = os.read(_capture_fd, 65536)
+                        if not chunk:
+                            _close_parent_fd(_capture_fd)
+                            fds.remove(_capture_fd)
+                        elif _capture_fd == out_r:
+                            out_len, discarded = _append_capture_chunk(
+                                stdout_chunks, out_len, chunk, _capture_cap,
+                            )
+                            _truncated[1] |= discarded
+                        else:
+                            err_len, discarded = _append_capture_chunk(
+                                stderr_chunks, err_len, chunk, _capture_cap,
+                            )
+                            _truncated[2] |= discarded
+                _materialize()
+                if _truncated[1]:
+                    stdout_buf += (  # type: ignore[operator]
+                        b"\n[sandbox: stdout capture truncated "
+                        b"at %d bytes]\n" % _capture_cap
+                    )
+                if _truncated[2]:
+                    stderr_buf += (  # type: ignore[operator]
+                        b"\n[sandbox: stderr capture truncated "
+                        b"at %d bytes]\n" % _capture_cap
+                    )
+            except BaseException as error:
+                _capture_error = error
+                raise
+            finally:
+                def close_capture_fd(fd: int) -> None:
+                    with contextlib.suppress(OSError):
+                        _close_parent_fd(fd)
+
+                # Fold retained data and retire every remaining owner without
+                # replacing the capture failure with a cleanup interruption.
+                _retire_parent_resources(
+                    _materialize,
+                    *(lambda fd=fd: close_capture_fd(fd) for fd in tuple(fds)),
+                    primary_error=_capture_error,
+                )
+
+        try:
+            # waitpid with a remaining timeout window. `is not None`,
+            # not truthiness — a deadline that already computed to a
+            # falsy float is not a thing, but keep the check shape
+            # identical to the deadline construction above (timeout=0
+            # must reach the bounded branch).
+            if child_status is not None:
+                # Already reaped by the capture loop's exit poll.
+                status = child_status
+            elif deadline is not None:
+                while True:
+                    pid_, status = os.waitpid(child_pid, os.WNOHANG)
+                    if pid_ != 0:
+                        wait_origin = "final-poll-waitpid"
+                        break
+                    if time.monotonic() > deadline:
+                        # Death-pipe EOF first — same setsid-escape
+                        # rationale as the capture_output branch above.
+                        _teardown_target(child_pid, death_w, _parent_fds)
+                        raise _timeout_with_capture_facts()
+                    time.sleep(0.01)
+            else:
+                _, status = os.waitpid(child_pid, 0)
+                wait_origin = "final-blocking-waitpid"
+        except ChildProcessError:
+            wait_origin = "final-wait-echild"
+            # Child already reaped (ECHILD) — real exit status lost.
+            # Synthesise SIGKILL (raw wait-status 9) so downstream
+            # returncode is -9, not 0 (false success).
+            logger.warning("waitpid: child %d already reaped (ECHILD); "
+                           "exit status unknown", child_pid)
+            status = 9
+    except BaseException as error:
+        collection_error = error
+        _fail_native_retirement(error)
+        raise
+    finally:
+        def retire_status():
+            nonlocal setup_status, status_observation
+            try:
+                observations = []
+            except Exception:
+                observations = None
+            setup_status = _drain_status_pipe(
+                status_r, _parent_fds, _observation=observations,
+            )
+            status_observation = observations[0] if observations else None
+
+        def retire_attestation():
+            nonlocal _attest_data
+            if att_r is None:
+                return
+            # Non-blocking bounded drain, never an EOF wait: a sibling
+            # fork's inherited copy of att_w (or a target's /proc/1/fd
+            # re-open) could pin the write side open indefinitely. By
+            # this point the setup child has been reaped — the in-ns
+            # init exited before it — so the verdict byte, if any, is
+            # already buffered. The 64KiB+slack cap exceeds the pipe's
+            # default capacity: everything buffered is collected, so a
+            # flood-then-verdict stream can't be clipped back down to a
+            # lone clean byte.
+            chunks: list[bytes] = []
+            total = 0
+            try:
+                os.set_blocking(att_r, False)
+                while total <= 65536 + 4096:
+                    try:
+                        chunk = os.read(att_r, 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+            except OSError:
+                # Unreadable channel — leave whatever was collected;
+                # anything but exactly b"A" decodes fail-closed.
+                pass
+            finally:
+                _close_parent_fd(att_r)
+            _attest_data = b"".join(chunks)
+
+        callbacks = [retire_status, retire_attestation,
+                     lambda: _close_parent_fd(death_w),
+                     retire_scope_endpoints]
+        if tracer_pid is not None:
+            callbacks.append(lambda: _reap_tracer(tracer_pid))
+        # The tracer must finish before evidence verification. Every remaining
+        # owner still retires if status, supervisor or tracer cleanup fails.
+        callbacks.extend((_retire_audit_config, _retire_evidence, _close_leftover,
+                          lambda: _cleanup_stub(_root_dir)))
+        try:
+            _retire_parent_resources(*callbacks, primary_error=collection_error)
+        except BaseException as error:
+            _fail_native_retirement(error)
+            raise
+
+    if os.WIFEXITED(status):
+        returncode = os.WEXITSTATUS(status)
+    elif os.WIFSIGNALED(status):
+        returncode = -os.WTERMSIG(status)
+    else:
+        returncode = -1
+
+    # setup_status was drained from the exec-status pipe in the finally above
+    # (on every exit path). A failure category (M/L/S/U/X/P/F/C) ⇒ the child
+    # reported a setup failure; None ⇒ the 'G' exec confirmation arrived and
+    # the target actually execed, so the returncode/output are a genuine
+    # result; '!' ⇒ EOF with NO confirmation — the child died mid-setup
+    # without reaching any reporting site (SIGKILL/OOM), and the wait status
+    # below belongs to the setup child, not the target. Unspoofable:
+    # status_w is close-on-exec, gone before the target runs.
+    #
+    # Caller-initiated-kill exemption: once the live grandchild pid was
+    # DELIVERED to an exec_pid_callback, the documented contract is that
+    # the callback may terminate the child at any point ("SIGKILL is
+    # fine; the normal reap flow handles the rest") — and the delivery
+    # deliberately happens while setup may still be in flight ("the
+    # callback may be invoked slightly before the target's execve
+    # completes"). A SIGNAL death with no exec confirmation after that
+    # delivery is therefore the caller's own kill exercising its
+    # documented channel, not an involuntary external death: keep the
+    # caller-visible CompletedProcess contract (rc=-N, the pre-'G'
+    # behaviour) instead of the '!' refusal. Keyed on the delivery flag
+    # — parent-owned state — never on timing. Residual (documented): a
+    # genuinely external SIGKILL landing in that window on a
+    # callback-bearing run is indistinguishable from the caller's kill
+    # and reads as one; scoped to runs that opted into the observation
+    # hook, whose callers own termination for the run by contract. A
+    # pre-exec death by NORMAL exit (rc >= 0) stays '!' even with the
+    # flag: nothing exits cleanly between fork and exec without writing
+    # a byte, so that shape is never the callback's kill.
+    caller_kill_exemption_applied = False
+    if (setup_status is not None and setup_status[0] == "!"
+            and _exec_pid_delivered and returncode < 0):
+        caller_kill_exemption_applied = True
+        setup_status = None
+    stdout_out = stderr_out = None
+    if _capture_stdout:
+        stdout_out = stdout_buf.decode("utf-8", errors="replace") if text else stdout_buf  # type: ignore[union-attr]
+        if isinstance(stdout_out, str):
+            stdout_out = stdout_out.replace("\r\n", "\n").replace("\r", "\n")
+    if _capture_stderr:
+        stderr_out = stderr_buf.decode("utf-8", errors="replace") if text else stderr_buf  # type: ignore[union-attr]
+        if isinstance(stderr_out, str):
+            stderr_out = stderr_out.replace("\r\n", "\n").replace("\r", "\n")
+
+    cp = subprocess.CompletedProcess(
+        args=list(cmd),
+        returncode=returncode,
+        stdout=stdout_out,
+        stderr=stderr_out,
+    )
+    # Authoritative setup-failure signal for context.py's decision table
+    # (degrade on M/X, fail loud on L/S/U). None ⇒ target execed.
+    cp._setup_status = setup_status  # type: ignore[attr-defined]
+    try:
+        if _execution_handoff is not None:
+            cp._execution_input_handoff = _execution_handoff  # type: ignore[attr-defined]
+        # Descriptive parent observations only; no attempt or target-context seal.
+        cp._setup_status_observation = status_observation  # type: ignore[attr-defined]
+        cp._wait_origin = wait_origin  # type: ignore[attr-defined]
+        cp._exec_pid_delivered = _exec_pid_delivered  # type: ignore[attr-defined]
+        cp._caller_kill_exemption_applied = caller_kill_exemption_applied  # type: ignore[attr-defined]
+    except Exception:
+        # No private result receipt can be issued without its owned handoff.
+        with contextlib.suppress(Exception):
+            delattr(cp, "_execution_input_handoff")
+    if not text and _capture_any:
+        # The parent can decode the retained prefix using its selected codec
+        # before formatting loss, without interpreting target-printed markers.
+        cp._capture_encoding_limits = (_capture_cap, _truncated[1], _truncated[2])  # type: ignore[attr-defined]
+    if _capture_any:
+        # Out-of-band transport fact for trusted consumers: the appended
+        # in-band marker is display-only — target output can imitate its
+        # final-line shape (e.g. an ELF symbol name echoed by nm), so no
+        # decision may be parsed from the data stream.
+        _record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])
+    if pidns_attest:
+        # Recorded even when the pipe never existed (skip_pid_ns lane):
+        # the empty stream decodes to unattested, so consumers refuse
+        # rather than mistake lane selection for a clean namespace.
+        _record_pidns_attestation(cp, _decode_attestation(_attest_data))
+    if _native_retirement_owner is not None:
+        if ("echild" in wait_origin or _native_retirement_faults
+                or setup_status is not None or caller_kill_exemption_applied
+                or status_observation is None
+                or status_observation[0] is not None
+                or status_observation[1] != "read-eof"
+                or status_observation[3] is not True
+                or wait_origin not in ("capture-poll-waitpid", "final-poll-waitpid",
+                                       "final-blocking-waitpid")):
+            _native_retirement_owner.fail_native_cleanup(
+                SandboxSetupError("native original cleanup could not be certified"))
+        else:
+            # The original owner independently requires its retained init
+            # pidfd POLLIN and exact epoch identity. This call alone is not
+            # authority, nor is the CompletedProcess returned below.
+            try:
+                _native_retirement_owner.complete_native_cleanup()
+            except BaseException as error:
+                _fail_native_retirement(error)
+                raise
+    return cp
+
+
 @_guard_original_key_launch
 def run_sandboxed(
     cmd: Sequence[str],
@@ -2446,10 +2912,7 @@ def run_sandboxed(
     # Non-image cwd follows subprocess semantics, relative to this caller.
     # The later pivot changes cwd to /; retain the original base first.
     # Empty cwd remains an error, and image cwd belongs to the image view.
-    if rootfs is None and cwd is not None:
-        _cwd_path = os.fsdecode(cwd)
-        if _cwd_path and not os.path.isabs(_cwd_path):
-            cwd = os.path.join(os.getcwd(), _cwd_path)
+    cwd = _prepare_native_cwd(cwd, rootfs=rootfs)
 
     try:
         _execution_handoff = _prepare_execution_handoff(
@@ -2472,11 +2935,7 @@ def run_sandboxed(
         _job_control_sealer = job_controller.control_sealer
     # Validate before allocating internal pipes: an invalid caller fd must
     # not accidentally become a valid setup/status descriptor later.
-    pass_fds = tuple(sorted(set(pass_fds)))
-    for descriptor in pass_fds:
-        if not isinstance(descriptor, int) or descriptor < 0:
-            raise ValueError("pass_fds must contain nonnegative descriptors")
-        os.fstat(descriptor)
+    pass_fds = _validate_native_pass_fds(pass_fds)
     if seccomp_profile == "chromium" and os.getuid() == 0:
         raise ValueError("Chromium profile requires a non-root operator")
     if seccomp_profile == "chromium" and (
@@ -4669,16 +5128,8 @@ def run_sandboxed(
     tracer_pid: int | None = None
 
     def retire_scope_endpoints():
-        callbacks = [supervisor.close for supervisor in _unix_scope_supervisor]
-        if _unix_scope_parent_sock is not None:
-            def shutdown_scope_socket():
-                with contextlib.suppress(OSError):
-                    _unix_scope_parent_sock.shutdown(_socket_mod.SHUT_RDWR)
-            callbacks.extend((shutdown_scope_socket,
-                              lambda: _close_scope_socket(_unix_scope_parent_sock)))
-        if _unix_scope_child_sock is not None:
-            callbacks.append(lambda: _close_scope_socket(_unix_scope_child_sock))
-        _retire_parent_resources(*callbacks, primary_error=None)
+        return _retire_parent_scope_endpoints(
+            _unix_scope_supervisor, _unix_scope_parent_sock, _unix_scope_child_sock, _close_scope_socket)
 
     try:
         # The setup child cannot fork a payload until the parent go signal.
@@ -5362,397 +5813,33 @@ def run_sandboxed(
         )
         raise
 
-    # Step 15: collect output and wait. Everything from here down runs
-    # under a try/finally so a TimeoutExpired (or any other unexpected
-    # exception) still cleans up the mkdtemp stub — otherwise every
-    # sandboxed command that exceeds `timeout` would leak a
-    # .raptor-sbx-* dir under /tmp.
-    stdout_buf = b"" if _capture_any else None
-    stderr_buf = b"" if _capture_any else None
-    _truncated = {1: False, 2: False}
-
-    def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
-        """Timeout carrying the capture owner's truncation facts.
-
-        Consumers triaging the partial output off the exception get
-        the same out-of-band clip flags as a success result — clipped
-        data must never present as complete (the in-band marker is
-        display-only and target-forgeable).
-        """
-        exc = subprocess.TimeoutExpired(
-            list(cmd), timeout,  # type: ignore[arg-type]
-            output=stdout_buf if _capture_stdout else None,
-            stderr=stderr_buf if _capture_stderr else None,
-        )
-        _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
-        return exc
-
-    # Raw wait-status once the capture loop's exit poll reaps the
-    # child (None = not yet reaped there).
-    child_status = None
-    wait_origin = "not-observed"
-    # time.monotonic() for deadline math — see _reap_tracer() above for the
-    # NTP/wall-clock-jump rationale; same hazard applies here.
-    # `is not None`, NOT truthiness: timeout=0 means "zero budget
-    # remaining — immediate deadline", while a falsy check turned it
-    # into NO deadline (unbounded run) exactly when the caller asked
-    # for none at all.
-    deadline = (time.monotonic() + timeout) if timeout is not None else None
-    # Exec-status verdict — populated in the finally so the pipe is read and
-    # status_r reclaimed on EVERY exit path (success, timeout, exception).
-    setup_status = None
-    status_observation = None
-    # Attestation channel bytes, drained in the finally alongside the
-    # status pipe (att_r is reclaimed on every exit path).
-    _attest_data = b""
-    collection_error: BaseException | None = None
-    try:
-        if _capture_any:
-            fds = [out_r, err_r]
-            # Exit/drain decoupling: waiting for plain pipe EOF couples
-            # this run's return to every retained sibling write-end
-            # copy (see _POST_EXIT_DRAIN_SECONDS). Reap-poll the child
-            # inside the loop; once it has exited, drain what is
-            # readable for a BOUNDED window and stop — and never call
-            # an exited-0 target a timeout.
-            #
-            # List-accumulate + join, not `bytes +=`: CPython bytes
-            # has no in-place resize, so each append near the capture
-            # cap costs a full-buffer memcpy — quadratic in total,
-            # and the byte PACING is attacker-chosen (fill fast to
-            # near-cap, then dribble 1-byte writes; each wakes
-            # select() and forced tens of milliseconds of
-            # trusted-parent copy work, total bounded only by
-            # cap²/chunk). Same idiom as the audit lane's
-            # _drain_pipes_until_eof. `_materialize` folds the
-            # pending chunks into stdout_buf/stderr_buf at every loop
-            # exit (including the in-loop TimeoutExpired raises and
-            # the finally, so no path observes a stale buffer).
-            stdout_chunks: list[bytes] = []
-            stderr_chunks: list[bytes] = []
-            out_len = err_len = 0
-
-            def _materialize() -> None:
-                nonlocal stdout_buf, stderr_buf
-                if stdout_chunks:
-                    stdout_buf += b"".join(stdout_chunks)  # type: ignore[operator]
-                    stdout_chunks.clear()
-                if stderr_chunks:
-                    stderr_buf += b"".join(stderr_chunks)  # type: ignore[operator]
-                    stderr_chunks.clear()
-
-            drain_deadline = None
-            _capture_error: BaseException | None = None
-            try:
-                while fds:
-                    if child_status is None:
-                        try:
-                            pid_, st = os.waitpid(child_pid, os.WNOHANG)
-                        except ChildProcessError:
-                            wait_origin = "capture-poll-echild"
-                            # Already reaped elsewhere — status lost;
-                            # same SIGKILL synthesis as the wait below.
-                            logger.warning(
-                                "waitpid: child %d already reaped "
-                                "(ECHILD); exit status unknown",
-                                child_pid,
-                            )
-                            child_status = 9
-                        else:
-                            if pid_ != 0:
-                                wait_origin = "capture-poll-waitpid"
-                                child_status = st
-                        if child_status is not None:
-                            drain_deadline = (
-                                time.monotonic() + _POST_EXIT_DRAIN_SECONDS
-                            )
-                    now = time.monotonic()
-                    remaining = ((deadline - now)
-                                 if deadline is not None else None)
-                    if remaining is not None and remaining <= 0:
-                        if child_status is not None:
-                            # The target already exited — the deadline
-                            # expiring during the post-exit drain must
-                            # not misfire TimeoutExpired.
-                            break
-                        # Death-pipe EOF BEFORE killing the
-                        # intermediate — see _teardown_target: a
-                        # setsid()'d target escapes the killpg sweep
-                        # and only the (still-alive) watcher can
-                        # reach it by pid.
-                        _teardown_target(child_pid, death_w, _parent_fds)
-                        _materialize()
-                        # In-band markers on this early exit too — the
-                        # post-loop append below is skipped by the
-                        # raise, and a clipped stream must carry the
-                        # same display annotation on every path.
-                        if _truncated[1]:
-                            stdout_buf += (  # type: ignore[operator]
-                                b"\n[sandbox: stdout capture truncated "
-                                b"at %d bytes]\n" % _capture_cap
-                            )
-                        if _truncated[2]:
-                            stderr_buf += (  # type: ignore[operator]
-                                b"\n[sandbox: stderr capture truncated "
-                                b"at %d bytes]\n" % _capture_cap
-                            )
-                        raise _timeout_with_capture_facts()
-                    waits = []
-                    if remaining is not None:
-                        waits.append(remaining)
-                    if drain_deadline is not None:
-                        drain_left = drain_deadline - now
-                        if drain_left <= 0:
-                            break
-                        waits.append(drain_left)
-                    else:
-                        # Reap-poll cadence while the child is alive
-                        # (same order as the waitpid poll loop below).
-                        waits.append(0.05)
-                    _capture_ready_fds = _readable_fds(fds, min(waits))
-                    for _capture_fd in _capture_ready_fds:
-                        chunk = os.read(_capture_fd, 65536)
-                        if not chunk:
-                            _close_parent_fd(_capture_fd)
-                            fds.remove(_capture_fd)
-                        elif _capture_fd == out_r:
-                            out_len, discarded = _append_capture_chunk(
-                                stdout_chunks, out_len, chunk, _capture_cap,
-                            )
-                            _truncated[1] |= discarded
-                        else:
-                            err_len, discarded = _append_capture_chunk(
-                                stderr_chunks, err_len, chunk, _capture_cap,
-                            )
-                            _truncated[2] |= discarded
-                _materialize()
-                if _truncated[1]:
-                    stdout_buf += (  # type: ignore[operator]
-                        b"\n[sandbox: stdout capture truncated "
-                        b"at %d bytes]\n" % _capture_cap
-                    )
-                if _truncated[2]:
-                    stderr_buf += (  # type: ignore[operator]
-                        b"\n[sandbox: stderr capture truncated "
-                        b"at %d bytes]\n" % _capture_cap
-                    )
-            except BaseException as error:
-                _capture_error = error
-                raise
-            finally:
-                def close_capture_fd(fd: int) -> None:
-                    with contextlib.suppress(OSError):
-                        _close_parent_fd(fd)
-
-                # Fold retained data and retire every remaining owner without
-                # replacing the capture failure with a cleanup interruption.
-                _retire_parent_resources(
-                    _materialize,
-                    *(lambda fd=fd: close_capture_fd(fd) for fd in tuple(fds)),
-                    primary_error=_capture_error,
-                )
-
-        try:
-            # waitpid with a remaining timeout window. `is not None`,
-            # not truthiness — a deadline that already computed to a
-            # falsy float is not a thing, but keep the check shape
-            # identical to the deadline construction above (timeout=0
-            # must reach the bounded branch).
-            if child_status is not None:
-                # Already reaped by the capture loop's exit poll.
-                status = child_status
-            elif deadline is not None:
-                while True:
-                    pid_, status = os.waitpid(child_pid, os.WNOHANG)
-                    if pid_ != 0:
-                        wait_origin = "final-poll-waitpid"
-                        break
-                    if time.monotonic() > deadline:
-                        # Death-pipe EOF first — same setsid-escape
-                        # rationale as the capture_output branch above.
-                        _teardown_target(child_pid, death_w, _parent_fds)
-                        raise _timeout_with_capture_facts()
-                    time.sleep(0.01)
-            else:
-                _, status = os.waitpid(child_pid, 0)
-                wait_origin = "final-blocking-waitpid"
-        except ChildProcessError:
-            wait_origin = "final-wait-echild"
-            # Child already reaped (ECHILD) — real exit status lost.
-            # Synthesise SIGKILL (raw wait-status 9) so downstream
-            # returncode is -9, not 0 (false success).
-            logger.warning("waitpid: child %d already reaped (ECHILD); "
-                           "exit status unknown", child_pid)
-            status = 9
-    except BaseException as error:
-        collection_error = error
-        _fail_native_retirement(error)
-        raise
-    finally:
-        def retire_status():
-            nonlocal setup_status, status_observation
-            try:
-                observations = []
-            except Exception:
-                observations = None
-            setup_status = _drain_status_pipe(
-                status_r, _parent_fds, _observation=observations,
-            )
-            status_observation = observations[0] if observations else None
-
-        def retire_attestation():
-            nonlocal _attest_data
-            if att_r is None:
-                return
-            # Non-blocking bounded drain, never an EOF wait: a sibling
-            # fork's inherited copy of att_w (or a target's /proc/1/fd
-            # re-open) could pin the write side open indefinitely. By
-            # this point the setup child has been reaped — the in-ns
-            # init exited before it — so the verdict byte, if any, is
-            # already buffered. The 64KiB+slack cap exceeds the pipe's
-            # default capacity: everything buffered is collected, so a
-            # flood-then-verdict stream can't be clipped back down to a
-            # lone clean byte.
-            chunks: list[bytes] = []
-            total = 0
-            try:
-                os.set_blocking(att_r, False)
-                while total <= 65536 + 4096:
-                    try:
-                        chunk = os.read(att_r, 65536)
-                    except BlockingIOError:
-                        break
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    total += len(chunk)
-            except OSError:
-                # Unreadable channel — leave whatever was collected;
-                # anything but exactly b"A" decodes fail-closed.
-                pass
-            finally:
-                _close_parent_fd(att_r)
-            _attest_data = b"".join(chunks)
-
-        callbacks = [retire_status, retire_attestation,
-                     lambda: _close_parent_fd(death_w),
-                     retire_scope_endpoints]
-        if tracer_pid is not None:
-            callbacks.append(lambda: _reap_tracer(tracer_pid))
-        # The tracer must finish before evidence verification. Every remaining
-        # owner still retires if status, supervisor or tracer cleanup fails.
-        callbacks.extend((_retire_audit_config, _retire_evidence, _close_leftover,
-                          lambda: _cleanup_stub(_root_dir)))
-        try:
-            _retire_parent_resources(*callbacks, primary_error=collection_error)
-        except BaseException as error:
-            _fail_native_retirement(error)
-            raise
-
-    if os.WIFEXITED(status):
-        returncode = os.WEXITSTATUS(status)
-    elif os.WIFSIGNALED(status):
-        returncode = -os.WTERMSIG(status)
-    else:
-        returncode = -1
-
-    # setup_status was drained from the exec-status pipe in the finally above
-    # (on every exit path). A failure category (M/L/S/U/X/P/F/C) ⇒ the child
-    # reported a setup failure; None ⇒ the 'G' exec confirmation arrived and
-    # the target actually execed, so the returncode/output are a genuine
-    # result; '!' ⇒ EOF with NO confirmation — the child died mid-setup
-    # without reaching any reporting site (SIGKILL/OOM), and the wait status
-    # below belongs to the setup child, not the target. Unspoofable:
-    # status_w is close-on-exec, gone before the target runs.
-    #
-    # Caller-initiated-kill exemption: once the live grandchild pid was
-    # DELIVERED to an exec_pid_callback, the documented contract is that
-    # the callback may terminate the child at any point ("SIGKILL is
-    # fine; the normal reap flow handles the rest") — and the delivery
-    # deliberately happens while setup may still be in flight ("the
-    # callback may be invoked slightly before the target's execve
-    # completes"). A SIGNAL death with no exec confirmation after that
-    # delivery is therefore the caller's own kill exercising its
-    # documented channel, not an involuntary external death: keep the
-    # caller-visible CompletedProcess contract (rc=-N, the pre-'G'
-    # behaviour) instead of the '!' refusal. Keyed on the delivery flag
-    # — parent-owned state — never on timing. Residual (documented): a
-    # genuinely external SIGKILL landing in that window on a
-    # callback-bearing run is indistinguishable from the caller's kill
-    # and reads as one; scoped to runs that opted into the observation
-    # hook, whose callers own termination for the run by contract. A
-    # pre-exec death by NORMAL exit (rc >= 0) stays '!' even with the
-    # flag: nothing exits cleanly between fork and exec without writing
-    # a byte, so that shape is never the callback's kill.
-    caller_kill_exemption_applied = False
-    if (setup_status is not None and setup_status[0] == "!"
-            and _exec_pid_delivered and returncode < 0):
-        caller_kill_exemption_applied = True
-        setup_status = None
-    stdout_out = stderr_out = None
-    if _capture_stdout:
-        stdout_out = stdout_buf.decode("utf-8", errors="replace") if text else stdout_buf  # type: ignore[union-attr]
-        if isinstance(stdout_out, str):
-            stdout_out = stdout_out.replace("\r\n", "\n").replace("\r", "\n")
-    if _capture_stderr:
-        stderr_out = stderr_buf.decode("utf-8", errors="replace") if text else stderr_buf  # type: ignore[union-attr]
-        if isinstance(stderr_out, str):
-            stderr_out = stderr_out.replace("\r\n", "\n").replace("\r", "\n")
-
-    cp = subprocess.CompletedProcess(
-        args=list(cmd),
-        returncode=returncode,
-        stdout=stdout_out,
-        stderr=stderr_out,
+    return _collect_parent_result(
+        SandboxSetupError=SandboxSetupError,
+        cmd=cmd,
+        child_pid=child_pid,
+        timeout=timeout,
+        text=text,
+        pidns_attest=pidns_attest,
+        _capture_any=_capture_any,
+        _capture_stdout=_capture_stdout,
+        _capture_stderr=_capture_stderr,
+        _capture_cap=_capture_cap,
+        out_r=out_r,
+        err_r=err_r,
+        status_r=status_r,
+        att_r=att_r,
+        death_w=death_w,
+        tracer_pid=tracer_pid,
+        _exec_pid_delivered=_exec_pid_delivered,
+        _execution_handoff=_execution_handoff,
+        _parent_fds=_parent_fds,
+        _root_dir=_root_dir,
+        _native_retirement_owner=_native_retirement_owner,
+        _native_retirement_faults=_native_retirement_faults,
+        _close_parent_fd=_close_parent_fd,
+        retire_scope_endpoints=retire_scope_endpoints,
+        _retire_audit_config=_retire_audit_config,
+        _retire_evidence=_retire_evidence,
+        _close_leftover=_close_leftover,
+        _fail_native_retirement=_fail_native_retirement,
     )
-    # Authoritative setup-failure signal for context.py's decision table
-    # (degrade on M/X, fail loud on L/S/U). None ⇒ target execed.
-    cp._setup_status = setup_status  # type: ignore[attr-defined]
-    try:
-        if _execution_handoff is not None:
-            cp._execution_input_handoff = _execution_handoff  # type: ignore[attr-defined]
-        # Descriptive parent observations only; no attempt or target-context seal.
-        cp._setup_status_observation = status_observation  # type: ignore[attr-defined]
-        cp._wait_origin = wait_origin  # type: ignore[attr-defined]
-        cp._exec_pid_delivered = _exec_pid_delivered  # type: ignore[attr-defined]
-        cp._caller_kill_exemption_applied = caller_kill_exemption_applied  # type: ignore[attr-defined]
-    except Exception:
-        # No private result receipt can be issued without its owned handoff.
-        with contextlib.suppress(Exception):
-            delattr(cp, "_execution_input_handoff")
-    if not text and _capture_any:
-        # The parent can decode the retained prefix using its selected codec
-        # before formatting loss, without interpreting target-printed markers.
-        cp._capture_encoding_limits = (_capture_cap, _truncated[1], _truncated[2])  # type: ignore[attr-defined]
-    if _capture_any:
-        # Out-of-band transport fact for trusted consumers: the appended
-        # in-band marker is display-only — target output can imitate its
-        # final-line shape (e.g. an ELF symbol name echoed by nm), so no
-        # decision may be parsed from the data stream.
-        _record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])
-    if pidns_attest:
-        # Recorded even when the pipe never existed (skip_pid_ns lane):
-        # the empty stream decodes to unattested, so consumers refuse
-        # rather than mistake lane selection for a clean namespace.
-        _record_pidns_attestation(cp, _decode_attestation(_attest_data))
-    if _native_retirement_owner is not None:
-        if ("echild" in wait_origin or _native_retirement_faults
-                or setup_status is not None or caller_kill_exemption_applied
-                or status_observation is None
-                or status_observation[0] is not None
-                or status_observation[1] != "read-eof"
-                or status_observation[3] is not True
-                or wait_origin not in ("capture-poll-waitpid", "final-poll-waitpid",
-                                       "final-blocking-waitpid")):
-            _native_retirement_owner.fail_native_cleanup(
-                SandboxSetupError("native original cleanup could not be certified"))
-        else:
-            # The original owner independently requires its retained init
-            # pidfd POLLIN and exact epoch identity. This call alone is not
-            # authority, nor is the CompletedProcess returned below.
-            try:
-                _native_retirement_owner.complete_native_cleanup()
-            except BaseException as error:
-                _fail_native_retirement(error)
-                raise
-    return cp
