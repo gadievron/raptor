@@ -346,6 +346,7 @@ class XFileConst:
             for f in candidates:
                 if unit_class is not None and f.resolve() == self._file.resolve():
                     # No reread or reparse to discover a class from this unit.
+                    assert self._caller_unit is not None
                     tree_root = self._caller_unit[0]
                 else:
                     try:
@@ -364,6 +365,7 @@ class XFileConst:
                     # including an empty candidate package. A named-package
                     # caller cannot borrow a default-package declaration.
                     if unit_class is not None and f.resolve() == self._file.resolve():
+                        assert self._caller_unit is not None
                         cur_pkg = self._caller_unit[1]
                     else:
                         try:
@@ -599,7 +601,7 @@ class XFileConst:
         for _edge in range(_MAX_FIELD_DEPTH):
             if context is None or root.type != "class_declaration":
                 return None
-            parents = []
+            parents: list[Node] = []
             for clause in root.named_children:
                 if clause.type in ("super_interfaces", "extends_interfaces"):
                     return None
@@ -857,7 +859,7 @@ class XFileConst:
                     or any(clause.type != "superclass" for clause in clauses)
                     or len(clauses) != 1):
                 return False
-            parents = []
+            parents: list[Node] = []
             for child in clauses[0].named_children:
                 parents.extend(child.named_children if child.type == "type_list" else (child,))
             if len(parents) != 1 or parents[0].type not in {"type_identifier", "scoped_type_identifier"}:
