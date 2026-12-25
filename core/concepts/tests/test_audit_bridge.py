@@ -20,8 +20,8 @@ from core.concepts.audit_bridge import (
     domain_key_files,
     domain_model_context,
     domain_security_context,
-    invariant_violations_for_hypothesis,
-    invariants_contradicting_finding,
+    _invariant_violations_for_hypothesis,
+    _invariants_contradicting_finding,
     queue_reading_list_item,
 )
 from core.testing.module_state import isolated_module_state
@@ -556,7 +556,7 @@ class TestMatchPassCwe:
 
 class TestInvariantViolations:
     def test_finds_matching_violation(self, dm_dir):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             dm_dir,
             "Writing through aliased scatterlist corrupts page cache",
         )
@@ -564,12 +564,12 @@ class TestInvariantViolations:
         assert results[0]["invariant_id"] == "sg_no_write_shared_pages"
 
     def test_no_match_for_unrelated(self, dm_dir):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             dm_dir, "integer overflow in size calculation")
         assert results == []
 
     def test_empty_when_no_model(self, tmp_path):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             tmp_path, "anything")
         assert results == []
 
@@ -592,7 +592,7 @@ class TestInvariantViolations:
                 },
             ],
         }), encoding="utf-8")
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             tmp_path,
             "Writing through aliased scatterlist corrupts page cache",
         )
@@ -605,7 +605,7 @@ class TestInvariantViolations:
             "version": "1",
             "invariants": {"id": "not_a_list"},
         }), encoding="utf-8")
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             tmp_path, "anything at all")
         assert results == []
 
@@ -613,7 +613,7 @@ class TestInvariantViolations:
 class TestEnrichedMatching:
     def test_cwe_match_crossfile(self, enriched_dir):
         """Invariant matched by CWE works cross-file."""
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             enriched_dir,
             "page-cache corruption via write to shared page",
             finding_cwe="CWE-787",
@@ -625,7 +625,7 @@ class TestEnrichedMatching:
 
     def test_keyword_match_crossfile(self, enriched_dir):
         """Invariant matched by keyword overlap, no CWE needed."""
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             enriched_dir,
             "double put_page on error path leads to use-after-free",
             finding_cwe="",
@@ -637,7 +637,7 @@ class TestEnrichedMatching:
 
     def test_legacy_fallback(self, enriched_dir):
         """Invariants without enrichment fall back to keyword matching."""
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             enriched_dir,
             "integer overflow in length calculation causes buffer overrun",
         )
@@ -648,7 +648,7 @@ class TestEnrichedMatching:
 
     def test_no_false_positive_module_vs_page_refcount(self, enriched_dir):
         """Module reference counting should NOT match page refcounting."""
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             enriched_dir,
             "missing try_module_get on algorithm owner module "
             "allows premature module unloading and use-after-free",
@@ -666,7 +666,7 @@ class TestEnrichedMatching:
 
     def test_cwe_preferred_over_keyword(self, enriched_dir):
         """When both CWE and keyword would match, CWE pass wins."""
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             enriched_dir,
             "double put_page causes use-after-free on shared pages",
             finding_cwe="CWE-787",
@@ -679,8 +679,8 @@ class TestEnrichedMatching:
         assert pr["match_pass"] == "cwe"
 
     def test_invariants_contradicting_with_cwe(self, enriched_dir):
-        """invariants_contradicting_finding passes CWE through."""
-        results = invariants_contradicting_finding(
+        """_invariants_contradicting_finding passes CWE through."""
+        results = _invariants_contradicting_finding(
             enriched_dir,
             "integer overflow in ivlen causes out-of-bounds write",
             [],

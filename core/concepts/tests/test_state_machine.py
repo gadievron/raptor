@@ -5,8 +5,8 @@ import json
 import pytest
 
 from core.concepts.audit_bridge import (
-    invariants_contradicting_finding,
-    invariant_violations_for_hypothesis,
+    _invariants_contradicting_finding,
+    _invariant_violations_for_hypothesis,
 )
 from core.concepts.model import (
     Concept,
@@ -220,7 +220,7 @@ class TestParseBatchResponseStateMachines:
 
 
 # ------------------------------------------------------------------
-# invariant_violations_for_hypothesis
+# _invariant_violations_for_hypothesis
 # ------------------------------------------------------------------
 
 class TestInvariantViolationsForHypothesis:
@@ -258,7 +258,7 @@ class TestInvariantViolationsForHypothesis:
         return tmp_path
 
     def test_returns_matching_invariants(self, model_with_invariants):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             model_with_invariants,
             "Writing through aliased scatterlist corrupts pages "
             "and pask->private is NULL during child operations",
@@ -266,7 +266,7 @@ class TestInvariantViolationsForHypothesis:
         assert len(results) >= 1
 
     def test_confidence_included_in_results(self, model_with_invariants):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             model_with_invariants,
             "Writing through aliased scatterlist corrupts pages",
         )
@@ -274,7 +274,7 @@ class TestInvariantViolationsForHypothesis:
 
 
 # ------------------------------------------------------------------
-# invariants_contradicting_finding
+# _invariants_contradicting_finding
 # ------------------------------------------------------------------
 
 class TestInvariantsContradictingFinding:
@@ -298,7 +298,7 @@ class TestInvariantsContradictingFinding:
         return tmp_path
 
     def test_matches_hypothesis(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "pask->private is NULL during child socket operations "
             "causing a null pointer dereference",
@@ -308,7 +308,7 @@ class TestInvariantsContradictingFinding:
         assert matches[0]["invariant_id"] == "guard_bind_oneshot"
 
     def test_matches_precondition(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "some unrelated hypothesis text",
             [{"assumption": "pask->private is NULL during child operations"}],
@@ -316,7 +316,7 @@ class TestInvariantsContradictingFinding:
         assert len(matches) >= 1
 
     def test_no_match_returns_empty(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "integer overflow in size",
             [{"assumption": "attacker controls buffer size"}],
@@ -324,7 +324,7 @@ class TestInvariantsContradictingFinding:
         assert matches == []
 
     def test_deduplicates_across_hypothesis_and_preconditions(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "pask->private is NULL during child operations",
             [{"assumption": "pask->private is NULL during child operations"}],
