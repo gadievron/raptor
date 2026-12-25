@@ -863,7 +863,7 @@
     "core/testing/tests/test_llm_hosts_tripwire.py": "0cc3c90db38b1d2dfa9d3ec13e3837c0a6be87168d3abaa982b911693a3d4a48",
     "core/testing/tests/test_llm_tripwire.py": "3f43a7700c2c31957b8a738d735e7ac8ee8b64dd2b0bef36802a2808fe959b99",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
-    "core/testing/tests/test_local_lookup_fixture_scope.py": "93f324ce29696d640844a38e154f3bf2c587eeebc4131d23a59f7edffddcdc6e",
+    "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
     "core/testing/tests/test_log_capture_setup_ownership.py": "8df2f8e17f40d134ddeacb27a96842720b9424c053ffeda42c2292b5ced9a3e9",
     "core/testing/tests/test_logging_fixture_teardown_ownership.py": "64c5d73a56ba163ec9f906942bb16e33dc3764fcfff5826eb678a1baeefefc39",
     "core/testing/tests/test_logging_manager_cache_ownership.py": "3781cd00fd7ab91c9c74e2e2396691f1a23a3ffb5f787b101d29a072680ed117",
