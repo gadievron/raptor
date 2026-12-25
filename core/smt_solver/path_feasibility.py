@@ -1408,8 +1408,9 @@ def _classify_text_condition(
     active.
 
     """
+    text = str.__str__(cond.text)
     expr = _parse_condition(
-        cond.text, vars_, profile=profile,
+        text, vars_, profile=profile,
         anon_map=anon_map,
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
@@ -1417,7 +1418,7 @@ def _classify_text_condition(
     )
     if isinstance(expr, Rejection):
         _get_logger().debug(
-            f"smt_path_validator: rejected {cond.text!r} ({expr.kind.value}: {expr.detail})"
+            f"smt_path_validator: rejected {text!r} ({expr.kind.value}: {expr.detail})"
         )
         return None, None, expr
 
@@ -1426,7 +1427,7 @@ def _classify_text_condition(
     # an unsat-core listing for a negated condition shows the un-negated
     # text and confuses readers ("ptr != NULL ⊥ ptr > 0" looks
     # consistent until you realise we asserted ptr == 0 not ptr != NULL).
-    display = f"NOT ({cond.text})" if cond.negated else cond.text
+    display = f"NOT ({text})" if cond.negated else text
 
     # Optional classification: is this condition a tautology?
     if solver is not None:
@@ -1488,7 +1489,7 @@ def _classify_conditions(
         if sat_display is not None:
             batch.satisfied.append(sat_display)
         elif rejection is not None:
-            batch.unknown.append(cond.text)
+            batch.unknown.append(str.__str__(cond.text))
             batch.rejections.append(rejection)
             if rejection.kind in _STATE_EFFECT_KINDS:
                 epoch += 1
@@ -2047,7 +2048,7 @@ def check_verb_feasibility(
         return PathSMTResult(
             wp_complete=reduce_constraints,
             feasible=None, satisfied=[], unsatisfied=[],
-            unknown=[text for text, _ in intrinsic] + [cond.text for cond in text_guards],
+            unknown=[text for text, _ in intrinsic] + [str.__str__(cond.text) for cond in text_guards],
             unknown_reasons=[reason], model={}, smt_available=True,
             reasoning=f"refused: {reason.detail} ({mode})",
         )
@@ -2150,7 +2151,7 @@ def check_path_feasibility(
             wp_complete=reduce_constraints,
             feasible=None,
             satisfied=[], unsatisfied=[],
-            unknown=[c.text for c in conditions],
+            unknown=[str.__str__(c.text) for c in conditions],
             unknown_reasons=[],
             model={}, smt_available=False,
             reasoning="z3 not available — install z3-solver for path feasibility analysis",
@@ -2178,7 +2179,7 @@ def check_path_feasibility(
             wp_complete=reduce_constraints,
             feasible=None,
             satisfied=[], unsatisfied=[],
-            unknown=[c.text for c in conditions],
+            unknown=[str.__str__(c.text) for c in conditions],
             unknown_reasons=[cap_reason],
             model={}, smt_available=True,
             reasoning=(
@@ -2289,7 +2290,7 @@ def _robust_contradiction_result(
     require_bool(use_call_summaries, argument="use_call_summaries")
     subset = [
         c for c in conditions
-        if (f"NOT ({c.text})" if c.negated else c.text) in candidate
+        if (f"NOT ({str.__str__(c.text)})" if c.negated else str.__str__(c.text)) in candidate
     ]
     if not subset:
         return None
@@ -2305,8 +2306,8 @@ def _robust_contradiction_result(
     # these inputs merges scalar epochs and loses native segment provenance.
     # They are not predicates, so exclude them from the identifier check above.
     subset = [c for c in conditions
-              if c.text in mutation_texts
-              or (f"NOT ({c.text})" if c.negated else c.text) in candidate]
+              if str.__str__(c.text) in mutation_texts
+              or (f"NOT ({str.__str__(c.text)})" if c.negated else str.__str__(c.text)) in candidate]
     proofs = []
     for profile in profiles:
         proof = check_path_feasibility(
