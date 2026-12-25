@@ -79,7 +79,7 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
         '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire',
         '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
         '--junitxml=$RUNNER_TEMP/pytest-fast.xml',
-        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}', '${detector_deselect[@]}', '${pristine_deselect[@]}', '${findings_deselect[@]}', '${witness_writer_deselect[@]}', '${dark_verify_deselect[@]}', '${models_config_deselect[@]}', '${witness_deselect[@]}',
+        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}', '${detector_deselect[@]}', '${pristine_deselect[@]}', '${findings_deselect[@]}', '${witness_writer_deselect[@]}', '${dark_verify_deselect[@]}', '${models_config_deselect[@]}', '${orchestration_owner_deselect[@]}', '${witness_deselect[@]}',
         '$TEST_FILES', '||', 'rc=$?',
     ]
     # The bulk batch excludes exactly the cases owned by the serial fresh-key step.

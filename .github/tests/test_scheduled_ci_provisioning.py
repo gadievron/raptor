@@ -50,6 +50,12 @@ MODELS_CONFIGURATION_SELECTORS = (
     'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]',
 )
 
+ORCHESTRATION_OWNER_SELECTORS = (
+    'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure',
+    'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched',
+    'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt',
+)
+
 # Finite mocked CLI witnesses; the source guard discovers installers independently.
 CONSUMERS = [
     ('nightly-self-test.yml', 'self-test'),
@@ -782,6 +788,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  *('--deselect=' + node for node in DETECTOR_SELECTORS),
                  *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
                  '--deselect=' + WITNESS_READER_MODULE,
+                 *('--deselect=' + node for node in ORCHESTRATION_OWNER_SELECTORS),
                  *('--deselect=' + node for node in MODELS_CONFIGURATION_SELECTORS),
                  *('--deselect=' + node for node in AUDIT_VERIFICATION_SELECTORS),
                  *('--deselect=' + node for node in WITNESS_WRITER_SELECTORS),
@@ -862,6 +869,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload process-isolated witness reader results',
         'Upload process-isolated witness writer custody results',
         'Upload process-isolated audit verification results',
+        'Upload process-isolated orchestration metadata ownership results',
         'Upload process-isolated models configuration results',
     }
     assert len(uploads) == len(expected_names)
@@ -870,6 +878,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated witness reader results', 'witness-fresh'),
         ('Upload process-isolated witness writer custody results', 'witness-writer-fresh'),
         ('Upload process-isolated audit verification results', 'dark-verify-fresh'),
+        ('Upload process-isolated orchestration metadata ownership results', 'orchestration-owner-fresh'),
         ('Upload process-isolated models configuration results', 'models-config-fresh'),
     )
     artifact_names = {upload['with']['name']}
