@@ -136,6 +136,27 @@ jobs:
             "--deselect=core/security/tests/test_original_journal_execution_entry_controls.py" \
             "--deselect=core/security/tests/test_original_policy_wiring.py" \
             "--deselect=core/witness/tests/test_provenance_default_reader_lifetime.py" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected" \
+            "--deselect=core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt" \
             "--deselect=core/witness/tests/test_provenance_writer_custody.py::test_original_creator_runs_with_genuine_writer_custody" \
             "--deselect=core/witness/tests/test_provenance_writer_custody.py::test_live_epoch_refuses_before_witness_creator" \
             "--deselect=core/witness/tests/test_provenance_writer_custody.py::test_actual_registration_fault_refuses_before_witness_creator" \
@@ -326,6 +347,89 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Run process-isolated audit verification controls
+        id: dark_verify_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected"
+            "core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-dark-verify-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/dark-verify-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-dark-verify-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-dark-verify-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 21
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-dark-verify-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated audit verification results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-dark-verify-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-dark-verify-fresh-*.xml
+            ${{ runner.temp }}/pytest-dark-verify-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run process-isolated detector controls
         if: ${{ !cancelled() }}
         run: |
@@ -450,6 +554,9 @@ jobs:
           done
           for index in {0..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-fresh-${index}.xml")
+          done
+          for index in {0..20}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-dark-verify-fresh-${index}.xml")
           done
           for index in {0..3}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-writer-fresh-${index}.xml")
