@@ -12,6 +12,7 @@ a plain dict would let an external caller mutate `PROFILES["full"]
 sandbox() invocation in the process.
 """
 
+from collections.abc import Mapping
 import types
 
 FRIDA_PROFILE = "frida"
@@ -201,3 +202,17 @@ _SANDBOX_KWARGS = frozenset({
     # __exit__ block drain) read it from context state.
     "events_output",
 })
+
+
+def _validate_inner_run_kwargs(
+    kwargs: Mapping[str, object], sandbox_kwargs: frozenset[str],
+) -> None:
+    """Validate argument names without preparing or authorizing execution."""
+    misused = sandbox_kwargs & kwargs.keys()
+    if misused:
+        msg_0 = (
+            f"sandbox().run() does not accept sandbox kwargs "
+            f"{sorted(misused)} — isolation is fixed by the enclosing "
+            f"sandbox() context. Open a new sandbox(...) block to change it."
+        )
+        raise TypeError(msg_0)

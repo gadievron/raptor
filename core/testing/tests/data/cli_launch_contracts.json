@@ -1415,7 +1415,8 @@
     ".github/tests/test_audit_verification_process_isolation.py": "afdff70ec2f951f47cdbf1b7d93b40c44df7899c1f8113ae2f471a2868a2ac88",
     ".github/tests/test_models_configuration_process_isolation.py": "5efbc527eaf5bceaa20415232da1eae3174b69cbf5c3c98761de00a2ebffb23e",
     ".github/tests/test_orchestration_owner_process_isolation.py": "714c72c505ee900e3431ff2e72754b626488960479406f06aa2d1e0c8af39e42",
-    ".github/tests/test_original_route_process_isolation.py": "a5295e8e7471b9f77a52ec8fefb433bb97eb61994bdf31a309422f0b253ef5bd"
+    ".github/tests/test_original_route_process_isolation.py": "a5295e8e7471b9f77a52ec8fefb433bb97eb61994bdf31a309422f0b253ef5bd",
+    ".github/tests/test_inner_sandbox_argument_component.py": "3350d43f01f7c95e4e67abeb0903356a1c276b31814c90bd54fa290f8f29d437"
   },
   "sites": [
     {
@@ -54561,6 +54562,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_original_route_process_isolation.py:test_unaffected_fast_batch_does_not_launch_original_module: owned fake interpreter/report fixtures and original inline workflow loader; exact command/source and original limits pinned. No actual KEY/native control body or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_inner_sandbox_argument_component.py",
+      "scope": "",
+      "signature": "47b1974fbc666efce00fea97e06d1c94981307c22d911c1c750c6fe0926b1a7b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_inner_sandbox_argument_component.py:: exact standalone profiles source loader for pure argument-name validation and source-only caller ordering; no context body, backend/probe/native execution or admission authority."
     }
   ],
   "shell_routers": {

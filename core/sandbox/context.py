@@ -75,6 +75,7 @@ from .observe import (
 from .preexec import _DEFAULT_LIMITS, _load_user_limits, _make_preexec_fn
 from .profiles import (
     _SANDBOX_KWARGS,
+    _validate_inner_run_kwargs,
     DEFAULT_PROFILE,
     PROFILES,
     host_recon_threshold_for_profile,
@@ -4307,14 +4308,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
 
         # Reject sandbox kwargs — they'd be silently ignored otherwise and
         # callers would wrongly assume per-call overrides took effect.
-        misused = _SANDBOX_KWARGS & kwargs.keys()
-        if misused:
-            msg_0 = (
-                f"sandbox().run() does not accept sandbox kwargs "
-                f"{sorted(misused)} — isolation is fixed by the enclosing "
-                f"sandbox() context. Open a new sandbox(...) block to change it."
-            )
-            raise TypeError(msg_0)
+        _validate_inner_run_kwargs(kwargs, _SANDBOX_KWARGS)
 
         # Native deadline comparisons cannot expire NaN, and subprocess
         # waiters cannot represent infinite deadlines. None is unbounded.
