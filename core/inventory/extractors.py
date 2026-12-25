@@ -6065,12 +6065,17 @@ _CALL_NODE_TYPES = ("call", "call_expression")
 _ASSIGN_NODE_TYPES = ("assignment", "assignment_expression", "augmented_assignment")
 
 
-def _ts_contains_call(node, depth: int = 0) -> bool:
+def _ts_contains_call(node, depth: int = 0, *, _language: str | None = None) -> bool:
     stack = [node]
     while stack:
         current = stack.pop()
         if current.type in ("function_definition", "function_declaration", "function_item",
-                            "method", "singleton_method", "method_definition", "lambda", "arrow_function"):
+                            "method", "singleton_method", "method_definition", "arrow_function"):
+            continue
+        # Native Python candidates remain conservative until the exact-source
+        # AST admission below separates eager lambda defaults from deferred
+        # bodies. Other languages and the legacy helper default stay unchanged.
+        if current.type == "lambda" and _language != "python":
             continue
         if current.type in _CALL_NODE_TYPES or current.type in ("function_call", "method_invocation", "invocation_expression"):
             return True
@@ -6145,7 +6150,7 @@ def _extract_top_level_ts(root_node, language: str, *,
             continue
         if any(c.type in _ASSIGN_NODE_TYPES for c in child.children):
             continue
-        if _ts_contains_call(child):
+        if _ts_contains_call(child, _language=language):
             decisions = (python_expr_decisions.get((child.start_byte, child.end_byte), [])
                          if python_expr_decisions is not None else [])
             # Only one exact source-span decision can refuse this candidate.
