@@ -140,15 +140,44 @@ def _param_types(decl: Node) -> tuple[str, ...] | None:
     return tuple(out)
 
 
+
+def _request_receiver_type(type_node: Node | None) -> bool:
+    """Keep bare receiver seeds distinct from visible same-unit types.
+
+    Qualified spellings retain the existing erasure policy. This is a
+    lexical shadow check, not a new import requirement or a type binder.
+    """
+    if type_node is None:
+        return False
+    spelling = _text(type_node).strip()
+    if _simple_type(spelling) not in SOURCE_RECEIVER_TYPES:
+        return False
+    if spelling not in SOURCE_RECEIVER_TYPES:
+        return True
+    scope = type_node.parent
+    while scope is not None:
+        for child in scope.children:
+            if child.type in {
+                "class_declaration", "interface_declaration", "enum_declaration",
+                "record_declaration", "annotation_type_declaration",
+            }:
+                declared_name = child.child_by_field_name("name")
+                if declared_name is not None and _text(declared_name) == spelling:
+                    return False
+        scope = scope.parent
+    return True
+
+
 def _request_typed_params(decl) -> dict[str, str]:
     """Parameter name → simple type, for source-receiver-typed params."""
     names = _param_names(decl)
     types = _param_types(decl)
-    if names is None or types is None or len(names) != len(types):
+    params = decl.child_by_field_name("parameters")
+    if names is None or types is None or params is None or len(names) != len(types):
         return {}
     return {
-        n: t for n, t in zip(names, types)
-        if t in SOURCE_RECEIVER_TYPES
+        name: kind for name, kind, param in zip(names, types, params.named_children)
+        if _request_receiver_type(param.child_by_field_name("type"))
     }
 
 
@@ -165,7 +194,7 @@ def _frozen_request_fields(cls_node: Node) -> frozenset[str]:
         if child.type != _FIELD_DECL:
             continue
         tnode = child.child_by_field_name("type")
-        if tnode is None or _simple_type(_text(tnode)) not in SOURCE_RECEIVER_TYPES:
+        if tnode is None or not _request_receiver_type(tnode):
             continue
         for d in child.children:
             if d.type == "variable_declarator":
@@ -227,6 +256,7 @@ def _classify_source_return(
     locals_map: dict[str, Any],
     composable: dict[tuple[str, int], SourceSummary],
     *, null_param_callees: frozenset[tuple[str, int]] = frozenset(),
+    parameter_names: frozenset[str] = frozenset(),
 ) -> str:
     """Return ``"param" | "field" | "compose"`` when *expr* provably
     carries a source value; raise :class:`_Refused` otherwise."""
@@ -257,10 +287,15 @@ def _classify_source_return(
             args = node.child_by_field_name("arguments")
             argc = sum(1 for c in args.children if c.is_named) if args is not None else 0
             if mname in SOURCE_METHODS and obj is not None:
-                if obj.type == _IDENT and (
-                    _text(obj) in request_params or _text(obj) in frozen_fields
-                ):
-                    return "param" if _text(obj) in request_params else "field"
+                if obj.type == _IDENT:
+                    receiver = _text(obj)
+                    if receiver in request_params:
+                        return "param"
+                    if receiver in frozen_fields:
+                        if receiver in locals_map or receiver in parameter_names:
+                            msg = "source_receiver_local_override"
+                            raise _Refused(msg)
+                        return "field"
                 if obj.type == _FIELD_ACCESS and _text(obj).startswith("this."):
                     if _text(obj)[len("this."):] in frozen_fields:
                         return "field"
@@ -430,7 +465,8 @@ def derive_source_summaries(java_source: str) -> DeriveResult:
                     via = _classify_source_return(
                         ret_expr, _request_typed_params(decl),
                         frozen_fields, locals_map, composable,
-                        null_param_callees=null_param_callees)
+                        null_param_callees=null_param_callees,
+                        parameter_names=frozenset(names))
                 except _Refused as r:
                     if _pass == 2:
                         result.refuse(r.reason)
