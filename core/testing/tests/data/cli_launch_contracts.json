@@ -1392,7 +1392,7 @@
     ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
     ".github/tests/test_specialty_junit_retention.py": "adb54d2ab9f34698ac83d450a7079a884bbe0fdd193a713a9b035029e2244496",
-    ".github/tests/test_tier_junit_retention.py": "66e0e27904294f1fb57051022a01d0cb0cb806fdcd28c9e3f6d63e5324cddd0f",
+    ".github/tests/test_tier_junit_retention.py": "79ec9abf1ea27f04a68de4b1925d48557f34f970b4ae458bceb1689730e3abbe",
     ".github/tests/test_workflow_glob_idiom.py": "da445998bb87f60a272535e2618d4bee923b138ffd6b6f9fe00734bd35d01600",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
@@ -1417,7 +1417,8 @@
     ".github/tests/test_orchestration_owner_process_isolation.py": "714c72c505ee900e3431ff2e72754b626488960479406f06aa2d1e0c8af39e42",
     ".github/tests/test_original_route_process_isolation.py": "a5295e8e7471b9f77a52ec8fefb433bb97eb61994bdf31a309422f0b253ef5bd",
     ".github/tests/test_inner_sandbox_argument_component.py": "3350d43f01f7c95e4e67abeb0903356a1c276b31814c90bd54fa290f8f29d437",
-    "core/sandbox/tests/test_known_key_context_mount_plan.py": "96166c12d4ac7c1a44d6278c33901a39ed2f3e025055925b51e849bf418a1499"
+    "core/sandbox/tests/test_known_key_context_mount_plan.py": "96166c12d4ac7c1a44d6278c33901a39ed2f3e025055925b51e849bf418a1499",
+    ".github/tests/test_orchestration_tier_process_isolation.py": "721f6f58961879cfb22c8ea51f73e62c4c90cda609dabec0ceb8523714659c19"
   },
   "sites": [
     {
@@ -54587,6 +54588,46 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Own the standalone environment lease around the same fixed synthetic-metadata planning worker. standalone_cli_env creates and retires a private home and scratch directory, removes inherited session authorization, and yields only the child environment without changing the parent environment. The enclosing run_in_process_group call retains its exact timeout, process-group cleanup and status/JSON/refusal assertions; this helper call executes no command and grants no native or launch authority."
+    },
+    {
+      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
+      "scope": "",
+      "signature": "7d7dbc7348eb8fb25f0b6e0ceb9e368ebae007d68b7ba8b8fc9ac0d57ba733fe",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
+      "scope": "_owned_run",
+      "signature": "e2c0aa73104e5c446f9e5a934c99bdf810e5c0a465394042a9a8315505bca54c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:_owned_run: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
+      "scope": "test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk",
+      "signature": "7bb3ec0c4d6cc065caad86c1b9e8636e3a0ac5711e0ac6a86647406d2184a8cb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
+      "scope": "test_exact_owner_cells_pid_ledger_and_remaining_bulk",
+      "signature": "6f5307c03289c00b5d79053fcada3ef91717726413b894a67ed203ba08c07f7c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_exact_owner_cells_pid_ledger_and_remaining_bulk: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
+    },
+    {
+      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
+      "scope": "test_remaining_bulk_failure_cannot_be_hidden",
+      "signature": "87444f837099f84344060de5c8601a190f882f9a61ec91b631fff3ce3453da43",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_remaining_bulk_failure_cannot_be_hidden: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
     }
   ],
   "shell_routers": {

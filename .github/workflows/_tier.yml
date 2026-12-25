@@ -184,6 +184,10 @@ jobs:
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"
           sage_selected_nodes=""
+          orchestration_owner_nodes="core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure
+          core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched
+          core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+          orchestration_owner_selected_nodes=""
           witness_selected=false
           witness_bulk_needed=false
           witness_had_target=false
@@ -198,6 +202,7 @@ jobs:
                 witness_bulk_needed=true
                 ;;
               "$codeql_floor_node") ;;
+              "core/orchestration/tests/test_inventory_key_metadata_owner.py"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt") ;;
               "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery") ;;
               *) witness_bulk_needed=true ;;
             esac
@@ -233,6 +238,28 @@ jobs:
             done
             if [ "$sage_selected" = true ]; then
               sage_selected_nodes="$sage_selected_nodes $sage_node"
+            fi
+          done
+          # Select only the three declared controls covered by the original pytest target.
+          for orchestration_owner_node in $orchestration_owner_nodes; do
+            orchestration_owner_selected=false
+            if [ "$witness_had_target" = false ]; then
+              orchestration_owner_selected=true
+            fi
+            for target in $TEST_PATH; do
+              normalized="${target#./}"
+              normalized="${normalized%/}"
+              case "$normalized" in
+                .|"") orchestration_owner_selected=true ;;
+                *)
+                  case "$orchestration_owner_node" in
+                    "$normalized"|"$normalized"::*|"$normalized"/*) orchestration_owner_selected=true ;;
+                  esac
+                  ;;
+              esac
+            done
+            if [ "$orchestration_owner_selected" = true ]; then
+              orchestration_owner_selected_nodes="$orchestration_owner_selected_nodes $orchestration_owner_node"
             fi
           done
           witness_deselect=""
@@ -358,20 +385,67 @@ jobs:
             fi
             sage_pids="$sage_pids $sage_pid"
           done
-          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ]; then
+          orchestration_owner_deselect=""
+          orchestration_owner_status=0
+          orchestration_owner_report_status=0
+          orchestration_owner_index=0
+          orchestration_owner_pids="$sage_pids"
+          orchestration_owner_main_used=false
+          for orchestration_owner_node in $orchestration_owner_nodes; do
+            orchestration_owner_index=$((orchestration_owner_index + 1))
+            case " $orchestration_owner_selected_nodes " in
+              *" $orchestration_owner_node "*) ;;
+              *) continue ;;
+            esac
+            orchestration_owner_deselect="$orchestration_owner_deselect --deselect=$orchestration_owner_node"
+            orchestration_owner_junit="$RUNNER_TEMP/pytest-orchestration-owner-fresh-$orchestration_owner_index.xml"
+            if [ "$witness_bulk_needed" = false ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ] && [ "$orchestration_owner_main_used" = false ]; then
+              orchestration_owner_junit="$RUNNER_TEMP/pytest-junit.xml"
+              orchestration_owner_main_used=true
+            fi
+            orchestration_owner_cell_status=0
+            python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$orchestration_owner_junit" &
+            orchestration_owner_pid=$!
+            printf '%s %s\n' "$orchestration_owner_pid" "$orchestration_owner_node" >> "$RUNNER_TEMP/pytest-orchestration-owner-fresh.pid"
+            wait "$orchestration_owner_pid" || orchestration_owner_cell_status=$?
+            if [ "$orchestration_owner_status" -eq 0 ] && [ "$orchestration_owner_cell_status" -ne 0 ]; then
+              orchestration_owner_status="$orchestration_owner_cell_status"
+            fi
+            if ! python - "$orchestration_owner_junit" "$orchestration_owner_node" "$orchestration_owner_pid" "$$" $orchestration_owner_pids <<'PY_ORCHESTRATION_OWNER'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent, *previous = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          assert child not in previous
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"skipped", "failure", "error"} for item in root.iter())
+          module, *classes, name = selector.split("::")
+          assert cases[0].get("classname") == ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+          assert cases[0].get("name") == name
+          PY_ORCHESTRATION_OWNER
+            then
+              orchestration_owner_report_status=1
+            fi
+            orchestration_owner_pids="$orchestration_owner_pids $orchestration_owner_pid"
+          done
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ] && [ -z "$orchestration_owner_selected_nodes" ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
           if [ "$witness_bulk_needed" = true ]; then
-            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect \
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
             native_status=0
-            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect \
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
               --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
           fi
@@ -401,7 +475,13 @@ jobs:
           if [ "$sage_status" -ne 0 ]; then
             exit "$sage_status"
           fi
-          exit "$sage_report_status"
+          if [ "$sage_report_status" -ne 0 ]; then
+            exit "$sage_report_status"
+          fi
+          if [ "$orchestration_owner_status" -ne 0 ]; then
+            exit "$orchestration_owner_status"
+          fi
+          exit "$orchestration_owner_report_status"
 
       # Skip-count budget over the junit the run just wrote. The lane
       # key carries the execution path — the two paths run under
@@ -439,6 +519,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/image" \
             "$@"
@@ -475,6 +564,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
 
       - name: Retain per-profile JUnit reports
@@ -495,6 +593,10 @@ jobs:
             ${{ runner.temp }}/pytest-sage-fresh-4.xml
             ${{ runner.temp }}/pytest-sage-fresh-5.xml
             ${{ runner.temp }}/pytest-sage-fresh.pid
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-1.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-2.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-3.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh.pid
           if-no-files-found: error
 
   # Fallback path: fork PRs can't pull the private image, so install into
@@ -566,6 +668,10 @@ jobs:
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"
           sage_selected_nodes=""
+          orchestration_owner_nodes="core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure
+          core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched
+          core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+          orchestration_owner_selected_nodes=""
           witness_selected=false
           witness_bulk_needed=false
           witness_had_target=false
@@ -580,6 +686,7 @@ jobs:
                 witness_bulk_needed=true
                 ;;
               "$codeql_floor_node") ;;
+              "core/orchestration/tests/test_inventory_key_metadata_owner.py"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt") ;;
               "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery") ;;
               *) witness_bulk_needed=true ;;
             esac
@@ -615,6 +722,28 @@ jobs:
             done
             if [ "$sage_selected" = true ]; then
               sage_selected_nodes="$sage_selected_nodes $sage_node"
+            fi
+          done
+          # Select only the three declared controls covered by the original pytest target.
+          for orchestration_owner_node in $orchestration_owner_nodes; do
+            orchestration_owner_selected=false
+            if [ "$witness_had_target" = false ]; then
+              orchestration_owner_selected=true
+            fi
+            for target in $TEST_PATH; do
+              normalized="${target#./}"
+              normalized="${normalized%/}"
+              case "$normalized" in
+                .|"") orchestration_owner_selected=true ;;
+                *)
+                  case "$orchestration_owner_node" in
+                    "$normalized"|"$normalized"::*|"$normalized"/*) orchestration_owner_selected=true ;;
+                  esac
+                  ;;
+              esac
+            done
+            if [ "$orchestration_owner_selected" = true ]; then
+              orchestration_owner_selected_nodes="$orchestration_owner_selected_nodes $orchestration_owner_node"
             fi
           done
           witness_deselect=""
@@ -740,20 +869,67 @@ jobs:
             fi
             sage_pids="$sage_pids $sage_pid"
           done
-          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ]; then
+          orchestration_owner_deselect=""
+          orchestration_owner_status=0
+          orchestration_owner_report_status=0
+          orchestration_owner_index=0
+          orchestration_owner_pids="$sage_pids"
+          orchestration_owner_main_used=false
+          for orchestration_owner_node in $orchestration_owner_nodes; do
+            orchestration_owner_index=$((orchestration_owner_index + 1))
+            case " $orchestration_owner_selected_nodes " in
+              *" $orchestration_owner_node "*) ;;
+              *) continue ;;
+            esac
+            orchestration_owner_deselect="$orchestration_owner_deselect --deselect=$orchestration_owner_node"
+            orchestration_owner_junit="$RUNNER_TEMP/pytest-orchestration-owner-fresh-$orchestration_owner_index.xml"
+            if [ "$witness_bulk_needed" = false ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ] && [ "$orchestration_owner_main_used" = false ]; then
+              orchestration_owner_junit="$RUNNER_TEMP/pytest-junit.xml"
+              orchestration_owner_main_used=true
+            fi
+            orchestration_owner_cell_status=0
+            python -m pytest "$orchestration_owner_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$orchestration_owner_junit" &
+            orchestration_owner_pid=$!
+            printf '%s %s\n' "$orchestration_owner_pid" "$orchestration_owner_node" >> "$RUNNER_TEMP/pytest-orchestration-owner-fresh.pid"
+            wait "$orchestration_owner_pid" || orchestration_owner_cell_status=$?
+            if [ "$orchestration_owner_status" -eq 0 ] && [ "$orchestration_owner_cell_status" -ne 0 ]; then
+              orchestration_owner_status="$orchestration_owner_cell_status"
+            fi
+            if ! python - "$orchestration_owner_junit" "$orchestration_owner_node" "$orchestration_owner_pid" "$$" $orchestration_owner_pids <<'PY_ORCHESTRATION_OWNER'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent, *previous = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          assert child not in previous
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"skipped", "failure", "error"} for item in root.iter())
+          module, *classes, name = selector.split("::")
+          assert cases[0].get("classname") == ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+          assert cases[0].get("name") == name
+          PY_ORCHESTRATION_OWNER
+            then
+              orchestration_owner_report_status=1
+            fi
+            orchestration_owner_pids="$orchestration_owner_pids $orchestration_owner_pid"
+          done
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ] && [ "$codeql_floor_selected" = false ] && [ -z "$sage_selected_nodes" ] && [ -z "$orchestration_owner_selected_nodes" ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
           if [ "$witness_bulk_needed" = true ]; then
-            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect \
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
             native_status=0
-            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect \
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
               --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
           fi
@@ -783,7 +959,13 @@ jobs:
           if [ "$sage_status" -ne 0 ]; then
             exit "$sage_status"
           fi
-          exit "$sage_report_status"
+          if [ "$sage_report_status" -ne 0 ]; then
+            exit "$sage_report_status"
+          fi
+          if [ "$orchestration_owner_status" -ne 0 ]; then
+            exit "$orchestration_owner_status"
+          fi
+          exit "$orchestration_owner_report_status"
 
       # Same skip-count budget as the image path, recorded under its
       # own lane key — this path installs onto the bare runner, so
@@ -818,6 +1000,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/runner" \
             "$@"
@@ -850,6 +1041,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-2.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-3.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
       - name: Retain per-profile JUnit reports
         if: always()
@@ -869,4 +1069,8 @@ jobs:
             ${{ runner.temp }}/pytest-sage-fresh-4.xml
             ${{ runner.temp }}/pytest-sage-fresh-5.xml
             ${{ runner.temp }}/pytest-sage-fresh.pid
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-1.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-2.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-3.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh.pid
           if-no-files-found: error
