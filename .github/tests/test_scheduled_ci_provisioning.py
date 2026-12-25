@@ -14,6 +14,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
+NATIVE_ROUTE_CONTROL_MODULE = 'core/security/tests/test_original_native_route_controls.py'
 WITNESS_READER_MODULE = 'core/witness/tests/test_provenance_default_reader_lifetime.py'
 WITNESS_WRITER_SELECTORS = (
     'core/witness/tests/test_provenance_writer_custody.py::test_original_creator_runs_with_genuine_writer_custody',
@@ -788,6 +789,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  *('--deselect=' + node for node in DETECTOR_SELECTORS),
                  *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
                  '--deselect=' + WITNESS_READER_MODULE,
+                 '--deselect=' + NATIVE_ROUTE_CONTROL_MODULE,
                  *('--deselect=' + node for node in ORCHESTRATION_OWNER_SELECTORS),
                  *('--deselect=' + node for node in MODELS_CONFIGURATION_SELECTORS),
                  *('--deselect=' + node for node in AUDIT_VERIFICATION_SELECTORS),
@@ -868,6 +870,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload test results',
         'Upload process-isolated witness reader results',
         'Upload process-isolated witness writer custody results',
+        'Upload isolated original-route control results',
         'Upload process-isolated audit verification results',
         'Upload process-isolated orchestration metadata ownership results',
         'Upload process-isolated models configuration results',
@@ -881,7 +884,19 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated orchestration metadata ownership results', 'orchestration-owner-fresh'),
         ('Upload process-isolated models configuration results', 'models-config-fresh'),
     )
+    isolated = named_step(source, 'Upload isolated original-route control results')
+    assert isolated['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+    assert isolated['if'] == "${{ always() && steps.native_route_controls.outputs.selected == 'true' }}"
+    assert 'continue-on-error' not in isolated
+    assert isolated['with']['if-no-files-found'] == 'error'
+    assert isolated['with']['retention-days'] == '7'
+    assert isolated['with']['name'] == 'pytest-native-route-controls-${{ matrix.iteration }}'
+    assert isolated['with']['path'].splitlines() == [
+        '${{ runner.temp }}/pytest-native-route-controls.xml',
+        '${{ runner.temp }}/pytest-native-route-controls-pid.txt',
+    ]
     artifact_names = {upload['with']['name']}
+    artifact_names.add(isolated['with']['name'])
     for label, prefix in partitions:
         retained = named_step(source, label)
         assert retained['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
