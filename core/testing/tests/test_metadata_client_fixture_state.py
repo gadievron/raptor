@@ -53,7 +53,7 @@ def _client():
         urllib_backend, {"_DEFAULT_CIRCUIT_BREAKER": urllib_backend._HostCircuitBreaker()},
         lock=urllib_backend._DEFAULT_CIRCUIT_BREAKER_LOCK,
     ), pytest.MonkeyPatch.context() as patch:
-        patch.setattr(egress_backend, "seatbelt_parent_proxy_url", lambda: "http://127.0.0.1:1")
+        patch.setattr(egress_backend, "_seatbelt_parent_proxy_url", lambda: "http://127.0.0.1:1")
         client = egress_backend.EgressClient(allowed_hosts={"api.github.com"})
     pool = client._http.connection_from_url("https://api.github.com")
     return client, pool
@@ -152,13 +152,28 @@ def _prepare(case, tmp_path, fail_at=None):
         if calls == fail_at:
             raise RuntimeError("injected setup failure")
 
-    class Patch(pytest.MonkeyPatch):
+    class Patch:
+        def __init__(self):
+            self._patch = pytest.MonkeyPatch()
+
+        def __getattr__(self, name):
+            return getattr(self._patch, name)
+
+        @classmethod
+        @contextmanager
+        def context(cls):
+            patch = cls()
+            try:
+                yield patch
+            finally:
+                patch.undo()
+
         def setattr(self, *args, **kwargs):
-            super().setattr(*args, **kwargs)
+            self._patch.setattr(*args, **kwargs)
             after_write()
 
         def setitem(self, *args, **kwargs):
-            super().setitem(*args, **kwargs)
+            self._patch.setitem(*args, **kwargs)
             after_write()
 
     helper = _view("core.testing.module_state")

@@ -400,7 +400,7 @@
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
     "core/hash/tests/test_text.py": "9befd353910ce07ce2d49158d60bab30f5be2d54f1cef4cae8deed9c183279aa",
     "core/http/tests/test_anonymous_https.py": "b0e3f614fad224a436e9b530c05ee7b01726f86ff41cdbd5102e55e8448eb94b",
-    "core/http/tests/test_egress_backend.py": "8340275540953215f08636196d50ee618f406444a82b77fb7364ace90ff24666",
+    "core/http/tests/test_egress_backend.py": "20d2e7f6203bbc5aa45b656b807b416f2cd53b370679ef8655c935eb24005a2b",
     "core/http/tests/test_fetch_attachment_cli.py": "d3ee499b43599f33d3486d64de82c0be5353537daf0c25fab2bb12536b48b259",
     "core/inventory/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/inventory/tests/conftest.py": "6a1412ddd21108efb4e3658192313ad3b2a703f5f861ee82b4c10cf954898888",
