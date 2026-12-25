@@ -1383,7 +1383,7 @@
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
     ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
-    ".github/tests/test_directfast_junit_retention.py": "5dc6e53cff874eb52da4308a9741aa6256ca7c2396b91a35ec4f2967e9d8c477",
+    ".github/tests/test_directfast_junit_retention.py": "537921cd197b091de5f4342b5511848f60b63b4ae31320a8ed1feb6878255084",
     ".github/tests/test_fast_tier_dependency_scope.py": "e5b13c4be2c1ce9687f5b5a8315b24048ef9b95746cce7695d811897bd5cf281",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
@@ -1407,7 +1407,8 @@
     ".github/scripts/tests/test_console_gate_source.py": "bbdbe6dc7938b5a4c23ad9554975c0f18c62dc0db102473f07b5be22702591f1",
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
-    ".github/tests/test_witness_process_isolation.py": "70aa3a201723e10859e07f7959cd6a779e1800dd9c5ede327f5933a52fd3aaf5"
+    ".github/tests/test_witness_process_isolation.py": "70aa3a201723e10859e07f7959cd6a779e1800dd9c5ede327f5933a52fd3aaf5",
+    ".github/tests/test_witness_writer_process_isolation.py": "8a79d43d71fc2a76f0b78749e76d351192d192e9db0d5199a5841fbca9831d37"
   },
   "sites": [
     {
@@ -54329,6 +54330,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Module fixture compiles fixed Packet/f/caller C in a pytest tmp_path_factory directory using actual cc resolved from PATH, after installed analyzeHeadless and compiler availability checks. Argument-vector subprocess.run uses -O0/-g, check=True, captured streams and timeout30, returning owned executable bytes without executing the target. Pytest owns temporary-directory cleanup. No shell, model/provider call or standalone/environment isolation claim; original QA resource, environment and toolchain guards remain required. Missing prerequisites are skips, not native qualification. This reviewed source/site record grants no native execution or retirement authority."
+    },
+    {
+      "path": ".github/tests/test_witness_writer_process_isolation.py",
+      "scope": "",
+      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_witness_writer_process_isolation.py:: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
+    },
+    {
+      "path": ".github/tests/test_witness_writer_process_isolation.py",
+      "scope": "_run",
+      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_witness_writer_process_isolation.py:_run: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
+    },
+    {
+      "path": ".github/tests/test_witness_writer_process_isolation.py",
+      "scope": "test_four_fresh_children_attempt_all_and_validate_reports",
+      "signature": "43cd546faf681385bfecc1eefbdd53087fb6375fb43fe0c1d099aa8604f70185",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_witness_writer_process_isolation.py:test_four_fresh_children_attempt_all_and_validate_reports: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
+    },
+    {
+      "path": ".github/tests/test_witness_writer_process_isolation.py",
+      "scope": "test_unaffected_fast_batch_does_not_launch_writer",
+      "signature": "5dcdab28031eb87b3b0d7cdb4ca566d9c53b7e44ceb28b8c1e457d71d866e8ce",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_witness_writer_process_isolation.py:test_unaffected_fast_batch_does_not_launch_writer: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
     }
   ],
   "shell_routers": {

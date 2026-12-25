@@ -134,20 +134,52 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
 
 _DEFAULT_READ_EXISTING_KEY = _read_existing_key
 
-def _load_or_create_key() -> bytes | None:
-    """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
-    if absent — the shared hardened discipline in
-    :func:`core.security.mac_key.load_or_create_key`. Returns None
-    when a key file exists but is unusable — the suspect key is never
-    used, never replaced. The creation-race loser polls through the
-    winner's create-to-write window instead of mis-flagging the
-    mid-write key as suspect (which persisted the loser's evidence
-    records unstamped — demoted to LLM-tier and re-derived — under a
-    false suspect-key warning)."""
+def _load_key_at_original_path(path: Path) -> bytes | None:
+    """Use the original creator and preserve dynamic-reader identity dispatch."""
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
                        else _read_existing_key))
+
+
+def _load_or_create_key() -> bytes | None:
+    """Join original writer custody for the fixed witness-key purpose.
+
+    Linux publication consumes only a genuine current retirement window;
+    entering the material writer does not create that window. Selected
+    verification and descriptor scopes cannot become ambient creators.
+    Other platforms retain the original reader/creator route.
+    """
+    mac_key._require_explicit_original_descriptor_scope(None)
+    import sys
+    if sys.platform != "linux":
+        return _load_key_at_original_path(_key_path())
+    from core.coverage import journal_mac
+    from core.security._journal_material_lock import JournalMaterialLockRefused
+    from core.security.file_policy import FilePermissionRefused
+
+    scope = journal_mac._verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused(
+            "verification scope cannot create witness purpose keys"))
+    material = journal_mac._JOURNAL_MATERIAL.get()
+    if material is not None and material._journal_descriptor_scope is not None:
+        material._fail(mac_key.ExistingKeyRefused(
+            "ambient witness creator inside selected custody refused"))
+    path = _key_path()
+    data_home = path.parent.parent
+    try:
+        with journal_mac._journal_material_use(data_home, writer=True):
+            if _key_path() != path:
+                raise mac_key.ExistingKeyRefused(
+                    "witness key path changed before writer use")
+            key = _load_key_at_original_path(path)
+            if _key_path() != path:
+                raise mac_key.ExistingKeyRefused(
+                    "witness key path changed during writer use")
+            return key
+    except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+        return None
 
 
 def _canonical(fields: Mapping[str, object]) -> bytes:
