@@ -1469,7 +1469,8 @@ def _normalise_python_private_methods(value):
 
 def _python_private_method_facts(tree, content):
     # This is declaration identity only: no constructor/MRO/instance inference.
-    if len(content) > 65536:
+    # AST universal-newline rows cannot certify the LF-physical source view.
+    if len(content) > 65536 or "\r" in content.replace("\r\n", ""):
         return None
     namespace = {"exec", "eval", "globals", "locals", "vars", "getattr", "setattr",
                  "delattr", "hasattr", "__getattribute__", "__getattr__", "attrgetter",
@@ -1602,7 +1603,8 @@ def _normalise_python_definitions(value):
 def _python_definition_facts(tree, content, calls):
     # Deliberately closed module: direct undecorated free functions/imports only.
     # No class/nested/conditional definition or module-side rebinding proof is inferred.
-    if len(content) > 65536:
+    # AST universal-newline rows cannot certify the LF-physical source view.
+    if len(content) > 65536 or "\r" in content.replace("\r\n", ""):
         return None
     pending = [tree]
     count = 0

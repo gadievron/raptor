@@ -870,8 +870,8 @@ class AllowlistEntry:
 _PYTHON_IDENTITY_FACT_CONTRACTS = (
     ('_normalise_python_definitions', '6da477af77fdb9e7cbcc053d75436e28c1d9c3f4f8dea975dc17b9a438d3280c'),
     ('_normalise_python_private_methods', 'a2839d8643fb7ad40a66c9f2377d2940c26925ab6b8f8b7998c3d9687e6fa90d'),
-    ('_python_definition_facts', '7d9c2aa9012a62836f8c91a94f5ca0b0f6b4667e2224758cd8192bd7e2f199e8'),
-    ('_python_private_method_facts', '20a3a6a32935113efdb96775c704f60eaf22431c3a2c72d430cef3f1f038735d'),
+    ('_python_definition_facts', 'd1f683dc4efc2ebce8c3bd788f9d775cad741a2d874136a3125dc3e118b5dab1'),
+    ('_python_private_method_facts', 'bca4cbe59f20f2d2f0eace0df195abef612853ab14bf9f111c3fc1d20e73829e'),
 )
 
 
