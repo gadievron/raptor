@@ -55,6 +55,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     Any,
+    TYPE_CHECKING,
 )
 from collections.abc import Iterable, Mapping
 
@@ -70,6 +71,10 @@ from core.analysis.dataflow import (
     ReachingDefs,
     reaching_defs,
 )
+
+
+if TYPE_CHECKING:
+    from core.analysis.cfg_builder import CallSite
 
 
 logger = logging.getLogger(__name__)
@@ -996,7 +1001,7 @@ def _vertex_cut_siblings_clean(
     suppress more. Other language paths retain their existing behaviour.
     """
     if language == "python":
-        call_sites = getattr(sink, "call_sites", ()) or ()
+        call_sites: tuple[CallSite, ...] = getattr(sink, "call_sites", ()) or ()
         if len(call_sites) != 1:
             return False
         call = call_sites[0]
