@@ -4,10 +4,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.orchestration.reachability_enrichment import (
     _path_to_module,
     mark_unreachable_low_priority,
 )
+
+
+@pytest.fixture
+def _owned_enrichment_key_metadata(_isolated_mac_keys):
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
 
 
 def _project(tmp_path: Path, files: dict) -> Path:
@@ -34,6 +46,7 @@ def _checklist(files_funcs: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_marks_dead_function_low_priority(tmp_path):
     """Function not called from anywhere → priority=low."""
     target = _project(tmp_path, {
@@ -61,6 +74,7 @@ def test_marks_dead_function_low_priority(tmp_path):
     assert "priority" not in funcs["alive"]
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_does_not_overwrite_high_priority(tmp_path):
     """Function already marked priority=high (from context-map
     enrichment) is left alone even if NOT_CALLED."""
@@ -83,6 +97,7 @@ def test_does_not_overwrite_high_priority(tmp_path):
     assert func["priority_reason"] == "entry_point"
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_skips_uncertain_dispatch(tmp_path):
     """File using getattr → UNCERTAIN → no downgrade."""
     target = _project(tmp_path, {
@@ -102,6 +117,7 @@ def test_skips_uncertain_dispatch(tmp_path):
     assert "priority" not in func
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_skips_globals_and_classes(tmp_path):
     """Items with kind != "function" are skipped (only functions
     have call-graph reachability semantics)."""
@@ -125,12 +141,14 @@ def test_skips_globals_and_classes(tmp_path):
     assert items["f"]["priority"] == "low"
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_handles_empty_checklist(tmp_path):
     target = _project(tmp_path, {"src/x.py": "pass\n"})
     assert mark_unreachable_low_priority({}, target) == 0
     assert mark_unreachable_low_priority({"files": []}, target) == 0
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_handles_malformed_inputs(tmp_path):
     """Non-dict / non-list shapes degrade gracefully."""
     assert mark_unreachable_low_priority(
@@ -146,6 +164,7 @@ def test_handles_malformed_inputs(tmp_path):
     ) == 0
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_function_without_name_skipped(tmp_path):
     target = _project(tmp_path, {"src/vuln.py": "def f(): pass\n"})
     checklist = _checklist({
@@ -160,6 +179,7 @@ def test_function_without_name_skipped(tmp_path):
     assert marked == 1
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_path_without_extension_skipped(tmp_path):
     """File entry with a path that has no extension can't be
     converted to a module — skipped."""
@@ -175,6 +195,7 @@ def test_path_without_extension_skipped(tmp_path):
     assert marked == 0
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_inventory_passed_through(tmp_path):
     """When the caller passes an inventory, no fresh build."""
     target = _project(tmp_path, {
@@ -210,6 +231,7 @@ def test_path_to_module():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_attaches_counts(tmp_path):
     """A function with two callers gains caller_count_direct=2,
     caller_count_transitive>=2, and direct_caller_names lists
@@ -245,6 +267,7 @@ def test_enrich_caller_context_attaches_counts(tmp_path):
     assert len(func["direct_caller_names"]) == 2
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_skips_low_priority(tmp_path):
     """A function already marked priority=low (dead code) doesn't
     need caller context — the LLM is going to deprioritise it
@@ -269,6 +292,7 @@ def test_enrich_caller_context_skips_low_priority(tmp_path):
     assert "caller_count_direct" not in func
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_caps_caller_names(tmp_path):
     """``direct_caller_names`` is capped at ``max_direct_caller_names``."""
     from core.orchestration.reachability_enrichment import (
@@ -302,6 +326,7 @@ def test_enrich_caller_context_caps_caller_names(tmp_path):
     assert len(func["direct_caller_names"]) == 3
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_handles_no_callers(tmp_path):
     """A function with no callers — counts are 0 but the function
     is still enriched (consumer can read 0 to know "lonely")."""
@@ -325,6 +350,7 @@ def test_enrich_caller_context_handles_no_callers(tmp_path):
     assert func["direct_caller_names"] == []
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_skips_non_function_items(tmp_path):
     from core.orchestration.reachability_enrichment import (
         enrich_with_caller_context,
@@ -344,6 +370,7 @@ def test_enrich_caller_context_skips_non_function_items(tmp_path):
     assert "caller_count_direct" not in func
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_handles_missing_line_start(tmp_path):
     """Defensive: a checklist item without line_start can't be
     resolved to an InternalFunction — skip silently."""
@@ -363,6 +390,7 @@ def test_enrich_caller_context_handles_missing_line_start(tmp_path):
     assert enriched == 0
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 def test_enrich_caller_context_uncertain_caller_counted_separately(
     tmp_path,
 ):
@@ -399,6 +427,7 @@ def test_enrich_caller_context_uncertain_caller_counted_separately(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 class TestFrameworkCallableBypass:
     def test_flask_route_handler_not_demoted(self, tmp_path):
         # A Flask route handler has no in-project callers — only
@@ -490,6 +519,7 @@ class TestFrameworkCallableBypass:
         assert "priority" not in alive  # called → no demotion at all
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 class TestRegistrationViaCallBypass:
     """S2: JS / Go function-as-argument registration. A handler
     passed as an identifier argument to a routing call
@@ -808,6 +838,7 @@ class TestModuleLoadAbortGate:
         assert "priority" not in funcs["alive"]
 
 
+@pytest.mark.usefixtures("_owned_enrichment_key_metadata")
 class TestLexicalDeadGate:
     """S3: functions defined inside an always-false guard
     (``if False:`` / ``if (false) {…}`` / ``#[cfg(any())]``) never
