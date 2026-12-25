@@ -28,6 +28,7 @@ def test_parser_and_analysis_share_live_scratch_then_cleanup(tmp_path):
         calls.append(kw)
         assert cmd == ["/trusted/compiler", "-c", "input.c"]
         assert kw["block_network"] is True
+        assert kw["restrict_reads"] is True
         assert kw["target"] == str(tmp_path)
         assert kw["cwd"] == kw["output"]
         assert kw["timeout"] == 17

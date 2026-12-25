@@ -375,7 +375,7 @@
     "core/dataflow/tests/test_run_corpus.py": "c50d112a11999abea063245fb9467220f19739b00ae8adf9bbbffbcae81b63d4",
     "core/dataflow/tests/test_sanitizer_cut_parity.py": "620995a93b300c89e48f0bc11859e8e551a797dc6817fdffa25edf2336a1aeb4",
     "core/dataflow/tests/test_sourceless_module_origin.py": "a7cea00b8910ca29aab985473744c7546d7f031cb49635940861f0562446a0b7",
-    "core/detectors/tests/test_compiler.py": "bbf0bc3eb113594a9d6a6cc64a7e3264835a360570a9d8b99999fef9002270df",
+    "core/detectors/tests/test_compiler.py": "aeb368033a886c086ea2aeeaab8f845b05b55ea8d44ebef90de2e23bbef40a3e",
     "core/detectors/tests/test_python_sql.py": "cde1c0de282f646f13e543286a0477013d255aa9d752ee48e4cf6b210984df70",
     "core/detectors/tests/test_scalar_aliasing.py": "356ca1d489b6f90256bf866ccd505384dfbd3c609e6c1ab2af9d702eac1a04a9",
     "core/domains/tests/test_public_suffix.py": "45474cd026bbb20da7130c56b9178384039aeb02d7225b70b45358456998cb83",
