@@ -52,7 +52,6 @@
     ".github/scripts/tests/test_contact_gate.py": "b2ca9148aabf1b11987e01b9f614b76e760a8e9fb374bd77610cf1538c342fed",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
-    ".github/scripts/tests/test_macos_test_scope.py": "36f0bef7bb8352fc46d0d28b8ed2226a297d1972e414556dee54bc0a0c53f609",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
     ".github/scripts/tests/test_render_pr_body_block.py": "a2e7a9a3cfffc392ec8d19bfa8b48fcd290bab1e7503d3cff7649c599df6c9c8",
@@ -3414,14 +3413,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_hide_modules.py:hm: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_macos_test_scope.py",
-      "scope": "scope",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_macos_test_scope.py:scope: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_preflight_scope.py",

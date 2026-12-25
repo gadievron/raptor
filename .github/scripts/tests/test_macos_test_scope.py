@@ -1,6 +1,6 @@
 """Linux scope computation must skip only provably unused macOS test work."""
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,9 +10,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'macos_test_scope.py'
 
 @pytest.fixture(scope='module')
 def scope():
-    spec = importlib.util.spec_from_file_location('macos_scope', SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous_path = sys.path
+    try:
+        sys.path = [str(SCRIPT.parent), *previous_path]
+        import macos_test_scope as module
+    finally:
+        sys.path = previous_path
+    origin = getattr(module, '__file__', None)
+    spec = getattr(module, '__spec__', None)
+    if (not isinstance(origin, str) or spec is None
+            or not isinstance(spec.origin, str)
+            or Path(origin).resolve() != SCRIPT.resolve()
+            or Path(spec.origin).resolve() != SCRIPT.resolve()):
+        raise ImportError('macos_test_scope was loaded from a foreign source')
     return module
 
 
