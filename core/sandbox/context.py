@@ -74,6 +74,8 @@ from .observe import (
 )
 from .preexec import _DEFAULT_LIMITS, _load_user_limits, _make_preexec_fn
 from .profiles import (
+    _audit_fallback_network_options,
+    _degraded_network_fallback_mode,
     _degraded_udp_filter_policy,
     _fallback_udp_block,
     _SANDBOX_KWARGS,
@@ -3270,7 +3272,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 and check_seccomp_available(),
                 strict_required=strict_required,
             )
-        if _ll_net_capable and not allowed_tcp_ports:
+        _network_fallback_mode = _degraded_network_fallback_mode(
+            sys.platform,
+            landlock_net_capable=_ll_net_capable,
+            allowed_tcp_ports_present=(
+                bool(allowed_tcp_ports) if _ll_net_capable else False),
+        )
+        if _network_fallback_mode == "deny-all":
             _degraded_tcp_deny = True
             if state.warn_once("_degraded_tcp_deny_warned"):
                 logger.warning(
@@ -3283,7 +3291,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     "degraded_net_deny=False to opt out for workloads "
                     "that need loopback TCP."
                 )
-        elif _ll_net_capable:
+        elif _network_fallback_mode == "allowlist":
             # allowed_tcp_ports supplied: the port allowlist IS the
             # caller's network policy and Landlock (ABI v4+) enforces
             # it on this backend-less path — the deny-all lane would
@@ -8337,8 +8345,17 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 if (sys.platform == "linux" and not effectively_disabled
                         and need_unshare and block_network
                         and degraded_net_deny):
-                    if (landlock_available and _get_landlock_abi() >= 4
-                            and not allowed_tcp_ports):
+                    _demoted_landlock_net_capable = (
+                        landlock_available and _get_landlock_abi() >= 4)
+                    _demoted_network_fallback_mode = _degraded_network_fallback_mode(
+                        sys.platform,
+                        landlock_net_capable=_demoted_landlock_net_capable,
+                        allowed_tcp_ports_present=(
+                            bool(allowed_tcp_ports)
+                            if _demoted_landlock_net_capable else False),
+                        demoted=True,
+                    )
+                    if _demoted_network_fallback_mode == "deny-all":
                         _require_degraded_udp_filter(seccomp_profile)  # type: ignore[arg-type]
                         _demoted_net_deny = True
                         if state.warn_once("_demoted_tcp_deny_warned"):
@@ -8619,8 +8636,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 )
                             _sc_preexec = _la_make_seccomp(
                                 seccomp_profile,  # type: ignore[arg-type]
-                                block_udp=(_fallback_udp_block(seccomp_block_udp, _demoted_net_deny)),
-                                audit_mode=True,
+                                **_audit_fallback_network_options(
+                                    seccomp_block_udp, _demoted_net_deny),
                                 observe_mode=bool(observe and nonlocal_audit_mode),
                                 # The audit fallback executes the BARE
                                 # target (the unshare-CLI bootstrap

@@ -14,6 +14,7 @@ sandbox() invocation in the process.
 
 from collections.abc import Mapping
 import types
+from typing import Literal, TypedDict
 
 FRIDA_PROFILE = "frida"
 
@@ -250,3 +251,35 @@ def _fallback_udp_block(
         seccomp_block_udp: bool, demoted_net_deny: bool) -> bool:
     """Carry either existing UDP-denial source into rebuilt filters."""
     return seccomp_block_udp or demoted_net_deny
+
+
+def _degraded_network_fallback_mode(
+        platform: str, *, landlock_net_capable: bool,
+        allowed_tcp_ports_present: bool, demoted: bool = False,
+) -> Literal["deny-all", "allowlist", "unavailable"]:
+    """Classify existing fallback policy from already observed scalar facts.
+
+    Construction can retain a supplied TCP allowlist. Runtime demotion cannot
+    claim the deny-all fallback for that allowlist. The mode configures policy
+    only; it is not evidence of a backend, confinement, or execution authority.
+    """
+    if platform == "darwin" or not landlock_net_capable:
+        return "unavailable"
+    if allowed_tcp_ports_present:
+        return "unavailable" if demoted else "allowlist"
+    return "deny-all"
+
+
+class _AuditFallbackNetworkOptions(TypedDict):
+    block_udp: bool
+    audit_mode: Literal[True]
+
+
+def _audit_fallback_network_options(
+        seccomp_block_udp: bool, demoted_net_deny: bool,
+) -> _AuditFallbackNetworkOptions:
+    """Build the existing audit-filter request, never an engagement receipt."""
+    return {
+        "block_udp": _fallback_udp_block(seccomp_block_udp, demoted_net_deny),
+        "audit_mode": True,
+    }
