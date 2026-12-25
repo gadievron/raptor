@@ -607,3 +607,4 @@ def frame_provenance(doc: dict[str, Any], slot: str, form: str, *,
             doc, slot, form, original_record_out=original_record_out)
     except BaseException as error:
         owner._fail(error)
+        raise
