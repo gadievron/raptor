@@ -103,7 +103,7 @@ def iter_decompressed(path, fmt: str,
         raise ArchiveError(msg) from e
 
 
-def decompress_single(path, fmt: str,
+def _decompress_single(path, fmt: str,
                       max_bytes: int = DEFAULT_MAX_DECOMPRESSED_BYTES) -> bytes:
     """Decompress a single-file ``gz``/``bz2``/``xz``/``zst`` to bytes, capped.
 
