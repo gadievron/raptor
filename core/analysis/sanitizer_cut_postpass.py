@@ -1067,9 +1067,10 @@ def filter_enforced_from_sarif(
             base_id = component.get("uriBaseId")
             if not isinstance(base_id, str):
                 return True
-            component = bases.get(base_id)
-            if not isinstance(component, dict):
+            parent_component = bases.get(base_id)
+            if not isinstance(parent_component, dict):
                 return True
+            component = parent_component
         return False
 
     def _positive_source_line(value: Any) -> int | None:
