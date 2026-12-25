@@ -302,7 +302,7 @@
     "core/audit/tests/test_sweep_inline_rule_cleanup.py": "5f7d9f671a1a3ef908527c8d762b8de44a76e4c403f2bcd9b904ce62f91f030c",
     "core/audit/tests/test_sweep_replay_gate.py": "be38272b49077874540aaa224125c73ac1df482ccadf26448df20e75325d4dbf",
     "core/audit/tests/test_task_graph.py": "8c39824c254735afdecbc01a4ff6f8d1bbfc471c9dedc4c9ff4088a266c7d405",
-    "core/audit/tests/test_token_map_cli.py": "48fe13a7d7a71e660b6a3a564be432a6534c84a4fc20989650e3f01016e28cf1",
+    "core/audit/tests/test_token_map_cli.py": "5baedd1f53e76106883ab79975275c8ed7f3372070d67e9689bb1af7c942705f",
     "core/binary/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/binary/tests/conftest.py": "ccb85a03ff630f9fada66e406450a892cd859f7e2bbffd3d3301bd5fb2bc1e58",
     "core/binary/tests/test_elf.py": "d974ebdcc6059c0948957c051fafb0b8bc0759b2beb38e725473b636a0adc2f9",

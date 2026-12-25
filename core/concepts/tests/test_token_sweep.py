@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from core.concepts.token_map import build_token_map
+from core.concepts.token_map import _build_token_map
 from core.concepts.token_sweep import (
     FALLBACK_SEEDS_FILENAME,
     MAX_SWEEP_SEEDS,
@@ -37,7 +37,7 @@ def _token_map() -> dict:
         {"entry": p.name, "file": f"web/{p.name}"}
         for p in sorted((FIXTURE / "web").glob("*.php"))
     ]
-    return build_token_map(MODEL, entries, FIXTURE)
+    return _build_token_map(MODEL, entries, FIXTURE)
 
 
 def _finding(**over) -> dict:

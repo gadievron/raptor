@@ -48,13 +48,13 @@ from core.concepts.token_map import (
     _php_code_spans,
     _strip_php,
     annotate_entry_points,
-    build_token_map,
-    entries_from_checklist,
-    entries_from_context_map,
-    learned_check_functions,
+    _build_token_map,
+    _entries_from_checklist,
+    _entries_from_context_map,
+    _learned_check_functions,
     load_token_map,
     project_token_map_for_run,
-    save_token_map,
+    _save_token_map,
     token_map_drift,
 )
 
@@ -76,7 +76,7 @@ def _entries(root: Path) -> list[dict]:
 
 
 def _project(root: Path, model=None) -> dict:
-    return build_token_map(model or MODEL, _entries(root), root)
+    return _build_token_map(model or MODEL, _entries(root), root)
 
 
 def _by_file(payload: dict) -> dict:
@@ -261,7 +261,7 @@ class TestMutants:
                 "<?php\nrequire_once __DIR__ . '/guard.php';\n"
                 "hop0();\necho 'x';\n",
             )
-            payload = build_token_map(
+            payload = _build_token_map(
                 MODEL, [{"entry": "entry", "file": "web/entry.php"}], root,
             )
             rec = payload["entries"][0]
@@ -272,7 +272,7 @@ class TestMutants:
 
 
 def _single_entry(root: Path, model=None) -> dict:
-    payload = build_token_map(
+    payload = _build_token_map(
         model or MODEL, [{"entry": "e", "file": "web/entry.php"}], root,
     )
     return payload["entries"][0]
@@ -509,12 +509,12 @@ class TestLearnedChecks:
             {"name": ""},
             "not-a-dict",
         ]}
-        checks = learned_check_functions(model)
+        checks = _learned_check_functions(model)
         assert [c["name"] for c in checks] == ["ok_name"]
         assert checks[0]["kind"] == "other"
 
     def test_no_learned_checks_projects_nothing(self):
-        payload = build_token_map(
+        payload = _build_token_map(
             {"token_checks": []}, _entries(FIXTURE), FIXTURE,
         )
         assert payload["entries"] == []
@@ -523,7 +523,7 @@ class TestLearnedChecks:
     def test_entry_outside_root_is_unknown(self, tmp_path):
         outside = tmp_path / "elsewhere.php"
         outside.write_text("<?php echo 'x';\n")
-        payload = build_token_map(
+        payload = _build_token_map(
             MODEL, [{"entry": "e", "file": str(outside)}], FIXTURE,
         )
         assert payload["entries"][0]["status"] == "unknown"
@@ -539,7 +539,7 @@ class TestAdapters:
             {"id": "EP-003"},          # no file — skipped
             "not-a-dict",
         ]}
-        entries = entries_from_context_map(cm)
+        entries = _entries_from_context_map(cm)
         assert {e["file"] for e in entries} == {
             "web/save_prefs.php", "web/delete_item.php",
         }
@@ -554,7 +554,7 @@ class TestAdapters:
                         "script_handler": False}]},
             {"path": "src/main.c", "items": [{"script_handler": True}]},
         ]}
-        entries = entries_from_checklist(cl)
+        entries = _entries_from_checklist(cl)
         assert [e["file"] for e in entries] == ["web/a.php"]
 
 
@@ -643,7 +643,7 @@ class TestDrift:
 
 class TestAnnotateEntryPoints:
     def test_attaches_fact_without_touching_status(self, tmp_path):
-        save_token_map(_project(FIXTURE), tmp_path)
+        _save_token_map(_project(FIXTURE), tmp_path)
         eps = [
             {"id": "EP-001", "file": "web/export_data.php",
              "auth_required": False},
@@ -664,7 +664,7 @@ class TestAnnotateEntryPoints:
         rec = _by_file(payload)["web/export_data.php"]
         rec["evidence"] = "bad\x1b]0;owned\x07text"
         rec["via"] = "evil\x1bname"
-        save_token_map(payload, tmp_path)
+        _save_token_map(payload, tmp_path)
         eps = [{"file": "web/export_data.php"}]
         annotate_entry_points(eps, tmp_path)
         fact = eps[0]["token_enforcement"]
@@ -680,7 +680,7 @@ class TestAnnotateEntryPoints:
 class TestPersistence:
     def test_round_trip(self, tmp_path):
         payload = _project(FIXTURE)
-        save_token_map(payload, tmp_path)
+        _save_token_map(payload, tmp_path)
         assert load_token_map(tmp_path) == payload
 
     def test_wrong_artifact_kind_rejected(self, tmp_path):

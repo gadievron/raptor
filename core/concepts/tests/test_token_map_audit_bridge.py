@@ -26,7 +26,7 @@ from core.concepts.audit_bridge import (
     ensure_token_map,
     token_enforcement_context,
 )
-from core.concepts.token_map import build_token_map, save_token_map
+from core.concepts.token_map import _build_token_map, _save_token_map
 
 FIXTURE = Path(__file__).parent / "fixtures" / "token_php_app"
 
@@ -64,7 +64,7 @@ def _map_payload() -> dict:
         {"entry": p.name, "file": f"web/{p.name}"}
         for p in sorted((FIXTURE / "web").glob("*.php"))
     ]
-    return build_token_map(MODEL, entries, FIXTURE)
+    return _build_token_map(MODEL, entries, FIXTURE)
 
 
 def _fresh_caches():
@@ -75,7 +75,7 @@ def _fresh_caches():
 class TestHintBlock:
     def test_entry_file_gets_status_line(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(tmp_path, "web/export_data.php")
         assert block is not None
         assert "token-enforcement: NOT enforced" in block
@@ -87,34 +87,34 @@ class TestHintBlock:
 
     def test_enforced_line_names_call_presence_only(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(tmp_path, "web/save_prefs.php")
         assert "enforced-via om_verify_request_stamp()" in block
         assert "call-presence witness only" in block
 
     def test_conditional_skip_path_is_visible(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(tmp_path, "web/options_save.php")
         assert "CONDITIONAL branch" in block
 
     def test_indirect_line_carries_the_chain(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(tmp_path, "web/delete_item.php")
         assert "INDIRECTLY" in block
         assert "om_require_valid_request -> om_verify_request_stamp" in block
 
     def test_unknown_line_states_the_reason(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(tmp_path, "web/dispatch.php")
         assert "token-enforcement: unknown" in block
         assert "dynamic dispatch" in block
 
     def test_unmapped_file_gets_no_block(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         assert token_enforcement_context(
             tmp_path, "lib/guard.php",
         ) is None
@@ -132,7 +132,7 @@ class TestHintBlock:
             if rec["file"] == "web/export_data.php":
                 rec["evidence"] = "x\x1b]0;owned\x07y"
         payload["check_functions"][0]["name"] = "evil\x1bcheck"
-        save_token_map(payload, tmp_path)
+        _save_token_map(payload, tmp_path)
         block = token_enforcement_context(tmp_path, "web/export_data.php")
         assert "\x1b" not in block
         assert "\x07" not in block
@@ -141,7 +141,7 @@ class TestHintBlock:
 class TestSourceDriftMarker:
     def test_fresh_source_has_no_marker(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         block = token_enforcement_context(
             tmp_path, "web/save_prefs.php", FIXTURE,
         )
@@ -160,7 +160,7 @@ class TestSourceDriftMarker:
         entries = [
             {"entry": "save_prefs.php", "file": "web/save_prefs.php"},
         ]
-        save_token_map(build_token_map(MODEL, entries, root), out)
+        _save_token_map(_build_token_map(MODEL, entries, root), out)
         f = root / "web" / "save_prefs.php"
         f.write_text(f.read_text() + "\n$om_rev = 2;\n")
         block = token_enforcement_context(out, "web/save_prefs.php", root)
@@ -176,7 +176,7 @@ class TestSourceDriftMarker:
         entries = [
             {"entry": "save_prefs.php", "file": "web/save_prefs.php"},
         ]
-        save_token_map(build_token_map(MODEL, entries, root), out)
+        _save_token_map(_build_token_map(MODEL, entries, root), out)
         (root / "web" / "save_prefs.php").unlink()
         block = token_enforcement_context(out, "web/save_prefs.php", root)
         assert block is not None
@@ -190,7 +190,7 @@ class TestSourceDriftMarker:
         payload = _map_payload()
         for rec in payload["entries"]:
             rec.pop("source_sha256", None)
-        save_token_map(payload, tmp_path)
+        _save_token_map(payload, tmp_path)
         block = token_enforcement_context(
             tmp_path, "web/save_prefs.php", FIXTURE,
         )
@@ -247,7 +247,7 @@ class TestOnTheFlyProjection:
 class TestContextAssemblyWiring:
     def test_block_reaches_the_review_prompt_enveloped(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         from core.audit.context import (
             assemble_context,
             format_context_for_prompt,
@@ -267,7 +267,7 @@ class TestContextAssemblyWiring:
 
     def test_unmapped_file_adds_no_section(self, tmp_path):
         _fresh_caches()
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         from core.audit.context import assemble_context
         ctx = assemble_context(
             target_path=FIXTURE,
