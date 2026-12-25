@@ -354,7 +354,7 @@
     "core/coverage/tests/test_journal_containment.py": "9660539d4713a9c296537c3e6364a6c1186bc8d3112813dfc1c3e5044e5366b3",
     "core/coverage/tests/test_journal_index_provenance.py": "60dfaa4dab413e686444987e521efd045e958e409eebe5e69cc596ae686afcc6",
     "core/coverage/tests/test_journal_reindex_sweep.py": "679d5f684aa8ac4ab922334d39e4d19b3c08dc638202d1aa648c87ddfa43c744",
-    "core/coverage/tests/test_journal_supersede.py": "9e71b99767ff24d1bcc077dbaa9d5d84b9ed0fc50f50d2072725f1f9fff42acf",
+    "core/coverage/tests/test_journal_supersede.py": "f59d75676497bf272329586c2135a08ecb53dd2598c4a56efcb16ccb1806610e",
     "core/coverage/tests/test_migrate_journal_script.py": "5f3c69ec3212ea2e82ee9f6ea9532f0adc99e326b01f43e0846da74980c62fa2",
     "core/coverage/tests/test_reader_budgets.py": "327c5d91df2a372cc5b4bafd731f04319f01f932c3b07fd72ad61f25cfcb231f",
     "core/coverage/tests/test_reader_fd_discipline.py": "b6ba5f7ad43e8017df6998010b0921a90884e8c52a49ce0ac7255d56c4759ef3",
