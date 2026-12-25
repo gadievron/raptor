@@ -736,7 +736,8 @@ def _strict_owned_key_fd(fd: int, *, terminal_type=None, child_token=None) -> It
         try:
             if child_token is not None:
                 child_token.scope.begin_original_close(child_token)
-            ack = os.close(fd)
+            close_fd: Callable[[int], object] = os.close
+            ack = close_fd(fd)
             if child_token is not None:
                 if ack is not None:
                     raise ExistingKeyRefused("original key close acknowledgement refused")
@@ -749,18 +750,18 @@ def _strict_owned_key_fd(fd: int, *, terminal_type=None, child_token=None) -> It
                 except BaseException as marker_error:
                     faults.append(marker_error)
     # Metadata cannot interrupt this resource's single retirement attempt.
-    primary = exception_state(primary) if primary is not None else None
-    faults = [exception_state(error) for error in faults]
-    selected = primary or (faults[0] if faults else None)
+    primary_state = exception_state(primary) if primary is not None else None
+    fault_states = [exception_state(error) for error in faults]
+    selected = primary_state or (fault_states[0] if fault_states else None)
     if terminal_type is not None:
         def protected(error):
             return not isinstance(error, Exception) or isinstance(error, terminal_type)
-        if primary is None or not protected(primary[0]):
-            selected = next((item for item in faults if protected(item[0])), selected)
+        if primary_state is None or not protected(primary_state[0]):
+            selected = next((item for item in fault_states if protected(item[0])), selected)
     if selected is not None:
-        if primary is not None and selected[0] is primary[0]:
+        if primary_state is not None and selected[0] is primary_state[0]:
             raise BaseException.with_traceback(selected[0], selected[1])
-        raise BaseException.with_traceback(selected[0], selected[1]) from (primary[0] if primary else None)
+        raise BaseException.with_traceback(selected[0], selected[1]) from (primary_state[0] if primary_state else None)
 
 
 def _strict_read_existing_key(
@@ -1179,7 +1180,7 @@ def existing_key_launch_exclusions(*, normal_epoch=None) -> frozenset[tuple[int,
 # material, discovers unused keys, or grants permission to launch a child.
 _NORMAL_DENIAL_PID = os.getpid()
 _NORMAL_DENIAL_LOCK = _retained_threading.RLock()
-_NORMAL_DENIAL_RECORDS = {}
+_NORMAL_DENIAL_RECORDS: dict[tuple[int, int, int], _NormalKeyDenialRecord] = {}
 _NORMAL_DENIAL_FAILURE = False
 # No native descendant-terminal acknowledgment is available yet. Once a
 # guarded attempt begins, new key objects remain forbidden for this process.
@@ -1838,9 +1839,9 @@ def _guard_key_launch(execute):
             except BaseException as error:
                 cleanup.append(error)
         selected = primary
-        for error in cleanup:
-            if selected is None or (terminal(error) and not terminal(selected)):
-                selected = error
+        for cleanup_error in cleanup:
+            if selected is None or (terminal(cleanup_error) and not terminal(selected)):
+                selected = cleanup_error
         if selected is not None:
             raise BaseException.with_traceback(selected, trace(selected))
         return result

@@ -19,15 +19,15 @@ from core.security._retirement_exception import exception_state
 
 _PID = os.getpid()
 _CURRENT = ContextVar("original_native_retirement_dispatch", default=None)
-_DISPATCHES = set()
-_NATIVES = set()
+_DISPATCHES: set["_Dispatch"] = set()
+_NATIVES: set["_Native"] = set()
 _GENERATION = 0
 _UNKNOWN_HISTORY = False
 _LAST_CLOSED_FACTS = None
 _NATIVE_CAP = 64
 _LATEST_RETIRED = None
-_PROOFS = set()
-_ENTRIES = set()
+_PROOFS: set["_RetiredProof"] = set()
+_ENTRIES: set["_DispatchEntry"] = set()
 _SEAL = object()
 
 

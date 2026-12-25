@@ -101,7 +101,7 @@ def select_local_account_location(*, budget_type: type[Exception]) -> AccountLoc
         raise AccountLocationRefused("equal real and effective identity required")
     records = []
     links = []
-    result = None
+    result: AccountLocation
     primary = None
     faults = []
 

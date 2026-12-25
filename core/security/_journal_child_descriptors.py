@@ -23,7 +23,7 @@ _MAX_INVALIDATORS = 4
 # have separate scopes and smaller bounds. This bounded source profile is
 # not runtime/resource qualification.
 _MAX_RECORDS = 2 * (64 + 3) + 1 + 1 + 1 + 1024 + 1
-_ACTIVE = set()
+_ACTIVE: set[DescriptorScope] = set()
 _CURRENT = ContextVar("original_journal_descriptor_scope", default=None)
 _UNCERTAIN = False
 _HOOK_READY = False

@@ -5929,6 +5929,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         if existing_preexec:
             def combined() -> None:
                 existing_preexec()      # Caller's setup first (may open FDs)
+                if preexec_ns_blocked is None:
+                    raise TypeError("'NoneType' object is not callable")
                 preexec_ns_blocked()    # Our limits + Landlock last
             kwargs["preexec_fn"] = combined
         else:
