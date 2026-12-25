@@ -3044,6 +3044,8 @@ def main() -> int:
 
     parser = build_parser()
     args = parser.parse_args()
+    if args.check_mitigations and not args.binary:
+        parser.error("--check-mitigations requires --binary")
     from core.reporting.options import options_from_args
     report_options = options_from_args(args, parser)
 
@@ -3560,8 +3562,7 @@ def main() -> int:
             # --binary is action='append' (list) for binary-oracle's
             # hybrid multi-binary case; mitigation analysis is per-binary,
             # so analyse the FIRST declared binary.
-            binary_path = (
-                str(Path(args.binary[0])) if args.binary else None)
+            binary_path = str(Path(args.binary[0]))
             mitigation_result = analyze_binary(
                 binary_path,
                 output_dir=str(out_dir),
