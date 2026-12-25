@@ -28,7 +28,7 @@ from pathlib import Path
 from threading import Event, Lock, RLock
 from time import monotonic
 from uuid import UUID, uuid4, uuid5
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from core.concepts.subject_study import StudySubjects, SubjectExplanation, SubjectPacket, SubjectMaterial
 from core.language_reference import ReferenceAnswer, ReferenceContext, lookup
@@ -97,6 +97,9 @@ class AuditKnowledgeRuntime:
     still owns all paid spend and transport retry admission.
     """
 
+    if TYPE_CHECKING:
+        _release: Callable[[KnowledgeReservation], None]
+
     def __init__(self, target_root: Path, study_queue, *, deadline: float, window: float = 10.0,
                  max_continuations: int = 2, max_model_calls: int = 6, caller_inventory: dict | None = None,
                  study_job_call_limit: int | None = None, required_review_calls: int = 1,
@@ -136,7 +139,7 @@ class AuditKnowledgeRuntime:
         self._binary_caller_pending: dict[tuple[str, str, int], object] = {}
         self._binary_caller_locks: dict[tuple[str, str, int], Lock] = {}
         self._source_answers: dict[str, list[SubjectExplanation]] = {}
-        self._scalar_reference_resolutions = {}
+        self._scalar_reference_resolutions: dict[int, tuple[object, ...]] = {}
         self._active: dict[str, KnowledgeReservation] = {}
         self._active_units: dict[tuple[str, str, int], KnowledgeReservation] = {}
         self._reserving: set[tuple[str, str, int]] = set()
@@ -3966,7 +3969,8 @@ def _original_caller_close_definition():
             if issuer is None and caller_cleanup_selected is False:
                 pass  # The original never-enrolled legacy case.
             else:
-                original_binding=panel_binding=None
+                original_binding: object = None
+                panel_binding: object = None
                 if type(issuer) is dict:
                     for key,value in dict.items(issuer):
                         if type(key) is str:
