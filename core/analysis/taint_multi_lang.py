@@ -280,11 +280,26 @@ def _extract_summaries_generic(
     return results
 
 
+def _java_js_formal_occurs(param: str, argument: str) -> bool:
+    # Keep the existing word approximation unless a complete ordinary dotted
+    # selector proves that a same-spelled member is not the formal receiver.
+    if re.search(rf"\b{re.escape(param)}\b", argument) is None:
+        return False
+    components = [value.strip(" \t") for value in argument.split(".")]
+    if len(components) > 1 and all(
+        value.isascii() and value.replace("$", "_").isidentifier()
+        for value in (param, *components)
+    ):
+        return components[0] == param
+    return True
+
+
 def extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Java source."""
     return _extract_summaries_generic(
         content, file_path, _extract_java_functions, _JAVA_SINKS,
         _extract_java_preconditions, _extract_callees_java,
+        _param_occurs=_java_js_formal_occurs,
     )
 
 
@@ -293,6 +308,7 @@ def extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
     return _extract_summaries_generic(
         content, file_path, _extract_js_functions, _JS_SINKS,
         _extract_js_preconditions, _extract_callees_js,
+        _param_occurs=_java_js_formal_occurs,
     )
 
 
