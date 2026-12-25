@@ -7,6 +7,18 @@ import pytest
 from core.analysis import cfg_builder_java as builder
 from core.analysis.dataflow import reaching_defs
 
+def _is_finally_entry(node: builder.JavaCFGNode) -> bool:
+    """Match the canonical empty synthetic frame, including collision IDs."""
+    label, marker, serial = node.label.partition(" #")
+    return (isinstance(node, builder.JavaCFGNode) and node.kind == "stmt"
+            and node.lineno == -1 and label == "finally-entry"
+            and (not marker or (serial.isascii() and serial.isdecimal()
+                                and not serial.startswith("0")))
+            and node.defs == frozenset() and node.uses == frozenset()
+            and node.calls == frozenset() and node.call_sites == ()
+            and node.may_escape is False)
+
+
 _PINS = ("ANALYSIS_WHILE_EXIT_EXPECTED_ROOT", "ANALYSIS_WHILE_EXIT_CFG_SHA256")
 
 
@@ -170,4 +182,23 @@ def test_condition_calls_keep_original_source_sites():
 def test_existing_finally_and_label_refusals_are_not_relaxed(body):
     source = _source(body)
     assert not builder._get_parser().parse(source.encode("utf-8")).root_node.has_error
-    assert builder.build_java_intraproc_cfg(source, "m") is None
+    cfg = builder.build_java_intraproc_cfg(source, "m")
+    if body.startswith("outer:"):
+        assert cfg is None
+        return
+    assert cfg is not None
+    header, write, audit, sink = (_call(cfg, name)
+                                 for name in ("guard", "changed", "audit", "sink"))
+    abrupt, = [node for node in cfg.nodes() if node.label == "break;"]
+    assert _path(cfg, cfg.entry, abrupt)
+    frames = [node for node in cfg.successors(abrupt) if _is_finally_entry(node)]
+    assert frames and any(audit in cfg.successors(frame) for frame in frames)
+    targets = [node for node in cfg.successors(abrupt)
+               if not _is_finally_entry(node) and node is not cfg.exit_node]
+    join, = targets
+    assert join.lineno == -1 and join.label == "while-join"
+    assert not join.defs and not join.uses and not join.calls and not join.call_sites
+    assert join in cfg.successors(audit) and cfg.exit_node in cfg.successors(audit)
+    assert header not in cfg.successors(abrupt)
+    assert _path(cfg, abrupt, sink, frozenset({header}))
+    assert reaching_defs(cfg).at(sink, "v") == frozenset({header, write})

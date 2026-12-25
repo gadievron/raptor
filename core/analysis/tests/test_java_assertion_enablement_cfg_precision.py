@@ -7,6 +7,18 @@ import pytest
 from core.analysis import cfg_builder_java as builder
 from core.analysis.dataflow import reaching_defs
 
+def _is_finally_entry(node: builder.JavaCFGNode) -> bool:
+    """Match the canonical empty synthetic frame, including collision IDs."""
+    label, marker, serial = node.label.partition(" #")
+    return (isinstance(node, builder.JavaCFGNode) and node.kind == "stmt"
+            and node.lineno == -1 and label == "finally-entry"
+            and (not marker or (serial.isascii() and serial.isdecimal()
+                                and not serial.startswith("0")))
+            and node.defs == frozenset() and node.uses == frozenset()
+            and node.calls == frozenset() and node.call_sites == ()
+            and node.may_escape is False)
+
+
 _PINS=("ANALYSIS_ASSERT_ENABLE_ROOT","ANALYSIS_ASSERT_ENABLE_CFG_SHA256")
 
 
@@ -134,4 +146,21 @@ def test_unselected_sibling_assertion_and_noncode_assert_word_do_not_poison_meth
     "try { return; } finally { audit(); }",
 ])
 def test_existing_label_and_abrupt_finally_refusals_remain_unknown(body):
-    assert _build(_source(body)) is None
+    cfg = _build(_source(body))
+    if body.startswith("outer:"):
+        assert cfg is None
+        return
+    assert cfg is not None
+    abrupt, audit = _node(cfg, "return;"), _node(cfg, "audit();")
+    assert abrupt.lineno == audit.lineno == 4
+    seen: set[builder.JavaCFGNode] = set()
+    pending: list[builder.JavaCFGNode] = [cfg.entry_node]
+    while pending:
+        node = pending.pop()
+        if node not in seen:
+            seen.add(node)
+            pending.extend(cfg.successors(node))
+    assert abrupt in seen and audit in seen
+    frames = [node for node in cfg.successors(abrupt) if _is_finally_entry(node)]
+    assert frames and any(audit in cfg.successors(frame) for frame in frames)
+    assert cfg.exit_node in cfg.successors(audit)

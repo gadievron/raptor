@@ -6,6 +6,18 @@ from pathlib import Path
 import pytest
 from core.analysis import cfg_builder_java as builder
 
+def _is_finally_entry(node: builder.JavaCFGNode) -> bool:
+    """Match the canonical empty synthetic frame, including collision IDs."""
+    label, marker, serial = node.label.partition(" #")
+    return (isinstance(node, builder.JavaCFGNode) and node.kind == "stmt"
+            and node.lineno == -1 and label == "finally-entry"
+            and (not marker or (serial.isascii() and serial.isdecimal()
+                                and not serial.startswith("0")))
+            and node.defs == frozenset() and node.uses == frozenset()
+            and node.calls == frozenset() and node.call_sites == ()
+            and node.may_escape is False)
+
+
 _PINS = ("ANALYSIS_ABRUPT_FINALLY_EXPECTED_ROOT", "ANALYSIS_ABRUPT_FINALLY_CFG_SHA256")
 
 def _origin():
@@ -79,8 +91,7 @@ def test_original_cfg_refuses_missing_explicit_unwind_paths(body):
     # Every unchanged one-line body is inserted on physical source row two.
     assert abrupt.lineno == audit.lineno == 2
     assert abrupt in _reachable(cfg)
-    frames = [node for node in cfg.successors(abrupt)
-              if node.lineno == -1 and node.label == 'finally-entry']
+    frames = [node for node in cfg.successors(abrupt) if _is_finally_entry(node)]
     assert frames, 'abrupt completion lacks a direct cleanup-entry edge'
     assert any(audit in _reachable_from(cfg, frame) for frame in frames), (
         'abrupt completion cannot reach the actual audit statement through cleanup')

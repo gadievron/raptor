@@ -7,6 +7,18 @@ import pytest
 from core.analysis import cfg_builder_java as builder
 from core.analysis.dataflow import reaching_defs
 
+def _is_finally_entry(node: builder.JavaCFGNode) -> bool:
+    """Match the canonical empty synthetic frame, including collision IDs."""
+    label, marker, serial = node.label.partition(" #")
+    return (isinstance(node, builder.JavaCFGNode) and node.kind == "stmt"
+            and node.lineno == -1 and label == "finally-entry"
+            and (not marker or (serial.isascii() and serial.isdecimal()
+                                and not serial.startswith("0")))
+            and node.defs == frozenset() and node.uses == frozenset()
+            and node.calls == frozenset() and node.call_sites == ()
+            and node.may_escape is False)
+
+
 _PINS = ("ANALYSIS_ENHANCED_FOR_EXPECTED_ROOT", "ANALYSIS_ENHANCED_FOR_CFG_SHA256")
 
 
@@ -137,7 +149,20 @@ def test_plain_iterable_has_no_synthetic_variable_or_protocol_calls():
     "String v=initial(); for(String item: values(v=once())) { try { return; } finally { recover(); } }",
 ])
 def test_existing_unsupported_jumps_and_abrupt_finally_still_refuse(body):
-    assert builder.build_java_intraproc_cfg(_source(body), "m") is None
+    cfg = builder.build_java_intraproc_cfg(_source(body), "m")
+    if "outer:" in body:
+        assert cfg is None
+        return
+    assert cfg is not None
+    once, cleanup = _call(cfg, "once"), _call(cfg, "recover")
+    abrupt, = [node for node in cfg.nodes() if node.label == "return;"]
+    assert abrupt.lineno == cleanup.lineno == 2
+    assert _reachable(cfg, cfg.entry_node, abrupt)
+    frames = [node for node in cfg.successors(abrupt) if _is_finally_entry(node)]
+    assert frames and any(cleanup in cfg.successors(frame) for frame in frames)
+    assert cfg.exit_node in cfg.successors(cleanup)
+    assert not _reachable(cfg, once, once, nonempty=True)
+    assert reaching_defs(cfg).at(cleanup, "v") == frozenset({once})
 
 
 def test_raw_unicode_source_geometry_refusal_preserved():
