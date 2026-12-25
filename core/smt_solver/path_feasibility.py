@@ -370,7 +370,7 @@ def _parse_typed_expr(
 ) -> _TypedExpression | Rejection:
     """Publish scalar bindings only after the complete expression parses."""
     _validate_var_registry(vars_, profile)
-    pending_vars = dict(vars_)
+    pending_vars = dict(dict.items(vars_))
     result = _parse_typed_expr_in_frame(
         text, pending_vars, profile=profile, unsigned_names=unsigned_names,
     )
@@ -1176,7 +1176,7 @@ def _parse_condition(
     cast as scalar arithmetic or become an optional witness objective.
     """
     _validate_var_registry(vars_, profile)
-    pending_vars = dict(vars_)
+    pending_vars = dict(dict.items(vars_))
     pending_calls: dict[str, str] | None = {} if anon_map is not None else None
     pending_axioms: list[tuple[str, Any]] | None = [] if axiom_sink is not None else None
     pending_summary_types: list[str] = []
