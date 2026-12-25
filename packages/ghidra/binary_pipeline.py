@@ -170,7 +170,127 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
         # issuer must capture the entire producer/view/formatter lifecycle;
         # neither this tuple nor a copied read scope is a native credential.
         from core.audit.original_binary_input import original_binary_pipeline as original_binary_pipeline
-        with ((_binary_call_args:=(module,copy_module,original_read,read,backend)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','original_binary_pipeline') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]:
+        _binary_call_args = (module, copy_module, original_read, read, backend)
+        _binary_call_kwargs = {}
+        _binary_accessor = _BINARY_ACCESSOR_BINDING
+        # Validate the captured registry accessor before asking it for an endpoint.
+        # Accessor fields: function/code/globals/defaults (0..4), owning module/name
+        # (5/6), sys namespace/modules (7/8), closure/captured cell identities (9/10).
+        # Compare key types by identity, avoiding user-defined equality methods.
+        if not (
+            type(_binary_accessor) is tuple
+            and len(_binary_accessor) == 11
+            and (type(_binary_accessor[0]) is _BinaryFunctionType)
+            and (type(_binary_accessor[2]) is dict)
+            and frozenset(map(id, map(type, dict.keys(_binary_accessor[2])))).issubset((id(str),))
+            and (type(_binary_accessor[5]) is _BinaryModuleType)
+            and (_BinaryModuleType.__getattribute__(_binary_accessor[5], "__dict__") is _binary_accessor[2])
+            and (type(_binary_accessor[7]) is dict)
+            and frozenset(map(id, map(type, dict.keys(_binary_accessor[7])))).issubset((id(str),))
+            and (dict.get(_binary_accessor[7], "modules") is _binary_accessor[8])
+            and (type(_binary_accessor[8]) is dict)
+            and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_accessor[8]))))).issubset(
+                (id(str),)
+            )
+            and (dict.get(_binary_accessor[8], _binary_accessor[6]) is _binary_accessor[5])
+            # Check the captured closure, then the accessor definition itself.
+            and (_binary_accessor[0].__closure__ is _binary_accessor[9])
+            and (
+                tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_accessor[9]])
+                == _binary_accessor[10]
+            )
+            and (dict.get(_binary_accessor[2], "get_original_endpoint") is _binary_accessor[0])
+            and (_binary_accessor[0].__code__ is _binary_accessor[1])
+            and (_binary_accessor[0].__globals__ is _binary_accessor[2])
+            and (_binary_accessor[0].__defaults__ is _binary_accessor[3])
+            and (_binary_accessor[0].__kwdefaults__ is _binary_accessor[4])
+        ):
+            raise ValueError("original_binary_endpoint_accessor_changed")
+        # Resolve through the authenticated registry, not the mutable imported name.
+        _binary_profiles = _binary_accessor[0](
+            "core.audit.original_binary_input", "original_binary_pipeline"
+        )
+        # Validate every recorded function profile, including wrapped functions.
+        # Profile fields: binding namespace/name (0/1), function/code/globals (2/3/4),
+        # positional defaults (5), keyword defaults and saved items (6/7),
+        # closure and saved cell contents (8/9), and __wrapped__ (10).
+        # Keep all([...]) eager: every profile is checked before accepting the set.
+        if not (
+            type(_binary_profiles) is tuple
+            and 0 < len(_binary_profiles) <= 16
+            and all(
+                [
+                    type(_binary_profile) is tuple
+                    and len(_binary_profile) == 11
+                    and (type(_binary_profile[2]) is _BinaryFunctionType)
+                    and (type(_binary_profile[4]) is dict)
+                    and frozenset(map(id, map(type, dict.keys(_binary_profile[4])))).issubset(
+                        (id(str),)
+                    )
+                    and (
+                        # The exported name must still point to the recorded function.
+                        _binary_profile[0] is None
+                        or (
+                            type(_binary_profile[0]) is dict
+                            and frozenset(
+                                map(id, map(type, dict.keys(_binary_profile[0])))
+                            ).issubset((id(str),))
+                            and (dict.get(_binary_profile[0], _binary_profile[1]) is _binary_profile[2])
+                        )
+                    )
+                    and (
+                        # Keyword defaults must retain both their object and saved entries.
+                        _binary_profile[6] is None
+                        or (
+                            type(_binary_profile[6]) is dict
+                            and len(_binary_profile[6]) == len(_binary_profile[7])
+                            and frozenset(
+                                map(id, map(type, dict.keys(_binary_profile[6])))
+                            ).issubset((id(str),))
+                            and all(
+                                [
+                                    dict.__contains__(_binary_profile[6], _binary_pk)
+                                    and dict.__getitem__(_binary_profile[6], _binary_pk)
+                                    is _binary_pv
+                                    for _binary_pk, _binary_pv in _binary_profile[7]
+                                ]
+                            )
+                        )
+                    )
+                    and (
+                        # Closure cells must retain their recorded objects.
+                        _binary_profile[8] is None
+                        or (
+                            len(_binary_profile[8]) == len(_binary_profile[9])
+                            and all(
+                                [
+                                    _binary_pc.cell_contents is _binary_pv
+                                    for _binary_pc, _binary_pv in zip(
+                                        _binary_profile[8], _binary_profile[9]
+                                    )
+                                ]
+                            )
+                        )
+                    )
+                    and (type(_binary_profile[2].__dict__) is dict)
+                    and frozenset(
+                        map(id, map(type, dict.keys(_binary_profile[2].__dict__)))
+                    ).issubset((id(str),))
+                    # Check decorator wrapping and the retained function definition.
+                    and (dict.get(_binary_profile[2].__dict__, "__wrapped__") is _binary_profile[10])
+                    and (_binary_profile[2].__code__ is _binary_profile[3])
+                    and (_binary_profile[2].__globals__ is _binary_profile[4])
+                    and (_binary_profile[2].__defaults__ is _binary_profile[5])
+                    and (_binary_profile[2].__kwdefaults__ is _binary_profile[6])
+                    and (_binary_profile[2].__closure__ is _binary_profile[8])
+                    for _binary_profile in _binary_profiles
+                ]
+            )
+        ):
+            raise ValueError("original_binary_endpoint_definition_changed")
+        # Call directly from this generator so the consumer retains the original
+        # producer lifetime and exception propagation through the context manager.
+        with _binary_profiles[0][2](*_binary_call_args, **_binary_call_kwargs):
             yield module, read
         if (not module.current() or not read.current()
                 or not original_read.current() or not _definitions_current()
@@ -179,7 +299,132 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
 
 
 from core.audit.original_binary_input import seal_original_binary_producer as seal_original_binary_producer
-((_binary_call_args:=(original_raw_binary_cache.__wrapped__,_DEFINITIONS,_BINDINGS)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','seal_original_binary_producer') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]  # type: ignore[attr-defined]  # contextmanager retains original generator in __wrapped__; runtime custody checks it.
+# contextmanager keeps the original generator in __wrapped__; custody checks it.
+_binary_call_args = (
+    original_raw_binary_cache.__wrapped__,  # type: ignore[attr-defined]
+    _DEFINITIONS,
+    _BINDINGS,
+)
+_binary_call_kwargs = {}
+_binary_accessor = _BINARY_ACCESSOR_BINDING
+# Validate the captured registry accessor before asking it for an endpoint.
+# Accessor fields: function/code/globals/defaults (0..4), owning module/name
+# (5/6), sys namespace/modules (7/8), closure/captured cell identities (9/10).
+# Compare key types by identity, avoiding user-defined equality methods.
+if not (
+    type(_binary_accessor) is tuple
+    and len(_binary_accessor) == 11
+    and (type(_binary_accessor[0]) is _BinaryFunctionType)
+    and (type(_binary_accessor[2]) is dict)
+    and frozenset(map(id, map(type, dict.keys(_binary_accessor[2])))).issubset((id(str),))
+    and (type(_binary_accessor[5]) is _BinaryModuleType)
+    and (_BinaryModuleType.__getattribute__(_binary_accessor[5], "__dict__") is _binary_accessor[2])
+    and (type(_binary_accessor[7]) is dict)
+    and frozenset(map(id, map(type, dict.keys(_binary_accessor[7])))).issubset((id(str),))
+    and (dict.get(_binary_accessor[7], "modules") is _binary_accessor[8])
+    and (type(_binary_accessor[8]) is dict)
+    and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_accessor[8]))))).issubset(
+        (id(str),)
+    )
+    and (dict.get(_binary_accessor[8], _binary_accessor[6]) is _binary_accessor[5])
+    # Check the captured closure, then the accessor definition itself.
+    and (_binary_accessor[0].__closure__ is _binary_accessor[9])
+    and (
+        tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_accessor[9]])
+        == _binary_accessor[10]
+    )
+    and (dict.get(_binary_accessor[2], "get_original_endpoint") is _binary_accessor[0])
+    and (_binary_accessor[0].__code__ is _binary_accessor[1])
+    and (_binary_accessor[0].__globals__ is _binary_accessor[2])
+    and (_binary_accessor[0].__defaults__ is _binary_accessor[3])
+    and (_binary_accessor[0].__kwdefaults__ is _binary_accessor[4])
+):
+    raise ValueError("original_binary_endpoint_accessor_changed")
+# Resolve through the authenticated registry, not the mutable imported name.
+_binary_profiles = _binary_accessor[0](
+    "core.audit.original_binary_input", "seal_original_binary_producer"
+)
+# Validate every recorded function profile, including wrapped functions.
+# Profile fields: binding namespace/name (0/1), function/code/globals (2/3/4),
+# positional defaults (5), keyword defaults and saved items (6/7),
+# closure and saved cell contents (8/9), and __wrapped__ (10).
+# Keep all([...]) eager: every profile is checked before accepting the set.
+if not (
+    type(_binary_profiles) is tuple
+    and 0 < len(_binary_profiles) <= 16
+    and all(
+        [
+            type(_binary_profile) is tuple
+            and len(_binary_profile) == 11
+            and (type(_binary_profile[2]) is _BinaryFunctionType)
+            and (type(_binary_profile[4]) is dict)
+            and frozenset(map(id, map(type, dict.keys(_binary_profile[4])))).issubset(
+                (id(str),)
+            )
+            and (
+                # The exported name must still point to the recorded function.
+                _binary_profile[0] is None
+                or (
+                    type(_binary_profile[0]) is dict
+                    and frozenset(
+                        map(id, map(type, dict.keys(_binary_profile[0])))
+                    ).issubset((id(str),))
+                    and (dict.get(_binary_profile[0], _binary_profile[1]) is _binary_profile[2])
+                )
+            )
+            and (
+                # Keyword defaults must retain both their object and saved entries.
+                _binary_profile[6] is None
+                or (
+                    type(_binary_profile[6]) is dict
+                    and len(_binary_profile[6]) == len(_binary_profile[7])
+                    and frozenset(
+                        map(id, map(type, dict.keys(_binary_profile[6])))
+                    ).issubset((id(str),))
+                    and all(
+                        [
+                            dict.__contains__(_binary_profile[6], _binary_pk)
+                            and dict.__getitem__(_binary_profile[6], _binary_pk)
+                            is _binary_pv
+                            for _binary_pk, _binary_pv in _binary_profile[7]
+                        ]
+                    )
+                )
+            )
+            and (
+                # Closure cells must retain their recorded objects.
+                _binary_profile[8] is None
+                or (
+                    len(_binary_profile[8]) == len(_binary_profile[9])
+                    and all(
+                        [
+                            _binary_pc.cell_contents is _binary_pv
+                            for _binary_pc, _binary_pv in zip(
+                                _binary_profile[8], _binary_profile[9]
+                            )
+                        ]
+                    )
+                )
+            )
+            and (type(_binary_profile[2].__dict__) is dict)
+            and frozenset(
+                map(id, map(type, dict.keys(_binary_profile[2].__dict__)))
+            ).issubset((id(str),))
+            # Check decorator wrapping and the retained function definition.
+            and (dict.get(_binary_profile[2].__dict__, "__wrapped__") is _binary_profile[10])
+            and (_binary_profile[2].__code__ is _binary_profile[3])
+            and (_binary_profile[2].__globals__ is _binary_profile[4])
+            and (_binary_profile[2].__defaults__ is _binary_profile[5])
+            and (_binary_profile[2].__kwdefaults__ is _binary_profile[6])
+            and (_binary_profile[2].__closure__ is _binary_profile[8])
+            for _binary_profile in _binary_profiles
+        ]
+    )
+):
+    raise ValueError("original_binary_endpoint_definition_changed")
+# This must remain a direct module-level call. The sealing endpoint checks
+# its immediate caller's frame to enroll the original producer exactly once.
+_binary_profiles[0][2](*_binary_call_args, **_binary_call_kwargs)
 
 
 class _NativeInventoryOperation:
@@ -398,7 +643,123 @@ def _run_native_binary_audit_in_operation(config, review_fn, operation, *, on_pr
         if (type(options) is not dict or type(options.get('target_path')) is not str
                 or Path(options['target_path']).resolve()!=module.resolved_path):
             raise ValueError('original binary run configuration unavailable')
-        selected=((_binary_call_args:=(module.resolved_path,)),(_binary_call_kwargs:={'files':[]}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','binary_dependency_snapshot') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4][5][0]
+        _binary_call_args = (module.resolved_path,)
+        _binary_call_kwargs = {"files": []}
+        _binary_accessor = _BINARY_ACCESSOR_BINDING
+        if not (
+            type(_binary_accessor) is tuple
+            and len(_binary_accessor) == 11
+            and (type(_binary_accessor[0]) is _BinaryFunctionType)
+            and (type(_binary_accessor[2]) is dict)
+            and frozenset(map(id, map(type, dict.keys(_binary_accessor[2])))).issubset(
+                (id(str),)
+            )
+            and (type(_binary_accessor[5]) is _BinaryModuleType)
+            and (
+                _BinaryModuleType.__getattribute__(_binary_accessor[5], "__dict__")
+                is _binary_accessor[2]
+            )
+            and (type(_binary_accessor[7]) is dict)
+            and frozenset(map(id, map(type, dict.keys(_binary_accessor[7])))).issubset(
+                (id(str),)
+            )
+            and (dict.get(_binary_accessor[7], "modules") is _binary_accessor[8])
+            and (type(_binary_accessor[8]) is dict)
+            and frozenset(
+                map(id, map(type, dict.keys(dict.copy(_binary_accessor[8]))))
+            ).issubset((id(str),))
+            and (dict.get(_binary_accessor[8], _binary_accessor[6]) is _binary_accessor[5])
+            and (_binary_accessor[0].__closure__ is _binary_accessor[9])
+            and (
+                tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_accessor[9]])
+                == _binary_accessor[10]
+            )
+            and (dict.get(_binary_accessor[2], "get_original_endpoint") is _binary_accessor[0])
+            and (_binary_accessor[0].__code__ is _binary_accessor[1])
+            and (_binary_accessor[0].__globals__ is _binary_accessor[2])
+            and (_binary_accessor[0].__defaults__ is _binary_accessor[3])
+            and (_binary_accessor[0].__kwdefaults__ is _binary_accessor[4])
+        ):
+            raise ValueError("original_binary_endpoint_accessor_changed")
+        _binary_profiles = _binary_accessor[0](
+            "core.audit.original_binary_input", "binary_dependency_snapshot"
+        )
+        if not (
+            type(_binary_profiles) is tuple
+            and 0 < len(_binary_profiles) <= 16
+            and all(
+                [
+                    type(_binary_profile) is tuple
+                    and len(_binary_profile) == 11
+                    and (type(_binary_profile[2]) is _BinaryFunctionType)
+                    and (type(_binary_profile[4]) is dict)
+                    and frozenset(map(id, map(type, dict.keys(_binary_profile[4])))).issubset(
+                        (id(str),)
+                    )
+                    and (
+                        _binary_profile[0] is None
+                        or (
+                            type(_binary_profile[0]) is dict
+                            and frozenset(
+                                map(id, map(type, dict.keys(_binary_profile[0])))
+                            ).issubset((id(str),))
+                            and (
+                                dict.get(_binary_profile[0], _binary_profile[1])
+                                is _binary_profile[2]
+                            )
+                        )
+                    )
+                    and (
+                        _binary_profile[6] is None
+                        or (
+                            type(_binary_profile[6]) is dict
+                            and len(_binary_profile[6]) == len(_binary_profile[7])
+                            and frozenset(
+                                map(id, map(type, dict.keys(_binary_profile[6])))
+                            ).issubset((id(str),))
+                            and all(
+                                [
+                                    dict.__contains__(_binary_profile[6], _binary_pk)
+                                    and dict.__getitem__(_binary_profile[6], _binary_pk)
+                                    is _binary_pv
+                                    for _binary_pk, _binary_pv in _binary_profile[7]
+                                ]
+                            )
+                        )
+                    )
+                    and (
+                        _binary_profile[8] is None
+                        or (
+                            len(_binary_profile[8]) == len(_binary_profile[9])
+                            and all(
+                                [
+                                    _binary_pc.cell_contents is _binary_pv
+                                    for _binary_pc, _binary_pv in zip(
+                                        _binary_profile[8], _binary_profile[9]
+                                    )
+                                ]
+                            )
+                        )
+                    )
+                    and (type(_binary_profile[2].__dict__) is dict)
+                    and frozenset(
+                        map(id, map(type, dict.keys(_binary_profile[2].__dict__)))
+                    ).issubset((id(str),))
+                    and (
+                        dict.get(_binary_profile[2].__dict__, "__wrapped__")
+                        is _binary_profile[10]
+                    )
+                    and (_binary_profile[2].__code__ is _binary_profile[3])
+                    and (_binary_profile[2].__globals__ is _binary_profile[4])
+                    and (_binary_profile[2].__defaults__ is _binary_profile[5])
+                    and (_binary_profile[2].__kwdefaults__ is _binary_profile[6])
+                    and (_binary_profile[2].__closure__ is _binary_profile[8])
+                    for _binary_profile in _binary_profiles
+                ]
+            )
+        ):
+            raise ValueError("original_binary_endpoint_definition_changed")
+        selected = _binary_profiles[0][2](*_binary_call_args, **_binary_call_kwargs)[5][0]
         options['binary_native_backend_path']=selected
         _json.save_json(options_path,options,stream=True)
         # The maintained builder may have recorded the ELF file's own vaddrs
