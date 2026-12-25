@@ -31,3 +31,15 @@ def _owned_tool_scratch():
 
     with isolated_scratch_keepalive():
         yield
+
+
+@pytest.fixture
+def _owned_coverage_key_metadata(_isolated_mac_keys):
+    """Own healthy key metadata only for explicitly selected coverage cases."""
+    import os
+    from pathlib import Path
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
