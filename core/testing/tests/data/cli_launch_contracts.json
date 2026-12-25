@@ -455,7 +455,7 @@
     "core/orchestration/tests/test_context_map_crypto.py": "48768dbf58eeaaff1a8ce9727a05b91597492edfc9a0dde24cf2c2cb3c833084",
     "core/orchestration/tests/test_context_map_sinks.py": "0b7e460857c11e1ac6e106977b522ee7dd7e6485e3f243087e09fa6a809a6324",
     "core/orchestration/tests/test_context_map_taint.py": "9a5e9eaa5bd47dad32bdb85ee03e020e1e058b7b05abfc3461383c0abef706f1",
-    "core/orchestration/tests/test_enrich_shim_contracts.py": "3a6a21095edd90e6c11de9ab2e7e14b5294cc74ba3d006d8cee33990287e5499",
+    "core/orchestration/tests/test_enrich_shim_contracts.py": "33abcfbcc228521873672d2250f303a109075da28287443d0ded91a87ec6dac2",
     "core/orchestration/tests/test_enrich_shims_checklist_reuse.py": "de24a78e8d8f94eed96b41a013d26a2f0e04b711f50e359f089852fbe77c4362",
     "core/orchestration/tests/test_enrich_sites_gate.py": "20253ec1793d59f340b3b5982fd6b7b99314c4d040af122ad23c10991d2e325d",
     "core/orchestration/tests/test_frida_validation_bridge.py": "693c34de866cad495a34a61ed352df270df9a5b2cc8cd8f78147bf9d80ffd247",
