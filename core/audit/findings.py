@@ -394,7 +394,7 @@ def _original_findings_lock(out_dir: Path, expected_data_home):
                  | os.O_CLOEXEC | os.O_NONBLOCK)
         handle = None
         primary = None
-        faults = []
+        faults: list[BaseException] = []
         try:
             handle = open_original_writer_destination(
                 observation, lock_path, flags, 0o600, opener=os.open,
