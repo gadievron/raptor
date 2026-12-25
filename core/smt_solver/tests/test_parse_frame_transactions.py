@@ -208,3 +208,37 @@ def test_rejected_frame_does_not_consult_subclass_lookup_view(entry: str) -> Non
     assert dict.__getitem__(registry, "Value") is stored
     assert list(dict.keys(registry)) == ["Value"]
     assert registry.reads == []
+
+
+class _DiscardedRegistryUpdate(dict[str, object]):
+    def __init__(self, value: object) -> None:
+        super().__init__({"Keep": value})
+        self.updates = 0
+
+    def update(self, *args: object, **kwargs: object) -> None:
+        self.updates += 1
+
+
+@pytest.mark.parametrize("entry", ["bits", "typed", "condition"])
+@pytest.mark.parametrize("accepted", [False, True])
+def test_frame_commits_to_stored_registry(entry: str, accepted: bool) -> None:
+    from core.smt_solver import z3
+
+    kept = z3.BitVec("Keep", PROFILE.width)
+    registry = _DiscardedRegistryUpdate(kept)
+    text = "Fresh" if accepted else "Fresh @"
+    if entry == "bits":
+        result = paths._parse_expr(text, registry, profile=PROFILE)
+    elif entry == "typed":
+        result = paths._parse_typed_expr(text, registry, profile=PROFILE)
+    else:
+        result = paths._parse_condition(text + " == 7", registry, profile=PROFILE)
+    assert isinstance(result, Rejection) is not accepted
+    assert dict.__getitem__(registry, "Keep") is kept
+    assert registry.updates == 0
+    if accepted:
+        fresh = dict.__getitem__(registry, "Fresh")
+        assert z3.is_bv(fresh)
+        assert z3.BitVec("Fresh", PROFILE.width).eq(fresh)
+    else:
+        assert list(dict.keys(registry)) == ["Keep"]

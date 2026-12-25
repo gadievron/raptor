@@ -375,7 +375,7 @@ def _parse_typed_expr(
         text, pending_vars, profile=profile, unsigned_names=unsigned_names,
     )
     if not isinstance(result, Rejection):
-        vars_.update(pending_vars)
+        dict.update(vars_, pending_vars)
     return result
 
 
@@ -1186,7 +1186,7 @@ def _parse_condition(
         summary_type_sink=pending_summary_types,
     )
     if not isinstance(result, Rejection):
-        vars_.update(pending_vars)
+        dict.update(vars_, pending_vars)
         if anon_map is not None and pending_calls is not None:
             anon_map.update(pending_calls)
         if axiom_sink is not None and pending_axioms is not None:
