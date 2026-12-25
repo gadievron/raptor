@@ -68,7 +68,7 @@ class TestQuietThirdPartyLoggers:
     def test_botocore_info_does_not_reach_stream_handlers(
         self, root_capture: _CaptureHandler,
     ) -> None:
-        core_logging.quiet_third_party_loggers()
+        core_logging._quiet_third_party_loggers()
         logging.getLogger("botocore.credentials").info(
             "Found credentials from IAM Role: %s", "fixture-role",
         )
@@ -78,7 +78,7 @@ class TestQuietThirdPartyLoggers:
     def test_botocore_warning_still_reaches_stream_handlers(
         self, root_capture: _CaptureHandler,
     ) -> None:
-        core_logging.quiet_third_party_loggers()
+        core_logging._quiet_third_party_loggers()
         logging.getLogger("botocore.credentials").warning(
             "Refreshing temporary credentials failed",
         )
@@ -90,7 +90,7 @@ class TestQuietThirdPartyLoggers:
     def test_every_named_sdk_logger_is_capped(
         self, root_capture: _CaptureHandler,
     ) -> None:
-        core_logging.quiet_third_party_loggers()
+        core_logging._quiet_third_party_loggers()
         for name in _SDK_LOGGERS:
             assert not logging.getLogger(name).isEnabledFor(logging.INFO), (
                 f"{name} still admits INFO"
@@ -101,7 +101,7 @@ class TestQuietThirdPartyLoggers:
     def test_raptor_loggers_keep_info(
         self, root_capture: _CaptureHandler,
     ) -> None:
-        core_logging.quiet_third_party_loggers()
+        core_logging._quiet_third_party_loggers()
         assert logging.getLogger("raptor.core.audit").isEnabledFor(
             logging.INFO,
         )

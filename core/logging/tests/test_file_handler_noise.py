@@ -126,7 +126,7 @@ class TestOwnerOnlyFileHandler:
         assert _group_other_bits(log_path) == 0
 
     def test_not_mistaken_for_console_handler(self, tmp_path):
-        # ``set_console_log_level`` mutates console handlers only; the
+        # ``_set_console_log_level`` mutates console handlers only; the
         # audit handler must stay out of that set.
         handler = core_logging._OwnerOnlyFileHandler(
             str(tmp_path / "audit.jsonl"), delay=True,
