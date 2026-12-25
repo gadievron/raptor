@@ -1296,7 +1296,7 @@
     "packages/sca/supply_chain/tests/test_pattern_data_census.py": "347f1486ac70c2f0d5e1742c32236139d1926933a0ce6510915c1df33d3ca1f9",
     "packages/sca/supply_chain/tests/test_workflow_signing.py": "5a78338ba970bb6319623c33e4b27e00b7e5d3263f536db961ade163f2d63a6b",
     "packages/sca/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "packages/sca/tests/conftest.py": "4716ef606c58047ac5a6d486e448459441716915011952535837cdcd37fb40cc",
+    "packages/sca/tests/conftest.py": "c5c9a9cb6d361a7d00846caae51b57a594bc0d738dce574afc12f3c4229ce37a",
     "packages/sca/tests/test_bump_e2e.py": "7732efaba37c7bf8cf8e8d79038bfce0deac140eedca0b86248b6275a47adc20",
     "packages/sca/tests/test_cache_budget.py": "1810742e74ab1fc1e01319a2b7114ef8c8080dca444e8fb33f2ffae1744bb168",
     "packages/sca/tests/test_cli_smoke.py": "0b0be0d453991260c7f1b04019df4d2a24f0f3d2418f8046383ae54c374aaecc",

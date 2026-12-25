@@ -20,6 +20,7 @@ Net effect on the dev box: removes ~1s from every test that calls
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -138,4 +139,31 @@ def _owned_sca_scratch():
     with isolated_module_state(tmp_reaper, {
         "_RUNTIME_DIR_PREFIXES": set(tmp_reaper._RUNTIME_DIR_PREFIXES),
     }), isolated_scratch_keepalive():
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _owned_scorecard_wiring_metadata(
+    request: pytest.FixtureRequest, _registry_paths,
+):
+    node = request.node
+    if (
+        not isinstance(node, pytest.Function)
+        or node.path != Path(__file__).with_name("test_scorecard_wiring.py")
+        or node.cls is not None
+        or node.originalname not in {
+            "test_learning_mode_runs_both_cheap_and_full",
+            "test_disagreement_records_incorrect",
+            "test_short_circuit_skips_full_when_cell_trusted",
+            "test_decision_class_is_ecosystem_keyed",
+        }
+    ):
+        yield
+        return
+
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
         yield
