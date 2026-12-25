@@ -1,10 +1,17 @@
 """Source census follows report registration without importing commands."""
 from pathlib import Path
-import runpy
+import sys
+from unittest.mock import patch
 
 import pytest
 
-CENSUS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "reporting_command_census.py"))["census"]
+_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "reporting_command_census.py"
+with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+    import reporting_command_census as _census_module
+if (_census_module.__file__ is None
+        or Path(_census_module.__file__).resolve() != _SCRIPT.resolve()):
+    raise ImportError("reporting_command_census belongs to a different checkout")
+CENSUS = _census_module.census
 FLAGS = '''
 def register(parser):
     parser.add_argument("--report-format")

@@ -37,7 +37,6 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
-    ".github/scripts/tests/test_check_reporting_commands.py": "d42629f9ab3d85937bf1f2379446eec1e1639c03a4b856ccefbbe36c84d0396d",
     ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
@@ -122,7 +121,6 @@
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "dc59bc7220c7aa66766ae7de163b76a272f6ead4b7f864cbecf6e506c2ee36f8",
     ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
-    ".github/tests/test_reporting_command_census.py": "0bb0f06e84009ac4a875ce68d867bd9d1d03c886461df585294d161382ff65fc",
     ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
@@ -2778,14 +2776,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_check_mypy_universe.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_reporting_commands.py",
-      "scope": "gate",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_reporting_commands.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
     },
     {
       "path": ".github/scripts/tests/test_check_scripts_isolation.py",
@@ -7146,14 +7136,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_report_sbom_licenses.py:test_report_import_requires_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_reporting_command_census.py",
-      "scope": "",
-      "signature": "d14d02af944d0f82dd2da19cbd92857e98ee9a417b6ab2379c8fbe31e9654cd2",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_reporting_command_census.py:<module>: Imports only a stdlib AST reporting census with runpy; command modules/parsers are deliberately not imported/executed. New owned-in-process record."
     },
     {
       "path": ".github/tests/test_retry_macos_allocation.py",

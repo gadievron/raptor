@@ -165,17 +165,20 @@ def census(root: Path) -> list[dict]:
         module = ".".join(parts)
         global_imports = _imports(tree.body, package)
         declarations = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
-        for scope in [tree, *declarations]:
-            nodes = list(_nodes(scope))
-            names = ([arg.arg for arg in [*scope.args.posonlyargs, *scope.args.args, *scope.args.kwonlyargs]]
-                     if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)) else [])
-            positional_count = len(scope.args.posonlyargs) + len(scope.args.args) if names else 0
+        for scope_node in [tree, *declarations]:
+            nodes = list(_nodes(scope_node))
+            if isinstance(scope_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names = [arg.arg for arg in [*scope_node.args.posonlyargs, *scope_node.args.args, *scope_node.args.kwonlyargs]]
+                positional_count = len(scope_node.args.posonlyargs) + len(scope_node.args.args) if names else 0
+            else:
+                names = []
+                positional_count = 0
             imports = {**global_imports, **_imports(nodes, package)}
             # Only module-level functions are resolved as importable helpers.
             # Nested/class methods with the same name must not replace them.
-            key = module + "." + scope.name if scope in tree.body and names else None
-            scopes.append((str(relative), module, getattr(scope, "name", "module"), nodes, names, imports, key, positional_count))
-    registrars = {}
+            key = module + "." + scope_node.name if scope_node in tree.body and names else None
+            scopes.append((str(relative), module, getattr(scope_node, "name", "module"), nodes, names, imports, key, positional_count))
+    registrars: dict[str, tuple[list[str], set[str], int]] = {}
     # Bounded source tracing is not execution or proof that a conditional call
     # is reached. Cycles without flag evidence stop without granting coverage.
     for _ in range(16):
