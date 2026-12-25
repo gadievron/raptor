@@ -9,7 +9,7 @@ lint in confusing ways.
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,10 +19,19 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "check_command_metadata.py"
 
 @pytest.fixture(scope="module")
 def mod():
-    spec = importlib.util.spec_from_file_location(
-        "check_command_metadata", _SCRIPT)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    previous_path = sys.path
+    try:
+        sys.path = [str(_SCRIPT.parent), *previous_path]
+        import check_command_metadata as m
+    finally:
+        sys.path = previous_path
+    origin = getattr(m, "__file__", None)
+    spec = getattr(m, "__spec__", None)
+    if (not isinstance(origin, str) or spec is None
+            or not isinstance(spec.origin, str)
+            or Path(origin).resolve() != _SCRIPT.resolve()
+            or Path(spec.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("check_command_metadata was loaded from a foreign source")
     return m
 
 

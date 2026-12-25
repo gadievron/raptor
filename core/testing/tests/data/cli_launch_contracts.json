@@ -35,12 +35,9 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_ast_census.py": "ad139b3ff37e7c8bc692d05b2ca4b2134232383743eaa28f67dbea87b8e25207",
-    ".github/scripts/tests/test_check_canonical_json.py": "32063bf1594c28340697542e2cb12db9e6c925ee07354439c5a834f459d43961",
-    ".github/scripts/tests/test_check_command_metadata.py": "42c1729a52932ba245306c10a02f53bbdd969b40d950f7a2dbeb385af2a9463d",
     ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
-    ".github/scripts/tests/test_check_optional_dep_imports.py": "cd22813065840222b5aecec9c1d62f54b07d5cbb697108684d7e5231b46d248d",
     ".github/scripts/tests/test_check_reporting_commands.py": "d42629f9ab3d85937bf1f2379446eec1e1639c03a4b856ccefbbe36c84d0396d",
     ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
@@ -2767,22 +2764,6 @@
       "purpose": ".github/scripts/tests/test_ast_census.py:visitor_module: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/scripts/tests/test_check_canonical_json.py",
-      "scope": "det",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_canonical_json.py:det: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_command_metadata.py",
-      "scope": "mod",
-      "signature": "a6c9739e4e9dd3a0f8c2990e62e208c611ac5bd09ea892f357b3901fd398da2e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_command_metadata.py:mod: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
       "path": ".github/scripts/tests/test_check_miswiring_detector.py",
       "scope": "_load_detector",
       "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
@@ -2805,14 +2786,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_check_mypy_universe.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_optional_dep_imports.py",
-      "scope": "det",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_optional_dep_imports.py:det: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_check_reporting_commands.py",
