@@ -79,7 +79,7 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
         '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire',
         '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
         '--junitxml=$RUNNER_TEMP/pytest-fast.xml',
-        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}', '${detector_deselect[@]}', '${pristine_deselect[@]}',
+        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}', '${detector_deselect[@]}', '${pristine_deselect[@]}', '${findings_deselect[@]}',
         '$TEST_FILES', '||', 'rc=$?',
     ]
     # The bulk batch excludes exactly the cases owned by the serial fresh-key step.
@@ -136,6 +136,46 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
     assert re.search(r'(?m)^RAPTOR_MAX_SESSION_SECONDS=300 \\$', pristine_script)
     assert 'pid=$!' in pristine_script
     assert 'wait "$pid" || rc=$?' in pristine_script
+    findings_node = (
+        'core/security/tests/test_original_findings_descriptor_caller.py::'
+        'test_original_findings_payload_joins_explicit_outer_scope'
+    )
+    findings = _required_step('findings_entry_tests')
+    findings_script = field(findings, 'run')
+    assert field(findings, 'if') == '${{ !cancelled() }}'
+    assert findings.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
+    assert 'continue-on-error' not in findings
+    findings_deselect = re.search(
+        r'(?m)^    findings_deselect=\(\n((?:      "--deselect=[^"\n]+"\n)+)    \)$',
+        script,
+    )
+    assert findings_deselect is not None
+    assert shlex.split(findings_deselect[1]) == ['--deselect=' + findings_node]
+    selected_file = 'if [ "$file" = ' + findings_node.split('::')[0] + ' ]; then'
+    assert selected_file in script and selected_file in findings_script
+    findings_command = re.search(r'^python -m pytest .*? &$' , findings_script, re.M | re.S)
+    assert findings_command is not None
+    assert findings_script.count('python -m pytest ') == 1
+    assert shlex.split(findings_command[0].replace('\\\n', ' ')) == [
+        'python', '-m', 'pytest', '-p', 'core.testing.llm_tripwire',
+        '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire',
+        '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
+        '-n', '0', findings_node,
+        '--junitxml=$RUNNER_TEMP/pytest-findings-entry.xml', '&',
+    ]
+    assert re.search(r'(?m)^pid=\$!$', findings_script)
+    assert 'wait "$pid" || rc=$?' in findings_script
+    assert findings_script.endswith('exit "$rc"\n')
+    findings_report = _required_step('findings_entry_reports')
+    assert field(findings_report, 'uses') == UPLOAD
+    assert field(findings_report, 'if') == "${{ always() && steps.findings_entry_tests.outputs.selected == 'true' }}"
+    assert input_field(findings_report, 'path') == (
+        '${{ runner.temp }}/pytest-findings-entry.xml\n'
+        '${{ runner.temp }}/pytest-findings-entry-pid.txt\n'
+    )
+    assert input_field(findings_report, 'if-no-files-found') == 'error'
+    assert input_field(findings_report, 'retention-days') == '7'
+    assert 'continue-on-error' not in findings_report
     assert input_field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
     assert step.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
     assert re.search(r'(?m)^set -f(?:[ \t]+#.*)?$', script)
@@ -217,6 +257,9 @@ def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant,
     ('wrong-report-path', False), ('unguarded-upload', False),
     ('duplicate-owner', False), ('missing-owner', False),
     ('input-env-decoy', False), ('tripwire-report-leak', False),
+    ('missing-findings-owner', False), ('wrong-findings-bulk-node', False),
+    ('wrong-findings-owned-node', False), ('parallel-findings-exec', False),
+    ('wrong-findings-report', False),
 ])
 def test_owned_fast_report_fields_keep_real_roles(tmp_path, monkeypatch, variant, accepted):
     import importlib.util
@@ -250,6 +293,26 @@ def test_owned_fast_report_fields_keep_real_roles(tmp_path, monkeypatch, variant
     elif variant == 'input-env-decoy':
         upload['with'].pop('if-no-files-found')
         upload['env'] = {'if-no-files-found': 'error'}
+    elif variant == 'missing-findings-owner':
+        next(step for step in job['steps'] if step.get('id') == 'findings_entry_tests').pop('id')
+    elif variant == 'wrong-findings-bulk-node':
+        bulk = next(step for step in job['steps'] if step.get('id') == 'fast_tests')
+        bulk['run'] = bulk['run'].replace(
+            '--deselect=core/security/tests/test_original_findings_descriptor_caller.py::test_original_findings_payload_joins_explicit_outer_scope',
+            '--deselect=core/security/tests/test_original_findings_descriptor_caller.py::other_case',
+        )
+    elif variant == 'wrong-findings-owned-node':
+        entry = next(step for step in job['steps'] if step.get('id') == 'findings_entry_tests')
+        entry['run'] = entry['run'].replace(
+            'core/security/tests/test_original_findings_descriptor_caller.py::test_original_findings_payload_joins_explicit_outer_scope',
+            'core/security/tests/test_original_findings_descriptor_caller.py::other_case',
+        )
+    elif variant == 'parallel-findings-exec':
+        entry = next(step for step in job['steps'] if step.get('id') == 'findings_entry_tests')
+        entry['run'] = entry['run'].replace('-n 0 ', '-n 2 ')
+    elif variant == 'wrong-findings-report':
+        report = next(step for step in job['steps'] if step.get('id') == 'findings_entry_reports')
+        report['with']['path'] = '${{ runner.temp }}/pytest-fast.xml'
     elif variant == 'tripwire-report-leak':
         tripwire['with']['path'] += '\n${{ runner.temp }}/pytest-fast.xml'
     path = tmp_path / 'workflow.yml'
