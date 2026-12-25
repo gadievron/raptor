@@ -14,6 +14,42 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
+WITNESS_READER_MODULE = 'core/witness/tests/test_provenance_default_reader_lifetime.py'
+WITNESS_WRITER_SELECTORS = (
+    'core/witness/tests/test_provenance_writer_custody.py::test_original_creator_runs_with_genuine_writer_custody',
+    'core/witness/tests/test_provenance_writer_custody.py::test_live_epoch_refuses_before_witness_creator',
+    'core/witness/tests/test_provenance_writer_custody.py::test_actual_registration_fault_refuses_before_witness_creator',
+    'core/witness/tests/test_provenance_writer_custody.py::test_witness_path_drift_refuses_token_return',
+)
+
+AUDIT_VERIFICATION_SELECTORS = (
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected',
+    'core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt',
+)
+MODELS_CONFIGURATION_SELECTORS = (
+    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]',
+    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]',
+)
+
 # Finite mocked CLI witnesses; the source guard discovers installers independently.
 CONSUMERS = [
     ('nightly-self-test.yml', 'self-test'),
@@ -745,6 +781,10 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  *('--deselect=' + node for node in CORE_KEY_SELECTORS),
                  *('--deselect=' + node for node in DETECTOR_SELECTORS),
                  *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
+                 '--deselect=' + WITNESS_READER_MODULE,
+                 *('--deselect=' + node for node in MODELS_CONFIGURATION_SELECTORS),
+                 *('--deselect=' + node for node in AUDIT_VERIFICATION_SELECTORS),
+                 *('--deselect=' + node for node in WITNESS_WRITER_SELECTORS),
                  '-q', '--durations=25', '--tb=short',
                  '--junitxml=' + str(runner / 'fast-iter-2.xml')],
         'seed': '12345-2', 'budget': '2400',
@@ -813,7 +853,40 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         '${{ runner.temp }}/llm-hosts/endpoints.json',
         '${{ runner.temp }}/llm-hosts/server.log',
     }
-    assert sum(str(item.get('uses', '')).startswith('actions/upload-artifact@') for item in steps(source)) == 1
+    # Each separately executed partition owns its narrow report upload.
+    # Keep the original aggregate report and guard logs unchanged above.
+    uploads = [item for item in steps(source)
+               if str(item.get('uses', '')).startswith('actions/upload-artifact@')]
+    expected_names = {
+        'Upload test results',
+        'Upload process-isolated witness reader results',
+        'Upload process-isolated witness writer custody results',
+        'Upload process-isolated audit verification results',
+        'Upload process-isolated models configuration results',
+    }
+    assert len(uploads) == len(expected_names)
+    assert {item.get('name') for item in uploads} == expected_names
+    partitions = (
+        ('Upload process-isolated witness reader results', 'witness-fresh'),
+        ('Upload process-isolated witness writer custody results', 'witness-writer-fresh'),
+        ('Upload process-isolated audit verification results', 'dark-verify-fresh'),
+        ('Upload process-isolated models configuration results', 'models-config-fresh'),
+    )
+    artifact_names = {upload['with']['name']}
+    for label, prefix in partitions:
+        retained = named_step(source, label)
+        assert retained['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        assert retained.get('if') == '${{ always() }}'
+        assert 'continue-on-error' not in retained
+        assert retained['with']['if-no-files-found'] == 'error'
+        assert retained['with']['retention-days'] == '7'
+        assert retained['with']['name'] == 'pytest-' + prefix + '-${{ matrix.iteration }}'
+        assert retained['with']['name'] not in artifact_names
+        artifact_names.add(retained['with']['name'])
+        assert retained['with']['path'].splitlines() == [
+            '${{ runner.temp }}/pytest-' + prefix + '-*.xml',
+            '${{ runner.temp }}/pytest-' + prefix + '-pids.txt',
+        ]
 
 
 
@@ -1152,3 +1225,28 @@ def test_owned_scheduled_readers_decode_fields_without_executing_them(tmp_path, 
         with pytest.raises((AssertionError, KeyError, ValueError)):
             read()
     assert not (tmp_path / 'NEVER-EXECUTE').exists()
+
+
+@pytest.mark.parametrize('variant', [
+    'missing-reader', 'duplicate-name', 'success-only-upload',
+    'missing-pid', 'broad-glob', 'unpinned-upload',
+])
+def test_shuffled_standalone_witness_uploads_refuse_missing_or_broad_evidence(monkeypatch, variant):
+    source = json.loads(json.dumps(job('nightly_shuffled.yml', 'shuffled-fast')))
+    reader = named_step(source, 'Upload process-isolated witness reader results')
+    writer = named_step(source, 'Upload process-isolated witness writer custody results')
+    if variant == 'missing-reader':
+        source['steps'].remove(reader)
+    elif variant == 'duplicate-name':
+        writer['name'] = reader['name']
+    elif variant == 'success-only-upload':
+        writer['if'] = 'success()'
+    elif variant == 'missing-pid':
+        writer['with']['path'] = '${{ runner.temp }}/pytest-witness-writer-fresh-*.xml'
+    elif variant == 'broad-glob':
+        writer['with']['path'] = '${{ runner.temp }}/*.xml'
+    else:
+        writer['uses'] = 'actions/upload-artifact@main'
+    monkeypatch.setitem(globals(), 'job', lambda *_: source)
+    with pytest.raises(AssertionError):
+        test_shuffled_nightly_retains_guard_evidence_with_existing_report()

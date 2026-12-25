@@ -534,17 +534,16 @@ def _extract_fixture_dirs(
     dirs: set[Path] = set()
     test_dir = (repo / path).parent
 
-    if source_tree is None and division_nodes is None:
-        try:
-            source_tree = ast.parse(source, filename=str(path))
-        except (SyntaxError, ValueError):
-            return []
-
     # Collect BinOp / nodes that are NOT the left child of another /.
     # This gives us only the outermost (longest) chain, not sub-chains.
     if division_nodes is None:
-        divisions = []
-        pending = deque([source_tree])
+        if source_tree is None:
+            try:
+                source_tree = ast.parse(source, filename=str(path))
+            except (SyntaxError, ValueError):
+                return []
+        divisions: list[ast.BinOp] = []
+        pending: deque[ast.AST] = deque([source_tree])
         while pending:
             node = pending.popleft()
             # Parsed names and constants cannot contain path divisions.
@@ -557,10 +556,10 @@ def _extract_fixture_dirs(
         divisions = division_nodes
     inner_lefts = {id(node.left) for node in divisions}
 
-    for node in divisions:
-        if id(node) in inner_lefts:
+    for division in divisions:
+        if id(division) in inner_lefts:
             continue
-        parts = _resolve_path_div_chain(node)
+        parts = _resolve_path_div_chain(division)
         if not parts or parts[0] not in _FIXTURE_DIR_NAMES:
             continue
         candidate = test_dir
@@ -998,7 +997,7 @@ def compute_tier_dispatch(
         else:
             unowned_resources.append(rf)
     resource_files = unowned_resources
-    script_literals = {
+    script_literals: dict[str, set[Path]] = {
         literal: set() for path in changed_files
         if path.startswith(("bin/", "libexec/"))
         for literal in (path, Path(path).name)
@@ -1010,13 +1009,13 @@ def compute_tier_dispatch(
     helper_paths = [path for path in all_py if "tests" in path.parts
                     and not is_test_file(path)
                     and path.name not in {"__init__.py", "conftest.py"}]
-    helper_literals = {literal: set() for path in helper_paths
+    helper_literals: dict[str, set[Path]] = {literal: set() for path in helper_paths
                        for literal in (str(path), path.name)}
     references = {**script_literals, **helper_literals}
     graph_seeds = changed_py.intersection(all_py)
     if graph_seeds or resource_files or script_literals:
         print(f"Building import graph for {total} Python files...")
-    fixture_dirs_by_test = None
+    fixture_dirs_by_test: dict[Path, list[Path]] | None = None
     if resource_files:
         # Resources need fixture consumers even when the same change also
         # edits a script. Reuse each graph tree for both consumers.
@@ -1172,7 +1171,7 @@ def compute_tier_dispatch(
     pct = f"{len(closure) / total * 100:.0f}%" if total else "?"
     print(f"Closure: {len(closure)}/{total} files ({pct})")
 
-    result: dict[str, dict] = {}
+    result = {}
 
     # Per-tier dispatch.
     for tier_name, tier_config in TIERS.items():
