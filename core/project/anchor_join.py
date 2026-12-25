@@ -96,7 +96,7 @@ MODULE_SCOPE_SPELLINGS = frozenset({
 _INTERSTITIAL_RE = re.compile(r"^interstitial:(\d{1,7})-(\d{1,7})$")
 
 
-def normalize_scope_name(name: Any) -> str:
+def _normalize_scope_name(name: Any) -> str:
     """Canonical spelling for a finding's function/scope name.
 
     Known module-scope placeholder spellings and ``interstitial:N-M``
@@ -110,7 +110,7 @@ def normalize_scope_name(name: Any) -> str:
     return s
 
 
-def interstitial_span(name: Any) -> tuple[int, int] | None:
+def _interstitial_span(name: Any) -> tuple[int, int] | None:
     """The ``(start, end)`` range embedded in an ``interstitial:N-M``
     scope name, or ``None`` for any other name."""
     m = _INTERSTITIAL_RE.match(_key_str(name).strip())
@@ -257,7 +257,7 @@ class ScopeSpan:
     end: int
 
 
-def load_span_index(checklist: Any) -> dict[str, list[ScopeSpan]]:
+def _load_span_index(checklist: Any) -> dict[str, list[ScopeSpan]]:
     """Build ``file → [ScopeSpan, ...]`` from a parsed checklist.
 
     Tolerant of malformed input (checklists live in agent-writable
@@ -325,7 +325,7 @@ def load_project_span_index(
             data = _load_size_gated_json(path)
         except Exception:  # noqa: BLE001 — unreadable checklist = no spans
             continue
-        index = load_span_index(data)
+        index = _load_span_index(data)
         if index:
             return index
     return {}
@@ -566,7 +566,7 @@ def _scope_for(entry: _Entry,
     earns at most an uncertainty flag).
     """
     spans = span_index.get(entry.file)
-    raw_span = interstitial_span(entry.raw_function)
+    raw_span = _interstitial_span(entry.raw_function)
     if raw_span is not None:
         if spans and any(s.start <= raw_span[0] and raw_span[1] <= s.end
                          for s in spans):
@@ -608,7 +608,7 @@ def build_anchor_join(
         findings_by_run: run name → findings list (the correlate
             loading shape).
         span_index: file → checklist scope spans (see
-            :func:`load_span_index`); empty/None degrades to the
+            :func:`_load_span_index`); empty/None degrades to the
             window fallback.
         run_recency: run name → rank, higher = newer. Used only for
             canonical-anchor tie-breaks; defaults to sorted-name
@@ -630,7 +630,7 @@ def build_anchor_join(
                 run=run, index=i, finding=f,
                 file=finding_file(f),
                 raw_function=raw_fn,
-                norm_function=normalize_scope_name(raw_fn),
+                norm_function=_normalize_scope_name(raw_fn),
                 line=_key_line(f.get("line") or 0),
                 family=cwe_family(f),
             )
