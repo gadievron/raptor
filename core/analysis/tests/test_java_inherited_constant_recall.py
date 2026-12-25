@@ -195,7 +195,7 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
         _assert_original_origins()
 
 
-def test_same_file_parent_outside_locator_contract_refuses(tmp_path):
+def test_same_file_parent_uses_declaring_unit_context(tmp_path):
     resolver = _resolver(tmp_path,
         'class Derived extends Base {} class Base { public static final String VALUE = "same-file"; }')
     located = resolver._locate_class("Derived")
@@ -207,8 +207,20 @@ def test_same_file_parent_outside_locator_contract_refuses(tmp_path):
     assert len(owners) == 2
     assert owners[0].start_byte != owners[1].start_byte
     assert resolver._locate_class("Base") is None
-    assert resolver.resolve_field("Derived", "VALUE", False) is const_fold_java.REFUSE
-    assert _fold(resolver, "Derived.VALUE") is const_fold_java.REFUSE
+    # The explicit superclass edge resolves in Derived's admitted unit,
+    # independently of Main's filename-based class lookup.
+    assert resolver.resolve_field("Derived", "VALUE", False) == "same-file"
+    assert _fold(resolver, "Derived.VALUE") == "same-file"
+    context = resolver._context_for_file(path)
+    assert context is not None
+    parent = context._locate_class("Base")
+    assert parent is not None
+    parent_owner, parent_path = parent
+    assert parent_path == path
+    assert parent_owner.start_byte == owners[1].start_byte
+    assert parent_owner.end_byte == owners[1].end_byte
+    # Discovering that secondary type does not grant a direct field model.
+    assert context.resolve_field("Base", "VALUE", False) is const_fold_java.REFUSE
 
 
 def test_actual_class_cycle_refuses(tmp_path):
