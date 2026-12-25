@@ -889,7 +889,7 @@ def finalize_original_study_failure_after_unit(runtime,unit):
                     and not CIsSubclass(CType(primary),CBudget)):
                 selected=next((fault for fault in faults
                     if not CIsSubclass(CType(fault[0]),CException)),selected or faults[0])
-            for cleanup_error,_ in faults:
+            for cleanup_fault,_ in faults:
                 try:CAddNote(selected[0],
                     'Original deferred DATA cleanup failure')
                 except CBase:pass  # Never replace the selected primary with note failure.
