@@ -61,6 +61,7 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
         tmp_path, monkeypatch, capsys, waived, diagnostics, cache):
     from core import sandbox
     from core.sandbox import landlock
+    from core.sandbox._protected_paths import key_protected_exec_environment
     from packages.web.browser import _launch_options
     monkeypatch.setattr(landlock, 'check_landlock_available', lambda: True)
     monkeypatch.setattr(landlock, '_get_landlock_abi', lambda: 4)
@@ -99,6 +100,22 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
         assert options['env'].get('DEBUG') == ('pw:browser' if diagnostics else None)
         assert options['env'].get('PLAYWRIGHT_BROWSERS_PATH') == cache
         assert command[-3:] == [config['node'], config['cli'], 'run-driver']
+        # Use the real, metadata-only protected filter. The configured
+        # registry is deliberately not a globally allowed environment name.
+        child_env = key_protected_exec_environment(options['env'])
+        assert 'PLAYWRIGHT_BROWSERS_PATH' not in child_env
+        assert command[0] == '/usr/bin/env'
+        bound_names = set()
+        for assignment in command[1:-3]:
+            name, separator, value = assignment.partition('=')
+            assert separator and name not in bound_names
+            bound_names.add(name)
+            child_env[name] = value
+        assert child_env.get('PLAYWRIGHT_BROWSERS_PATH') == cache
+        expected_names = {'TMPDIR', 'TMP', 'TEMP'}
+        if cache is not None:
+            expected_names.add('PLAYWRIGHT_BROWSERS_PATH')
+        assert bound_names == expected_names
         assert not {'NODE_OPTIONS', '_RAPTOR_TRUSTED', 'SECRET_KEY'} & options['env'].keys()
         assert options['cwd'] == str(tmp_path)
         return subprocess.CompletedProcess(command, 0)
