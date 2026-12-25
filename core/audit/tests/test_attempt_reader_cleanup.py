@@ -10,6 +10,8 @@ from core.json.utils import save_json
 from core.run.report_identity import fresh_identity
 from core.testing.module_bindings import patch_module_attribute
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 
 @pytest.fixture
 def recovery(tmp_path, monkeypatch):

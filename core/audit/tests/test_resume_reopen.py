@@ -99,3 +99,6 @@ def test_reopen_run_rejects_non_completed(tmp_path):
     out = _mk_run(tmp_path, status="running")
     with pytest.raises(ValueError, match="expected status 'completed'"):
         reopen_run(out)
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

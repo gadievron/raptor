@@ -313,3 +313,14 @@ def _no_layer_disagreement_review(monkeypatch):
         "core.audit.orchestrator._check_layer_disagreement",
         lambda *a, **k: None,
     )
+
+
+@pytest.fixture
+def _owned_audit_key_metadata(_isolated_mac_keys, tmp_path):
+    """Own only this case's original synthetic key directories."""
+    import os
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    original_data = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(original_data, tmp_path):
+        yield

@@ -457,3 +457,6 @@ class TestMultiModelRefutation:
                "source": "int f() {}"}
         outcome = _multi_pass_review(review_fn, ctx, config, passes=1)
         assert outcome.status == "finding"
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

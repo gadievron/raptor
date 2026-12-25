@@ -356,3 +356,6 @@ class TestNoLaundering:
         keys = _gap_keys(gaps)
         assert "auth.c:check_pw" in keys
         assert "other.c:other_fn" not in keys
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

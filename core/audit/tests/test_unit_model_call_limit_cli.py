@@ -137,3 +137,6 @@ def test_actual_resume_refuses_invalid_saved_unit_limit_without_pipeline(
     assert path.read_bytes() == before
     assert saved["study_job_call_limit"] == 3
     _assert_resume_only_telemetry(cli_env.out_dir)
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

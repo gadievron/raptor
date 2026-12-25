@@ -15,6 +15,8 @@ states the remainder.
 
 from __future__ import annotations
 
+import pytest
+
 import json
 from pathlib import Path
 
@@ -549,3 +551,6 @@ class TestChildTailReadHardening:
         assert "bytes elided" in lines[1]
         # Window body starts on a TRUE artifact line boundary.
         assert lines[2] in ("A" * 39, "ZZZ-end")
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

@@ -102,3 +102,6 @@ def test_non_dictionary_owner_namespace_still_refuses(actual_url_origins):
     assert registry.begin(origins[0], 'foreign-map', config, primary_input_required=True) is None
     assert registry.current == {}
     assert config._assessment_publication_owners is foreign
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

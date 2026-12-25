@@ -159,3 +159,6 @@ def test_outer_graph_conditional_continuation_and_historical_report(tmp_path, mo
     markdown = get_renderer("markdown").render(document).content.decode()
     assert full_body in markdown
     assert all(not f["discovery"]["confirmed_by"] for f in export["findings"])
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

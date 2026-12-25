@@ -182,7 +182,7 @@
     "core/ast/tests/test_raptor_enrich_flow_trace_ast_view.py": "05d75768c309663bfc4246c3fa2c844f5ef7290bca9e84088fa7802115923a84",
     "core/atomic_fs/tests/test_fs_lock_bounded.py": "8e9220b0da3139502462686ad9304a98e86e18f2b1e080f15cebe899e697e78c",
     "core/audit/corpus/tests/test_lint.py": "096b64e94076003ae85a14b6cbef9b2d63d4316fc6043e5507f8228e452126c0",
-    "core/audit/corpus/tests/test_original_corpus_lifecycle.py": "b3071e6cb9c4bca53a3b832de0592a305f5ae5620d6061f4582ff20f4b847cb1",
+    "core/audit/corpus/tests/test_original_corpus_lifecycle.py": "ac4dc9deb4da6b39f7ca544fcf0a4210af79c4bfdf3aede45ab8e5d5c850fed8",
     "core/audit/corpus/tests/test_run_budget.py": "c5338d8c6dd9a994f4e1a786efe2b57dbaee09e4208d14e0180f4dfbe746e64b",
     "core/audit/corpus/tests/test_run_corpus.py": "fa603dfd28dae503a4bdb5b4c6f9ad26cdd9618a803d03e6bcf8a479b880aebc",
     "core/audit/corpus/tests/test_sources.py": "179b6b727cb7eebf83c6988d6a2ea7c25c22114f5c36ba1719050c15459cf65e",
@@ -194,11 +194,11 @@
     "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
-    "core/audit/tests/conftest.py": "9808a0b96caaf2b37518b2df9536811d4527bdeceb97c7bf348994f21510cfbb",
+    "core/audit/tests/conftest.py": "9ba52a6c220e52001c92a832d8c66d5b6c95f455b6c5499dfd722e6299828e5f",
     "core/audit/tests/reuse_foundation_fixtures.py": "543bdd218b79b9d5f4b905dab415901576768d453ba24577e1bc664db4fdafdd",
     "core/audit/tests/test_audit_cli_lifecycle.py": "743a973bc70d61a51ffbbdb361792b70748ef054e09597d66f22fc227a3dbb08",
     "core/audit/tests/test_audit_cli_project_pin.py": "236b5e897f80b418277ccaf311053bcc5b7f451f63cac9fb6045e914912793c0",
-    "core/audit/tests/test_audit_cli_terminal_scrub.py": "0d6506fd16b9f0aabfd461ca20f2e097e9b0ba43954fc1490fbf5db8a16d33ef",
+    "core/audit/tests/test_audit_cli_terminal_scrub.py": "7730f14bd1fe375c64686833cc09e4b579f389bf353288cca6136ceaaaaa4991",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
     "core/audit/tests/test_audit_forecast_cli.py": "96950f8a48bfe3bcabac0fb2b178ad50a06c60bde77dd477ed30f7e377bb403d",
     "core/audit/tests/test_audit_log_authority.py": "90da63e2ff481f1bba9b2e22978ce94e8651f5b1c5a7559eb628f51d69d61028",
@@ -208,7 +208,7 @@
     "core/audit/tests/test_backlog_drain.py": "1ba272501dd943fa8769fb93711be78735c7f2e2eb3522ef8020a07d1c972272",
     "core/audit/tests/test_backlog_regrade.py": "297616e564d60b6f96ccf03b0f5fbbbc16837c7d9d998ae2a7e2d5c225f57592",
     "core/audit/tests/test_backlog_reimport.py": "e2f88d3516d271e8f811f4a755ddf52b7480d39991dd6b3d8f58236463c54c4e",
-    "core/audit/tests/test_binary_collision_resolution.py": "a81e4a57f84c974c35ccf9467f680709a19355830f6ce8cc8fbe13ebf46bc758",
+    "core/audit/tests/test_binary_collision_resolution.py": "3c04adc35eb30363f3390d71098512da1422a4fecb326e77f13b33a1ccc9d1eb",
     "core/audit/tests/test_build_checklist_archive_error.py": "16b0dd5ec47788f2540ab73b08a67f87176fb8c684e37dd2d38a3cd07e8b0e20",
     "core/audit/tests/test_build_checklist_strict_args.py": "4ff338d57b79fa6952061f4bf2dec1fdcc47dbea6481e4c9bc37bbed2822930a",
     "core/audit/tests/test_checklist_build_timeout.py": "3fb82878f01f1d917861b55ca66c12a6dafea982e23e63a5c1e4ad217c8beac7",
@@ -275,11 +275,11 @@
     "core/audit/tests/test_publication_finalization_integration.py": "04446b6fb01fea84e2d6c235729146b50906cb8054e78110c77a6f7311222b7e",
     "core/audit/tests/test_record_file_inputs.py": "e60e68114a8e8bdef60aa983fb5db53dacf92ecc8a6585fc22408fba6c257887",
     "core/audit/tests/test_record_g2_classifier_fallback.py": "83ea124d72896d6c45f9b7661b373a07444295bbe6f2800d59c035d0fefa7949",
-    "core/audit/tests/test_record_g7_inventory.py": "6d0a4bac237669e50c5abc5a914c6b4b3f4f312c3bfa54e0b34508c154cc2ae7",
+    "core/audit/tests/test_record_g7_inventory.py": "a3e3466abab891d7bc4562ed5ec3e2b97a0075f68e2dfb662d8db127af665c86",
     "core/audit/tests/test_record_legacy_checklist_keys.py": "d055e640380bcf9517c4b58397159b431a348e9f03f2257ef98bf33be8746a9e",
     "core/audit/tests/test_record_namespaced_evidence_tool.py": "f5bdb585c3ad85606e77bf64552f85f44290eb718a684f4cd3f21ada9e422af7",
     "core/audit/tests/test_record_retraction_gate.py": "70f5d3b58d7b928b9506fdf32c902c6631e996ca17faa784cd47f4e17c908a8d",
-    "core/audit/tests/test_report_completeness.py": "8b4aecef6939323ea763017d97e98af7012cd2882e0f35090fdf79a1c48c8cff",
+    "core/audit/tests/test_report_completeness.py": "44be195171c32e0c4187da98a6a7a99084b40bdcec5b041269fb5ca0d26fa1b1",
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
     "core/audit/tests/test_resume_checklist_gate.py": "5eb35d16666a8184319d0dc22e510ae3d7386c71858f5a39c7d64da4f9e2374a",
     "core/audit/tests/test_resume_e2e.py": "cb2705f6995b61a0a0970a29e6a3ab3627abf581a2b0411dddccd80267a9b4ff",
@@ -1409,7 +1409,9 @@
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "70aa3a201723e10859e07f7959cd6a779e1800dd9c5ede327f5933a52fd3aaf5",
-    ".github/tests/test_witness_writer_process_isolation.py": "8a79d43d71fc2a76f0b78749e76d351192d192e9db0d5199a5841fbca9831d37"
+    ".github/tests/test_witness_writer_process_isolation.py": "8a79d43d71fc2a76f0b78749e76d351192d192e9db0d5199a5841fbca9831d37",
+    "core/testing/key_metadata.py": "0fd5f82cdd65af28ca0cce1395990710035da6bccf94de29441972173f397e53",
+    "core/testing/tests/test_key_metadata_lifetime.py": "c8c01fcee4eadb2a5722fe31a6c98ed20fa68f188fa06b44865a12c9ae665a70"
   },
   "sites": [
     {
@@ -33683,6 +33685,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "observer metadata failure retires before handoff: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_json_reader_fixture_transfers.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_lifetime.py",
+      "scope": "test_owned_metadata_retirement_preserves_original_refusals",
+      "signature": "76b42a4703d4c8c663edbda335b2917dc942d6ee964a0cbda3dabb0dd1c780fc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run each synthetic metadata-lifetime scenario in its own original Python child with a test-owned root, the current interpreter, captured output and a fifteen-second timeout. Healthy retirement and dirty/sealed/foreign/identity-drift/primary-exception/wrong-task refusals are checked independently; children do not grant native launch authority, reset sticky state or replace original parent fixtures."
     },
     {
       "path": "core/testing/tests/test_lifecycle_stub_fixture_ownership.py",
