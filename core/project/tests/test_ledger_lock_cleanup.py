@@ -106,7 +106,7 @@ def owned_registry(tmp_path, monkeypatch):
             raise state.close_error
 
     patch_module_attribute(monkeypatch, view, 'os', 'close', close)
-    state.run = lambda: view.record_session(None, pid=pid)
+    state.run = lambda: view._record_session(None, pid=pid)
     state.view = view
     try:
         yield state
