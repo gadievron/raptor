@@ -161,6 +161,7 @@ jobs:
             apt-get install -y --no-install-recommends build-essential
           fi
       - name: Run tests
+        shell: bash
         id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
@@ -171,18 +172,79 @@ jobs:
           RAPTOR_RANDOMISE_TESTS: ${{ github.run_id }}
         run: |
           set -f  # word-split $PYTEST_EXTRA without glob expansion
-          if [ -z "$NATIVE_PYTEST_MARKERS" ]; then
+          # Delegate only the selected witness cell to a fresh Python process.
+          witness_node="packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
+          witness_module="${witness_node%%::*}"
+          witness_selected=false
+          witness_bulk_needed=false
+          witness_had_target=false
+          for target in $TEST_PATH; do
+            witness_had_target=true
+            normalized="${target#./}"
+            normalized="${normalized%/}"
+            case "$normalized" in
+              "$witness_node") witness_selected=true ;;
+              "$witness_module"|packages/llm_analysis/tests|packages/llm_analysis|packages|.|"")
+                witness_selected=true
+                witness_bulk_needed=true
+                ;;
+              *) witness_bulk_needed=true ;;
+            esac
+          done
+          # An omitted target retains pytest's original implicit repository selection.
+          if [ "$witness_had_target" = false ]; then
+            witness_selected=true
+            witness_bulk_needed=true
+          fi
+          witness_deselect=""
+          witness_status=0
+          witness_report_status=0
+          if [ "$witness_selected" = true ]; then
+            witness_deselect="--deselect=$witness_node"
+            witness_junit="$RUNNER_TEMP/pytest-witness-fresh.xml"
+            if [ "$witness_bulk_needed" = false ]; then
+              witness_junit="$RUNNER_TEMP/pytest-junit.xml"
+            fi
+            python -m pytest "$witness_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$witness_junit" &
+            witness_pid=$!
+            printf '%s\n' "$witness_pid" > "$RUNNER_TEMP/pytest-witness-fresh.pid"
+            wait "$witness_pid" || witness_status=$?
+            if ! python - "$witness_junit" "$witness_node" "$witness_pid" "$$" <<'PYCODE'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"skipped", "failure", "error"} for item in root.iter())
+          module, name = selector.split("::")
+          assert cases[0].get("classname") == module.removesuffix(".py").replace("/", ".")
+          assert cases[0].get("name") == name
+          PYCODE
+            then
+              witness_report_status=1
+            fi
+          fi
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
-          python -m pytest $TEST_PATH $PYTEST_EXTRA \
-            --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
-          native_status=0
-          RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA \
-            -m "$NATIVE_PYTEST_MARKERS" \
-            --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
+          if [ "$witness_bulk_needed" = true ]; then
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+              --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
+          fi
+          native_status=5
+          if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
+            native_status=0
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+              -m "$NATIVE_PYTEST_MARKERS" \
+              --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
+          fi
           # Scoped files may have cases in only one partition. Both empty
           # remains an error, and neither phase can hide the other's failure.
           if [ "$fast_status" -ne 0 ] && [ "$fast_status" -ne 5 ]; then
@@ -194,6 +256,10 @@ jobs:
           if [ "$fast_status" -eq 5 ] && [ "$native_status" -eq 5 ]; then
             exit 5
           fi
+          if [ "$witness_status" -ne 0 ]; then
+            exit "$witness_status"
+          fi
+          exit "$witness_report_status"
 
       # Skip-count budget over the junit the run just wrote. The lane
       # key carries the execution path — the two paths run under
@@ -210,6 +276,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/image" \
             "$@"
@@ -225,6 +294,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
 
       - name: Retain per-profile JUnit reports
@@ -235,6 +307,8 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-junit.xml
             ${{ runner.temp }}/pytest-native-junit.xml
+            ${{ runner.temp }}/pytest-witness-fresh.xml
+            ${{ runner.temp }}/pytest-witness-fresh.pid
           if-no-files-found: error
 
   # Fallback path: fork PRs can't pull the private image, so install into
@@ -283,6 +357,7 @@ jobs:
           uv export --locked --extra grammars --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
           uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
       - name: Run tests
+        shell: bash
         id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
@@ -293,18 +368,79 @@ jobs:
           RAPTOR_RANDOMISE_TESTS: ${{ github.run_id }}
         run: |
           set -f  # word-split $PYTEST_EXTRA without glob expansion
-          if [ -z "$NATIVE_PYTEST_MARKERS" ]; then
+          # Delegate only the selected witness cell to a fresh Python process.
+          witness_node="packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
+          witness_module="${witness_node%%::*}"
+          witness_selected=false
+          witness_bulk_needed=false
+          witness_had_target=false
+          for target in $TEST_PATH; do
+            witness_had_target=true
+            normalized="${target#./}"
+            normalized="${normalized%/}"
+            case "$normalized" in
+              "$witness_node") witness_selected=true ;;
+              "$witness_module"|packages/llm_analysis/tests|packages/llm_analysis|packages|.|"")
+                witness_selected=true
+                witness_bulk_needed=true
+                ;;
+              *) witness_bulk_needed=true ;;
+            esac
+          done
+          # An omitted target retains pytest's original implicit repository selection.
+          if [ "$witness_had_target" = false ]; then
+            witness_selected=true
+            witness_bulk_needed=true
+          fi
+          witness_deselect=""
+          witness_status=0
+          witness_report_status=0
+          if [ "$witness_selected" = true ]; then
+            witness_deselect="--deselect=$witness_node"
+            witness_junit="$RUNNER_TEMP/pytest-witness-fresh.xml"
+            if [ "$witness_bulk_needed" = false ]; then
+              witness_junit="$RUNNER_TEMP/pytest-junit.xml"
+            fi
+            python -m pytest "$witness_node" $PYTEST_EXTRA -n 0 \
+              --junitxml="$witness_junit" &
+            witness_pid=$!
+            printf '%s\n' "$witness_pid" > "$RUNNER_TEMP/pytest-witness-fresh.pid"
+            wait "$witness_pid" || witness_status=$?
+            if ! python - "$witness_junit" "$witness_node" "$witness_pid" "$$" <<'PYCODE'
+          import sys
+          import xml.etree.ElementTree as ET
+          report, selector, child, parent = sys.argv[1:]
+          assert child.isdecimal() and parent.isdecimal()
+          assert int(child) > 0 and int(parent) > 0 and child != parent
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          assert len(cases) == 1
+          assert not any(item.tag in {"skipped", "failure", "error"} for item in root.iter())
+          module, name = selector.split("::")
+          assert cases[0].get("classname") == module.removesuffix(".py").replace("/", ".")
+          assert cases[0].get("name") == name
+          PYCODE
+            then
+              witness_report_status=1
+            fi
+          fi
+          if [ -z "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_selected" = false ]; then
             exec python -m pytest $TEST_PATH $PYTEST_EXTRA \
               --junitxml="$RUNNER_TEMP/pytest-junit.xml"
           fi
           # Keep the default guard, and still run native coverage if it fails.
           fast_status=0
-          python -m pytest $TEST_PATH $PYTEST_EXTRA \
-            --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
-          native_status=0
-          RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA \
-            -m "$NATIVE_PYTEST_MARKERS" \
-            --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
+          if [ "$witness_bulk_needed" = true ]; then
+            python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+              --junitxml="$RUNNER_TEMP/pytest-junit.xml" || fast_status=$?
+          fi
+          native_status=5
+          if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
+            native_status=0
+            RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect \
+              -m "$NATIVE_PYTEST_MARKERS" \
+              --junitxml="$RUNNER_TEMP/pytest-native-junit.xml" || native_status=$?
+          fi
           # Scoped files may have cases in only one partition. Both empty
           # remains an error, and neither phase can hide the other's failure.
           if [ "$fast_status" -ne 0 ] && [ "$fast_status" -ne 5 ]; then
@@ -316,6 +452,10 @@ jobs:
           if [ "$fast_status" -eq 5 ] && [ "$native_status" -eq 5 ]; then
             exit 5
           fi
+          if [ "$witness_status" -ne 0 ]; then
+            exit "$witness_status"
+          fi
+          exit "$witness_report_status"
 
       # Same skip-count budget as the image path, recorded under its
       # own lane key — this path installs onto the bare runner, so
@@ -329,6 +469,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
+          fi
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/runner" \
             "$@"
@@ -340,6 +483,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-witness-fresh.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-witness-fresh.xml"
+          fi
           python3 .github/scripts/check_required_executed.py "$@"
       - name: Retain per-profile JUnit reports
         if: always()
@@ -349,4 +495,6 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-junit.xml
             ${{ runner.temp }}/pytest-native-junit.xml
+            ${{ runner.temp }}/pytest-witness-fresh.xml
+            ${{ runner.temp }}/pytest-witness-fresh.pid
           if-no-files-found: error
