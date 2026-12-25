@@ -311,12 +311,12 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     # A visible package/local/receiver binding adds another same-name token.
     # Comments and literal payloads cannot declare a boolean identifier.
     # This veto is deliberately conservative, not package-wide binding proof.
-    literal_conditions = set()
+    literal_condition_names = set()
     for token in ("true", "false"):
         occurrences = re.finditer(rf"\b{token}\b", content)
         if next(occurrences, None) is not None and next(occurrences, None) is None:
-            literal_conditions.add(token)
-    literal_conditions = frozenset(literal_conditions)
+            literal_condition_names.add(token)
+    literal_conditions = frozenset(literal_condition_names)
 
     def functions(source):
         nonlocal active_results, active_receiver_name, source_functions
@@ -947,7 +947,8 @@ def _extract_go_functions(
                         receiver_bindings[key] = receiver.group(1)
                     if receiver_info is not None and not content[match.end():open_pos].strip():
                         # Retagging keeps its narrower simple-void contract.
-                        receiver_info[key] = receiver.group(1, 2)
+                        receiver_first, receiver_second = receiver.group(1, 2)
+                        receiver_info[key] = (receiver_first, receiver_second)
             if (ordinary_declarations is not None
                     and re.fullmatch(r"func\s+", content[match.start():match.start(1)])):
                 ordinary_declarations.setdefault(name, []).append(match.start(1))
@@ -1013,6 +1014,7 @@ def _parse_go_params(params_str: str) -> list[str] | None:
         # With no named declaration, these tokens are types, not bindings.
         # Blank slots preserve positional arity without inventing formal names.
         return ["_"] * len(parts)
+    pending: list[str]
     params, pending = [], []
     for part in parts:
         tokens = part.split()
@@ -1227,7 +1229,7 @@ def _go_value_origins(
                 operand != '""' and operand not in bindings for operand in operands
             ):
                 return None
-            origins = set()
+            origins: set[int] = set()
             for operand in operands:
                 origins.update(bindings.get(operand, ()))
             pending.append(origins)
