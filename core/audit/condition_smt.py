@@ -24,6 +24,7 @@ from core.source.lines import iter_source_lines, split_lines as _NARROW_LINES_IM
 
 
 if TYPE_CHECKING:
+    from tree_sitter import Node
     from .condition_extraction import GuardCondition, SinkGuard
     from pathlib import Path
 
@@ -5434,7 +5435,7 @@ def _check_integer_narrowing_go(lines: list[str], *, origin_context=None) -> Int
     guards = GoNarrowingGuardContext(source)
     root = guards._return_root()
     nodes = list(_nodes(root)) if root is not None else None
-    calls = {}
+    calls: dict[tuple[int, int, str], list[Node]] = {}
     for node in nodes or ():
         if node.type == "call_expression":
             key = (node.start_point[0] + guards._line_bias, node.start_point[1],
