@@ -34,6 +34,14 @@ def _owned_domain_slice_memos(monkeypatch):
             monkeypatch.undo()
 
 
+@pytest.fixture(autouse=True)
+def _owned_collector_key_metadata(_owned_domain_slice_memos, request):
+    # Install after the memo fixture so exact key retirement runs before
+    # its original monkeypatch.undo restores the inherited environment.
+    request.getfixturevalue("_owned_audit_key_metadata")
+    yield
+
+
 @dataclass
 class _FakeOutcome:
     file: str = "src/auth.py"
@@ -44,7 +52,7 @@ class _FakeOutcome:
     cost_usd: float = 0.01
     duration_s: float = 1.5
     hypothesis: str = ""
-    hypotheses: list[str] = field(default_factory=list)
+    hypotheses: list[dict[str, str]] = field(default_factory=list)
     # A legitimate finding carries a tool receipt — the journal-write
     # promotion gate demotes an evidence-less finding to suspicious
     # (that path is exercised in test_promotion_alarm.py).
