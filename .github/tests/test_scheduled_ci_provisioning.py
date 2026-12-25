@@ -52,6 +52,25 @@ MODELS_CONFIGURATION_SELECTORS = (
 )
 
 METADATA_CAPACITY_SELECTORS = (
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_creates_original_owned_metadata_after_normal_entry',
+    'core/inventory/tests/test_frame_key_preparation.py::test_existing_original_default_reader_keeps_frame_roundtrip',
+    'core/inventory/tests/test_frame_key_preparation.py::test_opaque_reader_override_cannot_claim_original_participation',
+    'core/inventory/tests/test_frame_key_preparation.py::test_symlink_key_is_refused_without_replacement',
+    'core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[other-readable]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[group-readable]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[group-writable]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[sealed]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[failure]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[pending]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[preparing]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[callback]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_in_actual_active_epoch',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_xdg_drift_after_actual_creator',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_rejects_replaced_actual_owner_after_creator',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_rechecks_actual_owner_mode_after_creator',
+    'core/inventory/tests/test_frame_key_preparation.py::test_original_loader_refuses_new_identity_after_one_way_seal',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[budget]',
+    'core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[interrupt]',
     'core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity',
     'core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes',
     'core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token',
@@ -885,6 +904,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload process-isolated orchestration metadata ownership results',
         'Upload process-isolated models configuration results',
         'Upload process-isolated metadata capacity results',
+        'Upload process-isolated frame preparation results',
     }
     assert len(uploads) == len(expected_names)
     assert {item.get('name') for item in uploads} == expected_names
@@ -895,6 +915,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated orchestration metadata ownership results', 'orchestration-owner-fresh'),
         ('Upload process-isolated models configuration results', 'models-config-fresh'),
         ('Upload process-isolated metadata capacity results', 'metadata-capacity-fresh'),
+        ('Upload process-isolated frame preparation results', 'frame-preparation-fresh'),
     )
     isolated = named_step(source, 'Upload isolated original-route control results')
     assert isolated['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
