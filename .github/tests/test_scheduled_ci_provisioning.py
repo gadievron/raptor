@@ -51,6 +51,15 @@ MODELS_CONFIGURATION_SELECTORS = (
     'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]',
 )
 
+METADATA_CAPACITY_SELECTORS = (
+    'core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity',
+    'core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes',
+    'core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token',
+    'core/security/tests/test_process_metadata_live_capacity.py::test_lexical_material_scope_keeps_existing_record_history',
+    'core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[OSError]',
+    'core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[KeyboardInterrupt]',
+)
+
 ORCHESTRATION_OWNER_SELECTORS = (
     'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure',
     'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched',
@@ -792,6 +801,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  '--deselect=' + NATIVE_ROUTE_CONTROL_MODULE,
                  *('--deselect=' + node for node in ORCHESTRATION_OWNER_SELECTORS),
                  *('--deselect=' + node for node in MODELS_CONFIGURATION_SELECTORS),
+                 *('--deselect=' + node for node in METADATA_CAPACITY_SELECTORS),
                  *('--deselect=' + node for node in AUDIT_VERIFICATION_SELECTORS),
                  *('--deselect=' + node for node in WITNESS_WRITER_SELECTORS),
                  '-q', '--durations=25', '--tb=short',
@@ -874,6 +884,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload process-isolated audit verification results',
         'Upload process-isolated orchestration metadata ownership results',
         'Upload process-isolated models configuration results',
+        'Upload process-isolated metadata capacity results',
     }
     assert len(uploads) == len(expected_names)
     assert {item.get('name') for item in uploads} == expected_names
@@ -883,6 +894,7 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated audit verification results', 'dark-verify-fresh'),
         ('Upload process-isolated orchestration metadata ownership results', 'orchestration-owner-fresh'),
         ('Upload process-isolated models configuration results', 'models-config-fresh'),
+        ('Upload process-isolated metadata capacity results', 'metadata-capacity-fresh'),
     )
     isolated = named_step(source, 'Upload isolated original-route control results')
     assert isolated['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'

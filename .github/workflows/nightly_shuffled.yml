@@ -142,6 +142,12 @@ jobs:
             "--deselect=core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt" \
             "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]" \
             "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_lexical_material_scope_keeps_existing_record_history" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[OSError]" \
+            "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[KeyboardInterrupt]" \
             "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms" \
             "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes" \
             "--deselect=core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected" \
@@ -500,6 +506,74 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Run process-isolated metadata capacity controls
+        id: metadata_capacity_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_lexical_material_scope_keeps_existing_record_history"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[OSError]"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[KeyboardInterrupt]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-metadata-capacity-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/metadata-capacity-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-metadata-capacity-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-metadata-capacity-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 6
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-metadata-capacity-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated metadata capacity results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-metadata-capacity-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-metadata-capacity-fresh-*.xml
+            ${{ runner.temp }}/pytest-metadata-capacity-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run process-isolated orchestration metadata ownership controls
         id: orchestration_owner_fresh_tests
         if: ${{ !cancelled() }}
@@ -756,6 +830,9 @@ jobs:
           done
           for index in {0..1}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-models-config-fresh-${index}.xml")
+          done
+          for index in {0..5}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-metadata-capacity-fresh-${index}.xml")
           done
           for index in {0..20}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-dark-verify-fresh-${index}.xml")

@@ -526,6 +526,17 @@ class _ProcessMetadataScope(DescriptorScope):
         # neither scope borrows, transfers or closes the other's tokens.
         return self in _ACTIVE
 
+    def finish_original_close(self, record, *, error=None):
+        # Reject foreign/fork owners before touching the parent mutation lock.
+        self.require_cleanup_owner()
+        with _MUTATION_LOCK:
+            super().finish_original_close(record, error=error)
+            if error is None and record.state == "closed":
+                # Process metadata spans many completed operations. Keep its
+                # bound on unretired records rather than closed history.
+                # Old token references stay closed and fail membership checks.
+                self.records.remove(record)
+
     def retire(self):
         """Retire registry membership only after original consumer cleanup.
 
