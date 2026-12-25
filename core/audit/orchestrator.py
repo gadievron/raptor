@@ -2608,6 +2608,9 @@ def run_orchestrator(
         )
 
         result = OrchestratorResult()
+        # Persist the initial whole-run frontier in the synchronous run owner,
+        # before executor tasks can demand its signing-key metadata.
+        _persist_spend_floor(config, result, force=True)
         with result._lock:
             for limitation in _checkpoint_processing_limitations(config):
                 if limitation not in result.processing_limitations:
