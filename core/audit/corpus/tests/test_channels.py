@@ -9,9 +9,9 @@ import pytest
 
 from core.audit.corpus.channels import (
     ChannelCorpusError,
-    channel_labels_dir,
+    _channel_labels_dir,
     group_labels_by_channel,
-    list_channels,
+    _list_channels,
     load_channel_labels,
     validate_channel_name,
 )
@@ -73,18 +73,18 @@ class TestNames:
 
 class TestListChannels:
     def test_absent_dir_is_empty(self, tmp_path):
-        assert list_channels(tmp_path / "nope") == []
+        assert _list_channels(tmp_path / "nope") == []
 
     def test_lists_sorted_dirs_only(self, tmp_path):
         (tmp_path / "smt").mkdir()
         (tmp_path / "api_boundary").mkdir()
         (tmp_path / "stray.txt").write_text("x", encoding="utf-8")
-        assert list_channels(tmp_path) == ["api_boundary", "smt"]
+        assert _list_channels(tmp_path) == ["api_boundary", "smt"]
 
     def test_malformed_dir_name_is_an_error(self, tmp_path):
         (tmp_path / "Bad-Name").mkdir()
         with pytest.raises(ChannelCorpusError, match="invalid channel"):
-            list_channels(tmp_path)
+            _list_channels(tmp_path)
 
 
 class TestLoadChannelLabels:
@@ -141,7 +141,7 @@ class TestLoadChannelLabels:
                                    bug_class="integer") == []
 
     def test_dir_path_helper(self, tmp_path):
-        assert channel_labels_dir("smt", base=tmp_path) == \
+        assert _channel_labels_dir("smt", base=tmp_path) == \
             tmp_path / "smt"
 
 
