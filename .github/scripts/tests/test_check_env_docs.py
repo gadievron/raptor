@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -32,9 +32,10 @@ def test_expression_accesses_survive_leaf_pruning(det, tmp_path, source):
 
 @pytest.fixture(scope="module")
 def det():
-    spec = importlib.util.spec_from_file_location("check_env_docs", _SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import check_env_docs as mod
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_env_docs belongs to a different checkout")
     return mod
 
 

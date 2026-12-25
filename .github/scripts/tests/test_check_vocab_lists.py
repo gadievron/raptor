@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -16,10 +15,10 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "check_vocab_lists.py"
 
 @pytest.fixture(scope="module")
 def det():
-    spec = importlib.util.spec_from_file_location("check_vocab_lists", _SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        spec.loader.exec_module(mod)
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import check_vocab_lists as mod
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_vocab_lists belongs to a different checkout")
     return mod
 
 
