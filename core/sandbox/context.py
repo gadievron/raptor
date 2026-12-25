@@ -1929,6 +1929,33 @@ def _stage_fake_home_intake(
     return stage_files, stage_dirs
 
 
+def _ambient_pseudo_read_paths(omit_proc_reads: bool) -> tuple[str, ...]:
+    """Keep host pseudo-filesystems out of the degraded read defaults.
+
+    Explicit caller grants are composed separately and keep their original
+    descriptor checks. This supplies no filesystem or launch admission.
+    """
+    return () if omit_proc_reads else ("/proc", "/sys")
+
+
+def _key_protected_read_paths(
+    paths: list | None, ambient_roots: tuple[str, ...], explicit_paths: list,
+) -> list | None:
+    """Withdraw only ambient pseudo-root defaults from a protected plan.
+
+    Explicit caller paths remain visible to the original descriptor checks,
+    including an explicit request matching a default root. Do not mutate a
+    context's shared plan when one of its calls has registered key custody.
+    """
+    if paths is None:
+        return None
+    result = list(paths)
+    for root in ambient_roots:
+        if root not in explicit_paths and root in result:
+            result.remove(root)
+    return result
+
+
 @contextmanager
 def sandbox(block_network=_UNSET, target: str | None = None, output: str | None = None,
             map_root: bool = False, limits: dict | None = None,
@@ -2186,7 +2213,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                  the refusal to a loud warning). No effect when a
                  namespace backend is available or on macOS (whose
                  seatbelt lane has its own posture).
-        omit_proc_reads: (default False) Remove `/proc` from the
+        omit_proc_reads: (default False) Remove ambient `/proc` and `/sys` from the
                  default read allowlist computed under
                  `restrict_reads=True`. Set by `run_untrusted()` /
                  `run_untrusted_networked()` on hosts where the PID
@@ -3810,23 +3837,24 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # CLOSED there instead of degrading (see
     # _require_userns_or_optin; RAPTOR_ALLOW_DEGRADED_UNTRUSTED is
     # the explicit operator override). Under that override the
-    # whole-of-/proc grant — and with it the same-UID environ
-    # channel — is withdrawn per call via omit_proc_reads; the
+    # ambient host /proc and /sys grants — and with them the
+    # same-UID environ and host control views — are withdrawn per call
+    # via omit_proc_reads; the
     # per-call warning at the run_untrusted entry names the tool
     # breakage this trades for.
+    _ambient_pseudo_paths = (() if _original_native_context else
+                             _ambient_pseudo_read_paths(omit_proc_reads))
+
     def _restricted_read_allowlist() -> list[str]:
         paths = [
             "/usr", "/lib", "/lib64", "/bin", "/sbin",
             "/etc",
         ]
-        if not _original_native_context:
-            paths.extend(("/proc", "/sys"))
+        paths.extend(_ambient_pseudo_paths)
         # Selected native setup builds fresh private procfs/sysfs itself.
         # Never turn ambient defaults into binds of the parent's pseudo-FS.
         # Explicit caller paths below remain subject to actual FD admission;
         # no caller-requested path is silently discarded.
-        if omit_proc_reads and "/proc" in paths:
-            paths.remove("/proc")
         if omit_etc_reads:
             # Swap the wholesale /etc grant for the loader/TLS minimum.
             # Host-identity files (/etc/passwd, /etc/hosts,
@@ -4236,6 +4264,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             raise _errors.SandboxSetupError(
                 "live key custody requires an enforced read-restricted backend"
             )
+
+        _call_read_paths = effective_read_paths
+        if _key_launch_exclusions:
+            _explicit_reads = [target, output, *(readable_paths or ()),
+                               *(tool_paths or ()), *(etc_overlay or ())]
+            _call_read_paths = _key_protected_read_paths(
+                effective_read_paths, _ambient_pseudo_paths, _explicit_reads)
 
         _validate_output_redirections(kwargs)
 
@@ -5713,7 +5748,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 _writable = [os.path.abspath(w)
                              for w in (writable_paths or [])]
                 _readable = [os.path.abspath(rp)
-                             for rp in (effective_read_paths or [])]
+                             for rp in (_call_read_paths or [])]
                 _readable.extend(os.path.abspath(base) for base in (target, output) if base)
 
                 def _under(path: str, bases: list) -> bool:
@@ -6282,7 +6317,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # check would demote perfectly valid commands — and demotion
         # is forbidden for rootfs anyway (gate #2). Skip both.
         if spawn_eligible and use_mount and cmd and rootfs is None:
-            _all_extra = list(effective_read_paths or []) + list(tool_paths or [])
+            _all_extra = list(_call_read_paths or []) + list(tool_paths or [])
             _resolved = shutil.which(cmd[0]) or cmd[0]
             # B fallback: cmd[0] not in mount-ns bind tree → skip
             # mount-ns directly.
@@ -6557,7 +6592,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     (audit_run_dir or output)
                     if nonlocal_audit_mode else None
                 )
-                _mac_readable = list(effective_read_paths or [])
+                _mac_readable = list(_call_read_paths or [])
                 for _tp in (tool_paths or []):
                     if _tp and _tp not in _mac_readable:
                         _mac_readable.append(_tp)
@@ -6756,7 +6791,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         # named view of "extra dirs to bind-mount so a
                         # caller-known tool's binary/deps are visible";
                         # mount-ns layer doesn't need to distinguish.
-                        _readable_with_tools = list(effective_read_paths or [])
+                        _readable_with_tools = list(_call_read_paths or [])
                         for _tp in (tool_paths or []):
                             if _tp and _tp not in _readable_with_tools:
                                 _readable_with_tools.append(_tp)
@@ -8506,8 +8541,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     and _demoted_call_writable is None):
                                 _wp.append("/tmp")
                             _la_readable = (
-                                list(effective_read_paths)
-                                if effective_read_paths else None
+                                list(_call_read_paths)
+                                if _call_read_paths else None
                             )
                             if _la_readable is not None:
                                 for _tp in (tool_paths or []):
@@ -8623,7 +8658,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                         if _demoted_call_writable
                                         is not None
                                         else (writable_paths or [])),
-                                    readable_paths=_la_readable or effective_read_paths or [],
+                                    readable_paths=_la_readable or _call_read_paths or [],
                                     allowed_tcp_ports=(
                                         list(allowed_tcp_ports)
                                         if allowed_tcp_ports else None
@@ -9541,7 +9576,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             or (_degraded_tcp_deny and landlock_available)
         )
         landlock_engaged = bool(
-            ((writable_paths or allowed_tcp_ports or effective_read_paths)
+            ((writable_paths or allowed_tcp_ports or _call_read_paths)
              and landlock_available)
             or use_seatbelt
         )
