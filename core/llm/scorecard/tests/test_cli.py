@@ -197,7 +197,7 @@ def test_list_event_type_reflects_chosen_slot_counts(seeded_scorecard, tmp_path)
     assert "7" in cells
 
 
-def test_list_invalid_event_type_rejected_at_argparse(seeded_scorecard):
+def test_list_invalid_event_type_rejected_at_argparse():
     """argparse choices=ALL_EVENT_TYPES rejects unknown values
     before they reach the handler."""
     parser = cli_mod._build_parser()

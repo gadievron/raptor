@@ -21,6 +21,35 @@ def _isolated_scorecard_key(tmp_path, monkeypatch, request):
     if Path(str(request.node.path)) not in selected:
         yield
         return
+    if (Path(str(request.node.path)) == Path(__file__).parent / "test_advisory.py"
+            and request.node.cls is None
+            and request.node.originalname == "test_advisory_silent_without_sidecar"):
+        yield
+        return
+    if (Path(str(request.node.path)) == Path(__file__).parent / "test_cli.py"
+            and (
+                (request.node.cls is None
+                 and request.node.originalname in (
+                     "test_parse_since_durations",
+                     "test_prefix_filters_by_decision_class",
+                     "test_list_invalid_event_type_rejected_at_argparse",
+                     "test_parse_since_rejects_garbage",
+                     "test_humanise_age_recent",
+                     "test_humanise_age_days",
+                 ))
+                or (request.node.cls is not None
+                    and request.node.cls.__name__ == "TestHumaniseAgeFutureTimestamps"
+                    and request.node.originalname in (
+                        "test_future_timestamp_flagged_not_negative",
+                        "test_past_timestamp_unchanged",
+                    ))
+                or (request.node.cls is not None
+                    and request.node.cls.__name__ == "TestCliDocstringSubcommandClosure"
+                    and request.node.originalname
+                    == "test_module_docstring_names_every_subcommand")
+            )):
+        yield
+        return
     import os
     import sys
 
@@ -121,8 +150,8 @@ def _isolated_scorecard_key(tmp_path, monkeypatch, request):
                     selected = next((error for error in faults
                                      if not isinstance(error, Exception)
                                      or isinstance(error, LLMBudgetExceededError)), faults[0])
-                    error, trace = exception_state(selected)
-                    raise BaseException.with_traceback(error, trace)
+                    selected_exception, trace = exception_state(selected)
+                    raise BaseException.with_traceback(selected_exception, trace)
                 assert scope.closed and scope not in descriptors._ACTIVE
                 assert all(token.state == "closed" for token in tokens)
                 for identity, owner in owned:
@@ -145,5 +174,5 @@ def _isolated_scorecard_key(tmp_path, monkeypatch, request):
     selected = (primary if protected(primary) else cleanup if protected(cleanup)
                 else primary if primary is not None else cleanup)
     if selected is not None:
-        error, trace = exception_state(selected)
-        raise BaseException.with_traceback(error, trace)
+        selected_exception, trace = exception_state(selected)
+        raise BaseException.with_traceback(selected_exception, trace)
