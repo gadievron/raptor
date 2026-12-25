@@ -21,6 +21,7 @@ is hardwired: CodeQL IRIS > structural tree-sitter > LLM-only.
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable
 import logging
 import re
 import unicodedata
@@ -418,7 +419,7 @@ def _python_default_call_owners(content: str) -> tuple[tuple[int, int, int], ...
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
     rows: set[tuple[int, int, int]] = set()
-    pending = [(tree, None)]
+    pending: list[tuple[ast.AST, tuple[int, int] | None]] = [(tree, None)]
     while pending:
         node, enclosing = pending.pop()
         current = enclosing
@@ -457,10 +458,11 @@ def _python_deferred_call_owners(content: str) -> tuple[tuple[int, int, int], ..
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SyntaxWarning)
             tree = ast.parse(content)
-        pending = [(tree, None, False)]
+        pending: list[tuple[ast.AST, tuple[int, int] | None, bool]] = [(tree, None, False)]
         rows: set[tuple[int, int, int]] = set()
 
-        def add(children, owner, deferred):
+        def add(children: Iterable[ast.AST], owner: tuple[int, int] | None,
+                deferred: bool) -> None:
             pending.extend((child, owner, deferred) for child in children)
 
         while pending:
@@ -481,7 +483,7 @@ def _python_deferred_call_owners(content: str) -> tuple[tuple[int, int, int], ..
                     if name == "decorator_list":
                         continue
                     if isinstance(value, ast.AST):
-                        children = (value,)
+                        children: Iterable[ast.AST] = (value,)
                     elif isinstance(value, list):
                         children = (item for item in value if isinstance(item, ast.AST))
                     else:
@@ -526,7 +528,7 @@ def _python_parameter_call_owners(content: str) -> tuple[tuple[int, str, int, in
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SyntaxWarning)
             tree = ast.parse(content)
-        pending = [(tree, None, frozenset())]
+        pending: list[tuple[ast.AST, tuple[int, int] | None, frozenset[str]]] = [(tree, None, frozenset())]
         rows: set[tuple[int, str, int, int]] = set()
         while pending:
             node, owner, parameters = pending.pop()
@@ -539,7 +541,7 @@ def _python_parameter_call_owners(content: str) -> tuple[tuple[int, str, int, in
                 names.update(arg.arg for arg in (args.vararg, args.kwarg) if arg is not None)
                 current = (node.lineno, end)
                 pending.extend((child, current, frozenset(names)) for child in node.body)
-                headers = (*node.decorator_list, *args.defaults,
+                headers: tuple[ast.AST, ...] = (*node.decorator_list, *args.defaults,
                            *(item for item in args.kw_defaults if item is not None))
                 pending.extend((child, owner, parameters) for child in headers)
                 continue
@@ -583,7 +585,7 @@ def _python_local_call_owners(content: str) -> tuple[tuple[int, str, int, int], 
             end = getattr(owner, "end_lineno", None)
             if type(end) is not int or end < owner.lineno:
                 return None
-            pending = list(owner.body)
+            pending: list[ast.AST] = list(owner.body)
             bindings: set[str] = set()
             calls: list[tuple[int, str]] = []
             while pending:
@@ -655,9 +657,9 @@ def _python_declared_call_owners(content: str) -> tuple | None:
             if type(end) is not int or end < owner.lineno:
                 return None
             direct = {id(child) for child in owner.body}
-            definitions = {}
+            definitions: dict[str, list[tuple[int, int, bool]]] = {}
             calls = []
-            pending = list(owner.body)
+            pending: list[ast.AST] = list(owner.body)
             while pending:
                 node = pending.pop()
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
