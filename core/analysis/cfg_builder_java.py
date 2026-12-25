@@ -613,7 +613,7 @@ def _subtree_has_refused(n) -> bool:
             return True
         if optional and cur.type in (_ASSIGNMENT, _UPDATE):
             raise _RefusedConstruct("conditionally evaluated store")
-        optional_children = ()
+        optional_children: tuple[Node | None, ...] = ()
         if cur.type == "binary_expression":
             operator = cur.child_by_field_name("operator")
             if operator is not None and operator.type in ("&&", "||"):
