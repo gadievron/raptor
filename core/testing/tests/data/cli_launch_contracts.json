@@ -473,7 +473,7 @@
     "core/recall/tests/test_juliet_manifest.py": "9eb3d38425b3b6d910090119b94c6c29c6a772806f6c430d45b40db16ef2ed63",
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "core/run/tests/conftest.py": "7acbf0857c7e57e50a5658fc158a719fa9dbf53b7a4ccc1763c3024969e8f7bc",
+    "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
     "core/run/tests/test_agentic_entrypoint_hardening.py": "6b9214d64c9f1fde5d705ad42a94be6abd013358c1eab2a01eba6a99137b0129",
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
