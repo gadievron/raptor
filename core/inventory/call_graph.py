@@ -11030,7 +11030,7 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     return total
 
 
-def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
+def _estimate_call_graph_bytes(graph: FileCallGraph) -> int:
     """Cheap retained-size estimate for one :class:`FileCallGraph`.
 
     Structural walk over the dataclass fields with measured per-object
@@ -11347,7 +11347,7 @@ def load_call_graphs(
             logger.debug("call-graph extraction failed for %s", rel,
                          exc_info=True)
             continue
-        estimated = estimate_call_graph_bytes(graph)
+        estimated = _estimate_call_graph_bytes(graph)
         if top_offender is None or estimated > top_offender[1]:
             top_offender = (rel, estimated)
         if estimated > max_total_bytes:
@@ -11431,7 +11431,6 @@ __all__ = [
     "CALL_GRAPH_MAX_TOTAL_BYTES",
     "CallSite",
     "FileCallGraph",
-    "estimate_call_graph_bytes",
     "extract_call_graph_c",
     "extract_call_graph_cpp",
     "extract_call_graph_csharp",

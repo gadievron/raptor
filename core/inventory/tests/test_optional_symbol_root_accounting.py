@@ -3,11 +3,11 @@ from dataclasses import replace
 import sys
 
 import pytest
-from core.inventory.call_graph import CallSite, FileCallGraph, estimate_call_graph_bytes
+from core.inventory.call_graph import CallSite, FileCallGraph, _estimate_call_graph_bytes
 
 
 def _estimate(calls):
-    return estimate_call_graph_bytes(FileCallGraph(calls=calls))
+    return _estimate_call_graph_bytes(FileCallGraph(calls=calls))
 
 
 def _fact():

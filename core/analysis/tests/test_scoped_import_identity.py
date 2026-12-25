@@ -457,8 +457,8 @@ def test_cache_budget_grows_with_sideband_rows_and_target_payload():
         for key in ("scoped_import_calls", "scoped_import_receipt", "scoped_import_loss"):
             raw.pop(key, None)
         legacy = inventory.FileCallGraph.from_dict(raw)
-        charges.append(inventory.estimate_call_graph_bytes(graph)
-                       - inventory.estimate_call_graph_bytes(legacy))
+        charges.append(inventory._estimate_call_graph_bytes(graph)
+                       - inventory._estimate_call_graph_bytes(legacy))
     assert charges[0] > 0
     assert charges[1] > charges[0] + 128
     graph = inventory.extract_call_graph_python(
@@ -468,5 +468,5 @@ def test_cache_budget_grows_with_sideband_rows_and_target_payload():
     target = "a" * 1800 + ".run"
     larger.scoped_import_calls[0]["import_target"] = target
     assert larger.calls == graph.calls and larger.imports == graph.imports
-    assert (inventory.estimate_call_graph_bytes(larger)
-            - inventory.estimate_call_graph_bytes(graph)) >= len(target) - len(old)
+    assert (inventory._estimate_call_graph_bytes(larger)
+            - inventory._estimate_call_graph_bytes(graph)) >= len(target) - len(old)

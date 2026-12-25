@@ -270,7 +270,7 @@ def test_private_v2_extra_storage_is_charged():
     old = inventory.FileCallGraph.from_dict(legacy)
     import sys
     extra = sum(sys.getsizeof(value) for value in ('binding_kind', 'function_copy', 'copy_count', 1))
-    assert inventory.estimate_call_graph_bytes(raw) - inventory.estimate_call_graph_bytes(old) >= extra
+    assert inventory._estimate_call_graph_bytes(raw) - inventory._estimate_call_graph_bytes(old) >= extra
 
 
 def test_row_cap_is_not_an_uncapped_lucky_copy_fact(monkeypatch):

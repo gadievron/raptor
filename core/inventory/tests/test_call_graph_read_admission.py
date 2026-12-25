@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.inventory.call_graph import FileCallGraph, estimate_call_graph_bytes
+from core.inventory.call_graph import FileCallGraph, _estimate_call_graph_bytes
 from core.source import read_bytes_capped
 
 
@@ -29,7 +29,7 @@ def loader():
         "CALL_GRAPH_MAX_FILE_BYTES": 16, "CALL_GRAPH_MAX_TOTAL_BYTES": 1_000_000,
         "logger": logging.getLogger("owned-call-graph-reader"),
         "_extractor_for_language": lambda language: extract,
-        "estimate_call_graph_bytes": estimate_call_graph_bytes,
+        "_estimate_call_graph_bytes": _estimate_call_graph_bytes,
     }
     module = ast.Module(body=ast.parse("from __future__ import annotations").body + [node], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(source), "exec"), namespace)
@@ -79,7 +79,7 @@ def test_retained_output_budget_still_stops_later_extraction(tmp_path, loader, c
     for path in paths:
         path.write_text(path.stem)
     with caplog.at_level(logging.WARNING, logger="owned-call-graph-reader"):
-        result = loader.run(paths, max_total_bytes=estimate_call_graph_bytes(loader.graph))
+        result = loader.run(paths, max_total_bytes=_estimate_call_graph_bytes(loader.graph))
     assert result == {"first.c": loader.graph}
     assert loader.seen == ["first", "second"]
     assert "retained-byte budget" in caplog.text
