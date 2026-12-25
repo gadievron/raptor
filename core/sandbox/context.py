@@ -1956,6 +1956,23 @@ def _key_protected_read_paths(
     return result
 
 
+def _can_attempt_native_mount(
+    original_context: bool, protected_keys: bool, mount_capable: bool,
+    ordinary_probe: Callable[[], bool],
+) -> bool:
+    """Select an attempt, never certify namespace setup or retirement.
+
+    Protected-key setup uses the original own-ID mapper, not the privileged
+    helpers tested by the ordinary probe. Keep the existing mount capability
+    verdict: unavailable or unknown setup is not made available here.
+    """
+    if original_context:
+        return True
+    if protected_keys:
+        return mount_capable
+    return ordinary_probe()
+
+
 @contextmanager
 def sandbox(block_network=_UNSET, target: str | None = None, output: str | None = None,
             map_root: bool = False, limits: dict | None = None,
@@ -4858,20 +4875,21 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 # with the HOST process table visible behind nothing
                 # louder than a once-per-process warning.
                 _intended = _tiers.ContainmentTier.LANDLOCK_ONLY
-            elif use_mount and (_original_native_context or _mount_ns_avail()):
-                # The mount tiers need BOTH availability views to
-                # agree: `use_mount` (the capability probe) AND
-                # mount_ns_available() (the spawn-backend probe that
-                # actually routes the run) — they cache independently,
-                # and the subprocess fallback engages whenever the
-                # LATTER is false.
+            elif use_mount and _can_attempt_native_mount(
+                    _original_native_context, bool(_key_launch_exclusions),
+                    use_mount, _mount_ns_avail):
+                # Ordinary mapping still requires its helper probe. Protected
+                # own-ID setup retains the original mount-capability verdict
+                # and must satisfy the actual setup and delivered-tier checks.
                 if _skip_mount_ns:
                     _intended = (_ported_ns_tier() if _landlock_tolerated
                                  else _tiers.ContainmentTier.MOUNTLESS_NS)
                 else:
                     _intended = _tiers.ContainmentTier.MOUNT_NS
             elif ((block_network or use_mount or restrict_reads)
-                  and _mount_ns_avail()):
+                  and _can_attempt_native_mount(
+                      _original_native_context, bool(_key_launch_exclusions),
+                      use_mount, _mount_ns_avail)):
                 # Namespace-needing shape without the mount tier
                 # (no target/output, or the mount capability probe
                 # refused): the modern spawn backend serves it
@@ -6767,7 +6785,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
 
                 try:
                     from . import _spawn as _spawn_mod
-                    if rootfs is not None and not _spawn_mod.mount_ns_available():
+                    if rootfs is not None and not _can_attempt_native_mount(
+                            _original_native_context, bool(_key_launch_exclusions),
+                            use_mount, _spawn_mod.mount_ns_available):
                         # Rootfs fail-closed gate #3: use_mount passed at
                         # context setup but the spawn backend's own probe
                         # disagrees — the Landlock-only fallback below
@@ -6784,7 +6804,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             "(kernel.unprivileged_userns_clone, AppArmor "
                             "userns restrictions) and uidmap tooling.",
                         )
-                    if _original_native_context or _spawn_mod.mount_ns_available():
+                    if _can_attempt_native_mount(
+                            _original_native_context, bool(_key_launch_exclusions),
+                            use_mount, _spawn_mod.mount_ns_available):
                         # Union readable_paths + tool_paths into the
                         # single readable_paths list _spawn forwards as
                         # mount-ns extra_ro_paths. tool_paths is just a
