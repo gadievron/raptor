@@ -860,12 +860,11 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
                 key = _result_key(result)
                 flows = result.get("codeFlows")
                 properties = result.get("properties", {})
-                ordinary_flow = (
+                if (
                     tool_name != "compiler" and isinstance(flows, list) and bool(flows)
                     and isinstance(properties, dict) and "code_flow_kind" not in properties
                     and ("kind" not in result or result["kind"] == "fail")
-                )
-                if ordinary_flow:
+                ):
                     # Retain only distinct output payloads, not superseded
                     # result metadata. Their interpretation remains run-owned.
                     variants = group["flow_variants"].setdefault(key, {})
