@@ -132,7 +132,7 @@
     ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
     ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "6c0926a4c5684bad4f83451f06b4cf389cccd3ae748837396dfe440931f575fc",
+    ".github/tests/test_scheduled_ci_provisioning.py": "eb037d059c46231effe67a751d1fccbeb9e08abfafd226ac6cd15c3b0341598f",
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
@@ -1406,7 +1406,8 @@
     ".github/tests/test_sandbox_disabled_process_isolation.py": "08ff223a28f472995664bd84ad61eb35c45b1b549baefaf13231b11cd9dcf60e",
     ".github/tests/test_metadata_capacity_process_isolation.py": "89a4aa4bb8f5bce86aeae187686a3aa5646c19a93d27407fa6e75d41947c2687",
     ".github/tests/test_frame_preparation_process_isolation.py": "78729502dec8b6694bb2ddf7a46bc76924c69ee02e8dbde4c311239acc8d7b04",
-    ".github/tests/test_direct_loader_process_isolation.py": "f6b3ee90565275871c58c33344c7f32054a281a85adc9724375073f1de728cca"
+    ".github/tests/test_direct_loader_process_isolation.py": "f6b3ee90565275871c58c33344c7f32054a281a85adc9724375073f1de728cca",
+    ".github/tests/test_key_metadata_process_isolation.py": "f9190650e5f728ab36d3ec4c4c3c84f600c5917976180a8d183d62659847e452"
   },
   "sites": [
     {
@@ -54605,6 +54606,46 @@
       "path": ".github/tests/test_direct_loader_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_loader",
       "signature": "5dcdab28031eb87b3b0d7cdb4ca566d9c53b7e44ceb28b8c1e457d71d866e8ce",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "_run",
+      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "test_fresh_children_attempt_all_and_validate_reports",
+      "signature": "43cd546faf681385bfecc1eefbdd53087fb6375fb43fe0c1d099aa8604f70185",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "test_unaffected_fast_batch_does_not_launch_loader",
+      "signature": "89b71cfd098d77216c038222adf0aec06038949d8dabe72dc7ba7a37bfa943cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "test_fast_selects_only_literal_modules",
+      "signature": "226fd836b0e4ea8f04487928cc8fbdb6b21bb41546bd258ba4c689af1bd2c03c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": ".github/tests/test_key_metadata_process_isolation.py",
+      "scope": "test_fast_node_selector_is_not_a_literal_module",
+      "signature": "b11363f52dba40e84d40855dd90953919f0134468ce25e996b46d005bb2ddb6e",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."

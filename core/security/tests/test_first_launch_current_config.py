@@ -8,7 +8,7 @@ from core.security.tests.test_key_metadata_enrollment import metadata_owner as m
 
 
 @pytest.fixture(autouse=True)
-def finite_original_state(monkeypatch):
+def finite_original_state():
     from core.security import mac_key, _private_key_store as store
     from core.startup import _journal_initial_origin as origin
 
@@ -26,8 +26,6 @@ def finite_original_state(monkeypatch):
     idle()
     assert mac_key._NORMAL_DENIAL_FAILURE is False
     assert mac_key._NORMAL_DENIAL_SEALED is False
-    monkeypatch.setattr(mac_key, "_NORMAL_DENIAL_FAILURE", False)
-    monkeypatch.setattr(mac_key, "_NORMAL_DENIAL_SEALED", False)
     yield
     idle()
 

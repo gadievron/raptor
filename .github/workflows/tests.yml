@@ -513,6 +513,69 @@ jobs:
               break
             fi
           done
+          key_metadata_deselect=()
+          for file in $TEST_FILES; do
+            case "$file" in
+              core/security/tests/test_key_metadata_enrollment.py)
+                key_metadata_deselect+=(
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fd_outlives_material"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_first_fstat_fault_retires_allocator_positive"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_consumed_fd_registered_before_read"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_creator_registered_before_write"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_installation_cannot_replace_material_scope"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_retained_actual_fd_checked_before_pread"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_sealed_unknown_retained_fd_never_read"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[key]"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[parent]"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[duplicate]"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_retained_consistency_check_inside_original_epoch"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_original_epoch_distinguishes_unrelated_borrowed_data"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_original_strict_reader_reuses_known_object_after_sealing"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_original_strict_malformed_key_does_not_attempt_creation"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[RuntimeError]"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[KeyboardInterrupt]"
+                  "--deselect=core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fixture_refuses_prior_sticky_failure"
+                )
+                ;;
+              core/security/tests/test_first_launch_current_config.py)
+                key_metadata_deselect+=(
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_unread_existing_current_config_enters_first_actual_epoch_without_payload"
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_genuinely_absent_unowned_config_needs_no_metadata_allocator"
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[permission]"
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[non-enoent-file-not-found]"
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[420]"
+                  "--deselect=core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[432]"
+                )
+                ;;
+              core/security/tests/test_consumed_models_config_custody.py)
+                key_metadata_deselect+=(
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_two_actual_consumers_retain_A_after_active_path_switches_to_B"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-detection]"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-auth]"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-detection]"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-auth]"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_keyless_loose_config_keeps_read_result_but_cannot_claim_registration"
+                  "--deselect=core/security/tests/test_consumed_models_config_custody.py::test_generic_jsonc_consumption_does_not_enroll_models_objects"
+                )
+                ;;
+              core/security/tests/test_private_key_store.py)
+                key_metadata_deselect+=(
+                  "--deselect=core/security/tests/test_private_key_store.py::test_unread_inventory_pins_actual_objects_without_content_reads"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[public]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[hardlink]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[symlink]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[add]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[remove]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[replace]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[2]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[3]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[1]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[2]"
+                  "--deselect=core/security/tests/test_private_key_store.py::test_private_leaf_mode_drift_refuses_without_a_directory_change"
+                )
+                ;;
+            esac
+          done
           metadata_capacity_deselect=()
           for file in $TEST_FILES; do
             if [ "$file" = core/security/tests/test_process_metadata_live_capacity.py ]; then
@@ -557,7 +620,7 @@ jobs:
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             --junitxml="$RUNNER_TEMP/pytest-fast.xml" \
-            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
+            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${key_metadata_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
           # Affected files may contain only slow/integration cases, owned by
           # their separate tiers. Preserve every other pytest failure status.
           if [ "$rc" -eq 5 ]; then
@@ -1056,6 +1119,130 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-metadata-capacity-fresh-*.xml
             ${{ runner.temp }}/pytest-metadata-capacity-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated key metadata fixture controls (affected batch)
+        id: key_metadata_fresh_tests
+        if: ${{ !cancelled() }}
+        env:
+          TEST_FILES: ${{ matrix.files }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          all_selectors=(
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fd_outlives_material"
+            "core/security/tests/test_key_metadata_enrollment.py::test_first_fstat_fault_retires_allocator_positive"
+            "core/security/tests/test_key_metadata_enrollment.py::test_consumed_fd_registered_before_read"
+            "core/security/tests/test_key_metadata_enrollment.py::test_creator_registered_before_write"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installation_cannot_replace_material_scope"
+            "core/security/tests/test_key_metadata_enrollment.py::test_retained_actual_fd_checked_before_pread"
+            "core/security/tests/test_key_metadata_enrollment.py::test_sealed_unknown_retained_fd_never_read"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[key]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[parent]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[duplicate]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_retained_consistency_check_inside_original_epoch"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_epoch_distinguishes_unrelated_borrowed_data"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_strict_reader_reuses_known_object_after_sealing"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_strict_malformed_key_does_not_attempt_creation"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[RuntimeError]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[KeyboardInterrupt]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fixture_refuses_prior_sticky_failure"
+            "core/security/tests/test_first_launch_current_config.py::test_unread_existing_current_config_enters_first_actual_epoch_without_payload"
+            "core/security/tests/test_first_launch_current_config.py::test_genuinely_absent_unowned_config_needs_no_metadata_allocator"
+            "core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[permission]"
+            "core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[non-enoent-file-not-found]"
+            "core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[420]"
+            "core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[432]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_two_actual_consumers_retain_A_after_active_path_switches_to_B"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-detection]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-auth]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-detection]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-auth]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_keyless_loose_config_keeps_read_result_but_cannot_claim_registration"
+            "core/security/tests/test_consumed_models_config_custody.py::test_generic_jsonc_consumption_does_not_enroll_models_objects"
+            "core/security/tests/test_private_key_store.py::test_unread_inventory_pins_actual_objects_without_content_reads"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[public]"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[hardlink]"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[symlink]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[add]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[remove]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[replace]"
+            "core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[2]"
+            "core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[3]"
+            "core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[1]"
+            "core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[2]"
+            "core/security/tests/test_private_key_store.py::test_private_leaf_mode_drift_refuses_without_a_directory_change"
+          )
+          selectors=()
+          for selector in "${all_selectors[@]}"; do
+            module="${selector%%::*}"
+            for file in $TEST_FILES; do
+              if [ "$file" = "$module" ]; then
+                selectors+=("$selector")
+                break
+              fi
+            done
+          done
+          selected=false
+          if [ "${#selectors[@]}" -gt 0 ]; then
+            selected=true
+          fi
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          if [ "$selected" != true ]; then
+            exit 0
+          fi
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-key-metadata-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/key-metadata-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-key-metadata-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-key-metadata-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors)
+          assert 0 < len(selectors) <= 42
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-key-metadata-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated key metadata fixture results
+        if: ${{ always() && steps.key_metadata_fresh_tests.outputs.selected == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-key-metadata-fresh-${{ matrix.batch }}-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-key-metadata-fresh-*.xml
+            ${{ runner.temp }}/pytest-key-metadata-fresh-pids.txt
           if-no-files-found: error
           retention-days: 7
 
