@@ -142,7 +142,7 @@
     ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
     ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "9686ace55c0c15a2d4106df81cb38166ad4e032736400ed27edc4b78c1c4d95c",
+    ".github/tests/test_scheduled_ci_provisioning.py": "1b6c4b18f70d9dcaa6dff59efd176b730cb8634b43c09acaa116baef02e5bd90",
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
@@ -1383,7 +1383,7 @@
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
     ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
-    ".github/tests/test_directfast_junit_retention.py": "1ae402192a2eddef2c8b2d098eb7a9d7e4cbbf67f07ef24dfbab8c6e5f97b399",
+    ".github/tests/test_directfast_junit_retention.py": "6f8dc51dc3313421e9a2abf28ce23269e83ce6ae2b4eba986a59f9e3ba56381d",
     ".github/tests/test_fast_tier_dependency_scope.py": "e5b13c4be2c1ce9687f5b5a8315b24048ef9b95746cce7695d811897bd5cf281",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
@@ -7939,7 +7939,7 @@
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "_shuffled_guard_shell",
-      "signature": "b392c7142a164afc52419227a4c4e459f45a1f2d5bef8a725a46e55363e90be0",
+      "signature": "70f3ebcd4873aa08d9b6b2abf5fd9fb96e081163c58e3ca472bb4e4983fef0b4",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_scheduled_ci_provisioning.py:_shuffled_guard_shell: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
@@ -54279,6 +54279,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/tests/test_ci_safe_temp.py:test_action_passes_isolated_parent_argv_and_preserves_refusal: Delegates to the owned recorder for isolated flags, quoted parent, locator failure and helper-refusal statuses. No actual helper or CI authority."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "test_shuffled_pristine_cohort_requires_owned_complete_evidence",
+      "signature": "9376956f7ede018cf471275662b5a5a2d78c6307976bb18e69fbcf8181d18b99",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_shuffled_pristine_cohort_requires_owned_complete_evidence: delegates through the existing owned fake-command _shuffled_guard_shell. Exact two-module argv, FAST10/session300, seed, status and real stdlib JUnit/PID refusal controls use owned synthetic evidence. No product cohort or real tripwire/host/provider/native process is invoked; original pytest startup/fixture guards retained."
     }
   ],
   "shell_routers": {

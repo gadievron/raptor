@@ -79,7 +79,7 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
         '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire',
         '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
         '--junitxml=$RUNNER_TEMP/pytest-fast.xml',
-        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}',
+        '-n', 'auto', '--dist', 'worksteal', '${key_deselect[@]}', '${detector_deselect[@]}', '${pristine_deselect[@]}',
         '$TEST_FILES', '||', 'rc=$?',
     ]
     # The bulk batch excludes exactly the cases owned by the serial fresh-key step.
@@ -104,6 +104,38 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
     assert re.search(r'(?m)^    -n 0 "\$selector" \\$', fresh_script)
     assert '--junitxml="$RUNNER_TEMP/pytest-key-fresh-$index.xml" &' in fresh_script
     assert 'wait "$pid" || rc=$?' in fresh_script
+    # Both original entry-control modules stay together in one fresh serial phase.
+    pristine = _required_step('pristine_entry_tests')
+    pristine_script = field(pristine, 'run')
+    assert field(pristine, 'if') == '${{ !cancelled() }}'
+    assert pristine.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
+    modules = [
+        'core/security/tests/test_original_journal_execution_entry_controls.py',
+        'core/security/tests/test_original_policy_wiring.py',
+    ]
+    pristine_deselect = re.search(
+        r'(?m)^      pristine_deselect=\(\n((?:        "--deselect=[^"\n]+"\n)+)      \)$',
+        script,
+    )
+    pristine_modules = re.search(
+        r'(?m)^modules=\(\n((?:  "[^"\n]+"\n)+)\)$', pristine_script,
+    )
+    assert pristine_deselect is not None and pristine_modules is not None
+    assert shlex.split(pristine_modules[1]) == modules
+    assert shlex.split(pristine_deselect[1]) == ['--deselect=' + value for value in modules]
+    pristine_command = re.search(r'^  python -m pytest .*? &$' , pristine_script, re.M | re.S)
+    assert pristine_command is not None
+    assert shlex.split(pristine_command[0].replace('\\\n', ' ')) == [
+        'python', '-m', 'pytest', '-p', 'core.testing.llm_tripwire',
+        '--llm-tripwire-dir', '$RUNNER_TEMP/llm-tripwire/pristine-entry',
+        '--llm-tripwire-host-dir', '$RUNNER_TEMP/llm-hosts',
+        '-n', '0', '${modules[@]}',
+        '--junitxml=$RUNNER_TEMP/pytest-pristine-entry.xml', '&',
+    ]
+    assert re.search(r'(?m)^RAPTOR_MAX_TEST_SECONDS=10 \\$', pristine_script)
+    assert re.search(r'(?m)^RAPTOR_MAX_SESSION_SECONDS=300 \\$', pristine_script)
+    assert 'pid=$!' in pristine_script
+    assert 'wait "$pid" || rc=$?' in pristine_script
     assert input_field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
     assert step.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
     assert re.search(r'(?m)^set -f(?:[ \t]+#.*)?$', script)

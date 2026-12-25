@@ -502,6 +502,14 @@ def test_shuffled_nightly_uses_the_pr_fast_tripwire_lifecycle():
     items = steps(source)
     assert items.index(named_step(source, start)) < items.index(named_step(source, test)) < items.index(named_step(source, stop))
     assert items.index(named_step(source, stop)) < items.index(named_step(source, 'Check default-tier skip count against its recorded budget'))
+    cohort = named_step(source, 'Run pristine entry cohort')
+    assert cohort.get('if') == '${{ !cancelled() }}'
+    assert cohort.get('continue-on-error', 'false') == 'false'
+    assert items.index(named_step(source, test)) < items.index(cohort) < items.index(named_step(source, stop))
+    detector = named_step(source, 'Run process-isolated detector controls')
+    assert detector.get('if') == '${{ !cancelled() }}'
+    assert detector.get('continue-on-error', 'false') == 'false'
+    assert items.index(named_step(source, test)) < items.index(detector) < items.index(cohort)
 
 
 CORE_KEY_SELECTORS = (
@@ -516,7 +524,20 @@ CORE_KEY_SELECTORS = (
 )
 
 
-def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
+PRISTINE_ENTRY_MODULES = (
+    'core/security/tests/test_original_journal_execution_entry_controls.py',
+    'core/security/tests/test_original_policy_wiring.py',
+)
+
+DETECTOR_SELECTORS = (
+    'core/audit/tests/test_detector_cache.py::TestPerFilePartialInvalidation::test_only_the_changed_file_recomputes',
+    'core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane',
+)
+
+
+def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
+                          cohort_status=0, cohort_variant='healthy',
+                          detector_status=0, detector_variant='healthy'):
     """Execute the workflow shell with owned commands and no host changes."""
     bin_dir = tmp_path / '.venv/bin'
     bin_dir.mkdir(parents=True)
@@ -533,6 +554,11 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
         args = sys.argv[1:]
         runner = Path(os.environ['RUNNER_TEMP'])
         selectors = json.loads(os.environ['KEY_SELECTORS'])
+        modules = json.loads(os.environ['PRISTINE_MODULES'])
+        cohort_variant = os.environ['COHORT_VARIANT']
+        detectors = json.loads(os.environ['DETECTOR_SELECTORS'])
+        detector_variant = os.environ['DETECTOR_VARIANT']
+        detector_index = None
         index = None
         if args[:5] == ['-m', 'pytest', 'core', 'packages', 'engine']:
             verb = 'pytest'
@@ -547,6 +573,33 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
                 '--junitxml=' + str(runner / ('core-key-iter-2-' + str(index) + '.xml')),
             ], 'unexpected isolated pytest command'
             verb = 'key-pytest-' + str(index)
+        elif (args[:4] == ['-m', 'pytest', '-p', 'core.testing.llm_tripwire']
+              and len(args) > 2 and args[-2] in detectors):
+            detector_index = detectors.index(args[-2])
+            assert args == [
+                '-m', 'pytest', '-p', 'core.testing.llm_tripwire',
+                '--llm-tripwire-dir', str(runner / 'llm-tripwire'),
+                '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                '-n', '0', detectors[detector_index],
+                '--junitxml=' + str(runner / ('pytest-detector-fresh-' + str(detector_index) + '.xml')),
+            ], 'unexpected detector command'
+            assert os.environ.get('RAPTOR_MAX_SESSION_SECONDS') == '300'
+            verb = 'detector-pytest-' + str(detector_index)
+        elif args[:4] == ['-m', 'pytest', '-p', 'core.testing.llm_tripwire']:
+            assert args == [
+                '-m', 'pytest', '-p', 'core.testing.llm_tripwire',
+                '--llm-tripwire-dir', str(runner / 'llm-tripwire/pristine-entry'),
+                '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                '-n', '0', *modules,
+                '--junitxml=' + str(runner / 'pytest-pristine-entry.xml'),
+            ], 'unexpected pristine cohort command'
+            assert os.environ.get('RAPTOR_MAX_TEST_SECONDS') == '10'
+            assert os.environ.get('RAPTOR_MAX_SESSION_SECONDS') == '300'
+            verb = 'pristine-pytest'
+        elif args == ['-', str(runner), *modules]:
+            verb = 'pristine-report'
+        elif args == ['-', str(runner), *detectors]:
+            verb = 'detector-report'
         elif args == ['-', str(runner), '2', *selectors]:
             verb = 'key-report'
         else:
@@ -562,12 +615,68 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
             assert len(matches) == 1, 'unexpected owned command'
             verb = matches[0]
         trace = Path(os.environ['GUARD_TRACE'])
-        (trace / (verb + '.json')).write_text(json.dumps({
+        entry = {
             'args': args, 'seed': os.environ.get('RAPTOR_RANDOMISE_TESTS'),
             'budget': os.environ.get('RAPTOR_MAX_SESSION_SECONDS'),
-        }))
+        }
+        if verb == 'pristine-pytest' or detector_index is not None:
+            entry['test_budget'] = os.environ.get('RAPTOR_MAX_TEST_SECONDS')
+        (trace / (verb + '.json')).write_text(json.dumps(entry))
         if verb == 'pytest':
             raise SystemExit(int(os.environ['PYTEST_STATUS']))
+        if detector_index is not None:
+            module, owner, name = detectors[detector_index].split('::')
+            report = ET.Element('testsuite', tests='1')
+            if not (detector_variant == 'empty' and detector_index == 0):
+                case = ET.SubElement(report, 'testcase',
+                                     classname=module.removesuffix('.py').replace('/', '.') + '.' + owner,
+                                     name=name)
+                if detector_index == 0:
+                    if detector_variant == 'skipped':
+                        ET.SubElement(case, 'skipped')
+                    elif detector_variant == 'duplicate':
+                        ET.SubElement(report, 'testcase', classname=case.get('classname'), name=name)
+                    elif detector_variant == 'foreign':
+                        case.set('classname', 'owned.foreign')
+            ET.ElementTree(report).write(
+                runner / ('pytest-detector-fresh-' + str(detector_index) + '.xml'), encoding='unicode',
+            )
+            raise SystemExit(int(os.environ['DETECTOR_STATUS']))
+        if verb == 'detector-report':
+            pid = runner / 'pytest-detector-fresh-pids.txt'
+            rows = pid.read_text().splitlines()
+            if detector_variant == 'bad-pid':
+                pid.write_text('not-a-pid\\n' + rows[1] + '\\n')
+            elif detector_variant == 'same-pid':
+                pid.write_text(rows[0] + '\\n' + rows[0] + '\\n')
+            # Published stdlib validator over owned XML and fake-child PIDs.
+            os.execv(sys.executable, [sys.executable, *args])
+        if verb == 'pristine-pytest':
+            report = ET.Element('testsuite', tests='15')
+            if cohort_variant != 'empty':
+                counts = (7, 8) if cohort_variant == 'wrong-count' else (6, 9)
+                for module, count in zip(modules, counts, strict=True):
+                    for number in range(count):
+                        ET.SubElement(report, 'testcase',
+                                      classname=module.removesuffix('.py').replace('/', '.'),
+                                      name='owned-' + str(number))
+                cases = list(report.iter('testcase'))
+                if cohort_variant == 'skipped':
+                    ET.SubElement(cases[0], 'skipped')
+                elif cohort_variant == 'duplicate':
+                    cases[-1].set('name', 'owned-0')
+                elif cohort_variant == 'foreign':
+                    cases[-1].set('classname', 'owned.foreign')
+            ET.ElementTree(report).write(runner / 'pytest-pristine-entry.xml', encoding='unicode')
+            raise SystemExit(int(os.environ['COHORT_STATUS']))
+        if verb == 'pristine-report':
+            pid = runner / 'pytest-pristine-entry-pid.txt'
+            if cohort_variant == 'missing-pid':
+                pid.unlink()
+            elif cohort_variant == 'reused-pid':
+                (runner / 'pytest-key-fresh-pids.txt').write_text(pid.read_text())
+            # Execute only the unchanged workflow stdlib validator over owned evidence.
+            os.execv(sys.executable, [sys.executable, *args])
         if index is not None:
             module, owner, name = selectors[index - 1].split('::')
             report = ET.Element('testsuite', tests='1')
@@ -610,7 +719,11 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
         env=dict(os.environ, VENV_PATH='.venv', RUNNER_TEMP=str(runner),
                  PATH=str(bin_dir) + os.pathsep + os.environ.get('PATH', ''),
                  GUARD_TRACE=str(trace), FAIL_VERB=fail_verb, PYTEST_STATUS=str(pytest_status),
-                 KEY_SELECTORS=json.dumps(CORE_KEY_SELECTORS)),
+                 KEY_SELECTORS=json.dumps(CORE_KEY_SELECTORS),
+                 PRISTINE_MODULES=json.dumps(PRISTINE_ENTRY_MODULES),
+                 COHORT_STATUS=str(cohort_status), COHORT_VARIANT=cohort_variant,
+                 DETECTOR_SELECTORS=json.dumps(DETECTOR_SELECTORS),
+                 DETECTOR_STATUS=str(detector_status), DETECTOR_VARIANT=detector_variant),
     )
     calls = {path.stem: json.loads(path.read_text()) for path in trace.glob('*.json')}
     return result, calls, runner
@@ -630,6 +743,8 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
                  '-n', 'auto', '--dist', 'loadfile', '--no-loadscope-reorder',
                  *('--deselect=' + node for node in CORE_KEY_SELECTORS),
+                 *('--deselect=' + node for node in DETECTOR_SELECTORS),
+                 *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
                  '-q', '--durations=25', '--tb=short',
                  '--junitxml=' + str(runner / 'fast-iter-2.xml')],
         'seed': '12345-2', 'budget': '2400',
@@ -689,12 +804,45 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         '${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml',
         '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml',
         '${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv',
+        '${{ runner.temp }}/pytest-detector-fresh-*.xml',
+        '${{ runner.temp }}/pytest-detector-fresh-pids.txt',
+        '${{ runner.temp }}/pytest-pristine-entry.xml',
+        '${{ runner.temp }}/pytest-pristine-entry-pid.txt',
         '${{ runner.temp }}/llm-tripwire/**/*.jsonl',
         '${{ runner.temp }}/llm-hosts/*.jsonl',
         '${{ runner.temp }}/llm-hosts/endpoints.json',
         '${{ runner.temp }}/llm-hosts/server.log',
     }
     assert sum(str(item.get('uses', '')).startswith('actions/upload-artifact@') for item in steps(source)) == 1
+
+
+
+
+@pytest.mark.parametrize('variant,status,expected', [
+    ('healthy', 0, 0), ('pytest-failure', 1, 1), ('interrupted', 2, 2),
+    ('empty', 0, 1), ('skipped', 0, 1), ('duplicate', 0, 1),
+    ('foreign', 0, 1), ('wrong-count', 0, 1),
+    ('missing-pid', 0, 1), ('reused-pid', 0, 1),
+])
+def test_shuffled_pristine_cohort_requires_owned_complete_evidence(tmp_path, variant, status, expected):
+    source = job('nightly_shuffled.yml', 'shuffled-fast')
+    run = script(named_step(source, 'Run pristine entry cohort'))
+    result, calls, runner = _shuffled_guard_shell(
+        tmp_path, run, cohort_status=status, cohort_variant=variant,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    assert set(calls) == {'pristine-pytest', 'pristine-report'}
+    assert calls['pristine-pytest'] == {
+        'args': ['-m', 'pytest', '-p', 'core.testing.llm_tripwire',
+                 '--llm-tripwire-dir', str(runner / 'llm-tripwire/pristine-entry'),
+                 '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
+                 '-n', '0', *PRISTINE_ENTRY_MODULES,
+                 '--junitxml=' + str(runner / 'pytest-pristine-entry.xml')],
+        'seed': '12345-2', 'budget': '300', 'test_budget': '10',
+    }
+    assert calls['pristine-report']['args'] == ['-', str(runner), *PRISTINE_ENTRY_MODULES]
+    if variant in {'healthy', 'pytest-failure', 'interrupted'}:
+        assert (runner / 'pytest-pristine-entry-pid.txt').read_text().strip().isdecimal()
 
 
 @pytest.mark.parametrize("variant", [

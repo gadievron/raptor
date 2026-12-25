@@ -356,6 +356,7 @@ jobs:
             --directory "$RUNNER_TEMP/llm-hosts"
 
       - name: Run unit tests (batch ${{ matrix.batch }})
+        shell: bash
         id: fast_tests
         env:
           TEST_FILES: ${{ matrix.files }}
@@ -398,12 +399,24 @@ jobs:
               break
             fi
           done
+          pristine_deselect=()
+          for file in $TEST_FILES; do
+            case "$file" in
+              core/security/tests/test_original_journal_execution_entry_controls.py|core/security/tests/test_original_policy_wiring.py)
+                pristine_deselect=(
+                  "--deselect=core/security/tests/test_original_journal_execution_entry_controls.py"
+                  "--deselect=core/security/tests/test_original_policy_wiring.py"
+                )
+                break
+                ;;
+            esac
+          done
           rc=0
           python -m pytest -p core.testing.llm_tripwire \
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             --junitxml="$RUNNER_TEMP/pytest-fast.xml" \
-            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" $TEST_FILES || rc=$?
+            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" $TEST_FILES || rc=$?
           # Affected files may contain only slow/integration cases, owned by
           # their separate tiers. Preserve every other pytest failure status.
           if [ "$rc" -eq 5 ]; then
@@ -566,6 +579,88 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-detector-fresh-*.xml
             ${{ runner.temp }}/pytest-detector-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run pristine entry cohort (affected batch)
+        shell: bash
+        id: pristine_entry_tests
+        if: ${{ !cancelled() }}
+        env:
+          TEST_FILES: ${{ matrix.files }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selected=false
+          for file in $TEST_FILES; do
+            case "$file" in
+              core/security/tests/test_original_journal_execution_entry_controls.py|core/security/tests/test_original_policy_wiring.py) selected=true ;;
+            esac
+          done
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          if [ "$selected" != true ]; then
+            exit 0
+          fi
+          modules=(
+            "core/security/tests/test_original_journal_execution_entry_controls.py"
+            "core/security/tests/test_original_policy_wiring.py"
+          )
+          rc=0
+          RAPTOR_MAX_TEST_SECONDS=10 \
+          RAPTOR_MAX_SESSION_SECONDS=300 \
+            python -m pytest -p core.testing.llm_tripwire \
+            --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/pristine-entry" \
+            --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+            -n 0 "${modules[@]}" \
+            --junitxml="$RUNNER_TEMP/pytest-pristine-entry.xml" &
+          pid=$!
+          printf '%s\n' "$pid" > "$RUNNER_TEMP/pytest-pristine-entry-pid.txt"
+          wait "$pid" || rc=$?
+          if ! python - "$RUNNER_TEMP" "${modules[@]}" <<'PYCODE'
+          from pathlib import Path
+          import collections
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          modules = sys.argv[2:]
+          expected = {module.removesuffix(".py").replace("/", "."): count
+                      for module, count in zip(modules, (6, 9), strict=True)}
+          pids = (root / "pytest-pristine-entry-pid.txt").read_text().splitlines()
+          assert len(pids) == 1 and pids[0].isdecimal() and int(pids[0]) > 0
+          key_pids = root / "pytest-key-fresh-pids.txt"
+          if key_pids.exists():
+              assert pids[0] not in key_pids.read_text().splitlines()
+          for key_pids in root.glob("core-key-iter-*.pids.tsv"):
+              assert all(row.split("\t")[-1] != pids[0] for row in key_pids.read_text().splitlines())
+          report = ET.parse(root / "pytest-pristine-entry.xml").getroot()
+          assert not any(node.tag in {"skipped", "failure", "error"} for node in report.iter())
+          cases = list(report.iter("testcase"))
+          assert len(cases) == sum(expected.values()) == 15
+          seen = set()
+          observed = collections.Counter()
+          for case in cases:
+              classname, name = case.get("classname"), case.get("name")
+              assert isinstance(classname, str) and isinstance(name, str) and name
+              owners = [module for module in expected
+                        if classname == module or classname.startswith(module + ".")]
+              assert len(owners) == 1 and (classname, name) not in seen
+              seen.add((classname, name))
+              observed[owners[0]] += 1
+          assert observed == expected
+          PYCODE
+          then
+            rc=1
+          fi
+          exit "$rc"
+
+      - name: Upload pristine entry cohort results
+        if: ${{ always() && steps.pristine_entry_tests.outputs.selected == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-pristine-entry-${{ matrix.batch }}-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-pristine-entry.xml
+            ${{ runner.temp }}/pytest-pristine-entry-pid.txt
           if-no-files-found: error
           retention-days: 7
 
