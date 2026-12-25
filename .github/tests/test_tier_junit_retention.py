@@ -63,7 +63,13 @@ def report_paths(step, runner_temp):
                      '${{ runner.temp }}/pytest-witness-fresh.xml',
                      '${{ runner.temp }}/pytest-witness-fresh.pid',
                      '${{ runner.temp }}/pytest-codeql-floor-fresh.xml',
-                     '${{ runner.temp }}/pytest-codeql-floor-fresh.pid']
+                     '${{ runner.temp }}/pytest-codeql-floor-fresh.pid',
+                     '${{ runner.temp }}/pytest-sage-fresh-1.xml',
+                     '${{ runner.temp }}/pytest-sage-fresh-2.xml',
+                     '${{ runner.temp }}/pytest-sage-fresh-3.xml',
+                     '${{ runner.temp }}/pytest-sage-fresh-4.xml',
+                     '${{ runner.temp }}/pytest-sage-fresh-5.xml',
+                     '${{ runner.temp }}/pytest-sage-fresh.pid']
     return [Path(path.replace('${{ runner.temp }}', str(runner_temp))) for path in paths]
 
 
@@ -94,6 +100,12 @@ def test_each_path_retains_reports_after_failure(branch):
     pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml',
                   'pytest-witness-fresh.xml', 'pytest-witness-fresh.pid'),
                  id='all-owned-inputs'),
+    pytest.param(('pytest-sage-fresh-1.xml',), id='sage-1-only'),
+    pytest.param(('pytest-sage-fresh-2.xml',), id='sage-2-only'),
+    pytest.param(('pytest-sage-fresh-3.xml',), id='sage-3-only'),
+    pytest.param(('pytest-sage-fresh-4.xml',), id='sage-4-only'),
+    pytest.param(('pytest-sage-fresh-5.xml',), id='sage-5-only'),
+    pytest.param(('pytest-sage-fresh.pid',), id='sage-pids-only'),
     pytest.param(('pytest-codeql-floor-fresh.xml',), id='floor-report-only'),
     pytest.param(('pytest-codeql-floor-fresh.pid',), id='floor-pid-only-not-completeness'),
     pytest.param(('pytest-junit.xml', 'pytest-native-junit.xml',
