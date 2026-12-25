@@ -84,6 +84,8 @@ jobs:
       - name: Prepare private Linux test temporary directories
         if: runner.os == 'Linux'
         uses: ./.github/actions/ci-safe-temp
+        env:
+          RAPTOR_CI_TEMP_PARENT: /home/raptor-ci-temp
 
       - name: Reconcile deps
         # Require the grammar profile as well as matching manifests.

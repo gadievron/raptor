@@ -1405,7 +1405,7 @@
     ".github/tests/test_required_executed_collection_skip.py": "c7e732982158d041451a82e3a295050f18a96418f304de6151eae537403874bb",
     ".github/scripts/check_console_chokepoint.py": "29d7216fec980b5ff1aa76510288c3054cb86474153f583a9b352e74e5f11a75",
     ".github/scripts/tests/test_console_gate_source.py": "6846408ee643a90bd767815c9a4340fa2632a636132d5c213ba5bc4afe6c84d0",
-    ".github/scripts/tests/test_ci_safe_temp.py": "439b3e573fb5f7d5508fbb44373e387347bd5c9d44c98fae5c168511b53da09f"
+    ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a"
   },
   "sites": [
     {
@@ -54263,6 +54263,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_workflow_open_pr_selection.py:<module>: Exact owned CI workflow-source reader load for data-only selection extraction; factory importlib.util.spec_from_file_location(\"open_pr_selection_source\", REPO / \".github/scripts/ci_workflow_yaml.py\"). Reader load invokes no CLI main, workflow shell or Git/GH process; the existing YAML dependency, source origin and normal runtime admission remain required. Original fake-gh process contract and timeout remain separate and unchanged."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "scope": "_owned_parent_action_command",
+      "signature": "4e586443bc25347351bd5310cc49959e6347d3383079b3e2bf4b589c39feb02c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_safe_temp.py:_owned_parent_action_command: Owned Bash/Python command recorder only: checks action argv and failure propagation without real helper, host lookup, chmod, job authority or admitted roots."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "scope": "test_action_passes_isolated_parent_argv_and_preserves_refusal",
+      "signature": "8c72f8cecdc5d0bd03a42dc87446a9e136c18904bb3b0b75822eadfa20712e8b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_safe_temp.py:test_action_passes_isolated_parent_argv_and_preserves_refusal: Delegates to the owned recorder for isolated flags, quoted parent, locator failure and helper-refusal statuses. No actual helper or CI authority."
     }
   ],
   "shell_routers": {
