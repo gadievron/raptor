@@ -17,6 +17,9 @@ from core.llm.providers import StructuredResponse
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
 @pytest.mark.parametrize("fault", ["none", "no_withdrawal", "wrong_id", "unknown_caller", "source_changed",
                                   "journal_unacknowledged", "history_ack_stripped", "mechanical_support",
                                   "scoped_refutation", "independent_concern", "pending_reference", "refutation_basis_cancelled",
@@ -159,7 +162,9 @@ def test_deepen_claim_withdrawal_requires_current_identity_and_publication(tmp_p
         assert result.total_cost_usd == pytest.approx(.7) and result.reviewed == 1
         completed = [e for e in runtime.events() if e["event"] == "continuation_completed"]
         if fault in {"none", "scoped_refutation", "after_commit"}:
-            assert result.clean == 1 and result.suspicious == 0
+            assert result.clean == 1 and result.suspicious == 0, [
+                (event["event"], event.get("reason")) for event in runtime.events()
+            ]
             assert result.outcomes[0].status == "clean" and result.outcomes[0] is not prior
             entry, = load_entries(out, fresh=True)
             if fault == "scoped_refutation":
