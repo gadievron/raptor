@@ -10,6 +10,7 @@ from core.audit.binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCES
 from contextlib import contextmanager
 from hashlib import sha256
 import os
+from core.llm.budget_errors import LLMBudgetExceededError as _NativeOperationBudgetExceeded
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -181,18 +182,217 @@ from core.audit.original_binary_input import seal_original_binary_producer as se
 ((_binary_call_args:=(original_raw_binary_cache.__wrapped__,_DEFINITIONS,_BINDINGS)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','seal_original_binary_producer') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]  # type: ignore[attr-defined]  # contextmanager retains original generator in __wrapped__; runtime custody checks it.
 
 
-def run_native_binary_audit(config, review_fn, *, backend_path, on_progress=None, timeout=300):
-    """Run the actual ordinary orchestrator inside a fresh raw producer lifetime.
+class _NativeInventoryOperation:
+    """One intended checklist operation, never key or launch authority."""
 
-    This explicit original API never upgrades a pre-existing cache/project. It
-    records the actual selected absolute backend before the unchanged normal
-    factory binds its configuration; all SDK/call/cost/deadline guards remain.
-    """
+    def __init__(self, config, *, backend_path, timeout=300):
+        self.config = config
+        self.backend_path = backend_path
+        self.timeout = timeout
+        self.active = False
+        self.entered = False
+        self.observation = None
+        self.completed = False
+
+    def _identity(self):
+        from threading import get_ident
+        from core.coverage.journal_mac import _existing_task
+        return (os.getpid(), get_ident(), _existing_task(),
+                tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME")))
+
+    def _require_owner(self, config):
+        if type(self) is not _NativeInventoryOperation or not self.active:
+            raise ValueError("active original native inventory operation required")
+        current = self._identity()
+        if (current[:2] != self.owner[:2] or current[2] is not self.owner[2]
+                or current[3] != self.owner[3]
+                or Path(config.target_path).resolve() != self.target
+                or Path(config.out_dir).resolve() != self.output):
+            raise ValueError("native inventory operation ownership changed")
+        info = self.output.stat()
+        if (info.st_dev, info.st_ino) != self.output_identity:
+            raise ValueError("native inventory output identity changed")
+
+    def _require_config(self, config):
+        self._require_owner(config)
+        if self.observation is not None:
+            module, read = self.observation
+            if not module.current() or not read.current():
+                raise ValueError("native inventory setup is no longer current")
+
+    def __enter__(self):
+        from contextlib import ExitStack
+        from core.inventory import checklist_frame_mac
+        from core.json.bounded import load_json_bounded
+        if type(self) is not _NativeInventoryOperation or self.entered:
+            raise ValueError("native inventory operation cannot be reentered")
+        self.entered = True
+        if type(self.timeout) is not int or not 1 <= self.timeout <= 3600:
+            raise ValueError("binary extraction timeout outside 1..3600 seconds")
+        self.target = Path(self.config.target_path).resolve()
+        self.output = Path(self.config.out_dir).resolve()
+        self.backend = Path(_headless._selected_headless(self.backend_path)).resolve()
+        options_path = self.output / "audit-run-config.json"
+        options = load_json_bounded(options_path, max_bytes=1024 * 1024)
+        # The physical run-config location binds the output. No optional JSON
+        # output field or caller boolean supplies publication authority.
+        if (type(options) is not dict or type(options.get('target_path')) is not str
+                or Path(options['target_path']).resolve() != self.target
+                or type(options.get('binary_native_backend_path')) is not str
+                or Path(options['binary_native_backend_path']).resolve() != self.backend
+                or options_path.parent.resolve() != self.output):
+            raise ValueError('original binary run configuration unavailable')
+        info = self.output.stat()
+        self.output_identity = (info.st_dev, info.st_ino)
+        self.owner = self._identity()
+        # Outside original material/verification/descriptor/artifact scopes.
+        # Availability is DATA; every later write and child retains its guards.
+        checklist_frame_mac.prepare_frame_key()
+        self.stack = ExitStack()
+        self.active = True
+        try:
+            self._require_config(self.config)
+        except BaseException:
+            self.active = False
+            raise
+        return self
+
+    def _complete_success(self, validation=None):
+        """Retire the original successful producer without injecting wrapper faults."""
+        trace = BaseException.__dict__["__traceback__"].__get__
+        if self.completed:
+            if validation is not None:
+                raise BaseException.with_traceback(validation, trace(validation, BaseException))
+            return False
+        if validation is None:
+            try:
+                self._require_config(self.config)
+            except BaseException as error:
+                validation = error
+        cleanup = None
+        suppressed = False
+        try:
+            # The consumer body succeeded. The original producer must receive
+            # that success and run its own existing post-yield validation.
+            suppressed = self.stack.__exit__(None, None, None)
+        except BaseException as error:
+            cleanup = error
+        finally:
+            self.completed = True
+            self.observation = None
+            self.active = False
+        protected = lambda error: (not isinstance(error, Exception)
+                                   or isinstance(error, _NativeOperationBudgetExceeded))
+        selected = validation
+        if cleanup is not None and (selected is None or not protected(selected)):
+            selected = cleanup
+        if selected is None:
+            return suppressed
+        other = cleanup if selected is validation else validation
+        if other is not None and other is not selected:
+            raise BaseException.with_traceback(
+                selected, trace(selected, BaseException)) from other
+        raise BaseException.with_traceback(selected, trace(selected, BaseException))
+
+    def __exit__(self, kind, value, traceback):
+        if self.completed:
+            return False
+        if value is None:
+            return self._complete_success()
+        trace = BaseException.__dict__["__traceback__"].__get__
+        primary, primary_trace = value, traceback
+        cleanup = None
+        suppressed = False
+        try:
+            try:
+                suppressed = self.stack.__exit__(
+                    type(primary) if primary is not None else None,
+                    primary, primary_trace)
+            except BaseException as error:
+                cleanup = error
+        finally:
+            self.completed = True
+            self.observation = None
+            self.active = False
+        protected = lambda error: (not isinstance(error, Exception)
+                                   or isinstance(error, _NativeOperationBudgetExceeded))
+        selected = primary
+        if cleanup is not None and (selected is None
+                or not protected(selected) and protected(cleanup)):
+            selected = cleanup
+        if selected is None:
+            return suppressed
+        if selected is value and cleanup is None:
+            return suppressed
+        other = cleanup if selected is primary else primary
+        if other is not None and other is not selected:
+            raise BaseException.with_traceback(
+                selected, trace(selected, BaseException)) from other
+        raise BaseException.with_traceback(selected, trace(selected, BaseException))
+
+    @contextmanager
+    def setup(self):
+        """Lazily yield actual export facts under their original read lifetime."""
+        self._require_config(self.config)
+        if self.observation is not None:
+            yield self.observation
+            try:
+                self._require_config(self.config)
+            except BaseException as error:
+                self._complete_success(error)
+            return
+        observation = self.stack.enter_context(original_raw_binary_cache(
+            self.target, self.output, backend_path=self.backend, timeout=self.timeout))
+        self.observation = observation
+        try:
+            self._require_config(self.config)
+        except BaseException as error:
+            self._complete_success(error)
+        yield observation
+        try:
+            self._require_config(self.config)
+        except BaseException as error:
+            self._complete_success(error)
+
+    def publish_derived_inventory(self, document):
+        """Publish the actual derived checklist at this operation's output."""
+        self._require_config(self.config)
+        if self.observation is None:
+            raise ValueError("original native setup required for derived publication")
+        from core.inventory import save_checklist
+        return save_checklist(self.output, document)
+
+    def rebase_existing_inventory(self, config):
+        self._require_config(config)
+        if self.observation is None:
+            raise ValueError("original native setup required for rebase")
+        module, read = self.observation
+        from core.audit.binary_context import rebase_inventory_to_database
+        if rebase_inventory_to_database(
+                config.inventory, read.database, module_sha256=module.sha256):
+            self.publish_derived_inventory(config.inventory)
+
+
+def original_native_inventory_operation(config, *, backend_path, timeout=300):
+    """Own lazy setup and intended publication, not generic raw-cache intent."""
+    return _NativeInventoryOperation(config, backend_path=backend_path, timeout=timeout)
+
+
+def run_native_binary_audit(config, review_fn, *, backend_path, on_progress=None, timeout=300):
+    """Own direct native setup and publication before its first guarded work."""
+    with original_native_inventory_operation(config, backend_path=backend_path,
+                                              timeout=timeout) as operation:
+        return _run_native_binary_audit_in_operation(
+            config, review_fn, operation, on_progress=on_progress)
+
+
+def _run_native_binary_audit_in_operation(config, review_fn, operation, *, on_progress=None):
+    """Consume the same operation selected by the outer or direct caller."""
     from core.audit.original_binary_input import binary_dependency_snapshot as binary_dependency_snapshot
     from core.audit.orchestrator import run_orchestrator
     from core.json.bounded import load_json_bounded
-    with original_raw_binary_cache(config.target_path,config.out_dir,
-            backend_path=backend_path,timeout=timeout) as (module,read):
+    operation._require_config(config)
+    with operation.setup() as (module,read):
         options_path=Path(config.out_dir)/"audit-run-config.json"
         options=load_json_bounded(options_path,max_bytes=1024*1024)
         if (type(options) is not dict or type(options.get('target_path')) is not str
@@ -209,9 +409,5 @@ def run_native_binary_audit(config, review_fn, *, backend_path, on_progress=None
         # PERSISTED checklist, so translate and re-persist before the
         # orchestrator builds its gap queue. No-op when the domains agree
         # (database-built checklists, non-PIE modules).
-        from core.audit.binary_context import rebase_inventory_to_database
-        from core.inventory import save_checklist
-        if rebase_inventory_to_database(
-                config.inventory,read.database,module_sha256=module.sha256):
-            save_checklist(config.out_dir,config.inventory)
+        operation.rebase_existing_inventory(config)
         return run_orchestrator(config,review_fn,on_progress=on_progress)

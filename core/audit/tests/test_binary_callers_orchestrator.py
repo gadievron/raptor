@@ -52,22 +52,28 @@ def owned_caller_executable_bytes(tmp_path_factory):
 
 @pytest.fixture
 def original_caller_binary_case(tmp_path, owned_caller_executable_bytes, monkeypatch, change):
-    from packages.ghidra.binary_pipeline import original_raw_binary_cache
+    from packages.ghidra.binary_pipeline import original_native_inventory_operation
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     target = tmp_path / 'owned.bin'
     target.write_bytes(owned_caller_executable_bytes)
     out = tmp_path / 'out'
+    out.mkdir()
+    backend = Path('/usr/local/bin/analyzeHeadless')
+    (out / 'audit-run-config.json').write_text(json.dumps({
+        'target_path': str(target), 'binary_native_backend_path': str(backend)}))
+    operation_config = OrchestratorConfig(target_path=target, out_dir=out)
     # Genuine setup precedes SDK creation. Keep the original producer/read
     # lifetime active through the entire audit, restoring JVM env first.
     with ExitStack() as cache:
+        operation = cache.enter_context(original_native_inventory_operation(
+            operation_config, backend_path=backend, timeout=300))
         with pytest.MonkeyPatch.context() as backend_environment:
             from packages.ghidra import headless
             original_jvm_environment = headless._jvm_scoped_env
             def fixture_jvm_environment(work_path):
                 return _trusted_fixture_jvm_environment(work_path, original_jvm_environment)
             backend_environment.setattr(headless, '_jvm_scoped_env', fixture_jvm_environment)
-            module, read = cache.enter_context(original_raw_binary_cache(
-                target, out, backend_path=Path('/usr/local/bin/analyzeHeadless'), timeout=300))
+            module, read = cache.enter_context(operation.setup())
         database = read.database
         target_function, = [function for function in database.functions if function.name == 'f']
         caller_function, = [function for function in database.functions if function.name == 'caller']
