@@ -135,6 +135,7 @@ jobs:
             "--deselect=core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane" \
             "--deselect=core/security/tests/test_original_journal_execution_entry_controls.py" \
             "--deselect=core/security/tests/test_original_policy_wiring.py" \
+            "--deselect=core/witness/tests/test_provenance_default_reader_lifetime.py" \
             -q --durations=25 --tb=short \
             --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml" || status=$?
           index=0
@@ -183,6 +184,77 @@ jobs:
                   raise SystemExit("ERROR: isolated core-key case did not execute successfully.")
           PY_CHECK
           exit "$status"
+
+      - name: Run process-isolated witness reader controls
+        id: witness_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_original_known_witness_key_still_mints_after_monotonic_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_dynamic_opaque_witness_reader_is_not_entered_after_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_dynamic_delegating_witness_reader_remains_used_before_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_unpublished_witness_identity_is_refused_after_seal[new]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_unpublished_witness_identity_is_refused_after_seal[replacement]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_symlink_witness_key_refuses_without_rekey"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[388]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[416]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[432]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-witness-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/witness-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-witness-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-witness-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 9
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-witness-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated witness reader results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-witness-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-witness-fresh-*.xml
+            ${{ runner.temp }}/pytest-witness-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run process-isolated detector controls
         if: ${{ !cancelled() }}
@@ -305,6 +377,9 @@ jobs:
           junit_args=(--junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml")
           for index in {1..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
+          done
+          for index in {0..8}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-fresh-${index}.xml")
           done
           for index in {0..1}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-detector-fresh-${index}.xml")

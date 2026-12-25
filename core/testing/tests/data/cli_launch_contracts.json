@@ -1383,7 +1383,7 @@
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
     ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
-    ".github/tests/test_directfast_junit_retention.py": "2e199401f8dc7bb5c991bc4d0bb3c6764c55f03e038278dc651fa465e00ff841",
+    ".github/tests/test_directfast_junit_retention.py": "5dc6e53cff874eb52da4308a9741aa6256ca7c2396b91a35ec4f2967e9d8c477",
     ".github/tests/test_fast_tier_dependency_scope.py": "e5b13c4be2c1ce9687f5b5a8315b24048ef9b95746cce7695d811897bd5cf281",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
@@ -1406,7 +1406,8 @@
     ".github/scripts/check_console_chokepoint.py": "29d7216fec980b5ff1aa76510288c3054cb86474153f583a9b352e74e5f11a75",
     ".github/scripts/tests/test_console_gate_source.py": "6846408ee643a90bd767815c9a4340fa2632a636132d5c213ba5bc4afe6c84d0",
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
-    "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719"
+    "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
+    ".github/tests/test_witness_process_isolation.py": "70aa3a201723e10859e07f7959cd6a779e1800dd9c5ede327f5933a52fd3aaf5"
   },
   "sites": [
     {
@@ -8312,6 +8313,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_wall_budget_marker.py:_run_nested: Nested pytest exercises root report hooks with explicit owned HOME/registry/XDG, LLM tripwire and worker plugins; it is not internal CLI bootstrap."
+    },
+    {
+      "path": ".github/tests/test_witness_process_isolation.py",
+      "scope": "_run_route",
+      "signature": "1ece5464bbd4bab7965404a62c802643d9e0726f9c91dc0e16ba13fc9ce0cd96",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Execute the selected workflow Bash block using an isolated temporary virtualenv and a generated Python shim; the shim models pytest argv, exact per-case XML and child PIDs without entering witness key/native bodies. Environment is copied then bounded to test-owned paths and a fifteen-second subprocess timeout."
+    },
+    {
+      "path": ".github/tests/test_witness_process_isolation.py",
+      "scope": "test_unaffected_batch_does_not_run_witness_controls",
+      "signature": "c9d51b005e30064fa058f48ce5ed0019259a0ad560267f40df0d2abd192a63cb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Delegate to the reviewed _run_route harness with an unrelated batch and verify no witness process is launched; only the test-owned Python shim can be selected."
+    },
+    {
+      "path": ".github/tests/test_witness_process_isolation.py",
+      "scope": "test_witness_route_rejects_failed_or_incomplete_evidence",
+      "signature": "355658d84d71b051077f804ed94b7d87a4742382dd2b6ee9af8cc611ebf2fc9a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Delegate to the reviewed isolated workflow harness with synthetic child-error, missing, skipped, duplicate or wrong-node XML outcomes, retaining all nine modeled cases and failure status; no real witness or native operation is executed."
+    },
+    {
+      "path": ".github/tests/test_witness_process_isolation.py",
+      "scope": "test_witness_route_runs_each_expanded_case_once_in_its_own_process",
+      "signature": "a03d849399a3fcf11859614c4967f548da092567ca880ddea661cd0868ccb7d7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Delegate to the reviewed isolated workflow harness and check the nine exact expanded selectors each execute once with distinct modeled child process identities; controlled shims replace real pytest bodies."
     },
     {
       "path": ".github/tests/test_workflow_open_pr_selection.py",
