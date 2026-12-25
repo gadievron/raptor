@@ -406,6 +406,7 @@ def _parse_typed_expr_in_frame(
     parenthesised subexpressions, which recursively re-enter the climb
     with ``min_prec=0`` and consume the matching ``)``.
     """
+    text = str.__str__(text)
     tokens = _TOKEN_RE.findall(text.strip())
     if not tokens:
         return Rejection(text, RejectionKind.LEX_EMPTY, "no tokens after tokenisation")

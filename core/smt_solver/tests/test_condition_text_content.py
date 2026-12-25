@@ -206,3 +206,42 @@ def test_mutated_condition_capped_result_keeps_plain_stored_text(entry: str) -> 
     assert result.unknown[0] == "Count == 1"
     assert type(result.unknown[0]) is str
     assert result.unknown_reasons[0].kind is RejectionKind.TOO_MANY_CONDITIONS
+
+
+@pytest.mark.parametrize("entry", ["bits", "typed"])
+@pytest.mark.parametrize("behavior", ["replace", "raise"])
+def test_expression_parser_reads_stored_characters(entry: str, behavior: str) -> None:
+    from core.smt_solver import path_feasibility as paths
+    from core.smt_solver.config import BVProfile
+    from core.smt_solver.rejection import Rejection
+
+    class Expression(str):
+        def strip(self, chars: str | None = None, /) -> str:
+            if behavior == "raise":
+                raise RuntimeError("custom source strip must not run")
+            return "8"
+
+    if entry == "bits":
+        value = paths._parse_expr(Expression("7"), {}, profile=BVProfile(8))
+        assert not isinstance(value, Rejection)
+    else:
+        parsed = paths._parse_typed_expr(Expression("7"), {}, profile=BVProfile(8))
+        assert not isinstance(parsed, Rejection)
+        value = parsed.value
+    assert value.as_long() == 7
+
+
+@pytest.mark.parametrize("entry", ["bits", "typed"])
+def test_expression_rejection_anchors_plain_stored_text(entry: str) -> None:
+    from core.smt_solver import path_feasibility as paths
+    from core.smt_solver.config import BVProfile
+    from core.smt_solver.rejection import Rejection
+
+    class Expression(str):
+        pass
+
+    parser = paths._parse_expr if entry == "bits" else paths._parse_typed_expr
+    result = parser(Expression("Count @ 1"), {}, profile=BVProfile(8))
+    assert isinstance(result, Rejection)
+    assert result.text == "Count @ 1"
+    assert type(result.text) is str
