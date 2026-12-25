@@ -1077,6 +1077,19 @@ def _ruby_bare_abort_role_clear(content: str, line: int, name: str) -> bool | No
                 or not passive_values(child for child in candidate.named_children
                                       if child != method and child.type != "comment")):
             return False
+    elif candidate.type == "binary":
+        left = candidate.child_by_field_name("left")
+        right = candidate.child_by_field_name("right")
+        operator = candidate.child_by_field_name("operator")
+        children = [child for child in candidate.named_children if child.type != "comment"]
+        # Equality evaluates its left operand first. A visible unshadowed
+        # bare abort call therefore terminates before the comparison itself;
+        # no short-circuit/other operator or unknown value is proved here.
+        if (operator is None or operator.text != b"==" or len(children) != 2
+                or left is None or left.type != "identifier" or left.text != spelling
+                or right is None or right.type not in {"integer", "float", "nil", "true", "false", "string"}
+                or not passive_values([right])):
+            return False
     elif candidate.type == "assignment":
         left = candidate.child_by_field_name("left")
         right = candidate.child_by_field_name("right")
