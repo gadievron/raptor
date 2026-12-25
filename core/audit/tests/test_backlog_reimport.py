@@ -29,7 +29,7 @@ from core.audit.backlog_drain import (
     DRAIN_REPORT_FILENAME,
     BacklogError,
     ReimportReport,
-    load_backlog,
+    _load_backlog,
     rank,
     reimport,
 )
@@ -166,7 +166,7 @@ class TestReimportMerge:
         graded_path, graded = _truncated_fixture(run_dir)
         reimport(run_dir, graded_path)
 
-        _artifact, rows, malformed = load_backlog(run_dir)
+        _artifact, rows, malformed = _load_backlog(run_dir)
         assert malformed == []
         assert {(r.file, r.function, r.line) for r in rows} == {
             (r["file"], r["function"], r["line"]) for r in graded
@@ -210,7 +210,7 @@ class TestReimportMerge:
         assert all(len(c["sites"]) <= _SITES_PER_CLUSTER_WRITE
                    for c in after["clusters"])
         assert after["total"] == n
-        _artifact, rows, _malformed = load_backlog(run_dir)
+        _artifact, rows, _malformed = _load_backlog(run_dir)
         assert len(rows) == n
 
     def test_total_rises_only_for_uncounted_rows(self, tmp_path):
@@ -439,7 +439,7 @@ class TestWitnessedGuard:
         report = reimport(run_dir, graded_path)
         assert report.witnessed_excluded == 1
         assert report.appended == 1  # only the genuinely new row
-        _artifact, rows, _malformed = load_backlog(run_dir)
+        _artifact, rows, _malformed = _load_backlog(run_dir)
         assert (w["file"], w["function"], w["line"]) not in {
             (r.file, r.function, r.line) for r in rows
         }

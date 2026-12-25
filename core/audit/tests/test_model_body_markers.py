@@ -1849,7 +1849,7 @@ PINNED_REVIEW_RESULT_WRITES: dict = {
     ("core/audit/concept_discovery.py", "_get_cwe",
      "value-expression", "9348746de6987799"):
         "outcome.get('review_result') or {}: a review dict, read-only (cwe)",
-    ("core/audit/backlog_drain.py", "load_backlog",
+    ("core/audit/backlog_drain.py", "_load_backlog",
      "value-expression", "c262e17ce872d31d"):
         "deduped.get(key): a DarkRow, not a review dict",
     ("core/audit/orchestrator.py", "_dispatch_secondary_hypotheses",
