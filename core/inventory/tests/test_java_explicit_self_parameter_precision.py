@@ -61,6 +61,8 @@ def test_original_explicit_java_formal_order_and_signature_include_self(kind, he
     assert function.metadata.parameters == [(name, "String") for name in names]
     assert function.metadata.visibility == "public"
     expected = f"{function.name}(" + ", ".join(f"{name}: String" for name in names) + ")"
+    if kind == "method":
+        expected += " -> void"
     assert function.signature == expected
 
 
@@ -72,7 +74,7 @@ def test_lookalike_names_keep_their_existing_case_sensitive_identities():
 def test_original_rich_extractor_also_retains_the_actual_java_identifier():
     function = _one(_extract("class C { void take(String self, String next) {} }", rich=True), "take")
     assert function.metadata.parameters == [("self", "String"), ("next", "String")]
-    assert function.signature == "take(self: String, next: String)"
+    assert function.signature == "take(self: String, next: String) -> void"
 
 
 @pytest.mark.parametrize("header,ptype", [
@@ -95,7 +97,7 @@ def test_each_method_keeps_its_own_parameter_positions():
 def test_ordinary_zero_argument_method_is_still_empty():
     function = _one(_extract("class C { void take() {} }"), "take")
     assert function.metadata.parameters == []
-    assert function.signature == "take()"
+    assert function.signature == "take() -> void"
 
 
 def test_existing_regex_fallback_already_retains_self_but_is_not_the_primary_oracle():
