@@ -51,20 +51,42 @@ def _inventory(body):
 
 def _caller(inventory, name='caller'):
     item = next(item for item in inventory['files'][0]['items'] if item['name'] == name)
-    return reachability.InternalFunction('sample.go', name, item['line_start'])
+    definitions = [definition for definition in inventory['files'][0]['call_graph']['definitions']
+                   if definition['kind'] == 'function' and definition['name'] == name
+                   and definition['line_start'] == item['line_start']]
+    assert len(definitions) == 1, 'caller must have one exact captured declaration'
+    definition = definitions[0]
+    assert len(definition['id']) == 64
+    return reachability.InternalFunction('sample.go', name, item['line_start'],
+                                         definition_id=definition['id'])
 
 
-def _assert_unbound_consumer(inventory, name='caller'):
+def _assert_unbound_consumer(inventory, name='caller', *, identity_loss=False, extra_losses=None):
     result = reachability.function_called(inventory, _TARGET.qualified_name)
     assert result.verdict is reachability.Verdict.UNCERTAIN
     assert result.evidence == [] or result.evidence == ()
     assert ('sample.go', 'receiver_unbound') in result.uncertain_reasons
     caller = _caller(inventory, name)
+    graph = inventory['files'][0]['call_graph']
+    site, = [site for site in graph['calls'] if site['chain'] == ['dep', 'Run']]
+    assert site['caller_status'] == 'known'
+    assert site['caller_definition_id'] == caller.definition_id
+    assert site['callee_status'] == ('unknown' if identity_loss else 'candidate')
     callers = reachability.callers_of(inventory, _TARGET)
-    assert caller not in callers.definitive and caller in callers.uncertain
+    # Go quality graphs retain loss at file scope, not an invented join of
+    # every declaration to each unknown target. Keep the physical caller out
+    # of both external-caller lanes while checking the actual loss lane below.
+    assert caller not in callers.definitive and caller not in callers.uncertain
     callees = reachability.callees_of(inventory, caller)
     assert _TARGET not in callees.definitive
-    assert 'dep.Run' in callees.uncertain and callees.has_method_dispatch
+    if identity_loss:
+        assert graph['quality_losses'] == {'callee_identity': 1, **(extra_losses or {})}
+        assert callers.unresolved_files == callees.unresolved_files == ('sample.go',)
+        assert callees.uncertain == () and not callees.has_method_dispatch
+    else:
+        assert graph['quality_losses'] == {}
+        assert callers.unresolved_files == callees.unresolved_files == ()
+        assert 'dep.Run' in callees.uncertain and callees.has_method_dispatch
     assert reachability.call_lines_of(inventory, caller, _TARGET) == ()
 
 
@@ -80,7 +102,10 @@ def test_formal_or_receiver_value_keeps_raw_call_but_not_import_binding(declarat
     site = next(site for site in graph.calls if site.chain == ['dep', 'Run'])
     assert site.caller == 'caller' and site.receiver_unbound is True
     assert graph.imports == {'dep': 'example/dep'}
-    _assert_unbound_consumer(inventory)
+    # Interface candidates are proved only for ordinary parameters, not named
+    # results or concrete receiver types; those retain file-level loss.
+    _assert_unbound_consumer(inventory, identity_loss=(
+        'HandlerImpl' in declaration or declaration.startswith('func caller()')))
 
 
 @pytest.mark.parametrize('declaration', [
@@ -91,7 +116,10 @@ def test_visible_local_declaration_blocks_import_borrowing(declaration):
     _, graph, inventory = _inventory('func caller(handler Handler) { ' + declaration + '; dep.Run() }\n')
     assert [site.chain for site in graph.calls] == [['dep', 'Run']]
     assert graph.calls[0].receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    if declaration.startswith('var ('):
+        assert graph.parse_errors and graph.quality_losses.get('parse_error') == 1
+    _assert_unbound_consumer(inventory, identity_loss=True, extra_losses=(
+        {'parse_error': 1} if declaration.startswith('var (') else {}))
 
 
 @pytest.mark.parametrize('statement', [
@@ -118,7 +146,14 @@ def test_initializer_rhs_uses_predeclaration_import_binding(declaration):
         (['dep', 'New'], False), (['dep', 'Run'], True)]
     assert reachability.function_called(inventory, 'example/dep.New').verdict is reachability.Verdict.CALLED
     assert reachability.function_called(inventory, _TARGET.qualified_name).verdict is reachability.Verdict.UNCERTAIN
-    assert reachability.function_called(inventory, 'example/dep.Unrelated').verdict is reachability.Verdict.NOT_CALLED
+    # The later value call deliberately loses callee identity. Its file-level
+    # loss cannot prove absence for an unrelated target, despite the precise
+    # earlier imported-call positive above.
+    assert graph.quality_losses.get('callee_identity') == 1
+    unrelated = reachability.function_called(inventory, 'example/dep.Unrelated')
+    assert unrelated.verdict is reachability.Verdict.UNCERTAIN
+    assert unrelated.evidence == ()
+    assert ('sample.go', 'go_graph_identity_loss') in unrelated.uncertain_reasons
 
 
 def test_sibling_functions_do_not_erase_the_unshadowed_import_call():
@@ -129,15 +164,33 @@ def test_sibling_functions_do_not_erase_the_unshadowed_import_call():
     assert result.verdict is reachability.Verdict.CALLED and result.evidence == (('sample.go', sites[1].line),)
     callers = reachability.callers_of(inventory, _TARGET)
     assert {caller.name for caller in callers.definitive} == {'direct'}
-    assert _caller(inventory, 'shadowed') in callers.uncertain
+    shadowed = _caller(inventory, 'shadowed')
+    assert shadowed not in callers.definitive and shadowed not in callers.uncertain
+    shadowed_callees = reachability.callees_of(inventory, shadowed)
+    assert 'dep.Run' in shadowed_callees.uncertain and shadowed_callees.has_method_dispatch
     assert _TARGET not in reachability.callees_of(inventory, _caller(inventory, 'shadowed')).definitive
 
 
 def test_function_literal_parameter_is_negative_binding_without_new_caller_identity():
-    _, graph, inventory = _inventory('func caller() { callback := func(dep Handler) { dep.Run() }; _ = callback }\n')
-    assert [(site.chain, site.caller) for site in graph.calls] == [(['dep', 'Run'], 'caller')]
-    assert graph.calls[0].receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    source, graph, inventory = _inventory('func caller() { callback := func(dep Handler) { dep.Run() }; _ = callback }\n')
+    assert graph.calls == []
+    unresolved, = graph.unresolved_calls
+    assert unresolved.chain == ['dep', 'Run']
+    assert unresolved.caller is None and unresolved.caller_unknown
+    assert unresolved.reasons == ['caller_identity']
+    observation, = graph.unresolved_call_observations
+    assert source.encode()[observation['start_byte']:observation['end_byte']] == b'dep.Run()'
+    assert observation['caller_status'] == 'unknown'
+    result = reachability.function_called(inventory, _TARGET.qualified_name)
+    assert result.verdict is reachability.Verdict.UNCERTAIN and result.evidence == ()
+    assert ('sample.go', 'unresolved_call') in result.uncertain_reasons
+    caller = _caller(inventory)
+    callers = reachability.callers_of(inventory, _TARGET)
+    callees = reachability.callees_of(inventory, caller)
+    assert callers.definitive == callers.uncertain == ()
+    assert callers.unresolved_files == callees.unresolved_files == ('sample.go',)
+    assert _TARGET not in callees.definitive
+    assert reachability.call_lines_of(inventory, caller, _TARGET) == ()
 
 
 def test_nonshadowing_generic_function_keeps_original_import_observation():
@@ -161,14 +214,14 @@ def test_binding_cap_keeps_raw_call_and_makes_ownership_unknown():
     _, graph, inventory = _inventory('func caller() {\n' + declarations + 'dep.Run()\n}\n')
     assert [site.chain for site in graph.calls] == [['dep', 'Run']]
     assert graph.calls[0].receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    _assert_unbound_consumer(inventory, identity_loss=True)
 
 
 def test_scope_depth_cap_does_not_make_an_exact_or_absent_claim():
     _, graph, inventory = _inventory('func caller() {' + '{' * 65 + ' dep.Run() ' + '}' * 65 + '}\n')
     assert [site.chain for site in graph.calls] == [['dep', 'Run']]
     assert graph.calls[0].receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    _assert_unbound_consumer(inventory, identity_loss=True)
 
 
 def test_negative_binding_cannot_load_old_persistent_fingerprint(monkeypatch):
@@ -214,7 +267,7 @@ def test_name_byte_cap_retains_call_as_unproved_binding():
     _, graph, inventory = _inventory('func caller(' + long_name + ' Handler) { dep.Run() }\n')
     assert [site.chain for site in graph.calls] == [['dep', 'Run']]
     assert graph.calls[0].receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    _assert_unbound_consumer(inventory, identity_loss=True)
 
 
 def test_local_type_alias_cannot_borrow_the_import_namespace():
@@ -223,4 +276,30 @@ def test_local_type_alias_cannot_borrow_the_import_namespace():
     _, graph, inventory = _inventory(body)
     site = next(site for site in graph.calls if site.chain == ['dep', 'Run'])
     assert site.receiver_unbound is True
-    _assert_unbound_consumer(inventory)
+    assert graph.quality_losses.get('registration_identity') == 1
+    _assert_unbound_consumer(inventory, identity_loss=True,
+                             extra_losses={'registration_identity': 1})
+
+
+@pytest.mark.parametrize(('body', 'expected'), [
+    ('func caller(handler Handler) { dep.Run(); dep := handler; dep.Run() }\n',
+     [('known', False), ('unknown', True)]),
+    ('func caller(handler Handler) { { dep := handler; dep.Run() }; dep.Run() }\n',
+     [('unknown', True), ('known', False)]),
+    ('func caller(handler Handler) { if dep := handler; dep != nil { dep.Run() }; dep.Run() }\n',
+     [('unknown', True), ('known', False)]),
+    ('func caller() { var dep = dep.New(); dep.Run() }\n',
+     [('known', False), ('unknown', True)]),
+    ('func caller(dep Handler) { dep.Run() }\n', [('candidate', True)]),
+    ('func caller(dep func()) { dep() }\n', [('unknown', False)]),
+    ('func caller() {' + '{' * 65 + ' dep.Run() ' + '}' * 65 + '}\n',
+     [('unknown', True)]),
+    ('func caller(handler Handler) { type dep = Handler; dep.Run(handler) }\n',
+     [('unknown', True)]),
+])
+def test_callee_status_uses_current_lexical_import_binding(body, expected):
+    _, graph, _ = _inventory(body)
+    sites = [site for site in graph.calls if site.chain and site.chain[0] == 'dep']
+    assert [(site.callee_status, site.receiver_unbound) for site in sites] == expected
+    assert all(site.caller == 'caller' and site.caller_status == 'known'
+               and site.caller_definition_id for site in sites)

@@ -5004,7 +5004,8 @@ class _GoCallGraph:
                 self._loss("caller_identity" if original_unknown else "callee_identity")
                 return  # DATA stays in both loss lanes, never a fabricated source edge.
         value_dispatch = bool(chain and (
-            any(chain[0] in scope for scope in self._value_bindings)
+            (self._receiver_binding_unproved(chain) if len(chain) >= 2 else
+             any(chain[0] in scope for scope in self._value_bindings))
             or (chain[0] in self._package_values and chain[0] not in self.graph.imports)
         ))
         method_candidate = bool(chain and len(chain) == 2 and self._parameter_methods
