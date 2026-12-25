@@ -1139,6 +1139,26 @@ def _require_explicit_original_descriptor_scope(descriptor_scope):
         raise ExistingKeyRefused("active original registry requires explicit key FD participation")
 
 
+def _normal_key_context_mount_required() -> bool:
+    """Plan an own-ID attempt for registered material, never a launch grant.
+
+    This snapshot reads no key or path and registers nothing. The actual run
+    must still acquire its original epoch and validate its complete custody.
+    Material first appearing after construction is not admitted by this plan.
+    """
+    _normal_denial_process()
+    with _NORMAL_DENIAL_LOCK:
+        if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
+                or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_CALLBACK is not None):
+            raise ExistingKeyRefused("normal key context planning is unavailable")
+        if _NORMAL_DENIAL_ACTIVE is not None:
+            return bool(_normal_key_launch_exclusions(_NORMAL_DENIAL_ACTIVE))
+        retained = tuple(_RETAINED_KEYS)
+        for owner in retained:
+            owner._owner()
+        return bool(_NORMAL_DENIAL_RECORDS or retained)
+
+
 def existing_key_launch_exclusions(*, normal_epoch=None) -> frozenset[tuple[int, int, int]]:
     """Snapshot objects that a child must never receive read authority over.
 

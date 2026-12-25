@@ -1416,7 +1416,8 @@
     ".github/tests/test_models_configuration_process_isolation.py": "5efbc527eaf5bceaa20415232da1eae3174b69cbf5c3c98761de00a2ebffb23e",
     ".github/tests/test_orchestration_owner_process_isolation.py": "714c72c505ee900e3431ff2e72754b626488960479406f06aa2d1e0c8af39e42",
     ".github/tests/test_original_route_process_isolation.py": "a5295e8e7471b9f77a52ec8fefb433bb97eb61994bdf31a309422f0b253ef5bd",
-    ".github/tests/test_inner_sandbox_argument_component.py": "3350d43f01f7c95e4e67abeb0903356a1c276b31814c90bd54fa290f8f29d437"
+    ".github/tests/test_inner_sandbox_argument_component.py": "3350d43f01f7c95e4e67abeb0903356a1c276b31814c90bd54fa290f8f29d437",
+    "core/sandbox/tests/test_known_key_context_mount_plan.py": "96166c12d4ac7c1a44d6278c33901a39ed2f3e025055925b51e849bf418a1499"
   },
   "sites": [
     {
@@ -54570,6 +54571,22 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_inner_sandbox_argument_component.py:: exact standalone profiles source loader for pure argument-name validation and source-only caller ordering; no context body, backend/probe/native execution or admission authority."
+    },
+    {
+      "path": "core/sandbox/tests/test_known_key_context_mount_plan.py",
+      "scope": "test_original_metadata_planning_in_fresh_lifetime",
+      "signature": "149ab7c02a847b8727a1ffa51431311be61218415b69fbbb3a0ffa9ea8d18d7f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own four fresh synthetic-metadata planning workers through standalone_cli_env and run_in_process_group(timeout20), with stdin DEVNULL, bounded captured stdout/stderr and process-group reaping. The fixed Python -B -S worker creates only test-owned files and uses original key metadata APIs to check empty, known, active and dirty planning states; it enters no sandbox/backend/native operation and grants no launch authority. Original exact status/JSON, active-owner identity and sticky-refusal assertions remain unchanged."
+    },
+    {
+      "path": "core/sandbox/tests/test_known_key_context_mount_plan.py",
+      "scope": "test_original_metadata_planning_in_fresh_lifetime",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the standalone environment lease around the same fixed synthetic-metadata planning worker. standalone_cli_env creates and retires a private home and scratch directory, removes inherited session authorization, and yields only the child environment without changing the parent environment. The enclosing run_in_process_group call retains its exact timeout, process-group cleanup and status/JSON/refusal assertions; this helper call executes no command and grants no native or launch authority."
     }
   ],
   "shell_routers": {

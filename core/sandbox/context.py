@@ -1957,6 +1957,18 @@ def _key_protected_read_paths(
     return result
 
 
+def _context_mount_attempt(
+    use_sandbox: bool, has_mount_shape: bool, known_key_material: bool,
+    ordinary_probe: Callable[[], bool],
+) -> bool:
+    """Select a required own-ID attempt without asserting kernel capability."""
+    if not use_sandbox or not has_mount_shape:
+        return False
+    if known_key_material:
+        return True
+    return ordinary_probe()
+
+
 def _can_attempt_native_mount(
     original_context: bool, protected_keys: bool, mount_capable: bool,
     ordinary_probe: Callable[[], bool],
@@ -3157,8 +3169,24 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         use_seatbelt = use_sandbox
     else:
         use_sandbox = not effectively_disabled and check_net_available()
-        use_mount = (use_sandbox and bool(target or output or rootfs)
-                     and check_mount_available())
+        _known_key_mount_attempt = False
+        if (sys.platform == "linux" and use_sandbox and restrict_reads
+                and (target or output) and rootfs is None):
+            from core.security.mac_key import (
+                ExistingKeyRefused, _normal_key_context_mount_required,
+            )
+            try:
+                _known_key_mount_attempt = _normal_key_context_mount_required()
+            except (ExistingKeyRefused, OSError) as planning_error:
+                raise _errors.SandboxSetupError(
+                    "live key context planning could not be admitted") from planning_error
+        # Already registered material requires the kernel own-ID mapper,
+        # not privileged uidmap helpers. Plan the guarded attempt before
+        # deriving policies; actual setup and delivered-floor checks decide
+        # completion. Ordinary mappings retain their helper probe.
+        use_mount = _context_mount_attempt(
+            use_sandbox, bool(target or output or rootfs),
+            _known_key_mount_attempt, check_mount_available)
         use_seatbelt = False
 
     # Rootfs fail-closed gate #1 (context setup): rootfs is meaningless
