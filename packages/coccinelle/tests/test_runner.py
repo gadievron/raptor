@@ -1862,6 +1862,7 @@ class TestDefaultRunnerSandboxed:
             result = run_rule(target, rule, env=dict(os.environ))
 
         assert spy.called
+        assert all(call.kwargs["restrict_reads"] is True for call in spy.call_args_list)
         assert result.returncode == 0
 
     def test_run_rules_batched_default_routes_through_sandboxed_run(
@@ -1882,6 +1883,7 @@ class TestDefaultRunnerSandboxed:
             run_rules_batched(target, [r1, r2], env=dict(os.environ))
 
         assert spy.called
+        assert all(call.kwargs["restrict_reads"] is True for call in spy.call_args_list)
 
     def test_sandboxed_run_blocks_network(self, monkeypatch):
         """_sandboxed_run wires core.sandbox.run with
@@ -1928,6 +1930,7 @@ class TestDefaultRunnerSandboxed:
             result = run_rule(target, rule, subprocess_runner=stub)
 
         assert stub.called
+        assert all("restrict_reads" not in call.kwargs for call in stub.call_args_list)
         assert result.returncode == 0
 
 class TestSpatchPathRealpath:
@@ -2112,6 +2115,7 @@ class TestDefaultRunnerConfinement:
 
         assert "target" not in seen
         assert "output" not in seen
+        assert "restrict_reads" not in seen
 
 
 class TestBatchNonzeroExitVisibility:
