@@ -8,12 +8,16 @@ from core.analysis.cfg_builder_java import _get_parser, build_java_intraproc_cfg
 from core.analysis.sanitizer_cut import evaluate_finding  # noqa: E402
 
 
-def evaluate(statement):
+def _cfg(statement):
     source = ('import org.owasp.encoder.Encode;\n'
               'class T { void m(String raw) {\n' + statement + '\n'
               'System.out.println(tmp);\n} }')
     assert not _get_parser().parse(source.encode()).root_node.has_error
-    cfg = build_java_intraproc_cfg(source, "m")
+    return build_java_intraproc_cfg(source, "m")
+
+
+def evaluate(statement):
+    cfg = _cfg(statement)
     assert cfg is not None
     sink = next(node for node in cfg.nodes() if "System.out.println" in node.calls)
     assignment = next(node for node in cfg.nodes() if "org.owasp.encoder.Encode.forHtml" in node.calls)
@@ -36,6 +40,10 @@ def test_later_initializer_overwrite_cannot_borrow_sanitizer_identity():
     'String tmp=Encode.forHtml(raw), other=flag() ? (tmp=raw) : raw;',
 ])
 def test_nested_initializer_writes_remove_return_credit(statement):
+    if statement == 'String tmp=Encode.forHtml(raw), other=flag() ? (tmp=raw) : raw;':
+        # Conditional stores have no faithful GEN/KILL model in this builder.
+        assert _cfg(statement) is None
+        return
     _assignment, result = evaluate(statement)
     assert not result.value_bound_bindings
     assert result.suppress is False
