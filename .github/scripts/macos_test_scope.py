@@ -79,7 +79,7 @@ def skipped_on_macos(path: Path) -> bool:
             for target in (node.targets if isinstance(node, ast.Assign) else [node.target]))
             for node in tree.body):
         return False
-    bindings = {}
+    bindings: dict[str, str | None] = {}
     guarded_aliases = set()
 
     def bind(name, target):
@@ -112,11 +112,11 @@ def skipped_on_macos(path: Path) -> bool:
     writes = {id(node) for node in ast.walk(tree) if isinstance(node, ast.Name)
               and node.id == 'pytestmark' and isinstance(node.ctx, (ast.Store, ast.Del))}
     recognized = set()
-    marks = {}
+    marks: dict[str, bool] = {}
     skip_names = set()
     top_stores = set()
     marker_reads = set()
-    available_imports = set()
+    available_imports: set[str] = set()
 
     def record_reads(node):
         if isinstance(node, ast.Name):
@@ -140,35 +140,40 @@ def skipped_on_macos(path: Path) -> bool:
                                   platform_names & available_imports) is True
         return False
 
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in aliases:
+    for walk_node in ast.walk(tree):
+        if isinstance(walk_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and walk_node.name in aliases:
             return False
-        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in imports:
-            if any((alias.asname or alias.name.split('.')[0]) in aliases or alias.name == '*' for alias in node.names):
+        if isinstance(walk_node, (ast.Import, ast.ImportFrom)) and id(walk_node) not in imports:
+            if any((alias.asname or alias.name.split('.')[0]) in aliases or alias.name == '*' for alias in walk_node.names):
                 return False
-        if isinstance(node, ast.Name) and node.id in aliases and isinstance(node.ctx, (ast.Store, ast.Del)):
+        if isinstance(walk_node, ast.Name) and walk_node.id in aliases and isinstance(walk_node.ctx, (ast.Store, ast.Del)):
             return False
-        if isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            target = node.value
+        if isinstance(walk_node, (ast.Attribute, ast.Subscript)) and isinstance(walk_node.ctx, (ast.Store, ast.Del)):
+            target = walk_node.value
             while isinstance(target, (ast.Attribute, ast.Subscript)):
                 target = target.value
             if isinstance(target, ast.Name) and target.id in aliases | {'pytestmark'}:
                 return False
-        if isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id in {'globals', 'locals', 'exec', 'eval'}:
+        if isinstance(walk_node, ast.Call):
+            if isinstance(walk_node.func, ast.Name) and walk_node.func.id in {'globals', 'locals', 'exec', 'eval'}:
                 return False
-            if (isinstance(node.func, ast.Name) and node.func.id in {'setattr', 'delattr'}
-                    and node.args and isinstance(node.args[0], ast.Name) and node.args[0].id in aliases | {'pytestmark'}):
+            if (isinstance(walk_node.func, ast.Name) and walk_node.func.id in {'setattr', 'delattr'}
+                    and walk_node.args and isinstance(walk_node.args[0], ast.Name) and walk_node.args[0].id in aliases | {'pytestmark'}):
                 return False
-            if (isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == 'pytestmark'):
+            if (isinstance(walk_node.func, ast.Attribute) and isinstance(walk_node.func.value, ast.Name)
+                    and walk_node.func.value.id == 'pytestmark'):
                 return False
     for node in tree.body:
         # Imports after a marker cannot supply its factory or condition.
         # Keep collection failures visible instead of proving a later skip.
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             available_imports.update(alias.asname or alias.name.split('.')[0] for alias in node.names)
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
+            continue
         if len(targets) != 1 or not isinstance(targets[0], ast.Name):
             continue
         name = targets[0].id
@@ -182,11 +187,11 @@ def skipped_on_macos(path: Path) -> bool:
         marks[name] = marker(node.value)
         if marks[name]:
             skip_names.add(name)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and node.id in skip_names:
-            if isinstance(node.ctx, ast.Load) and id(node) not in marker_reads:
+    for walk_node in ast.walk(tree):
+        if isinstance(walk_node, ast.Name) and walk_node.id in skip_names:
+            if isinstance(walk_node.ctx, ast.Load) and id(walk_node) not in marker_reads:
                 return False
-            if isinstance(node.ctx, (ast.Store, ast.Del)) and id(node) not in top_stores:
+            if isinstance(walk_node.ctx, (ast.Store, ast.Del)) and id(walk_node) not in top_stores:
                 return False
     return bool(recognized) and writes == recognized and marks.get('pytestmark', False)
 

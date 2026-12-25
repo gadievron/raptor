@@ -101,6 +101,7 @@ import re
 import sys
 import unicodedata
 from collections import defaultdict, deque
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 # Container Python helpers are installed as runtime programs in published images.
@@ -322,14 +323,14 @@ class Inventory:
 _ModuleFacts = tuple[set[str], set[str], set[str], dict[str, str]]
 
 
-def _statement_tree(tree: ast.Module):
+def _statement_tree(tree: ast.Module) -> Iterator[ast.AST]:
     """Breadth-first statement branches, including non-statement containers.
 
     Import, Assign and AnnAssign nodes cannot occur below expressions. Keep
     wrappers such as except handlers and match cases, and the breadth-first
     order, without traversing expression trees for declaration-only queries.
     """
-    pending = deque([tree])
+    pending: deque[ast.AST] = deque([tree])
     while pending:
         node = pending.popleft()
         yield node
@@ -382,7 +383,7 @@ class _PyScanner(ast.NodeVisitor):
     """Collects os.environ / os.getenv accesses and child-env writes."""
 
     def __init__(self, rel: str, inv: Inventory, tree: ast.Module,
-                 global_consts: dict[str, str],
+                 global_consts: Mapping[str, str | None],
                  module_facts: _ModuleFacts | None = None) -> None:
         self.rel = rel
         self.inv = inv
@@ -390,7 +391,7 @@ class _PyScanner(ast.NodeVisitor):
          self.consts) = (_collect_module_facts(tree)
                          if module_facts is None else module_facts)
         self.global_consts = global_consts
-        self._visitor_methods = {}
+        self._visitor_methods: dict[type[ast.AST], Callable[[_PyScanner, ast.AST], object]] = {}
 
     def visit(self, node: ast.AST):
         # Resolve NodeVisitor's method name once per node type and file,
@@ -399,10 +400,11 @@ class _PyScanner(ast.NodeVisitor):
         node_type = type(node)
         visitor = self._visitor_methods.get(node_type)
         if visitor is None:
-            visitor = getattr(
+            resolved: Callable[[_PyScanner, ast.AST], object] = getattr(
                 type(self), "visit_" + node_type.__name__, type(self).generic_visit,
             )
-            self._visitor_methods[node_type] = visitor
+            self._visitor_methods[node_type] = resolved
+            visitor = resolved
         return visitor(self, node)
 
     def visit_Name(self, node: ast.Name) -> None:
@@ -804,10 +806,11 @@ def scan_tree(root: Path) -> Inventory:
             # conservative prefilter, never the source passed to the parser.
             if "_ENV" in spelling:
                 try:
-                    parsed = ast.parse(source)
+                    parsed_tree = ast.parse(source)
+                    parsed = parsed_tree
                 except SyntaxError:
                     continue
-                facts = _collect_module_facts(parsed)
+                facts = _collect_module_facts(parsed_tree)
             py.append((rel, parsed, facts))
         elif kind == "bash":
             _scan_bash(p, rel, inv)
@@ -1127,7 +1130,7 @@ def main() -> int:
         )
         return 1
 
-    counts = defaultdict(int)
+    counts: defaultdict[str, int] = defaultdict(int)
     for cls in classes.values():
         counts[cls] += 1
     summary = ", ".join(

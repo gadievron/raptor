@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from collections.abc import Callable
 import re
 import sys
 import tomllib
@@ -187,7 +188,7 @@ class _ImportScan(ast.NodeVisitor):
 
     def __init__(self, mods: set[str]) -> None:
         self.mods = mods
-        self._visitor_methods = {}
+        self._visitor_methods: dict[type[ast.AST], Callable[[_ImportScan, ast.AST], None]] = {}
         self._try_guard_depth = 0
         self._func_depth = 0
         self.guarded: set[str] = set()
@@ -198,8 +199,11 @@ class _ImportScan(ast.NodeVisitor):
         kind = type(node)
         method = self._visitor_methods.get(kind)
         if method is None:
-            method = getattr(type(self), "visit_" + kind.__name__, type(self).generic_visit)
-            self._visitor_methods[kind] = method
+            resolved: Callable[[_ImportScan, ast.AST], None] = getattr(
+                type(self), "visit_" + kind.__name__, type(self).generic_visit,
+            )
+            self._visitor_methods[kind] = resolved
+            method = resolved
         method(self, node)
 
     def visit_Name(self, node: ast.Name) -> None:
@@ -225,7 +229,7 @@ class _ImportScan(ast.NodeVisitor):
                     # (collection time) — skipif can never guard that.
                     self.unguarded[opt] = (prev[0], True)
 
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         # Imports inside a function body run at call time, where a
         # skipif mark can genuinely prevent execution; imports at
         # module or class scope run at collection.
