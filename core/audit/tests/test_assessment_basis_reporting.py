@@ -31,27 +31,30 @@ from core.reporting.renderers import get_renderer
 @pytest.fixture
 def recorded(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
-    target, out = tmp_path / "target", tmp_path / "original" / "run"
-    target.mkdir()
-    out.mkdir(parents=True)
-    (target / "owned.c").write_text("unsigned f(unsigned n) { return n; }\n")
-    (target / "other.c").write_text("unsigned other(unsigned n) { return n + 1; }\n")
-    source = capture_source_identity(target, "owned.c")
-    assert source is not None
-    origin = KnowledgeOrigin(uuid4().hex, "owned.c", "f", 1, 1, source)
-    attempt_id = uuid4().hex
-    history = record_assessment_basis(begin_review(origin, attempt_id),
-        origin=origin, attempt_id=attempt_id, status="clean")
-    assert history is not None
-    outcome = ReviewOutcome(file="owned.c", function="f", line=1, status="clean",
-        body="Descriptive journal consumer fixture", review_result={"review_claims": history})
-    ack = append_journal_for_outcome(out_dir=out, target_path=target, run_id=out.name,
-        outcome=outcome, gap={"file": "owned.c", "name": "f", "line_start": 1, "line_end": 1},
-        publication_scope=ReviewPublicationScope("owned.c", "f", 1, 1, source))
-    assert ack is not None
-    entry, = load_entries(out, fresh=True)
-    assert journal_mac.entry_provenance(entry) == journal_mac.ROW_VERIFIED
-    return target, out, origin, entry
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "private"):
+        target, out = tmp_path / "target", tmp_path / "original" / "run"
+        target.mkdir()
+        out.mkdir(parents=True)
+        (target / "owned.c").write_text("unsigned f(unsigned n) { return n; }\n")
+        (target / "other.c").write_text("unsigned other(unsigned n) { return n + 1; }\n")
+        source = capture_source_identity(target, "owned.c")
+        assert source is not None
+        origin = KnowledgeOrigin(uuid4().hex, "owned.c", "f", 1, 1, source)
+        attempt_id = uuid4().hex
+        history = record_assessment_basis(begin_review(origin, attempt_id),
+            origin=origin, attempt_id=attempt_id, status="clean")
+        assert history is not None
+        outcome = ReviewOutcome(file="owned.c", function="f", line=1, status="clean",
+            body="Descriptive journal consumer fixture", review_result={"review_claims": history})
+        ack = append_journal_for_outcome(out_dir=out, target_path=target, run_id=out.name,
+            outcome=outcome, gap={"file": "owned.c", "name": "f", "line_start": 1, "line_end": 1},
+            publication_scope=ReviewPublicationScope("owned.c", "f", 1, 1, source))
+        assert ack is not None
+        entry, = load_entries(out, fresh=True)
+        assert journal_mac.entry_provenance(entry) == journal_mac.ROW_VERIFIED
+        yield target, out, origin, entry
 
 
 def test_original_owned_journal_basis_is_historical_without_changing_assessment(recorded):
