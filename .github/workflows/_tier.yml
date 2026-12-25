@@ -62,13 +62,49 @@ permissions:
   packages: read
 
 jobs:
+  # Match checkout inputs before the container is created. A missing matching
+  # build fails this image path; it cannot silently execute an older :main.
+  resolve-image:
+    if: ${{ inputs.use_container }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    outputs:
+      reference: ${{ steps.resolve.outputs.reference }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve matching dependency image
+        id: resolve
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          owner="${OWNER,,}"
+          image="ghcr.io/${owner}/raptor-ci-deps"
+          # Same ordered content key as ci-deps-image.yml, including the recipe.
+          reqhash="$(cat .github/docker/ci-deps.Dockerfile pyproject.toml uv.lock | sha256sum | cut -c1-12)"
+          tag="${image}:req-${reqhash}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          # Resolve once before container startup. Never use :main as a fallback.
+          docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' > "$RUNNER_TEMP/ci-deps-manifest.json"
+          digest="$(jq -er '.digest | select(type == "string") | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/ci-deps-manifest.json")"
+          printf 'reference=%s@%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Selected %s -> %s@%s\n' "$tag" "$image" "$digest"
+
   # Fast path: deps are already on the image's system Python.
   image:
+    needs: [resolve-image]
     if: ${{ inputs.use_container }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
     container:
-      image: ghcr.io/${{ github.repository_owner }}/raptor-ci-deps:main
+      image: ${{ needs.resolve-image.outputs.reference }}
       credentials:
         username: ${{ github.actor }}
         # github.token is always available inside a called workflow — no
