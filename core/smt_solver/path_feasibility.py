@@ -165,6 +165,7 @@ from core.smt_solver._validation import require_bool, require_symbol_name
 from core.smt_solver.witness import format_witness as _format_witness
 from core.smt_solver.witness import format_vars as _format_vars
 from core.smt_solver.session import check_solver, solver_reason_unknown
+from core.smt_solver.rejection import _REASON_UNKNOWN_RAISES
 
 
 # ---------------------------------------------------------------------------
@@ -1850,14 +1851,16 @@ def _solve_pending(
     # z3.unknown — retain the timeout or generic solver-unknown diagnostic.
     solver_reason = _classify_solver_unknown(solver)
     pending_texts = [t for t, _ in pending]
-    pending_reasons = [
-        Rejection(
-            t, solver_reason,
-            f"SMT reason_unknown: {solver_reason_unknown(solver)}"
-            if hasattr(solver, "reason_unknown") else "",
-        )
-        for t in pending_texts
-    ]
+    pending_reasons = []
+    for t in pending_texts:
+        try:
+            pending_detail = (
+                f"SMT reason_unknown: {solver_reason_unknown(solver)}"
+                if hasattr(solver, "reason_unknown") else ""
+            )
+        except _REASON_UNKNOWN_RAISES:
+            pending_detail = ""
+        pending_reasons.append(Rejection(t, solver_reason, pending_detail))
     detail = (
         "shared SMT query budget exhausted"
         if getattr(solver, "_raptor_budget_exhausted", False) is True
