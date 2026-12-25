@@ -24301,7 +24301,7 @@ def _promotion_grade_receipt(receipt: str) -> bool:
     """
     from .evidence_grade import is_verification_evidence
 
-    return is_verification_evidence(receipt)
+    return is_verification_evidence(receipt) and not _is_detection_only(receipt)
 
 
 def _memoized_sweep_step(
