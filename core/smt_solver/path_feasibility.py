@@ -1996,7 +1996,7 @@ def make_val(literal: str, *, profile: BVProfile) -> Any:
     from core.smt_solver import parse_literal_value
     v = parse_literal_value(literal, profile)
     if isinstance(v, Rejection):
-        msg = f"literal {literal!r} rejected: {v.kind.value} ({v.detail})"
+        msg = f"literal {v.text!r} rejected: {v.kind.value} ({v.detail})"
         raise ValueError(msg)
     return _mk_val(v, profile.width)
 

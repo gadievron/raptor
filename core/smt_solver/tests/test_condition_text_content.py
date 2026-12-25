@@ -245,3 +245,19 @@ def test_expression_rejection_anchors_plain_stored_text(entry: str) -> None:
     assert isinstance(result, Rejection)
     assert result.text == "Count @ 1"
     assert type(result.text) is str
+
+
+@pytest.mark.parametrize("behavior", ["replace", "raise"])
+def test_literal_value_error_uses_stored_rejection_text(behavior: str) -> None:
+    from core.smt_solver.config import BVProfile
+    from core.smt_solver.path_feasibility import make_val
+
+    class Literal(str):
+        def __repr__(self) -> str:
+            if behavior == "raise":
+                raise RuntimeError("custom source repr must not run")
+            return "'0'"
+
+    with pytest.raises(ValueError) as caught:
+        make_val(Literal("999"), profile=BVProfile(8, False))
+    assert str(caught.value).startswith("literal '999' rejected:")
