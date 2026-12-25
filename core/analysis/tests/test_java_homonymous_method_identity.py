@@ -109,8 +109,12 @@ def test_same_physical_line_declarations_never_promote_one_collapsed_key(declara
     defs = _file("p/Types.java", "package p;\n" + declarations + "\n")
     rows = [row for cls in defs["call_graph"]["classes"] for row in cls["methods"] if row[0] == "run"]
     assert len(rows) == 2 and all(row[1] == 2 for row in rows)
-    # The original regex items API sees one physical-line declaration; raw
-    # grammar rows retain the cardinality required for uniqueness refusal.
+    run_items = [item for item in defs["items"] if item["name"] == "run"]
+    assert len(run_items) == 2
+    assert {(item["name"], item["line_start"]) for item in run_items} == {("run", 2)}
+    # The extractor retains both declarations. Model the legacy single-row
+    # items view explicitly while preserving both raw grammar declarations.
+    defs["items"] = [run_items[0]]
     assert len([item for item in defs["items"] if item["name"] == "run"]) == 1
     client = _file("p/Client.java", "package p;\nimport p.B;\nclass Client {\n    public static void call() {\n        B.run();\n    }\n}\n")
     inv = {"files": [defs, client]}
