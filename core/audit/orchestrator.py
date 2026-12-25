@@ -16548,9 +16548,18 @@ def _multi_pass_review(
                         or any(type(key) is not str for key in lookup_namespace)):
                     raise ValueError('original_panel_private_source_namespace')
                 panel_lifetime = dict.get(lookup_namespace, '_PANEL_LIFETIME_CUSTODY')
-                if (type(panel_lifetime) is not tuple or len(panel_lifetime) != 34
-                        or dict.get(panel_namespace, '_LIFETIME_CUSTODY') is not panel_lifetime
-                        or type(panel_lifetime[23]) is not tuple or len(panel_lifetime[23]) != 7):
+                if type(panel_lifetime) is not tuple:
+                    raise ValueError('original_panel_private_source_custody')
+                assert isinstance(panel_lifetime, tuple)
+                panel_lifetime_identity = panel_lifetime
+                if (len(panel_lifetime) != 34
+                        or dict.get(panel_namespace, '_LIFETIME_CUSTODY') is not panel_lifetime_identity):
+                    raise ValueError('original_panel_private_source_custody')
+                panel_private_types = panel_lifetime[23]
+                if type(panel_private_types) is not tuple:
+                    raise ValueError('original_panel_private_source_custody')
+                assert isinstance(panel_private_types, tuple)
+                if len(panel_private_types) != 7:
                     raise ValueError('original_panel_private_source_custody')
             panel_session = (_PANEL_LOOKUP_BINDING[2]('begin_original_panel')(knowledge_runtime,config,ctx,
                     tuple('slot:'+str(index) for index in range(passes)) if original_same_model else tuple(config.models),
@@ -16558,7 +16567,7 @@ def _multi_pass_review(
                 if knowledge_runtime is not None and knowledge_runtime._accounting_config is not None
                 else None)
             if original_native_panel and panel_session is not None:
-                original_panel_private_type = panel_lifetime[23][6]
+                original_panel_private_type = panel_private_types[6]
 
             def context_fn(_file: str, _func: str) -> dict[str, Any]:
                 return ctx
@@ -38957,6 +38966,7 @@ def _define_original_study_controller():
                         with result._lock:
                             result.total_cost_usd+=known_cost
                         result.cost_tracker.record_call('re_review',cost_usd=known_cost,wall_time_s=0.0)
+                        assert knowledge_runtime is not None
                         knowledge_runtime.fail(knowledge_reservation,'source_changed',ctx=source_ctx)
                         return result  # Retained prior DATA; no successful native G.
             study_failure_pending=False
@@ -38999,6 +39009,7 @@ def _define_original_study_controller():
                         with result._lock:
                             result.total_cost_usd+=known_cost
                         result.cost_tracker.record_call('re_review',cost_usd=known_cost,wall_time_s=0.0)
+                        assert knowledge_runtime is not None
                         knowledge_runtime.fail(knowledge_reservation,'source_changed',ctx=ctx)
                         continue
                 # Exact original partial study prefix may select only historical

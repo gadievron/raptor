@@ -1168,7 +1168,7 @@ async def _run_async_body(
                 for t in done:
                     if not t.cancelled() and t.exception() is not None:
                         task_error = t.exception()
-                        if (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                        if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
                                 or _is_required_study_source_failure(task_error)):
                             raise task_error
                         logger.warning(
@@ -1286,7 +1286,7 @@ async def _run_async_body(
         for t in done:
             if not t.cancelled() and t.exception() is not None:
                 task_error = t.exception()
-                if (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
                         or _is_required_study_source_failure(task_error)):
                     raise task_error
                 # Backstop only: _run_task/_run_batch record per-task
@@ -1379,7 +1379,7 @@ async def _run_async_body(
             for t in done:
                 if not t.cancelled() and t.exception() is not None:
                     task_error = t.exception()
-                    if (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                    if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
                             or _is_required_study_source_failure(task_error)):
                         raise task_error
                     logger.warning(
