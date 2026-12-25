@@ -72,9 +72,25 @@ def test_named_result_assignment_reaches_existing_sink_before_call_barrier():
 
 @pytest.mark.parametrize("prefix", ["go", "defer"])
 def test_named_result_origin_reaches_scheduled_sink(prefix):
-    assert _rules(f"out = user; {prefix} exec.Command(out); return", results="(out string)") == {
-        ("user", 0, "exec.Command", 0),
-    }
+    expected = {("user", 0, "exec.Command", 0)}
+    if prefix == "defer":
+        # Inert deferred exec builders evaluate arguments now without running
+        # the builder; the named result survives to the following bare return.
+        expected.add(("user", 0, "return", 0))
+    assert _rules(f"out = user; {prefix} exec.Command(out); return", results="(out string)") == expected
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('out = user; defer exec.Command(out); out = "fixed"; return',
+     {("user", 0, "exec.Command", 0)}),
+    ('out = "fixed"; defer exec.Command(out); out = user; return',
+     {("user", 0, "return", 0)}),
+    ("out = user; defer exec.CommandContext(0, out); return",
+     {("user", 0, "exec.CommandContext", 1), ("user", 0, "return", 0)}),
+    ('out = user; defer fmt.Sprintf("fixed"); return', set()),
+], ids=["overwrite-after-capture", "assign-after-clean-capture", "context-builder", "other-deferred-barrier"])
+def test_deferred_builder_result_origin_uses_current_binding_and_closed_call_role(body, expected):
+    assert _rules(body, results="(out string)") == expected
 
 
 @pytest.mark.parametrize("body", [
