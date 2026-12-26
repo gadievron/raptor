@@ -47,7 +47,7 @@ def is_valid_identifier(name: str) -> bool:
     return bool(IDENTIFIER_RE.fullmatch(name))
 
 
-def safe_joern_name(value: str) -> str | None:
+def _safe_joern_name(value: str) -> str | None:
     """Validate and escape a name for Joern/Scala string interpolation.
 
     Returns the escaped string, or None when the value is unsafe.
@@ -71,12 +71,12 @@ def safe_joern_name(value: str) -> str | None:
     return escape_scala_string(value)
 
 
-def safe_joern_name_lenient(value: str) -> str | None:
+def _safe_joern_name_lenient(value: str) -> str | None:
     """Validate and escape a name for Joern query interpolation.
 
     Returns the escaped string or None if the value is unsafe.
 
-    Sibling of :func:`safe_joern_name` with an identical primary path
+    Sibling of :func:`_safe_joern_name` with an identical primary path
     (``packages.joern.runner`` validate + escape) but a LENIENT
     ImportError fallback: dotted names are accepted when stripping
     ``.`` / ``_`` leaves ``str.isalnum()`` content (so unicode
