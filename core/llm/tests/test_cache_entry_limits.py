@@ -10,6 +10,8 @@ from core.llm import client
     "limit", [-1, -100, 1.5, "2", True, False, 0.0, float("nan"), float("inf")]
 )
 def test_invalid_entry_limit_uses_bounded_default(tmp_path, monkeypatch, limit):
+    tmp_path = tmp_path / "cache"
+    tmp_path.mkdir()
     monkeypatch.setattr(client, "DEFAULT_CACHE_MAX_ENTRIES", 2, raising=False)
     paths = []
     for i in range(4):
@@ -26,6 +28,8 @@ def test_invalid_entry_limit_uses_bounded_default(tmp_path, monkeypatch, limit):
 
 @pytest.mark.parametrize("limit", [None, 0])
 def test_explicit_unlimited_entry_limit_still_keeps_all_files(tmp_path, limit):
+    tmp_path = tmp_path / "cache"
+    tmp_path.mkdir()
     for i in range(4):
         (tmp_path / f"{i}.json").write_text("cached")
     owner = SimpleNamespace(
