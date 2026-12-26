@@ -20,8 +20,13 @@ from core.staleness import hash_span
 
 
 @pytest.fixture(autouse=True)
-def isolated_key(tmp_path, monkeypatch):
+def isolated_key(tmp_path, monkeypatch, _isolated_mac_keys):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+
+
+@pytest.fixture
+def _owned_foundation_key_metadata(isolated_key, _owned_audit_key_metadata):
+    return None
 
 
 def _target(tmp_path, file="unit.c"):
@@ -83,6 +88,7 @@ def _fold(root, rows, *, reuse=False, require=True):
 
 
 @pytest.mark.parametrize("tool", ["llm", "audit", "journal", "agentic", "validate"])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_stamped_model_projection_cannot_establish_current_c_policy(tool):
     record = _record(tool)
     assert _build_covered_set([record]) == {"unit.c:f"}
@@ -90,10 +96,12 @@ def test_stamped_model_projection_cannot_establish_current_c_policy(tool):
 
 
 @pytest.mark.parametrize("tool", ["mark", "annotations"])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_identifiable_human_review_projection_preserves_existing_authority(tool):
     assert _build_covered_set([_record(tool)], require_c_foundation=True) == {"unit.c:f"}
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_public_gap_computation_requires_policy_without_a_journal(tmp_path):
     root = _target(tmp_path)
     records = [_record()]
@@ -103,6 +111,7 @@ def test_public_gap_computation_requires_policy_without_a_journal(tmp_path):
 
 
 @pytest.mark.parametrize("tool", ["semgrep", "gcov"])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_scanner_and_runtime_observations_remain_stored_without_review_credit(tool):
     record = _record(tool)
     before = deepcopy(record)
@@ -112,6 +121,7 @@ def test_scanner_and_runtime_observations_remain_stored_without_review_credit(to
 
 @pytest.mark.parametrize("reuse", [False, True])
 @pytest.mark.parametrize("hashless", [False, True])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_legacy_model_review_cannot_retire_c_before_any_credit_path(tmp_path, reuse, hashless):
     root = _target(tmp_path)
     row = _entry(root)
@@ -125,6 +135,7 @@ def test_legacy_model_review_cannot_retire_c_before_any_credit_path(tmp_path, re
 
 @pytest.mark.parametrize("reuse", [False, True])
 @pytest.mark.parametrize("source", ["own", "index"])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_rollout_guard_reaches_own_and_project_sources(tmp_path, reuse, source):
     root = _target(tmp_path)
     run, project = tmp_path / "run", tmp_path / "project"
@@ -139,6 +150,7 @@ def test_rollout_guard_reaches_own_and_project_sources(tmp_path, reuse, source):
 
 
 @pytest.mark.parametrize("reuse", [False, True])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_actual_current_foundation_is_reusable_and_partial_bundle_is_not(tmp_path, reuse):
     root = _target(tmp_path)
     current = _signed(tmp_path / "current", _entry(root, current=True))
@@ -147,6 +159,7 @@ def test_actual_current_foundation_is_reusable_and_partial_bundle_is_not(tmp_pat
     assert not _fold(root, [partial], reuse=reuse)[0]
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_changed_current_foundation_is_not_credited(tmp_path, monkeypatch):
     from core.language_reference import c_integer
     root = _target(tmp_path)
@@ -157,12 +170,14 @@ def test_changed_current_foundation_is_not_credited(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("producer", ["mark", "annotations"])
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_explicit_operator_journal_review_preserves_authority(tmp_path, producer):
     root = _target(tmp_path)
     row = _signed(tmp_path / "manual", _entry(root, producer=producer, model="operator"))
     assert _fold(root, [row])[0] == {"unit.c:f"}
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_non_c_review_keeps_legacy_behavior(tmp_path):
     root = _target(tmp_path, "unit.py")
     row = _signed(tmp_path / "other", _entry(root, file="unit.py"))
@@ -196,6 +211,7 @@ def _binary_model_inputs(root, name):
     return module, origin.file, anchor, f"bin:{identity.module_sha256}:{identity.address:x}:{identity.size:x}"
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_binary_subject_projection_is_not_misclassified_as_c_source(tmp_path):
     from core.coverage.journal import make_function_key
     module, file, anchor, plain = _binary_model_inputs(tmp_path, "module.c")
@@ -211,12 +227,14 @@ def test_binary_subject_projection_is_not_misclassified_as_c_source(tmp_path):
                               _binary_view_hashes={key: anchor}) == {key}
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_operator_model_name_alone_does_not_bypass_model_review_policy(tmp_path):
     root = _target(tmp_path)
     row = _signed(tmp_path / "model", _entry(root, producer="audit", model="operator"))
     assert not _fold(root, [row])[0]
 
 
+@pytest.mark.usefixtures("_owned_foundation_key_metadata")
 def test_binary_inventory_with_c_filename_does_not_gain_source_language_requirements(tmp_path):
     from core.coverage.journal import make_function_key
     module, file, anchor, plain = _binary_model_inputs(tmp_path, "image.c")
