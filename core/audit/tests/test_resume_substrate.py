@@ -300,6 +300,7 @@ class TestDriftGate(unittest.TestCase):
         from core.staleness import hash_spans
         return hash_spans(path, [(start, end)])[0]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_no_drift_when_source_unchanged(self):
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -312,6 +313,7 @@ class TestDriftGate(unittest.TestCase):
             self.assertEqual(checked, 1)
             self.assertEqual(drifted, [])
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_drift_detected_on_source_change(self):
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -329,6 +331,7 @@ class TestDriftGate(unittest.TestCase):
             self.assertEqual(drifted[0].stored_hash, h)
             self.assertNotEqual(drifted[0].current_hash, h)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_deleted_file_counts_as_drift(self):
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -342,6 +345,7 @@ class TestDriftGate(unittest.TestCase):
             self.assertEqual(len(drifted), 1)
             self.assertEqual(drifted[0].current_hash, "")
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_and_hashless_entries_skipped(self):
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -355,6 +359,7 @@ class TestDriftGate(unittest.TestCase):
             self.assertEqual(checked, 0)
             self.assertEqual(drifted, [])
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_traversal_path_rejected_not_hashed(self):
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -392,6 +397,7 @@ class TestBudgetMath(unittest.TestCase):
     def test_booked_spend_missing_ledger_is_zero(self):
         self.assertEqual(booked_spend_usd(None), 0.0)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_journal_spend_floor(self):
         with TemporaryDirectory() as d:
             out = Path(d)
@@ -400,6 +406,7 @@ class TestBudgetMath(unittest.TestCase):
             _journal(out, "a.c", "h")  # no cost recorded
             self.assertAlmostEqual(journal_spend_usd(out), 0.75)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_spend_evidence_clamped_finite(self):
         """All three prior-spend evidence sources are run-dir JSON
         (attacker-writable): planted 1.6e308 journal rows summed to
@@ -463,6 +470,7 @@ class TestBudgetMath(unittest.TestCase):
 
 class TestResumeMarkers(unittest.TestCase):
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_markers_appended_to_both_ledgers(self):
         with TemporaryDirectory() as d:
             out = Path(d)
