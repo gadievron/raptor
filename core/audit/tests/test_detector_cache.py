@@ -26,7 +26,7 @@ import core.audit.detector_cache as dc
 from core.audit.detector_cache import (
     DETECTOR_CACHE_FILENAME,
     MechanicalDetectorCache,
-    detector_set_fingerprint,
+    _detector_set_fingerprint,
     gap_spans_digest,
 )
 
@@ -188,14 +188,14 @@ def _pinned_registry(request, monkeypatch):
     if "real_registry" in request.fixturenames:
         return
     monkeypatch.setattr(
-        dc, "detector_modules", lambda: _PINNED_REGISTRY,
+        dc, "_detector_modules", lambda: _PINNED_REGISTRY,
     )
 
 
 @pytest.fixture
 def real_registry():
     """Opt out of the pinned registry: the whole-tree derivation."""
-    return dc.detector_modules
+    return dc._detector_modules
 
 
 class TestGoldenEquivalence:
@@ -384,7 +384,7 @@ class TestDetectorSetIdentity:
             "detect_block_sibling_asymmetries",
         )
         monkeypatch.setattr(
-            dc, "detector_set_fingerprint",
+            dc, "_detector_set_fingerprint",
             lambda modules=None: "bumped-detector-set",
         )
         findings, _ = _run(target, out)
@@ -410,21 +410,21 @@ class TestDetectorSetIdentity:
         modules = ("raptor_test_fake_detector_mod",)
 
         dc._module_fp_memo.clear()
-        fp1 = detector_set_fingerprint(modules)
+        fp1 = _detector_set_fingerprint(modules)
         dc._module_fp_memo.clear()
-        assert detector_set_fingerprint(modules) == fp1
+        assert _detector_set_fingerprint(modules) == fp1
 
         mod_file.write_text("X = 2\n")
         dc._module_fp_memo.clear()
-        assert detector_set_fingerprint(modules) != fp1
+        assert _detector_set_fingerprint(modules) != fp1
 
     def test_unimportable_module_hashes_as_absent(self):
         dc._module_fp_memo.clear()
-        fp_absent = detector_set_fingerprint(
+        fp_absent = _detector_set_fingerprint(
             ("raptor_test_no_such_module",),
         )
         dc._module_fp_memo.clear()
-        assert detector_set_fingerprint(
+        assert _detector_set_fingerprint(
             ("raptor_test_no_such_module",),
         ) == fp_absent
 
@@ -441,7 +441,7 @@ class TestDetectorSetIdentity:
         solver-session dependency); that the REAL derivation registers
         it is pinned by TestClosureRegistry's slow-tier sweep."""
         dep = "core.smt_solver.session"
-        assert dep in dc.detector_modules()
+        assert dep in dc._detector_modules()
         target = _make_target(tmp_path)
         out = tmp_path / "out"
         out.mkdir()
@@ -485,7 +485,7 @@ class TestClosureRegistry:
     # keep a default-tier pin via the fixture-repo test below; these
     # membership pins need the real repo-wide derivation.
     def test_known_transitive_deps_are_registered(self, real_registry):
-        registry = set(dc.detector_modules())
+        registry = set(dc._detector_modules())
         # Deep, function-local, and package-shaped dependencies that a
         # hand-written registry historically missed. A walker
         # regression (skipping function-local imports, relative
@@ -512,7 +512,7 @@ class TestClosureRegistry:
     @pytest.mark.slow  # whole-tree sweep — same registry derivation
     # as the membership pins above.
     def test_entry_points_and_glue_are_registered(self, real_registry):
-        registry = set(dc.detector_modules())
+        registry = set(dc._detector_modules())
         assert set(dc.DETECTOR_ENTRY_POINTS) <= registry
         assert set(dc._GLUE_MODULES) <= registry
 
@@ -527,8 +527,8 @@ class TestClosureRegistry:
         # is stale and must be removed; a role change (the module
         # moving onto a cached result path) is caught in review of
         # this pairing.
-        unpruned = dc.import_closure(dc.DETECTOR_ENTRY_POINTS)
-        registry = set(dc.detector_modules())
+        unpruned = dc._import_closure(dc.DETECTOR_ENTRY_POINTS)
+        registry = set(dc._detector_modules())
         for name in dc.CLOSURE_EXEMPT:
             assert name in unpruned, f"stale exemption: {name}"
             assert name not in registry, name
@@ -555,7 +555,7 @@ class TestClosureRegistry:
             "    from .c import Z\n"
             "    return core.b.Y + Z\n",
         )
-        closure = dc.import_closure(("core.a",), root=root)
+        closure = dc._import_closure(("core.a",), root=root)
         assert "core.a" in closure
         assert "core.b" in closure, "function-local import missed"
         assert "core.c" in closure, "relative import missed"
@@ -574,7 +574,7 @@ class TestClosureRegistry:
         (root / "core" / "a.py").write_text("import core.mid\n")
         (root / "core" / "mid.py").write_text("import core.deep\n")
         (root / "core" / "deep.py").write_text("D = 1\n")
-        pruned = dc.import_closure(
+        pruned = dc._import_closure(
             ("core.a",), exempt=frozenset({"core.mid"}), root=root,
         )
         assert "core.mid" not in pruned

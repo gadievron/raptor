@@ -264,7 +264,7 @@
     "core/audit/tests/test_sanwit_live.py": "7ff4476f49064c6970347074bfabdcd6cd0ec0435b81b0521257f3dfaf2cddc9",
     "core/audit/tests/test_semantic_consistency_routing.py": "4f9a98f85e14e02afdb7ad2033546f75a3c5211e291f6691891d011540c51aef",
     "core/audit/tests/test_sigterm_grace.py": "35c4584426660a022f23009ca8789b0439cada82d31779173371d263da300bb5",
-    "core/audit/tests/test_source_fingerprint_reuse.py": "d49a48d13d59491afa0ce0058418e2ecbd1ae2d7c7466c44142358a2f4ca6225",
+    "core/audit/tests/test_source_fingerprint_reuse.py": "ebb7bb56dad1d8a970fcee89fa4f4857feccd469a8b9bf3470bac85317d9e08a",
     "core/audit/tests/test_source_view.py": "69271e9954b33e8d8aaaf3935e27244f6ccc049f0fcc1523ed6097da94866c80",
     "core/audit/tests/test_stale_writer_keys.py": "a034609168dc54a17424a5ad1530c0d72055c6002cbdd86d9bf403b876420c9a",
     "core/audit/tests/test_stop_join_backstop.py": "f2c575bb4c1474278f3803844ecaab43afb427b460584eab48580a6f82beaaba",
