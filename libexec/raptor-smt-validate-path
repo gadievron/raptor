@@ -112,6 +112,8 @@ def _resolve_from_trace(args) -> "tuple[list, str | None] | int":
     on failure.  ``profile_or_None`` is the trace's path_profile when present,
     else None (caller falls back to --profile arg or default).
     """
+    if args.attack_paths == "":
+        return _err("--attack-paths requires a non-empty path")
     if args.attack_paths:
         ap_path = Path(args.attack_paths)
     elif args.workdir:
