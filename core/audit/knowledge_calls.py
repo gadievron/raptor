@@ -381,8 +381,24 @@ class _ObservedClient:
         return self._invoke("generate_structured", args, kwargs)
 
 
+def _prepare_observed_dispatch() -> None:
+    """Initialize original dispatch definitions before a scoped view is handed off.
+
+    This imports the same definition-bound dependencies used by _invoke and
+    Scope validation. It selects no family, invokes no callback and grants no
+    admission; the original checks still run on the calling worker.
+    """
+    from importlib import import_module
+
+    for name in (
+        ".ordinary_primary_publication", ".original_glance_members",
+        ".original_flow_members", ".knowledge_study", ".ordinary_primary_native",
+    ):
+        import_module(name, __package__)
+
+
 def observed_client(client: T, *, purpose: str = "auxiliary") -> T:
-    """Capture admission for helper threads without mutating shared clients."""
+    """Prepare a scoped admission view for handoff without mutating the client."""
     scope = _current.get()
     if client is None or scope is None:
         return client
@@ -390,4 +406,5 @@ def observed_client(client: T, *, purpose: str = "auxiliary") -> T:
         if client._scope is scope and client._purpose == purpose:
             return client
         client = cast(T, client.__wrapped__)
+    _prepare_observed_dispatch()
     return cast(T, _ObservedClient(client, scope, purpose))
