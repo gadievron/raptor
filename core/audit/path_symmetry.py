@@ -208,7 +208,7 @@ def _verb_heads(a_name: str, b_name: str) -> tuple[str, str] | None:
     return None
 
 
-def verb_pair_vocabulary(
+def _verb_pair_vocabulary(
     domain_model: dict[str, Any] | None,
 ) -> list[tuple[str, str]]:
     """Seed verb pairs plus verb heads learned from the study's
@@ -317,7 +317,7 @@ def detect_path_symmetry_deviations(
             properties=_interface_properties("\n".join(body)),
         )
 
-    vocab = verb_pair_vocabulary(domain_model)
+    vocab = _verb_pair_vocabulary(domain_model)
     contract_covered = _contract_names(domain_model)
     rnd = random.Random(seed if seed is not None else os.urandom(16))
 
