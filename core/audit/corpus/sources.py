@@ -59,7 +59,7 @@ _CONNECTIVITY_STDERR_FRAGMENTS = (
 )
 
 
-def looks_like_connectivity_error(stderr: str) -> bool:
+def _looks_like_connectivity_error(stderr: str) -> bool:
     """True when *stderr* points at a network-route failure."""
     low = stderr.lower()
     return any(f in low for f in _CONNECTIVITY_STDERR_FRAGMENTS)
@@ -290,7 +290,7 @@ def clone_source(
     )
     raise SourceFetchError(
         msg,
-        connectivity=looks_like_connectivity_error(last_err),
+        connectivity=_looks_like_connectivity_error(last_err),
     )
 
 
@@ -412,7 +412,7 @@ def fetch_files(
     )
     raise SourceFetchError(
         msg,
-        connectivity=looks_like_connectivity_error(last_err),
+        connectivity=_looks_like_connectivity_error(last_err),
     )
 
 
