@@ -87,6 +87,7 @@ def test_map_grade_marked_function_stays_in_review_gap(tmp_path):
     assert {g["name"] for g in gaps} == {"f1", "f2"}
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_review_mark_still_deduplicates_gap(tmp_path):
     """The other direction: a genuine review assertion (plain --mark)
     keeps suppressing the function from the review plan."""
