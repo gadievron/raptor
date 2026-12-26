@@ -72,3 +72,14 @@ def _owned_scorecard_key_metadata(
 
     with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
         yield
+
+
+@pytest.fixture
+def _owned_codeql_writer_metadata(
+    _isolated_cache_mac_key: None, _owned_tool_scratch: None,
+) -> Iterator[None]:
+    """Retire opted-in cache and synthetic result writers before XDG undo."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
