@@ -318,6 +318,13 @@ def _feasibility_from_sweep(
         return FeasibilityResult(
             conditions=condition_snapshot, reasoning="SMT solver unavailable",
         )
+    for field_name in ("unknown", "unknown_reasons"):
+        if field_name in details and not isinstance(details[field_name], list):
+            return FeasibilityResult(
+                conditions=condition_snapshot,
+                reasoning="invalid SMT completeness metadata",
+                error=f"invalid SMT result field {field_name}: expected a list",
+            )
     unknown = details.get("unknown")
     if isinstance(unknown, list):
         unknown = list.copy(unknown)
