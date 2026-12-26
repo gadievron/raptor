@@ -18,7 +18,7 @@ PHASES = [
      '-n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} '
      '--durations-path packages/sca/test-durations.json $SCA_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox",
-     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node "${fd_deselect[@]}" "${stdin_deselect[@]}" || bulk_rc=$?'),
+     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node ${fd_deselect[@]+"${fd_deselect[@]}"} ${stdin_deselect[@]+"${stdin_deselect[@]}"} || bulk_rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated",
      '-n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native",

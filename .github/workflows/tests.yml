@@ -2626,8 +2626,8 @@ jobs:
           if [ "$bulk_needed" = true ]; then
           python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
             --deselect="$disabled_node" \
-            "${fd_deselect[@]}" \
-            "${stdin_deselect[@]}" \
+            ${fd_deselect[@]+"${fd_deselect[@]}"} \
+            ${stdin_deselect[@]+"${stdin_deselect[@]}"} \
             --junitxml="$RUNNER_TEMP/pytest-sandbox.xml" || bulk_rc=$?
           fi
           if [ "$disabled_rc" -ne 0 ]; then exit "$disabled_rc"; fi
