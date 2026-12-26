@@ -32,7 +32,7 @@ def _index(body, parameters, result_type="String"):
               + parameters + ") throws Exception { " + body + " } }")
     tree = _get_parser().parse(source.encode())
     assert not tree.root_node.has_error, "The regression must be valid source syntax"
-    index = helpers.derive_tf_helpers(source)
+    index = helpers._derive_tf_helpers(source)
     assert index.ok
     return index
 

@@ -60,7 +60,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "TfHelperIndex",
-    "derive_tf_helpers",
     "make_tf_helper_resolver",
 ]
 
@@ -347,7 +346,7 @@ def _is_value_read(n: Node) -> bool:
     return True
 
 
-def derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
+def _derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
     """Build the returns-taint-free summary set for one source file.
 
     ``span`` is accepted for interface symmetry with the other per-file
@@ -493,7 +492,7 @@ def make_tf_helper_resolver(source_text: str, span=None,
     class on its own, so a helper with string members and no clearing
     predicate is never claimed (no danger authority means refuse).
     """
-    idx = derive_tf_helpers(source_text, span)
+    idx = _derive_tf_helpers(source_text, span)
     if not idx.ok or not idx.taint_free:
         return None
     from core.analysis.const_fold_java import TAINT_FREE
