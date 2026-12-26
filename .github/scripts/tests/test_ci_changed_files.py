@@ -1,5 +1,5 @@
 """Shared workflow producer: metadata-only API controls, no network calls."""
-import importlib.util
+import sys
 import json
 from pathlib import Path
 import subprocess
@@ -8,9 +8,19 @@ from unittest.mock import patch
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci_changed_files.py"
-spec = importlib.util.spec_from_file_location("owned_ci_changed_files", SCRIPT)
-producer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(producer)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[1]), *_original_sys_path]
+    import ci_changed_files as producer
+
+    _expected_tool = (Path(__file__).resolve().parents[1] / "ci_changed_files.py").resolve()
+    if producer.__file__ is None or Path(producer.__file__).resolve() != _expected_tool:
+        raise ImportError("ci_changed_files resolved outside the repository")
+    if (producer.__spec__ is None or producer.__spec__.origin is None
+            or Path(producer.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("ci_changed_files has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 assert Path(producer.__file__).resolve() == SCRIPT
 
 

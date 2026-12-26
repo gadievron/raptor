@@ -42,8 +42,6 @@
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
     ".github/scripts/tests/test_ci_cache_key.py": "5d57029667aabdbbc415555767b92b2fbb615d7810ee38402900003a7b26f089",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
-    ".github/scripts/tests/test_ci_push_base.py": "7bb71bca602e7626ae2b0b8f2535a02d73ee508708adfaeb7aba85661c7ad891",
-    ".github/scripts/tests/test_compile_checked_bytecode.py": "d82fa182984cc3f175a4360b7451fdd8ada02823edf9e424309e427622afdd93",
     ".github/scripts/tests/test_contact_gate.py": "b2ca9148aabf1b11987e01b9f614b76e760a8e9fb374bd77610cf1538c342fed",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
@@ -1366,7 +1364,6 @@
     ".github/scripts/check_workflow_pipefail.py": "df3c8c0cdd234835009e3ed7bf524a16b316aac7da2941dfd729ab9f41cfa32e",
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
-    ".github/scripts/tests/test_ci_changed_files.py": "0b4710dbb4d2b7496b9604d42d80cdb5e6f9f9e748f09de0c0542496f5ee17ad",
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
@@ -3158,22 +3155,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_workflow_does_not_publish_on_supersession_or_failed_main_lookup: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_push_base.py",
-      "scope": "",
-      "signature": "1d95326c3d491071ae9ec9ac42248372b7863ca33aaf1d12bf56046feb37256a",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ci_push_base.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_compile_checked_bytecode.py",
-      "scope": "",
-      "signature": "96fb6043caa5e1b47ed04b508f3fb4e4153787f574eb6219f60d6d334ecdde6b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_compile_checked_bytecode.py:: Loads the checked-bytecode compiler as a private module; compilation never executes fixture source and does not restore RAPTOR launch state."
     },
     {
       "path": ".github/scripts/tests/test_contact_gate.py",
@@ -53286,14 +53267,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_ci_cache_key.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_changed_files.py",
-      "scope": "",
-      "signature": "a5423c8b4f196887b0666796a4de5ab76c178f67adcee74cd523713a12825f37",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ci_changed_files.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_ci_changed_files', SCRIPT)."
     },
     {
       "path": ".github/scripts/tests/test_ci_workflow_yaml.py",

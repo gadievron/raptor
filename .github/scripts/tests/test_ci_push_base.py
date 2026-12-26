@@ -1,7 +1,7 @@
 """Only completed, same-workflow cumulative checkpoints can narrow a push."""
 
 from copy import deepcopy
-import importlib.util
+import sys
 from pathlib import Path
 import subprocess
 
@@ -10,9 +10,19 @@ import pytest
 from core.testing.module_views import module_function_view
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci_push_base.py"
-spec = importlib.util.spec_from_file_location("owned_ci_push_base", SCRIPT)
-base_scope = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(base_scope)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[1]), *_original_sys_path]
+    import ci_push_base as base_scope
+
+    _expected_tool = (Path(__file__).resolve().parents[1] / "ci_push_base.py").resolve()
+    if base_scope.__file__ is None or Path(base_scope.__file__).resolve() != _expected_tool:
+        raise ImportError("ci_push_base resolved outside the repository")
+    if (base_scope.__spec__ is None or base_scope.__spec__.origin is None
+            or Path(base_scope.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("ci_push_base has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 BASE, HEAD = "a" * 40, "c" * 40
 
 
