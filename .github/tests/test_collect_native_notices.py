@@ -1,16 +1,26 @@
 """Release refreshes preserve evidence without treating source texts as build proof."""
-import importlib.util
+import importlib
 import io
 import json
 from pathlib import Path
 import tarfile
+import sys
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("native_notices", ROOT / ".devcontainer/collect-native-notices.py")
-tool = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(tool)
+_SCRIPT = ROOT / ".devcontainer/collect-native-notices.py"
+with fresh_module_tree("collect-native-notices"):
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        tool = importlib.import_module("collect-native-notices")
+    if tool.__file__ is None or Path(tool.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("Native-notice collector belongs to a different checkout")
+    if (tool.__spec__ is None or tool.__spec__.origin is None
+            or Path(tool.__spec__.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("Native-notice collector has a foreign import origin")
 
 
 def archive(entries):

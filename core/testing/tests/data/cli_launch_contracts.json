@@ -57,7 +57,6 @@
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
     ".github/tests/test_codeql_job_scope.py": "b3ee8487a3c4ca07732fed5cfbe81e91428b4547a71e672d74450c63e00ed509",
     ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
-    ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
@@ -4913,14 +4912,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Loads pure workflow filters and the existing shell-step harness; its separate literal-environment shell leg runs only owned gh/jq stubs."
-    },
-    {
-      "path": ".github/tests/test_collect_native_notices.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_collect_native_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_conftest_backend_env_scrub.py",
