@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ._util import find_enclosing_function as _find_enclosing_function
+from ._util import _find_enclosing_function as _find_enclosing_function
 
 # ---------------------------------------------------------------------------
 # Data model

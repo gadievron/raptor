@@ -103,7 +103,7 @@ def test_replacement_wrapper_receives_original_positional_signature(monkeypatch)
 @pytest.mark.parametrize('kind', ['function', 'callable', 'code', 'foreign_globals'])
 def test_live_export_adapters_are_never_reused(monkeypatch, kind):
     calls = []
-    original = _util.extract_functions_from_source
+    original = _util._extract_functions_from_source
     if kind == 'function':
         def exporter(source):
             calls.append(source)
@@ -134,7 +134,7 @@ def test_live_export_adapters_are_never_reused(monkeypatch, kind):
         namespace = {}
         exec('def exporter(source):\n    calls.append(source)\n    return []\n', namespace)
         exporter = FunctionType(namespace['exporter'].__code__, Globals(calls=calls))
-    monkeypatch.setattr(_util, 'extract_functions_from_source', exporter)
+    monkeypatch.setattr(_util, '_extract_functions_from_source', exporter)
     contexts = _capture(monkeypatch)
     fail.detect_fail_open_patterns({'a.py': SOURCE})
     assert calls == [SOURCE] * 3
@@ -146,7 +146,7 @@ def test_private_import_view_keeps_each_live_import(monkeypatch, action):
     calls = []
     exports = []
     primary = RuntimeError('import failed')
-    original = _util.extract_functions_from_source
+    original = _util._extract_functions_from_source
 
     def replacement(source):
         exports.append(source)
@@ -154,7 +154,7 @@ def test_private_import_view_keeps_each_live_import(monkeypatch, action):
 
     def importer(name, globals=None, locals=None, fromlist=(), level=0):
         assert globals is vars(view)
-        assert (name, fromlist, level) == ('_util', ('extract_functions_from_source',), 1)
+        assert (name, fromlist, level) == ('_util', ('_extract_functions_from_source',), 1)
         calls.append(name)
         if len(calls) == 2:
             if action == 'error':
@@ -162,7 +162,7 @@ def test_private_import_view_keeps_each_live_import(monkeypatch, action):
             if action == 'missing':
                 return SimpleNamespace()
             if action == 'rebind':
-                monkeypatch.setattr(_util, 'extract_functions_from_source', replacement)
+                monkeypatch.setattr(_util, '_extract_functions_from_source', replacement)
         return _util
 
     view = _view(importer)
@@ -229,10 +229,10 @@ def test_successful_leg_keeps_fresh_cleanup_cancellation(monkeypatch, cleanup_ty
 def test_storage_row_bound_never_truncates_or_shares_lists(count):
     source = ''.join(f'def f_{index}():\n    return None\n' for index in range(count))
     context = preparation.FunctionPreparation()
-    first = context.get(source, _util.extract_functions_from_source, lambda: True)
+    first = context.get(source, _util._extract_functions_from_source, lambda: True)
     expected = first.copy()
     first.clear()
-    second = context.get(source, _util.extract_functions_from_source, lambda: True)
+    second = context.get(source, _util._extract_functions_from_source, lambda: True)
     assert second == expected and len(second) == count and second is not first
     assert (context.misses, context.hits) == ((1, 1) if count <= 512 else (2, 0))
     context.release()
@@ -243,8 +243,8 @@ def test_storage_row_bound_never_truncates_or_shares_lists(count):
 def test_storage_character_bound_returns_complete_body(size, reusable):
     source = 'def f():\n    # ' + 'x' * size + '\n    return None\n'
     context = preparation.FunctionPreparation()
-    first = context.get(source, _util.extract_functions_from_source, lambda: True)
-    second = context.get(source, _util.extract_functions_from_source, lambda: True)
+    first = context.get(source, _util._extract_functions_from_source, lambda: True)
+    second = context.get(source, _util._extract_functions_from_source, lambda: True)
     assert first == second and 'x' * size in second[0][2]
     assert (context.misses, context.hits) == ((1, 1) if reusable else (2, 0))
     if not reusable:
@@ -261,7 +261,7 @@ def test_marker_primitive_admission_does_not_call_adapters(monkeypatch, position
     monkeypatch.setattr(_util, '_FUNCTION_EXTRACTION_NATIVE_STATE', tuple(marker))
     context = preparation.FunctionPreparation()
     for _ in range(2):
-        assert context.get(SOURCE, _util.extract_functions_from_source, lambda: True)
+        assert context.get(SOURCE, _util._extract_functions_from_source, lambda: True)
     assert (context.misses, context.hits, context.fallbacks) == (0, 0, 2)
 
 
@@ -274,8 +274,8 @@ def test_hit_does_not_introduce_all_or_zip_callbacks():
     original = preparation.FunctionPreparation.get
     get = FunctionType(original.__code__, namespace, original.__name__, original.__defaults__)
     context = preparation.FunctionPreparation()
-    first = get(context, SOURCE, _util.extract_functions_from_source, lambda: True)
-    assert get(context, SOURCE, _util.extract_functions_from_source, lambda: True) == first
+    first = get(context, SOURCE, _util._extract_functions_from_source, lambda: True)
+    assert get(context, SOURCE, _util._extract_functions_from_source, lambda: True) == first
     assert (context.misses, context.hits) == (1, 1)
 
 
@@ -292,7 +292,7 @@ def test_dependency_closure_contains_function_preparation_and_exporter():
 def test_replacement_consumer_rebinds_export_for_later_stages(monkeypatch):
     calls = []
     original_consumer = fail._detect_optional_not_checked
-    original_export = _util.extract_functions_from_source
+    original_export = _util._extract_functions_from_source
 
     def exporter(source):
         calls.append(source)
@@ -300,7 +300,7 @@ def test_replacement_consumer_rebinds_export_for_later_stages(monkeypatch):
 
     def consumer(path, source):
         result = original_consumer(path, source)
-        monkeypatch.setattr(_util, 'extract_functions_from_source', exporter)
+        monkeypatch.setattr(_util, '_extract_functions_from_source', exporter)
         return result
 
     monkeypatch.setattr(fail, CONSUMERS[0], consumer)
@@ -332,7 +332,7 @@ def test_shadowed_len_falls_back_without_extra_adapter_calls(monkeypatch):
 
 def test_producer_failure_releases_previously_retained_rows():
     context = preparation.FunctionPreparation()
-    context.get(SOURCE, _util.extract_functions_from_source, lambda: True)
+    context.get(SOURCE, _util._extract_functions_from_source, lambda: True)
     assert context.rows is not None
     primary = RuntimeError('producer failed')
 

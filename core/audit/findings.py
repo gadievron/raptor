@@ -140,7 +140,7 @@ def _enclosing_from_source(
 ) -> str:
     """Best-effort enclosing-function name read from the source file.
 
-    Delegates to :func:`core.audit._util.find_enclosing_function`,
+    Delegates to :func:`core.audit._util._find_enclosing_function`,
     whose backwards ``def`` walk only resolves Python-style sources —
     its ``"<module>"`` miss (and any C-family file) maps to ``""``
     here. The open is the contained reader (``open_regular_beneath``):
@@ -154,7 +154,7 @@ def _enclosing_from_source(
     from core.source.lines import split_lines
     from core.source.streams import preserving_stream_error
 
-    from ._util import find_enclosing_function
+    from ._util import _find_enclosing_function
 
     if original_record_out is not None:
         from core.audit._record_input import read_original_record_beneath_text
@@ -189,7 +189,7 @@ def _enclosing_from_source(
     idx = min(line - 1, len(lines) - 1)
     if idx < 0:
         return ""
-    name = find_enclosing_function(lines, idx)
+    name = _find_enclosing_function(lines, idx)
     return name if name and name != "<module>" else ""
 
 

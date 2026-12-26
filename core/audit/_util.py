@@ -267,7 +267,7 @@ _FUNC_DEF_IMPL = _FUNC_DEF_RE
 _ENCLOSING_RE_MODULE = re
 _ENCLOSING_MATCH_IMPL = re.match
 
-def find_enclosing_function(lines: list, target_line: int) -> str:
+def _find_enclosing_function(lines: list, target_line: int) -> str:
     """Walk backwards from *target_line* (0-indexed) to find the enclosing def."""
     if type(lines) is not list:
         # Keep provider lookup before subscription for indexable adapters.
@@ -287,7 +287,7 @@ def find_enclosing_function(lines: list, target_line: int) -> str:
     return "<module>"
 
 
-def extract_functions_from_source(source: str) -> list:
+def _extract_functions_from_source(source: str) -> list:
     """Extract (name, start_line_1indexed, body_text) for each def in *source*.
 
     Returns a list of 3-tuples. Used by mechanical detectors that need
@@ -337,7 +337,7 @@ def extract_functions_from_source(source: str) -> list:
 
 # Native dependencies captured where the extraction implementation is defined.
 _FUNCTION_EXTRACTION_NATIVE_STATE = (
-    extract_functions_from_source, extract_functions_from_source.__code__,
+    _extract_functions_from_source, _extract_functions_from_source.__code__,
     _FUNC_DEF_RE, _FUNC_DEF_IMPL, type, str, len,
 )
 

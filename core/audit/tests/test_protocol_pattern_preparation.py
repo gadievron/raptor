@@ -230,8 +230,8 @@ def test_enclosing_name_prefilter_keeps_unicode_and_foreign_lines():
             raise AssertionError('foreign line probed for a literal')
 
     lines = ['\u2003async def outer(x):', Line('    def inner(x):'), '    return 1']
-    assert _util.find_enclosing_function(lines, 0) == 'outer'
-    assert _util.find_enclosing_function(lines, 2) == 'inner'
+    assert _util._find_enclosing_function(lines, 0) == 'outer'
+    assert _util._find_enclosing_function(lines, 2) == 'inner'
 
 
 def test_enclosing_prefilter_bounds_native_regex_work(monkeypatch):
@@ -248,7 +248,7 @@ def test_enclosing_prefilter_bounds_native_regex_work(monkeypatch):
     monkeypatch.setattr(_util, '_ENCLOSING_RE_MODULE', view)
     monkeypatch.setattr(_util, '_ENCLOSING_MATCH_IMPL', observed)
     lines = ['def outer():'] + ['    work()'] * 200
-    assert _util.find_enclosing_function(lines, 200) == 'outer'
+    assert _util._find_enclosing_function(lines, 200) == 'outer'
     assert calls == ['def outer():']
 
 
@@ -264,7 +264,7 @@ def test_replaced_enclosing_regex_keeps_each_line_operation(monkeypatch):
 
     patch_module_attribute(monkeypatch, _util, 're', 'match', observed)
     lines = ['def outer():', '    work()', '    return 1']
-    assert _util.find_enclosing_function(lines, 2) == 'outer'
+    assert _util._find_enclosing_function(lines, 2) == 'outer'
     assert calls == list(reversed(lines))
 
 
@@ -283,6 +283,6 @@ def test_foreign_line_container_keeps_provider_lookup_before_subscription(monkey
             patch_module_attribute(monkeypatch, _util, 're', 'match', observed)
             return super().__getitem__(index)
 
-    assert _util.find_enclosing_function(Lines(['def f():', 'work()']), 1) == 'f'
+    assert _util._find_enclosing_function(Lines(['def f():', 'work()']), 1) == 'f'
     # The original default matcher was already loaded before the first getitem.
     assert calls == ['def f():']
