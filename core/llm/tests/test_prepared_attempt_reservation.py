@@ -866,6 +866,7 @@ def test_absolute_deadline_protocol_rejects_invalid_bound_without_dispatch(sdk_c
 
 
 @pytest.mark.parametrize("after_commit", [200.75, 202.0], ids=["remaining", "expired"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_absolute_deadline_rechecked_after_durable_admission(sdk_clients, tmp_path, monkeypatch, after_commit):
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
