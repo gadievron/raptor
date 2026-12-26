@@ -253,7 +253,7 @@ def main() -> int:
     # --profile pins the signedness as KNOWN; a trace's path_profile
     # is LLM-inferred, so it rides as an advisory width hint and a
     # refutation still needs cross-signedness agreement.
-    profile = args.profile or trace_profile
+    profile = args.profile if args.profile is not None else trace_profile
     profile_advisory = args.profile is None and trace_profile is not None
 
     try:

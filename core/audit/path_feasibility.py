@@ -373,7 +373,7 @@ def _condition_transport_payload(condition: PathCondition) -> str | dict[str, An
 def check_path_feasibility(
     conditions: Sequence[PathCondition],
     *,
-    profile: dict[str, Any] | None = None,
+    profile: str | None = None,
 ) -> FeasibilityResult:
     """Check whether a set of path conditions are jointly satisfiable.
 
@@ -394,8 +394,8 @@ def check_path_feasibility(
         from .sweep import run_smt_sweep
 
         smt_args: dict[str, Any] = {"conditions": smt_conditions}
-        if profile:
-            smt_args["profile"] = profile
+        if profile is not None:
+            smt_args["profile"] = str.__str__(profile)
 
         result = run_smt_sweep(
             file_path="(path-check)",
@@ -422,7 +422,7 @@ def check_path_feasibility(
 def check_flow_trace_feasibility(
     trace: dict[str, Any],
     *,
-    profile: dict[str, Any] | None = None,
+    profile: str | None = None,
 ) -> FeasibilityResult:
     """Check feasibility of a single flow trace's path conditions."""
     try:
