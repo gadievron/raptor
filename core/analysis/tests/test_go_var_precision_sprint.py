@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="user string"):
     source = f"func run({parameters}) {{\n{body}\n}}"
-    summary = extract_go_summaries(source, "var.go")["run"]
+    summary = _extract_go_summaries(source, "var.go")["run"]
     assert summary.evidence_tier is EvidenceTier.HEURISTIC
     return {(r.source_param, r.source_index, r.sink_call, r.sink_arg_index)
             for r in summary.taint_rules}
@@ -67,7 +67,7 @@ def test_var_local_method_receiver_is_not_a_sink_package():
 def test_grouped_initialized_var_retains_exact_heuristic_parameter_origin():
     body = 'var (command = user); exec.Command(command)'
     source = f"func run(user string) {{\n{body}\n}}"
-    summaries = extract_go_summaries(source, "var.go")
+    summaries = _extract_go_summaries(source, "var.go")
     assert set(summaries) == {"run"}
     summary = summaries["run"]
     assert (summary.function, summary.file, summary.source, summary.confidence) == (

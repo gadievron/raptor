@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="user string", results="string"):
     source = f"func run({parameters}) {results} {{\n{body}\n}}"
-    summary = extract_go_summaries(source, "results.go").get("run")
+    summary = _extract_go_summaries(source, "results.go").get("run")
     if summary is None:
         return set()
     assert summary.evidence_tier is EvidenceTier.HEURISTIC

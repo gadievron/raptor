@@ -2,12 +2,12 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="raw string"):
-    summaries = extract_go_summaries(
+    summaries = _extract_go_summaries(
         f"func run({parameters}) {{\n{body}\n}}", "grouping.go",
     )
     summary = summaries.get("run")

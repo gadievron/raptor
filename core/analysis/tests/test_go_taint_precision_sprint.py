@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="user string", result_type=""):
     source = f"func run({parameters}) {result_type} {{\n{body}\n}}"
-    summary = extract_go_summaries(source, "copy.go")["run"]
+    summary = _extract_go_summaries(source, "copy.go")["run"]
     assert summary.evidence_tier is EvidenceTier.HEURISTIC
     return {(r.source_param, r.source_index, r.sink_call, r.sink_arg_index)
             for r in summary.taint_rules}
@@ -88,7 +88,7 @@ def test_unknown_call_result_does_not_reuse_stale_copy_hint():
 
 def test_alias_hint_does_not_duplicate_existing_direct_hint():
     source = "func run(user string) { command := user; exec.Command(user); exec.Command(command) }"
-    rules = extract_go_summaries(source, "copy.go")["run"].taint_rules
+    rules = _extract_go_summaries(source, "copy.go")["run"].taint_rules
     assert [(r.source_param, r.sink_call, r.sink_arg_index) for r in rules] == [
         ("user", "exec.Command", 0),
     ]

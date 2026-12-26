@@ -32,7 +32,7 @@ def _observe(parameters, body, *, generic="", method=False):
               "mod types { pub struct Marker; }\n")
     function = "fn run" + generic + "(" + parameters + ") {\n" + body + "\n}\n"
     source = prefix + ("struct Runner;\nimpl Runner {\n" + function + "}\n" if method else function)
-    summary = implementation.extract_rust_summaries(source, "public.rs").get("run")
+    summary = implementation._extract_rust_summaries(source, "public.rs").get("run")
     rules = ([(rule.source_param, rule.source_index, rule.sink_call, rule.sink_arg_index)
               for rule in summary.taint_rules] if summary is not None else None)
     return summary, rules

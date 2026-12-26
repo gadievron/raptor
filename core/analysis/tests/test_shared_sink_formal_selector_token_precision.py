@@ -46,7 +46,7 @@ def _rules(results):
 
 
 def test_original_java_api_does_not_borrow_formal_from_member_name():
-    direct, dispatched = _observations(_java("config.cmd"), "C.java", original.extract_java_summaries)
+    direct, dispatched = _observations(_java("config.cmd"), "C.java", original._extract_java_summaries)
     # Both authentic public APIs have been evaluated before either verdict assertion.
     for results in (direct, dispatched):
         rules = _rules(results)
@@ -56,7 +56,7 @@ def test_original_java_api_does_not_borrow_formal_from_member_name():
 
 @pytest.mark.parametrize("argument", ["config . cmd", "config\t.\tcmd"])
 def test_closed_selector_whitespace_keeps_only_receiver(argument):
-    observations = _observations(_java(argument), "C.java", original.extract_java_summaries)
+    observations = _observations(_java(argument), "C.java", original._extract_java_summaries)
     for results in observations:
         rules = _rules(results)
         assert ("config", 1, "exec", 0) in rules
@@ -67,14 +67,14 @@ def test_closed_selector_whitespace_keeps_only_receiver(argument):
 def test_any_genuine_formal_occurrence_remains_evidence(argument):
     source = ("class C { String cmd; void f(C cmd, C config) { exec(" + argument
               + "); } void exec(Object value) {} }")
-    observations = _observations(source, "C.java", original.extract_java_summaries)
+    observations = _observations(source, "C.java", original._extract_java_summaries)
     for results in observations:
         assert ("cmd", 0, "exec", 0) in _rules(results)
 
 
 def test_js_computed_argument_and_spread_formal_remain_evidence():
     source = "function f(cmd, config) { exec(config[cmd]); exec(...cmd); }"
-    direct, dispatched = _observations(source, "f.js", original.extract_js_summaries)
+    direct, dispatched = _observations(source, "f.js", original._extract_js_summaries)
     for results in (direct, dispatched):
         assert ("cmd", 0, "exec", 0) in _rules(results)
         assert ("config", 1, "exec", 0) in _rules(results)
@@ -82,7 +82,7 @@ def test_js_computed_argument_and_spread_formal_remain_evidence():
 
 def test_js_selector_formal_is_negative_but_later_real_argument_retains_position():
     source = "function f(cmd, config) { exec(config.cmd, cmd); }"
-    observations = _observations(source, "f.js", original.extract_js_summaries)
+    observations = _observations(source, "f.js", original._extract_js_summaries)
     for results in observations:
         rules = _rules(results)
         assert ("config", 1, "exec", 0) in rules
@@ -92,20 +92,20 @@ def test_js_selector_formal_is_negative_but_later_real_argument_retains_position
 
 def test_rust_range_endpoint_formal_remains_evidence():
     source = "fn f(cmd: usize, path: &str, start: usize) { let _ = std::fs::File::create(&path[start..cmd]); }"
-    observations = _observations(source, "f.rs", original.extract_rust_summaries)
+    observations = _observations(source, "f.rs", original._extract_rust_summaries)
     for results in observations:
         assert ("cmd", 0, "File::create", 0) in _rules(results)
 
 
 def test_php_dollar_formal_after_concatenation_remains_evidence():
     source = "<?php function f($cmd) { system('prefix' . $cmd); }"
-    observations = _observations(source, "f.php", original.extract_php_summaries)
+    observations = _observations(source, "f.php", original._extract_php_summaries)
     for results in observations:
         assert ("cmd", 0, "system", 0) in _rules(results)
 
 
 def test_plain_literal_approximation_is_not_newly_reinterpreted():
-    observations = _observations(_java('"cmd"'), "C.java", original.extract_java_summaries)
+    observations = _observations(_java('"cmd"'), "C.java", original._extract_java_summaries)
     for results in observations:
         assert ("cmd", 0, "exec", 0) in _rules(results)
 
@@ -131,7 +131,7 @@ def test_genuine_jdk_runtime_exec_does_not_borrow_formal_from_field_selector():
     source = ("class C { String cmd; void f(String cmd, C config) "
               "throws java.io.IOException { "
               "java.lang.Runtime.getRuntime().exec(config.cmd); } }")
-    direct, dispatched = _observations(source, "C.java", original.extract_java_summaries)
+    direct, dispatched = _observations(source, "C.java", original._extract_java_summaries)
     for results in (direct, dispatched):
         rules = _rules(results)
         assert ("config", 1, "exec", 0) in rules

@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
@@ -19,7 +19,7 @@ _TYPES = (
 
 def _summaries(declarations, import_line='import "os/exec"', binding='var _ = exec.Command'):
     source = f"package fixture\n{import_line}\n{binding}\n" + _TYPES + declarations
-    return extract_go_summaries(source, "receiver_origin.go")
+    return _extract_go_summaries(source, "receiver_origin.go")
 
 
 def _summary(body, receiver="exec Runner", parameters="raw string", result=""):
@@ -73,7 +73,7 @@ def test_literal_only_member_does_not_invent_input_origin():
 
 
 def test_unknown_function_field_retains_a_data_path_without_external_identity_proof():
-    summary = extract_go_summaries(
+    summary = _extract_go_summaries(
         'package fixture\nimport "os/exec"\n'
         'type Callback struct { Command func(string, ...string) *exec.Cmd }\n'
         'func (exec Callback) Run(raw string) { exec.Command(raw) }',

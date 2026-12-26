@@ -1,6 +1,6 @@
 """Old Go helpers must preserve current receiver provenance on recomposition."""
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
@@ -12,7 +12,7 @@ _PREFIX = (
 
 
 def _summary(declaration):
-    summary = extract_go_summaries(_PREFIX + declaration, "foundation.go").get("Run")
+    summary = _extract_go_summaries(_PREFIX + declaration, "foundation.go").get("Run")
     assert summary is not None
     assert summary.evidence_tier is EvidenceTier.HEURISTIC
     assert all(r.evidence_tier is EvidenceTier.HEURISTIC for r in summary.taint_rules)

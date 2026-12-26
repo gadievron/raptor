@@ -29,7 +29,7 @@ def _actual_module():
 
 
 def _observe(source):
-    direct = original.extract_go_summaries(source, "boolean.go")
+    direct = original._extract_go_summaries(source, "boolean.go")
     dispatched = original.extract_summaries_for_file(source, "boolean.go")
     encoded = {name: summary.to_dict() for name, summary in direct.items()}
     dispatched_encoded = {name: summary.to_dict() for name, summary in dispatched.items()}

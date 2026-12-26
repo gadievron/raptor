@@ -294,7 +294,7 @@ def _java_js_formal_occurs(param: str, argument: str) -> bool:
     return True
 
 
-def extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Java source."""
     return _extract_summaries_generic(
         content, file_path, _extract_java_functions, _JAVA_SINKS,
@@ -303,7 +303,7 @@ def extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
     )
 
 
-def extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from JavaScript/TypeScript source."""
     return _extract_summaries_generic(
         content, file_path, _extract_js_functions, _JS_SINKS,
@@ -312,7 +312,7 @@ def extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
     )
 
 
-def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
     result_shapes: dict[int, tuple[list[str], int] | None] = {}
     active_results = None
@@ -390,7 +390,7 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     return results
 
 
-def extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Rust source."""
     return _extract_summaries_generic(
         content, file_path, _extract_rust_functions, _RUST_SINKS,
@@ -398,7 +398,7 @@ def extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
     )
 
 
-def extract_php_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_php_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from PHP source."""
     return _extract_summaries_generic(
         content, file_path, _extract_php_functions, _PHP_SINKS,
@@ -2041,14 +2041,14 @@ def extract_summaries_for_file(
     lang = _LANG_EXTENSIONS.get(ext)
 
     if lang == "java":
-        return extract_java_summaries(content, file_path)
+        return _extract_java_summaries(content, file_path)
     if lang in ("javascript", "typescript"):
-        return extract_js_summaries(content, file_path)
+        return _extract_js_summaries(content, file_path)
     if lang == "go":
-        return extract_go_summaries(content, file_path)
+        return _extract_go_summaries(content, file_path)
     if lang == "rust":
-        return extract_rust_summaries(content, file_path)
+        return _extract_rust_summaries(content, file_path)
     if lang == "php":
-        return extract_php_summaries(content, file_path)
+        return _extract_php_summaries(content, file_path)
 
     return {}

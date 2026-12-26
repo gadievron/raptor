@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
@@ -14,7 +14,7 @@ from core.evidence import EvidenceTier
     ('copy := ͺ; exec.Command(copy)', "ͺ string"),
 ])
 def test_go_modifier_letter_preserves_exact_source_identity(body, parameters):
-    summary = extract_go_summaries(
+    summary = _extract_go_summaries(
         f"func run({parameters}) {{\n{body}\n}}", "letter.go",
     ).get("run")
     rules = set() if summary is None else {

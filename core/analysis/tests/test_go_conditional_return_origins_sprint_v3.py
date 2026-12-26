@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="raw string, flag bool", results="(out string)"):
     source = f"func run({parameters}) {results} {{\n{body}\n}}"
-    summary = extract_go_summaries(source, "branches.go").get("run")
+    summary = _extract_go_summaries(source, "branches.go").get("run")
     if summary is None:
         return set()
     assert summary.evidence_tier is EvidenceTier.HEURISTIC
@@ -110,5 +110,5 @@ def test_unsupported_boolean_expression_is_not_treated_as_two_proved_alternative
 ])
 def test_visible_boolean_shadow_candidates_refuse_new_branch_inference(source):
     # Missing hints are unsupported, never a proof that this return is clean.
-    summary = extract_go_summaries(source, "shadow.go").get("run")
+    summary = _extract_go_summaries(source, "shadow.go").get("run")
     assert summary is None or summary.taint_rules == []

@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _rules(body, parameters="user string"):
     source = f"func run({parameters}) {{\n{body}\n}}"
-    summary = extract_go_summaries(source, "deferred.go")["run"]
+    summary = _extract_go_summaries(source, "deferred.go")["run"]
     assert summary.evidence_tier is EvidenceTier.HEURISTIC
     return {(r.source_param, r.source_index, r.sink_call, r.sink_arg_index)
             for r in summary.taint_rules}
@@ -80,7 +80,7 @@ def test_original_direct_parameter_hint_is_not_duplicated(prefix):
 @pytest.mark.parametrize("prefix", ["go", "defer"])
 def test_direct_parameter_rule_multiplicity_is_preserved(prefix):
     source = f"func run(user string) {{ command := user; {prefix} exec.Command(user); _ = command }}"
-    summary = extract_go_summaries(source, "deferred.go")["run"]
+    summary = _extract_go_summaries(source, "deferred.go")["run"]
     assert len(summary.taint_rules) == 1
     rule = summary.taint_rules[0]
     assert (rule.source_param, rule.source_index, rule.sink_call, rule.sink_arg_index) == (

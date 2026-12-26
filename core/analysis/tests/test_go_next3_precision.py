@@ -2,12 +2,12 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 
 
 def _rules(body, parameters="raw string, other string, ctx context.Context", result=""):
     source = f"func run({parameters}) {result} {{ {body} }}"
-    summary = extract_go_summaries(source, "public.go").get("run")
+    summary = _extract_go_summaries(source, "public.go").get("run")
     if summary is None:
         return set()
     assert all(rule.evidence_tier.name == "HEURISTIC" for rule in summary.taint_rules)

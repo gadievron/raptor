@@ -27,7 +27,7 @@ def _actual_module():
 
 
 def _observe(source):
-    direct = original.extract_go_summaries(source, "builtin.go")
+    direct = original._extract_go_summaries(source, "builtin.go")
     dispatched = original.extract_summaries_for_file(source, "builtin.go")
     records = original._extract_go_functions(original._go_code_only(source))
     encoded = {name: summary.to_dict() for name, summary in direct.items()}

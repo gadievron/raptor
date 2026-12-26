@@ -2,12 +2,12 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
 def _summary(body):
-    return extract_go_summaries(
+    return _extract_go_summaries(
         f"func run(raw string) {{\n{body}\n}}", "noncode.go",
     ).get("run")
 
@@ -63,7 +63,7 @@ def test_documented_sink_is_not_an_executable_callee():
 
 
 def test_documented_function_header_does_not_create_a_function():
-    summaries = extract_go_summaries(
+    summaries = _extract_go_summaries(
         'func run(raw string) {\n'
         'const note = `func decoy(raw string) { exec.Command(raw) }`\n'
         '_ = note\nexec.Command(raw)\n}',

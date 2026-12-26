@@ -2,11 +2,11 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 
 
 def _rules(body, parameters="raw string, other string, ctx context.Context", result=""):
-    summary = extract_go_summaries(
+    summary = _extract_go_summaries(
         f"func run({parameters}) {result} {{ {body} }}", "public.go"
     ).get("run")
     if summary is None:

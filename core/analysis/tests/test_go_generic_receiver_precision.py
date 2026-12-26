@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.analysis.taint_multi_lang import extract_go_summaries
+from core.analysis.taint_multi_lang import _extract_go_summaries
 from core.evidence import EvidenceTier
 
 
@@ -15,7 +15,7 @@ _PREFIX = (
 
 
 def _summaries(declaration):
-    return extract_go_summaries(_PREFIX + declaration, "receivers.go")
+    return _extract_go_summaries(_PREFIX + declaration, "receivers.go")
 
 
 def _rules(declaration):

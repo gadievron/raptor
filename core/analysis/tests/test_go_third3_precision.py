@@ -5,7 +5,7 @@ import pytest
 from core.analysis.taint_multi_lang import (
     _extract_go_functions,
     _parse_go_params,
-    extract_go_summaries,
+    _extract_go_summaries,
 )
 
 
@@ -16,7 +16,7 @@ def _source(parameters, body, receiver="", declarations=""):
 
 
 def _summary(parameters, body, receiver="", declarations=""):
-    return extract_go_summaries(
+    return _extract_go_summaries(
         _source(parameters, body, receiver, declarations), "public.go"
     ).get("run")
 
@@ -126,7 +126,7 @@ def test_unsupported_unnamed_type_keywords_never_become_formal_names(parameters)
 def test_function_type_conversion_is_not_an_unnamed_callback_parameter_origin():
     source = ('package example\nimport "fmt"\n'
               'func run(func(string)) { fmt.Sprintf("%T", (func(string))(nil)) }')
-    summary = extract_go_summaries(source, "public.go").get("run")
+    summary = _extract_go_summaries(source, "public.go").get("run")
     assert summary is None or not any(r.source_param == "func" for r in summary.taint_rules)
 
 
@@ -179,4 +179,4 @@ def test_unsupported_receiver_shapes_do_not_create_partial_method(receiver):
 
 def test_anonymous_function_result_type_is_not_a_named_function():
     source = "var factory = func (Runner) func(raw string) { return nil }"
-    assert "func" not in extract_go_summaries(source, "public.go")
+    assert "func" not in _extract_go_summaries(source, "public.go")
