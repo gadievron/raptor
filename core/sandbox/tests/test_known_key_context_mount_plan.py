@@ -63,34 +63,54 @@ assert not mac._NORMAL_DENIAL_RECORDS and mac._NORMAL_METADATA_SCOPE is None
 assert not mac._NORMAL_DENIAL_FAILURE and mac._NORMAL_DENIAL_ACTIVE is None
 assert mac._normal_key_context_mount_required() is False
 key=fixture/'key'; key.write_bytes(b'K'*32); key.chmod(0o600)
-if mode=='dirty':
-    try:
-        mac._normal_call_original_reader(key, lambda path:b'K'*32)
-    except mac.ExistingKeyRefused:
-        pass
-    assert mac._NORMAL_DENIAL_FAILURE is True
-    try:
-        mac._normal_key_context_mount_required()
-    except mac.ExistingKeyRefused:
-        pass
+if sys.platform != 'linux':
+    if mode=='dirty':
+        assert mac._normal_call_original_reader(key, lambda path:b'K'*32)==b'K'*32
+    elif mode in ('known', 'active'):
+        assert mac.read_existing_key(key,key_len=32,warn=lambda *args:None)==b'K'*32
     else:
-        raise AssertionError('dirty context planning was admitted')
-    assert mac._NORMAL_DENIAL_FAILURE is True
-elif mode in ('known', 'active'):
-    assert mac.read_existing_key(key,key_len=32,warn=lambda *args:None)==b'K'*32
-    before=(tuple(mac._NORMAL_DENIAL_RECORDS),mac._NORMAL_DENIAL_SEALED,mac._NORMAL_DENIAL_FAILURE)
-    if mode=='active':
-        with mac.normal_key_launch_epoch() as epoch:
-            assert mac._NORMAL_DENIAL_ACTIVE is epoch
-            assert mac._normal_key_context_mount_required() is True
-            assert mac._NORMAL_DENIAL_ACTIVE is epoch
-    else:
-        assert mac._normal_key_context_mount_required() is True
-        assert before==(tuple(mac._NORMAL_DENIAL_RECORDS),mac._NORMAL_DENIAL_SEALED,mac._NORMAL_DENIAL_FAILURE)
-    assert not mac._NORMAL_DENIAL_SEALED and not mac._NORMAL_DENIAL_FAILURE
-else:
-    assert mode=='empty'
+        assert mode=='empty'
+    # Ordinary unowned reads are not process-lifetime protection on this host.
+    assert not mac._NORMAL_DENIAL_RECORDS and not mac._NORMAL_DENIAL_FAILURE
+    assert not mac._NORMAL_DENIAL_SEALED and not mac._NORMAL_DENIAL_PREPARING
     assert mac._normal_key_context_mount_required() is False
+    if mode=='active':
+        try:
+            with mac.normal_key_launch_epoch():
+                raise AssertionError('Linux-only protected epoch admitted')
+        except mac.ExistingKeyRefused as error:
+            assert str(error)=='process key launch protection requires Linux'
+        else:
+            raise AssertionError('Linux-only protected epoch did not refuse')
+else:
+    if mode=='dirty':
+        try:
+            mac._normal_call_original_reader(key, lambda path:b'K'*32)
+        except mac.ExistingKeyRefused:
+            pass
+        assert mac._NORMAL_DENIAL_FAILURE is True
+        try:
+            mac._normal_key_context_mount_required()
+        except mac.ExistingKeyRefused:
+            pass
+        else:
+            raise AssertionError('dirty context planning was admitted')
+        assert mac._NORMAL_DENIAL_FAILURE is True
+    elif mode in ('known', 'active'):
+        assert mac.read_existing_key(key,key_len=32,warn=lambda *args:None)==b'K'*32
+        before=(tuple(mac._NORMAL_DENIAL_RECORDS),mac._NORMAL_DENIAL_SEALED,mac._NORMAL_DENIAL_FAILURE)
+        if mode=='active':
+            with mac.normal_key_launch_epoch() as epoch:
+                assert mac._NORMAL_DENIAL_ACTIVE is epoch
+                assert mac._normal_key_context_mount_required() is True
+                assert mac._NORMAL_DENIAL_ACTIVE is epoch
+        else:
+            assert mac._normal_key_context_mount_required() is True
+            assert before==(tuple(mac._NORMAL_DENIAL_RECORDS),mac._NORMAL_DENIAL_SEALED,mac._NORMAL_DENIAL_FAILURE)
+        assert not mac._NORMAL_DENIAL_SEALED and not mac._NORMAL_DENIAL_FAILURE
+    else:
+        assert mode=='empty'
+        assert mac._normal_key_context_mount_required() is False
 assert mac._NORMAL_DENIAL_ACTIVE is None
 print(json.dumps({'mode':mode,'ok':True}))
 '''
