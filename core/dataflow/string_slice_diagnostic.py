@@ -20,7 +20,7 @@ def _constant_index(node: ast.expr | None) -> int | None:
     raise ValueError("nonconstant slice index")
 
 
-def slice_model_diagnostic(
+def _slice_model_diagnostic(
     source_text: str, validator_line: int, sink_line: int, variable: str,
     intervals: tuple[tuple[int, int], ...], *, allows_empty: bool,
     optional_final_lf: bool, forbidden: tuple[int, ...],
@@ -152,7 +152,7 @@ def diagnose_validator_slice(
         (ord(atom[1]), ord(atom[2] if atom[0] == "range" else atom[1]))
         for atom in _iter_charclass_atoms(spec.charset)
     )
-    return slice_model_diagnostic(
+    return _slice_model_diagnostic(
         source_text, validator_line, sink_line, spec.var_name, intervals,
         allows_empty=spec.allows_empty,
         optional_final_lf=spec.accepts_trailing_newline,
