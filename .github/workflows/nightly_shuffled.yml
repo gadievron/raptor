@@ -215,6 +215,7 @@ jobs:
             "--deselect=core/coverage/tests/test_journal_checkpoint.py::TestForeignAppenderAcrossCheckpoint::test_appender_blocked_across_swap_lands_in_live_journal" \
             "--deselect=core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold" \
             "--deselect=core/run/tests/test_resume_state_provenance.py::TestKeyHandling::test_unusable_key_degrades_to_unstamped" \
+            "--deselect=core/coverage/tests/test_journal_index_provenance.py::TestVerifyBeforeWrite::test_key_outage_carries_tokens_verbatim" \
             "--deselect=core/witness/tests/test_store.py::test_concurrent_same_hash_writes_do_not_race" \
             "--deselect=core/witness/tests/test_store.py::test_concurrent_distinct_hash_writes_succeed" \
             "--deselect=core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity" \
@@ -773,6 +774,69 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-resume-terminal-fresh-*.xml
             ${{ runner.temp }}/pytest-resume-terminal-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal index outage controls
+        id: journal_index_outage_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_journal_index_provenance.py::TestVerifyBeforeWrite::test_key_outage_carries_tokens_verbatim"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-index-outage-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-index-outage-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-index-outage-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-index-outage-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-index-outage-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal index outage results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-index-outage-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-index-outage-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-index-outage-fresh-pids.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -1486,6 +1550,9 @@ jobs:
           done
           for index in {0..0}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-resume-terminal-fresh-${index}.xml")
+          done
+          for index in {0..0}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-index-outage-fresh-${index}.xml")
           done
           for index in {0..0}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-checkpoint-fresh-${index}.xml")
