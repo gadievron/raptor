@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.audit.record import (
     append_audit_log,
     load_audit_log,
@@ -20,6 +22,7 @@ from core.audit.record import (
 
 
 class TestAuditLog:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_append_and_load(self, tmp_path: Path):
         append_audit_log(tmp_path, {"action": "context", "file": "a.c"})
         append_audit_log(tmp_path, {"action": "context", "file": "b.c"})
