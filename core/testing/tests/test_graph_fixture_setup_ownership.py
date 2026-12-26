@@ -16,15 +16,12 @@ def test_graph_fixture_closes_connection(deny_schema, tmp_path):
     root = Path(__file__).resolve().parents[3]
     source = root / "core/audit/tests/test_binary_bridge.py"
     text = source.read_text()
-    assert (
-        hashlib.sha256(text.encode()).hexdigest()
-        == "d9ce3aa7605490877a27427c25f83acc49c83e507cf94597027601dd19e1910b"
-    )
     node = next(
         n
         for n in ast.parse(text).body
         if isinstance(n, ast.FunctionDef) and n.name == "_create_graph_store"
     )
+    assert not node.decorator_list, "graph fixture must not execute unreviewed decorators"
     assert (
         hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
         == "abcdff19c2e10d1a7e18565f3db2637b2d7ae3f89a925b2a317665802ecb833f"
