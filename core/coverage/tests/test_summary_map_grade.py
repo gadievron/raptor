@@ -154,6 +154,7 @@ def test_map_grade_unmark_targets_understand_record(tmp_path):
     assert rec["functions_analysed"] == []
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_map_grade_does_not_leak_into_review_unmark(tmp_path):
     """A plain unmark keeps operating on the review record only."""
     run = _run_dir(tmp_path)
