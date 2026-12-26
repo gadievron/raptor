@@ -299,7 +299,7 @@ def test_owned_fast_report_fields_keep_real_roles(tmp_path, monkeypatch, variant
         next(step for step in job['steps'] if step.get('id') == 'findings_entry_tests').pop('id')
     elif variant == 'wrong-findings-bulk-node':
         bulk = next(step for step in job['steps'] if step.get('id') == 'fast_tests')
-        bulk['run'] = bulk['run'].replace(
+        bulk['run'] = workflow_source.bulk_selection_source(ROOT, bulk['run']).replace(
             '--deselect=core/security/tests/test_original_findings_descriptor_caller.py::test_original_findings_payload_joins_explicit_outer_scope',
             '--deselect=core/security/tests/test_original_findings_descriptor_caller.py::other_case',
         )
