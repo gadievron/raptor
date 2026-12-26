@@ -46,11 +46,11 @@ def test_complete_qualified_atom_keeps_original_grammar_and_polarity(
 ):
     item = guard(f"{name} < 10", polarity)
     assert integer_conjunction(item.text) == [(name, "<", 10)]
-    assert atoms(condition_smt.extract_bounds_constraints(item)) == [(name, "<", 10)]
-    result = condition_smt.constraints_for_guard(item)
+    assert atoms(condition_smt._extract_bounds_constraints(item)) == [(name, "<", 10)]
+    result = condition_smt._constraints_for_guard(item)
     assert result is not None
     assert atoms(result) == [(name, expected_operator, 10)]
-    assert atoms(condition_smt.constraints_for_guard(item, respect_polarity=False)) == [
+    assert atoms(condition_smt._constraints_for_guard(item, respect_polarity=False)) == [
         (name, "<", 10),
     ]
 
@@ -58,12 +58,12 @@ def test_complete_qualified_atom_keeps_original_grammar_and_polarity(
 def test_normal_name_constant_resolution_and_unsupported_expression_neighbor():
     item = guard("normal < limits.MAX", constants={"limits.MAX": "10"})
     assert integer_conjunction(item.text, item.concrete_values) == [("normal", "<", 10)]
-    assert atoms(condition_smt.extract_bounds_constraints(item)) == [("normal", "<", 10)]
-    assert atoms(condition_smt.constraints_for_guard(item)) == [("normal", "<", 10)]
+    assert atoms(condition_smt._extract_bounds_constraints(item)) == [("normal", "<", 10)]
+    assert atoms(condition_smt._constraints_for_guard(item)) == [("normal", "<", 10)]
     unsupported = guard("ctx.or.size + 1 < 10")
     assert integer_conjunction(unsupported.text) is None
-    assert condition_smt.extract_bounds_constraints(unsupported) == []
-    assert condition_smt.constraints_for_guard(unsupported) is None
+    assert condition_smt._extract_bounds_constraints(unsupported) == []
+    assert condition_smt._constraints_for_guard(unsupported) is None
 
 
 @pytest.mark.parametrize(
@@ -74,8 +74,8 @@ def test_normal_name_constant_resolution_and_unsupported_expression_neighbor():
 def test_actual_connectives_and_unsupported_structure_still_refuse(text):
     item = guard(text)
     assert integer_conjunction(text) is None
-    assert condition_smt.extract_bounds_constraints(item) == []
-    assert condition_smt.constraints_for_guard(item) is None
+    assert condition_smt._extract_bounds_constraints(item) == []
+    assert condition_smt._constraints_for_guard(item) is None
 
 
 @pytest.mark.parametrize("polarity", ["excluded", "negated_guard"], ids=["excluded", "negated"])
@@ -83,8 +83,8 @@ def test_multiatom_polarity_does_not_apply_invalid_demorgan_conjunction(polarity
     text = "ctx.and.size >= 0 && ctx.and.size < 10"
     item = guard(text, polarity)
     assert integer_conjunction(text) == [("ctx.and.size", ">=", 0), ("ctx.and.size", "<", 10)]
-    assert len(condition_smt.extract_bounds_constraints(item)) == 2
-    assert condition_smt.constraints_for_guard(item) is None
+    assert len(condition_smt._extract_bounds_constraints(item)) == 2
+    assert condition_smt._constraints_for_guard(item) is None
 
 
 @pytest.mark.usefixtures("owned_smt_subprocess")
@@ -106,6 +106,6 @@ def test_original_numeric_consumer_retains_qualified_symbol_contradiction(
     assert result.feasible is False
     assert result.guard_count == 2
     assert result.oracle_scope == "integer-constraints"
-    combined = [atom for item in guards for atom in atoms(condition_smt.constraints_for_guard(item))]
+    combined = [atom for item in guards for atom in atoms(condition_smt._constraints_for_guard(item))]
     assert {item[0] for item in combined} == {name}
     assert len(combined) == 2

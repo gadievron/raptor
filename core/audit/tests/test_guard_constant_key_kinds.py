@@ -92,7 +92,7 @@ def test_literal_key_cannot_manufacture_a_numeric_consumer_contradiction():
         GuardCondition(text="n >= 0", category="bounds", polarity="required", line=1, concrete_values=constants),
         GuardCondition(text="n < 10", category="bounds", polarity="required", line=2, concrete_values=constants),
     ]
-    constraints = [condition_smt.constraints_for_guard(guard) for guard in guards]
+    constraints = [condition_smt._constraints_for_guard(guard) for guard in guards]
     # Query the original consumer even on the before implementation: an earlier
     # atom assertion must not prevent observing the public feasibility result.
     result = condition_smt.check_path_feasibility(guards)

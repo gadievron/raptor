@@ -416,7 +416,7 @@ class BoundsConstraint:
     source_text: str = ""
 
 
-def extract_bounds_constraints(
+def _extract_bounds_constraints(
     guard: GuardCondition,
 ) -> list[BoundsConstraint]:
     """Extract numeric bounds constraints from a guard condition.
@@ -479,7 +479,7 @@ def _constraints_from_guard_text(
     return [BoundsConstraint(var, op, value, guard_text) for var, op, value in atoms] if atoms is not None else None
 
 
-def constraints_for_guard(
+def _constraints_for_guard(
     guard: GuardCondition,
     *,
     respect_polarity: bool = True,
@@ -505,7 +505,7 @@ def constraints_for_guard(
     """
     if not _boolean_structure_tractable(guard.text):
         return None
-    raw = extract_bounds_constraints(guard)
+    raw = _extract_bounds_constraints(guard)
     if not raw:
         return None  # No complete supported conjunction, never a partial proof.
     if not respect_polarity or guard.polarity not in (
@@ -699,7 +699,7 @@ def check_path_feasibility(
     all_constraints: list[BoundsConstraint] = []
     unmodeled = 0
     for g in guards:
-        cs = constraints_for_guard(g, respect_polarity=True)
+        cs = _constraints_for_guard(g, respect_polarity=True)
         if cs is None:
             # The complete guard is outside the supported grammar or
             # its polarity requires an unmodeled disjunction.
@@ -980,7 +980,7 @@ def check_signed_mismatch(
         return SignedMismatchResult(reasoning="variable is signed — no mismatch")
     if type(bit_width) is not int or not 1 <= bit_width <= 64:
         return SignedMismatchResult(reasoning="unsupported comparison width — no mismatch claim")
-    constraints = constraints_for_guard(guard)
+    constraints = _constraints_for_guard(guard)
     limit = 1 << (bit_width - 1)
     if not constraints or any(not -limit <= c.bound_value < limit for c in constraints):
         return SignedMismatchResult(reasoning="complete guard model unavailable — no mismatch claim")
@@ -1087,7 +1087,7 @@ def check_off_by_one(
 
     all_constraints = []
     for reaching_guard in sink_guard.guards:
-        modeled = constraints_for_guard(reaching_guard)
+        modeled = _constraints_for_guard(reaching_guard)
         if modeled is None:
             return []
         all_constraints.extend(modeled)
@@ -1096,7 +1096,7 @@ def check_off_by_one(
     for guard in sink_guard.guards:
         if not guard.resolvable or not guard.concrete_values:
             continue
-        constraints = constraints_for_guard(guard, respect_polarity=True)
+        constraints = _constraints_for_guard(guard, respect_polarity=True)
         if constraints is None:
             # Unmodelable boolean structure — an atom pulled out of a
             # disjunction may not actually gate the sink.
@@ -1142,7 +1142,7 @@ def check_off_by_one(
 # ---------------------------------------------------------------------------
 
 
-def check_guard_sufficiency(
+def _check_guard_sufficiency(
     sink_guard: SinkGuard,
     *,
     buffer_size: int | None = None,
@@ -1186,7 +1186,7 @@ def check_guard_sufficiency(
     )
 
     for guard in sink_guard.guards:
-        constraints = constraints_for_guard(guard, respect_polarity=True)
+        constraints = _constraints_for_guard(guard, respect_polarity=True)
         if constraints is None and not (guard.resolvable and guard.concrete_values):
             # Unresolved guards (the tree-sitter extractions carry no
             # constant resolution) are analyzed only when their text
@@ -2908,7 +2908,7 @@ def check_all_sufficiency(
         size_signedness = {}
 
     return [
-        check_guard_sufficiency(
+        _check_guard_sufficiency(
             sg,
             buffer_size=buffer_sizes.get(sg.sink_line),
             size_signedness=size_signedness.get(sg.sink_line),

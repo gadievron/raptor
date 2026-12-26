@@ -47,8 +47,8 @@ def test_original_conjunction_and_public_extraction_contract(text, constants, ex
     constants = json.loads(json.dumps(constants))
     guard = GuardCondition(text=text, category="bounds", polarity="required", line=1,
                            concrete_values=constants)
-    extracted = condition_smt.extract_bounds_constraints(guard)
-    constrained = condition_smt.constraints_for_guard(guard)
+    extracted = condition_smt._extract_bounds_constraints(guard)
+    constrained = condition_smt._constraints_for_guard(guard)
     if expected is None:
         assert extracted == []
         assert constrained is None
@@ -66,6 +66,6 @@ def test_original_conjunction_and_public_extraction_contract(text, constants, ex
 ])
 def test_existing_budgets_decline_without_partial_atoms(text):
     guard = GuardCondition(text=text, category="bounds", polarity="required", line=1)
-    assert condition_smt.extract_bounds_constraints(guard) == []
-    assert condition_smt.constraints_for_guard(guard) is None
+    assert condition_smt._extract_bounds_constraints(guard) == []
+    assert condition_smt._constraints_for_guard(guard) is None
     assert integer_conjunction(text) is None
