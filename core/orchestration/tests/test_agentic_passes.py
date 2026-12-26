@@ -1135,13 +1135,13 @@ class AdversarialBugsTests(unittest.TestCase):
         # _complete_lifecycle ignores the subprocess returncode silently.
         # If the helper failed internally (e.g. couldn't write metadata),
         # we'd never know — the run dir stays in "running" state.
-        from core.orchestration.skill_dispatch import complete_lifecycle
+        from core.orchestration.skill_dispatch import _complete_lifecycle
         with mock_module_attribute(_mock_owner('core.orchestration.skill_dispatch'), 'subprocess', 'run',
                    return_value=_ok(returncode=1, stderr="permission denied")):
             with self.assertLogs(
                 "core.orchestration.skill_dispatch", level="WARNING"
             ) as cm:
-                complete_lifecycle(Path("scratch"))
+                _complete_lifecycle(Path("scratch"))
             self.assertTrue(
                 any("complete" in m.lower() and ("returned" in m.lower()
                                                   or "failed" in m.lower())
@@ -1157,11 +1157,11 @@ class LifecycleHelperResilienceTests(unittest.TestCase):
         # If raptor-run-lifecycle complete itself errors after the work
         # succeeded, we should still return a successful PrepassResult —
         # the analytical work is done, the housekeeping just didn't tick.
-        from core.orchestration.skill_dispatch import complete_lifecycle
+        from core.orchestration.skill_dispatch import _complete_lifecycle
         with mock_module_attribute(_mock_owner('core.orchestration.skill_dispatch'), 'subprocess', 'run',
                    side_effect=OSError("disk full")):
             # Should swallow the OSError, not raise.
-            complete_lifecycle(Path("scratch"))
+            _complete_lifecycle(Path("scratch"))
 
     def test_fail_lifecycle_handles_none_gracefully(self):
         # _fail_lifecycle is called from error paths where the dir might
