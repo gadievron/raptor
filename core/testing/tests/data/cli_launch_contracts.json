@@ -107,7 +107,6 @@
     ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
-    ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
     ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
@@ -7370,14 +7369,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake CLI and report data exercise the original sandbox workflow input partition; no product, KEY or native test bodies."
-    },
-    {
-      "path": ".github/tests/test_sandbox_wrapper_tests.py",
-      "scope": "",
-      "signature": "e23f2d7cc8c8967d1d5f51fbb630bfec9bebabf253446ccaff4b830bb07a2a88",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sandbox_wrapper_tests.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_sbom_checksums.py",

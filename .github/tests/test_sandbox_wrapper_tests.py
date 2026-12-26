@@ -1,5 +1,4 @@
 """Every discovered policy owner needs a reviewed executable test binding."""
-import importlib.util
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -11,9 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / '.github/scripts'
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
     import sandbox_wrapper_tests as inventory
-    spec = importlib.util.spec_from_file_location('wrapper_test_runner', SCRIPTS / 'run_sandbox_wrapper_tests.py')
-    runner = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(runner)
+    import run_sandbox_wrapper_tests as runner
+
+_expected_runner = (SCRIPTS / 'run_sandbox_wrapper_tests.py').resolve()
+if runner.__file__ is None or Path(runner.__file__).resolve() != _expected_runner:
+    raise ImportError('wrapper registry runner belongs to a different checkout')
+if (runner.__spec__ is None or runner.__spec__.origin is None
+        or Path(runner.__spec__.origin).resolve() != _expected_runner):
+    raise ImportError('wrapper registry runner has a foreign import origin')
 
 
 # The wrapper workflow's scope job runs this full registration census before
