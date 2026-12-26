@@ -750,7 +750,6 @@
     "core/testing/tests/test_capture_duplicate_observer_setup_ownership.py": "214067fb5f6326524d81c465465ff862b91a23ca85db1289e77328bbadec6ea7",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "89e796b059ee5e0d3275b8723de238b8aaa577aa430baa6b8db6c61f912bdc2b",
     "core/testing/tests/test_cc_prompt_file_worker_ownership.py": "4f32c6dd08007487525ea3deffab00c77759920ca4936ba6016994765ce40bdc",
-    "core/testing/tests/test_census_loader_ownership.py": "7f7f1554de72e2a08112bd78b873273fd2e5598f955f0a48dedac29db0c68e0e",
     "core/testing/tests/test_checklist_fifo_worker_ownership.py": "6398b30d5b03533fc806555974328672b986ab207c1106ba801deb192df450db",
     "core/testing/tests/test_checklist_holder_observer_setup_ownership.py": "875560e17f5a2d0f9d8014df6a0c378fc9be39d76247cb45b0611eda2936f537",
     "core/testing/tests/test_checklist_reader_worker_ownership.py": "bc2e6e9956777710f2eedb6483ca76945756fb894db604143ff65fd5ceaee255",
@@ -31772,14 +31771,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "prompt file users retire after caller fault: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_cc_prompt_file_workers.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_census_loader_ownership.py",
-      "scope": "census",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "core/testing/tests/test_census_loader_ownership.py:census: Private census module is published within module_registry_scope; actual loader predicates operate on scoped cache/path views, not CLI launch metadata."
     },
     {
       "path": "core/testing/tests/test_checklist_fifo_worker_ownership.py",
