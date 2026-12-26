@@ -107,7 +107,7 @@ def read_holder(lock_path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def describe_holder(holder: dict) -> str:
+def _describe_holder(holder: dict) -> str:
     """One operator-facing line. The stamp is FILE CONTENT (any writer
     in the project dir can forge it), so every field is terminal-
     sanitised and the pid coerced — no raw escape bytes or floods
@@ -240,7 +240,7 @@ def project_op_lock(project_dir: Path, operation: str,
                     holder = read_holder(lock_path)
                     print(
                         f"waiting for the project lock on {project_dir} "
-                        f"(held by {describe_holder(holder)}) ...",
+                        f"(held by {_describe_holder(holder)}) ...",
                         file=sys.stderr)
                     fcntl.flock(fd, fcntl.LOCK_EX)
                     acquired = True
@@ -266,7 +266,7 @@ def project_op_lock(project_dir: Path, operation: str,
             holder = read_holder(lock_path)
             msg = (
                 f"project is locked by another operation "
-                f"({describe_holder(holder)}) — retry shortly or pass "
+                f"({_describe_holder(holder)}) — retry shortly or pass "
                 f"--wait"
             )
             raise OpLockContention(
@@ -311,7 +311,7 @@ def project_op_lock(project_dir: Path, operation: str,
                 holder = read_holder(lock_path)
                 raise OpLockContention(
                     f"project is locked by another operation "
-                    f"({describe_holder(holder)}) — retry shortly or "
+                    f"({_describe_holder(holder)}) — retry shortly or "
                     f"pass --wait", holder)
         else:
             if required:

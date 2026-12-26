@@ -31,7 +31,7 @@ import pytest
 from core.project import oplock
 from core.project.oplock import (
     OpLockContention,
-    describe_holder,
+    _describe_holder,
     _op_lock_path,
     project_op_lock,
     read_holder,
@@ -194,7 +194,7 @@ class OpLockPrimitiveTest(unittest.TestCase):
 
 
     def test_describe_holder_handles_empty(self):
-        self.assertIn("unknown", describe_holder({}))
+        self.assertIn("unknown", _describe_holder({}))
 
 
 class OpLockCliTest(unittest.TestCase):
