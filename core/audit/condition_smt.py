@@ -1361,6 +1361,10 @@ def _result_from_child(cls, out):
             value = payload.get(result_field.name, result_field.default)
             if type(result_field.default) is bool and type(value) is not bool:
                 return None
+            if type(result_field.default) is int and type(value) is not int:
+                return None
+            if type(result_field.default) is str and not isinstance(value, str):
+                return None
             if (
                 result_field.name == "witness"
                 and value is not None
@@ -1373,6 +1377,11 @@ def _result_from_child(cls, out):
                 and not isinstance(value, str)
             ):
                 return None
+            if result_field.name == "bypassed_checks" and result_field.name in payload:
+                if not isinstance(value, list) or any(
+                    not isinstance(item, str) for item in list.__iter__(value)
+                ):
+                    return None
         return cls(**payload)
     except TypeError:
         logger.debug(
