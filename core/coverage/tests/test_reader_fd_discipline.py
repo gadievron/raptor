@@ -261,6 +261,7 @@ class TestWriterFifoRefusal:
         kind, _ = _bounded(lambda: flush_journal(tmp_path), fifo=None, writer=False)
         assert kind == "ok"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_append_entry_still_writes_regular_journal(self, tmp_path):
         from core.coverage.journal import append_entry, load_entries
         append_entry(tmp_path, self._entry())
