@@ -925,12 +925,12 @@ class TestParseBoundariesDirect:
         """Calls the batch parser directly to show the defang happens inside
         the parse step itself, not only in the writer, while the element's
         status is preserved."""
-        from core.audit.batch_glance import parse_batch_response
+        from core.audit.batch_glance import _parse_batch_response
         ctx = [{"file": "a.c", "function": "f", "line_start": 1}]
         raw = json.dumps([{"file": "a.c", "function": "f", "line_start": 1,
                            "status": "suspicious",
                            "body": "x [gate violation: y] [mechanical] z"}])
-        (item,) = parse_batch_response(raw, ctx)
+        (item,) = _parse_batch_response(raw, ctx)
         assert _neutral(item["body"])
         assert item["status"] == "suspicious"
 
@@ -1109,17 +1109,17 @@ class TestPipelineKeysDroppedAtParse:
         reviewed."""
         from core.audit.batch_glance import (
             _BATCH_ELEMENT_KEYS,
-            parse_batch_response,
+            _parse_batch_response,
         )
         ctx = [{"file": "a.c", "function": "f", "line_start": 1,
                 "source": "int f(){return 0;}"}]
         base = {"file": "a.c", "function": "f", "line_start": 1,
                 "status": status, "body": "length unchecked"}
-        assert len(parse_batch_response(json.dumps([base]), ctx)) == 1
+        assert len(_parse_batch_response(json.dumps([base]), ctx)) == 1
         # (`file` / `function` are the batch element's own identity keys.)
         for key in sorted(PIPELINE_OWNED_REVIEW_KEYS - _BATCH_ELEMENT_KEYS):
             forged = dict(base, **{key: True})
-            assert parse_batch_response(json.dumps([forged]), ctx) == [], key
+            assert _parse_batch_response(json.dumps([forged]), ctx) == [], key
             (out,) = TestBatchGlanceWriter()._run_items([forged], ctx)
             assert out.status == "error", key
 

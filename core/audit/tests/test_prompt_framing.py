@@ -56,13 +56,13 @@ class TestSpecInferenceClass:
 
 class TestGlanceBatchClass:
     def test_batch_system_prompt_carries_framing(self):
-        from core.audit.batch_glance import format_batch_prompt
+        from core.audit.batch_glance import _format_batch_prompt
 
         ctxs = [{
             "file": "a.c", "function": "f", "source": "int f(void){}",
             "line_start": 1, "line_end": 1,
         }]
-        _user, system = format_batch_prompt(ctxs)
+        _user, system = _format_batch_prompt(ctxs)
         assert SECURITY_AUDIT_FRAMING in system
 
 
