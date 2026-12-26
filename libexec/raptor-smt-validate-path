@@ -247,7 +247,7 @@ def main() -> int:
             payload = json.loads(raw.decode(
                 sys.stdin.encoding or "utf-8", errors=sys.stdin.errors or "strict",
             ))
-        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        except ValueError as e:
             return _err(f"invalid JSON on stdin: {e}")
         if not isinstance(payload, list):
             return _err("--stdin payload must be a JSON array")
@@ -270,7 +270,7 @@ def main() -> int:
             prefer_witness=args.prefer_witness,
             profile_advisory=profile_advisory,
         )
-    except (TypeError, ValueError) as e:
+    except (TypeError, ValueError, OverflowError) as e:
         return _err(str(e))
 
     # ensure_ascii: this JSON goes to the operator terminal; JSON
