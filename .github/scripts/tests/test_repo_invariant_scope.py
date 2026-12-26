@@ -1,7 +1,6 @@
 """Invariant step savings preserve input coverage and fail-open execution gates."""
 
 from pathlib import Path
-import importlib.util
 import sys
 from unittest.mock import patch
 
@@ -12,9 +11,20 @@ from core.testing.module_registry import module_registry_scope
 from core.testing.gitrepo import git_run, init_scratch_repo
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-yaml_spec = importlib.util.spec_from_file_location('invariant_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+_original_reader_sys_path = sys.path
+try:
+    sys.path = [str(SCRIPTS), *_original_reader_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_reader = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+    if (workflow_source.__file__ is None
+            or Path(workflow_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_reader_sys_path
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope('repo_invariant_scope') as modules:
     modules.pop('repo_invariant_scope', None)
     import repo_invariant_scope as scope
@@ -284,10 +294,21 @@ def test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts(tmp
     launcher = tmp_path / 'libexec/owned'
     launcher.parent.mkdir()
     launcher.write_text('#!/usr/bin/env python3\nvalue = 1\n')
-    spec = importlib.util.spec_from_file_location('owned_canonical_input_gate', SCRIPTS / 'check_canonical_json.py')
-    gate = importlib.util.module_from_spec(spec)
-    with patch.object(sys, 'path', sys.path.copy()):
-        spec.loader.exec_module(gate)
+    with module_registry_scope("check_canonical_json") as modules:
+        modules.pop("check_canonical_json", None)
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(SCRIPTS), *original_sys_path]
+            import check_canonical_json as gate
+
+            expected_gate = (SCRIPTS / "check_canonical_json.py").resolve()
+            if gate.__file__ is None or Path(gate.__file__).resolve() != expected_gate:
+                raise ImportError("check_canonical_json resolved outside the repository")
+            if (gate.__spec__ is None or gate.__spec__.origin is None
+                    or Path(gate.__spec__.origin).resolve() != expected_gate):
+                raise ImportError("check_canonical_json has a foreign import origin")
+        finally:
+            sys.path = original_sys_path
     sources = list(gate.iter_python_files(tmp_path))
     assert tmp_path / 'core/scripts/verify.py' in sources
     assert launcher in sources
@@ -333,9 +354,21 @@ def test_pipeline_scope_covers_both_actual_scanned_source_families(tmp_path):
     action.parent.mkdir(parents=True)
     workflow.write_text('jobs: {owned: {steps: [{name: Owned, run: "false | true"}]}}')
     action.write_text('runs: {using: composite, steps: [{name: Owned, shell: sh, run: "false | true"}]}')
-    spec = importlib.util.spec_from_file_location('owned_pipeline_input_gate', SCRIPTS / 'check_workflow_pipefail.py')
-    gate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gate)
+    with module_registry_scope("check_workflow_pipefail") as modules:
+        modules.pop("check_workflow_pipefail", None)
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(SCRIPTS), *original_sys_path]
+            import check_workflow_pipefail as gate
+
+            expected_gate = (SCRIPTS / "check_workflow_pipefail.py").resolve()
+            if gate.__file__ is None or Path(gate.__file__).resolve() != expected_gate:
+                raise ImportError("check_workflow_pipefail resolved outside the repository")
+            if (gate.__spec__ is None or gate.__spec__.origin is None
+                    or Path(gate.__spec__.origin).resolve() != expected_gate):
+                raise ImportError("check_workflow_pipefail has a foreign import origin")
+        finally:
+            sys.path = original_sys_path
     findings = gate.scan_tree(tmp_path)  # Source detection only, no shell execution.
     assert {item.key for item in findings} == {'owned.yml::owned::Owned', 'actions/owned/action.yml::runs::Owned'}
     for path in (workflow, action):

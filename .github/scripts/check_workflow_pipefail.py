@@ -180,7 +180,11 @@ def _indent(line: str) -> int:
 _yaml_spec = importlib.util.spec_from_file_location(
     'pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'),
 )
+if _yaml_spec is None:
+    raise AttributeError("'NoneType' object has no attribute 'loader'")
 workflow_source = importlib.util.module_from_spec(_yaml_spec)
+if _yaml_spec.loader is None:
+    raise AttributeError("'NoneType' object has no attribute 'exec_module'")
 _yaml_spec.loader.exec_module(workflow_source)
 
 def parse_steps(workflow_name: str, text: str) -> list[Step]:

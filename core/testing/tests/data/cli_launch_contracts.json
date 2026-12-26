@@ -44,7 +44,7 @@
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
-    ".github/scripts/tests/test_repo_invariant_scope.py": "a50f8d25c591c3e0554244e7647750f586b4fa65dc434e020340b15d02d56475",
+    ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
@@ -1351,7 +1351,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    ".github/scripts/check_workflow_pipefail.py": "df3c8c0cdd234835009e3ed7bf524a16b316aac7da2941dfd729ab9f41cfa32e",
+    ".github/scripts/check_workflow_pipefail.py": "a6d9e4eec85671e8b34377e95b3c0dd4c887e2af7e7c727907b0b788c48ba8e4",
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
@@ -53233,30 +53233,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('retry_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('invariant_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
-      "scope": "test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts",
-      "signature": "126efa917509ab07c852b38f0e85e84fa512ed8bd293913ebbd522e1b2c53f54",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_canonical_input_gate', SCRIPTS / 'check_canonical_json.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
-      "scope": "test_pipeline_scope_covers_both_actual_scanned_source_families",
-      "signature": "126efa917509ab07c852b38f0e85e84fa512ed8bd293913ebbd522e1b2c53f54",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_pipeline_scope_covers_both_actual_scanned_source_families: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_pipeline_input_gate', SCRIPTS / 'check_workflow_pipefail.py')."
     },
     {
       "path": ".github/tests/test_aggregate_gate_diagnostics.py",
