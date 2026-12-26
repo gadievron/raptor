@@ -256,7 +256,7 @@ class RefineContext:
     surviving_finding_summary: str = ""
 
 
-def assemble_barrier_query(
+def _assemble_barrier_query(
     proposed_guard: str, *, sink_class: str, query_id: str, language: str = "python",
 ) -> str:
     """Wrap a proposed barrier into a runnable CWE-class taint query.
@@ -751,7 +751,7 @@ class _CodeQLAdjudicationOracle:
         self._call_count += 1
         n = self._call_count
 
-        query_ql = assemble_barrier_query(
+        query_ql = _assemble_barrier_query(
             candidate, sink_class=self._proposal.sink_class,
             query_id=(
                 f"raptor/synth/{_slug_finding_id(self._proposal.finding_id)}"
