@@ -272,7 +272,8 @@ class TestTargetKeyedUnscopedSlots:
 
 class TestScopedSlotPruning:
     def test_keeps_newest_n_and_active_and_unscoped(self, tmp_path):
-        cache = tmp_path
+        cache = tmp_path / "cache"
+        cache.mkdir()
         (cache / _CPG_SLOT_UNSCOPED).mkdir()
         names = []
         for i in range(_CPG_SCOPED_SLOTS_KEEP + 3):
