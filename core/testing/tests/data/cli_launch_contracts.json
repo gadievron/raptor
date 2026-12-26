@@ -35,7 +35,6 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
-    ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
     ".github/scripts/tests/test_ci_cache_key.py": "5d57029667aabdbbc415555767b92b2fbb615d7810ee38402900003a7b26f089",
@@ -2736,14 +2735,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/test_impact.py:main: delegates through reviewed helper(s) get_changed_files_from_diff; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_mypy_universe.py",
-      "scope": "gate",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_mypy_universe.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
     },
     {
       "path": ".github/scripts/tests/test_check_skip_budget.py",
