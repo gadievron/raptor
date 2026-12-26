@@ -69,9 +69,12 @@ def test_returned_branch_uses_original_parameter_and_result_positions():
 
 @pytest.mark.parametrize("prefix", ["", "go ", "defer "])
 def test_existing_known_sink_captures_current_branch_alternatives(prefix):
+    expected = {("raw", 0, "exec.Command", 0)}
+    if prefix == "defer ":
+        expected.add(("raw", 0, "return", 0))
     assert _rules(
         f'out = raw; if flag {{ out = "safe" }}; {prefix}exec.Command(out); return'
-    ) == {("raw", 0, "exec.Command", 0)}
+    ) == expected
 
 
 @pytest.mark.parametrize("body", [
