@@ -226,6 +226,12 @@ _HEX_LITERAL_RE = re.compile(r'0x[0-9a-f]+', re.IGNORECASE)
 _DEC_LITERAL_RE = re.compile(r'-?[0-9]+')
 
 
+# propagate() appends a quoted source slice at the end of the detail.
+_CAUSE_SUFFIX_RE = re.compile(
+    r"""(?:^| )\(in: (?:'(?:[^'\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*'"""
+    r"""|"(?:[^"\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*")\)\Z"""
+)
+
 def propagate(text: str, sub: Rejection) -> Rejection:
     """Re-anchor a sub-expression rejection on the full input text.
 
@@ -262,7 +268,7 @@ def propagate(text: str, sub: Rejection) -> Rejection:
     text = str.__str__(text)
     sub_text = str.__str__(sub.text)
     detail = str.__str__(sub.detail)
-    if sub_text and sub_text != text and "(in:" not in detail:
+    if sub_text and sub_text != text and _CAUSE_SUFFIX_RE.search(detail) is None:
         # Truncate inner-text rendering at 80 chars so a deeply
         # nested expression doesn't blow up the rejection message.
         inner = sub_text if len(sub_text) <= 80 else sub_text[:77] + "..."
