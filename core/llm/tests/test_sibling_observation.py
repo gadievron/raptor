@@ -40,7 +40,7 @@ class TestObserve:
         agentic = _mk_run(tmp_path, "agentic_1", "agentic")
         scan = _mk_run(tmp_path, "scan_1", "scan")
         _ledger(monkeypatch, [_rec(audit), _rec(agentic), _rec(scan)])
-        obs = conc.observe_llm_sibling_runs()
+        obs = conc._observe_llm_sibling_runs()
         assert obs.count == 2
         assert obs.commands == ("agentic", "audit")
 
@@ -49,32 +49,32 @@ class TestObserve:
         # the crashed/finished run must not inflate the count.
         done = _mk_run(tmp_path, "audit_2", "audit", status="completed")
         _ledger(monkeypatch, [_rec(done)])
-        assert conc.observe_llm_sibling_runs().count == 0
+        assert conc._observe_llm_sibling_runs().count == 0
 
     def test_missing_metadata_not_counted(self, tmp_path, monkeypatch):
         gone = tmp_path / "audit_gone"
         _ledger(monkeypatch, [_rec(gone)])
-        assert conc.observe_llm_sibling_runs().count == 0
+        assert conc._observe_llm_sibling_runs().count == 0
 
     def test_self_run_excluded(self, tmp_path, monkeypatch):
         mine = _mk_run(tmp_path, "audit_mine", "audit")
         other = _mk_run(tmp_path, "audit_other", "audit")
         _ledger(monkeypatch, [_rec(mine), _rec(other)])
-        obs = conc.observe_llm_sibling_runs(self_run_dir=mine)
+        obs = conc._observe_llm_sibling_runs(self_run_dir=mine)
         assert obs.count == 1
 
     def test_duplicate_run_dir_counted_once(self, tmp_path, monkeypatch):
         # A resumed run can transiently sit in two sessions' ledgers.
         d = _mk_run(tmp_path, "audit_3", "audit")
         _ledger(monkeypatch, [_rec(d, pid=1), _rec(d, pid=2)])
-        assert conc.observe_llm_sibling_runs().count == 1
+        assert conc._observe_llm_sibling_runs().count == 1
 
     def test_unknown_command_not_counted(self, tmp_path, monkeypatch):
         # Includes hostile metadata: a planted command name never
         # reaches the count (or, downstream, the banner).
         weird = _mk_run(tmp_path, "w_1", "audit\x1b[2J")
         _ledger(monkeypatch, [_rec(weird)])
-        assert conc.observe_llm_sibling_runs().count == 0
+        assert conc._observe_llm_sibling_runs().count == 0
 
     def test_unhashable_command_skipped_without_raising(self, tmp_path,
                                                         monkeypatch):
@@ -89,7 +89,7 @@ class TestObserve:
             encoding="utf-8")
         real = _mk_run(tmp_path, "audit_r", "audit")
         _ledger(monkeypatch, [_rec(poisoned), _rec(real)])
-        obs = conc.observe_llm_sibling_runs()
+        obs = conc._observe_llm_sibling_runs()
         assert obs.count == 1
         assert obs.commands == ("audit",)
 
@@ -99,7 +99,7 @@ class TestObserve:
         monkeypatch.setattr(
             "core.project.sessions.ledger_running_runs_all_sessions",
             _boom)
-        obs = conc.observe_llm_sibling_runs()
+        obs = conc._observe_llm_sibling_runs()
         assert obs.count is None
         assert obs.commands == ()
 
@@ -108,7 +108,7 @@ class TestBanner:
 
     def test_shared_names_observation_and_fair_share(self):
         obs = conc.LLMSiblingObservation(3, ("agentic", "audit", "audit"))
-        line = conc.format_llm_sibling_banner(obs, "shared", 8)
+        line = conc._format_llm_sibling_banner(obs, "shared", 8)
         assert "3 live LLM runs" in line
         assert "audit x2" in line
         assert "agentic" in line
@@ -117,18 +117,18 @@ class TestBanner:
 
     def test_solo_names_solo_ceiling(self):
         obs = conc.LLMSiblingObservation(1, ("audit",))
-        line = conc.format_llm_sibling_banner(obs, "solo", 16)
+        line = conc._format_llm_sibling_banner(obs, "solo", 16)
         assert "1 live LLM run (" in line
         assert "using solo ceiling 16" in line
 
     def test_zero_observed(self):
-        line = conc.format_llm_sibling_banner(
+        line = conc._format_llm_sibling_banner(
             conc.LLMSiblingObservation(0), "shared", 8)
         assert "none observed" in line
         assert "holding fair-share concurrency 8" in line
 
     def test_unreadable_ledger_is_a_quiet_honest_note(self):
-        line = conc.format_llm_sibling_banner(
+        line = conc._format_llm_sibling_banner(
             conc.LLMSiblingObservation(None), "shared", 8)
         assert "unreadable" in line
         assert "assuming none" in line
@@ -141,7 +141,7 @@ class TestBanner:
         # a hand-built observation carrying control bytes renders
         # them escaped, never raw.
         obs = conc.LLMSiblingObservation(1, ("audit\x1b[2J",))
-        line = conc.format_llm_sibling_banner(obs, posture, workers)
+        line = conc._format_llm_sibling_banner(obs, posture, workers)
         assert "\x1b" not in line
 
 
@@ -154,14 +154,14 @@ class TestConsumerContainment:
         # debug note — LLM startup never aborts over the banner.
         def _boom(self_run_dir=None):
             raise AssertionError("poisoned sibling")
-        monkeypatch.setattr(conc, "observe_llm_sibling_runs", _boom)
+        monkeypatch.setattr(conc, "_observe_llm_sibling_runs", _boom)
         with caplog.at_level("DEBUG", logger="core.llm.concurrency"):
             conc.emit_llm_sibling_banner("shared", 8)  # must not raise
         assert "suppressed" in caplog.text
 
     def test_emit_logs_banner_on_success(self, monkeypatch, caplog):
         monkeypatch.setattr(
-            conc, "observe_llm_sibling_runs",
+            conc, "_observe_llm_sibling_runs",
             lambda self_run_dir=None: conc.LLMSiblingObservation(
                 1, ("audit",)))
         with caplog.at_level("INFO", logger="core.llm.concurrency"):
@@ -182,7 +182,7 @@ class TestDerivationIndependence:
         monkeypatch.setattr(
             "core.llm.config._get_default_primary_model",
             lambda prefer=None: mc)
-        monkeypatch.setattr(conc, "read_tuning_max_llm_workers",
+        monkeypatch.setattr(conc, "_read_tuning_max_llm_workers",
                             lambda: None)
         monkeypatch.setattr(conc, "_read_tuning",
                             lambda: {"llm_account_posture": "shared"})
@@ -190,7 +190,7 @@ class TestDerivationIndependence:
 
         def _boom(*a, **k):
             raise AssertionError("derivation consulted the ledger")
-        monkeypatch.setattr(conc, "observe_llm_sibling_runs", _boom)
+        monkeypatch.setattr(conc, "_observe_llm_sibling_runs", _boom)
         monkeypatch.setattr(
             "core.project.sessions.ledger_running_runs_all_sessions",
             _boom)
