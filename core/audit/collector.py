@@ -62,7 +62,7 @@ _NOISE_NAMES = frozenset({
 })
 
 
-def extract_weaknesses(
+def _extract_weaknesses(
     hypotheses: list[dict[str, Any]],
     function: str = "",
     file: str = "",
@@ -677,7 +677,7 @@ def append_journal_for_outcome(
     if hypotheses_list:
         review_result = getattr(outcome, "review_result", None)
         _cwe = (review_result.get("cwe") if review_result else None) or None
-        ws = extract_weaknesses(
+        ws = _extract_weaknesses(
             hypotheses_list,
             function=outcome.function,
             file=outcome.file,

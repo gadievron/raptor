@@ -1001,7 +1001,7 @@ class TestExtractWeaknesses:
     """Tests for extract_weaknesses (weakness tier extraction)."""
 
     def test_cross_function_with_guard_type(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-120 buffer overflow in parse_input",
@@ -1011,7 +1011,7 @@ class TestExtractWeaknesses:
             "guard_type": "bounds",
             "assumed_property": "input length <= 256",
         }]
-        ws = extract_weaknesses(hyps, function="parse_input", file="src/parse.c")
+        ws = _extract_weaknesses(hyps, function="parse_input", file="src/parse.c")
         assert len(ws) == 1
         w = ws[0]
         assert w["guard_type"] == "bounds"
@@ -1022,7 +1022,7 @@ class TestExtractWeaknesses:
         assert w["confidence"] == "medium"  # "refuted" → default
 
     def test_confidence_propagated(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "overflow",
@@ -1032,11 +1032,11 @@ class TestExtractWeaknesses:
             "guard_type": "bounds",
             "assumed_property": "len <= 256",
         }]
-        ws = extract_weaknesses(hyps, function="f", file="a.c")
+        ws = _extract_weaknesses(hyps, function="f", file="a.c")
         assert ws[0]["confidence"] == "high"
 
     def test_local_scope_no_weakness(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-120 overflow",
@@ -1045,11 +1045,11 @@ class TestExtractWeaknesses:
             "counter_scope": "local",
             "guard_type": "bounds",
         }]
-        ws = extract_weaknesses(hyps, function="f", file="a.c")
+        ws = _extract_weaknesses(hyps, function="f", file="a.c")
         assert ws == []
 
     def test_missing_guard_type_no_weakness(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-120 overflow",
@@ -1057,11 +1057,11 @@ class TestExtractWeaknesses:
             "counter": "caller caps the buffer",
             "counter_scope": "cross_function",
         }]
-        ws = extract_weaknesses(hyps, function="f", file="a.c")
+        ws = _extract_weaknesses(hyps, function="f", file="a.c")
         assert ws == []
 
     def test_missing_counter_scope_no_weakness(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-120 overflow",
@@ -1069,11 +1069,11 @@ class TestExtractWeaknesses:
             "counter": "caller caps the buffer",
             "guard_type": "bounds",
         }]
-        ws = extract_weaknesses(hyps, function="f", file="a.c")
+        ws = _extract_weaknesses(hyps, function="f", file="a.c")
         assert ws == []
 
     def test_cwe_carried_from_hypothesis(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-476 null dereference",
@@ -1083,12 +1083,12 @@ class TestExtractWeaknesses:
             "guard_type": "null_safety",
             "assumed_property": "pointer is non-NULL",
         }]
-        ws = extract_weaknesses(hyps, cwe="CWE-476")
+        ws = _extract_weaknesses(hyps, cwe="CWE-476")
         assert len(ws) == 1
         assert ws[0]["cwe_class"] == "CWE-476"
 
     def test_invalid_guard_type_rejected(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "overflow",
@@ -1097,11 +1097,11 @@ class TestExtractWeaknesses:
             "counter_scope": "cross_function",
             "guard_type": "magic",
         }]
-        ws = extract_weaknesses(hyps, function="f")
+        ws = _extract_weaknesses(hyps, function="f")
         assert ws == []
 
     def test_all_guard_types_accepted(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         for gt in ("bounds", "null_safety", "validation", "sanitisation",
                     "lifetime", "ordering", "concurrency", "other"):
@@ -1112,12 +1112,12 @@ class TestExtractWeaknesses:
                 "counter_scope": "cross_function",
                 "guard_type": gt,
             }]
-            ws = extract_weaknesses(hyps, function="f")
+            ws = _extract_weaknesses(hyps, function="f")
             assert len(ws) == 1, f"guard_type={gt} rejected"
             assert ws[0]["guard_type"] == gt
 
     def test_mechanism_used_when_no_assumed_property(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "CWE-120 stack buffer overflow via strcpy",
@@ -1126,12 +1126,12 @@ class TestExtractWeaknesses:
             "counter_scope": "cross_function",
             "guard_type": "bounds",
         }]
-        ws = extract_weaknesses(hyps, function="f")
+        ws = _extract_weaknesses(hyps, function="f")
         assert len(ws) == 1
         assert ws[0]["property"] == "CWE-120 stack buffer overflow via strcpy"
 
     def test_empty_guard_type_rejected(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "overflow",
@@ -1140,11 +1140,11 @@ class TestExtractWeaknesses:
             "counter_scope": "cross_function",
             "guard_type": "",
         }]
-        ws = extract_weaknesses(hyps, function="f")
+        ws = _extract_weaknesses(hyps, function="f")
         assert ws == []
 
     def test_empty_guarded_by_when_no_function_names(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "overflow",
@@ -1154,12 +1154,12 @@ class TestExtractWeaknesses:
             "guard_type": "bounds",
             "assumed_property": "length bounded",
         }]
-        ws = extract_weaknesses(hyps, function="f")
+        ws = _extract_weaknesses(hyps, function="f")
         assert len(ws) == 1
         assert ws[0]["guarded_by"] == []
 
     def test_hypothesis_cwe_overrides_fallback(self):
-        from core.audit.collector import extract_weaknesses
+        from core.audit.collector import _extract_weaknesses
 
         hyps = [{
             "mechanism": "null dereference",
@@ -1169,7 +1169,7 @@ class TestExtractWeaknesses:
             "guard_type": "null_safety",
             "cwe": "CWE-476",
         }]
-        ws = extract_weaknesses(hyps, cwe="CWE-120")
+        ws = _extract_weaknesses(hyps, cwe="CWE-120")
         assert len(ws) == 1
         assert ws[0]["cwe_class"] == "CWE-476"
 
