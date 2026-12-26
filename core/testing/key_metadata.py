@@ -72,7 +72,10 @@ def _owned_test_key_metadata(*roots: Path):
                 assert owner.identity == identity
                 owner.require_current()
                 path = Path("/").joinpath(*(link[1] for link in owner.links))
-                assert any(path.is_relative_to(root) for root in roots)
+                assert any(path.is_relative_to(root) for root in roots), {
+                    "metadata_path": str(path),
+                    "declared_roots": tuple(str(root) for root in roots),
+                }
                 assert all(path != root for root in roots)
                 assert mac._normal_key_metadata(os.stat(path, follow_symlinks=False)) == identity
                 for record in owner.records:

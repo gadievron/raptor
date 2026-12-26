@@ -1376,7 +1376,7 @@
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "70aa3a201723e10859e07f7959cd6a779e1800dd9c5ede327f5933a52fd3aaf5",
     ".github/tests/test_witness_writer_process_isolation.py": "8a79d43d71fc2a76f0b78749e76d351192d192e9db0d5199a5841fbca9831d37",
-    "core/testing/key_metadata.py": "0fd5f82cdd65af28ca0cce1395990710035da6bccf94de29441972173f397e53",
+    "core/testing/key_metadata.py": "df55409e12efe050e3d7aa9a0581ac70dc88e556ed042b167592fda7b3876687",
     "core/testing/tests/test_key_metadata_lifetime.py": "c8c01fcee4eadb2a5722fe31a6c98ed20fa68f188fa06b44865a12c9ae665a70",
     ".github/tests/test_audit_verification_process_isolation.py": "afdff70ec2f951f47cdbf1b7d93b40c44df7899c1f8113ae2f471a2868a2ac88",
     ".github/tests/test_models_configuration_process_isolation.py": "5efbc527eaf5bceaa20415232da1eae3174b69cbf5c3c98761de00a2ebffb23e",
