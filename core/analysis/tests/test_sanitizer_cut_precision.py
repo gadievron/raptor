@@ -388,15 +388,15 @@ class TestAuditWiring:
 
     def test_config_audit_dir_resolution(self, tmp_path):
         from core.dataflow import sanitizer_cut_config as sc
-        assert sc.config_for_mode(
+        assert sc._config_for_mode(
             "on", run_dir=str(tmp_path)).audit_dir == str(tmp_path)
-        assert sc.config_for_mode(
+        assert sc._config_for_mode(
             "strict", run_dir=str(tmp_path)).audit_dir == str(tmp_path)
-        assert sc.config_for_mode("off", run_dir=str(tmp_path)).audit_dir \
+        assert sc._config_for_mode("off", run_dir=str(tmp_path)).audit_dir \
             is None
-        assert sc.config_for_mode(
+        assert sc._config_for_mode(
             "shadow", run_dir=str(tmp_path)).audit_dir is None
-        assert sc.config_for_mode("on").audit_dir is None
+        assert sc._config_for_mode("on").audit_dir is None
 
     def test_audit_dir_env_round_trip(self, tmp_path, monkeypatch):
         from core.dataflow import sanitizer_cut_config as sc

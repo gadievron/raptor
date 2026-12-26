@@ -88,6 +88,7 @@ def _seed_run(
     return out_dir, target
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_namespaced_evidence_tool_records_finding(tmp_path, capsys):
     mod = _load_cli()
     out_dir, target = _seed_run(tmp_path)
@@ -131,6 +132,7 @@ def test_namespaced_evidence_tool_accepted_via_cli(tmp_path, monkeypatch, stale_
     assert recorded[0]["status"] == "finding"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unknown_evidence_tool_still_rejected(tmp_path, capsys):
     mod = _load_cli()
     out_dir, target = _seed_run(tmp_path)
@@ -142,6 +144,7 @@ def test_unknown_evidence_tool_still_rejected(tmp_path, capsys):
     assert "not a recognised tool" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unknown_namespaced_tool_still_rejected(tmp_path, capsys):
     """A namespaced string whose base AND full form are both unknown
     must not slip through the full-string acceptance."""
@@ -155,6 +158,7 @@ def test_unknown_namespaced_tool_still_rejected(tmp_path, capsys):
     assert "not a recognised tool" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_detection_grade_frida_receipt_rejected(tmp_path, capsys):
     """Bare frida:runtime is a detection-role observation (presence
     corroboration, not an attributed execution fact) — the G2 gate
@@ -171,6 +175,7 @@ def test_detection_grade_frida_receipt_rejected(tmp_path, capsys):
     assert "not a recognised tool" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_attributed_frida_receipt_records_finding(tmp_path, capsys):
     """Positive control for the frida rejection above: an attributed
     execution fact (verification role) passes the same gate."""
@@ -197,6 +202,7 @@ def test_attributed_frida_receipt_records_finding(tmp_path, capsys):
     ("dynamic:exception", "dynamic:crash"),
     ("dark_verify:confirmed", "dark_verify:sanitizer-violation"),
 ])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_detection_grade_receipt_cannot_ground_sibling_spelling(
         tmp_path, capsys, sweep_tool, evidence_tool):
     mod = _load_cli()
@@ -210,6 +216,7 @@ def test_detection_grade_receipt_cannot_ground_sibling_spelling(
 
 
 @pytest.mark.parametrize("sweep_tool", ["frida", "dynamic"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_bare_namespace_root_receipt_fails_closed(
         tmp_path, capsys, sweep_tool):
     """A sweep receipt carrying only the namespace root names no
@@ -228,6 +235,7 @@ def test_bare_namespace_root_receipt_fails_closed(
     assert "detection-grade" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_rule_id_spelling_outranks_bare_tool_field(tmp_path, capsys):
     """When the sweep entry's rule_id carries the earned spelling, the
     gate grades that spelling (verification role) even though the tool
@@ -246,6 +254,7 @@ def test_rule_id_spelling_outranks_bare_tool_field(tmp_path, capsys):
     assert "recorded: src/a.c:foo" in captured.out
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_mixed_receipts_record_on_the_verification_entry(tmp_path, capsys):
     """A detection-role receipt next to a verification-role one must
     not veto it — any() semantics are part of the gate's contract."""

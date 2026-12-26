@@ -13,6 +13,10 @@ import sys
 from time import monotonic as _monotonic
 
 from . import ordinary_primary_publication as g
+from .original_study_failure_data import (
+    _RequiredStudySourceFailure as _PolicyRequiredSourceFailure,
+    _SourceFoundationUnavailable as _PolicyPublicSourceFailure,
+)
 from core.coverage.ordinary_commit import _check_g_layout
 from .assessment_publication import _RUN_OWNER_LOCK, AssessmentOwners
 from core.coverage.ordinary_commit import _ABSENT as _LAYOUT_ABSENT
@@ -140,65 +144,89 @@ _RETAINED_RECEIPTS,_original_retained_receipt_access=_original_retained_receipt_
 del _original_retained_receipt_definition
 
 
-def _read(value):
-    if type(value) is not _Handoff:
-        raise ValueError('original_caller_panel_handoff_type')
-    data = g._read_g_fields(value, _LAYOUT)
-    if type(g) is not ModuleType:raise ValueError('original_caller_panel_G_module_changed')
-    custody=g._CALLER_PANEL_METADATA_CUSTODY
-    actual_maps=(_SCHEDULED,_SCHEDULED_PINS,_CALLER_SESSIONS,_CALLER_SESSION_PINS,_ISSUED,_HANDOFF_PINS,_CALLER_HISTORY,_CALLER_HISTORY_PINS,_RETAINED_RECEIPTS)
-    if (type(custody) is not tuple or len(custody)!=7 or custody[0] is not _LOCK
-            or type(custody[1]) is not tuple or len(custody[1])!=9
-            or any(current is not original for current,original in zip(actual_maps,custody[1]))
-            or any(type(mapping) is not dict for mapping in actual_maps)):
-        raise ValueError('original_caller_panel_registry_binding_changed')
-    if type(_LOCK) is not _RLOCK_TYPE:raise ValueError('original_caller_panel_lock_changed')
-    with _LOCK:
-        if (type(_ISSUED) is not dict or type(_HANDOFF_PINS) is not dict or len(_ISSUED)>4096
-                or len(_HANDOFF_PINS)>4096 or any(type(key) is not int for key in dict.keys(_ISSUED))
-                or any(type(key) is not int for key in dict.keys(_HANDOFF_PINS))):
-            raise ValueError('original_caller_panel_registry_key_shape')
-        issued = _ISSUED.get(id(value))
-    if (type(issued) is not tuple or len(issued)!=2 or type(issued[0]) is not ref
-            or type(issued[1]) is not tuple or len(issued[1])!=len(_LAYOUT[1])
-            or issued[0]() is not value or dict.get(_HANDOFF_PINS,id(value)) is not issued):
-        raise ValueError('original_caller_panel_handoff_not_issued')
-    pin = tuple(data[name] for name in _LAYOUT[1])
-    if any(current is not original for current,original in zip(pin,issued[1])):
-        raise ValueError('original_caller_panel_handoff_changed')
-    runtime_raw=_storage(data['runtime'],_RUNTIME_STORAGE,_RUNTIME_TYPE)
-    result_raw=_storage(data['result'],_RESULT_STORAGE,_RESULT_TYPE)
-    _check_g_layout(_REGISTRY_LAYOUT)
-    registry_raw=_storage(data['registry'],_REGISTRY_STORAGE,AssessmentOwners)
-    if (runtime_raw.get('_lock') is not data['locks'][0]
-            or result_raw.get('_lock') is not data['locks'][1]
-            or runtime_raw.get('_assessment_owners') is not data['registry']
-            or registry_raw.get('lock') is not data['locks'][2]):
-        raise ValueError('original_caller_panel_original_locks_changed')
-    epoch = data['epoch']
-    if type(epoch) is not g._Processor:
-        raise ValueError('original_caller_panel_original_epoch_type')
-    storage=g._reasoned_storage_record(epoch)
-    if (storage is None or storage[2] is not data['runtime']
-            or storage[3] is not data['registry'] or storage[7] is not data['locks'][0]
-            or storage[8] is not data['locks'][2]):
-        raise ValueError('original_caller_panel_original_enrollment_storage_changed')
-    if (g._g_read(epoch, 'runtime') is not data['runtime']
-            or g._g_read(epoch, 'config') is not data['config']
-            or g._g_read(epoch, 'gap') is not data['gap']
-            or g._g_read(epoch, 'result') is not data['result']
-            or g._g_read(epoch, 'original') is not _FUNCTIONS[0]):
-        raise ValueError('original_caller_panel_epoch_changed')
-    from .ordinary_generation_transition import _record_field,_Generation,_SealedData
-    if type(data['generation']) is not _Generation:
-        raise ValueError('original_caller_panel_original_generation_type')
-    sealed=_record_field(data['generation'],'predecessor')
-    if type(sealed) is not _SealedData:
-        raise ValueError('original_caller_panel_original_predecessor_type')
-    if (data['stage'] not in ('acknowledged','retired')
-            and not g._same_material(data['prior'],_record_field(sealed,'material'))):
-        raise ValueError('original_caller_panel_prior_canonical_material_changed')
-    return data
+def _define_original_driver_read():
+    original_namespace, original_g = globals(), g
+    original_g_namespace = ModuleType.__getattribute__(g, '__dict__')
+    original_fields = g._read_g_fields
+    original_fields_profile = (original_fields, original_fields.__code__, original_fields.__globals__,
+        original_fields.__defaults__, original_fields.__kwdefaults__, original_fields.__closure__,
+        tuple(cell.cell_contents for cell in original_fields.__closure__ or ()))
+    def _read(value):
+        g = original_g
+        if (any(type(key) is not str for key in original_namespace)
+                or dict.get(original_namespace, 'g') is not original_g):
+            raise ValueError('original_caller_driver_operational_alias_changed')
+        function, code, owner, defaults, keywords, cells, values = original_fields_profile
+        if (dict.get(original_g_namespace, '_read_g_fields') is not function
+                or function.__code__ is not code or function.__globals__ is not owner
+                or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
+                or function.__closure__ is not cells
+                or any(cell.cell_contents is not value for cell, value in zip(cells or (), values))):
+            raise ValueError('original_caller_driver_field_reader_changed')
+        if type(value) is not _Handoff:
+            raise ValueError('original_caller_panel_handoff_type')
+        data = function(value, _LAYOUT)
+        if type(g) is not ModuleType:raise ValueError('original_caller_panel_G_module_changed')
+        custody=g._CALLER_PANEL_METADATA_CUSTODY
+        actual_maps=(_SCHEDULED,_SCHEDULED_PINS,_CALLER_SESSIONS,_CALLER_SESSION_PINS,_ISSUED,_HANDOFF_PINS,_CALLER_HISTORY,_CALLER_HISTORY_PINS,_RETAINED_RECEIPTS)
+        if (type(custody) is not tuple or len(custody)!=7 or custody[0] is not _LOCK
+                or type(custody[1]) is not tuple or len(custody[1])!=9
+                or any(current is not original for current,original in zip(actual_maps,custody[1]))
+                or any(type(mapping) is not dict for mapping in actual_maps)):
+            raise ValueError('original_caller_panel_registry_binding_changed')
+        if type(_LOCK) is not _RLOCK_TYPE:raise ValueError('original_caller_panel_lock_changed')
+        with _LOCK:
+            if (type(_ISSUED) is not dict or type(_HANDOFF_PINS) is not dict or len(_ISSUED)>4096
+                    or len(_HANDOFF_PINS)>4096 or any(type(key) is not int for key in dict.keys(_ISSUED))
+                    or any(type(key) is not int for key in dict.keys(_HANDOFF_PINS))):
+                raise ValueError('original_caller_panel_registry_key_shape')
+            issued = _ISSUED.get(id(value))
+        if (type(issued) is not tuple or len(issued)!=2 or type(issued[0]) is not ref
+                or type(issued[1]) is not tuple or len(issued[1])!=len(_LAYOUT[1])
+                or issued[0]() is not value or dict.get(_HANDOFF_PINS,id(value)) is not issued):
+            raise ValueError('original_caller_panel_handoff_not_issued')
+        pin = tuple(data[name] for name in _LAYOUT[1])
+        if any(current is not original for current,original in zip(pin,issued[1])):
+            raise ValueError('original_caller_panel_handoff_changed')
+        runtime_raw=_storage(data['runtime'],_RUNTIME_STORAGE,_RUNTIME_TYPE)
+        result_raw=_storage(data['result'],_RESULT_STORAGE,_RESULT_TYPE)
+        _check_g_layout(_REGISTRY_LAYOUT)
+        registry_raw=_storage(data['registry'],_REGISTRY_STORAGE,AssessmentOwners)
+        if (runtime_raw.get('_lock') is not data['locks'][0]
+                or result_raw.get('_lock') is not data['locks'][1]
+                or runtime_raw.get('_assessment_owners') is not data['registry']
+                or registry_raw.get('lock') is not data['locks'][2]):
+            raise ValueError('original_caller_panel_original_locks_changed')
+        epoch = data['epoch']
+        if type(epoch) is not g._Processor:
+            raise ValueError('original_caller_panel_original_epoch_type')
+        storage=g._reasoned_storage_record(epoch)
+        if (storage is None or storage[2] is not data['runtime']
+                or storage[3] is not data['registry'] or storage[7] is not data['locks'][0]
+                or storage[8] is not data['locks'][2]):
+            raise ValueError('original_caller_panel_original_enrollment_storage_changed')
+        if (g._g_read(epoch, 'runtime') is not data['runtime']
+                or g._g_read(epoch, 'config') is not data['config']
+                or g._g_read(epoch, 'gap') is not data['gap']
+                or g._g_read(epoch, 'result') is not data['result']
+                or g._g_read(epoch, 'original') is not _FUNCTIONS[0]):
+            raise ValueError('original_caller_panel_epoch_changed')
+        from .ordinary_generation_transition import _record_field,_Generation,_SealedData
+        if type(data['generation']) is not _Generation:
+            raise ValueError('original_caller_panel_original_generation_type')
+        sealed=_record_field(data['generation'],'predecessor')
+        if type(sealed) is not _SealedData:
+            raise ValueError('original_caller_panel_original_predecessor_type')
+        if (data['stage'] not in ('acknowledged','retired')
+                and not g._same_material(data['prior'],_record_field(sealed,'material'))):
+            raise ValueError('original_caller_panel_prior_canonical_material_changed')
+        return data
+
+    return _read
+
+
+_read = _define_original_driver_read()
+del _define_original_driver_read
 
 
 def _transition(value, **changes):
@@ -278,6 +306,12 @@ def _packet_pin_with_objects(value,held):
         if layout is None:
             raise ValueError('original_caller_panel_unsupported_packet_family')
         raw=g._read_g_fields(item,layout)
+        if layout[1]==('request_id','status','entries','reason','missing_facts','pack_version','selection_origin','selection_kind'):
+            reference_raw=GetSetDescriptorType.__get__(layout[3],item,kind)
+            if (type(reference_raw) is not dict or len(reference_raw)!=8
+                    or any(type(key) is not str for key in dict.keys(reference_raw))
+                    or any(name not in reference_raw for name in layout[1])):
+                raise ValueError('original_caller_panel_reference_instance_shape_changed')
         if held is not None:list.append(held,(item,layout,tuple((name,raw[name]) for name in layout[1])))
         return ('original-record',id(kind),id(item),
                 tuple((name,pin(raw[name],depth+1)) for name in layout[1]))
@@ -286,7 +320,7 @@ def _packet_pin_with_objects(value,held):
 
 def _original_study_failure_bound(name):
     bindings=_STUDY_FAILURE_BINDINGS
-    if (type(bindings) is not tuple or len(bindings)!=10
+    if (type(bindings) is not tuple or len(bindings)!=12
             or any(not g._original_scalar_function_binding_current(binding,None) for binding in bindings)):
         raise ValueError('original_study_failure_endpoint_changed')
     matches=[binding for binding in bindings if binding[1]==name]
@@ -294,12 +328,24 @@ def _original_study_failure_bound(name):
     return matches[0]
 
 
-def _context_panel_family(packet):
-    bindings=_STUDY_POLICY_BINDINGS
-    if (type(bindings) is not tuple or len(bindings)!=4
-            or any(not g._original_scalar_function_binding_current(binding,None) for binding in bindings)):
-        raise ValueError('original_study_panel_policy_binding_changed')
-    return bindings[0][2](packet)
+def _define_original_driver_context_panel_family():
+    original_namespace, original_g = globals(), g
+    def _context_panel_family(packet):
+        g = original_g
+        if (any(type(key) is not str for key in original_namespace)
+                or dict.get(original_namespace, 'g') is not original_g):
+            raise ValueError('original_caller_driver_operational_alias_changed')
+        bindings=_STUDY_POLICY_BINDINGS
+        if (type(bindings) is not tuple or len(bindings)!=4
+                or any(not g._original_scalar_function_binding_current(binding,None) for binding in bindings)):
+            raise ValueError('original_study_panel_policy_binding_changed')
+        return bindings[0][2](packet)
+
+    return _context_panel_family
+
+
+_context_panel_family = _define_original_driver_context_panel_family()
+del _define_original_driver_context_panel_family
 
 
 def _reservation_pure(data):
@@ -544,6 +590,11 @@ def invoke_original_caller_panel(value, dispatch):
             _original_study_failure_bound('capture_original_study_partial_failure')[2](value,primary)
         except BaseException as secondary:
             BaseException.add_note(primary,'Original partial study capture failed: '+type(secondary).__name__)
+            from .original_study_failure_data import _RequiredStudySourceFailure
+            from core.llm.budget_errors import LLMCallAdmissionRefused
+            from .knowledge_calls import KnowledgeCallRefused
+            if type(secondary) is _RequiredStudySourceFailure and (type(primary) is LLMCallAdmissionRefused or type(primary) is KnowledgeCallRefused):
+                primary=secondary
         def retire_failed():
             _transition(value, stage='retired')
             g._g_write(data['epoch'], 'active', False)
@@ -595,6 +646,127 @@ def read_original_caller_panel_billing(value,outcome,result):
     return billing[1],duration
 
 
+
+def _define_original_driver_frame_custody():
+    # Definition-only code carrier, not an audit entry/authority registry.
+    import contextlib
+    from types import FrameType
+    driver = []
+    main = []
+    context_type = contextlib._GeneratorContextManager
+    context_dictionary = next(type.__getattribute__(base, '__dict__').get('__dict__')
+        for base in type.__getattribute__(context_type, '__mro__')
+        if type(type.__getattribute__(base, '__dict__').get('__dict__')) is GetSetDescriptorType)
+    get_dictionary = GetSetDescriptorType.__get__
+    contexts = tuple((function, function.__code__, function.__globals__,
+        function.__defaults__, function.__kwdefaults__)
+        for function in (contextlib._GeneratorContextManager.__enter__,
+                         contextlib._GeneratorContextManager.__exit__))
+    def resolve(frame, processing, phase, state):
+        current = sys._getframe(1)
+        if (type(frame) is not FrameType or current.f_back is not frame
+                or len(driver) != 1 or type(phase) is not str or phase not in ('enter', 'exit')):
+            raise ValueError('original_caller_driver_frame_unavailable')
+        function, code, namespace = driver[0]
+        if (frame.f_code is not code or frame.f_globals is not namespace
+                or frame.f_locals.get('driver_frame') is not frame
+                or frame.f_locals.get('processing') is not processing
+                or frame.f_locals.get('driver_state') is not state):
+            raise ValueError('original_caller_driver_frame_changed')
+        context = frame.f_back
+        expected = contexts[phase == 'exit']
+        if (context is None or context.f_code is not expected[1]
+                or context.f_globals is not expected[2]
+                or expected[0].__code__ is not expected[1]
+                or expected[0].__globals__ is not expected[2]
+                or expected[0].__defaults__ is not expected[3]
+                or expected[0].__kwdefaults__ is not expected[4]
+                or context.f_locals.get('self') is not frame.f_locals.get('manager')):
+            raise ValueError('original_caller_driver_contextlib_changed')
+        manager = frame.f_locals.get('manager')
+        if type(manager) is not context_type:
+            raise ValueError('original_caller_driver_generator_changed')
+        raw = get_dictionary(context_dictionary, manager, context_type)
+        if (type(raw) is not dict or any(type(key) is not str for key in raw)
+                or dict.get(raw, 'gen') is not frame.f_locals.get('generator')):
+            raise ValueError('original_caller_driver_generator_changed')
+        fn, original_code, owner, defaults, keywords, cells, values = main_profile
+        if (fn.__code__ is not original_code or fn.__globals__ is not owner
+                or fn.__defaults__ is not defaults or fn.__kwdefaults__ is not keywords
+                or fn.__closure__ is not cells
+                or any(cell.cell_contents is not value for cell, value in zip(cells or (), values))):
+            raise ValueError('original_caller_driver_main_changed')
+        original, _consumer = fn()
+        main_frame = context.f_back
+        if (main_frame is None or main_frame is not frame.f_locals.get('main_frame')
+                or main_frame.f_code is not original[1]
+                or main_frame.f_globals is not original[2]):
+            raise ValueError('original_caller_driver_main_frame_changed')
+        return main_frame
+    def bind(function):
+        frame = sys._getframe(1)
+        if (driver or frame.f_code.co_name != '<module>'
+                or frame.f_globals is not globals()
+                or type(function) is not FunctionType
+                or function.__globals__ is not globals()):
+            raise ValueError('original_caller_driver_not_definition')
+        driver.append((function, function.__code__, function.__globals__))
+    def main_binding():
+        if len(main) != 1:
+            raise ValueError('original_caller_driver_main_unavailable')
+        row, helpers, consumer = main[0]
+        function, code, namespace, defaults, keywords, cells, values = row
+        if (type(function) is not FunctionType or function.__code__ is not code
+                or function.__globals__ is not namespace or function.__defaults__ is not defaults
+                or function.__kwdefaults__ is not keywords or function.__closure__ is not cells
+                or any(cell.cell_contents is not value for cell, value in zip(cells or (), values))
+                or any(type(key) is not str for key in namespace)
+                or dict.get(namespace, '_re_review_study_enriched') is not function):
+            raise ValueError('original_caller_driver_main_changed')
+        for name, binding in helpers:
+            fn, original_code, owner, original_defaults, original_keywords = binding
+            if (dict.get(namespace, name) is not fn or fn.__code__ is not original_code
+                    or fn.__globals__ is not owner or fn.__defaults__ is not original_defaults
+                    or fn.__kwdefaults__ is not original_keywords):
+                raise ValueError('original_caller_driver_main_changed')
+        return row, consumer
+    def bind_main(original, originals, names):
+        frame = sys._getframe(1)
+        parent = frame.f_back
+        sealer = dict.get(globals(), 'seal_original_caller_panel')
+        if (main or type(sealer) is not FunctionType or frame.f_code is not sealer.__code__
+                or frame.f_globals is not globals() or frame.f_locals.get('original') is not original
+                or frame.f_locals.get('originals') is not originals or frame.f_locals.get('names') is not names
+                or parent is None or parent.f_code.co_name != '<module>'
+                or parent.f_globals is not original.__globals__
+                or parent.f_globals.get('_re_review_study_enriched') is not original):
+            raise ValueError('original_caller_driver_main_not_definition')
+        row = (original, original.__code__, original.__globals__, original.__defaults__,
+            original.__kwdefaults__, original.__closure__,
+            tuple(cell.cell_contents for cell in original.__closure__ or ()))
+        helpers = tuple((name, (function, function.__code__, function.__globals__,
+            function.__defaults__, function.__kwdefaults__)) for name, function in zip(names, originals))
+        body = dict.get(parent.f_globals, '_run_audit_body')
+        if type(body) is not FunctionType or body.__globals__ is not parent.f_globals:
+            raise ValueError('original_caller_driver_consumer_not_definition')
+        consumer = (body, body.__code__, body.__globals__, body.__defaults__, body.__kwdefaults__,
+            body.__closure__, tuple(cell.cell_contents for cell in body.__closure__ or ()))
+        helpers = (*helpers, ('_run_audit_body', consumer[:5]))
+        main.append((row, helpers, consumer))
+        main_binding()
+    main_profile = (main_binding, main_binding.__code__, main_binding.__globals__,
+        main_binding.__defaults__, main_binding.__kwdefaults__, main_binding.__closure__,
+        tuple(cell.cell_contents for cell in main_binding.__closure__ or ()))
+    return resolve, bind, main_binding, bind_main
+
+
+_original_driver_frame, _bind_original_driver_frame, _original_driver_main, _bind_original_driver_main = _define_original_driver_frame_custody()
+del _define_original_driver_frame_custody
+_ORIGINAL_DRIVER_FRAME_PROFILE = (_original_driver_frame, _original_driver_frame.__code__,
+    _original_driver_frame.__globals__, _original_driver_frame.__defaults__,
+    _original_driver_frame.__kwdefaults__, _original_driver_frame.__closure__,
+    tuple(cell.cell_contents for cell in _original_driver_frame.__closure__))
+
 class _MainProcessing:
     def __init__(self, value, outcome):
         self.value = value
@@ -602,68 +774,164 @@ class _MainProcessing:
         self.tokens = None
         self.epoch = None
 
-    def __enter__(self):
+    def __enter__(self, _driver_frame=None, _driver_state=None, _frame_profile=_ORIGINAL_DRIVER_FRAME_PROFILE):
         if self.value is None:
             return None
-        _caller(0)
-        data = _read(self.value)
-        caller=sys._getframe(1).f_locals
-        if any(caller.get(name) is not data[field] for name,field in (
-                ('config','config'),('result','result'),('knowledge_runtime','runtime'),
-                ('knowledge_reservation','reservation'),('prior_outcome','prior'),
-                ('gap','gap'),('ctx','context'))):
+        if _driver_frame is None:
+            _caller(0)
+            caller = sys._getframe(1).f_locals
+        else:
+            function, code, namespace, defaults, keywords, cells, values = _frame_profile
+            if function.__code__ is not code or function.__globals__ is not namespace or function.__defaults__ is not defaults or (function.__kwdefaults__ is not keywords) or (function.__closure__ is not cells) or any((cell.cell_contents is not value for cell, value in zip(cells, values))):
+                raise ValueError('original_caller_driver_resolver_changed')
+            main = function(_driver_frame, self, 'enter', _driver_state)
+            caller = main.f_locals
+        _operation_g = g if _driver_frame is None else _driver_state[5]
+
+        def _driver_enter_operation():
+            if _driver_frame is None:
+                return
+            function, code, owner, defaults, keywords, cells, values = _driver_state[4]
+            if function.__code__ is not code or function.__globals__ is not owner or function.__defaults__ is not defaults or (function.__kwdefaults__ is not keywords) or (function.__closure__ is not cells) or any((cell.cell_contents is not value for cell, value in zip(cells or (), values))) or (not function()):
+                raise ValueError('original_caller_driver_operational_alias_changed')
+        _driver_enter_operation()
+        if _driver_frame is None:
+            data = _read(self.value)
+        else:
+            reader, read_code, read_namespace, read_defaults, read_keywords, read_cells, read_values = _driver_state[3]
+            if reader.__code__ is not read_code or reader.__globals__ is not read_namespace or reader.__defaults__ is not read_defaults or (reader.__kwdefaults__ is not read_keywords) or (reader.__closure__ is not read_cells) or any((cell.cell_contents is not original for cell, original in zip(read_cells or (), read_values))) or (dict.get(read_namespace, '_read') is not reader):
+                raise ValueError('original_caller_driver_reader_changed')
+            data = reader(self.value)
+            _driver_state[1] = data
+        _driver_enter_operation()
+        if any((caller.get(name) is not data[field] for name, field in (('config', 'config'), ('result', 'result'), ('knowledge_runtime', 'runtime'), ('knowledge_reservation', 'reservation'), ('prior_outcome', 'prior'), ('gap', 'gap'), ('ctx', 'context')))):
             raise ValueError('original_caller_panel_main_namespace_changed')
-        if (data['stage'] != 'returned' or data['outcome'] is not self.outcome
-                or not g._same_material(self.outcome, data['material'])
-                or not _reservation_pure(data)):
+        if data['stage'] != 'returned' or data['outcome'] is not self.outcome or (not _operation_g._same_material(self.outcome, data['material'])) or (not _reservation_pure(data)):
             raise ValueError('original_caller_panel_main_return_changed')
-        ticket=g._g_read(data['epoch'],'ticket')
-        if (not g._native_physical(ticket)
-                or _fresh_accounting(ticket)!=data['billing']):
+        ticket = _operation_g._g_read(data['epoch'], 'ticket')
+        if not _operation_g._native_physical(ticket) or _fresh_accounting(ticket) != data['billing']:
             raise ValueError('original_caller_panel_closed_unit_source_or_invoice_changed')
         _transition(self.value, stage='processing')
-        self.epoch=data['epoch']
-        self.cleanup_custody=(_LOCK,_ISSUED,_HANDOFF_PINS,_LAYOUT[1].index('stage'))
-        self.tokens = (g._EPOCH.set(data['epoch']), _ACTIVE.set(self.value))
+        self.epoch = data['epoch']
+        self.cleanup_custody = (_LOCK, _ISSUED, _HANDOFF_PINS, _LAYOUT[1].index('stage'))
+        if _driver_frame is None:
+            self.tokens = (_operation_g._EPOCH.set(data['epoch']), _ACTIVE.set(self.value))
+        else:
+            epoch_variable = _driver_frame.f_locals['epoch_variable']
+            active_variable = _driver_frame.f_locals['active_variable']
+            variable_set = _driver_state[2]
+            _driver_state[0] = (data['epoch'], (None, None), self.cleanup_custody)
+            epoch_token = variable_set(epoch_variable, data['epoch'])
+            _driver_state[0] = (data['epoch'], (epoch_token, None), self.cleanup_custody)
+            active_token = variable_set(active_variable, self.value)
+            self.tokens = (epoch_token, active_token)
+            _driver_state[0] = (data['epoch'], self.tokens, self.cleanup_custody)
         return self.value
 
-    def __exit__(self, kind, error, traceback):
+    def __exit__(self, kind, error, traceback, _completion_binding=(g.require_original_completion_or_publication.__globals__, 'require_original_completion_or_publication', g.require_original_completion_or_publication, g.require_original_completion_or_publication.__code__, g.require_original_completion_or_publication.__defaults__, g.require_original_completion_or_publication.__kwdefaults__), _policy_public_type=_PolicyPublicSourceFailure, _policy_private_type=_PolicyRequiredSourceFailure, _policy_traceback=BaseException.__traceback__.__get__, _policy_frame=sys._getframe, _policy_type=type, _driver_frame=None, _driver_state=None, _frame_profile=_ORIGINAL_DRIVER_FRAME_PROFILE):
         if self.value is None:
             return False
-        # Reset the actual entered ContextVar tokens even when a denied
-        # handoff mutation makes its registry comparison fail during cleanup.
+        delegated = False
+        if _driver_frame is not None:
+            function, code, namespace, defaults, keywords, cells, values = _frame_profile
+            if function.__code__ is not code or function.__globals__ is not namespace or function.__defaults__ is not defaults or (function.__kwdefaults__ is not keywords) or (function.__closure__ is not cells) or any((cell.cell_contents is not value for cell, value in zip(cells, values))):
+                raise ValueError('original_caller_driver_resolver_changed')
+            function(_driver_frame, self, 'exit', _driver_state)
+            delegated = True
+        _operation_g = g if _driver_frame is None else _driver_state[5]
+
+        def _driver_checked(binding, alias_owner, alias_name, *arguments):
+            function, code, owner, defaults, keywords, cells, values = binding
+            if function.__code__ is not code or function.__globals__ is not owner or function.__defaults__ is not defaults or (function.__kwdefaults__ is not keywords) or (function.__closure__ is not cells) or any((cell.cell_contents is not value for cell, value in zip(cells or (), values))) or any((type(key) is not str for key in alias_owner)) or (dict.get(alias_owner, alias_name) is not function):
+                raise ValueError('original_caller_driver_operational_alias_changed')
+            return function(*arguments)
+
+        def _driver_family(packet):
+            if not delegated:
+                return _context_panel_family(packet)
+            operation = _driver_state[4]
+            if not _driver_checked(operation, operation[2], 'original_caller_driver_operational_current'):
+                raise ValueError('original_caller_driver_operational_alias_changed')
+            return _driver_checked(_driver_state[6], globals(), '_context_panel_family', packet)
+
+        def _driver_fields(obj, layout):
+            if not delegated:
+                return _operation_g._read_g_fields(obj, layout)
+            return _driver_checked(_driver_state[7], ModuleType.__getattribute__(_operation_g, '__dict__'), '_read_g_fields', obj, layout)
+
+        def _driver_binding(binding, keywords):
+            if not delegated:
+                return _operation_g._original_scalar_function_binding_current(binding, keywords)
+            return _driver_checked(_driver_state[8], ModuleType.__getattribute__(_operation_g, '__dict__'), '_original_scalar_function_binding_current', binding, keywords)
+
         def retire():
             try:
                 _caller_exit_original()
-                lock,issued,pins,stage_index=self.cleanup_custody
-                removed=[]
+                lock, issued, pins, stage_index = self.cleanup_custody
+                removed = []
                 if type(lock) is not _RLOCK_TYPE or type(issued) is not dict or type(pins) is not dict:
                     raise ValueError('original_caller_panel_exit_original_storage')
                 with lock:
-                    if (any(type(key) is not int for key in dict.keys(issued))
-                            or any(type(key) is not int for key in dict.keys(pins))):
+                    if any((type(key) is not int for key in dict.keys(issued))) or any((type(key) is not int for key in dict.keys(pins))):
                         raise ValueError('original_caller_panel_exit_original_keys')
-                    row=dict.get(pins,id(self.value))
-                    # A genuine acknowledged row is independently current after
-                    # scheduling retirement. Never repair/rebaseline bad fields.
-                    acknowledged=(type(row) is tuple and len(row)==2 and type(row[0]) is ReferenceType
-                        and row[0]() is self.value and type(row[1]) is tuple
-                        and type(stage_index) is int and 0<=stage_index<len(row[1])
-                        and type(row[1][stage_index]) is str and row[1][stage_index]=='acknowledged'
-                        and dict.get(issued,id(self.value)) is row)
+                    row = dict.get(pins, id(self.value))
+                    acknowledged = type(row) is tuple and len(row) == 2 and (type(row[0]) is ReferenceType) and (row[0]() is self.value) and (type(row[1]) is tuple) and (type(stage_index) is int) and (0 <= stage_index < len(row[1])) and (type(row[1][stage_index]) is str) and (row[1][stage_index] == 'acknowledged') and (dict.get(issued, id(self.value)) is row)
                     if not acknowledged:
-                        removed.append(dict.pop(issued,id(self.value),None))
-                        removed.append(dict.pop(pins,id(self.value),None))
+                        removed.append(dict.pop(issued, id(self.value), None))
+                        removed.append(dict.pop(pins, id(self.value), None))
                 removed.clear()
             finally:
                 try:
-                    g._g_write(self.epoch,'active',False)
+                    _operation_g._g_write(self.epoch, 'active', False)
                 finally:
                     try:
                         _ACTIVE.reset(self.tokens[1])
                     finally:
-                        g._EPOCH.reset(self.tokens[0])
-        g._cleanup(retire, error)
+                        _operation_g._EPOCH.reset(self.tokens[0])
+        primary = error
+        try:
+            if error is None:
+                if not delegated:
+                    _caller_exit_original()
+                    data = _read(self.value)
+                else:
+                    reader, read_code, read_namespace, read_defaults, read_keywords, read_cells, read_values = _driver_state[3]
+                    if reader.__code__ is not read_code or reader.__globals__ is not read_namespace or reader.__defaults__ is not read_defaults or (reader.__kwdefaults__ is not read_keywords) or (reader.__closure__ is not read_cells) or any((cell.cell_contents is not original for cell, original in zip(read_cells or (), read_values))) or (dict.get(read_namespace, '_read') is not reader):
+                        raise ValueError('original_caller_driver_reader_changed')
+                    data = reader(self.value)
+                if data['stage'] != 'acknowledged' and _driver_family(data['reservation'].packet) == 'study-panel-continuation':
+                    scheduled = data['runtime_maps'][-1]
+                    original_policy = scheduled[8]
+                    fields = _driver_fields(data['config'], _SCHEDULE_CONFIG_LAYOUT)
+                    models = fields['models']
+                    policy_changed = type(models) not in (list, tuple) or any((type(model) is not str for model in models)) or type(fields['review_passes']) is not int or (type(fields['multi_model']) is not bool) or (type(fields['adversarial']) is not bool) or (type(fields['profile']) is not str)
+                    if not policy_changed:
+                        policy_changed = (fields['review_passes'], tuple(models), fields['multi_model'], fields['adversarial'], fields['profile']) != original_policy
+                    for obj, layout, expected in scheduled[9]:
+                        if obj is data['config'] and layout[1] == ('study_job_call_limit', 'unit_model_call_limit'):
+                            current = _driver_fields(obj, layout)
+                            policy_changed = policy_changed or any((current[name] is not original for name, original in expected))
+                    if policy_changed:
+                        if not _driver_binding(_completion_binding, None):
+                            raise ValueError('original_study_completion_gate_changed')
+                        invocation = _policy_frame()
+                        try:
+                            _completion_binding[2](data['prior'])
+                        except _policy_public_type as policy_refusal:
+                            if _policy_type(policy_refusal) is not _policy_public_type:
+                                raise
+                            terminal = _policy_traceback(policy_refusal)
+                            while terminal is not None and terminal.tb_next is not None:
+                                terminal = terminal.tb_next
+                            if terminal is None or terminal.tb_frame.f_code is not _completion_binding[3] or terminal.tb_frame.f_globals is not _completion_binding[0] or (terminal.tb_frame.f_back is not invocation) or (terminal.tb_frame.f_locals.get('outcome') is not data['prior']) or (terminal.tb_frame.f_locals.get('error') is not policy_refusal) or (terminal.tb_lineno != _completion_binding[3].co_firstlineno + 15) or (not _driver_binding(_completion_binding, None)):
+                                raise
+                            raise _policy_private_type('original_ordinary_G_completion_or_publication_unavailable') from policy_refusal
+        except BaseException as finalization_error:
+            primary = finalization_error
+            raise
+        finally:
+            if not delegated:
+                _operation_g._cleanup(retire, primary)
         return False
 
 
@@ -1119,6 +1387,9 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                     if (type(raw) is not dict or len(raw)>4096
                             or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),))):
                         return 'committed_review_not_selected'
+                    if field_names==('request_id','status','entries','reason','missing_facts','pack_version','selection_origin','selection_kind') and (len(raw)!=8
+                            or any(name not in raw for name in field_names)):
+                        return 'committed_review_not_selected'
                     for name,original in original_fields:
                         if dict.get(raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
@@ -1391,6 +1662,21 @@ def seal_original_caller_panel(original, changed, candidates, runtime_type, resu
     for cls in (KnowledgeReservation,KnowledgeContinuation,KnowledgeOrigin,SourceIdentity,
                 CallerContextAnswer,CallerContextMaterial,SubjectExplanation,SubjectMaterial,ReferenceAnswer,ReferenceEntry):
         _PACKET_LAYOUTS[cls]=g._capture_g_layout(cls,tuple(field.name for field in fields(cls)))
+        if cls is ReferenceAnswer:
+            layout=_PACKET_LAYOUTS[cls]
+            instance_names=tuple(field.name for field in fields(cls) if field.init)
+            if (instance_names!=('request_id','status','entries','reason','missing_facts','pack_version','selection_origin','selection_kind')
+                    or layout[1]!=(*instance_names,'representation','applicability_domain','correspondence_ids')
+                    or layout[3] is None):
+                raise ValueError('original_caller_panel_reference_layout_changed')
+            namespace=type.__getattribute__(cls,'__dict__')
+            if (type(namespace['representation']) is not str or namespace['representation']!='language-reference'
+                    or type(namespace['applicability_domain']) is not str or namespace['applicability_domain']!='source-language'
+                    or type(namespace['correspondence_ids']) is not tuple or namespace['correspondence_ids']!=()):
+                raise ValueError('original_caller_panel_reference_constants_changed')
+            # Keep all eleven original class observations, while reading only
+            # the eight fields actually initialized in the instance dictionary.
+            _PACKET_LAYOUTS[cls]=(layout[0],instance_names,*layout[2:])
     _SCHEDULER_CODES=(runtime_type._reserve_cycle.__code__,runtime_type._release.__code__,
         runtime_type.close.__code__,runtime_type._close_original_runtime.__code__)
     _RUNTIME_NAMESPACE=runtime_type._reserve_cycle.__globals__
@@ -1435,6 +1721,7 @@ def seal_original_caller_panel(original, changed, candidates, runtime_type, resu
     _RESULT_STORAGE = type.__getattribute__(result_type, '__dict__').get('__dict__')
     if any(type(value) is not GetSetDescriptorType for value in (_RUNTIME_STORAGE, _RESULT_STORAGE)):
         raise ValueError('original_caller_panel_original_storage_unavailable')
+    _bind_original_driver_main(original, originals, names)
 
 
 _REGISTRY_LAYOUT=g._capture_g_layout(AssessmentOwners,('lock',))
@@ -2473,6 +2760,464 @@ def original_caller_retained_DATA_current(result,config,outcome):
     if config is None:return False
     return (g._CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_retained_DATA_snapshot') if g._original_scalar_function_binding_current(g._CALLER_PANEL_LOOKUP_BINDING,None) else (_ for _ in ()).throw(ValueError('original_caller_retained_helper_changed')))(result,config,outcome) is not None
 
+
+
+def _define_original_caller_processing_driver():
+    import contextlib
+    from contextvars import ContextVar
+    from types import GeneratorType
+    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+    cls = _MainProcessing
+    namespace = globals()
+    original_g = g
+    gate = g.require_original_completion_or_publication
+    reader = _read
+    snapshot_reader = original_caller_retained_DATA_snapshot
+    receipt_reader = _original_retained_receipt_access
+    family_reader = _context_panel_family
+    main_reader = _original_driver_main
+    from . import original_panel_handoff as invoice_panel
+    invoice_capture = invoice_panel.capture_original_member_return
+    g_namespace = ModuleType.__getattribute__(g, '__dict__')
+    field_reader = g._read_g_fields
+    binding_reader = g._original_scalar_function_binding_current
+    history, history_pins, retained_receipts = _CALLER_HISTORY, _CALLER_HISTORY_PINS, _RETAINED_RECEIPTS
+    retained_class, retained_layout = _RetainedCallerData, _RETAINED_LAYOUT
+    active_variable, epoch_variable = _ACTIVE, g._EPOCH
+    active_slot = type.__getattribute__(g._Processor, '__dict__')['active']
+    processor_type = g._Processor
+    getframe = sys._getframe
+    traceback_get = BaseException.__traceback__.__get__
+    cause_get = BaseException.__cause__.__get__
+    add_note = BaseException.add_note
+    set_slot = MemberDescriptorType.__set__
+    get_slot = MemberDescriptorType.__get__
+    get_dictionary = GetSetDescriptorType.__get__
+    set_variable = ContextVar.set
+    reset = ContextVar.reset
+    original_lock, issued, pins = _LOCK, _ISSUED, _HANDOFF_PINS
+    stage_index = _LAYOUT[1].index('stage')
+    class_mro = type.__getattribute__(cls, '__mro__')
+    class_items = tuple(type.__getattribute__(cls, '__dict__').items())
+    methods = tuple(type.__getattribute__(cls, '__dict__')[name]
+                    for name in ('__init__', '__enter__', '__exit__'))
+    def profile(function):
+        return (function, function.__code__, function.__globals__, function.__defaults__,
+            function.__kwdefaults__, function.__closure__,
+            tuple(cell.cell_contents for cell in function.__closure__ or ()))
+    profiles = tuple(profile(function) for function in (*methods, reader, gate, snapshot_reader, receipt_reader, family_reader, main_reader, field_reader, binding_reader))
+    invoice_capture_profile = profile(invoice_capture)
+    context_class = contextlib._GeneratorContextManager
+    context_metaclass = type(context_class)
+    context_dictionary = next(type.__getattribute__(base, '__dict__').get('__dict__')
+        for base in type.__getattribute__(context_class, '__mro__')
+        if type(type.__getattribute__(base, '__dict__').get('__dict__')) is GetSetDescriptorType)
+    context_mro = type.__getattribute__(context_class, '__mro__')
+    context_slots = tuple((base, name, name in type.__getattribute__(base, '__dict__'),
+        type.__getattribute__(base, '__dict__').get(name))
+        for base in context_mro for name in ('__new__','__init__','__enter__','__exit__'))
+    context_profiles = tuple(profile(getattr(context_class, name))
+        for name in ('__init__', '__enter__', '__exit__'))
+    public_type, private_type = _PolicyPublicSourceFailure, _PolicyRequiredSourceFailure
+    original_modules = sys.modules
+    sys_namespace = ModuleType.__getattribute__(sys, '__dict__')
+    primary_module = dict.get(original_modules, 'core.audit.primary_review_input')
+    primary_namespace = ModuleType.__getattribute__(primary_module, '__dict__')
+    failure_module = dict.get(original_modules, 'core.audit.original_study_failure_data')
+    failure_namespace = ModuleType.__getattribute__(failure_module, '__dict__')
+    exception_new, exception_init = BaseException.__new__, BaseException.__init__
+    def current(binding):
+        function, code, owner, defaults, keywords, cells, values = binding
+        return (type(function) is FunctionType and function.__code__ is code
+            and function.__globals__ is owner and function.__defaults__ is defaults
+            and function.__kwdefaults__ is keywords and function.__closure__ is cells
+            and (cells is None or (len(cells) == len(values)
+                and all(cell.cell_contents is value for cell, value in zip(cells, values)))))
+    def operational():
+        if (any(type(key) is not str for key in namespace)
+                or any(type(key) is not str for key in g_namespace)
+                or not current(profiles[8])):
+            return False
+        try:
+            main_reader()
+        except ValueError:
+            return False
+        return (dict.get(namespace, 'g') is original_g
+            and dict.get(namespace, 'original_caller_driver_operational_current') is operational
+            and dict.get(namespace, '_read') is reader
+            and dict.get(namespace, '_context_panel_family') is family_reader
+            and dict.get(namespace, '_original_driver_main') is main_reader
+            and dict.get(g_namespace, '_read_g_fields') is field_reader
+            and dict.get(g_namespace, '_original_scalar_function_binding_current') is binding_reader
+            and all(current(profiles[index]) for index in (3,7,8,9,10)))
+    operational_profile = profile(operational)
+    def protected(error):
+        return not isinstance(error, Exception) or isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+    def note(primary):
+        try:
+            add_note(primary, 'Original caller driver cleanup failed')
+        except BaseException:
+            pass
+    def retained_data(data, prior, config, result, runtime):
+        # Existing separately issued historical DATA is not a live-G grant.
+        occurrence = data['occurrence']
+        if (type(occurrence) is not tuple or len(occurrence) != 3
+                or type(occurrence[0]) is not str or type(occurrence[1]) is not str
+                or type(occurrence[2]) is not int):
+            return False
+        key = (id(result), *occurrence)
+        with original_lock:
+            for mapping in (history, history_pins):
+                if (type(mapping) is not dict or len(mapping) > 4096 or any(type(item) is not tuple or len(item) != 4
+                        or type(item[0]) is not int or type(item[1]) is not str
+                        or type(item[2]) is not str or type(item[3]) is not int for item in mapping)):
+                    return False
+            if len(retained_receipts) > 4096 or any(type(item) is not int for item in retained_receipts):
+                return False
+            row = dict.get(history, key)
+            if (dict.get(history_pins, key) is not row or type(row) is not tuple or len(row) != 6
+                    or type(row[4]) is not tuple or len(row[4]) != 4
+                    or type(row[4][0]) is not str or row[4][0] != 'original-caller-retained-DATA'
+                    or row[4][3] is not True or type(row[4][1]) is not retained_class):
+                return False
+            record, fixed = row[4][1:3]
+            if (type(fixed) is not tuple or len(fixed) != 16
+                    or any(type(pointer) is not ReferenceType for pointer in fixed[:4])
+                    or any(pointer() is not expected for pointer, expected in zip(
+                        fixed[:4], (result, prior, config, runtime)))
+                    or fixed[10] is not data['reservation']
+                    or fixed[11] is not data['runtime_maps'][4]
+                    or get_slot(retained_layout[4][0], record, retained_class) is not fixed):
+                return False
+        if not current(profiles[6]):
+            raise ValueError('original_caller_driver_receipt_reader_changed')
+        receipt = receipt_reader(record, None)
+        if (type(receipt) is not tuple or len(receipt) != 7
+                or receipt[0] is not record or receipt[1] is not fixed or receipt[3] is not row):
+            return False
+        if not current(profiles[5]):
+            raise ValueError('original_caller_driver_snapshot_reader_changed')
+        payload = snapshot_reader(result, config, prior)
+        if (type(payload) is not dict or any(type(key) is not str for key in payload)
+                or type(dict.get(payload, 'role')) is not str
+                or dict.get(payload, 'role') != 'original-caller-retained-historical-DATA'
+                or not current(profiles[5]) or not current(profiles[6])):
+            return False
+        with original_lock:
+            for mapping in (history, history_pins):
+                if len(mapping) > 4096 or any(type(item) is not tuple or len(item) != 4
+                        or type(item[0]) is not int or type(item[1]) is not str
+                        or type(item[2]) is not str or type(item[3]) is not int for item in mapping):
+                    return False
+            if len(retained_receipts) > 4096 or any(type(item) is not int for item in retained_receipts):
+                return False
+            return (dict.get(history, key) is row and dict.get(history_pins, key) is row
+                and dict.get(retained_receipts, id(record)) is receipt
+                and get_slot(retained_layout[4][0], record, retained_class) is fixed)
+    def driver(value, outcome):
+        # No global entry registry: this SAME actual generator frame owns its lifetime.
+        driver_frame = getframe()
+        context_frame = driver_frame.f_back
+        main_frame = context_frame.f_back
+        if not current(profiles[8]):
+            raise ValueError('original_caller_driver_main_changed')
+        main_original, _consumer_original = main_reader()
+        main_code, main_globals = main_original[1:3]
+        if (context_frame.f_code is not context_profiles[1][1]
+                or context_frame.f_globals is not context_profiles[1][2]
+                or main_frame is None or main_frame.f_code is not main_code
+                or main_frame.f_globals is not main_globals):
+            raise ValueError('original_caller_driver_not_original_main')
+        manager = context_frame.f_locals.get('self')
+        if type(manager) is not context_class:
+            raise ValueError('original_caller_driver_not_actual_generator')
+        manager_raw = get_dictionary(context_dictionary, manager, context_class)
+        if type(manager_raw) is not dict or any(type(key) is not str for key in manager_raw):
+            raise ValueError('original_caller_driver_not_actual_generator')
+        generator = dict.get(manager_raw, 'gen')
+        if type(generator) is not GeneratorType or generator.gi_frame is not driver_frame:
+            raise ValueError('original_caller_driver_not_actual_generator')
+        class_namespace = type.__getattribute__(cls, '__dict__')
+        if (type(cls) is not type or type.__getattribute__(cls, '__mro__') is not class_mro
+                or len(class_namespace) != len(class_items)
+                or any(type(name) is not str for name in class_namespace)
+                or any(class_namespace.get(name) is not value for name, value in class_items)
+                or not current(profiles[0])):
+            raise ValueError('original_caller_driver_constructor_changed')
+        processing = cls(value, outcome)
+        driver_state = [None, None, set_variable, profiles[3], operational_profile, original_g, profiles[7], profiles[9], profiles[10]]
+        primary = None
+        prior = config = result = runtime = data = None
+        _caller_private_error = _caller_public_error = None
+        refusal = None
+        try:
+            if value is None:
+                yield None
+                return
+            if not operational():
+                raise ValueError('original_caller_driver_reader_changed')
+            try:
+                if (not current(profiles[1]) or type.__getattribute__(cls, '__dict__').get('__enter__') is not methods[1]):
+                    raise ValueError('original_caller_driver_enter_changed')
+                methods[1](processing, driver_frame, driver_state)
+            except ValueError as entry_error:
+                terminal = traceback_get(entry_error)
+                while terminal is not None and terminal.tb_next is not None:
+                    terminal = terminal.tb_next
+                if (type(entry_error) is not ValueError or terminal is None
+                        or terminal.tb_frame.f_code is not profiles[1][1]
+                        or terminal.tb_frame.f_globals is not profiles[1][2]
+                        or terminal.tb_frame.f_locals.get('self') is not processing
+                        or type(entry_error.args) is not tuple or len(entry_error.args) != 1
+                        or type(entry_error.args[0]) is not str
+                        or entry_error.args[0] != 'original_caller_panel_main_return_changed'):
+                    raise
+                refusal = entry_error
+            data = driver_state[1]
+            if (type(data) is not dict or any(type(key) is not str for key in data)):
+                raise ValueError('original_caller_driver_entry_data_missing')
+            prior, config, result, runtime = (data[name] for name in ('prior', 'config', 'result', 'runtime'))
+            main = main_frame.f_locals
+            if (main.get('caller_fees_booked') is not True
+                    or any(main.get(name) is not data[field] for name, field in (
+                        ('config','config'), ('result','result'), ('knowledge_runtime','runtime'),
+                        ('knowledge_reservation','reservation'), ('prior_outcome','prior'),
+                        ('gap','gap'), ('ctx','context')))):
+                raise ValueError('original_caller_driver_main_changed')
+            if not operational():
+                raise ValueError('original_caller_driver_operational_alias_changed')
+            # Freeze the already-authenticated family BEFORE yielding callbacks.
+            family = family_reader(data['reservation'].packet)
+            if refusal is None:
+                try:
+                    yield value
+                except BaseException as body_error:
+                    primary = body_error
+                    try:
+                        if (not operational() or not current(profiles[2]) or type.__getattribute__(cls, '__dict__').get('__exit__') is not methods[2]):
+                            raise ValueError('original_caller_driver_exit_changed')
+                        methods[2](processing, type(body_error), body_error, traceback_get(body_error),
+                            _driver_frame=driver_frame, _driver_state=driver_state)
+                    except BaseException as exit_error:
+                        if protected(exit_error) and not protected(body_error):
+                            primary = exit_error
+                            raise
+                        note(body_error)
+                    raise
+                else:
+                    if (not operational() or not current(profiles[2]) or type.__getattribute__(cls, '__dict__').get('__exit__') is not methods[2]):
+                        refusal = ValueError('original_caller_driver_exit_changed')
+                    else:
+                        try:
+                            methods[2](processing, None, None, None,
+                                _driver_frame=driver_frame, _driver_state=driver_state)
+                        except ValueError as exit_error:
+                            terminal = traceback_get(exit_error)
+                            while terminal is not None and terminal.tb_next is not None:
+                                terminal = terminal.tb_next
+                            original_read_refusal = (terminal is not None
+                                and terminal.tb_frame.f_code is profiles[3][1]
+                                and terminal.tb_frame.f_globals is profiles[3][2]
+                                and terminal.tb_frame.f_locals.get('value') is value)
+                            if type(exit_error) is not ValueError or (not original_read_refusal and operational()):
+                                raise
+                            refusal = exit_error
+            if type(family) is not str or family != 'caller-panel-continuation':
+                # Existing study policy/failure transport remains its own family.
+                if refusal is not None:
+                    raise refusal
+                return
+            # An optional caller decline is not itself fatal: the ORIGINAL gate decides.
+            with original_lock:
+                keys_ok = (len(pins) <= 4096 and len(issued) <= 4096
+                    and all(type(key) is int for key in dict.keys(pins))
+                    and all(type(key) is int for key in dict.keys(issued)))
+                row = dict.get(pins, id(value)) if keys_ok else None
+                acknowledged = (type(row) is tuple and len(row) == 2
+                    and type(row[0]) is ReferenceType and row[0]() is value
+                    and type(row[1]) is tuple and stage_index < len(row[1])
+                    and type(row[1][stage_index]) is str and row[1][stage_index] == 'acknowledged'
+                    and dict.get(issued, id(value)) is row)
+            if not keys_ok and refusal is None:
+                refusal = ValueError('original_caller_driver_handoff_keys_changed')
+            historical = (refusal is None and not acknowledged and operational()
+                and retained_data(data, prior, config, result, runtime))
+            if refusal is not None or (not acknowledged and not historical):
+                if (not current(profiles[4])
+                        or dict.get(profiles[4][2], 'require_original_completion_or_publication') is not gate
+                        or any(type(key) is not str for key in sys_namespace)
+                        or dict.get(sys_namespace, 'modules') is not original_modules
+                        or any(type(key) is not str for key in original_modules)
+                        or dict.get(original_modules, 'core.audit.primary_review_input') is not primary_module
+                        or type(primary_module) is not ModuleType
+                        or ModuleType.__getattribute__(primary_module, '__dict__') is not primary_namespace
+                        or any(type(key) is not str for key in primary_namespace)
+                        or dict.get(primary_namespace, 'SourceFoundationUnavailable') is not public_type
+                        or dict.get(original_modules, 'core.audit.original_study_failure_data') is not failure_module
+                        or type(failure_module) is not ModuleType
+                        or ModuleType.__getattribute__(failure_module, '__dict__') is not failure_namespace
+                        or any(type(key) is not str for key in failure_namespace)
+                        or dict.get(failure_namespace, '_RequiredStudySourceFailure') is not private_type):
+                    raise ValueError('original_caller_driver_completion_changed')
+                try:
+                    gate(prior)
+                except public_type as public_error:
+                    terminal = traceback_get(public_error)
+                    while terminal is not None and terminal.tb_next is not None:
+                        terminal = terminal.tb_next
+                    if (type(public_error) is not public_type or terminal is None
+                            or terminal.tb_frame.f_code is not profiles[4][1]
+                            or terminal.tb_frame.f_globals is not profiles[4][2]
+                            or terminal.tb_frame.f_back is not driver_frame
+                            or terminal.tb_frame.f_locals.get('outcome') is not prior
+                            or terminal.tb_lineno - profiles[4][1].co_firstlineno not in (15,18,22,28)
+                            or not current(profiles[4])):
+                        raise
+                    _caller_public_error = public_error
+                    _caller_private_error = exception_new(private_type)
+                    exception_init(_caller_private_error,
+                        'original_ordinary_G_completion_or_publication_unavailable')
+                    raise _caller_private_error from _caller_public_error
+                if refusal is not None:
+                    raise refusal
+        except BaseException as selected_error:
+            primary = selected_error
+            raise
+        finally:
+            if driver_state[0] is not None:
+                epoch, tokens, cleanup = driver_state[0]
+                removed = []
+                try:
+                    try:
+                        cleanup_changed = (type(cleanup) is not tuple or len(cleanup) != 4
+                            or cleanup[0] is not original_lock or cleanup[1] is not issued
+                            or cleanup[2] is not pins or type(cleanup[3]) is not int
+                            or cleanup[3] != stage_index)
+                        with original_lock:
+                            if (len(issued) > 4096 or len(pins) > 4096
+                                    or any(type(key) is not int for key in dict.keys(issued))
+                                    or any(type(key) is not int for key in dict.keys(pins))):
+                                raise ValueError('original_caller_driver_cleanup_keys')
+                            row = dict.get(pins, id(value))
+                            acknowledged = (type(row) is tuple and len(row) == 2
+                                and type(row[0]) is ReferenceType and row[0]() is value
+                                and type(row[1]) is tuple and stage_index < len(row[1])
+                                and type(row[1][stage_index]) is str and row[1][stage_index] == 'acknowledged'
+                                and dict.get(issued, id(value)) is row)
+                            if not acknowledged:
+                                removed.append(dict.pop(issued, id(value), None))
+                                removed.append(dict.pop(pins, id(value), None))
+                        if cleanup_changed:
+                            raise ValueError('original_caller_driver_cleanup_changed')
+                    finally:
+                        try:
+                            if type(epoch) is not processor_type:
+                                raise ValueError('original_caller_driver_epoch_changed')
+                            set_slot(active_slot, epoch, False)
+                        finally:
+                            try:
+                                if tokens[1] is not None:
+                                    reset(active_variable, tokens[1])
+                            finally:
+                                if tokens[0] is not None:
+                                    reset(epoch_variable, tokens[0])
+                except BaseException as cleanup_error:
+                    if primary is None or (protected(cleanup_error) and not protected(primary)):
+                        raise
+                    note(primary)
+                finally:
+                    removed.clear()
+                    driver_state[0] = None
+    driver_profile = profile(driver)
+    def processing(value, outcome):
+        if (not current(driver_profile) or type(context_class) is not context_metaclass
+                or type.__getattribute__(context_class, '__mro__') is not context_mro
+                or any((name in type.__getattribute__(base, '__dict__')) is not present
+                    or type.__getattribute__(base, '__dict__').get(name) is not value
+                    for base, name, present, value in context_slots)
+                or any(not current(row) for row in context_profiles)):
+            raise ValueError('original_caller_driver_definition_changed')
+        return context_class(driver, (value, outcome), {})
+    def transport(error, config, result, runtime):
+        if type(error) is not private_type or not current(driver_profile):
+            return None
+        public = cause_get(error)
+        if type(public) is not public_type:
+            return None
+        if not current(profiles[8]):
+            return None
+        try:
+            main_original, consumer_original = main_reader()
+        except ValueError:
+            return None
+        consumer_frame = getframe(1)
+        if (consumer_frame.f_code is not consumer_original[1]
+                or consumer_frame.f_globals is not consumer_original[2]
+                or consumer_frame.f_locals.get('source_primary') is not error
+                or consumer_frame.f_locals.get('config') is not config
+                or consumer_frame.f_locals.get('result') is not result
+                or consumer_frame.f_locals.get('knowledge_runtime') is not runtime):
+            return None
+        trace = traceback_get(error)
+        main = None
+        terminal = None
+        for _ in range(256):
+            if trace is None:
+                break
+            if trace.tb_frame.f_code is main_original[1] and trace.tb_frame.f_globals is main_original[2] and main is None:
+                main = trace.tb_frame
+            terminal = trace
+            trace = trace.tb_next
+        if trace is not None:
+            return None
+        if (terminal is not None and current(invoice_capture_profile)
+                and terminal.tb_frame.f_code is invoice_capture_profile[1]
+                and terminal.tb_frame.f_globals is invoice_capture_profile[2]
+                and terminal.tb_frame.f_builtins is invoice_capture.__builtins__):
+            witness=terminal.tb_frame.f_locals
+            review=terminal.tb_frame.f_back
+            first_review=None
+            check=traceback_get(error)
+            for _ in range(256):
+                if check is None:break
+                if (review is not None and check.tb_frame.f_code is review.f_code
+                        and check.tb_frame.f_globals is review.f_globals):
+                    first_review=check.tb_frame;break
+                check=check.tb_next
+            data=witness.get('_invoice_data')
+            if (main is None or review is None or first_review is not review
+                    or witness.get('_invoice_frame') is not terminal.tb_frame
+                    or witness.get('_invoice_private') is not error or witness.get('_invoice_public') is not public
+                    or witness.get('_invoice_cause') is not cause_get(public)
+                    or type(data) is not dict or data.get('runtime') is not runtime or data.get('config') is not config
+                    or data.get('result') is not result or witness.get('runtime') is not runtime
+                    or witness.get('config') is not config
+                    or main.f_locals.get('ctx') is not witness.get('_invoice_root')
+                    or main.f_locals.get('prior_outcome') is not witness.get('_invoice_prior')
+                    or main.f_locals.get('caller_panel_handoff') is not witness.get('_invoice_value')
+                    or review.f_locals.get('self') is not runtime or review.f_locals.get('config') is not config
+                    or review.f_locals.get('ctx') is not witness.get('ctx')
+                    or review.f_locals.get('primary_receipt') is not witness.get('receipt')
+                    or review.f_locals.get('outcome') is not witness.get('outcome')):
+                return None
+            return public
+        if terminal is None or terminal.tb_frame.f_code is not driver_profile[1] or terminal.tb_frame.f_globals is not driver_profile[2]:
+            return None
+        locals_ = terminal.tb_frame.f_locals
+        if (locals_.get('_caller_private_error') is not error
+                or locals_.get('_caller_public_error') is not public
+                or locals_.get('config') is not config or locals_.get('result') is not result
+                or locals_.get('runtime') is not runtime or locals_.get('main_frame') is not main
+                or locals_.get('driver_frame') is not terminal.tb_frame):
+            return None
+        return public
+    return processing, transport, driver, operational
+
+
+original_caller_processing_driver, original_caller_driver_transport, _original_caller_driver_body, original_caller_driver_operational_current = _define_original_caller_processing_driver()
+del _define_original_caller_processing_driver
+_bind_original_driver_frame(_original_caller_driver_body)
+del _bind_original_driver_frame, _original_caller_driver_body
 
 # A closed definition-epoch registration, not a caller-supplied code allowlist.
 g.register_original_caller_panel_producers()

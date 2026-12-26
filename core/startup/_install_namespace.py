@@ -63,7 +63,7 @@ def mount(source: str | None, target: str, kind: str | None = None, flags: int =
     checked(_LIBC.mount(encode(source), encode(target), encode(kind), flags, encode(data)), f'mount {target}')
 
 
-def mount_attributes(path: str, *, set_flags: int = 0, clear_flags: int = 0, recursive: bool = False) -> None:
+def _mount_attributes(path: str, *, set_flags: int = 0, clear_flags: int = 0, recursive: bool = False) -> None:
     # asm-generic and x86 syscall tables: Linux 5.12+.
     if platform.machine() not in {'x86_64', 'aarch64', 'riscv64'}:
         raise OSError(errno.ENOSYS, 'native installation namespaces require x86_64/aarch64/riscv64')
@@ -72,7 +72,7 @@ def mount_attributes(path: str, *, set_flags: int = 0, clear_flags: int = 0, rec
                          ctypes.byref(attr), ctypes.sizeof(attr)), f'mount_setattr {path}')
 
 
-def user_namespace(inside_uid: int, inside_gid: int, *, mount_namespace: bool = False) -> None:
+def _user_namespace(inside_uid: int, inside_gid: int, *, mount_namespace: bool = False) -> None:
     uid, gid = os.geteuid(), os.getegid()
     checked(_LIBC.unshare(USER | (MOUNT if mount_namespace else 0)), 'unshare user/mount')
     # These are launcher self-mappings, not a replacement for target idmap
@@ -83,7 +83,7 @@ def user_namespace(inside_uid: int, inside_gid: int, *, mount_namespace: bool = 
     Path('/proc/self/gid_map').write_text(f'{inside_gid} {gid} 1\n')
 
 
-def drop_capabilities(last: int | None = None) -> None:
+def _drop_capabilities(last: int | None = None) -> None:
     # Lock root/setuid fixups before clearing every capability. A future
     # descendant may still create its own, less privileged user namespace.
     checked(_LIBC.prctl(38, 1, 0, 0, 0), 'no_new_privs')
@@ -98,7 +98,7 @@ def drop_capabilities(last: int | None = None) -> None:
     checked(_LIBC.capset(ctypes.byref(header), ctypes.byref(data)), 'clear capabilities')
 
 
-def repin_current_mount(path: Path, original: int) -> int:
+def _repin_current_mount(path: Path, original: int) -> int:
     # Linux rejects bind sources whose mount belongs to another namespace.
     # Reopen in this namespace without following links, then check the inode
     # against the caller's pinned grant before using the new descriptor.
@@ -118,7 +118,7 @@ def repin_current_mount(path: Path, original: int) -> int:
         raise
 
 
-def device_sources() -> list[tuple[str, int]]:
+def _device_sources() -> list[tuple[str, int]]:
     nodes = []
     try:
         for name in ('null', 'zero', 'full', 'random', 'urandom', 'tty'):
@@ -133,7 +133,7 @@ def device_sources() -> list[tuple[str, int]]:
         raise
 
 
-def minimal_devices(nodes: list[tuple[str, int]]) -> None:
+def _minimal_devices(nodes: list[tuple[str, int]]) -> None:
     mount('tmpfs', '/dev', 'tmpfs', NOSUID | NOEXEC, 'mode=755,size=8m,nr_inodes=16384')
     for name, node in nodes:
         path = '/dev/' + name
@@ -151,17 +151,17 @@ def minimal_devices(nodes: list[tuple[str, int]]) -> None:
         Path('/dev', name).symlink_to(destination)
 
 
-def setup_mounts(grants: list[tuple[Path, int]], nodes: list[tuple[str, int]],
+def _setup_mounts(grants: list[tuple[Path, int]], nodes: list[tuple[str, int]],
                  readonly: tuple | list = (), bindings: tuple | list = ()) -> None:
     # PID namespace entry has already happened. This procfs cannot expose the
     # old host view through /proc/PID/root or /proc/PID/fd.
     mount('proc', '/proc', 'proc', NOSUID | NODEV | NOEXEC)
-    minimal_devices(nodes)
+    _minimal_devices(nodes)
     # Leave ordinary user files and /tmp writable. Only installation mounts
     # and control metadata are sealed; no broad HOME/configuration grants.
-    mount_attributes('/', set_flags=NOSUID | NODEV, recursive=True)
-    mount_attributes('/dev', clear_flags=NODEV, recursive=True)
-    mount_attributes('/dev/shm', set_flags=NODEV)
+    _mount_attributes('/', set_flags=NOSUID | NODEV, recursive=True)
+    _mount_attributes('/dev', clear_flags=NODEV, recursive=True)
+    _mount_attributes('/dev/shm', set_flags=NODEV)
     policies = [(path, True) for path, _ in readonly]
     policies.extend((path, False) for path, _ in grants)
     policy_roots = {path for path, _ in policies}
@@ -193,9 +193,9 @@ def setup_mounts(grants: list[tuple[Path, int]], nodes: list[tuple[str, int]],
         if sealed is None:
             continue  # Keep the parent's permissions; the mount pins its name.
         if sealed:
-            mount_attributes(str(path), set_flags=RDONLY | NOSUID | NODEV, recursive=True)
+            _mount_attributes(str(path), set_flags=RDONLY | NOSUID | NODEV, recursive=True)
         else:
-            mount_attributes(str(path), set_flags=NOSUID | NODEV, clear_flags=RDONLY, recursive=True)
+            _mount_attributes(str(path), set_flags=NOSUID | NODEV, clear_flags=RDONLY, recursive=True)
         actual = bool(os.statvfs(path).f_flag & os.ST_RDONLY)
         if actual != sealed:
             raise OSError(errno.EROFS, f'installation/state mount has incorrect write policy: {path}')
@@ -205,7 +205,7 @@ def exit_code(status: int) -> int:
     return os.WEXITSTATUS(status) if os.WIFEXITED(status) else 128 + os.WTERMSIG(status)
 
 
-def arm_parent_death(death: int) -> None:
+def _arm_parent_death(death: int) -> None:
     checked(_LIBC.prctl(1, signal.SIGKILL, 0, 0, 0), 'arm namespace parent death')
     # PR_SET_PDEATHSIG alone has a fork->prctl race. The inherited pipe tells
     # us if the outside supervisor already died before the signal was armed.
@@ -228,8 +228,8 @@ def _close_setup_fds(death: int) -> None:
                 raise  # The listing's own, already-closed descriptor is normal.
 
 
-def namespace_init(death: int, enter) -> None:
-    arm_parent_death(death)
+def _namespace_init(death: int, enter) -> None:
+    _arm_parent_death(death)
     _close_setup_fds(death)
     os.close(death)
     frontend = os.fork()
@@ -276,26 +276,26 @@ def run(grants: list[tuple[Path, int]], enter, *, readonly: tuple | list = (),
             raise OSError(errno.ESRCH, 'launcher parent exited during namespace startup')
         # Root-mapped setup permits a fresh devpts instance. The application
         # later gets its original numeric identity in a second namespace.
-        user_namespace(0, 0, mount_namespace=True)
+        _user_namespace(0, 0, mount_namespace=True)
         mount(None, '/', flags=PRIVATE | REC)
         local_bindings = []
         for path, original in bindings:
-            node = repin_current_mount(path, original)
+            node = _repin_current_mount(path, original)
             descriptors.append(node)
             local_bindings.append((path, node))
         local_grants = []
         for path, original in grants:
-            node = repin_current_mount(path, original)
+            node = _repin_current_mount(path, original)
             descriptors.append(node)
             local_grants.append((path, node))
         local_readonly = []
         for path, original in readonly:
-            node = repin_current_mount(path, original)
+            node = _repin_current_mount(path, original)
             descriptors.append(node)
             local_readonly.append((path, node))
         # Device pins must also belong to the new mount namespace, before its
         # host /dev is covered by the private device filesystem.
-        nodes = device_sources()
+        nodes = _device_sources()
         descriptors.extend(node for _, node in nodes)
         checked(_LIBC.unshare(PID), 'unshare pid')
         signal.signal(signal.SIGCHLD, signal.SIG_DFL)
@@ -305,8 +305,8 @@ def run(grants: list[tuple[Path, int]], enter, *, readonly: tuple | list = (),
                 os.close(fd)
             os.close(death_w)
             try:
-                arm_parent_death(death_r)
-                setup_mounts(local_grants, nodes, local_readonly, local_bindings)
+                _arm_parent_death(death_r)
+                _setup_mounts(local_grants, nodes, local_readonly, local_bindings)
                 # Re-resolve cwd in the new mount view. A detached/inherited
                 # cwd must never retain an old writable mount reference.
                 os.chdir('/')
@@ -315,9 +315,9 @@ def run(grants: list[tuple[Path, int]], enter, *, readonly: tuple | list = (),
                     os.close(node)
                 # Creating the final user namespace makes the mount namespace
                 # belong to an ancestor: its readonly flags cannot be relaxed.
-                user_namespace(uid, gid)
-                drop_capabilities(last_cap)
-                namespace_init(death_r, enter)
+                _user_namespace(uid, gid)
+                _drop_capabilities(last_cap)
+                _namespace_init(death_r, enter)
             except BaseException as error:
                 print(f'raptor: installation protection failed: {_term(error)}\nNo frontend was started.',
                       file=sys.stderr, flush=True)
@@ -331,7 +331,7 @@ def run(grants: list[tuple[Path, int]], enter, *, readonly: tuple | list = (),
         # caller owns the pinned, permitted state FDs and closes them on return.
         # Cache cap_last_cap before fork: procfs may already refer to an exited
         # child namespace by the time the outside supervisor gets scheduled.
-        drop_capabilities(last_cap)
+        _drop_capabilities(last_cap)
         checked(_LIBC.prctl(1, signal.SIGKILL, 0, 0, 0), 'rearm launcher parent death')
         if os.getppid() != parent:
             raise OSError(errno.ESRCH, 'launcher parent exited during namespace startup')

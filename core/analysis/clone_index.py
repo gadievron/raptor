@@ -259,7 +259,7 @@ def _signature(
     return sig
 
 
-def build_clone_index(
+def _build_clone_index(
     source_texts: dict[str, str],
     *,
     seed: bytes | None = None,
@@ -514,7 +514,7 @@ def load_or_build_clone_index(
                 )
                 return cached
 
-    index = build_clone_index(source_texts)
+    index = _build_clone_index(source_texts)
     if index is not None and out_dir is not None:
         try:
             from core.json import save_json

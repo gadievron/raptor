@@ -26,7 +26,7 @@ def refuse_proposal(*args, **kwargs):
 
 
 def run_empty(source, tmp_path):
-    return cvefix_bridge.synthesize_from_results(
+    return cvefix_bridge._synthesize_from_results(
         source, synth_db=tmp_path / 'output.sqlite', work_dir=tmp_path / 'work',
         proposer=refuse_proposal, search_path=str(tmp_path / 'unused-search'),
         log=lambda *args: None,

@@ -1,7 +1,7 @@
 """Contract tests for the context-map / flow-trace enricher shims.
 
 Every enricher in the family shares the same contracts: writes go
-through ``enforce_context_map_budget``, checklist-recovered target
+through ``_enforce_context_map_budget``, checklist-recovered target
 paths are corroborated against the run's sealed metadata, the
 checklist is reused as the inventory when it qualifies, sink stages
 plumb ``run_dir`` / IRIS ``extra_sinks`` into the substrate, and
@@ -79,7 +79,7 @@ def _record_budget(monkeypatch: pytest.MonkeyPatch) -> list:
         calls.append(context_map)
         return []
 
-    monkeypatch.setattr(cmb, "enforce_context_map_budget", recorder)
+    monkeypatch.setattr(cmb, "_enforce_context_map_budget", recorder)
     return calls
 
 

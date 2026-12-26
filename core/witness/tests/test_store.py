@@ -6,6 +6,9 @@ hash-mismatch rejection, tolerant load on malformed manifests.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 from core.testing.threads import retiring_threads
 
 import json
@@ -35,6 +38,16 @@ def _make_witness(data: bytes, source: WitnessSource = WitnessSource.FUZZ):
 # ----------------------------------------------------------------------
 
 
+@pytest.fixture
+def _owned_witness_store_metadata(_isolated_witness_mac_key: object) -> Iterator[None]:
+    """Retire only healthy metadata created under the original XDG fixture."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
+
+
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_then_get_witness_and_bytes(tmp_path):
     store = WitnessStore(tmp_path)
     data = b"trigger payload"
@@ -49,6 +62,7 @@ def test_put_then_get_witness_and_bytes(tmp_path):
     assert loaded_bytes == data
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_stamps_bytes_len_if_default(tmp_path):
     """Producers that forget to set bytes_len get it filled in
     from the actual data length."""
@@ -61,6 +75,7 @@ def test_put_stamps_bytes_len_if_default(tmp_path):
     assert loaded.bytes_len == 200
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_creates_directories_lazily(tmp_path):
     """Constructing a store doesn't create dirs; first put does."""
     root = tmp_path / "new" / "deep" / "path"
@@ -97,6 +112,7 @@ def test_put_rejects_hash_mismatch(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_has_after_put(tmp_path):
     store = WitnessStore(tmp_path)
     data = b"x"
@@ -118,6 +134,7 @@ def test_get_missing_bytes_raises(tmp_path):
         store.get_bytes("a" * 64)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_blob_path_returns_none_for_missing(tmp_path):
     """``blob_path`` is the soft-lookup variant — returns None on
     miss rather than raising. Useful for the "if we have it, use
@@ -138,6 +155,7 @@ def test_blob_path_returns_none_for_missing(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_dedup_blob_across_different_witnesses(tmp_path):
     """Same bytes seen by two pipelines → single blob, two manifests.
     Wait — same hash means single manifest (overwrites). Verify the
@@ -180,6 +198,7 @@ def test_list_witnesses_on_empty_store(tmp_path):
     assert list(store.list_witnesses()) == []
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_list_witnesses_returns_all(tmp_path):
     store = WitnessStore(tmp_path)
     pairs = [(f"data-{i}".encode(), i) for i in range(5)]
@@ -192,6 +211,7 @@ def test_list_witnesses_returns_all(tmp_path):
     assert hashes == expected
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_list_witnesses_skips_malformed_manifest(tmp_path):
     """Malformed JSON shouldn't abort enumeration — log a warning
     and skip. The store's contract is "load all valid records,"
@@ -213,6 +233,7 @@ def test_list_witnesses_skips_malformed_manifest(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_overwrites_manifest_idempotent_on_blob(tmp_path):
     """Re-putting the same (hash, data, witness) is a no-op for the
     blob and a manifest-rewrite. Useful for retry-safe pipelines."""
@@ -225,6 +246,7 @@ def test_put_overwrites_manifest_idempotent_on_blob(tmp_path):
     assert loaded.bytes_hash == w.bytes_hash
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_manifest_is_valid_json(tmp_path):
     """The persisted manifest is human-readable JSON — operators
     can inspect it without a special loader. Worth pinning so a
@@ -261,6 +283,7 @@ def test_put_rejects_bytes_len_mismatch(tmp_path):
         store.put(w, data)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_accepts_bytes_len_equal_to_data_length(tmp_path):
     """Caller-supplied ``bytes_len`` that DOES match is fine — only
     the mismatch path raises."""
@@ -277,6 +300,7 @@ def test_put_accepts_bytes_len_equal_to_data_length(tmp_path):
     assert loaded.bytes_len == len(data)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_rejects_non_json_outcome_detail(tmp_path):
     """outcome_detail with a non-JSON-safe value (Path, datetime,
     bytes, custom class) is rejected with a clear error BEFORE the
@@ -301,6 +325,7 @@ def test_put_rejects_non_json_outcome_detail(tmp_path):
         )
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_atomic_blob_write_no_tmp_residue_on_success(tmp_path):
     """Successful blob writes go through .tmp + os.replace — verify
     no .tmp residue lingers after a clean put. (Failure mode for
@@ -315,6 +340,7 @@ def test_put_atomic_blob_write_no_tmp_residue_on_success(tmp_path):
     assert tmp_files == [], f"residue: {tmp_files}"
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_atomic_manifest_write_no_tmp_residue_on_success(tmp_path):
     """Same as above for manifests."""
     store = WitnessStore(tmp_path)
@@ -417,6 +443,14 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     store = WitnessStore(tmp_path / "witnesses")
     errors = []
     barrier = threading.Barrier(N)
+    stop = threading.Event()
+    signal_stop, is_stopped, abort = stop.set, stop.is_set, barrier.abort
+    
+    def release():
+        try:
+            signal_stop()
+        finally:
+            abort()
 
     def worker(tid):
         try:
@@ -425,6 +459,8 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
             except threading.BrokenBarrierError:
                 return
             for i in range(PER):
+                if is_stopped():
+                    return
                 data = f"thread-{tid}-write-{i}".encode()
                 w = Witness(
                     bytes_hash=compute_bytes_hash(data),
@@ -440,7 +476,7 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     threads = [
         threading.Thread(target=worker, args=(i,)) for i in range(N)
     ]
-    with retiring_threads(threads, release=barrier.abort, timeout=5):
+    with retiring_threads(threads, release=release, timeout=5):
         for t in threads:
             t.start()
         for t in threads:
@@ -455,11 +491,13 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     assert len(manifests) == N * PER
 
 
+
 # ----------------------------------------------------------------------
 # Read-side verification (hash-addressed content must match its address)
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_get_bytes_rejects_tampered_blob(tmp_path):
     """A blob rewritten on disk no longer matches its hash address —
     the store must refuse it, not serve it as evidence."""
@@ -487,6 +525,7 @@ def test_get_bytes_rejects_traversal_hash(tmp_path):
     assert not store.has("../../outside")
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_get_witness_rejects_address_mismatch(tmp_path):
     """A manifest planted at <hashA>.json whose record claims a
     different bytes_hash is inconsistent with its address."""
@@ -504,6 +543,7 @@ def test_get_witness_rejects_address_mismatch(tmp_path):
         store.get_witness(planted_hash)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_list_witnesses_skips_address_mismatched_manifest(tmp_path):
     store = WitnessStore(tmp_path)
     data = b"legit"
@@ -518,6 +558,7 @@ def test_list_witnesses_skips_address_mismatched_manifest(tmp_path):
     assert listed[0].bytes_hash == w.bytes_hash
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_list_witnesses_skips_non_hash_manifest_names(tmp_path):
     store = WitnessStore(tmp_path)
     data = b"legit"
@@ -531,6 +572,7 @@ def test_list_witnesses_skips_non_hash_manifest_names(tmp_path):
     assert len(listed) == 1
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_get_bytes_verified_roundtrip_still_works(tmp_path):
     store = WitnessStore(tmp_path)
     data = b"round trip bytes"
@@ -593,6 +635,7 @@ def test_put_refuses_over_budget_blob(tmp_path, monkeypatch):
     assert not (tmp_path / "blobs").exists()
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_blob_budget_roundtrip_under_budget_unchanged(tmp_path, monkeypatch):
     _tighten_blob_budget(monkeypatch)
     store = WitnessStore(tmp_path)
@@ -607,6 +650,7 @@ def test_blob_budget_roundtrip_under_budget_unchanged(tmp_path, monkeypatch):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_rejects_non_finite_outcome_detail(tmp_path):
     """A NaN in outcome_detail must fail at PUT time — the default
     ``json.dumps`` would happily write ``NaN``, which the strict
@@ -621,6 +665,7 @@ def test_put_rejects_non_finite_outcome_detail(tmp_path):
     assert not store.has(w.bytes_hash)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_get_witness_non_object_manifest_is_store_error(tmp_path):
     """A manifest whose top level is a JSON array parses fine under
     strict load — it must surface as WitnessStoreError, never an
@@ -635,6 +680,7 @@ def test_get_witness_non_object_manifest_is_store_error(tmp_path):
         store.get_witness(w.bytes_hash)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_list_witnesses_skips_non_object_manifest(tmp_path):
     """One non-object manifest must not abort enumeration — later
     valid witnesses still stream out."""
@@ -653,6 +699,7 @@ def test_list_witnesses_skips_non_object_manifest(tmp_path):
     assert [w.bytes_hash for w in listed] == [survivor.bytes_hash]
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_replayed_bytes_preserve_prior_manifest_in_history(tmp_path):
     """Replaying identical bytes with different provenance must not
     ERASE the first record — it lands in <hash>.history.jsonl."""
@@ -677,6 +724,7 @@ def test_replayed_bytes_preserve_prior_manifest_in_history(tmp_path):
     assert rows[0]["source"] == w_fuzz.source.value
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_identical_replay_writes_no_history(tmp_path):
     """Same bytes + same record = idempotent refresh, no history row
     (two-direction check for the preserve-on-supersede path)."""
@@ -694,6 +742,7 @@ def test_identical_replay_writes_no_history(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_put_then_read_carries_mechanical_provenance(tmp_path):
     """A manifest this store wrote verifies on read — both the direct
     get and the enumeration set the reader-side annotation."""
@@ -707,6 +756,7 @@ def test_put_then_read_carries_mechanical_provenance(tmp_path):
     assert listed and all(w.provenance_verified for w in listed)
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_planted_manifest_reads_without_provenance(tmp_path):
     """Two-direction guard: a hand-staged manifest (no token, or a
     forged one) still enumerates — evidence weight is preserved — but
@@ -743,6 +793,7 @@ def test_planted_manifest_reads_without_provenance(tmp_path):
     assert by_hash[compute_bytes_hash(data)].provenance_verified is True
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_provenance_annotation_never_serialized(tmp_path):
     """to_dict excludes the reader-side annotation, so a re-put of a
     loaded witness cannot launder the flag into the manifest schema."""
@@ -754,6 +805,7 @@ def test_provenance_annotation_never_serialized(tmp_path):
     assert "provenance_verified" not in got.to_dict()
 
 
+@pytest.mark.usefixtures("_owned_witness_store_metadata")
 def test_refresh_put_does_not_write_history_row(tmp_path):
     """The provenance token is content-derived and re-minted on every
     put; a pure refresh (same record, new clock/token) must stay an

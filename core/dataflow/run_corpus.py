@@ -68,7 +68,7 @@ def _read_corpus_json(path: Path) -> str:
     return text
 
 
-def iter_corpus(corpus_dir: Path) -> Iterable[tuple[Finding, GroundTruth]]:
+def _iter_corpus(corpus_dir: Path) -> Iterable[tuple[Finding, GroundTruth]]:
     """Yield paired records, refusing mismatched or duplicate finding IDs."""
     seen_ids: set[str] = set()
     paths = sorted(corpus_dir.glob("*.json"))
@@ -137,7 +137,7 @@ def run(corpus_dir: Path, validator: Validator, output: Path) -> int:
     def chunks() -> Iterable[bytes]:
         nonlocal rows
         yield _csv_row_bytes(CSV_HEADER)
-        for finding, label in iter_corpus(corpus_dir):
+        for finding, label in _iter_corpus(corpus_dir):
             verdict = validator.validate(finding)
             v_label = verdict_to_label(verdict)
             agreement = _classify_agreement(v_label, label.verdict)
@@ -157,7 +157,7 @@ def run(corpus_dir: Path, validator: Validator, output: Path) -> int:
     return rows
 
 
-def load_validator(spec: str) -> Validator:
+def _load_validator(spec: str) -> Validator:
     """Load a validator from a ``module.path:ClassName`` import spec."""
     module_path, _, class_name = spec.partition(":")
     if not module_path or not class_name:
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
 
     validator: Validator = (
-        load_validator(args.validator) if args.validator else TrivialValidator()
+        _load_validator(args.validator) if args.validator else TrivialValidator()
     )
     rows = run(args.corpus_dir, validator, args.output)
     print(f"Wrote {rows} rows to {args.output}", file=sys.stderr)

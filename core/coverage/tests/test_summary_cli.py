@@ -18,6 +18,12 @@ from core.coverage.tests.summary_cli_support import CLI, run_cli
 # demotes to map-grade.
 
 
+@pytest.fixture
+def _owned_operator_summary_metadata(operator: bool, request: pytest.FixtureRequest) -> None:
+    if operator:
+        request.getfixturevalue("_owned_coverage_key_metadata")
+
+
 def _run(*args, marker=True, operator=False):
     return run_cli(*args, operator=operator, trusted=marker)
 
@@ -125,6 +131,7 @@ def _project_fixture(tmp_path):
     return proj, run
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_journals_to_project_index(tmp_path):
     proj, run = _project_fixture(tmp_path)
     res = _run(str(run), "--mark", "a.c:f1", operator=True)
@@ -142,6 +149,7 @@ def test_mark_journals_to_project_index(tmp_path):
     assert row["source_hash"]        # target resolvable → hash-aware
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_unmark_neutralises_journaled_mark(tmp_path):
     proj, run = _project_fixture(tmp_path)
     _run(str(run), "--mark", "a.c:f1", operator=True)
@@ -152,6 +160,7 @@ def test_unmark_neutralises_journaled_mark(tmp_path):
     assert rows[0]["verdict"] == "error"
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_skips_unmatched_and_reports_count(tmp_path):
     # A mark naming a (file, item) pair absent from the inventory must not
     # record phantom review credit — and must be reported, not silently
@@ -171,6 +180,7 @@ def test_mark_skips_unmatched_and_reports_count(tmp_path):
         rec["functions_analysed"][0], "llm") == journal_mac.ROW_VERIFIED
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_file_skips_unmatched_and_reports_count(tmp_path):
     run = _run_dir(tmp_path)
     marks = tmp_path / "marks.json"
@@ -190,6 +200,7 @@ def test_mark_file_skips_unmatched_and_reports_count(tmp_path):
         == {("a.c", "f1"), ("a.c", "f2")}
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_accepts_tool_spelled_paths(tmp_path):
     # The store importer resolves functions_analysed paths via
     # _to_inventory_path (exact / ./ strip / basename / suffix match) —
@@ -226,6 +237,7 @@ def test_mark_with_known_empty_inventory_refuses_unknown_items(tmp_path):
     assert not (tmp_path / "review-journal-index.json").exists()
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_items_key_supersedes_legacy_functions(tmp_path):
     # The store fold ignores legacy `functions` whenever the `items` key
     # is present (even empty) — the gate must refuse exactly what the
@@ -247,6 +259,7 @@ def test_mark_items_key_supersedes_legacy_functions(tmp_path):
     assert _pairs(rec) == [("b.c", "g1")]
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_mark_without_project_context_stays_record_only(tmp_path):
     d = tmp_path / "standalone-run"
     d.mkdir()
@@ -266,6 +279,7 @@ def _standalone_fixture(tmp_path):
     return run
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_standalone_operator_mark_and_unmark_use_run_journal(tmp_path):
     from core.audit.gaps import compute_gaps
     from core.coverage import journal_mac
@@ -298,6 +312,7 @@ def test_standalone_operator_mark_and_unmark_use_run_journal(tmp_path):
     assert not (run / "review-journal-index.json").exists()
 
 
+@pytest.mark.usefixtures("_owned_operator_summary_metadata")
 @pytest.mark.parametrize("operator, flags", [(True, ("--map-grade",)), (False, ())])
 def test_standalone_map_and_agent_marks_do_not_gain_review_credit(tmp_path, operator, flags):
     from core.audit.gaps import compute_gaps
@@ -315,6 +330,7 @@ def test_standalone_map_and_agent_marks_do_not_gain_review_credit(tmp_path, oper
     assert not (run.parent / "review-journal-index.json").exists()
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_journaled_mark_suppresses_audit_gap(tmp_path):
     # The full loop: operator --mark → journal index → compute_gaps fold.
     proj, run = _project_fixture(tmp_path)

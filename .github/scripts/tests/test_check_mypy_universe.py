@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 from collections import Counter
@@ -10,22 +9,29 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 _SCRIPT = _SCRIPTS_DIR / "check_mypy_universe.py"
 
 
 @pytest.fixture(scope="module")
 def gate():
-    sys.path.insert(0, str(_SCRIPTS_DIR))  # the script imports runtime_universe
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "check_mypy_universe", _SCRIPT)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    finally:
-        sys.path.remove(str(_SCRIPTS_DIR))
+    with module_registry_scope("check_mypy_universe") as modules:
+        modules.pop("check_mypy_universe", None)
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPTS_DIR), *original_sys_path]
+            import check_mypy_universe as mod
+
+            if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT:
+                raise ImportError("check_mypy_universe resolved outside the repository")
+            if (mod.__spec__ is None or mod.__spec__.origin is None
+                    or Path(mod.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("check_mypy_universe has a foreign import origin")
+            return mod
+        finally:
+            sys.path = original_sys_path
 
 
 def _plant(repo: Path) -> None:

@@ -51,7 +51,7 @@ def _resolve_relative_import(
     return ".".join(components)
 
 
-def extract_imports_from_checklist(
+def _extract_imports_from_checklist(
     checklist: dict[str, Any],
 ) -> list[dict[str, str]]:
     """Return ``[{module, file}]`` from checklist call_graph imports.
@@ -116,7 +116,7 @@ def enrich_context_map_imports(
     checklist: dict[str, Any],
 ) -> int:
     """Merge mechanical imports into context_map.  Returns count added."""
-    imports = extract_imports_from_checklist(checklist)
+    imports = _extract_imports_from_checklist(checklist)
     if not imports:
         return 0
     context_map["imports"] = imports

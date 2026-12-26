@@ -166,13 +166,50 @@ def _detect_python(content: str) -> ModuleLoadAbort | None:
     # scope (i.e. directly in tree.body, not nested inside any
     # If / Try / With / For / While) runs unconditionally at import
     # time and aborts before any def below it binds.
-    for node in tree.body:
+    for position, node in enumerate(tree.body):
         if isinstance(node, ast.Raise) and _py_is_abort_raise(node):
+            # A whole-file gate cannot erase an earlier explicit module call.
+            # Declarations may bind before abort without ever executing bodies.
+            if position > 65536 or _py_prefix_may_execute_call(tree.body[:position]):
+                return None
             return ModuleLoadAbort(
                 line=node.lineno,
                 summary=_py_summarise_raise(node),
             )
     return None
+
+
+def _py_prefix_may_execute_call(statements: list[ast.stmt]) -> bool:
+    """Negative-only prior-call check, without executing or resolving Python.
+
+    Function/lambda bodies are deferred; headers and decorator application
+    may run now. Unknown/capped enumeration declines the abort witness.
+    Imports and implicit hooks retain legacy policy, not full runtime proof.
+    """
+    remaining = 65536
+    if len(statements) > remaining:
+        return True
+    pending: list[ast.AST] = list(statements)
+    while pending:
+        node = pending.pop()
+        remaining -= 1
+        if remaining < 0 or isinstance(node, ast.Call):
+            return True
+        deferred = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.decorator_list:
+            return True  # even a bare decorator name is applied at definition time
+        for name, value in ast.iter_fields(node):
+            if deferred and name == "body":
+                continue
+            if isinstance(value, ast.AST):
+                if len(pending) >= remaining:
+                    return True
+                pending.append(value)
+            elif isinstance(value, list):
+                if len(value) > remaining - len(pending):
+                    return True
+                pending.extend(child for child in value if isinstance(child, ast.AST))
+    return False
 
 
 def _py_is_abort_raise(node: ast.Raise) -> bool:
@@ -973,6 +1010,149 @@ _RB_ENDLESS_DEF = re.compile(
 _RB_RETURN = re.compile(r"^return\b")
 
 
+def _ruby_bare_abort_role_clear(content: str, line: int, name: str) -> bool | None:
+    """True: proved bare call; False: unknown; None: passive noncall.
+
+    Never a general Ruby binder or a reason to continue past unknown effects.
+    """
+    from core.inventory.lexical_view import _parser_for
+
+    if len(content) > 65536:
+        return False
+    data = content.encode("utf-8")
+    if len(data) > 65536:
+        return False
+    parser = _parser_for("ruby")
+    if parser is None:
+        return False
+    root = parser.parse(data).root_node
+    if root.has_error:
+        return False
+    pending = [root]
+    visited = 0
+    while pending:
+        node = pending.pop()
+        visited += 1
+        if visited > 4096 or len(node.children) > 4096 - visited - len(pending):
+            return False
+        pending.extend(node.children)
+
+    def passive_values(nodes):
+        pending_values = list(nodes)
+        while pending_values:
+            value = pending_values.pop()
+            if value.type in {"integer", "float", "nil", "true", "false",
+                              "string_content", "escape_sequence", "simple_symbol",
+                              "heredoc_content", "heredoc_end"}:
+                if value.named_children:
+                    return False
+            elif value.type in {"string", "heredoc_body", "argument_list"}:
+                pending_values.extend(child for child in value.named_children
+                                      if child.type != "comment")
+            elif value.type == "heredoc_beginning":
+                # Native literal token, but backtick delimiters execute commands.
+                if b"`" in value.text or value.named_children:
+                    return False
+            else:
+                # Identifiers can be no-argument calls. Interpolation and all
+                # parenthesized/unary/operator/unknown forms need more proof.
+                return False
+        return True
+
+    statements = [node for node in root.named_children if node.type != "comment"]
+    candidates = [node for node in statements
+                  if node.start_point[0] == line - 1 and node.start_point[1] == 0]
+    if len(candidates) != 1:
+        return False
+    candidate = candidates[0]
+    spelling = name.encode("ascii")
+    passive_noncall = False
+    if candidate.type == "identifier":
+        if candidate.text != spelling:
+            return False
+    elif candidate.type == "call":
+        method = candidate.child_by_field_name("method")
+        if (candidate.child_by_field_name("receiver") is not None
+                or method is None or method.text != spelling
+                or not passive_values(child for child in candidate.named_children
+                                      if child != method and child.type != "comment")):
+            return False
+    elif candidate.type == "binary":
+        left = candidate.child_by_field_name("left")
+        right = candidate.child_by_field_name("right")
+        operator = candidate.child_by_field_name("operator")
+        children = [child for child in candidate.named_children if child.type != "comment"]
+        # Equality evaluates its left operand first. A visible unshadowed
+        # bare abort call therefore terminates before the comparison itself;
+        # no short-circuit/other operator or unknown value is proved here.
+        if (operator is None or operator.text != b"==" or len(children) != 2
+                or left is None or left.type != "identifier" or left.text != spelling
+                or right is None or right.type not in {"integer", "float", "nil", "true", "false", "string"}
+                or not passive_values([right])):
+            return False
+    elif candidate.type == "assignment":
+        left = candidate.child_by_field_name("left")
+        right = candidate.child_by_field_name("right")
+        children = [child for child in candidate.named_children if child.type != "comment"]
+        if (left is not None and left.type == "identifier" and left.text == spelling
+                and right is not None and len(children) == 2
+                and right.type in {"integer", "float", "nil", "true", "false", "string"}
+                and passive_values([right])):
+            passive_noncall = True  # Prefix must still pass below.
+        else:
+            return False
+    else:
+        return False  # Other assignment/operator/rightward roles stay unknown.
+
+    # Heredoc bodies can be separate root siblings of their literal opener.
+    # Validate all root bodies before the next executable statement as values.
+    position = statements.index(candidate) + 1
+    while position < len(statements) and statements[position].type == "heredoc_body":
+        if not passive_values([statements[position]]):
+            return False
+        position += 1
+    prefix = [(node, True) for node in statements
+              if node.end_byte <= candidate.start_byte]
+    while prefix:
+        node, main_scope = prefix.pop()
+        if node.type == "method":
+            method = node.child_by_field_name("name")
+            if method is None or (main_scope and method.text == spelling):
+                return False
+            continue  # Ordinary method bodies/default expressions are deferred.
+        if node.type in {"class", "module"}:
+            owner = node.child_by_field_name("name")
+            if (owner is None or owner.type != "constant"
+                    or owner.text in {b"Object", b"Kernel", b"BasicObject", b"Class", b"Module"}
+                    or node.child_by_field_name("superclass") is not None):
+                return False
+            # Class/module headers and bodies execute now. Only their bare
+            # owner and a recursively passive declaration body are admitted.
+            for child in node.named_children:
+                if child == owner or child.type == "comment":
+                    continue
+                if child.type != "body_statement":
+                    return False
+                members = list(child.named_children)
+                if any(member.type not in {"method", "class", "module", "comment"}
+                       for member in members):
+                    return False
+                prefix.extend((member, False) for member in members if member.type != "comment")
+            continue
+        if node.type == "assignment":
+            left = node.child_by_field_name("left")
+            right = node.child_by_field_name("right")
+            children = [child for child in node.named_children if child.type != "comment"]
+            if (left is None or right is None or len(children) != 2
+                    or left.type != "identifier" or left.text == spelling
+                    or not passive_values([right])):
+                return False
+            continue
+        if not passive_values([node]):
+            return False
+    return None if passive_noncall else True
+
+
 def _detect_ruby(content: str) -> ModuleLoadAbort | None:
     # Scan the tokenizer-grade blanked view: comments, strings, heredoc
     # bodies and the ``__END__`` section are spaced out, so a column-0
@@ -1013,6 +1193,14 @@ def _detect_ruby(content: str) -> ModuleLoadAbort | None:
             abort = _RB_ABORT.match(stripped)
             if abort and not _RB_ABORT_ASSIGN.match(stripped) \
                     and not _RB_MODIFIER.search(stripped[len(abort.group(0)):]):
+                token = stripped.split()[0].split("(", 1)[0]
+                if not token.startswith("Kernel."):
+                    name = abort.group(0).split()[0]
+                    role = _ruby_bare_abort_role_clear(content, idx + 1, name)
+                    if role is None:
+                        continue  # Proven passive noncall, not an abort candidate.
+                    if not role:
+                        return None
                 # Exclude conditional modifier forms (``raise X if cond``).
                 return ModuleLoadAbort(
                     line=idx + 1,

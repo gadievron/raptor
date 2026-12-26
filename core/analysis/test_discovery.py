@@ -7,11 +7,14 @@ the assertions encode postconditions.
 
 from __future__ import annotations
 
+import ast
 import logging
 import os
 import re
+import tokenize
+import warnings
 from dataclasses import dataclass, field
-from io import BytesIO, TextIOWrapper
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from typing import Dict, List, Sequence
 
@@ -220,12 +223,12 @@ def discover_tests(
             continue
 
         suffix = test_file.suffix.lower()
-        test_funcs = _extract_test_functions(source, suffix)
+        test_funcs = _extract_test_functions(source, suffix, file_name=test_file.name)
         for test_func_name, test_body in test_funcs:
             targets = _infer_target_functions(
                 test_func_name, test_body, suffix,
             )
-            assertions = _extract_assertions(test_body)
+            assertions = _extract_assertions(test_body, file_suffix=suffix)
 
             for target_fn in targets:
                 tc = TestCase(
@@ -276,6 +279,9 @@ def _test_tree_fingerprint(target: Path) -> str:
     test_files, _skipped = _find_test_files(target)
 
     def _items():
+        # Owned model identity: file bytes alone cannot invalidate mappings
+        # produced by the former next-test-header Python body heuristic.
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1;python-libc-call-name-scope-v1"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -471,12 +477,210 @@ def _find_test_files(target: Path) -> tuple[List[Path], int]:
     return (in_tree_files + loose_files)[:_TEST_FILE_COUNT_LIMIT], skipped_unsupported
 
 
-def _extract_test_functions(source: str, suffix: str = "") -> List[tuple]:
+def _python_test_function_spans(source: str) -> List[tuple] | None:
+    """Closed Python declaration spans, or None for the legacy heuristic.
+
+    Public discovery has already decoded and normalised physical newlines.
+    Raw private callers outside that view or the file budget keep the old
+    regex route. Calls inside a retained body remain heuristic; this does
+    not prove nested/deferred execution, imports, or pytest collection.
+    """
+    if len(source) >= _TEST_FILE_BYTE_LIMIT or "\r" in source:
+        return None
+    try:
+        if len(source.encode("utf-8")) >= _TEST_FILE_BYTE_LIMIT:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError, UnicodeError, RecursionError):
+        return None
+    lines = source.split("\n")
+    starts = []
+    position = 0
+    for line in lines:
+        starts.append(position)
+        position += len(line) + 1
+    pending: list[ast.AST] = [tree]
+    visited = 0
+    functions = []
+    async_prefix = re.compile(r"async\s+")
+    while pending:
+        node = pending.pop()
+        visited += 1
+        if visited > 50000:
+            return None  # incomplete enumeration cannot establish new spans
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            start_line, end_line = node.lineno, node.end_lineno
+            if (type(end_line) is not int or not 1 <= start_line <= end_line <= len(lines)
+                    or type(node.col_offset) is not int or node.col_offset < 0):
+                return None
+            try:
+                # AST columns count UTF-8 bytes, not Python string characters.
+                prefix = lines[start_line - 1].encode("utf-8")[:node.col_offset]
+                start = starts[start_line - 1] + len(prefix.decode("utf-8"))
+            except UnicodeError:
+                return None
+            if isinstance(node, ast.AsyncFunctionDef):
+                prefix_match = async_prefix.match(source, start)
+                if prefix_match is None:
+                    return None
+                start = prefix_match.end()
+            match = _TEST_FUNC_PATTERN.match(source, start)
+            if match is not None:
+                # Preserve raw header spelling, legacy recognition and order;
+                # include the final physical row's comment as before.
+                end = starts[end_line] if end_line < len(starts) else len(source)
+                functions.append((match.start(), match.group(1) or match.group(2),
+                                  source[match.start():min(end, match.start() + 5000)]))
+        for child in ast.iter_child_nodes(node):
+            if visited + len(pending) >= 50000:
+                return None
+            pending.append(child)
+    return [(name, body) for _start, name, body in sorted(functions)]
+
+
+_GO_TEST_ENTRY_NAME = re.compile(r"Test[A-Z][A-Za-z0-9_]*\Z")
+_GO_DISCOVERY_TOKEN = re.compile(
+    r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\[^\n]|[^"\\\n])*"|`[^`]*`|'
+    r"'(?:\\[^\n]|[^'\\\n])*'|[A-Za-z_][A-Za-z0-9_]*|[^\s]",
+)
+
+
+def _go_discovery_view(source: str) -> tuple[str, list[tuple[str, int, int]]] | None:
+    """Bounded lexical view, not a Go type checker or execution proof."""
+    if len(source) >= _TEST_FILE_BYTE_LIMIT:
+        return None
+    view = list(source)
+    tokens: list[tuple[str, int, int]] = []
+    for match in _GO_DISCOVERY_TOKEN.finditer(source):
+        if len(tokens) >= 50000:
+            return None
+        text = match.group()
+        first, end = match.span()
+        if (text in ('"', "'", '`')
+                or (source.startswith('/*', first) and not text.endswith('*/'))):
+            return None
+        if text.startswith(('//', '/*')):
+            for i in range(first, end):
+                if view[i] != '\n':
+                    view[i] = ' '
+            continue
+        if text.startswith(('"', "'", '`')):
+            for i in range(first, end):
+                if view[i] != '\n':
+                    view[i] = ' '
+        elif any(ord(c) > 127 for c in text):
+            return None  # closed ASCII header subset; no guessed Unicode names
+        tokens.append((text, first, end))
+    return ''.join(view), tokens
+
+
+def _go_test_entry_spans(source: str) -> list[tuple[int, str, str]]:
+    """Recognize single-row ordinary TestX(*testing.T) source entries only."""
+    observed = _go_discovery_view(source)
+    if observed is None:
+        return []
+    view, tokens = observed
+    aliases: set[str] = set()
+    imported: set[str] = set()
+    declarations: set[str] = set()
+    braces: dict[int, int] = {}
+    depths: dict[int, int] = {}
+    stack: list[int] = []
+    for index, (text, start, _end) in enumerate(tokens):
+        depths[start] = len(stack)
+        if text == '{':
+            stack.append(start)
+        elif text == '}':
+            if not stack:
+                return []
+            braces[stack.pop()] = start + 1
+        elif not stack and text in ('func', 'type', 'var', 'const'):
+            if index + 1 < len(tokens):
+                if text in ('var', 'const') and tokens[index + 1][0] == '(':
+                    return []  # grouped package declarations: namespace proof unmodeled
+                declarations.add(tokens[index + 1][0])
+    if stack:
+        return []
+    # Import specs are source-local. Reject duplicate qualifiers, dot imports
+    # and declaration collisions rather than infer a package/type binding.
+    index = 0
+    while index < len(tokens):
+        text, start, _end = tokens[index]
+        if text != 'import' or depths[start] != 0:
+            index += 1
+            continue
+        index += 1
+        grouped = index < len(tokens) and tokens[index][0] == '('
+        if grouped:
+            index += 1
+        while index < len(tokens):
+            if tokens[index][0] == ';':
+                index += 1
+                continue
+            if grouped and tokens[index][0] == ')':
+                index += 1
+                break
+            alias = None
+            if not tokens[index][0].startswith(('"', '`')):
+                alias = tokens[index][0]
+                index += 1
+            if index >= len(tokens):
+                return []
+            literal = tokens[index][0]
+            index += 1
+            if not (len(literal) >= 2 and literal[0] in ('"', '`')
+                    and literal[-1] == literal[0] and '\\' not in literal):
+                return []
+            path = literal[1:-1]
+            qualifier = alias or path.rsplit('/', 1)[-1]
+            if qualifier == '.':
+                return []
+            if qualifier != '_':
+                if qualifier in imported:
+                    return []
+                imported.add(qualifier)
+                if path == 'testing':
+                    aliases.add(qualifier)
+            if not grouped:
+                break
+        else:
+            return []
+    aliases.difference_update(declarations)
+    if not aliases:
+        return []
+    pattern = re.compile(
+        r'(?m)^[ \t]*func[ \t]+(Test[A-Z][A-Za-z0-9_]*)[ \t]*'
+        r'\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]+\*[ \t]*'
+        r'([A-Za-z_][A-Za-z0-9_]*)[ \t]*\.[ \t]*T[ \t]*\)[ \t]*\{',
+    )
+    entries = []
+    for match in pattern.finditer(view):
+        opening = match.end() - 1
+        if (match.group(2) not in aliases or depths.get(opening) != 0
+                or opening not in braces):
+            continue
+        start = match.start() + len(match.group()) - len(match.group().lstrip())
+        end = braces[opening]
+        # A truncated entry cannot justify a new code/reference observation.
+        if end - start > 5000:
+            continue
+        entries.append((start, match.group(1), source[start:end]))
+    return entries
+
+
+def _extract_test_functions(source: str, suffix: str = "", *, file_name: str = "") -> List[tuple]:
     """Extract test function names and their bodies from source.
 
     ``suffix`` selects per-language openers: .php gains the PHPUnit
     camelCase convention; every other language keeps the base set.
     """
+    if suffix == ".py":
+        functions = _python_test_function_spans(source)
+        if functions is not None:
+            return functions
+
     results = []
 
     pattern = (
@@ -491,7 +695,69 @@ def _extract_test_functions(source: str, suffix: str = "") -> List[tuple]:
         body = source[start:min(end, start + 5000)]
         results.append((name, body))
 
+    if suffix == ".go" and file_name.endswith("_test.go"):
+        entries = _go_test_entry_spans(source)
+        if entries:
+            combined = [(match.start(), name, body)
+                        for match, (name, body) in zip(func_starts, results)]
+            combined.extend(entries)
+            return [(name, body) for _start, name, body in sorted(combined)]
     return results
+
+
+def _python_call_reference_body(test_body: str, test_name: str) -> str | None:
+    """Mask a closed declaration header without parsing its retained body.
+
+    Defaults and annotations belong to the declaration header, not the test
+    body. Preserve source positions for noncode spans.
+    An unclosed/unknown header keeps the existing heuristic unchanged.
+    """
+    if len(test_body) > 5000 or "\r" in test_body:
+        return None
+    starts = [0]
+    for match in re.finditer("\n", test_body):
+        starts.append(match.end())
+    try:
+        parts = tokenize.generate_tokens(StringIO(test_body).readline)
+        first = next(parts)
+        name = next(parts)
+        opening = next(parts)
+        if ((first.type, first.string) != (tokenize.NAME, "def")
+                or (name.type, name.string) != (tokenize.NAME, test_name)
+                or (opening.type, opening.string) != (tokenize.OP, "(")):
+            return None
+        stack = ["("]
+        pending_lambdas = 0
+        pairs = {")": "(", "]": "[", "}": "{"}
+        for part in parts:
+            if part.type == tokenize.ERRORTOKEN:
+                return None
+            if (part.type == tokenize.NAME and part.string == "lambda"
+                    and not stack):
+                pending_lambdas += 1
+                continue
+            if part.type != tokenize.OP:
+                continue
+            if part.string in ("(", "[", "{"):
+                stack.append(part.string)
+            elif part.string in pairs:
+                if not stack or stack.pop() != pairs[part.string]:
+                    return None
+            elif part.string == ":" and not stack:
+                if pending_lambdas:
+                    pending_lambdas -= 1
+                    continue
+                row, col = part.end
+                if not 1 <= row <= len(starts):
+                    return None
+                end = starts[row - 1] + col
+                if not 0 <= end <= len(test_body):
+                    return None
+                return "".join("\n" if c == "\n" else " "
+                               for c in test_body[:end]) + test_body[end:]
+    except (StopIteration, tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    return None
 
 
 def _infer_target_functions(
@@ -505,11 +771,15 @@ def _infer_target_functions(
     ``file_suffix`` scopes per-language call-reference noise: the PHP
     stoplist applies to .php bodies only, so a project function that
     shares a PHP builtin's name (``count``, ``sprintf``) keeps its
-    call-reference mapping in every other language.
+    call-reference mapping in every other language. Ordinary Python
+    project calls also retain names that are only libc noise in C.
     """
     targets = []
 
-    stripped = test_name
+    go_entry = file_suffix == ".go" and _GO_TEST_ENTRY_NAME.fullmatch(test_name) is not None
+    # The source entry itself is a test, never a production target inferred
+    # from its spelling. New Go entries map only observed code call names.
+    stripped = "" if go_entry else test_name
     if stripped.startswith("test_"):
         stripped = stripped[5:]
     elif re.match(r"test[A-Z]", stripped):
@@ -538,8 +808,24 @@ def _infer_target_functions(
     # unanchored scan restarts inside every identifier suffix —
     # quadratic on a long token — and the dropped mid-word starts
     # were never real callee names.
-    calls = re.findall(r"\b(\w{2,})\s*\(", test_body)
-    for call in calls:
+    noncode = (_python_assertion_noncode_spans(test_body)
+               if file_suffix == ".py" else None)
+    call_body = test_body
+    if file_suffix == ".py":
+        python_body = _python_call_reference_body(test_body, test_name)
+        if python_body is not None:
+            call_body = python_body
+    if go_entry:
+        observed = _go_discovery_view(test_body)
+        if observed is None:
+            return targets
+        call_body = observed[0]
+    calls = re.finditer(r"\b(\w{2,})\s*\(", call_body)
+    for match in calls:
+        if noncode is not None and any(
+                start <= match.start(1) < end for start, end in noncode):
+            continue
+        call = match.group(1)
         if (
             call != test_name  # the definition line matches too
             and not call.startswith("test_")
@@ -550,6 +836,12 @@ def _infer_target_functions(
             # as the assert prefix above, .php-scoped.
             and not (php and call.startswith("expect"))
             and not (php and call in _PHP_CALL_NOISE)
+            # These libc names can be ordinary Python project functions.
+            # Preserve the existing suppression in all other language views.
+            and not (file_suffix != ".py" and call in (
+                "free", "malloc", "calloc", "memset", "memcpy",
+                "strlen", "strcmp", "printf", "fprintf", "snprintf",
+            ))
             and call not in ("print", "len", "str", "int", "list",
                              "dict", "set", "range", "type", "isinstance",
                              "hasattr", "getattr", "setattr", "super",
@@ -563,10 +855,7 @@ def _infer_target_functions(
                              # ``name(`` heuristic would otherwise
                              # misread as targets in C test bodies.
                              "if", "for", "while", "switch", "return",
-                             "sizeof", "defined", "free", "malloc",
-                             "calloc", "memset", "memcpy", "strlen",
-                             "strcmp", "printf", "fprintf", "snprintf",
-                             "exit")
+                             "sizeof", "defined", "exit")
             and call not in targets
         ):
             targets.append(call)
@@ -576,11 +865,69 @@ def _infer_target_functions(
     return targets
 
 
-def _extract_assertions(body: str) -> List[str]:
+def _python_assertion_noncode_spans(body: str) -> List[tuple[int, int]] | None:
+    """Closed token spans for literal/comment text in one bounded Python body.
+
+    This is statement-text ownership only, not pytest collection, binding or
+    execution proof. Unknown/truncated token streams retain the legacy view.
+    Public discovery has normalised newlines and bounded bodies at 5000 chars.
+    """
+    if len(body) > 5000 or "\r" in body:
+        return None
+    starts = [0]
+    for match in re.finditer("\n", body):
+        starts.append(match.end())
+    spans = []
+    try:
+        for part in tokenize.generate_tokens(StringIO(body).readline):
+            if part.type == tokenize.ERRORTOKEN:
+                return None  # incomplete lexical ownership retains whole legacy view
+            if tokenize.tok_name.get(part.type) not in {
+                "STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE", "COMMENT",
+            }:
+                continue
+            first_row, first_col = part.start
+            last_row, last_col = part.end
+            if not (1 <= first_row <= last_row <= len(starts)):
+                return None
+            first = starts[first_row - 1] + first_col
+            last = starts[last_row - 1] + last_col
+            if not 0 <= first <= last <= len(body):
+                return None
+            spans.append((first, last))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    return spans
+
+
+def _extract_assertions(body: str, *, file_suffix: str = "") -> List[str]:
     """Extract assertion statements from a test body."""
     assertions = []
+    noncode = _python_assertion_noncode_spans(body) if file_suffix == ".py" else None
 
+    go_view = None
+    if file_suffix == ".go" and re.match(r"func\s+Test[A-Z][A-Za-z0-9_]*\s*\(", body):
+        observed = _go_discovery_view(body)
+        if observed is None:
+            return []
+        go_view = observed[0]
     for match in _ASSERT_PATTERN.finditer(body):
+        if go_view is not None:
+            first = match.start() + len(match.group(0)) - len(match.group(0).lstrip())
+            if first >= len(go_view) or go_view[first].isspace():
+                continue
+        if noncode is not None:
+            # Match starts include indentation; compare its first non-layout
+            # character with lexical spans, retaining the original line text.
+            text = match.group(0)
+            first = match.start() + len(text) - len(text.lstrip())
+            if any(start <= first < end for start, end in noncode):
+                continue
+            # A recognized assertion spelling must end at a name boundary:
+            # "asserted" / "assertion_text" are ordinary identifiers.
+            boundary = match.start(1)
+            if re.fullmatch(r"\w{2}", body[boundary - 1:boundary + 1]):
+                continue
         assertion_text = match.group(0).strip()
         assertion_text = assertion_text[:120]
         assertions.append(assertion_text)

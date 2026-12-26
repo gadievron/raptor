@@ -426,6 +426,18 @@ def predecessor_admitted(dependency,root):
 _ABSENT = object()
 
 
+class _DictionaryDescriptorProbe:
+    pass
+
+
+_SHARED_DICTIONARY_DESCRIPTOR = type.__getattribute__(
+    _DictionaryDescriptorProbe, '__dict__')['__dict__']
+if (type(_SHARED_DICTIONARY_DESCRIPTOR) is not GetSetDescriptorType
+        or _SHARED_DICTIONARY_DESCRIPTOR.__objclass__ is not object
+        or _SHARED_DICTIONARY_DESCRIPTOR.__name__ != '__dict__'):
+    _SHARED_DICTIONARY_DESCRIPTOR = None
+
+
 def _capture_g_layout(cls, names):
     """Original definition-epoch DATA layout, never an issuer/grant."""
     if (type(cls) is not type or type(names) is not tuple or len(names) > 256
@@ -440,7 +452,9 @@ def _capture_g_layout(cls, names):
             continue
         dictionary = owner_namespace['__dict__']
         if (type(dictionary) is not GetSetDescriptorType
-                or dictionary.__objclass__ is not declaring_owner
+                or (dictionary.__objclass__ is not declaring_owner
+                    and not (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                             and dictionary.__objclass__ is object))
                 or dictionary.__name__ != '__dict__'):
             raise ValueError('ordinary_G_original_dictionary_descriptor')
         break
@@ -478,7 +492,9 @@ def _check_g_layout(layout):
                 and (type(dictionary) is not GetSetDescriptorType
                     or dictionary.__name__ != '__dict__'
                     or not any(base is dictionary.__objclass__ for base in mro)
-                    or type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary))):
+                    or (type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary
+                        and not (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                                 and dictionary.__objclass__ is object))))):
         raise ValueError('ordinary_G_original_layout_changed')
 
 

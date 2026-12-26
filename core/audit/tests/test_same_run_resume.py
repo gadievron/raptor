@@ -90,6 +90,7 @@ def _gap_keys(gaps):
 
 
 class TestOwnRunReuseFold:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrective_empty_strategies_row_reuses_on_resume(
             self, tmp_path):
         """Legacy None-end corrective history remains visible for fresh review."""
@@ -110,6 +111,7 @@ class TestOwnRunReuseFold:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrective_empty_strategies_row_reuses_on_resume_measured_current(
             self, tmp_path):
         """Separately measured current history preserves the strategy contract."""
@@ -136,6 +138,7 @@ class TestOwnRunReuseFold:
         assert "auth.c:check_pw" in sink
         assert sink["auth.c:check_pw"].verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_verified_own_entry_lands_in_sink(self, tmp_path):
         target = _write_target(tmp_path)
         run_dir = _run_dir(tmp_path, _entry(target))
@@ -149,6 +152,7 @@ class TestOwnRunReuseFold:
         assert "auth.c:check_pw" in sink
         assert sink["auth.c:check_pw"].run_id == "run1"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_drifted_own_entry_resurfaces_not_reused(self, tmp_path):
         target = _write_target(tmp_path)
         run_dir = _run_dir(tmp_path, _entry(target))
@@ -165,6 +169,7 @@ class TestOwnRunReuseFold:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_verdict_resurfaces_on_resume(self, tmp_path):
         target = _write_target(tmp_path)
         run_dir = _run_dir(tmp_path, _entry(target, verdict="error"))
@@ -177,6 +182,7 @@ class TestOwnRunReuseFold:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_default_fold_unchanged_without_own_run_reuse(self, tmp_path):
         """own_run_reuse off: blanket suppression, nothing imported —
         the historical single-process behaviour."""
@@ -190,6 +196,7 @@ class TestOwnRunReuseFold:
         assert "auth.c:check_pw" not in _gap_keys(gaps)
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_two_segment_resume_strategy_set_stable(self, tmp_path):
         # Simulated multi-segment resume on an unchanged tree: strategy
         # inference is a pure function of the stable checklist/target
@@ -214,6 +221,7 @@ class TestOwnRunReuseFold:
             )
             assert stats == {}, f"segment {segment}: {stats}"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_own_run_candidate_wins_over_project_index(self, tmp_path):
         """The run's own latest verdict beats a prior run's for the
         same function (first fold writes the sink; setdefault)."""
@@ -255,6 +263,7 @@ def _config(tmp_path, **over) -> OrchestratorConfig:
 
 
 class TestSameRunImportGuard:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_same_run_bypasses_own_journal_guard(self, tmp_path, monkeypatch):
         import core.audit.orchestrator as orch
         monkeypatch.setattr(
@@ -282,6 +291,7 @@ class TestSameRunImportGuard:
         assert resumed.reused is True
         assert resumed.reused_from_run == "run1"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_default_guard_still_skips_own_journal(self, tmp_path, monkeypatch):
         import core.audit.orchestrator as orch
         monkeypatch.setattr(
@@ -402,6 +412,7 @@ class TestMultiResumeCostContinuity:
         assert abs(booked - 175.0) < 1e-6
         assert note == "reconciled ledger"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unreconciled_predecessor_spend_survives(self, tmp_path):
         # Segment 1 dies hard: no cost-breakdown.json, only the
         # spend floor. Pre-fix, segment 2 booked $0 into its ledger
@@ -442,6 +453,7 @@ class TestMultiResumeCostContinuity:
         assert abs(booked - 34.2915) < 1e-6
         assert note == "reconciled ledger"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_journal_floor_rescues_legacy_broken_ledger(self, tmp_path):
         # A pre-fix own-segment-only ledger next to a journal whose
         # per-entry costs exceed it: the journal is the best surviving
@@ -527,6 +539,7 @@ class TestSameNamedSitesFold:
     def _strategies(self):
         return sorted(strategies_from_item(dict(_SITE_1), "conf.c"))
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_all_journaled_sites_stay_covered(self, tmp_path):
         target = _macro_target(tmp_path)
         strategies = self._strategies()
@@ -546,6 +559,7 @@ class TestSameNamedSitesFold:
             "— resurfacing either re-buys an already-paid review"
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unreviewed_same_named_site_still_surfaces(self, tmp_path):
         target = _macro_target(tmp_path)
         run_dir = tmp_path / "run1"
@@ -579,6 +593,7 @@ class TestSpanBoundCredits:
            "{\n", "    return 0;\n", "}\n"]
     )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reviewed_prototype_does_not_cover_unreviewed_body(
             self, tmp_path):
         target = tmp_path / "target"
@@ -697,6 +712,7 @@ class TestPerSiteEligibility:
     first same-named item mispaired the check by construction,
     refusing valid reuse and re-buying paid reviews on every resume."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_prototype_entry_admitted_at_its_own_site(self, tmp_path):
         # The PROTOTYPE's journal entry carries the prototype-item
         # strategies. Pre-fix it was refused ("strategy set changed")
@@ -722,6 +738,7 @@ class TestPerSiteEligibility:
             "only the unreviewed sibling stays a gap"
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_single_site_key_resolves_to_sole_item(self, tmp_path):
         """A unique name cannot repair a mismatching historical occurrence."""
         target = _write_target(tmp_path)
@@ -738,6 +755,7 @@ class TestPerSiteEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_zero_line_start_falls_back_to_first_site(self, tmp_path):
         """Both zero-site legacy rows fail admission before strategy comparison."""
         target = _collision_target(tmp_path)
@@ -852,6 +870,7 @@ class TestDarkRowResumeMatrix:
         return _gap_keys(gaps), sink
 
     @pytest.mark.parametrize("mode", _MODES)
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_dark_never_silently_suppressed(self, tmp_path, mode):
         gap_keys, sink = self._fold(tmp_path, mode, "dark")
         if mode in self._IMPORTING:
@@ -870,12 +889,14 @@ class TestDarkRowResumeMatrix:
             assert "auth.c:check_pw" not in sink, mode
 
     @pytest.mark.parametrize("mode", _MODES)
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_control_resurfaces_everywhere(self, tmp_path, mode):
         gap_keys, sink = self._fold(tmp_path, mode, "error")
         assert "auth.c:check_pw" in gap_keys, mode
         assert "auth.c:check_pw" not in sink, mode
 
     @pytest.mark.parametrize("mode", _MODES)
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_clean_control_suppresses_everywhere(self, tmp_path, mode):
         gap_keys, _ = self._fold(tmp_path, mode, "clean")
         assert "auth.c:check_pw" not in gap_keys, mode
@@ -927,6 +948,7 @@ class TestDarkRowVerifiedFoldRoutes:
         assert covered == set()
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_hashless_dark_row_never_credits(self, tmp_path):
         # Reuse requires positive hash evidence; a verified-but-
         # hashless dark row cannot import, so it must resurface.
@@ -971,6 +993,7 @@ class TestDarkRowVerifiedFoldRoutes:
         assert fold("clean", plain) == (set(), {})
         assert fold("clean", anchor) == ({key}, {})
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_dark_resurface_named_in_reuse_stats(self, tmp_path):
         # The resurfacing is attributable: the not-reusable split
         # names the driver so a resume's re-review storm is
@@ -1061,6 +1084,7 @@ class TestDarkRecordSurfaces:
         ("error", False),
         ("clean", True),
     ])
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_record_surface_dark_never_suppresses(
             self, tmp_path, status, suppressed):
         gap_keys = self._record_gaps(tmp_path, status)
@@ -1071,6 +1095,7 @@ class TestDarkRecordSurfaces:
         ("error", 0),
         ("clean", 1),
     ])
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_store_import_skips_dark_rows(self, tmp_path, verdict,
                                           marked):
         from core.coverage.importer import import_journal
@@ -1086,6 +1111,7 @@ class TestDarkRecordSurfaces:
             store.tool_coverage_of_range("auth.c", 1, 5)
         ) is bool(marked), verdict
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_store_import_skips_edge_rows(self, tmp_path):
         # An edge-contract row keys on the CALLER: marking its full
         # range would vanish a never-reviewed function from every
@@ -1118,6 +1144,7 @@ class TestDarkRecordSurfaces:
         return build_from_journal(run_dir)
 
     @pytest.mark.parametrize("verdict", ["dark", "error"])
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_screens_unresolved_rows(self, tmp_path, verdict):
         target = _write_target(tmp_path)
         record = self._build_record(
@@ -1129,12 +1156,14 @@ class TestDarkRecordSurfaces:
         assert record["functions_analysed"] == []
         assert record["journal_statuses"] == {verdict: 1}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_screens_edge_rows(self, tmp_path):
         target = _write_target(tmp_path)
         record = self._build_record(
             tmp_path, self._legacy_projection_entry(target, edge_callee="lib.c:callee"))
         assert record is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_keeps_earners_beside_screened_rows(self, tmp_path):
         target = _write_target(tmp_path)
         record = self._build_record(
@@ -1156,6 +1185,7 @@ class TestDarkRecordSurfaces:
         assert record["journal_statuses"].get("dark") == 1
         assert record["journal_statuses"].get("error") == 1
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_latest_per_key_prefers_correction(self, tmp_path):
         # A Reflexion correction — not the seed row — determines the
         # recorded status (the seed's first-seen-wins buried it).
@@ -1171,6 +1201,7 @@ class TestDarkRecordSurfaces:
         (fa,) = record["functions_analysed"]
         assert fa["status"] == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_later_unresolved_row_parks_credit(self, tmp_path):
         # Latest-per-key runs BEFORE the screen — the same order as
         # the store's journal import — so a settled review followed
@@ -1189,6 +1220,7 @@ class TestDarkRecordSurfaces:
         assert record["functions_analysed"] == []
         assert record["journal_statuses"] == {"error": 1}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_builder_record_feeds_no_covered_set_for_screened(
             self, tmp_path):
         # Lane composition: the builder's record, walked by the audit
@@ -1242,6 +1274,7 @@ class TestDarkRecordSurfaces:
         ) is bool(marked), status
 
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_current_bound_review_stays_journal_only_with_current_credit(
             self, tmp_path):
         from core.audit.gaps import _build_covered_set
@@ -1271,6 +1304,7 @@ class TestDarkRecordSurfaces:
         assert "auth.c:check_pw" not in _gap_keys(compute_gaps(
             _checklist(target), [record], out_dir=run))
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_current_bound_source_change_reopens_without_restamping(
             self, tmp_path):
         from core.coverage.importer import import_journal
@@ -1304,6 +1338,7 @@ class TestDarkRecordSurfaces:
         assert import_journal(store, project, _checklist(target)) == 0
         assert not store.tool_coverage_of_range("auth.c", 1, 5)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_current_bound_correction_retains_latest_status_without_projection(
             self, tmp_path):
         target = _write_target(tmp_path)
@@ -1332,6 +1367,7 @@ class TestOwnRunFoldSpendRefusal:
     fold keeps the historical degrade direction — it only grants
     coverage credit, never $0 imports."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_incomplete_journal_refuses_own_run_fold(
             self, tmp_path, monkeypatch):
         import core.coverage.journal as journal_mod
@@ -1350,6 +1386,7 @@ class TestOwnRunFoldSpendRefusal:
                 current_model="model-a",
             )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_incomplete_journal_degrades_plain_fold(
             self, tmp_path, monkeypatch):
         import core.coverage.journal as journal_mod

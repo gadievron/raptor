@@ -41,14 +41,96 @@ def _private_fixture_files():
 
 @pytest.fixture(autouse=True)
 def _isolate_scorecard():
-    """Suppress direct usage flushes until this fixture's owner exits."""
-    from core.llm.client import LLMClient
+    """Suppress this owner's direct flushes without forcing client import."""
+    import sys
+    import types
+    from importlib._bootstrap import _ModuleLockManager
+
+    name = "core.llm.client"
+    fields = types.ModuleType.__dict__["__dict__"]
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(
-            LLMClient, "flush_usage_to_scorecard",
-            lambda self, **kwargs: None,
-        )
-        yield
+        patched = set()
+
+        def isolate(module):
+            if not finder.active:
+                return
+            if not isinstance(module, types.ModuleType):
+                raise ImportError("scorecard isolation requires the real client module")
+            client = fields.__get__(module, types.ModuleType).get("LLMClient")
+            if client is None:
+                raise ImportError("scorecard isolation requires the completed client class")
+            if client not in patched:
+                patch.setattr(client, "flush_usage_to_scorecard", lambda self, **kwargs: None)
+                patched.add(client)
+
+        class OwnerLoader:
+            def __init__(self, spec):
+                self.spec = spec
+                self.original = spec.loader
+
+            def create_module(self, spec):
+                spec.loader = self.original
+                try:
+                    module = self.original.create_module(spec)
+                except BaseException:
+                    # No exec follows: leave the original failed-import metadata.
+                    raise
+                else:
+                    spec.loader = self
+                    return module
+
+            def exec_module(self, module):
+                self.spec.loader = self.original
+                if module.__loader__ is self:
+                    module.__loader__ = self.original
+                # The original code sees its original loader and spec metadata.
+                self.original.exec_module(module)
+                isolate(module)
+
+            def __getattr__(self, attr):
+                return getattr(self.original, attr)
+
+        class OwnerFinder:
+            active = True
+
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname != name or not self.active:
+                    return None
+                chain = tuple(sys.meta_path)
+                position = next((index for index, entry in enumerate(chain) if entry is self), None)
+                if position is None:
+                    return None
+                # Continue after this finder, preserving earlier finders and
+                # allowing nested owners to delegate without mutual recursion.
+                for existing in chain[position + 1:]:
+                    method = getattr(existing, "find_spec", None)
+                    if method is None:
+                        continue
+                    spec = method(fullname, path, target)
+                    if spec is not None:
+                        loader = spec.loader
+                        if (loader is None or not callable(getattr(loader, "create_module", None))
+                                or not callable(getattr(loader, "exec_module", None))):
+                            raise ImportError("scorecard isolation requires a module-exec client loader")
+                        spec.loader = OwnerLoader(spec)
+                        return spec
+                return None
+
+        finder = OwnerFinder()
+        try:
+            # This lock only waits for an existing import; it never imports the
+            # client. It also serializes later imports/reloads with retirement.
+            with _ModuleLockManager(name):
+                sys.meta_path.insert(0, finder)
+                module = sys.modules.get(name)
+                if module is not None:
+                    isolate(module)
+            yield
+        finally:
+            with _ModuleLockManager(name):
+                finder.active = False
+                sys.meta_path[:] = [entry for entry in sys.meta_path if entry is not finder]
+                patch.undo()
 
 
 @pytest.fixture

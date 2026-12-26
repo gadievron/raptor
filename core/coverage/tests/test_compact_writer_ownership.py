@@ -15,7 +15,7 @@ from core.coverage.tests.test_journal_compact import _reemission_run
 
 
 @pytest.fixture
-def rewrite(tmp_path, monkeypatch):
+def rewrite(tmp_path, monkeypatch, _owned_coverage_key_metadata):
     _reemission_run(tmp_path, n_functions=1, n_segments=3)
     journal = tmp_path / JOURNAL_FILENAME
     original = journal.read_bytes()

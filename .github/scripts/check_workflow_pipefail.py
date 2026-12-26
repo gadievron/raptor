@@ -71,6 +71,7 @@ error.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -176,245 +177,38 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
+_yaml_spec = importlib.util.spec_from_file_location(
+    'pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'),
+)
+if _yaml_spec is None:
+    raise AttributeError("'NoneType' object has no attribute 'loader'")
+workflow_source = importlib.util.module_from_spec(_yaml_spec)
+if _yaml_spec.loader is None:
+    raise AttributeError("'NoneType' object has no attribute 'exec_module'")
+_yaml_spec.loader.exec_module(workflow_source)
+
 def parse_steps(workflow_name: str, text: str) -> list[Step]:
-    """Extract every job's steps (name, shell, run body) without a
-    YAML dependency (the lint lane installs only pytest; gate scripts
-    are stdlib-only by convention). Assumes the repo's block style:
-    ``jobs:`` at column 0, one key per line — the same assumption the
-    other workflow-shape tests in .github/tests make.
-    """
-    lines = text.split("\n")
-    steps: list[Step] = []
+    """Inspect actual job steps, independent of YAML presentation."""
+    jobs = workflow_source.load_mapping(text).get('jobs', {})
+    if not isinstance(jobs, dict) or any(not isinstance(job, dict) for job in jobs.values()):
+        raise workflow_source.SourceError(f'{workflow_name}: literal jobs mapping required')
+    return [step for name, job in jobs.items() if 'steps' in job
+            for step in _step_records(workflow_name, name, job['steps'])]
 
-    jobs_at = None
-    for i, ln in enumerate(lines):
-        if ln.rstrip() == "jobs:":
-            jobs_at = i
-            break
-    if jobs_at is None:
-        return steps
-
-    job_indent = None
-    job_id = ""
-    steps_indent = None       # indent of the "steps:" key in this job
-    step_item_indent = None   # indent of each "- " step item
-    current: Step | None = None
-    run_indent = None         # indent of a step's "run:" key, while in body
-
-    key_re = re.compile(r"^([A-Za-z0-9_-]+):")
-
-    for ln in lines[jobs_at + 1:]:
-        if ln.strip() == "" or ln.lstrip().startswith("#"):
-            if current is not None and run_indent is not None:
-                current.run_body.append("")
-            continue
-        ind = _indent(ln)
-        stripped = ln.strip()
-
-        # New top-level section after jobs: (e.g. nothing in practice).
-        if ind == 0:
-            break
-
-        # Job boundary.
-        if job_indent is None:
-            job_indent = ind
-        if ind == job_indent and key_re.match(stripped):
-            job_id = key_re.match(stripped).group(1)
-            steps_indent = None
-            step_item_indent = None
-            current = None
-            run_indent = None
-            continue
-
-        # Inside a run body?
-        if current is not None and run_indent is not None:
-            if ind > run_indent:
-                current.run_body.append(ln)
-                continue
-            run_indent = None  # body ended; fall through
-
-        if stripped == "steps:":
-            steps_indent = ind
-            continue
-        sm = key_re.match(stripped)
-        if (sm and sm.group(1) == "steps"
-                and stripped[len("steps:"):].lstrip().startswith("[")):
-            raise UnsupportedFlowStyleError(
-                f"{workflow_name}: job {job_id!r} uses a flow-style "
-                f"`steps: [...]` list, which this lint cannot parse "
-                f"(it would see zero steps) — rewrite in block form"
-            )
-        if steps_indent is None:
-            continue
-        if current is None and stripped.startswith("["):
-            raise UnsupportedFlowStyleError(
-                f"{workflow_name}: job {job_id!r} uses a flow-style "
-                f"`steps:` list, which this lint cannot parse (it "
-                f"would see zero steps) — rewrite in block form"
-            )
-
-        # New step item.
-        if stripped.startswith("- ") or stripped == "-":
-            if step_item_indent is None:
-                step_item_indent = ind
-            if ind == step_item_indent:
-                current = Step(
-                    workflow=workflow_name, job=job_id,
-                    index=sum(
-                        1 for s in steps if s.job == job_id
-                    ),
-                )
-                steps.append(current)
-                # A step can open with its first key on the dash line.
-                stripped = stripped[1:].strip()
-                if not stripped:
-                    continue
-                if stripped.startswith("{"):
-                    raise UnsupportedFlowStyleError(
-                        f"{workflow_name}: job {job_id!r} has a "
-                        f"flow-style `- {{...}}` step, which this lint "
-                        f"cannot parse (its keys would be invisible) — "
-                        f"rewrite in block form"
-                    )
-                ind = ind + 2  # first-key position for the checks below
-
-        if current is None:
-            continue
-
-        m = key_re.match(stripped)
-        if m:
-            keyname = m.group(1)
-            value = stripped[len(keyname) + 1:].strip()
-            if keyname == "name" and not current.name:
-                current.name = value.strip("'\"")
-            elif keyname == "shell":
-                current.shell = value.strip("'\"")
-            elif keyname == "run":
-                if value in ("|", "|-", "|+", ">", ">-", ">+"):
-                    run_indent = ind
-                elif value:
-                    # A fully quoted scalar is YAML syntax, not shell
-                    # syntax — unwrap it so _has_pipe sees the pipe.
-                    current.run_body.append(_strip_yaml_quotes(value))
-    return steps
 
 
 def parse_action_steps(action_name: str, text: str) -> list[Step]:
-    """Composite-action variant of :func:`parse_steps`: one flat
-    ``steps:`` list under ``runs:`` instead of per-job lists, so the
-    literal ``runs`` stands in for the job in the finding key. Same
-    block-style assumptions as the workflow parser.
-    """
-    lines = text.split("\n")
-    steps: list[Step] = []
+    """Composite steps use the same decoder and shell detector as workflows."""
+    runs = workflow_source.load_mapping(text).get('runs', {})
+    if not isinstance(runs, dict):
+        raise workflow_source.SourceError(f'{action_name}: literal runs mapping required')
+    return _step_records(action_name, 'runs', runs['steps']) if 'steps' in runs else []
 
-    runs_at = None
-    for i, ln in enumerate(lines):
-        if ln.rstrip() == "runs:":
-            runs_at = i
-            break
-    if runs_at is None:
-        return steps
-
-    steps_indent = None
-    step_item_indent = None
-    current: Step | None = None
-    run_indent = None
-
-    key_re = re.compile(r"^([A-Za-z0-9_-]+):")
-
-    for ln in lines[runs_at + 1:]:
-        if ln.strip() == "" or ln.lstrip().startswith("#"):
-            if current is not None and run_indent is not None:
-                current.run_body.append("")
-            continue
-        ind = _indent(ln)
-        stripped = ln.strip()
-
-        # New top-level section after runs: — the block ended.
-        if ind == 0:
-            break
-
-        # Inside a run body?
-        if current is not None and run_indent is not None:
-            if ind > run_indent:
-                current.run_body.append(ln)
-                continue
-            run_indent = None  # body ended; fall through
-
-        if stripped == "steps:":
-            steps_indent = ind
-            continue
-        sm = key_re.match(stripped)
-        if (sm and sm.group(1) == "steps"
-                and stripped[len("steps:"):].lstrip().startswith("[")):
-            raise UnsupportedFlowStyleError(
-                f"{action_name}: flow-style `steps: [...]` list, which "
-                f"this lint cannot parse (it would see zero steps) — "
-                f"rewrite in block form"
-            )
-        if steps_indent is None:
-            continue
-        if current is None and stripped.startswith("["):
-            raise UnsupportedFlowStyleError(
-                f"{action_name}: flow-style `steps:` list, which this "
-                f"lint cannot parse (it would see zero steps) — "
-                f"rewrite in block form"
-            )
-
-        # New step item.
-        if stripped.startswith("- ") or stripped == "-":
-            if step_item_indent is None:
-                step_item_indent = ind
-            if ind == step_item_indent:
-                current = Step(
-                    workflow=action_name, job="runs", index=len(steps),
-                )
-                steps.append(current)
-                stripped = stripped[1:].strip()
-                if not stripped:
-                    continue
-                if stripped.startswith("{"):
-                    raise UnsupportedFlowStyleError(
-                        f"{action_name}: flow-style `- {{...}}` step, "
-                        f"which this lint cannot parse (its keys would "
-                        f"be invisible) — rewrite in block form"
-                    )
-                ind = ind + 2
-
-        if current is None:
-            continue
-
-        m = key_re.match(stripped)
-        if m:
-            keyname = m.group(1)
-            value = stripped[len(keyname) + 1:].strip()
-            if keyname == "name" and not current.name:
-                current.name = value.strip("'\"")
-            elif keyname == "shell":
-                current.shell = value.strip("'\"")
-            elif keyname == "run":
-                if value in ("|", "|-", "|+", ">", ">-", ">+"):
-                    run_indent = ind
-                elif value:
-                    # A fully quoted scalar is YAML syntax, not shell
-                    # syntax — unwrap it so _has_pipe sees the pipe.
-                    current.run_body.append(_strip_yaml_quotes(value))
-    return steps
 
 
 def _pipe_count(line: str) -> int:
-    code = _EXPR_RE.sub("", line)
-    code = _SQUOTE_RE.sub("''", code)
-    code = _DQUOTE_RE.sub('""', code)
-    # Trailing unquoted comment — word-boundary aware (see
-    # _COMMENT_RE): ``${FILE#./}`` and URL fragments are not
-    # comments, and truncating at a mid-word ``#`` hid real pipes.
-    m = _COMMENT_RE.search(code)
-    if m is not None:
-        code = code[:m.start()]
-    code = code.replace("||", "")
-    return code.count("|")
+    _, code = _shell_line_views(_EXPR_RE.sub("", line))
+    return code.replace("||", "").count("|")
 
 
 def _has_pipe(line: str) -> bool:
@@ -448,7 +242,7 @@ def _pipestatus_credit(line: str) -> bool:
     return "PIPESTATUS" in executable
 
 
-def _unprotected_pipes(step: Step) -> int:
+def _unprotected_pipes(step: Step, *, pipefail_on: bool = False) -> int:
     """Count of pipes in the step's body without protection IN EFFECT
     at the pipe. The pipefail credit is line-ordered: a ``set -o
     pipefail`` AFTER the pipeline (or revoked by ``set +o pipefail``
@@ -459,7 +253,6 @@ def _unprotected_pipes(step: Step) -> int:
     if any(_pipestatus_credit(ln) for ln in step.run_body):
         return 0
     pipes = 0
-    pipefail_on = False
     for ln in step.run_body:
         if _PIPEFAIL_RE.match(ln):
             pipefail_on = True
@@ -472,14 +265,13 @@ def _unprotected_pipes(step: Step) -> int:
     return pipes
 
 
+
 def step_findings(steps: list[Step]) -> list[Step]:
     findings = []
     for step in steps:
         if not step.run_body:
             continue
-        if step.shell == "bash":
-            continue
-        if step.shell in ("pwsh", "powershell"):
+        if step.shell in ("pwsh", "powershell", "python"):
             # Out of scope, not credited-safe: the gate polices bash's
             # missing pipefail, and the protections it can demand
             # (`set -o pipefail`, PIPESTATUS) are bash syntax a
@@ -487,7 +279,7 @@ def step_findings(steps: list[Step]) -> list[Step]:
             # no pipefail equivalent — native-command exit codes are
             # the author's job ($LASTEXITCODE) either way.
             continue
-        pipes = _unprotected_pipes(step)
+        pipes = _unprotected_pipes(step, pipefail_on=step.shell == "bash")
         if pipes:
             step.pipes = pipes
             findings.append(step)
@@ -496,8 +288,10 @@ def step_findings(steps: list[Step]) -> list[Step]:
 
 def scan_tree(root: Path) -> list[Step]:
     findings: list[Step] = []
-    # *.y*ml: GHA accepts both .yml and .yaml workflow files.
-    workflows = sorted((root / ".github" / "workflows").glob("*.y*ml"))
+    # The glob is only a candidate search: ignore lookalike extensions and
+    # directories rather than treating them as executable workflow source.
+    workflows = sorted(path for path in (root / ".github" / "workflows").glob("*.y*ml")
+                       if path.is_file() and path.suffix in (".yml", ".yaml"))
     for wf in workflows:
         steps = parse_steps(
             wf.name, wf.read_text(encoding="utf-8", errors="replace"),
@@ -510,13 +304,15 @@ def scan_tree(root: Path) -> list[Step]:
     # tests stop at the uses: boundary).
     actions_dir = root / ".github" / "actions"
     if actions_dir.is_dir():
-        for af in sorted(actions_dir.rglob("action.y*ml")):
+        for af in sorted(path for path in actions_dir.rglob("action.y*ml")
+                         if path.is_file() and path.name in ("action.yml", "action.yaml")):
             steps = parse_action_steps(
                 af.relative_to(root / ".github").as_posix(),
                 af.read_text(encoding="utf-8", errors="replace"),
             )
             findings.extend(step_findings(steps))
     return findings
+
 
 
 def load_baseline(path: Path) -> dict:
@@ -582,8 +378,8 @@ def main() -> int:
 
     try:
         findings = scan_tree(args.root)
-    except UnsupportedFlowStyleError as exc:
-        print(f"[pipefail] {exc}", file=sys.stderr)
+    except (OSError, workflow_source.SourceError) as exc:
+        print(f"[pipefail] cannot read workflow source: {exc}", file=sys.stderr)
         return 2
     by_key = {f.key: f for f in findings}
 
@@ -649,6 +445,40 @@ def main() -> int:
           f"({len(baseline)} baselined, {len(stale)} stale, "
           f"{len(shrunk)} shrunk).")
     return 0
+
+
+
+
+def _step_records(owner: str, job: str, raw_steps) -> list[Step]:
+    if not isinstance(raw_steps, list) or any(not isinstance(step, dict) for step in raw_steps):
+        raise workflow_source.SourceError(f'{owner}: literal steps sequence required')
+    steps = []
+    for index, raw in enumerate(raw_steps):
+        fields = {name: raw.get(name, '') for name in ('name', 'shell', 'run')}
+        if any(not isinstance(value, str) for value in fields.values()):
+            raise workflow_source.SourceError(f'{owner}: literal name/shell/run required')
+        step = Step(owner, job, index)
+        step.name = fields['name']
+        step.shell = fields['shell']
+        step.run_body = fields['run'].splitlines()
+        steps.append(step)
+    return steps
+
+
+def _shell_line_views(line: str) -> tuple[str, str]:
+    """Return uncommented text and its quote-masked pipeline view.
+
+    Keep positions and word boundaries while hiding quoted hashes/pipes;
+    status inspection still needs the original (possibly quoted) text.
+    This shares the detector's existing approximate quote grammar.
+    """
+    def mask(match):
+        return "x" * len(match.group())
+
+    code = _DQUOTE_RE.sub(mask, _SQUOTE_RE.sub(mask, line))
+    comment = _COMMENT_RE.search(code)
+    end = comment.start() if comment is not None else len(line)
+    return line[:end], code[:end]
 
 
 if __name__ == "__main__":

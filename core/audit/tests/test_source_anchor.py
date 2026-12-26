@@ -17,6 +17,9 @@ from core.staleness import hash_span
 from core.audit.source_anchor import parse_source_anchor
 
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
 def test_bound_source_change_outside_span_cannot_suppress_review(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     target = tmp_path / "target"

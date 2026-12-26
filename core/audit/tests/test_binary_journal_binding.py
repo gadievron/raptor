@@ -12,11 +12,13 @@ from core.audit.orchestrator import OrchestratorConfig, StudyQueue
 from core.audit.tests.test_binary_review_availability import _reviewer
 from core.inventory import save_checklist
 from core.inventory.binary_builder import binary_path_key
+from core.llm.budget_errors import LLMBudgetExceededError
+from core.security._retirement_exception import exception_state
 from packages.ghidra.model import REDatabase, REFunction
 
 
 @pytest.fixture
-def owned_binary_review(tmp_path):
+def owned_binary_review(tmp_path, _owned_audit_key_metadata):
     target, out = tmp_path / "owned.bin", tmp_path / "out"
     original = b"owned review module, not an executable"
     target.write_bytes(original)
@@ -34,12 +36,27 @@ def owned_binary_review(tmp_path):
     context = assemble_binary_context(target_path=target, file_path=key, function_name="f", db=database)
     reviewer, calls = _reviewer()
     runtime = AuditKnowledgeRuntime(target, StudyQueue(), deadline=float("inf"), window=0)
-    outcome = runtime.wrap_review(reviewer)(context, OrchestratorConfig(target_path=target, out_dir=out))
-    assert len(calls) == 1 and outcome.status == "clean"
+    primary = None
     try:
+        outcome = runtime.wrap_review(reviewer)(context, OrchestratorConfig(target_path=target, out_dir=out))
+        assert len(calls) == 1 and outcome.status == "clean"
         yield target, out, gap, outcome, runtime, original
+    except BaseException as error:
+        primary = error
+        raise
     finally:
-        runtime.close("test_complete")
+        # Close failed setup as well as a yielded fixture, before metadata retires.
+        try:
+            runtime.close("test_complete")
+        except BaseException:
+            # A close fault must not replace the original budget stop or interrupt.
+            if primary is not None and (
+                not isinstance(primary, Exception)
+                or isinstance(primary, LLMBudgetExceededError)
+            ):
+                selected, trace = exception_state(primary)
+                raise BaseException.with_traceback(selected, trace)
+            raise
 
 
 def test_module_changed_after_review_cannot_receive_journal_ack(owned_binary_review):
@@ -135,6 +152,7 @@ def test_binary_anchor_does_not_alias_distinct_full_digests():
     assert binary_item_hash({"sha256": left}, item) != binary_item_hash({"sha256": right}, item)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_legacy_short_binary_anchor_cannot_suppress_a_full_digest_occurrence(tmp_path):
     from core.audit.gaps import compute_gaps
     from core.audit.journal import ReviewJournalEntry, append_entry, merge_into_index, now_iso

@@ -219,7 +219,7 @@ def owned_call_scope(admit: Admission, *, work_id: str | None = None,
                 _retire_original_preparation(scope)
 
 
-def accounting_context_kwargs(client: object, *, work_id: str | None,
+def _accounting_context_kwargs(client: object, *, work_id: str | None,
                               beneficiaries: tuple[str, ...]) -> dict:
     """Forward pipeline provenance only to an explicit accounting protocol."""
     try:
@@ -303,7 +303,7 @@ class _ObservedClient:
                 raise
             except Exception as error:
                 raise KnowledgeCallRefused("checkpoint_original_admission_unavailable") from error
-        owned = accounting_context_kwargs(
+        owned = _accounting_context_kwargs(
             self.__wrapped__, work_id=self._scope.work_id,
             beneficiaries=self._scope.beneficiaries,
         )

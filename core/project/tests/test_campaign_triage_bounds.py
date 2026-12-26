@@ -44,13 +44,13 @@ def assert_refusal(result, reason, severity):
 
 
 def test_run_path_overflow_refuses_before_evidence_reads(runs, monkeypatch):
-    from core.project.correlate import correlate_sandbox_triage
+    from core.project.correlate import _correlate_sandbox_triage
     directories = [runs([escape("ptrace")]), runs([escape("bpf")])]
     monkeypatch.setattr(campaign, "MAX_CAMPAIGN_RUNS", 1, raising=False)
     def unexpected_read(*args):
         pytest.fail("over-budget input must be refused before reading evidence")
     monkeypatch.setattr(campaign, "_read_entry", unexpected_read)
-    result = correlate_sandbox_triage(directories)
+    result = _correlate_sandbox_triage(directories)
     assert_refusal(result, "run-path", "elevated")
     assert result["aggregation"]["runs_considered"] == 0
 

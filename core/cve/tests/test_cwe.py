@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.cve.cwe import canonicalize_cwe, cwe_dir_slug, format_cwe
+from core.cve.cwe import canonicalize_cwe, _cwe_dir_slug, format_cwe
 
 
 class TestCanonicalize:
@@ -41,10 +41,10 @@ class TestDirSlug:
         ("CWE-416", "cwe-416"),
     ])
     def test_valid(self, raw, expected):
-        assert cwe_dir_slug(raw) == expected
+        assert _cwe_dir_slug(raw) == expected
 
     def test_invalid_returns_none(self):
-        assert cwe_dir_slug("garbage") is None
+        assert _cwe_dir_slug("garbage") is None
 
 
 class TestFormatCwe:
@@ -74,7 +74,7 @@ class TestUnicodeDigits:
     digits only (the epss/vulnrichment sibling regexes carry the same
     pin)."""
 
-    @pytest.mark.parametrize("helper", [canonicalize_cwe, cwe_dir_slug])
+    @pytest.mark.parametrize("helper", [canonicalize_cwe, _cwe_dir_slug])
     def test_non_ascii_digits_rejected(self, helper):
         assert helper("CWE-١٢١") is None       # Arabic-Indic
         assert helper("cwe-۱۲۱") is None       # Extended Arabic-Indic

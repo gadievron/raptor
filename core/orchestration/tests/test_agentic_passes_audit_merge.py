@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 
 from core.orchestration.agentic_passes import (
     _load_audit_findings,
-    convert_audit_to_validate,
+    _convert_audit_to_validate,
     run_validate_postpass,
 )
 from core.orchestration.tests.test_agentic_passes import (
@@ -54,7 +54,7 @@ def _audit_finding(n: int = 1, **kw) -> dict:
 class ConvertAuditToValidateTests(unittest.TestCase):
 
     def test_field_mapping(self):
-        out = convert_audit_to_validate([_audit_finding()])
+        out = _convert_audit_to_validate([_audit_finding()])
         self.assertEqual(len(out), 1)
         f = out[0]
         self.assertEqual(f["id"], "AUDIT-001")
@@ -69,13 +69,13 @@ class ConvertAuditToValidateTests(unittest.TestCase):
                          "len unchecked before memcpy")
 
     def test_description_falls_back_to_title(self):
-        out = convert_audit_to_validate([
+        out = _convert_audit_to_validate([
             _audit_finding(description="", title="the title"),
         ])
         self.assertEqual(out[0]["description"], "the title")
 
     def test_non_dict_entries_skipped(self):
-        out = convert_audit_to_validate([None, "x", _audit_finding()])
+        out = _convert_audit_to_validate([None, "x", _audit_finding()])
         self.assertEqual(len(out), 1)
 
 

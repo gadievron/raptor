@@ -442,7 +442,7 @@ def _clean_go_caches(work_dir: Path) -> None:
             logger.warning("Corpus Go cache retained after failed cleanup: %s", p)
 
 
-def process_pair(
+def _process_pair(
     pair: CveFixPair, *, work_dir: Path, codeql_bin: str = DEFAULT_CODEQL_BIN,
     fetch_timeout: int = 150, build_timeout: int = 240, analyze_timeout: int = 180,
     build_mode: str | None = None,
@@ -566,7 +566,7 @@ def walk(
             if limit is not None and n >= limit:
                 break
             try:
-                res = process_pair(pair, work_dir=work_dir, codeql_bin=codeql_bin,
+                res = _process_pair(pair, work_dir=work_dir, codeql_bin=codeql_bin,
                                    fetch_timeout=fetch_timeout,
                                    build_timeout=build_timeout,
                                    analyze_timeout=analyze_timeout,
@@ -594,7 +594,7 @@ def walk(
     return summary
 
 
-def promote_misses(
+def _promote_misses(
     results_db: Path, *,
     work_dir: Path,
     codeql_bin: str = DEFAULT_CODEQL_BIN,
@@ -634,7 +634,7 @@ def promote_misses(
             n += 1
             pair = CveFixPair(cve_id, cwe, repo_url, lang, fix_hash, parent_hash)
             try:
-                res = process_pair(pair, work_dir=work_dir, codeql_bin=codeql_bin,
+                res = _process_pair(pair, work_dir=work_dir, codeql_bin=codeql_bin,
                                    build_timeout=build_timeout, build_mode="autobuild")
             except Exception as exc:  # noqa: BLE001
                 log(f"  [{n}/{len(rows)}] {cve_id} {cwe}: "
@@ -716,7 +716,7 @@ def main(argv=None) -> None:
                    "max_disk_cache_mb": a.max_disk_cache},
     )
     if a.promote:
-        summary = promote_misses(
+        summary = _promote_misses(
             a.results, work_dir=a.work_dir, codeql_bin=a.codeql_bin,
             promote_languages=a.promote_languages, limit=a.limit, log=log,
         )

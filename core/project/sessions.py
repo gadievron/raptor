@@ -636,7 +636,7 @@ def _identity_for(pid: int) -> dict[str, str] | None:
     return fields
 
 
-def record_session(project: str | None, pid: int | None = None,
+def _record_session(project: str | None, pid: int | None = None,
                    token: str | None = None,
                    seeded_by: str | None = None) -> int | None:
     """Bind this session to *project* (None REMOVES the entry — the
@@ -788,7 +788,7 @@ def bind_session(project: str | None, pid: int | None = None,
                  seeded_by: str | None = None) -> int | None:
     """In-session binding write: ``None`` means bound-to-none (sentinel
     ``-``), NOT entry removal. This is what ``/project none`` calls."""
-    return record_session(
+    return _record_session(
         NONE_SENTINEL if project is None else project, pid=pid,
         seeded_by=seeded_by)
 
@@ -1019,7 +1019,7 @@ def read_sessions(prune: bool = True,
 # advisory surfaces (unchanged semantics)
 # ---------------------------------------------------------------------------
 
-def other_sessions(project: str, exclude_pid: int | None = None) -> list[dict]:
+def _other_sessions(project: str, exclude_pid: int | None = None) -> list[dict]:
     """Live sessions (other than *exclude_pid*) with *project* active."""
     from core.security.log_sanitisation import sanitise_for_terminal
     out = []
@@ -1043,7 +1043,7 @@ def awareness_lines(project: str, exclude_pid: int | None = None) -> list[str]:
     return [
         f"project {project} is also active in session pid {e['pid']} "
         f"(since {e['since']})"
-        for e in other_sessions(project, exclude_pid)
+        for e in _other_sessions(project, exclude_pid)
     ]
 
 

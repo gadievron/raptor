@@ -61,7 +61,7 @@ _GLANCE_QUESTION_SECURITY = (
 )
 
 
-def format_batch_prompt(
+def _format_batch_prompt(
     contexts: list[dict[str, Any]],
     *,
     model_id: str = "",
@@ -146,7 +146,7 @@ _BATCH_STATUSES = frozenset((
 ))
 
 
-def parse_batch_response(
+def _parse_batch_response(
     raw: str,
     contexts: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -301,7 +301,7 @@ def make_batch_review_fn(
         keyed match. Raises whatever ``generate`` raises — the caller
         decides between error-routing and refusal bisection.
         """
-        prompt, system_prompt = format_batch_prompt(
+        prompt, system_prompt = _format_batch_prompt(
             contexts,
             model_id=model_name or getattr(llm_client, "model_name", "") or "",
         )
@@ -361,7 +361,7 @@ def make_batch_review_fn(
         cost = getattr(response, "cost", 0.0)
         per_cost = cost / len(contexts) if contexts else 0.0
 
-        results = parse_batch_response(raw_text, contexts)
+        results = _parse_batch_response(raw_text, contexts)
 
         # Keyed lookup by file:function:line_start (line_start is the
         # echo field the schema requires the model to copy). A bare

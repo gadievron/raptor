@@ -25,6 +25,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
 
 import core.coverage.journal as journal_mod
 from core.coverage import journal_mac
@@ -55,8 +58,50 @@ _HYPS = [
 ]
 
 
-def _entry(i: int, **over) -> ReviewJournalEntry:
-    fields = dict(
+if TYPE_CHECKING:
+    from typing import TypedDict, Unpack
+
+    class _EntryOptional(TypedDict, total=False):
+        line_start: int
+        line_end: int | None
+        strategies: list[str]
+        model: str | None
+        body: str
+        cwe: str | None
+        cost_usd: float | None
+        validate_verdict: str | None
+        prior_review: str | None
+        reused: bool | None
+        reused_from_run: str | None
+        domain_model_hash: str | None
+        domain_concepts_available: list[str]
+        invariants_available: list[str]
+        hypotheses: list[dict[str, str]]
+        body_offload: dict[str, object] | None
+        edge_callee: str | None
+        producer: str | None
+        provisional: bool | None
+        lesson: str | None
+
+    class _EntryFields(_EntryOptional):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
+
+    class _EntryOverrides(_EntryOptional, total=False):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
+
+
+def _entry(i: int, **over: Unpack[_EntryOverrides]) -> ReviewJournalEntry:
+    fields: _EntryFields = dict(
         ts=now_iso(),
         run_id="audit-run",
         file=f"src/f{i % 7}.c",
@@ -91,6 +136,7 @@ def _index_rows(project: Path) -> dict[str, dict]:
     return doc["entries"]
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestSlimAtMerge:
     def test_fat_clean_row_merges_as_stub(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
@@ -176,6 +222,7 @@ class TestSlimAtMerge:
         assert on_disk < fat / 3
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestEligibility:
     def test_protected_rows_never_slim(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
@@ -249,6 +296,7 @@ class TestEligibility:
         assert row["body_offload"] == run_ptr
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestMacTiers:
     def test_verified_row_restamps_verified(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
@@ -314,6 +362,7 @@ class TestMacTiers:
         assert journal_mac.entry_provenance(entry) == "verified"
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestConsumersOnSlimRows:
     """The census-critical consumers, exercised on INDEX stubs."""
 
@@ -410,6 +459,7 @@ class TestConsumersOnSlimRows:
         assert finding.body == _BODY
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestQuarantinedRowsStayWhole:
     def test_unparseable_row_never_slims(self, tmp_path: Path) -> None:
         # A row the reader quarantines (wrong-typed field) must pass

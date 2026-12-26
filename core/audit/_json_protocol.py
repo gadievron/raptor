@@ -39,10 +39,16 @@ def _check_tree(value):
 
 def encode(value, limit):
     _check_tree(value)
-    payload = json.dumps(value, allow_nan=False, ensure_ascii=True).encode('ascii')
-    if len(payload) > limit:
-        raise ValueError('JSON record exceeds byte budget')
-    return payload
+    chunks = []
+    size = 0
+    encoder = json.JSONEncoder(allow_nan=False, ensure_ascii=True)
+    for chunk in encoder.iterencode(value):
+        part = chunk.encode('ascii')
+        size += len(part)
+        if size > limit:
+            raise ValueError('JSON record exceeds byte budget')
+        chunks.append(part)
+    return b''.join(chunks)
 
 
 def _unique(pairs):
@@ -59,8 +65,8 @@ def _nonfinite(value):
 
 
 def decode(payload, limit):
-    if not isinstance(payload, bytes) or len(payload) > limit:
+    if not isinstance(payload, bytes) or bytes.__len__(payload) > limit:
         raise ValueError('JSON record exceeds byte budget')
-    value = json.loads(payload.decode('utf-8'), object_pairs_hook=_unique, parse_constant=_nonfinite)  # json-budget: byte length checked above; nesting/node budget checked below.
+    value = json.loads(bytes.decode(payload, 'utf-8'), object_pairs_hook=_unique, parse_constant=_nonfinite)  # json-budget: byte length checked above; nesting/node budget checked below.
     _check_tree(value)
     return value

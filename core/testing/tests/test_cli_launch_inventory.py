@@ -347,3 +347,105 @@ def test_inventory_does_not_reuse_analysis_across_source_changes(tmp_path):
     path.write_text("def broken(\n")
     with pytest.raises(SyntaxError):
         inventory(tmp_path, [path.name])
+
+
+def test_repeated_alias_diamond_keeps_exact_launch_contract_with_bounded_cpu():
+    from core.testing.wallclock import cpu_budget
+
+    lines = ['import subprocess', 'alias0 = subprocess']
+    for index in range(1, 21):
+        lines.extend([f'alias{index} = alias{index - 1}'] * 2)
+    lines.append("alias20.run(['libexec/raptor-threat-model', 'show'])")
+    with cpu_budget(1.0, what='repeated launch alias diamond'):
+        sites = process_sites('tests/test_router.py', '\n'.join(lines))
+    assert len(sites) == 1
+    assert sites[0]['callees'] == ['subprocess.run']
+    assert sites[0]['scope'] == ''
+    assert sites[0]['command_references'] == ['libexec/raptor-threat-model', 'show']
+
+
+@pytest.mark.parametrize("caller", [
+    "import root_loader as gate\ndef caller(root):\n    return gate.load(root)\n",
+    "from root_loader import load as run\ndef caller(root):\n    return run(root)\n",
+])
+def test_scripts_import_keeps_root_loader_callers_visible(tmp_path, caller):
+    from core.testing.cli_launch_inventory import inventory, source_witnesses
+
+    sources = {
+        ".github/scripts/root_loader.py": (
+            "raise AssertionError('inventory must not import this source')\n"
+            "def load(root):\n"
+            "    path = root / 'inventory.py'\n"
+            "    spec = factory(path)\n"
+            "    module = create_module(spec)\n"
+            "    spec.loader.exec_module(module)\n"
+            "    return module\n"
+        ),
+        ".github/scripts/tests/test_caller.py": caller,
+    }
+    for path, source in sources.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+    rows = inventory(tmp_path, list(sources))
+    assert {(row["path"], row["scope"]) for row in rows} == {
+        (".github/scripts/root_loader.py", "load"),
+        (".github/scripts/tests/test_caller.py", "caller"),
+    }
+    assert next(row for row in rows if row["scope"] == "caller")["callees"] == [
+        "root_loader.load"]
+    assert set(source_witnesses(tmp_path, list(sources), rows)) == set(sources)
+
+
+def test_scripts_import_witnesses_data_dependencies_and_same_name_sources(tmp_path):
+    from core.testing.cli_launch_inventory import inventory, source_witnesses
+
+    sources = {
+        ".github/scripts/test_helper.py": (
+            "from test_inputs import environment\nimport subprocess\n"
+            "def launch():\n    return subprocess.run(['owned'], env=environment())\n"
+        ),
+        "test_helper.py": "def launch():\n    return 'different source'\n",
+        ".github/scripts/test_inputs.py": "def environment():\n    return {}\n",
+        ".github/scripts/tests/test_caller.py": "from test_helper import launch\nlaunch()\n",
+    }
+    for path, source in sources.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+    rows = inventory(tmp_path, list(sources))
+    first = source_witnesses(tmp_path, list(sources), rows)
+    assert set(first) == set(sources)
+    assert any(row["path"] == ".github/scripts/tests/test_caller.py" for row in rows)
+    (tmp_path / ".github/scripts/test_inputs.py").write_text(
+        "def environment():\n    return {'changed': 'source data'}\n")
+    second = source_witnesses(tmp_path, list(sources), rows)
+    assert {path for path in first if first[path] != second[path]} == {
+        ".github/scripts/test_inputs.py"}
+
+
+def test_scripts_import_keeps_transitive_duplicate_calls_distinct(tmp_path):
+    from core.testing.cli_launch_inventory import inventory
+
+    sources = {
+        ".github/scripts/root_loader.py": (
+            "def load(root):\n    loader.exec_module(root)\n"
+        ),
+        ".github/scripts/root_bridge.py": (
+            "from root_loader import load\ndef bridge(root):\n    return load(root)\n"
+        ),
+        ".github/scripts/tests/test_caller.py": (
+            "from root_bridge import bridge as imported\nalias = imported\n"
+            "def caller(root):\n    alias(root); alias(root)\n"
+        ),
+    }
+    for path, source in sources.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+    rows = inventory(tmp_path, list(sources))
+    callers = [row for row in rows if row["path"].endswith("test_caller.py")]
+    assert len(rows) == 4
+    assert len(callers) == 2
+    assert callers[0]["signature"] == callers[1]["signature"]
+    assert callers[0]["column"] != callers[1]["column"]

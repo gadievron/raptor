@@ -319,7 +319,7 @@ class TestNonPipes:
         assert [f.key for f in findings] == ["wf.yml::build::step-0"]
 
 
-class TestFlowStyleRefusal:
+class TestFlowStyleDetection:
     """Flow-style steps never match the block-form parser (it would
     see zero steps and every pipe would be invisible), so they must
     fail loudly instead of passing silently."""
@@ -333,8 +333,8 @@ class TestFlowStyleRefusal:
             "    runs-on: ubuntu-latest\n"
             "    steps: [{name: x, run: false | tee gate.log}]\n"
         ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
+        findings = lint.scan_tree(root)
+        assert len(findings) == 1 and findings[0].name == "x"
 
     def test_flow_style_steps_on_next_line_refused(self, lint, tmp_path):
         root = _tree(tmp_path, (
@@ -346,15 +346,15 @@ class TestFlowStyleRefusal:
             "    steps:\n"
             "      [{name: x, run: false | tee gate.log}]\n"
         ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
+        findings = lint.scan_tree(root)
+        assert len(findings) == 1 and findings[0].name == "x"
 
     def test_flow_style_step_item_refused(self, lint, tmp_path):
         root = _tree(tmp_path, _wf(
             "      - {name: x, run: false | tee gate.log}\n"
         ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
+        findings = lint.scan_tree(root)
+        assert len(findings) == 1 and findings[0].name == "x"
 
     def test_flow_style_action_steps_refused(self, lint, tmp_path):
         root = _action_tree(tmp_path, (
@@ -364,8 +364,8 @@ class TestFlowStyleRefusal:
             "  using: composite\n"
             "  steps: [{name: x, run: false | tee gate.log}]\n"
         ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
+        findings = lint.scan_tree(root)
+        assert len(findings) == 1 and findings[0].name == "x"
 
     def test_main_reports_flow_style_and_exits_2(
         self, lint, tmp_path, monkeypatch, capsys,
@@ -384,8 +384,8 @@ class TestFlowStyleRefusal:
             "check_workflow_pipefail.py",
             "--root", str(root), "--baseline", str(baseline),
         ])
-        assert lint.main() == 2
-        assert "flow-style" in capsys.readouterr().err
+        assert lint.main() == 1
+        assert "pipeline without pipefail protection" in capsys.readouterr().out
 
 
 class TestBaselineSemantics:
@@ -630,3 +630,218 @@ class TestCompositeActions:
             "actions/demo/action.yml::runs::Fetch",
             "wf.yml::build::Run gate",
         ]
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('entry', ['lookalike', 'directory'])
+def test_pipeline_scan_ignores_non_runtime_yaml_members(lint, tmp_path, kind, entry):
+    if kind == 'workflow':
+        path = tmp_path / '.github/workflows' / ('fixture.yjunkml' if entry == 'lookalike' else 'fixture.yml')
+        body = UNPROTECTED_TEE
+    else:
+        path = tmp_path / '.github/actions/fixture' / ('action.yjunkml' if entry == 'lookalike' else 'action.yml')
+        body = ('runs:\n  using: composite\n  steps:\n'
+                '    - name: Gate\n      shell: bash -e {0}\n      run: gate | tee log\n')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if entry == 'directory':
+        path.mkdir()
+    else:
+        path.write_text(body)
+    assert lint.scan_tree(tmp_path) == []
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('suffix', ['yml', 'yaml'])
+def test_pipeline_scan_retains_both_actual_yaml_file_types(lint, tmp_path, kind, suffix):
+    if kind == 'workflow':
+        path = tmp_path / '.github/workflows' / ('fixture.' + suffix)
+        body = UNPROTECTED_TEE
+    else:
+        path = tmp_path / '.github/actions/fixture' / ('action.' + suffix)
+        body = ('runs:\n  using: composite\n  steps:\n'
+                '    - name: Gate\n      shell: bash -e {0}\n      run: gate | tee log\n')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body)
+    findings = lint.scan_tree(tmp_path)
+    assert len(findings) == 1
+    assert findings[0].workflow == (path.name if kind == 'workflow' else path.relative_to(tmp_path / '.github').as_posix())
+
+
+def _status_comment_fixture(tmp_path, kind, lines):
+    if kind == 'workflow':
+        return _tree(tmp_path, _wf('      - name: Gate\n        run: |\n' +
+                                  ''.join('          ' + line + '\n' for line in lines)))
+    path = tmp_path / '.github/actions/owned/action.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text('runs:\n  using: composite\n  steps:\n    - name: Gate\n'
+                    '      shell: bash -e {0}\n      run: |\n' +
+                    ''.join('        ' + line + '\n' for line in lines))
+    return tmp_path
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('lines', [
+    ['false | true # inspect PIPESTATUS elsewhere'],
+    ['false | true # ${PIPESTATUS[@]}'],
+    ['false | true', 'echo done # ${PIPESTATUS[@]}'],
+])
+def test_inline_pipestatus_comments_do_not_protect_pipeline(lint, tmp_path, kind, lines):
+    root = _status_comment_fixture(tmp_path, kind, lines)
+    assert len(lint.scan_tree(root)) == 1
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('read', [
+    'saved=("${PIPESTATUS[@]}") # actual inspection',
+    'printf "# %s" "${PIPESTATUS[@]}"',
+    'echo value#${PIPESTATUS[0]}',
+])
+def test_real_status_reads_survive_quoted_and_midword_hashes(lint, tmp_path, kind, read):
+    root = _status_comment_fixture(tmp_path, kind, ['false | true', read])
+    assert lint.scan_tree(root) == []
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+def test_full_line_status_comment_still_has_no_credit(lint, tmp_path, kind):
+    root = _status_comment_fixture(tmp_path, kind, ['false | true', '# inspect PIPESTATUS'])
+    assert len(lint.scan_tree(root)) == 1
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('style,protected', [
+    ('quoted-run', False), ('aliased-run', False), ('flow-steps', False),
+    ('aliased-shell', True), ('aliased-custom-shell', False),
+])
+def test_real_yaml_scalar_and_alias_steps_reach_pipeline_detector(lint, tmp_path, kind, style, protected):
+    # Literal source witnesses; no script is executed.
+    script = 'false | tee owned.log'
+    head = ''
+    shell = 'bash' if protected else ''
+    if style == 'aliased-custom-shell':
+        shell = 'bash -e {0}'
+    if style == 'quoted-run':
+        body = '      - name: Owned\n        run: "' + script + '"\n'
+    elif style == 'aliased-run':
+        head = 'x-command: &command "' + script + '"\n'
+        body = '      - name: Owned\n        run: *command\n'
+    elif style == 'flow-steps':
+        body = '      - {name: Owned, run: "' + script + '"}\n'
+    else:
+        head = 'x-shell: &shell ' + json.dumps(shell) + '\n'
+        body = '      - name: Owned\n        shell: *shell\n        run: |\n          ' + script + '\n'
+    if kind == 'workflow':
+        source = head + _wf(body)
+        root = _tree(tmp_path, source)
+        expected = 'wf.yml::build::Owned'
+    else:
+        source = head + 'runs:\n  using: composite\n  steps:\n' + body
+        path = tmp_path / '.github/actions/owned/action.yml'
+        path.parent.mkdir(parents=True)
+        path.write_text(source)
+        root = tmp_path
+        expected = 'actions/owned/action.yml::runs::Owned'
+    assert [step.key for step in lint.scan_tree(root)] == ([] if protected else [expected])
+
+
+@pytest.mark.parametrize('source', [
+    'jobs: [unsupported]\n',
+    'jobs:\n  build:\n    steps: [{run: []}]\n',
+    'jobs:\n  build:\n    steps: [{run: "false | true", run: "echo decoy"}]\n',
+    'jobs: {build: {steps: [{run: !unsupported "echo owned"}]}}\n',
+])
+def test_ambiguous_yaml_is_a_usage_failure_not_a_clean_scan(lint, tmp_path, monkeypatch, capsys, source):
+    root = _tree(tmp_path, source)
+    baseline = tmp_path / 'unchanged.json'
+    baseline.write_text('{"owned": {"note": "preserve"}}')
+    original = baseline.read_bytes()
+    monkeypatch.setattr('sys.argv', ['check_workflow_pipefail.py', '--root', str(root),
+                                    '--baseline', str(baseline), '--write-baseline'])
+    assert lint.main() == 2
+    assert baseline.read_bytes() == original
+    assert 'cannot read workflow source' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('workflow,job,python_id', [
+    ('lint.yml', 'repo-invariants', 'invariant_python'),
+    ('miswiring-scan.yml', 'repository-contracts', 'python'),
+])
+@pytest.mark.parametrize('state', ['success', 'missing-pin', 'pip-failure'])
+def test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure(
+    tmp_path, workflow, job, python_id, state,
+):
+    import os
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+    spec = importlib.util.spec_from_file_location('pipeline_bootstrap_yaml', _SCRIPT.with_name('ci_workflow_yaml.py'))
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    source = reader.load_mapping((REPO_ROOT / '.github/workflows' / workflow).read_text())
+    steps = source['jobs'][job]['steps']
+    installs = [step for step in steps if step.get('id') == 'pipeline_yaml']
+    assert len(installs) == 1
+    install = installs[0]
+    gates = [step for step in steps if 'python3 .github/scripts/check_workflow_pipefail.py' in step.get('run', '')]
+    assert len(gates) == 1
+    for step in (install, gates[0]):
+        assert '!cancelled()' in step['if']
+        assert "steps." + python_id + ".outcome == 'success'" in step['if']
+        assert 'continue-on-error' not in step
+    assert "steps.pipeline_yaml.outcome == 'success'" in gates[0]['if']
+    assert steps.index(install) < steps.index(gates[0])
+    repo = tmp_path / 'repo'
+    scripts = repo / '.github/scripts'
+    scripts.mkdir(parents=True)
+    selector = _SCRIPT.with_name('ci_tool_requirement.py')
+    (scripts / selector.name).write_bytes(selector.read_bytes())
+    deps = [] if state == 'missing-pin' else ['pyyaml==7.8.9']
+    (repo / 'pyproject.toml').write_text('[project]\ndependencies = ' + json.dumps(deps) + '\n')
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    python3 = tools / 'python3'
+    python3.write_text('#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' "$@"\n')
+    python3.chmod(0o700)
+    log = tmp_path / 'pip.json'
+    pip = tools / 'pip'
+    pip.write_text(f'#!{sys.executable} -IB\n' +
+                   'import json,os,sys\nfrom pathlib import Path\n' +
+                   'Path(os.environ["OWNED_PIP"]).write_text(json.dumps(sys.argv[1:]))\n' +
+                   'sys.exit(29 if os.environ["OWNED_PIP_FAILURE"] == "1" else 0)\n')
+    pip.chmod(0o700)
+    bash = shutil.which('bash')
+    assert bash is not None, 'bash is required to exercise the workflow shell'
+    result = subprocess.run(
+        [bash, '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', install['run']],
+        cwd=repo, env=dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
+                           OWNED_PIP=str(log), OWNED_PIP_FAILURE=str(int(state == 'pip-failure'))),
+        capture_output=True, text=True, timeout=5,
+    )
+    if state == 'missing-pin':
+        assert result.returncode != 0
+        assert not log.exists(), result.stdout + result.stderr
+    else:
+        assert result.returncode == (29 if state == 'pip-failure' else 0), result.stdout + result.stderr
+        assert json.loads(log.read_text()) == ['install', 'pyyaml==7.8.9']
+
+
+
+@pytest.mark.parametrize("shell,enable_in_script", [("bash", False), ("", True)])
+@pytest.mark.parametrize("disable", [False, True])
+def test_public_scan_honors_pipefail_state_revocation(
+    lint, tmp_path, shell, enable_in_script, disable,
+):
+    lines = []
+    if enable_in_script:
+        lines.append("set -o pipefail")
+    if disable:
+        lines.append("set +o pipefail")
+    lines.append("false | cat")
+    step = "      - name: Owned toggle\n"
+    if shell:
+        step += "        shell: " + shell + "\n"
+    step += "        run: |\n" + "".join("          " + line + "\n" for line in lines)
+    findings = lint.scan_tree(_tree(tmp_path, _wf(step)))
+    assert len(findings) == int(disable)
+    if disable:
+        assert findings[0].name == "Owned toggle" and findings[0].pipes == 1

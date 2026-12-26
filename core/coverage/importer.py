@@ -396,7 +396,7 @@ def import_journal(
     return marks
 
 
-def import_record(
+def _import_record(
     store: CoverageStore,
     record: dict[str, Any],
     total_lines: dict[str, int],
@@ -901,7 +901,7 @@ def import_run_dir(
                 "in %s", type(rec).__name__, run_dir)
             continue
         try:
-            total += import_record(store, rec, total_lines, prov)
+            total += _import_record(store, rec, total_lines, prov)
             total += import_functions_analysed(
                 store, rec, ranges, inv_paths, prov,
                 checklist_target=_checklist_target(checklist))

@@ -452,7 +452,7 @@ def _param_names_from_list(params_text: str) -> list[str]:
     return names
 
 
-def extract_contract(
+def _extract_contract(
     hypothesis: str, param_names: list[str],
 ) -> Contract | None:
     """Bind the asserted obligation to a callee parameter.
@@ -1235,19 +1235,29 @@ def _check_site(
         return check
 
     if contract.kind == "negative":
-        if _API_UNSIGNED_DECIMAL_RE.fullmatch(stripped):
+        if (_API_UNSIGNED_DECIMAL_RE.fullmatch(stripped)
+                or re.fullmatch(r"-\s*0+[uUlL]*", stripped)):
             check.verdict = "guarded"
             check.evidence = "non-negative integer literal"
             return check
         if _API_NEGATIVE_DECIMAL_RE.fullmatch(stripped):
+            if "u" in stripped.lower():
+                check.evidence = "unsigned literal; parameter conversion is not established"
+                return check
             check.verdict = "unguarded"
             check.evidence = (
                 "negative literal passed where the contract forbids it"
             )
             return check
-        if _UNSIGNED_VALUED_RE.search(arg) or _API_UNSIGNED_CAST_RE.search(arg):
+        if _UNSIGNED_VALUED_RE.search(arg):
             check.verdict = "guarded"
             check.evidence = "unsigned-valued argument"
+            return check
+        if _API_UNSIGNED_CAST_RE.search(arg):
+            check.evidence = (
+                "unsigned cast; whole argument and parameter "
+                "conversion are not established"
+            )
             return check
         if base:
             # Bounded condition window (see the NULL-guard scan).
@@ -1595,7 +1605,7 @@ def _is_test_site(rel_path: str) -> bool:
 _MAX_ADDRESS_TAKEN_RECEIPTS = 5
 
 
-def address_taken_occurrences(
+def _address_taken_occurrences(
     target_path: Path,
     function_name: str,
     *,
@@ -1711,7 +1721,7 @@ def run_api_boundary_check(
         parse_param_names(defining_source, function_name)
         if defining_source else []
     )
-    contract = extract_contract(hypothesis, param_names)
+    contract = _extract_contract(hypothesis, param_names)
     if contract is None:
         return ApiBoundaryResult(
             outcome="inconclusive",
@@ -1911,7 +1921,7 @@ def adjudicate_contract(
             or graph_unresolved_files
         ):
             taken, taken_capped, taken_skipped = (
-                address_taken_occurrences(
+                _address_taken_occurrences(
                     target_path, function_name,
                     def_file=file_path, def_span=def_span,
                 )

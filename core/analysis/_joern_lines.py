@@ -86,7 +86,7 @@ FLOW_RECORD_CHUNK_CHARS = 1000
 _CHUNK_HEAD_RE = re.compile(r"(\d{1,6})/(\d{1,6})/(\d{1,9}):")
 
 
-def chunk_marker(marker: str) -> str:
+def _chunk_marker(marker: str) -> str:
     """Chunk-line marker for *marker*: ``JOERN_FLOW:`` -> ``JOERN_FLOW_PART:``."""
     return marker[:-1] + "_PART:"
 
@@ -309,7 +309,7 @@ class MarkerChunkAssembler:
 
     def __init__(self, marker: str) -> None:
         self._marker = marker
-        self._chunk_marker = chunk_marker(marker)
+        self._chunk_marker = _chunk_marker(marker)
         self._parts: list[str] = []
         self._total = 0
         # Next expected 1-based index while collecting; 0 = idle.

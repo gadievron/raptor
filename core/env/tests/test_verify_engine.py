@@ -179,7 +179,7 @@ def test_verify_plan_injected_smoke_grades_but_never_gates() -> None:
                 "details": {"url": kw.get("path", "/")}}
 
     h = FakeHandle()
-    executors = ev.default_executors(h)
+    executors = ev._default_executors(h)
     executors["http_check"] = http_exec
     out = ev.verify_plan(plan=[{"type": "container_status"},
                                {"type": "http_check", "path": "/"}],

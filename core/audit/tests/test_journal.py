@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from core.coverage.journal import (
     INDEX_FILENAME,
     JOURNAL_FILENAME,
@@ -43,6 +45,7 @@ def _entry(
 
 
 class TestAppendAndLoad:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_round_trip(self, tmp_path: Path) -> None:
         e = _entry(strategies=["general", "input_handling"])
         append_entry(tmp_path, e)
@@ -55,6 +58,7 @@ class TestAppendAndLoad:
         assert entries[0].strategies == ["general", "input_handling"]
         assert entries[0].source_hash == "abc123"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_multiple_appends(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(function="fn_a"))
         append_entry(tmp_path, _entry(function="fn_b"))
@@ -67,6 +71,7 @@ class TestAppendAndLoad:
     def test_empty_dir_returns_empty(self, tmp_path: Path) -> None:
         assert load_entries(tmp_path) == []
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_optional_fields_round_trip(self, tmp_path: Path) -> None:
         e = _entry(
             cwe="CWE-120",
@@ -107,6 +112,7 @@ class TestAppendAndLoad:
 
 
 class TestCorruptLineRecovery:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrupt_trailing_line_skipped(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(function="good"))
         journal = tmp_path / JOURNAL_FILENAME
@@ -117,6 +123,7 @@ class TestCorruptLineRecovery:
         assert len(entries) == 1
         assert entries[0].function == "good"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrupt_interior_line_skipped(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(function="first"))
         journal = tmp_path / JOURNAL_FILENAME
@@ -146,6 +153,7 @@ class TestCorruptLineRecovery:
 
 
 class TestReviewedSet:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_returns_keys(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(file="a.c", function="fn1"))
         append_entry(tmp_path, _entry(file="b.c", function="fn2"))
@@ -156,6 +164,7 @@ class TestReviewedSet:
     def test_empty(self, tmp_path: Path) -> None:
         assert reviewed_set(tmp_path) == set()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_verdicts_excluded(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(file="a.c", function="ok", verdict="clean"))
         append_entry(tmp_path, _entry(file="b.c", function="fail", verdict="error"))
@@ -163,6 +172,7 @@ class TestReviewedSet:
         assert "a.c:ok" in keys
         assert "b.c:fail" not in keys
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_dark_verdicts_excluded(self, tmp_path: Path) -> None:
         # dark = unresolved gate-resolution bucket; a run interrupted
         # before the post-loop dark pass must not suppress the key
@@ -176,6 +186,7 @@ class TestReviewedSet:
 
 
 class TestLatestEntries:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_most_recent_wins(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(
             ts="2026-07-19T10:00:00Z", verdict="clean",
@@ -188,6 +199,7 @@ class TestLatestEntries:
         assert len(best) == 1
         assert best["src/auth.c:check_pw"].verdict == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_different_keys_kept(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(function="fn_a"))
         append_entry(tmp_path, _entry(function="fn_b"))
@@ -203,6 +215,7 @@ class TestEntryKey:
 
 
 class TestFlushJournal:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_flush_existing(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry())
         flush_journal(tmp_path)
@@ -212,6 +225,7 @@ class TestFlushJournal:
 
 
 class TestMergeIntoIndex:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_merge_creates_index(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
         project.mkdir()
@@ -235,6 +249,7 @@ class TestMergeIntoIndex:
         assert any(k.startswith("a.c:f1:") for k in data["entries"])
         assert any(k.startswith("b.c:f2:") for k in data["entries"])
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_merge_newer_wins(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
         project.mkdir()
@@ -257,6 +272,7 @@ class TestMergeIntoIndex:
         idx = load_index(project)
         assert idx["src/auth.c:check_pw"].verdict == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_merge_older_loses(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
         project.mkdir()
@@ -288,6 +304,7 @@ class TestMergeIntoIndex:
         count = merge_into_index(project, run)
         assert count == 0
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_merge_idempotent(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
         project.mkdir()
@@ -299,6 +316,7 @@ class TestMergeIntoIndex:
         count = merge_into_index(project, run)
         assert count == 0
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrupt_index_freezes_merges(self, tmp_path: Path) -> None:
         # Writers REFUSE an unreadable index instead of rewriting a
         # fresh one over it: 'starting fresh' at write time destroyed
@@ -330,6 +348,7 @@ class TestLoadIndex:
     def test_empty_project(self, tmp_path: Path) -> None:
         assert load_index(tmp_path) == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_round_trip_through_merge(self, tmp_path: Path) -> None:
         project = tmp_path / "project"
         project.mkdir()
@@ -392,6 +411,7 @@ class TestMechanicalEchoRows:
             {"strategies": ["crypto"], "body": "reviewed"},
         ) is False
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_review_stats_exclude_echo_rows(self, tmp_path):
         # The operator CLI's stats summary counts echo rows separately.
         import importlib.util
@@ -479,6 +499,7 @@ class TestReviewDiffLive:
             _os.utime(run, (mtime, mtime))
         return run
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_diff_reports_changed_and_new(self, tmp_path, capsys):
         project = tmp_path
         self._run_dir(project, "audit-1", [
@@ -501,6 +522,7 @@ class TestReviewDiffLive:
                 "to": "finding", "model": None} in payload["changed"]
         assert any(n["function"] == "f3" for n in payload["new"])
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_diff_needs_two_runs(self, tmp_path, capsys):
         self._run_dir(tmp_path, "audit-1", [("a.c", "f1", "clean")])
         mod = self._cli()
@@ -513,6 +535,7 @@ class TestReviewDiffLive:
         mod.cmd_diff(_Args())
         assert "Need two runs" in capsys.readouterr().out
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_live_prints_entries_and_exits_on_terminal(self, tmp_path, capsys):
         run = self._run_dir(
             tmp_path, "audit-1", [("a.c", "f1", "clean")],
@@ -530,6 +553,7 @@ class TestReviewDiffLive:
         assert "run completed." in out
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_entry_round_trips_every_dataclass_field(tmp_path):
     # The loader constructs entries field-by-field; a field added to the
     # dataclass but not to _entry_from_dict silently reads back as its
@@ -565,6 +589,7 @@ def test_entry_round_trips_every_dataclass_field(tmp_path):
     assert dataclasses.asdict(loaded) == dataclasses.asdict(entry)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_review_edges_folds_project_index(tmp_path, capsys, monkeypatch):
     # Cross-run edge reuse journals verdicts in PRIOR runs; /review
     # edges must show them, not "unreviewed".

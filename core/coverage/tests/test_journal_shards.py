@@ -41,6 +41,7 @@ def tiny_roll(monkeypatch):
     monkeypatch.setattr(journal_mod, "_JOURNAL_SHARD_ROLL_BYTES", 600)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_single_file_below_threshold_never_rolls(tmp_path):
     for i in range(5):
         append_entry(tmp_path, _entry(i))
@@ -49,6 +50,7 @@ def test_single_file_below_threshold_never_rolls(tmp_path):
     assert journal_shard_paths(tmp_path) == [tmp_path / JOURNAL_FILENAME]
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_roll_creates_numbered_shards(tmp_path, tiny_roll):
     for i in range(12):
         append_entry(tmp_path, _entry(i, cost=0.25, pad=64))
@@ -62,6 +64,7 @@ def test_roll_creates_numbered_shards(tmp_path, tiny_roll):
         assert shard.stat().st_size < 600 + 2048
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_load_reads_all_shards_in_order(tmp_path, tiny_roll):
     for i in range(12):
         append_entry(tmp_path, _entry(i, cost=0.25, pad=64))
@@ -71,6 +74,7 @@ def test_load_reads_all_shards_in_order(tmp_path, tiny_roll):
         f"fn{i}" for i in range(12)]
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_journal_spend_usd_exact_across_shards(tmp_path, tiny_roll):
     from core.audit.resume import journal_spend_usd
     for i in range(12):
@@ -78,6 +82,7 @@ def test_journal_spend_usd_exact_across_shards(tmp_path, tiny_roll):
     assert journal_spend_usd(tmp_path) == pytest.approx(6.0)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_reviewed_set_and_latest_across_shards(tmp_path, tiny_roll):
     from core.coverage.journal import latest_entries, reviewed_set
     for i in range(12):
@@ -91,6 +96,7 @@ def test_reviewed_set_and_latest_across_shards(tmp_path, tiny_roll):
     assert latest_entries(tmp_path)["src/f0.c:fn0"].verdict == "suspicious"
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_require_complete_refuses_missing_interior_shard(
         tmp_path, tiny_roll):
     from core.coverage.journal import JournalIncomplete
@@ -103,6 +109,7 @@ def test_require_complete_refuses_missing_interior_shard(
         require_complete_entries(tmp_path)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_orphan_shard_flags_incomplete(tmp_path):
     append_entry(tmp_path, _entry(0))
     # Planted non-contiguous shard: evidence of deletion, or a plant —
@@ -120,6 +127,7 @@ def test_missing_base_with_numbered_shard_incomplete(tmp_path):
     assert not loaded.complete
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_cross_shard_reemission_prune_is_lossless(tmp_path, tiny_roll):
     # The same reused zero-cost verdict re-emitted across shard
     # boundaries collapses to one row; $-bearing rows all survive.
@@ -136,6 +144,7 @@ def test_cross_shard_reemission_prune_is_lossless(tmp_path, tiny_roll):
     assert journal_spend_usd(tmp_path) == pytest.approx(1.25)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_flush_journal_syncs_all_shards(tmp_path, tiny_roll):
     from core.coverage.journal import flush_journal
     for i in range(8):
@@ -143,6 +152,7 @@ def test_flush_journal_syncs_all_shards(tmp_path, tiny_roll):
     flush_journal(tmp_path)   # must not raise across the shard set
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_compact_journal_shard_aware(tmp_path, monkeypatch):
     from core.coverage.journal_compact import compact_journal
     # Compaction dedups within each shard (cross-shard prune is the
@@ -173,6 +183,7 @@ def test_compact_refused_when_no_journal(tmp_path):
         compact_journal(tmp_path)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_shard_discovery_ignores_gap_files(tmp_path):
     append_entry(tmp_path, _entry(0))
     (tmp_path / "review-journal.004.jsonl").write_text("")
@@ -181,6 +192,7 @@ def test_shard_discovery_ignores_gap_files(tmp_path):
     assert journal_shard_paths(tmp_path) == [tmp_path / JOURNAL_FILENAME]
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_shard_bound_appends_to_final_shard(tmp_path, tiny_roll,
                                             monkeypatch):
     monkeypatch.setattr(journal_mod, "_MAX_JOURNAL_SHARDS", 2)
@@ -192,6 +204,7 @@ def test_shard_bound_appends_to_final_shard(tmp_path, tiny_roll,
     assert len(load_entries(tmp_path)) == 12
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_compact_supersede_multi_shard_spend_carriers(tmp_path, monkeypatch):
     """Supersede across a shard set: the aggregated stats must stay
     internally consistent (one spend carrier per dropped cost-bearing
@@ -230,6 +243,7 @@ class TestSnapshotConsistentShardView:
     orphan listing but not the contiguity probes → transient
     one-load incomplete flag)."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_roll_after_snapshot_is_invisible_to_both(self, tmp_path):
         from core.coverage.journal import (
             _journal_dir_snapshot,
@@ -250,6 +264,7 @@ class TestSnapshotConsistentShardView:
         assert _orphan_shard_names(tmp_path, len(paths)) == [
             "review-journal.002.jsonl"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_roll_before_snapshot_is_in_the_set_not_orphan(
             self, tmp_path):
         from core.coverage.journal import (
@@ -265,6 +280,7 @@ class TestSnapshotConsistentShardView:
         assert _orphan_shard_names(
             tmp_path, len(paths), snapshot=snap) == []
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_true_orphan_still_flagged_under_snapshot(self, tmp_path):
         # A genuine gap (interior shard deleted) must still flag —
         # the snapshot changes VIEW consistency, never the
@@ -283,6 +299,7 @@ class TestSnapshotConsistentShardView:
             tmp_path, len(paths), snapshot=snap) == [
             "review-journal.004.jsonl"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_warm_serve_with_race_roll_stays_cached(self, tmp_path,
                                                     monkeypatch):
         # Serve path: a roll landing between the warm-serve's snapshot
@@ -324,6 +341,7 @@ class TestSnapshotConsistentShardView:
         # and cold-reparses every shard).
         assert cold_parses == []
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_warm_extend_with_race_roll_reads_complete(self, tmp_path,
                                                        monkeypatch):
         # Extend path: the delta parse's finalize must consume the
@@ -353,6 +371,7 @@ class TestSnapshotConsistentShardView:
         assert got.complete, got.reason
         assert [e.function for e in got.entries] == ["fn0", "fn1"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_cold_load_with_race_roll_reads_complete(self, tmp_path,
                                                      monkeypatch):
         # End-to-end: a roll injected DURING the cold load (planted

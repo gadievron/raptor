@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-11-24T16:41:52Z",
+    "fetched_at": "2026-12-16T01:43:52Z",
     "license": "Derived signal: presence + public URL only. Source URLs are public observable facts; the PoC code itself is NOT fetched or stored.",
     "name": "GitHub PoC URLs (derived from Exploit-DB index)",
     "provenance": "Parses the Exploit-Database files_exploits.csv ``source_url`` / ``application_url`` columns for github.com URLs. Same network fetch as the EDB build.",
@@ -17,12 +17,6 @@
     "CVE-2008-4250": {
       "github_poc_urls": [
         "https://github.com/ohnozzy/Exploit/blob/cde7b69c7b314eda76ebae0948dacfc622bccd74/MS08_067.py"
-      ],
-      "has_github_poc": true
-    },
-    "CVE-2009-2526": {
-      "github_poc_urls": [
-        "https://github.com/ohnozzy/Exploit/blob/3805e38e389ea222eba109ace10a835805c012f9/MS09_050.py"
       ],
       "has_github_poc": true
     },
@@ -130,14 +124,12 @@
     },
     "CVE-2013-0757": {
       "github_poc_urls": [
-        "https://github.com/rapid7/metasploit-framework/blob/1d617ae3894222cfbbf6951fcd68fd2d1c1b15c6/modules/exploits/multi/http/git_client_command_exec.rb",
         "https://github.com/rapid7/metasploit-framework/blob/b08d1ad8d8d6c0f5cb63cc44e3ff75efb9edb7b3/modules/exploits/multi/browser/firefox_svg_plugin.rb"
       ],
       "has_github_poc": true
     },
     "CVE-2013-0758": {
       "github_poc_urls": [
-        "https://github.com/rapid7/metasploit-framework/blob/1d617ae3894222cfbbf6951fcd68fd2d1c1b15c6/modules/exploits/multi/http/git_client_command_exec.rb",
         "https://github.com/rapid7/metasploit-framework/blob/b08d1ad8d8d6c0f5cb63cc44e3ff75efb9edb7b3/modules/exploits/multi/browser/firefox_svg_plugin.rb"
       ],
       "has_github_poc": true
@@ -307,6 +299,12 @@
       ],
       "has_github_poc": true
     },
+    "CVE-2014-4149": {
+      "github_poc_urls": [
+        "https://github.com/tyranid/ExploitRemotingService"
+      ],
+      "has_github_poc": true
+    },
     "CVE-2014-4936": {
       "github_poc_urls": [
         "https://github.com/rapid7/metasploit-framework/blob/b08d1ad8d8d6c0f5cb63cc44e3ff75efb9edb7b3/modules/exploits/windows/browser/malwarebytes_update_exec.rb"
@@ -387,21 +385,9 @@
       ],
       "has_github_poc": true
     },
-    "CVE-2014-62771": {
-      "github_poc_urls": [
-        "https://github.com/d3vpp/metasploit-modules"
-      ],
-      "has_github_poc": true
-    },
     "CVE-2014-7146": {
       "github_poc_urls": [
         "https://github.com/rapid7/metasploit-framework/blob/3123175ac75c38bec5165e01cda05e3b38287003/modules/exploits/multi/http/mantisbt_php_exec.rb"
-      ],
-      "has_github_poc": true
-    },
-    "CVE-2014-7169": {
-      "github_poc_urls": [
-        "https://github.com/d3vpp/metasploit-modules"
       ],
       "has_github_poc": true
     },
@@ -444,12 +430,6 @@
     "CVE-2014-7868": {
       "github_poc_urls": [
         "https://github.com/pedrib/PoC/blob/a2842a650de88c582e963493d5e2711aa4a1b747/advisories/ManageEngine/me_opmanager_socialit_it360.txt"
-      ],
-      "has_github_poc": true
-    },
-    "CVE-2014-7910": {
-      "github_poc_urls": [
-        "https://github.com/d3vpp/metasploit-modules"
       ],
       "has_github_poc": true
     },
@@ -682,12 +662,6 @@
       ],
       "has_github_poc": true
     },
-    "CVE-2015-4852": {
-      "github_poc_urls": [
-        "https://github.com/roo7break/serialator/blob/6df65972890424eda0c780b29ca398689a7b4ca9/serialator.py"
-      ],
-      "has_github_poc": true
-    },
     "CVE-2015-5112": {
       "github_poc_urls": [
         "https://github.com/smgorelik/Windows-RCE-exploits/tree/b50e23c6a4616d951203a83a6112b5900a8f7291/Web/Flash"
@@ -732,7 +706,8 @@
     },
     "CVE-2015-7450": {
       "github_poc_urls": [
-        "https://github.com/rapid7/metasploit-framework/blob/e96013cd0fdaba6a7a3b1205025fc7c56790e85c/modules/exploits/windows/misc/ibm_websphere_java_deserialize.rb"
+        "https://github.com/rapid7/metasploit-framework/blob/e96013cd0fdaba6a7a3b1205025fc7c56790e85c/modules/exploits/windows/misc/ibm_websphere_java_deserialize.rb",
+        "https://github.com/roo7break/serialator/blob/6df65972890424eda0c780b29ca398689a7b4ca9/serialator.py"
       ],
       "has_github_poc": true
     },
@@ -874,6 +849,12 @@
     "CVE-2016-1757": {
       "github_poc_urls": [
         "https://github.com/gdbinit/mach_race"
+      ],
+      "has_github_poc": true
+    },
+    "CVE-2016-1758": {
+      "github_poc_urls": [
+        "https://github.com/bazad/flow_divert-heap-overflow/tree/f9392454619360cd7532fa4f6d45a999b2d46623"
       ],
       "has_github_poc": true
     },
@@ -1381,6 +1362,12 @@
       ],
       "has_github_poc": true
     },
+    "CVE-2017-20198": {
+      "github_poc_urls": [
+        "https://github.com/rapid7/metasploit-framework/blob/bac17a8e8089f343cd40051e676a691ad695a285/modules/exploits/linux/http/dcos_marathon.rb"
+      ],
+      "has_github_poc": true
+    },
     "CVE-2017-2388": {
       "github_poc_urls": [
         "https://github.com/bazad/IOFireWireFamily-null-deref/tree/ecfae9e873289a54ba09e3e585a041d3167e2fde"
@@ -1555,6 +1542,12 @@
     "CVE-2017-6999": {
       "github_poc_urls": [
         "https://github.com/doadam/ziVA"
+      ],
+      "has_github_poc": true
+    },
+    "CVE-2017-7005": {
+      "github_poc_urls": [
+        "https://github.com/ALEXZZZ9/PS4-5.01-WebKit-Exploit-PoC/tree/bf295a89c4f78164275c024710540662e0bce83b"
       ],
       "has_github_poc": true
     },
@@ -2097,15 +2090,10 @@
       ],
       "has_github_poc": true
     },
-    "CVE-2019-1978": {
-      "github_poc_urls": [
-        "https://github.com/trustedsec/cve-2019-19781/blob/cc0b7f56330c0bc61152df39b53c92fcf7ffa578/citrixmash.py"
-      ],
-      "has_github_poc": true
-    },
     "CVE-2019-19781": {
       "github_poc_urls": [
-        "https://github.com/projectzeroindia/CVE-2019-19781/blob/0d33ecf1841b90410813a0239be2fc08939da4c4/CVE-2019-19781.sh"
+        "https://github.com/projectzeroindia/CVE-2019-19781/blob/0d33ecf1841b90410813a0239be2fc08939da4c4/CVE-2019-19781.sh",
+        "https://github.com/trustedsec/cve-2019-19781/blob/cc0b7f56330c0bc61152df39b53c92fcf7ffa578/citrixmash.py"
       ],
       "has_github_poc": true
     },
@@ -2270,12 +2258,6 @@
       ],
       "has_github_poc": true
     },
-    "CVE-2021-25161": {
-      "github_poc_urls": [
-        "https://github.com/alephsecurity/research/blob/2de795d7ec0cf6219805feff9ff823a526dd92aa/PoCs/Aruba/full_rce.py"
-      ],
-      "has_github_poc": true
-    },
     "CVE-2021-25162": {
       "github_poc_urls": [
         "https://github.com/alephsecurity/research/blob/2de795d7ec0cf6219805feff9ff823a526dd92aa/PoCs/Aruba/full_rce.py"
@@ -2363,6 +2345,12 @@
     "CVE-2025-49730": {
       "github_poc_urls": [
         "https://github.com/nu11secur1ty/Windows11Exploits/tree/main/2025/CVE-2025-49730"
+      ],
+      "has_github_poc": true
+    },
+    "CVE-2026-67279": {
+      "github_poc_urls": [
+        "https://github.com/digiprosec/MicroTrick"
       ],
       "has_github_poc": true
     },

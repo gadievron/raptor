@@ -516,19 +516,30 @@ def _dispatch_parallel(
         if original_dispatch_keys is None else original_dispatch_keys)
     names = {id(model):name for model,name in zip(models,dispatch_keys)}
     failed: list[str] = []
+    _original_private_failure = None
 
     def _ingest_done_future(name: str, future: Any) -> None:
         """Record one COMPLETED future's outcome (the future must be
         done — ``result(timeout=0)`` never blocks). Shared by the
         happy-path yield loop and the timeout branch's harvest."""
+        nonlocal _original_private_failure
         try:
             results = future.result(timeout=0)
         except Exception as exc:
             # The selected original session supplied these protected classes
             # before enqueue. Preserve the actual Future's primary stop; the
             # existing outer finally still retires dispatcher/task custody.
-            if original_panel_session is not None and isinstance(exc, dispatch_cleanup[4]):
-                raise
+            if original_panel_session is not None:
+                if isinstance(exc, dispatch_cleanup[4]):
+                    raise
+                if type(exc) is dispatch_cleanup[6]:
+                    # Keep the SAME first private denial while the existing
+                    # bounded completion/timeout harvest observes stronger stops.
+                    if _original_private_failure is None:
+                        _original_private_failure = exc
+                    per_model_raw[name] = []
+                    failed.append(name)
+                    return
             logger.warning(
                 "Model %r task raised: %s", name, exc,
                 exc_info=True,
@@ -625,6 +636,8 @@ def _dispatch_parallel(
                 )
                 per_model_raw[name] = []
                 failed.append(name)
+        if _original_private_failure is not None:
+            raise _original_private_failure
     finally:
         # Never wait on hung workers (see docstring) — cancel what's
         # still queued and return; on the happy path everything has
@@ -634,7 +647,7 @@ def _dispatch_parallel(
         else:
             # Keep the original operation/exception, and mark actual dispatcher
             # return even when a finalization substrate became unavailable.
-            lock,states,pins,exception,protected_types,physical_cleanup=dispatch_cleanup
+            lock,states,pins,exception,protected_types,physical_cleanup,_private_source=dispatch_cleanup
             primary=exception()
             removed=[]
             try:

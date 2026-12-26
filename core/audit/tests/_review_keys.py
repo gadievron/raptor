@@ -208,12 +208,12 @@ def _qualnames(tree, *, functions=None) -> dict:
 # always overrides it. This is not a file/function exclusion.
 NON_REVIEW_LOCAL_ROLES = {
     ("core/audit/knowledge_runtime.py", "_original_caller_close_definition",
-     "8068b8a4c67d1b61", "primary"):
+     "0bef10278ee038a1", "primary"):
         "Factory pass sees only close's primary: None or the directly caught "
         "BaseException, used only for cleanup/traceback/raise precedence. "
         "Whole factory AST is pinned; no review_result lineage exists.",
     ("core/audit/knowledge_runtime.py", "_original_caller_close_definition.<locals>.close",
-     "80b8b6e89ed06a15", "primary"):
+     "4e37fa7dbda7ca02", "primary"):
         "The same exception-only local in the independent nested-function pass. "
         "Later for-error cleanup reuse is not review data; whole close AST is pinned. "
         "Any edit invalidates the role and explicit review lineage overrides it.",
@@ -221,6 +221,12 @@ NON_REVIEW_LOCAL_ROLES = {
         "rr is the exact native runtime C-layout field dictionary returned by "
         "_layout_read(runtime, rl), beside config/registry layouts; it never "
         "contains a model review_result. The entire _pure function is pinned.",
+    ('core/audit/original_caller_panel_continuation.py', '_MainProcessing.__exit__',
+     '626d81ebfe3d5ba1', "primary"):
+        'primary is used solely as cleanup exception context, copied from the context-manager error argument or caught finalization exception. It is never treated as a review mapping; exact owner AST is pinned and explicit review lineage overrides. This role does not validate arbitrary manual __exit__ arguments.',
+    ('core/audit/original_study_failure_data.py', 'finalize_original_study_failure_after_unit',
+     'd5e66d195ba9f200', "primary"):
+        'primary is populated through a local alias of sys.exception captured before retention/report delegates and used only for cleanup/traceback precedence, never as a review mapping. This is a usage-based role, not authenticated exception-factory provenance. Whole finalizer AST is pinned; explicit review lineage overrides.',
 }
 
 
@@ -666,7 +672,7 @@ def scan_full(root: Path, *, parsed_trees=None):
                     tree = ast.parse(f.read_text())
                 except (SyntaxError, UnicodeDecodeError):
                     continue
-            functions = []
+            functions: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
             qualnames = _qualnames(tree, functions=functions)
             for fn in functions:
                 model = ("result",) if (

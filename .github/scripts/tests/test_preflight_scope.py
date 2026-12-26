@@ -322,49 +322,148 @@ def test_real_cli_runs_whitespace_paths_and_propagates_pytest_status(tmp_path, f
 
 
 def test_workflow_uses_local_git_ranges_and_retains_all_simulations():
-    import re
-
-    path = _SCRIPT.parents[1] / 'workflows/preflight.yml'
-    source = path.read_text().split('\njobs:\n', 1)[1]
-
-    def job(name):
-        match = re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:|\Z)',
-                          source, re.M | re.S)
-        assert match is not None
-        return match[1]
-
-    def steps(name):
-        return re.split(r'^      - ', job(name), flags=re.M)[1:]
-
-    def step(name, first_line):
-        matches = [body for body in steps(name) if body.splitlines()[0] == first_line]
-        assert len(matches) == 1
-        return matches[0]
-
-    changes = job('changes')
-    outputs = re.search(r'^    outputs:\n((?:      .+\n)+)', changes, re.M)
-    assert outputs is not None
-    assert outputs[1] == '      run: ${{ steps.scope.outputs.run }}\n'
-    for name in ('changes', 'preflight'):
-        checkouts = [body for body in steps(name)
-                     if re.search(r'^(?:uses:|        uses:) actions/checkout@', body, re.M)]
+    changes = _preflight_job('changes')
+    preflight = _preflight_job('preflight')
+    assert changes.get('outputs') == {'run': '${{ steps.scope.outputs.run }}'}
+    for job in (changes, preflight):
+        checkouts = [step for step in _preflight_steps(job)
+                     if isinstance(step.get('uses'), str) and step['uses'].startswith('actions/checkout@')]
         assert len(checkouts) == 1
-        assert re.search(r'^          fetch-depth: 2$', checkouts[0], re.M)
-    scope = step('changes', 'id: scope')
-    run = step('preflight', 'name: Run changed tests under simulation')
-    for body in (scope, run):
-        env = re.search(r'^        env:\n((?:          .+\n)+)', body, re.M)
-        assert env is not None
-        assert '          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n' in env[1]
-        script = body.split('        run: ', 1)[1]
-        assert '--base "$BASE_SHA" --repo .' in script
-    assert '--run' in run.split('        run: ', 1)[1]
-    assert not re.search(r'^          TEST_FILES:', run, re.M)
-    assert 'gh api --paginate' not in changes
-    assert set(re.findall(r'^          - sim: (.+)$', job('preflight'), re.M)) == {
-        'hidden-optional-deps', 'hidden-tree-sitter', 'duration-guard',
-        'tree-hygiene', 'shuffle-a', 'shuffle-b',
+        assert checkouts[0].get('with', {}).get('fetch-depth') == '2'
+    scope = _preflight_step(changes, 'scope')
+    run = _preflight_step(preflight, 'simulation')
+    for step in (scope, run):
+        assert step.get('env', {}).get('BASE_SHA') == '${{ github.event.pull_request.base.sha }}'
+        assert '--base "$BASE_SHA" --repo .' in step['run']
+    assert '--run' in run['run']
+    assert 'TEST_FILES' not in run.get('env', {})
+    assert all('gh api --paginate' not in step.get('run', '') for step in _preflight_steps(changes))
+    matrix = preflight['strategy']['matrix']['include']
+    assert isinstance(matrix, list) and all(isinstance(leg, dict) for leg in matrix)
+    assert {leg.get('sim') for leg in matrix} == {
+        'hidden-optional-deps', 'hidden-tree-sitter',
+        'duration-guard-and-tree-hygiene', 'shuffle-a', 'shuffle-b',
     }
-    aggregate = job('preflight-passed')
-    assert re.search(r'^    if: always\(\)$', aggregate, re.M)
-    assert re.search(r'^    needs: \[changes, preflight\]$', aggregate, re.M)
+    # Duration and checkout hygiene observe one identical unshuffled run.
+    duration = [leg for leg in matrix if leg.get('sim') == 'duration-guard-and-tree-hygiene']
+    assert len(duration) == 1
+    assert duration[0].get('max_test_seconds') == '10'
+    assert duration[0].get('tree_check') == 'true'
+    assert 'shuffle_seed' not in duration[0]
+    hygiene = _preflight_step(preflight, 'checkout_hygiene')
+    condition = hygiene.get('if', '')
+    assert '!cancelled()' in condition
+    assert "matrix.tree_check == 'true'" in condition
+    assert "steps.simulation.outcome == 'success'" in condition
+    assert "steps.simulation.outcome == 'failure'" in condition
+    assert 'continue-on-error' not in hygiene
+    aggregate = _preflight_job('preflight-passed')
+    assert aggregate.get('if') == 'always()'
+    assert aggregate.get('needs') == ['changes', 'preflight']
+
+
+
+def _preflight_job(name):
+    spec = importlib.util.spec_from_file_location(
+        'preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py',
+    )
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    source = reader.load_mapping((_SCRIPT.parents[1] / 'workflows/preflight.yml').read_text())
+    job = source['jobs'][name]
+    assert isinstance(job, dict), 'literal job required'
+    return job
+
+
+def _preflight_steps(job):
+    steps = job.get('steps')
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    return steps
+
+
+def _preflight_step(job, identity):
+    matches = [step for step in _preflight_steps(job) if step.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
+
+
+@pytest.mark.parametrize('state, expected', [('clean', 0), ('dirty', 1), ('not-a-repo', 128)])
+def test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo(tmp_path, state, expected):
+    import os
+    import subprocess
+
+    from core.testing.gitrepo import init_scratch_repo
+
+    script = _preflight_step(_preflight_job('preflight'), 'checkout_hygiene')['run']
+    assert isinstance(script, str)
+    # Execute the shipped shell, without replacing git or its result.
+    repo = tmp_path if state == 'not-a-repo' else init_scratch_repo(tmp_path)
+    if state == 'dirty':
+        (repo / 'test-created-output.txt').write_text('owned fixture output\n')
+    env = dict(os.environ, GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null',
+               GIT_CONFIG_NOSYSTEM='1', GIT_OPTIONAL_LOCKS='0',
+               GIT_CEILING_DIRECTORIES=str(tmp_path.parent), LC_ALL='C')
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+        env.pop(key, None)
+    result = subprocess.run(['bash', '-c', script], cwd=repo, env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == expected, result.stdout + result.stderr
+    if state == 'dirty':
+        assert 'working tree dirty' in result.stdout
+        assert 'test-created-output.txt' in result.stdout
+    elif state == 'clean':
+        assert 'Working tree clean' in result.stdout
+    else:
+        assert 'Working tree clean' not in result.stdout
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-labels', True), ('reordered-fields', True),
+    ('missing-simulation', False), ('wrong-range-env', False),
+    ('hygiene-allowed-failure', False), ('missing-shuffle', False),
+])
+def test_owned_preflight_source_layout_and_policy(tmp_path, monkeypatch, variant, accepted):
+    import json
+    checkout = {'uses': 'actions/checkout@owned', 'with': {'fetch-depth': '2'}}
+    scope = {'id': 'scope', 'env': {'BASE_SHA': '${{ github.event.pull_request.base.sha }}'},
+             'run': 'python preflight_scope.py --base "$BASE_SHA" --repo .'}
+    simulation = {'id': 'simulation', 'name': 'Run changed tests under simulation',
+                  'env': dict(scope['env']), 'run': scope['run'] + ' --run'}
+    hygiene = {'id': 'checkout_hygiene', 'name': 'Verify the run left the checkout clean',
+               'if': "${{ !cancelled() && matrix.tree_check == 'true' && (steps.simulation.outcome == 'success' || steps.simulation.outcome == 'failure') }}",
+               'run': 'echo owned hygiene'}
+    jobs = {
+        'changes': {'outputs': {'run': '${{ steps.scope.outputs.run }}'}, 'steps': [checkout, scope]},
+        'preflight': {'strategy': {'matrix': {'include': [
+            {'sim': 'hidden-optional-deps'}, {'sim': 'hidden-tree-sitter'},
+            {'sim': 'duration-guard-and-tree-hygiene', 'max_test_seconds': '10', 'tree_check': 'true'},
+            {'sim': 'shuffle-a', 'shuffle_seed': '1${{ github.run_id }}'},
+            {'sim': 'shuffle-b', 'shuffle_seed': '2${{ github.run_id }}'},
+        ]}}, 'steps': [checkout, simulation, hygiene]},
+        'preflight-passed': {'if': 'always()', 'needs': ['changes', 'preflight']},
+    }
+    if variant == 'renamed-labels':
+        simulation['name'] = 'Changed-file simulation'; hygiene['name'] = 'Checkout hygiene'
+    elif variant == 'reordered-fields':
+        jobs['preflight']['steps'] = [dict(reversed(list(step.items()))) for step in jobs['preflight']['steps']]
+    elif variant == 'missing-simulation':
+        simulation.pop('id')
+    elif variant == 'wrong-range-env':
+        simulation['env'] = {'BASE_SHA': 'wrong'}
+    elif variant == 'hygiene-allowed-failure':
+        hygiene['continue-on-error'] = 'true'
+    elif variant == 'missing-shuffle':
+        jobs['preflight']['strategy']['matrix']['include'].pop()
+    workflow = _SCRIPT.parents[1] / 'workflows/preflight.yml'
+    original = Path.read_text
+    source = json.dumps({'jobs': jobs})
+    def read(path, *args, **kwargs):
+        return source if path == workflow else original(path, *args, **kwargs)
+    monkeypatch.setattr(Path, 'read_text', read)
+    if accepted:
+        test_workflow_uses_local_git_ranges_and_retains_all_simulations()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_workflow_uses_local_git_ranges_and_retains_all_simulations()
+

@@ -10,11 +10,9 @@ escaping of probe-derived bytes.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -26,12 +24,20 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "wsl_verify_live.py"
 @pytest.fixture(scope="module")
 def mod():
     with module_registry_scope("wsl_verify_live") as modules:
-        spec = importlib.util.spec_from_file_location("wsl_verify_live",
-                                                      _SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        modules[spec.name] = module
-        with patch.object(sys, "path", sys.path.copy()):
-            spec.loader.exec_module(module)
+        modules.pop("wsl_verify_live", None)
+        original_sys_path = sys.path
+        try:
+            # The helper's own repository-path insertion stays in this copy.
+            sys.path = [str(_SCRIPT.parent), *original_sys_path]
+            import wsl_verify_live as module
+
+            if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT:
+                raise ImportError("wsl_verify_live resolved outside the repository")
+            if (module.__spec__ is None or module.__spec__.origin is None
+                    or Path(module.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("wsl_verify_live has a foreign import origin")
+        finally:
+            sys.path = original_sys_path
         yield module
 
 
@@ -93,8 +99,7 @@ def test_asserted_item_set_pinned(mod):
         "perf-pmu", "pregrant-clean", "wsl1-f-types",
         "wsl1-kernel-identity",
     }
-    assert len(asserted) == 31 and len(recorded) == 11
-    assert len(mod.REGISTRY) == 42
+    # Exact named sets above are the policy; avoid a second size census.
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +235,13 @@ def test_summary_bounds_long_values(mod):
     assert len(text) < 5000
 
 
-def test_payload_shape_and_json_roundtrip(mod, tmp_path):
+def test_payload_shape_and_json_roundtrip(mod, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        mod, "_read_first_line",
+        lambda path: ("owned-mechanics-kernel"
+                      if path == "/proc/sys/kernel/osrelease"
+                      else pytest.fail("unexpected WSL mechanics metadata path")),
+    )
     items = [
         _item(mod, "a", mod.KIND_ASSERT,
               lambda _c: mod.ProbeResult(mod.STATUS_PASS, value=True,
@@ -251,6 +262,12 @@ def test_payload_shape_and_json_roundtrip(mod, tmp_path):
 
 
 def test_main_exit_codes(mod, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        mod, "_read_first_line",
+        lambda path: ("owned-mechanics-kernel"
+                      if path == "/proc/sys/kernel/osrelease"
+                      else pytest.fail("unexpected WSL mechanics metadata path")),
+    )
     # Route a stub registry through the real CLI: exit 0 on green,
     # exit 1 when an assert item fails.
     green = [_item(mod, "g", mod.KIND_ASSERT,
@@ -267,6 +284,12 @@ def test_main_exit_codes(mod, tmp_path, monkeypatch):
 
 
 def test_main_strict_flag_carries_into_verdict(mod, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        mod, "_read_first_line",
+        lambda path: ("owned-mechanics-kernel"
+                      if path == "/proc/sys/kernel/osrelease"
+                      else pytest.fail("unexpected WSL mechanics metadata path")),
+    )
     skipping = [_item(mod, "s", mod.KIND_ASSERT,
                       lambda _c: (_ for _ in ()).throw(
                           mod.ProbeSkip("prereq absent")))]
@@ -530,14 +553,15 @@ def test_binfmt_probe_checks_write_open_without_registering_handler(mod, monkeyp
         if denied:
             raise PermissionError(13, "denied")
         return 98765
-    monkeypatch.setattr(os, "open", open_write)
-    monkeypatch.setattr(os, "close", lambda fd: closed.append(fd))
-    monkeypatch.setattr(os, "write", lambda *a: pytest.fail("must not register a handler"))
-    exec(compile(mod._BINFMT_WRITE_CHILD, "<binfmt-write-open>", "exec"), {})
-    stdout = capsys.readouterr().out
-    assert ("BINFMT_WRITE denied 13" in stdout) is denied
-    assert ("BINFMT_WRITE ok" in stdout) is not denied
-    assert closed == ([] if denied else [98765])
+    with monkeypatch.context() as scoped:
+        scoped.setattr(os, "open", open_write)
+        scoped.setattr(os, "close", lambda fd: closed.append(fd))
+        scoped.setattr(os, "write", lambda *a: pytest.fail("must not register a handler"))
+        exec(compile(mod._BINFMT_WRITE_CHILD, "<binfmt-write-open>", "exec"), {})
+        stdout = capsys.readouterr().out
+        assert ("BINFMT_WRITE denied 13" in stdout) is denied
+        assert ("BINFMT_WRITE ok" in stdout) is not denied
+        assert closed == ([] if denied else [98765])
 
 
 

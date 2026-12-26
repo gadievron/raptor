@@ -163,7 +163,7 @@ def _symbol_aliases_by_target(
     still constructs via ``z.LLMClient()``, whose Attribute tail the
     census already matches.
     """
-    aliases = {target: set() for target in targets}
+    aliases: dict[str, set[str]] = {target: set() for target in targets}
     pending = [tree]
     while pending:
         node = pending.pop()

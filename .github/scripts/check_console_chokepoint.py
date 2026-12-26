@@ -27,7 +27,7 @@ Exit codes: 0 clean, 1 offences, 2 usage error.
 from __future__ import annotations
 
 import argparse
-import sys
+import runpy
 from pathlib import Path
 
 _DEFAULT_ROOT = Path(__file__).resolve().parents[2]
@@ -39,10 +39,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = args.root.resolve()
 
-    sys.path.insert(0, str(root))
-    from core.logging.console_audit import runtime_console_offences
-
-    offenders = runtime_console_offences(root)
+    audit = runpy.run_path(str(_DEFAULT_ROOT / "core/logging/console_audit.py"))
+    offenders = audit["_runtime_console_offences"](root)
     if offenders:
         print("console-handler configuration outside the chokepoint in "
               "runtime source — route it through "

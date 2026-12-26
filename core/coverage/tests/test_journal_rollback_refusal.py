@@ -14,70 +14,73 @@ from core.testing.module_views import module_function_view
 @pytest.fixture
 def rollback_probe(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    run = tmp_path / "run"
-    journal.append_entry(run, _entry(1))
-    path = run / journal.JOURNAL_FILENAME
-    before = path.read_bytes()
-    state = {"run": run, "path": path, "before": before, "opened": [],
-             "writes": [], "truncates": [], "fragment": b"", "closed": [],
-             "unlocked": [], "rollback_error": OSError("owned rollback refusal"),
-             "cleanup_fault": None, "after_effect": False}
+    from core.testing.key_metadata import _owned_test_key_metadata
 
-    live = set()
+    with _owned_test_key_metadata(tmp_path / "xdg"):
+        run = tmp_path / "run"
+        journal.append_entry(run, _entry(1))
+        path = run / journal.JOURNAL_FILENAME
+        before = path.read_bytes()
+        state = {"run": run, "path": path, "before": before, "opened": [],
+                 "writes": [], "truncates": [], "fragment": b"", "closed": [],
+                 "unlocked": [], "rollback_error": OSError("owned rollback refusal"),
+                 "cleanup_fault": None, "after_effect": False}
 
-    def native_open(*args, **kwargs):
-        fd = os.open(*args, **kwargs)
-        live.add(fd)
-        state["opened"].append(fd)
-        return fd
+        live = set()
 
-    def native_write(fd, data):
-        state["writes"].append(len(data))
-        if len(state["writes"]) == 1:
-            fragment = data[:len(data) // 2]
-            assert fragment and not fragment.endswith(b"\n")
-            state["fragment"] = fragment
-            return os.write(fd, fragment)
-        return os.write(fd, data)
+        def native_open(*args, **kwargs):
+            fd = os.open(*args, **kwargs)
+            live.add(fd)
+            state["opened"].append(fd)
+            return fd
 
-    def native_truncate(fd, size):
-        assert os.fstat(fd).st_size == len(before) + len(state["fragment"])
-        state["truncates"].append((fd, size))
-        if state["after_effect"]:
-            os.ftruncate(fd, size)
-        raise state["rollback_error"]
+        def native_write(fd, data):
+            state["writes"].append(len(data))
+            if len(state["writes"]) == 1:
+                fragment = data[:len(data) // 2]
+                assert fragment and not fragment.endswith(b"\n")
+                state["fragment"] = fragment
+                return os.write(fd, fragment)
+            return os.write(fd, data)
 
-    def native_flock(fd, operation):
-        fcntl.flock(fd, operation)
-        if operation == fcntl.LOCK_UN:
-            state["unlocked"].append(fd)
-            if state["cleanup_fault"] in ("unlock", "both"):
-                raise OSError("owned unlock after-effect failure")
+        def native_truncate(fd, size):
+            assert os.fstat(fd).st_size == len(before) + len(state["fragment"])
+            state["truncates"].append((fd, size))
+            if state["after_effect"]:
+                os.ftruncate(fd, size)
+            raise state["rollback_error"]
 
-    def native_close(fd):
-        live.discard(fd)
-        os.close(fd)
-        state["closed"].append(fd)
-        if state["cleanup_fault"] in ("close", "both"):
-            raise OSError("owned close after-effect failure")
+        def native_flock(fd, operation):
+            fcntl.flock(fd, operation)
+            if operation == fcntl.LOCK_UN:
+                state["unlocked"].append(fd)
+                if state["cleanup_fault"] in ("unlock", "both"):
+                    raise OSError("owned unlock after-effect failure")
 
-    view = module_function_view(journal, bindings={
-        "os": SimpleNamespace(**{**vars(os), "open": native_open, "write": native_write,
-                                  "ftruncate": native_truncate, "close": native_close}),
-        "fcntl": SimpleNamespace(**{**vars(fcntl), "flock": native_flock}),
-    })
-    state["append"] = lambda: view.append_entry(run, _entry(2, body_size=8192))
-    try:
-        yield state
-    finally:
-        for fd in list(live):
-            try:
-                os.fstat(fd)
-            except OSError as exc:
-                assert exc.errno == errno.EBADF
-            else:
-                os.close(fd)
-                live.discard(fd)
+        def native_close(fd):
+            live.discard(fd)
+            os.close(fd)
+            state["closed"].append(fd)
+            if state["cleanup_fault"] in ("close", "both"):
+                raise OSError("owned close after-effect failure")
+
+        view = module_function_view(journal, bindings={
+            "os": SimpleNamespace(**{**vars(os), "open": native_open, "write": native_write,
+                                      "ftruncate": native_truncate, "close": native_close}),
+            "fcntl": SimpleNamespace(**{**vars(fcntl), "flock": native_flock}),
+        })
+        state["append"] = lambda: view.append_entry(run, _entry(2, body_size=8192))
+        try:
+            yield state
+        finally:
+            for fd in list(live):
+                try:
+                    os.fstat(fd)
+                except OSError as exc:
+                    assert exc.errno == errno.EBADF
+                else:
+                    os.close(fd)
+                    live.discard(fd)
 
 
 def assert_rollback_refused(state):

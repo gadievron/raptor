@@ -5,7 +5,7 @@ from dataclasses import asdict
 import pytest
 
 from core.audit.loop_bounds import (LoopAccess, _execute_loop, _witness_violation,
-                                    bind_loop_access, check_loop_bounds)
+                                    _bind_loop_access, check_loop_bounds)
 
 SOURCE = 'void F(unsigned n){int a[4];if(n > 4)return;for(unsigned i = 0; i <= n; i++)a[i] = 0;}'
 CLAIM = 'Potential out-of-bounds write at `a[i]`.'
@@ -165,7 +165,7 @@ def test_statement_targets_return_entry_premises_only():
 
 
 def test_witness_replay_re_executes_the_loop():
-    access = bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
+    access = _bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
     assert access.status == 'bound'
     assert _witness_violation(access, {'n': 'four'}, 'lp64') == (None, None, None)
     # A guard-violating assignment is never a witness.
@@ -178,7 +178,7 @@ def test_witness_replay_re_executes_the_loop():
 
 
 def test_direct_execution_never_outruns_the_counter_storage():
-    access = bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
+    access = _bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
     assert access.status == 'bound'
     tight = LoopAccess(**{**asdict(access), 'extent': 65536, 'index_width': 16,
                           'index_signed': False, 'first_violating_index': 65536})
@@ -202,7 +202,7 @@ def test_receipts_are_verification_grade_but_never_refute():
 
 
 def test_bound_record_round_trips():
-    access = bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
+    access = _bind_loop_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
     assert access.status == 'bound'
     assert LoopAccess(**asdict(access)) == access
 

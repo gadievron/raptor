@@ -21,6 +21,7 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import TracebackType
 from typing import IO, Any
 
 import pytest
@@ -133,8 +134,11 @@ class _CountingFile:
         self._fh.__enter__()
         return self
 
-    def __exit__(self, *exc: object) -> Any:
-        return self._fh.__exit__(*exc)
+    def __exit__(
+        self, exc_type: type[BaseException] | None,
+        exc_value: BaseException | None, traceback: TracebackType | None,
+    ) -> bool | None:
+        return self._fh.__exit__(exc_type, exc_value, traceback)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._fh, name)
@@ -186,7 +190,9 @@ def test_read_counter_owns_only_journal_imports(
     payload = b"owned unrelated read"
     unrelated.write_bytes(payload)
     before = dict(read_counter)
-    with core_source.open_regular(unrelated, "rb") as stream:
+    opened = core_source.open_regular(unrelated, "rb")
+    assert opened is not None
+    with opened as stream:
         assert not isinstance(stream, _CountingFile)
         assert stream.read() == payload
     assert stream.closed
@@ -402,6 +408,7 @@ class TestCacheHit:
         )
         assert result == _cold_dir(tmp_path, tmp_path, "ext")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_roll_extension_never_reparses_sealed_shards(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         read_counter: dict[str, int],
@@ -517,6 +524,7 @@ class TestInvalidationGuards:
         assert "fn99" in functions and "fn88" not in functions
         assert result == _cold_dir(tmp_path, tmp_path, "tailrw")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sealed_shard_tamper_forces_cold_reload(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -822,6 +830,7 @@ class TestFreshContract:
 
 
 class TestWriterIntegration:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_append_entry_visible_to_next_load(
         self, tmp_path: Path,
     ) -> None:
@@ -832,6 +841,7 @@ class TestWriterIntegration:
         assert [e.function for e in result.entries] == ["fn0", "fn1"]
         assert result == _cold_dir(tmp_path, tmp_path, "app")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_compaction_invalidates_same_process_cache(
         self, tmp_path: Path,
     ) -> None:
@@ -1209,6 +1219,7 @@ class TestShardShedding:
 
 
 class TestThreadSafety:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_concurrent_loads_during_appends_across_rolls(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:

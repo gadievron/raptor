@@ -20,7 +20,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.testing.poll_clock import install_poll_clock
 
 import core.atomic_fs.fs_lock as fs_lock
-from core.dataflow.parser_pack_harvest import pack_write_lock
+from core.dataflow.parser_pack_harvest import _pack_write_lock
 
 pytest.importorskip("fcntl", reason="fcntl unavailable (non-POSIX)")
 
@@ -35,7 +35,7 @@ def test_foreign_uid_lock_file_degrades_loudly(
     patch_module_attribute(monkeypatch, fs_lock, "os", "geteuid", lambda: real_euid + 1)
     entered = False
     with caplog.at_level("WARNING"):
-        with pack_write_lock(pack):
+        with _pack_write_lock(pack):
             entered = True
     assert entered
     assert any(
@@ -62,7 +62,7 @@ def test_wedged_holder_degrades_after_bounded_wait(
         entered = threading.Event()
 
         def harvester() -> None:
-            with pack_write_lock(pack):
+            with _pack_write_lock(pack):
                 entered.set()
 
         thread = threading.Thread(target=harvester, daemon=True)

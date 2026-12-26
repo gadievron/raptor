@@ -1031,7 +1031,7 @@ def compute_gaps(
     return gaps
 
 
-def gap_keys(gap: dict[str, Any]) -> set:
+def _gap_keys(gap: dict[str, Any]) -> set:
     """All ``file:function`` keys a gap answers to.
 
     The bare inventory key always; additionally the receiver-qualified
@@ -1274,7 +1274,7 @@ def hoist_pins(
         return gaps
     pin_set = set(wanted)
 
-    keys_by_gap = [(g, gap_keys(g)) for g in gaps]
+    keys_by_gap = [(g, _gap_keys(g)) for g in gaps]
     matched: set = set()
     pinned: list[dict[str, Any]] = []
     pinned_ids: set = set()
@@ -1504,7 +1504,7 @@ def truncate_gaps_to_budget(
     )
     if out_dir is not None:
         try:
-            write_not_attempted(dropped, Path(out_dir))
+            _write_not_attempted(dropped, Path(out_dir))
         except Exception:
             logger.warning(
                 "could not record budget-truncated tail — %d functions "
@@ -1550,7 +1550,7 @@ def _write_scope_coverage(
         logger.warning("could not write scope-coverage.json", exc_info=True)
 
 
-def write_not_attempted(
+def _write_not_attempted(
     dropped: list[dict[str, Any]],
     out_dir: Path,
     *,
@@ -1578,7 +1578,7 @@ def write_not_attempted(
 
 def load_checklist(
     out_dir: Path,
-    *, frame_sink: Callable[[str], None] | None = None,
+    *, frame_sink: Callable[[str], None] | None = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Load checklist.json from the output directory.
 
@@ -1596,7 +1596,10 @@ def load_checklist(
     minting) receive it here.
     """
     from core.inventory import read_checklist
-    return read_checklist(out_dir, frame_sink=frame_sink)
+    if original_record_out is None:
+        return read_checklist(out_dir, frame_sink=frame_sink)
+    return read_checklist(out_dir, frame_sink=frame_sink,
+                          original_record_out=original_record_out)
 
 
 def find_checklist_item(
@@ -2157,10 +2160,14 @@ def gap_for_site(
     return None
 
 
-def load_context_map(out_dir: Path) -> dict[str, Any] | None:
+def load_context_map(out_dir: Path, *, original_record_out=None) -> dict[str, Any] | None:
     """Load context-map.json if present."""
     path = out_dir / "context-map.json"
-    data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    if original_record_out is None:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    else:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES,
+                         original_record_out=original_record_out)
     return data if isinstance(data, dict) else None
 
 

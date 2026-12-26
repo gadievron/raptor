@@ -32,15 +32,19 @@ CHECKPOINT_JOBS = {
 def _api(endpoint):
     try:
         started = time.monotonic()
-    except BaseException:
-        # An optional observer must never prevent the API operation.
+    except Exception:
+        # Ordinary observer failures are optional; protected stops propagate.
         started = None
+    failed = False
     try:
         response = subprocess.run(
             ["gh", "api", endpoint], capture_output=True, text=True,
             timeout=20, check=True,
         )
         return json.loads(response.stdout)
+    except BaseException:
+        failed = True
+        raise
     finally:
         if started is not None:
             try:
@@ -48,11 +52,11 @@ def _api(endpoint):
                          "jobs" if "/jobs?" in endpoint else "checkpoint-run")
                 print(f"Push checkpoint {phase}: {time.monotonic() - started:.3f}s",
                       file=sys.stderr)
-            except BaseException:
-                # Confine observer failures here, preserving the original
-                # API/JSON outcome, including interrupts. No endpoint or
-                # response contents enter the diagnostic.
-                pass
+            except BaseException as exc:
+                # Preserve a genuinely pending API/JSON failure. After
+                # success, only ordinary observer failures are optional.
+                if not failed and not isinstance(exc, Exception):
+                    raise
 
 
 def _sha(value):

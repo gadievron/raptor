@@ -316,6 +316,7 @@ class TestPipelineErroredAnalysis:
         analysis = a.analyze_vulnerability(_finding(), "code", None)
         assert analysis.error is None
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_errored_analysis_skips_exploit_without_verdict(
         self, tmp_path, monkeypatch, caplog,
     ):

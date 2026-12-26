@@ -15,12 +15,14 @@ Grading happens at two levels:
 
 from __future__ import annotations
 
-import contextlib
 import enum
 import functools
 import importlib
 from dataclasses import dataclass
 from typing import Any
+
+from core.llm.budget_errors import LLMBudgetExceededError
+from core.security._journal_refusal import JournalProtectionRefused
 
 from .smt_evidence import LEGACY_GUARD_MODEL_NAMESPACES
 
@@ -513,6 +515,8 @@ def _is_detection_variant(part: str) -> bool:
     if classify is not None:
         try:
             return bool(classify(part))
+        except (LLMBudgetExceededError, JournalProtectionRefused):
+            raise
         except Exception:  # noqa: BLE001 — fall back to string heuristics
             pass
     # String-heuristic fallback for hosts where a channel module is
@@ -1055,14 +1059,33 @@ def iter_verification_receipts(ev: str):
         # original coordinator and final admission checks for every survivor.
         if part.startswith("coccinelle:") and not is_tool_evidence(part):
             continue
-        # Import guard only: evidence_grade↔orchestrator is a
-        # potential import cycle; _is_detection_only itself is a pure
-        # string check (stock-rule role tables). Unknown namespaces
-        # come back False and must still pass receipt admission below.
+        if part.startswith("smt:"):
+            from .smt_evidence import is_diagnostic_smt_rule
+
+            # These receipts already fail both tool-evidence admission and
+            # the SMT verb-role policy; no orchestrator lookup is needed.
+            if is_diagnostic_smt_rule(part):
+                continue
+        # Consult the same canonical channel metadata without importing the
+        # publication coordinator. Unknown receipts still need admission below.
         detection = False
-        with contextlib.suppress(ImportError):
-            from core.audit.orchestrator import _is_detection_only
-            detection = _is_detection_only(part)
+        try:
+            if part.startswith("smt:"):
+                from core.audit.sweep import get_smt_verb_role
+
+                detection = get_smt_verb_role(part.split("smt:", 1)[1]) == "detection"
+            elif part.startswith((
+                "coccinelle:", "joern:", "fail_open:", "consistency:",
+                "ptr_lifecycle:", "lock_region:", "resource_bounds:",
+                "release_order:", "protocol_state:",
+            )):
+                classify = _channel_detection_classifier(part.split(":", 1)[0])
+                if classify is not None:
+                    detection = bool(classify(part))
+        except (LLMBudgetExceededError, JournalProtectionRefused):
+            raise
+        except ImportError:
+            pass
         if detection:
             continue
         if is_tool_evidence(part):
@@ -1435,7 +1458,7 @@ class GradedEvidence:
         return _CONFIDENCE_PRIORITY.get(self.confidence, 2)
 
 
-def default_confidence(source: EvidenceSource) -> Confidence:
+def _default_confidence(source: EvidenceSource) -> Confidence:
     """Return the default confidence for an evidence source."""
     return _SOURCE_CONFIDENCE.get(source, Confidence.LOW)
 
@@ -1448,7 +1471,7 @@ def grade_evidence(
     confidence_override: Confidence | None = None,
 ) -> GradedEvidence:
     """Create a graded evidence item."""
-    conf = confidence_override or default_confidence(source)
+    conf = confidence_override or _default_confidence(source)
     return GradedEvidence(
         source=source,
         confidence=conf,
@@ -1744,7 +1767,7 @@ def grade_review_result(
     return items
 
 
-def format_evidence_chain(chain: list[GradedEvidence]) -> str:
+def _format_evidence_chain(chain: list[GradedEvidence]) -> str:
     """Render an evidence chain as human-readable text."""
     if not chain:
         return ""

@@ -1509,7 +1509,10 @@ def _installed_projection_current(ticket, material):
             if type.__getattribute__(kind,'__mro__') is not layout[2]:return False
             if layout[3] is None:
                 if any(type.__getattribute__(kind,'__dict__').get(name) is not slot for name,slot in zip(layout[1],layout[4])):return False
-            elif type.__getattribute__(layout[3].__objclass__,'__dict__').get('__dict__') is not layout[3]:return False
+            elif (type.__getattribute__(layout[3].__objclass__,'__dict__').get('__dict__') is not layout[3]
+                    and not (type(layout[3]) is dictionary_type and layout[3].__name__=='__dict__'
+                        and layout[3].__objclass__ is object
+                        and any(type.__getattribute__(base,'__dict__').get('__dict__') is layout[3] for base in layout[2]))):return False
         budget=65536
         def same(item,pin,depth=0):
             nonlocal budget

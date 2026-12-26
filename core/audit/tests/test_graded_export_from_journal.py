@@ -39,6 +39,7 @@ def _journal(tmp_path: Path, entries: list[ReviewJournalEntry]) -> Path:
     return tmp_path
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_only_suspicious_run_emits_graded_artifact(tmp_path):
     _journal(tmp_path, [
         _entry("mod/handler.ext", "interstitial:1-60", "suspicious",
@@ -61,6 +62,7 @@ def test_only_suspicious_run_emits_graded_artifact(tmp_path):
     assert "taint rule" in rec["hypothesis"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_dark_entries_export_with_needs_validation(tmp_path):
     _journal(tmp_path, [
         _entry("a.c", "f", "dark", line_start=10,
@@ -72,6 +74,7 @@ def test_dark_entries_export_with_needs_validation(tmp_path):
     assert rec["needs_validation"] is True
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_latest_verdict_wins(tmp_path):
     # A corrective re-emission (suspicious -> clean) removes the
     # record from the export; the stale suspicious row must not ride.
@@ -84,6 +87,7 @@ def test_latest_verdict_wins(tmp_path):
     assert (tmp_path / "findings-graded.json").exists()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_existing_export_never_overwritten(tmp_path):
     (tmp_path / "findings-graded.json").write_text(
         json.dumps({"findings": [{"id": "x"}], "stats": {"total": 1}}))
@@ -98,6 +102,7 @@ def test_no_journal_writes_nothing(tmp_path):
     assert not (tmp_path / "findings-graded.json").exists()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_export_carries_journal_derivation_marker(tmp_path):
     # The reconstruction is not the orchestrator's outcome-based
     # export: the container AND each record say so, so consumers (and
@@ -143,6 +148,7 @@ def test_unstamped_row_exports_without_tool_receipts(tmp_path):
     assert rec["confidence"] != "high"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_stamped_row_keeps_tool_receipts(tmp_path):
     # Control: a row the journal writer recorded IN THIS RUN (MAC
     # verifies and the MAC-covered run_id names the exporting run
@@ -161,6 +167,7 @@ def test_stamped_row_keeps_tool_receipts(tmp_path):
     assert "receipt_scope" not in rec["provenance"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_replayed_row_from_sibling_run_exports_without_receipts(tmp_path):
     # A writer-minted row byte-copied across run dirs still verifies
     # under the install-scoped MAC, but its MAC-covered run_id names
@@ -190,6 +197,7 @@ def test_replayed_row_from_sibling_run_exports_without_receipts(tmp_path):
         == "semgrep"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_replayed_tampered_row_still_detected(tmp_path):
     # Field-tamper detection is unchanged by the run-scope gate: an
     # edited replay demotes to the unverified tier, not the foreign
@@ -213,6 +221,7 @@ def test_replayed_tampered_row_still_detected(tmp_path):
     assert rec["discovery"]["evidence_tool"] == "llm-claimed:codeql"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_relative_out_dir_keeps_same_run_receipts(tmp_path, monkeypatch):
     # Fail-direction pin: a relative out_dir spelling ("." from
     # --out .) has Path(".").name == "" — unresolved, that identity
@@ -232,6 +241,7 @@ def test_relative_out_dir_keeps_same_run_receipts(tmp_path, monkeypatch):
     assert "receipt_scope" not in rec["provenance"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_relative_out_dir_never_run_scopes_unattributed_rows(
         tmp_path, monkeypatch):
     # The other inverted direction: with an empty identity, a
@@ -250,6 +260,7 @@ def test_relative_out_dir_never_run_scopes_unattributed_rows(
     assert rec["provenance"]["receipt_scope"] == "install"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unattributed_verified_row_grandfathers_with_marker(tmp_path):
     # A verified row with NO run attribution (legacy writer stamped
     # run_id="") keeps its receipts — stripping every legacy receipt
@@ -267,6 +278,7 @@ def test_unattributed_verified_row_grandfathers_with_marker(tmp_path):
     assert rec["provenance"]["receipt_scope"] == "install"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unattributed_sentinel_row_grandfathers_at_install_tier(tmp_path):
     # The record CLI's documented no-attribution sentinel is the
     # OTHER spelling of run_id="": rows stamped before the CLI
@@ -289,6 +301,7 @@ def test_unattributed_sentinel_row_grandfathers_at_install_tier(tmp_path):
     assert rec["provenance"]["receipt_scope"] == "install"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_tampered_sentinel_row_still_demotes_to_unverified(tmp_path):
     # The sentinel tier sits BEHIND the integrity check: an edited
     # sentinel row demotes to the unverified arm, receipts stripped —
@@ -310,6 +323,7 @@ def test_tampered_sentinel_row_still_demotes_to_unverified(tmp_path):
         == "llm-claimed:semgrep"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_sentinel_named_run_dir_never_mints_run_scope(tmp_path):
     # A run dir literally named like the sentinel must not become a
     # matchable run identity: sentinel rows byte-copied into it (the
@@ -353,6 +367,7 @@ def test_sentinel_named_run_dir_never_mints_run_scope(tmp_path):
     assert "receipt_scope" not in rec2["provenance"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_sentinel_lookalike_run_id_stays_foreign(tmp_path):
     # Exact match only: anything that is not the sentinel (or empty)
     # is a run attribution, and one that does not name THIS run keeps
@@ -369,6 +384,7 @@ def test_sentinel_lookalike_run_id_stays_foreign(tmp_path):
         == "llm-claimed:semgrep"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_receiptless_witness_claim_never_confirms(tmp_path):
     # The keep-and-sanitize arm feeds llm-claimed:-prefixed parts into
     # build_graded_finding — a foreign row whose journaled stamp ends
@@ -389,6 +405,7 @@ def test_receiptless_witness_claim_never_confirms(tmp_path):
     assert rec["confidence"] != "high"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_receiptless_composite_element_sanitized_per_part(tmp_path):
     # A composite legacy element ("note+dynamic:sanitizer") must not
     # leak a raw verification-grade part to split-on-"+" consumers:

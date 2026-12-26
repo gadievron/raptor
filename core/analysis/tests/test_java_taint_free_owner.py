@@ -8,7 +8,7 @@ pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_java")
 
 from core.analysis.java_taint_freedom import (  # noqa: E402
-    derive_tf_helpers,
+    _derive_tf_helpers,
     make_tf_helper_resolver,
 )
 
@@ -36,7 +36,7 @@ def test_unrelated_class_cannot_borrow_private_literal_helper():
         "  void local() { sink(value()); } }\n"
         "class B extends Remote { void consume() { sink(value()); } }\n"
     )
-    index = derive_tf_helpers(source)
+    index = _derive_tf_helpers(source)
     assert index.ok
     assert ("value", 0) in index.taint_free  # Genuine positive summary exists.
     resolver = make_tf_helper_resolver(source, member_check=lambda _: True)

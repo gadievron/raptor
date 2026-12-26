@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
 
 
 # core/witness/tests/test_discovery.py → parents[3] = repo root
@@ -20,6 +24,14 @@ from core.witness import (  # noqa: E402
     discover_witness_stores,
     iter_visible_witnesses,
 )
+
+
+@pytest.fixture
+def _owned_discovery_key_metadata(_isolated_witness_mac_key: object) -> Iterator[None]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
 
 
 def _put_one(root: Path, data: bytes, *, source=WitnessSource.FUZZ):
@@ -50,6 +62,7 @@ def test_nonexistent_output_dir_returns_empty(tmp_path):
     assert discover_witness_stores(tmp_path / "does_not_exist") == []
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_run_local_finds_witnesses_subdir(tmp_path):
     """The conventional ``<out>/witnesses/`` store."""
     _put_one(tmp_path / "witnesses", b"x")
@@ -58,6 +71,7 @@ def test_run_local_finds_witnesses_subdir(tmp_path):
     assert (stores[0].resolve()) == (tmp_path / "witnesses").resolve()
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_run_local_finds_analysis_witnesses(tmp_path):
     """The crash-agent location ``<out>/analysis/witnesses/``."""
     _put_one(tmp_path / "analysis" / "witnesses", b"x")
@@ -66,6 +80,7 @@ def test_run_local_finds_analysis_witnesses(tmp_path):
     assert "analysis" in str(stores[0])
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_run_local_finds_autonomous_witnesses(tmp_path):
     """The /agentic location ``<out>/autonomous/witnesses/``."""
     _put_one(tmp_path / "autonomous" / "witnesses", b"x")
@@ -74,6 +89,7 @@ def test_run_local_finds_autonomous_witnesses(tmp_path):
     assert "autonomous" in str(stores[0])
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_run_local_finds_all_three(tmp_path):
     _put_one(tmp_path / "witnesses", b"x1")
     _put_one(tmp_path / "analysis" / "witnesses", b"x2")
@@ -95,6 +111,7 @@ def test_dir_without_manifests_subdir_not_a_store(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_project_root_globs_sibling_runs(tmp_path):
     """When a project root is provided, every sibling run's
     witness store is discovered."""
@@ -115,6 +132,7 @@ def test_project_root_globs_sibling_runs(tmp_path):
     assert len(stores) == 3
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_run_local_listed_before_project_siblings(tmp_path):
     """Run-local stores come first — operators expect "what I
     just produced" at the top of the list, sibling-run history
@@ -133,6 +151,7 @@ def test_run_local_listed_before_project_siblings(tmp_path):
     assert any("fuzz_001" in str(s) for s in stores)
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_dedup_by_resolved_path(tmp_path):
     """Same store reachable via two paths (e.g. current run is
     under project_root) is deduplicated."""
@@ -145,6 +164,7 @@ def test_dedup_by_resolved_path(tmp_path):
     assert len(stores) == 1
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_underscore_and_dot_siblings_are_not_run_dirs(tmp_path):
     """Dot/underscore-prefixed project children are infrastructure,
     never run dirs — in particular ``_imported-quarantine/``, where
@@ -162,6 +182,7 @@ def test_underscore_and_dot_siblings_are_not_run_dirs(tmp_path):
     assert "fuzz_001" in str(stores[0])
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_project_root_unreadable_returns_empty_silently(tmp_path):
     """Cannot list project root → empty list, no exception.
     The end-of-run summary should never crash because of a
@@ -187,6 +208,7 @@ def test_project_root_unreadable_returns_empty_silently(tmp_path):
 # ----------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_iter_yields_pairs(tmp_path):
     """Each yielded pair is (store_path, Witness)."""
     _put_one(tmp_path / "witnesses", b"x")
@@ -198,6 +220,7 @@ def test_iter_yields_pairs(tmp_path):
     assert w.bytes_hash == compute_bytes_hash(b"x")
 
 
+@pytest.mark.usefixtures("_owned_discovery_key_metadata")
 def test_iter_dedups_by_bytes_hash(tmp_path):
     """Same bytes_hash in two stores → only first yielded."""
     project = tmp_path / "project"

@@ -148,7 +148,11 @@ class _ExprParser:
                 raise ParseError(
                     "leading-zero integer literals require source literal semantics"
                 )
-            return ("int", int(tok))
+            try:
+                value = int(tok)
+            except ValueError as exc:
+                raise ParseError("integer literal exceeds conversion budget") from exc
+            return ("int", value)
         if re.fullmatch(IDENTIFIER, tok):
             return ("var", tok)
         msg = f"unexpected token {tok!r}"

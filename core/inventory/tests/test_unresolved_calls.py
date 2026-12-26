@@ -84,20 +84,22 @@ def test_both_loss_namespaces_roundtrip_and_retained_budget():
     assert restored.unresolved_calls[0].caller_unknown
     assert restored.unresolved_call_observations[0]["caller_status"] == "unknown"
     assert [(call.caller, call.chain) for call in restored.calls] == [("Clean", ["known"])]
-    full = cg.estimate_call_graph_bytes(restored)
-    assert full > cg.estimate_call_graph_bytes(replace(restored, unresolved_calls=[]))
-    assert full > cg.estimate_call_graph_bytes(replace(restored, unresolved_call_observations=[]))
-    assert full > cg.estimate_call_graph_bytes(replace(restored, quality_losses={}))
+    full = cg._estimate_call_graph_bytes(restored)
+    assert full > cg._estimate_call_graph_bytes(replace(restored, unresolved_calls=[]))
+    assert full > cg._estimate_call_graph_bytes(replace(restored, unresolved_call_observations=[]))
+    assert full > cg._estimate_call_graph_bytes(replace(restored, quality_losses={}))
     long_status = replace(restored.calls[0], caller_status="known" * 1000,
                           callee_status="known" * 1000)
-    assert cg.estimate_call_graph_bytes(replace(restored, calls=[long_status])) > full
+    assert cg._estimate_call_graph_bytes(replace(restored, calls=[long_status])) > full
 
 
 def test_preunion_cache_version_and_both_loss_absence_union():
     from core.analysis import _reach_cache
     from core.analysis.reachability import _unresolved_call_loss
-    assert _reach_cache._CACHE_VERSION == 29
-    assert _reach_cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V29\n"
+    # Later semantic barriers retain the union introduced by version 29.
+    assert _reach_cache._CACHE_VERSION >= 29
+    assert _reach_cache._HEADER_MAGIC == (
+        f"RAPTOR-REACHABILITY-CACHE-V{_reach_cache._CACHE_VERSION}\n".encode("ascii"))
     assert _unresolved_call_loss({"unresolved_calls": [{"caller_unknown": True}]})
     assert _unresolved_call_loss({"unresolved_call_observations": [{"reason": "opaque"}]})
     assert not _unresolved_call_loss({"unresolved_calls": [], "unresolved_call_observations": []})

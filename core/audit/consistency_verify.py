@@ -1578,7 +1578,7 @@ def _hypothesis_names_site(hypothesis: str, site: Any) -> bool:
     return False
 
 
-def run_guard_predicate_check(
+def _run_guard_predicate_check(
     target_path: Path,
     file_path: str,
     function_name: str,
@@ -1751,7 +1751,7 @@ def run_consistency_check(
             REASON_MACRO_DIVERGENT,
             REASON_PREDICATE_DATA_DEPENDENT,
         )
-        gp_res = run_guard_predicate_check(
+        gp_res = _run_guard_predicate_check(
             target_path, file_path, function_name, hypothesis,
             inventory=inventory, context=ctx,
             source_texts=source_texts, joern_server=joern_server,

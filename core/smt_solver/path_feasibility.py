@@ -73,8 +73,8 @@ establish referential transparency or unchanged memory. When conditions
 refer to the same evaluation, the caller must name its result explicitly
 (e.g. ``Result > 100`` and ``Result < 50``).
 A conservative set of libc/POSIX calls additionally gets a *summary
-axiom* asserted on its placeholder (``strlen(...) >= 0`` at signed
-profiles, ``sizeof(...) != 0``, ``abs``-family with the INT_MIN corner,
+axiom* asserted on its placeholder (``sizeof(...) != 0``,
+``abs``-family with the INT_MIN corner,
 ``min``/``max`` as ITE definitions, and literal ``strnlen`` bounds) — see ``_CALL_SUMMARIES``; applied
 axioms are reported in ``PathSMTResult.summary_axioms``. Consumers that
 cannot bind these callee models may set ``use_call_summaries=False``;
@@ -153,12 +153,19 @@ from core.smt_solver import (
 )
 from core.smt_solver.bitvec import ge, gt, le, lt
 from core.smt_solver.assertion_frames import track_frames
-from core.smt_solver.call_arguments import find_call_end, mask_non_code, split_call_arguments
+from core.smt_solver.call_arguments import (
+    find_call_end,
+    has_possible_literal_operator,
+    mask_non_code,
+    non_code_spans,
+    split_call_arguments,
+)
 from core.smt_solver.csem import ashr as _ashr, lshr as _lshr
 from core.smt_solver._validation import require_bool, require_symbol_name
 from core.smt_solver.witness import format_witness as _format_witness
 from core.smt_solver.witness import format_vars as _format_vars
 from core.smt_solver.session import check_solver, solver_reason_unknown
+from core.smt_solver.rejection import _REASON_UNKNOWN_RAISES
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +250,9 @@ class PathSMTResult:
     # every candidate axiom was vacuous under the active profile.
     # Consumers treat these as the assumptions the verdict is
     # conditional on; an axiom label can also appear in ``unsatisfied``
-    # when it participates in an unsat core.
+    # when it participates in an unsat core or supplies a source-bound
+    # expression type used to encode one of the core's guards. The latter
+    # is diagnostic provenance, not a claim that its axiom is in the core.
     summary_axioms: list[str] = field(default_factory=list)
 
     # --- Phase 8: weakest-precondition predicate (additive) ---
@@ -263,6 +272,10 @@ class PathSMTResult:
     # True: at least one core assertion uses a call term or call axiom.
     # None: unavailable core or unclassified intrinsic assertion.
     refutation_uses_call_terms: bool | None = None
+
+    # Internal proof consumers retain native conflicts before display attribution.
+    _native_conflicts: list[str] | None = field(default=None, repr=False, compare=False)
+
 
 
     def __post_init__(self):
@@ -353,18 +366,22 @@ def _parse_expr(text: str, vars_: dict[str, Any], *, profile: BVProfile) -> Any 
 
 def _parse_typed_expr(
     text: str, vars_: dict[str, Any], *, profile: BVProfile,
+    unsigned_names: set[str] | None = None,
 ) -> _TypedExpression | Rejection:
     """Publish scalar bindings only after the complete expression parses."""
     _validate_var_registry(vars_, profile)
-    pending_vars = dict(vars_)
-    result = _parse_typed_expr_in_frame(text, pending_vars, profile=profile)
+    pending_vars = dict(dict.items(vars_))
+    result = _parse_typed_expr_in_frame(
+        text, pending_vars, profile=profile, unsigned_names=unsigned_names,
+    )
     if not isinstance(result, Rejection):
-        vars_.update(pending_vars)
+        dict.update(vars_, pending_vars)
     return result
 
 
 def _parse_typed_expr_in_frame(
     text: str, vars_: dict[str, Any], *, profile: BVProfile,
+    unsigned_names: set[str] | None = None,
 ) -> _TypedExpression | Rejection:
     """Parse an arithmetic expression into a Z3 bitvector at the given profile.
 
@@ -389,6 +406,7 @@ def _parse_typed_expr_in_frame(
     parenthesised subexpressions, which recursively re-enter the climb
     with ``min_prec=0`` and consume the matching ``)``.
     """
+    text = str.__str__(text)
     tokens = _TOKEN_RE.findall(text.strip())
     if not tokens:
         return Rejection(text, RejectionKind.LEX_EMPTY, "no tokens after tokenisation")
@@ -491,7 +509,10 @@ def _parse_typed_expr_in_frame(
                                     profile.signed and not _hex_literal_forces_unsigned(tok, profile))
         if _IDENT_RE.match(tok):
             pos[0] += 1
-            return _TypedExpression(make_var(tok, vars_, profile=profile), profile.signed)
+            return _TypedExpression(
+                make_var(tok, vars_, profile=profile),
+                profile.signed and tok not in (unsigned_names or ()),
+            )
         return Rejection(
             text, RejectionKind.UNRECOGNIZED_OPERAND,
             f"token {tok!r} is not an identifier, NULL, or numeric literal",
@@ -826,10 +847,11 @@ def _call_may_expose_state(masked: str) -> bool:
 # Call summaries — axioms for recognised libc/POSIX calls
 # ---------------------------------------------------------------------------
 #
-# When _substitute_calls recovers ``strlen(input)`` as a free ``_anon_N``
-# variable, the fact that strlen can never be negative is lost, and paths
-# like ``strlen(x) < 0`` read as feasible.  For a small, conservative set
-# of libc/POSIX functions we assert a summary axiom on the placeholder.
+# When _substitute_calls recovers a call as a free ``_anon_N`` variable,
+# the callee's return type/range is lost. For admitted strlen/wcslen models,
+# unsigned result typing refutes ``strlen(x) < 0`` without excluding raw
+# high-bit values. A complete empty literal also fixes its result to zero.
+# Other recognised libc/POSIX calls receive the bounded axioms below.
 #
 # Doctrine note: libc/POSIX names are fine to hardcode here.  Summaries
 # for PROJECT APIs must come from learned vocabulary (study/IRIS), never
@@ -837,8 +859,10 @@ def _call_may_expose_state(masked: str) -> bool:
 #
 # Signedness honesty: each builder decides per-profile whether its axiom
 # is meaningful.
-#   * ``result >= 0`` is vacuous at an unsigned profile — skipped, never
-#     asserted as junk.
+#   * Unsigned size-return calls retain all raw bits and unsigned type
+#     within the selected uniform-width model. Their nonnegativity axiom
+#     uses a zero-extended view, never a signed-frame restriction. This
+#     models the genuine callee, not an independently established ABI.
 #   * ``abs``-family axioms model the two's-complement INT_MIN corner
 #     (``abs(INT_MIN) == INT_MIN`` at the same width) as a disjunct
 #     instead of pretending ``abs`` is always non-negative.
@@ -851,12 +875,21 @@ def _call_may_expose_state(masked: str) -> bool:
 _MAX_SUMMARY_ARGS_CHARS = 200
 
 
-def _nonneg_summary(var: Any, _args_text: str, _vars: dict[str, Any],
-                    profile: BVProfile) -> Any | None:
-    """``result >= 0`` — meaningful only at signed profiles."""
+def _size_result_summary(var: Any, _args_text: str, _vars: dict[str, Any],
+                         profile: BVProfile) -> Any | None:
+    """Unsigned size values are nonnegative in a widened mathematical view.
+
+    Zero extension preserves every raw result bit, including the sign bit
+    of the selected frame. The associated call occurrence also carries
+    unsigned expression type into comparisons/arithmetic. The range axiom
+    is tautological; its receipt preserves the explicit callee-model
+    assumption rather than imposing a false signed-frame restriction.
+    """
     if not profile.signed:
         return None
-    return ge(var, _mk_val(0, profile.width), signed=True)
+    from core.smt_solver.availability import z3
+
+    return ge(z3.ZeroExt(1, var), _mk_val(0, profile.width + 1), signed=True)
 
 
 def _abs_summary(var: Any, args_text: str, vars_: dict[str, Any],
@@ -909,7 +942,8 @@ def _minmax_summary(pick_smaller: bool):
     determine comparison signedness using the parser's uniform-width
     conversions, just as they do in an ordinary relational expression."""
     def _builder(var: Any, args_text: str, vars_: dict[str, Any],
-                 profile: BVProfile) -> Any | None:
+                 profile: BVProfile, *,
+                 result_signedness: list[bool] | None = None) -> Any | None:
         parts = split_call_arguments(args_text)
         if parts is None or len(parts) != 2:
             return None
@@ -919,7 +953,10 @@ def _minmax_summary(pick_smaller: bool):
         b = _parse_typed_expr(parts[1].strip(), vars_, profile=profile)
         if isinstance(b, Rejection):
             return None
-        cond = le(a.value, b.value, signed=a.signed and b.signed)
+        signed = a.signed and b.signed
+        cond = le(a.value, b.value, signed=signed)
+        if result_signedness is not None:
+            result_signedness.append(signed)
         return var == z3.If(cond, a.value, b.value) if pick_smaller \
             else var == z3.If(cond, b.value, a.value)
     return _builder
@@ -931,8 +968,8 @@ def _minmax_summary(pick_smaller: bool):
 #: ``sizeof`` 0, so a refutation whose native unsat core NEEDS this
 #: axiom proves only that the assumption conflicts with the path. It is
 #: demoted to inconclusive. The other summaries state semantics that
-#: hold for the genuine callee (strlen/wcslen nonnegativity, the
-#: strnlen bound, the abs-family INT_MIN corner, the min/max ordering
+#: hold for the genuine callee (the strnlen bound, the abs-family
+#: INT_MIN corner, the min/max ordering
 #: ITE) and remain refutation-grade.
 _ASSUMPTION_TIER_CALLEES = frozenset({"sizeof"})
 
@@ -964,9 +1001,9 @@ def _assumption_tier_core_axioms(
 # returns a Z3 expression or None (axiom not meaningful for this
 # profile / arguments) — None keeps today's free-variable behaviour.
 _CALL_SUMMARIES: dict[str, tuple[int, Any]] = {
-    "strlen": (1, _nonneg_summary),
+    "strlen": (1, _size_result_summary),
     "strnlen": (2, _strnlen_summary),
-    "wcslen": (1, _nonneg_summary),
+    "wcslen": (1, _size_result_summary),
     "abs": (1, _abs_summary),
     "labs": (1, _abs_summary),
     "llabs": (1, _abs_summary),
@@ -978,9 +1015,17 @@ _CALL_SUMMARIES: dict[str, tuple[int, Any]] = {
 }
 
 
+# Only these builders accept the optional converted-result type channel.
+# Direct callers retain the original axiom-only builder API.
+_MINMAX_SUMMARY_BUILDERS = frozenset(
+    _CALL_SUMMARIES[name][1] for name in ("min", "max", "MIN", "MAX")
+)
+
+
 def _summarise_call(
     callee: str, args_text: str, call_text: str, var: Any,
     vars_: dict[str, Any], *, profile: BVProfile,
+    result_signedness: list[bool] | None = None,
 ) -> tuple[str, Any] | None:
     """Return ``(label, axiom_expr)`` for a recognised call, else None."""
     summary = _CALL_SUMMARIES.get(callee)
@@ -991,10 +1036,28 @@ def _summarise_call(
     if arguments is None or len(arguments) != arity:
         return None
     pending_vars = dict(vars_)
-    expr = builder(var, args_text, pending_vars, profile)
+    pending_signedness: list[bool] = []
+    if builder in _MINMAX_SUMMARY_BUILDERS:
+        expr = builder(var, args_text, pending_vars, profile,
+                       result_signedness=pending_signedness)
+    else:
+        expr = builder(var, args_text, pending_vars, profile)
+    if builder is _size_result_summary:
+        # One complete empty literal has a known result independently of
+        # target width. Reuse admitted lexical spans to remove only comments;
+        # do not interpret escapes, concatenation, grouping or pointer values.
+        argument = list(arguments[0])
+        for span in non_code_spans(arguments[0]):
+            if span.comment:
+                argument[span.start:span.end] = " " * (span.end - span.start)
+        empty_literal = '""' if callee == "strlen" else 'L""'
+        if "".join(argument).strip() == empty_literal:
+            expr = var == _mk_val(0, profile.width)
     if expr is None:
         return None
     vars_.update(pending_vars)
+    if result_signedness is not None:
+        result_signedness.extend(pending_signedness)
     return f"summary: {call_text}", expr
 
 
@@ -1003,6 +1066,8 @@ def _substitute_calls(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    unsigned_sink: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> str:
     """Replace balanced ``<ident>(...)`` subterms with free Z3 variables.
 
@@ -1049,6 +1114,7 @@ def _substitute_calls(
                     anon_map[placeholder] = call_text
                 # Report the assumption separately for every occurrence.
                 if axiom_sink is not None:
+                    result_signedness: list[bool] = []
                     summary = _summarise_call(
                         text[i:m.end()],
                         text[m.end() + 1:j - 1],
@@ -1056,10 +1122,22 @@ def _substitute_calls(
                         vars_[placeholder],
                         vars_,
                         profile=profile,
+                        result_signedness=result_signedness,
                     )
                     if summary is not None:
                         axiom_sink.append(summary)
-                out.append(placeholder)
+                        # This type fact belongs only to the same admitted
+                        # callee/arity/model and fresh result occurrence.
+                        if unsigned_sink is not None:
+                            builder = _CALL_SUMMARIES.get(text[i:m.end()], (None, None))[1]
+                            if (builder is _size_result_summary
+                                    or builder is _strnlen_summary
+                                    or builder is _sizeof_summary
+                                    or result_signedness == [False]):
+                                unsigned_sink.add(placeholder)
+                                if summary_type_sink is not None:
+                                    summary_type_sink.append(summary[0])
+                out.append(f" {placeholder} ")
                 i = j
                 continue
             # Unbalanced: fall through and copy the head char-by-char so
@@ -1089,6 +1167,7 @@ def _parse_condition(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> Any | Rejection:
     """Commit bindings, call occurrences and axioms for one complete guard.
 
@@ -1097,19 +1176,23 @@ def _parse_condition(
     cast as scalar arithmetic or become an optional witness objective.
     """
     _validate_var_registry(vars_, profile)
-    pending_vars = dict(vars_)
+    pending_vars = dict(dict.items(vars_))
     pending_calls: dict[str, str] | None = {} if anon_map is not None else None
     pending_axioms: list[tuple[str, Any]] | None = [] if axiom_sink is not None else None
+    pending_summary_types: list[str] = []
     result = _parse_condition_in_frame(
         text, pending_vars, profile=profile, anon_map=pending_calls,
         axiom_sink=pending_axioms, reserved_native_names=reserved_native_names,
+        summary_type_sink=pending_summary_types,
     )
     if not isinstance(result, Rejection):
-        vars_.update(pending_vars)
+        dict.update(vars_, pending_vars)
         if anon_map is not None and pending_calls is not None:
             anon_map.update(pending_calls)
         if axiom_sink is not None and pending_axioms is not None:
             axiom_sink.extend(pending_axioms)
+        if summary_type_sink is not None:
+            summary_type_sink.extend(pending_summary_types)
     return result
 
 
@@ -1118,6 +1201,7 @@ def _parse_condition_in_frame(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> Any | Rejection:
     """Parse a single condition string into a Z3 boolean expression.
 
@@ -1183,17 +1267,26 @@ def _parse_condition_in_frame(
                 "(e.g. `strlen(input_pre)` then `strlen(input_post)`)"
             ),
         )
+    if has_possible_literal_operator(canonicalised):
+        return Rejection(
+            text, RejectionKind.UNMODELED_STATE_EFFECT,
+            "possible custom literal operator may change scalar state",
+            hint="use explicit post-operator scalar values before comparing states",
+        )
     if _call_may_expose_state(effect_text):
         return Rejection(
             text, RejectionKind.UNMODELED_STATE_EFFECT,
             "opaque call arguments may expose mutable state; scalar value flow is unmodeled",
             hint="use explicit post-call SSA values or a source-bound call-effect model",
         )
+    unsigned_results: set[str] = set()
     t = _substitute_calls(
         canonicalised, vars_, profile=profile,
         anon_map=anon_map,
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
+        unsigned_sink=unsigned_results,
+        summary_type_sink=summary_type_sink,
     )
 
     # Early paren-balance scan.  ``_parse_expr`` would catch most imbalances
@@ -1249,10 +1342,16 @@ def _parse_condition_in_frame(
         t,
     )
     if m:
-        lhs = _parse_typed_expr(m.group(1).strip(), vars_, profile=profile)
+        lhs = _parse_typed_expr(
+            m.group(1).strip(), vars_, profile=profile,
+            unsigned_names=unsigned_results,
+        )
         if isinstance(lhs, Rejection):
             return _propagate(text, lhs)
-        rhs = _parse_typed_expr(m.group(3).strip(), vars_, profile=profile)
+        rhs = _parse_typed_expr(
+            m.group(3).strip(), vars_, profile=profile,
+            unsigned_names=unsigned_results,
+        )
         if isinstance(rhs, Rejection):
             return _propagate(text, rhs)
         op = m.group(2)
@@ -1292,6 +1391,7 @@ def _classify_text_condition(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    summary_type_sink: list[str] | None = None,
 ) -> tuple[str | None, tuple[str, Any] | None, Rejection | None]:
     """Parse one text condition and classify it.
 
@@ -1309,15 +1409,17 @@ def _classify_text_condition(
     active.
 
     """
+    text = str.__str__(cond.text)
     expr = _parse_condition(
-        cond.text, vars_, profile=profile,
+        text, vars_, profile=profile,
         anon_map=anon_map,
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
+        summary_type_sink=summary_type_sink,
     )
     if isinstance(expr, Rejection):
         _get_logger().debug(
-            f"smt_path_validator: rejected {cond.text!r} ({expr.kind.value}: {expr.detail})"
+            f"smt_path_validator: rejected {text!r} ({expr.kind.value}: {expr.detail})"
         )
         return None, None, expr
 
@@ -1326,7 +1428,7 @@ def _classify_text_condition(
     # an unsat-core listing for a negated condition shows the un-negated
     # text and confuses readers ("ptr != NULL ⊥ ptr > 0" looks
     # consistent until you realise we asserted ptr == 0 not ptr != NULL).
-    display = f"NOT ({cond.text})" if cond.negated else cond.text
+    display = f"NOT ({text})" if cond.negated else text
 
     # Optional classification: is this condition a tautology?
     if solver is not None:
@@ -1351,6 +1453,7 @@ class _ConditionBatch:
     pending_call_terms: list[bool] = field(default_factory=list)
     pending_epochs: list[int] = field(default_factory=list)
     axiom_epochs: list[int] = field(default_factory=list)
+    pending_summary_types: list[tuple[str, ...]] = field(default_factory=list)
 
 
 def _classify_conditions(
@@ -1375,17 +1478,19 @@ def _classify_conditions(
     for cond in conditions:
         previous_calls = len(batch.anon_map)
         previous_axioms = len(batch.axioms)
+        summary_types: list[str] = []
         sat_display, pending_pair, rejection = _classify_text_condition(
             cond, vars_, solver, profile=profile,
             anon_map=batch.anon_map,
             axiom_sink=batch.axioms if use_call_summaries else None,
             reserved_native_names=reserved_native_names,
+            summary_type_sink=summary_types,
         )
         batch.axiom_epochs.extend([epoch] * (len(batch.axioms) - previous_axioms))
         if sat_display is not None:
             batch.satisfied.append(sat_display)
         elif rejection is not None:
-            batch.unknown.append(cond.text)
+            batch.unknown.append(str.__str__(cond.text))
             batch.rejections.append(rejection)
             if rejection.kind in _STATE_EFFECT_KINDS:
                 epoch += 1
@@ -1394,6 +1499,7 @@ def _classify_conditions(
             batch.pending.append(pending_pair)
             batch.pending_epochs.append(epoch)
             batch.pending_call_terms.append(len(batch.anon_map) > previous_calls)
+            batch.pending_summary_types.append(tuple(summary_types))
     return batch
 
 
@@ -1508,6 +1614,7 @@ def _solve_pending(
     pending_call_terms: Sequence[bool | None] | None = None,
     pending_epochs: Sequence[int | None] | None = None,
     axiom_epochs: Sequence[int | None] | None = None,
+    pending_summary_types: Sequence[Sequence[str]] | None = None,
 ) -> PathSMTResult:
     """Run the solver over pending predicates and produce a verdict.
 
@@ -1539,6 +1646,13 @@ def _solve_pending(
         raise ValueError("call dependency count must match pending constraints")
     if any(flag is not None and type(flag) is not bool for flag in call_flags):
         raise ValueError("call dependencies must be booleans or None")
+    type_summaries = (tuple(tuple(group) for group in pending_summary_types)
+                      if pending_summary_types is not None else ((),) * len(pending))
+    if len(type_summaries) != len(pending):
+        raise ValueError("summary type provenance must match pending constraints")
+    registered_summaries = {label for label, _ in axioms or ()}
+    if any(label not in registered_summaries for group in type_summaries for label in group):
+        raise ValueError("summary type provenance must name an asserted summary")
     mode = profile.describe()
 
     # Apply the witness-direction objective before solving.  Silently
@@ -1709,13 +1823,26 @@ def _solve_pending(
                 if unmodeled_mutation or assumption_axioms else "conflict"
             )
             reasoning += f"; {label}: {' ⊥ '.join(conflicts[:3])}"
+        # A summary's unsigned type can make a guard contradictory while
+        # its widened range axiom is tautological and absent from the native
+        # core. Keep that guard's source attribution in diagnostics only;
+        # all verdict, assumption-tier and epoch decisions above use the
+        # original native core, not these additional display labels.
+        diagnostic_conflicts = list(conflict_set)
+        if conflicts and indices is not None:
+            for index in indices:
+                if index < len(pending):
+                    for label in type_summaries[index]:
+                        if label not in diagnostic_conflicts:
+                            diagnostic_conflicts.append(label)
         return PathSMTResult(
             wp_complete=reduce_constraints and not has_mutation,
             refutation_uses_call_terms=uses_calls,
             feasible=(
                 None if unmodeled_mutation or assumption_axioms else False
             ),
-            satisfied=satisfied, unsatisfied=conflict_set, unknown=unknown,
+            satisfied=satisfied, unsatisfied=diagnostic_conflicts, unknown=unknown,
+            _native_conflicts=list(conflict_set),
             unknown_reasons=unknown_reasons,
             model={}, smt_available=True,
             reasoning=reasoning,
@@ -1726,14 +1853,16 @@ def _solve_pending(
     # z3.unknown — retain the timeout or generic solver-unknown diagnostic.
     solver_reason = _classify_solver_unknown(solver)
     pending_texts = [t for t, _ in pending]
-    pending_reasons = [
-        Rejection(
-            t, solver_reason,
-            f"SMT reason_unknown: {solver_reason_unknown(solver)}"
-            if hasattr(solver, "reason_unknown") else "",
-        )
-        for t in pending_texts
-    ]
+    pending_reasons = []
+    for t in pending_texts:
+        try:
+            pending_detail = (
+                f"SMT reason_unknown: {solver_reason_unknown(solver)}"
+                if hasattr(solver, "reason_unknown") else ""
+            )
+        except _REASON_UNKNOWN_RAISES:
+            pending_detail = ""
+        pending_reasons.append(Rejection(t, solver_reason, pending_detail))
     detail = (
         "shared SMT query budget exhausted"
         if getattr(solver, "_raptor_budget_exhausted", False) is True
@@ -1848,11 +1977,11 @@ def make_var(name: str, vars_: dict[str, Any], *, profile: BVProfile) -> Any:
         raise ValueError("variable registry must be a mutable dictionary")
     if not isinstance(name, str) or not name:
         raise ValueError("variable registry names must be nonempty strings")
-    value = vars_.get(name)
+    value = dict.get(vars_, name)
     _validate_var_binding(name, value, profile, z3.main_ctx())
     if value is None:
         value = _mk_var(name, profile.width)
-        vars_[name] = value
+        dict.__setitem__(vars_, name, value)
     return value
 
 
@@ -1867,7 +1996,7 @@ def make_val(literal: str, *, profile: BVProfile) -> Any:
     from core.smt_solver import parse_literal_value
     v = parse_literal_value(literal, profile)
     if isinstance(v, Rejection):
-        msg = f"literal {literal!r} rejected: {v.kind.value} ({v.detail})"
+        msg = f"literal {v.text!r} rejected: {v.kind.value} ({v.detail})"
         raise ValueError(msg)
     return _mk_val(v, profile.width)
 
@@ -1920,7 +2049,7 @@ def check_verb_feasibility(
         return PathSMTResult(
             wp_complete=reduce_constraints,
             feasible=None, satisfied=[], unsatisfied=[],
-            unknown=[text for text, _ in intrinsic] + [cond.text for cond in text_guards],
+            unknown=[text for text, _ in intrinsic] + [str.__str__(cond.text) for cond in text_guards],
             unknown_reasons=[reason], model={}, smt_available=True,
             reasoning=f"refused: {reason.detail} ({mode})",
         )
@@ -1942,6 +2071,7 @@ def check_verb_feasibility(
         pending_call_terms=[*([None] * len(intrinsic)), *batch.pending_call_terms],
         pending_epochs=[*([None] * len(intrinsic)), *batch.pending_epochs],
         axiom_epochs=[*([None] * len(operand_axioms)), *batch.axiom_epochs],
+        pending_summary_types=[*([()] * len(intrinsic)), *batch.pending_summary_types],
         reduce_constraints=reduce_constraints,
     )
 
@@ -2022,7 +2152,7 @@ def check_path_feasibility(
             wp_complete=reduce_constraints,
             feasible=None,
             satisfied=[], unsatisfied=[],
-            unknown=[c.text for c in conditions],
+            unknown=[str.__str__(c.text) for c in conditions],
             unknown_reasons=[],
             model={}, smt_available=False,
             reasoning="z3 not available — install z3-solver for path feasibility analysis",
@@ -2050,7 +2180,7 @@ def check_path_feasibility(
             wp_complete=reduce_constraints,
             feasible=None,
             satisfied=[], unsatisfied=[],
-            unknown=[c.text for c in conditions],
+            unknown=[str.__str__(c.text) for c in conditions],
             unknown_reasons=[cap_reason],
             model={}, smt_available=True,
             reasoning=(
@@ -2115,6 +2245,7 @@ def check_path_feasibility(
         axioms=batch.axioms, wp_timeout_ms=timeout_ms, reduce_constraints=reduce_constraints,
         pending_call_terms=batch.pending_call_terms,
         pending_epochs=batch.pending_epochs, axiom_epochs=batch.axiom_epochs,
+        pending_summary_types=batch.pending_summary_types,
     )
 
 
@@ -2160,7 +2291,7 @@ def _robust_contradiction_result(
     require_bool(use_call_summaries, argument="use_call_summaries")
     subset = [
         c for c in conditions
-        if (f"NOT ({c.text})" if c.negated else c.text) in candidate
+        if (f"NOT ({str.__str__(c.text)})" if c.negated else str.__str__(c.text)) in candidate
     ]
     if not subset:
         return None
@@ -2176,8 +2307,8 @@ def _robust_contradiction_result(
     # these inputs merges scalar epochs and loses native segment provenance.
     # They are not predicates, so exclude them from the identifier check above.
     subset = [c for c in conditions
-              if c.text in mutation_texts
-              or (f"NOT ({c.text})" if c.negated else c.text) in candidate]
+              if str.__str__(c.text) in mutation_texts
+              or (f"NOT ({str.__str__(c.text)})" if c.negated else str.__str__(c.text)) in candidate]
     proofs = []
     for profile in profiles:
         proof = check_path_feasibility(
@@ -2309,8 +2440,12 @@ def check_path_feasibility_dual(
         # then degenerate to the full set, which still refutes only
         # via a single-identifier contradiction. Per-variable profiles
         # remain the full fix.
-        primary_core = frozenset(primary.unsatisfied)
-        sibling_core = frozenset(sibling.unsatisfied)
+        primary_core = frozenset(
+            primary.unsatisfied if primary._native_conflicts is None else primary._native_conflicts
+        )
+        sibling_core = frozenset(
+            sibling.unsatisfied if sibling._native_conflicts is None else sibling._native_conflicts
+        )
         candidates: list[frozenset[str]] = []
         for candidate in (
             primary_core & sibling_core, primary_core, sibling_core,

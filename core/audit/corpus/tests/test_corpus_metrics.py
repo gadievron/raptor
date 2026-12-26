@@ -14,7 +14,7 @@ from core.audit.corpus.corpus_metrics import (
     compute_metrics,
     compute_mode_mismatches,
     diff_runs,
-    error_rows,
+    _error_rows,
     format_attribution_report,
     format_mode_report,
     format_report,
@@ -159,7 +159,7 @@ class TestErrorRows:
             _row("a:f1", "aliasing", "clean", "error", error="boom"),
             _row("a:f2", "aliasing", "clean", "clean"),
         ]
-        errs = error_rows(rows)
+        errs = _error_rows(rows)
         assert [r["function_id"] for r in errs] == ["a:f1"]
 
 

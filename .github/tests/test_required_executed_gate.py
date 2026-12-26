@@ -161,15 +161,36 @@ def _constant_str(node: ast.AST) -> str | None:
 
 
 def _provisioning_marker_reasons(path: Path) -> list[str]:
-    """``reason=`` literals of skip markers whose CONDITION probes the
-    environment — mechanically: the condition expression contains a
-    call (``shutil.which(...)``, ``_has_libasan()``, ...). Call-free
-    conditions (e.g. a ``sys.platform`` compare) are static platform
-    facts whose reasons are deliberately benign for this gate: CI
-    always executes those tests, so forbidding their reasons would
-    misfire on other platforms' runs."""
+    """Reasons from provisioning markers and selected-setup probe skips.
+
+    Call-free platform checks remain benign. Probe calls may appear in a
+    skipif condition or directly guard a fixture's literal pytest.skip.
+    Fixture probes are imported ASan checks; filesystem skips stay benign.
+    Nested definitions are not treated as an executed skip branch.
+    """
     reasons = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    tree = ast.parse(path.read_text())
+    asan_probes = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.level == 0
+        and node.module == "core.build.toolchain"
+        for alias in node.names if alias.name == "has_libasan"
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and any(
+                isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name)
+                and inner.func.id in asan_probes for inner in ast.walk(node.test)):
+            for statement in node.body:
+                call = statement.value if isinstance(statement, ast.Expr) else None
+                if (isinstance(call, ast.Call) and call.args
+                        and isinstance(call.func, ast.Attribute)
+                        and isinstance(call.func.value, ast.Name)
+                        and call.func.value.id == "pytest"
+                        and call.func.attr == "skip"):
+                    reason = _constant_str(call.args[0])
+                    if reason is not None:
+                        reasons.append(reason)
         if not (isinstance(node, ast.Call) and node.args):
             continue
         reason = next((_constant_str(keyword.value)
@@ -180,7 +201,7 @@ def _provisioning_marker_reasons(path: Path) -> list[str]:
         if any(isinstance(inner, ast.Call)
                for inner in ast.walk(node.args[0])):
             reasons.append(reason)
-    return reasons
+    return list(dict.fromkeys(reasons))
 
 
 def _return_reason_samples(func: ast.FunctionDef) -> list[str]:
@@ -266,7 +287,7 @@ class TestCommittedManifestClosure:
         gated code actually emits, or the gate silently stops seeing
         the provisioning failures it was built for. The emitted set is
         extracted from the gated sources themselves (skipif ``reason=``
-        literals in every manifest test file; ``pytest.skip`` message
+        literals and probe-guarded setup skips in every manifest test file; ``pytest.skip`` message
         shapes and probe-reason returns in core/testing/asan.py), with
         extraction floors so an AST drift that empties a leg fails
         loudly instead of vacuously passing."""
@@ -278,7 +299,7 @@ class TestCommittedManifestClosure:
         for test_file in row["files"]:
             file_reasons = _provisioning_marker_reasons(REPO / test_file)
             assert len(file_reasons) >= 2, (
-                f"{test_file}: expected the gcc and libasan skipif "
+                f"{test_file}: expected the gcc and libasan provisioning "
                 f"reasons, extracted {file_reasons!r}"
             )
             marker_reasons += file_reasons
@@ -308,3 +329,22 @@ class TestCommittedManifestClosure:
             "both the image and runner paths must run the "
             "required-executed gate"
         )
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("pytest.mark.skipif(probe(), reason='gcc unavailable')", ["gcc unavailable"]),
+    ("from core.build.toolchain import has_libasan as probe\n"
+     "if not probe():\n    pytest.skip('libasan unavailable')", ["libasan unavailable"]),
+    ("from core.build.toolchain import has_libasan as other_probe\n"
+     "if probe():\n    if other_probe():\n        pytest.skip('one reason')", ["one reason"]),
+    ("from core.build.toolchain import has_libasan as probe\n"
+     "if probe():\n    def later():\n        pytest.skip('not executed')", []),
+    ("if sys.platform == 'other':\n    pytest.skip('platform')", []),
+    ("if not os.access('/var/tmp', os.W_OK):\n    pytest.skip('/var/tmp not writable')", []),
+    ("from .core.build.toolchain import has_libasan as probe\n"
+     "if not probe():\n    pytest.skip('relative import')", []),
+])
+def test_provisioning_reason_extraction_covers_setup_without_duplicates(tmp_path, source, expected):
+    path = tmp_path / "probe_reasons.py"
+    path.write_text(source)
+    assert _provisioning_marker_reasons(path) == expected

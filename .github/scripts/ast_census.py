@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 
 def iter_calls(tree: ast.AST) -> Iterator[ast.Call]:
@@ -36,7 +36,7 @@ class CensusVisitor(ast.NodeVisitor):
     """
 
     def __init__(self) -> None:
-        self._visitor_methods = {}
+        self._visitor_methods: dict[type[ast.AST], Callable[[CensusVisitor, ast.AST], object]] = {}
 
     def visit(self, node: ast.AST):
         kind = type(node)

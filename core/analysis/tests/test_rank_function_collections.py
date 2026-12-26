@@ -21,7 +21,7 @@ def test_malformed_function_collection_keeps_healthy_neighbor(functions):
     malformed = {"functions": functions, "rank": 1, "iterations": 1}
     healthy = {"functions": ["owned-healthy"], "rank": 2, "iterations": 2}
     before = deepcopy([malformed, healthy])
-    weights = mod.weight_functions([malformed, healthy])
+    weights = mod._weight_functions([malformed, healthy])
     assert set(weights) == {"owned-healthy"}
     assert weights["owned-healthy"].weight == 1.0
     assert [malformed, healthy] == before
@@ -38,7 +38,7 @@ def test_existing_function_iterables_are_preserved(mode):
     values = ["owned-first", "owned-second"]
     functions = {"list": values, "tuple": tuple(values), "generator": iter(values),
                  "sequence": GetitemSequence()}[mode]
-    weights = mod.weight_functions([{"functions": functions, "rank": 2, "iterations": 2}])
+    weights = mod._weight_functions([{"functions": functions, "rank": 2, "iterations": 2}])
     assert set(weights) == set(values)
     assert all(item.weight == 1.0 for item in weights.values())
 
@@ -49,7 +49,7 @@ class AcquireFailure:
 
 
 def test_iterator_acquisition_typeerror_skips_only_malformed_chain():
-    weights = mod.weight_functions([
+    weights = mod._weight_functions([
         {"functions": AcquireFailure(), "rank": 1},
         {"functions": ["owned-healthy"], "rank": 2},
     ])
@@ -65,5 +65,5 @@ def test_iterator_body_error_keeps_identity(error):
         raise primary
 
     with pytest.raises(error) as exc:
-        mod.weight_functions([{"functions": values(), "rank": 1}])
+        mod._weight_functions([{"functions": values(), "rank": 1}])
     assert exc.value is primary

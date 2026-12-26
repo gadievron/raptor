@@ -383,3 +383,100 @@ def test_borrowed_stream_is_not_closed(gate, malformed):
 def test_string_filename_remains_supported(gate, tmp_path):
     xml = _junit(tmp_path, 'string-path.xml', skipped=3)
     assert gate.count_skips(str(xml)) == 3
+
+
+@pytest.mark.parametrize('state', ['missing', 'malformed', 'recorded'])
+def test_explicit_report_preserves_counts_without_baseline(gate, tmp_path, monkeypatch, capsys, state):
+    first = _junit(tmp_path, 'first.xml', skipped=2)
+    second = _junit(tmp_path, 'second.xml', skipped=3)
+    baseline = tmp_path / 'unused.json'
+    if state == 'malformed':
+        baseline.write_text('{broken')
+    elif state == 'recorded':
+        baseline.write_text('{"ci-lint": {"skips": 0, "note": "keep"}}')
+    before = baseline.read_bytes() if baseline.exists() else None
+    def forbidden(*args, **kwargs):
+        raise AssertionError('informational report touched baseline policy')
+    monkeypatch.setattr(gate, 'load_baseline', forbidden)
+    monkeypatch.setattr(gate, 'write_baseline', forbidden)
+    rc, out = _run(gate, monkeypatch, capsys, [
+        '--lane', 'ci-lint', '--junit-xml', str(first), '--junit-xml', str(second),
+        '--baseline', str(baseline), '--report-only',
+    ])
+    assert rc == 0
+    assert '5 skip(s)' in out and 'report only' in out and 'no budget enforced' in out
+    assert '--write-baseline' not in out and 'NOTICE' not in out
+    assert (baseline.read_bytes() if baseline.exists() else None) == before
+
+
+@pytest.mark.parametrize('kind', ['missing', 'malformed', 'inconsistent'])
+def test_informational_report_still_refuses_bad_xml(gate, tmp_path, monkeypatch, capsys, kind):
+    xml = tmp_path / 'input.xml'
+    if kind == 'malformed':
+        xml.write_text('<broken')
+    elif kind == 'inconsistent':
+        xml.write_text('<testsuite skipped="0"><testcase name="a"><skipped/></testcase></testsuite>')
+    monkeypatch.setattr(gate, 'load_baseline', lambda *args: pytest.fail('baseline read after report error'))
+    rc, out = _run(gate, monkeypatch, capsys, ['--lane', 'ci-lint', '--junit-xml', str(xml), '--report-only'])
+    assert rc == 2
+    assert 'report only' not in out
+
+
+@pytest.mark.parametrize('conflict', ['--full', '--write-baseline'])
+def test_report_mode_cannot_mix_with_enforcement_or_recording(gate, tmp_path, monkeypatch, conflict):
+    xml = _junit(tmp_path, 'input.xml', skipped=1)
+    baseline = _baseline(tmp_path, {'lane-x': {'skips': 0}})
+    before = baseline.read_bytes()
+    monkeypatch.setattr('sys.argv', ['check_skip_budget.py', '--lane', 'lane-x',
+                                  '--junit-xml', str(xml), '--baseline', str(baseline),
+                                  '--report-only', conflict])
+    with pytest.raises(SystemExit) as caught:
+        gate.main()
+    assert caught.value.code == 2
+    assert baseline.read_bytes() == before
+
+
+def _ci_skip_report_script():
+    root = _SCRIPT.parents[2]
+    spec = importlib.util.spec_from_file_location('ci_skip_report_source', _SCRIPT.parent / 'ci_workflow_yaml.py')
+    source = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(source)
+    workflow = source.load_mapping((root / '.github/workflows/tests.yml').read_text())
+    steps = workflow['jobs']['ci-lint-tests']['steps']
+    reports = [step for step in steps if step.get('id') == 'ci_skip_report']
+    assert len(reports) == 1, 'informational CI skip reporter missing or ambiguous'
+    # The selected reviewed policy reports this lane while preserving all
+    # historical baseline rows and other lanes' enforcement budgets.
+    assert '--report-only' in reports[0]['run']
+    assert '--write-baseline' not in reports[0]['run']
+    return reports[0]['run']
+
+
+@pytest.mark.parametrize('state', ['zero', 'skipped', 'invalid'])
+def test_actual_ci_skip_report_command_uses_real_cli(tmp_path, state):
+    import os
+    import subprocess
+    script = _ci_skip_report_script()
+    repo = tmp_path / 'repo'
+    destination = repo / '.github/scripts/check_skip_budget.py'
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(_SCRIPT.read_bytes())
+    baseline = destination.with_name('skip_budget_baseline.json')
+    baseline.write_text('{must not be read or changed')
+    before = baseline.read_bytes()
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    if state == 'invalid':
+        (reports / 'ci-lint.xml').write_text('<broken')
+    else:
+        _junit(reports, 'ci-lint.xml', skipped=0 if state == 'zero' else 2)
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
+                            cwd=repo, env=dict(os.environ, RUNNER_TEMP=str(reports)),
+                            capture_output=True, text=True, timeout=10)
+    assert baseline.read_bytes() == before
+    if state == 'invalid':
+        assert result.returncode == 2
+    else:
+        assert result.returncode == 0, result.stderr
+        assert ('0 skip(s)' if state == 'zero' else '2 skip(s)') in result.stdout
+        assert 'no budget enforced' in result.stdout and '--write-baseline' not in result.stdout

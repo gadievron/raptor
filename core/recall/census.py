@@ -81,7 +81,7 @@ _XSS_CWES = frozenset({"CWE-79", "CWE-80", "CWE-83"})
 _DEMOTED_IDIOMS = frozenset({"prepared_statement"})
 
 
-def classify_source(text: str, cwe: str = "") -> tuple[str, list[str]]:
+def _classify_source(text: str, cwe: str = "") -> tuple[str, list[str]]:
     """Return (primary idiom, all matched idioms) for one clean case.
 
     ``cwe`` gates primary selection: encoder idioms may claim primary
@@ -164,7 +164,7 @@ def build_census(
             matched: list[str]
             primary, matched = UNCLASSIFIED, []
         else:
-            primary, matched = classify_source(text, entry.get("cwe") or "")
+            primary, matched = _classify_source(text, entry.get("cwe") or "")
         by_idiom[primary] += 1
         for rule in rules or ["(no-rule-attribution)"]:
             by_rule[rule] += 1

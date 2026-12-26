@@ -298,30 +298,157 @@ def _redact_endpoint(text: str, api_base: str | None) -> str:
     return text
 
 
-# SDK availability flags (canonical source is detection.py).  Placed
-# after the helpers above rather than in the top import block; the
-# conditional SDK re-imports below depend on these flags at module
-# scope.
-from .detection import (  # noqa: E402 — deliberate placement, see comment above
-    ANTHROPIC_SDK_AVAILABLE,
-    GENAI_SDK_AVAILABLE,
-    OPENAI_SDK_AVAILABLE,
-)
+# Snapshot already-known canonical selection separately from public overrides.
+# Unresolved SDKs still undergo a real import, only at explicit feature demand.
+from . import detection as _sdk_detection
+_SDK_UNRESOLVED = object()
+_SDK_CANONICAL = {
+    name: vars(_sdk_detection).get(name, _sdk_detection._SDK_AVAILABILITY.get(name, _SDK_UNRESOLVED))
+    for name in ("ANTHROPIC_SDK_AVAILABLE", "OPENAI_SDK_AVAILABLE")
+}
+_SDK_IMPORT_NAMES = {name: _sdk_detection._SDK_IMPORTS[name] for name in _SDK_CANONICAL}
+_SDK_DEMAND_LOCK = threading.RLock()
+_SDK_PUBLIC_EXPORT_POSITION = len([name for name in globals() if not name.startswith("_")])
 
-# Re-import the actual modules where available (config.py only sets flags)
-if OPENAI_SDK_AVAILABLE:
-    from openai import OpenAI
-if ANTHROPIC_SDK_AVAILABLE:
-    import anthropic
-if GENAI_SDK_AVAILABLE:
-    from google import genai as _genai_module
 
-try:
-    import instructor
-    INSTRUCTOR_AVAILABLE = True
-except ImportError:
-    INSTRUCTOR_AVAILABLE = False
+def _canonical_sdk_available(name):
+    with _SDK_DEMAND_LOCK:
+        value = _SDK_CANONICAL[name]
+        if value is _SDK_UNRESOLVED:
+            import importlib
+            try:
+                importlib.import_module(_SDK_IMPORT_NAMES[name])
+            except ImportError as error:
+                _sdk_detection.logger.debug("%s SDK probe failed: %s", _SDK_IMPORT_NAMES[name], error)
+                value = False
+            else:
+                value = True
+            _SDK_CANONICAL[name] = value
+        return value
 
+
+def _provider_sdk_available(name):
+    # False and None are intentional public overrides, not cache misses.
+    if name not in globals():
+        globals()[name] = _canonical_sdk_available(name)
+    return globals()[name]
+
+
+def _provider_sdk_object(name):
+    with _SDK_DEMAND_LOCK:
+        if name not in globals():
+            flag = "OPENAI_SDK_AVAILABLE" if name == "OpenAI" else "ANTHROPIC_SDK_AVAILABLE"
+            if name in ("OpenAI", "anthropic") and not _canonical_sdk_available(flag):
+                raise NameError(f"name {name!r} is not defined")
+            if name == "OpenAI":
+                from openai import OpenAI as value
+            elif name == "anthropic":
+                import anthropic as value
+            else:
+                raise AttributeError(name)
+            globals()[name] = value
+        return globals()[name]
+
+
+def _provider_compat_alias(name):
+    with _SDK_DEMAND_LOCK:
+        if name not in globals():
+            if name == "ClaudeProvider":
+                flag = "ANTHROPIC_SDK_AVAILABLE"
+            elif name in ("OpenAIProvider", "OllamaProvider"):
+                flag = "OPENAI_SDK_AVAILABLE"
+            else:
+                raise AttributeError(name)
+            original = _SDK_PROVIDER_CLASSES[name]
+            globals()[name] = original if _canonical_sdk_available(flag) else type(name, (), {})
+        return globals()[name]
+
+
+def _genai_available():
+    if "GENAI_SDK_AVAILABLE" not in globals():
+        globals()["GENAI_SDK_AVAILABLE"] = _sdk_detection._sdk_available("GENAI_SDK_AVAILABLE")
+    return globals()["GENAI_SDK_AVAILABLE"]
+
+
+def _genai_for_use():
+    if "_genai_module" not in globals():
+        from google import genai
+        globals()["_genai_module"] = genai
+    return globals()["_genai_module"]
+
+
+def _instructor_for_use():
+    if "instructor" not in globals():
+        import instructor as module
+        globals()["instructor"] = module
+    return globals()["instructor"]
+
+
+def _instructor_available():
+    if "INSTRUCTOR_AVAILABLE" not in globals():
+        try:
+            _instructor_for_use()
+        except ImportError:
+            globals()["INSTRUCTOR_AVAILABLE"] = False
+        else:
+            globals()["INSTRUCTOR_AVAILABLE"] = True
+    return globals()["INSTRUCTOR_AVAILABLE"]
+
+
+def __getattr__(name):
+    if name in _SDK_CANONICAL:
+        return _provider_sdk_available(name)
+    if name in ("ClaudeProvider", "OpenAIProvider", "OllamaProvider"):
+        return _provider_compat_alias(name)
+    if name in ("OpenAI", "anthropic"):
+        flag = "OPENAI_SDK_AVAILABLE" if name == "OpenAI" else "ANTHROPIC_SDK_AVAILABLE"
+        if _canonical_sdk_available(flag):
+            return _provider_sdk_object(name)
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if name == "GENAI_SDK_AVAILABLE":
+        return _genai_available()
+    if name == "_genai_module" and _genai_available():
+        return _genai_for_use()
+    if name == "__all__":
+        _instructor_available()
+        try:
+            _instructor_for_use()
+        except ImportError:
+            pass
+        names = list(_PUBLIC_EXPORTS)
+        sdk_names = ["ANTHROPIC_SDK_AVAILABLE", "OPENAI_SDK_AVAILABLE"]
+        if _canonical_sdk_available("OPENAI_SDK_AVAILABLE"):
+            _provider_sdk_object("OpenAI")
+            sdk_names.append("OpenAI")
+        if _canonical_sdk_available("ANTHROPIC_SDK_AVAILABLE"):
+            _provider_sdk_object("anthropic")
+            sdk_names.append("anthropic")
+        names[_SDK_PUBLIC_EXPORT_POSITION:_SDK_PUBLIC_EXPORT_POSITION] = sdk_names
+        for alias in ("ClaudeProvider", "OpenAIProvider", "OllamaProvider"):
+            _provider_compat_alias(alias)
+            names.append(alias)
+        position = names.index("LLMResponse")
+        if "instructor" in globals():
+            names.insert(position, "instructor")
+            position += 1
+        names.insert(position, "INSTRUCTOR_AVAILABLE")
+        if "GENAI_SDK_AVAILABLE" not in names:
+            names.append("GENAI_SDK_AVAILABLE")
+        globals()["__all__"] = names
+        return names
+    if name == "INSTRUCTOR_AVAILABLE":
+        return _instructor_available()
+    if name == "instructor":
+        try:
+            return _instructor_for_use()
+        except ImportError as error:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from error
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_SDK_CANONICAL) | {"ClaudeProvider", "OpenAIProvider", "OllamaProvider",
+                                                     "GENAI_SDK_AVAILABLE", "INSTRUCTOR_AVAILABLE", "__all__"})
 
 @dataclass
 class LLMResponse:
@@ -822,7 +949,7 @@ class LLMProvider(ABC):
         self.instructor_client = None
         self._instructor_consec_failures = 0
         self._instructor_lock = threading.Lock()
-        if INSTRUCTOR_AVAILABLE:
+        if _instructor_available():
             self.instructor_client = make_client()
         else:
             logger.warning(
@@ -1720,7 +1847,7 @@ class OpenAICompatibleProvider(LLMProvider):
 
     def __init__(self, config: ModelConfig) -> None:
         super().__init__(config)
-        if not OPENAI_SDK_AVAILABLE:
+        if not _provider_sdk_available("OPENAI_SDK_AVAILABLE"):
             msg = "OpenAI SDK not installed. Run: pip install openai"
             raise ImportError(msg)
 
@@ -1765,7 +1892,7 @@ class OpenAICompatibleProvider(LLMProvider):
             _loopback = bool(
                 config.api_base and url_is_loopback(config.api_base)
             )
-            self.client = OpenAI(
+            self.client = _provider_sdk_object("OpenAI")(
                 api_key=config.api_key or "unused",
                 base_url=config.api_base,
                 timeout=config.timeout,
@@ -1784,7 +1911,7 @@ class OpenAICompatibleProvider(LLMProvider):
                 "OpenAICompatibleProvider: direct SDK (no dispatcher) provider=%s", config.provider
             )
 
-        self._init_instructor(lambda: instructor.from_openai(self.client))
+        self._init_instructor(lambda: _instructor_for_use().from_openai(self.client))
 
         # Flips on first detection that this provider's bound model
         # rejects function-calling (older Ollama models, smaller
@@ -2906,7 +3033,7 @@ class AnthropicProvider(LLMProvider):
 
     def __init__(self, config: ModelConfig) -> None:
         super().__init__(config)
-        if not ANTHROPIC_SDK_AVAILABLE:
+        if not _provider_sdk_available("ANTHROPIC_SDK_AVAILABLE"):
             msg = "Anthropic SDK not installed. Run: pip install anthropic"
             raise ImportError(msg)
 
@@ -2922,7 +3049,7 @@ class AnthropicProvider(LLMProvider):
             logger.debug("AnthropicProvider: routing via credential-isolation dispatcher")
         else:
             from core.llm.http_pool import sdk_http_client
-            self.client = anthropic.Anthropic(
+            self.client = _provider_sdk_object("anthropic").Anthropic(
                 api_key=config.api_key,
                 timeout=config.timeout,
                 # RAPTOR's own retry loops (LLMClient.generate /
@@ -2952,7 +3079,7 @@ class AnthropicProvider(LLMProvider):
         _streamify_messages_create(self.client)
         from .anthropic_strict_tools import install_strict_tool_adapter
         install_strict_tool_adapter(self.client)
-        self._init_instructor(lambda: instructor.from_anthropic(self.client))
+        self._init_instructor(lambda: _instructor_for_use().from_anthropic(self.client))
 
         # SSE capability for the per-call streaming opt-in. True for
         # the Anthropic API and the dispatcher's mantle route; the
@@ -3196,8 +3323,8 @@ class AnthropicProvider(LLMProvider):
             project_strict_schema, strict_tool_scope,
         )
         kwargs.pop("_native_strict_selected", None)
-        selected = (ANTHROPIC_SDK_AVAILABLE
-                    and native_haiku_surface(self, anthropic))
+        selected = (_provider_sdk_available("ANTHROPIC_SDK_AVAILABLE")
+                    and native_haiku_surface(self, _provider_sdk_object("anthropic")))
         if not selected:
             return self._generate_structured_transport(
                 prompt, schema, system_prompt=system_prompt, **kwargs)
@@ -4219,7 +4346,7 @@ class GeminiProvider(LLMProvider):
 
     def __init__(self, config: ModelConfig) -> None:
         super().__init__(config)
-        if not GENAI_SDK_AVAILABLE:
+        if not _genai_available():
             msg = "google-genai SDK not installed: pip install google-genai"
             raise RuntimeError(msg)
 
@@ -4271,7 +4398,7 @@ class GeminiProvider(LLMProvider):
             base_url, http_client = make_gemini_base_url(
                 timeout=self.config.timeout,
             )
-            new_client = _genai_module.Client(
+            new_client = _genai_for_use().Client(
                 api_key="dummy-not-used",
                 http_options=HttpOptions(
                     base_url=base_url,
@@ -4291,12 +4418,12 @@ class GeminiProvider(LLMProvider):
                 self.config.timeout,
             )
             if _http_options is not None:
-                new_client = _genai_module.Client(
+                new_client = _genai_for_use().Client(
                     api_key=self.config.api_key,
                     http_options=_http_options,
                 )
             else:
-                new_client = _genai_module.Client(
+                new_client = _genai_for_use().Client(
                     api_key=self.config.api_key,
                 )
             logger.debug(
@@ -5694,7 +5821,7 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         # In both cases the worker speaks plain Anthropic Messages; the
         # dispatcher attaches AWS auth (bearer or SigV4) and rewrites
         # the request to match the chosen API's contract.
-        if not ANTHROPIC_SDK_AVAILABLE:
+        if not _provider_sdk_available("ANTHROPIC_SDK_AVAILABLE"):
             msg = "Bedrock provider requires: pip install anthropic"
             raise RuntimeError(msg)
         if not os.environ.get("RAPTOR_LLM_SOCKET"):
@@ -5742,8 +5869,8 @@ def create_provider(config: ModelConfig) -> LLMProvider:
             # SSE surface, so its instructor leg stays on plain
             # ``create`` (matching the construction-time warning).
             _streamify_messages_create(provider_instance.client)
-        if INSTRUCTOR_AVAILABLE:
-            provider_instance.instructor_client = instructor.from_anthropic(
+        if _instructor_available():
+            provider_instance.instructor_client = _instructor_for_use().from_anthropic(
                 provider_instance.client,
             )
         if api == "runtime":
@@ -5765,9 +5892,9 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         return provider_instance
     if provider == "anthropic":
         _guard_transport_model_shape(config, transport="anthropic")
-        if ANTHROPIC_SDK_AVAILABLE:
+        if _provider_sdk_available("ANTHROPIC_SDK_AVAILABLE"):
             return AnthropicProvider(config)
-        if OPENAI_SDK_AVAILABLE:
+        if _provider_sdk_available("OPENAI_SDK_AVAILABLE"):
             logger.warning(
                 "Anthropic SDK not installed — using OpenAI-compatible endpoint. "
                 "Structured output will use Pydantic fallback (response_format is ignored by Anthropic). "
@@ -5779,21 +5906,34 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         msg = "Anthropic provider requires: pip install anthropic (or) pip install openai"
         raise RuntimeError(msg)
     if provider == "gemini":
-        if GENAI_SDK_AVAILABLE:
+        if _genai_available():
             return GeminiProvider(config)
-        if OPENAI_SDK_AVAILABLE:
+        if _provider_sdk_available("OPENAI_SDK_AVAILABLE"):
             logger.info("google-genai SDK not installed — using OpenAI-compatible endpoint for Gemini. "
                         "For accurate thinking token tracking: pip install google-genai")
             return OpenAICompatibleProvider(config)
         msg = "Gemini provider requires: pip install google-genai (or) pip install openai"
         raise RuntimeError(msg)
-    if OPENAI_SDK_AVAILABLE:
+    if _provider_sdk_available("OPENAI_SDK_AVAILABLE"):
         return OpenAICompatibleProvider(config)
     msg = f"Provider '{provider}' requires: pip install openai"
     raise RuntimeError(msg)
 
 
 # Backward compatibility
-ClaudeProvider = AnthropicProvider if ANTHROPIC_SDK_AVAILABLE else type('ClaudeProvider', (), {})
-OpenAIProvider = OpenAICompatibleProvider if OPENAI_SDK_AVAILABLE else type('OpenAIProvider', (), {})
-OllamaProvider = OpenAICompatibleProvider if OPENAI_SDK_AVAILABLE else type('OllamaProvider', (), {})
+# Retain definition-time class identities independently of public rebinding.
+_SDK_PROVIDER_CLASSES = {
+    "ClaudeProvider": AnthropicProvider,
+    "OpenAIProvider": OpenAICompatibleProvider,
+    "OllamaProvider": OpenAICompatibleProvider,
+}
+# Compatibility aliases resolve against the private canonical snapshot on demand.
+
+
+# Snapshot the public names at definition time. Resolving __all__ is explicit
+# demand for Instructor's conditional module export, at its original position.
+_PUBLIC_EXPORTS = [name for name in globals()
+                   if not name.startswith("_")
+                   and name not in {"instructor", "INSTRUCTOR_AVAILABLE", "ANTHROPIC_SDK_AVAILABLE",
+                                    "OPENAI_SDK_AVAILABLE", "OpenAI", "anthropic",
+                                    "ClaudeProvider", "OpenAIProvider", "OllamaProvider"}]

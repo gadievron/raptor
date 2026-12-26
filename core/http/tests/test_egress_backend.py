@@ -339,8 +339,8 @@ class TestSeatbeltParentProxy:
         from core.sandbox.seatbelt import PARENT_EGRESS_PROXY_ENV
         child_env.setenv(PARENT_EGRESS_PROXY_ENV, bad_url)
         child_env.setenv("HTTPS_PROXY", bad_url)
-        from core.http.egress_backend import seatbelt_parent_proxy_url
-        assert seatbelt_parent_proxy_url() is None
+        from core.http.egress_backend import _seatbelt_parent_proxy_url
+        assert _seatbelt_parent_proxy_url() is None
 
 
 class TestIpBlocklistCoverageExists:

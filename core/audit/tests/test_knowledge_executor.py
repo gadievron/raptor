@@ -9,6 +9,7 @@ from core.audit.executor import ExecutorConfig, run_executor_sync
 from core.audit.shared_state import SharedState
 from core.audit.task_graph import TaskGraph
 from core.testing.audit_shutdown import isolated_audit_shutdown
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
 def test_owner_runs_while_an_unrelated_review_is_still_waiting(tmp_path):
@@ -127,11 +128,17 @@ def test_serial_dispatch_holds_the_shared_study_throttle_once(tmp_path):
 
 
 @pytest.mark.slow
-def test_actual_audit_interleaves_initial_and_knowledge_review_opportunities(tmp_path, monkeypatch):
+def test_actual_audit_interleaves_initial_and_knowledge_review_opportunities(tmp_path, monkeypatch, sdk_clients):
     import json
     from core.audit import capabilities
     from core.audit.llm_review import make_review_fn
-    from core.llm.providers import StructuredResponse
+    from contextlib import ExitStack
+    from core.audit.run_lock import acquire_run_lock
+    from core.run import tracked_run
+    from core.json import save_json
+    from core.audit.llm_review import REVIEW_SCHEMA
+    from core.audit.tests.test_original_ordinary_source_producer import SOURCE_ONLY_REVIEW_SCHEMA
+    from core.audit.tests.test_original_same_model_panel_sdk import MODEL
     from core.testing.wallclock import wall_deadline
 
     target, out = tmp_path / 'target', tmp_path / 'out'
@@ -150,45 +157,68 @@ def test_actual_audit_interleaves_initial_and_knowledge_review_opportunities(tmp
     monkeypatch.setattr(capabilities, 'probe_capabilities', lambda *args, **kwargs: capabilities.AuditCapabilities())
     admissions = []
 
-    class Client:
-        _attempt_admission_protocol = 1
+    save_json(out / 'audit-run-config.json', {'target_path': str(target.resolve()),
+        'checkpoint_io_timeout_s': 30.0})
+    run_lock = acquire_run_lock(out, 'original fair SDK review admission')
+    assert run_lock is not None and run_lock.held
+    with ExitStack() as lifetime:
+        lifetime.callback(run_lock.release)
+        lifetime.enter_context(tracked_run(out, 'audit', target=str(target.resolve())))
+        bundle = sdk_clients(run_dir=out, max_calls=32, token_cap=1000000, model_name=MODEL)
+        client = bundle.client
 
-        def is_budget_exhausted(self):
-            return False
+        def wire(request):
+            value = json.loads(request.content)
+            text = '\n'.join(row['content'] for row in value['messages']
+                             if type(row.get('content')) is str)
+            admissions.append('C' if 'Requested caller-context code' in text else 'I')
 
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            return StructuredResponse(result={'status': 'suspicious', 'body': 'Unresolved scripted concern',
+        def transform(response):
+            payload = {'status': 'suspicious', 'body': 'Unresolved scripted concern',
                 'hypothesis': 'The caller-dependent condition needs review',
+                'reading_list': [],
                 'caller_context_requests': [{'file': 'caller.py', 'function': 'caller', 'line_start': 1,
-                                             'reason': 'Inspect this supplied related code'}]},
-                raw='', cost=0, model='scripted')
+                                             'reason': 'Inspect this supplied related code'}]}
+            message = response['choices'][0]['message']
+            if message.get('tool_calls'):
+                message['tool_calls'][0]['function']['arguments'] = json.dumps(payload)
+            else:
+                message['content'] = json.dumps(payload)
+            return response
 
-    client = Client()
-    monkeypatch.setattr(orch, '_run_llm_client', lambda cfg: client)
-    rendered = make_review_fn(client, escalate_clean=False)
-
-    def review(context, config):
-        admissions.append('C' if context.get('caller_context_answers') else 'I')
-        return rendered(context, config)
-
-    review._knowledge_observed_client_contract = True
-    config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=inventory,
-        max_workers=1, resume=False, prefilter=False, validate=False, immediate_verify=False,
-        sweep_validate_findings=False, max_refinements=0, deepen_suspicious=False,
-        open_discovery=False, sage_recall=False, iris=False, adversarial=False,
-        joern_overrides={'enabled': False}, llm_budget_client=client)
-    with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float('inf'), what='fair review admission'):
-        result = orch.run_orchestrator(config, review)
-    assert ''.join(admissions[:12]) == 'IIICIIICIIIC'
-    assert admissions.count('I') == 10 and admissions.count('C') == 10
-    assert len(result.outcomes) == 10
-    trace = json.loads((out / 'review-admission.json').read_text())
-    assert trace['scope'] == 'main_review_graph' and trace['global_review_ownership'] is False
-    assert trace['policy']['initial_admissions'] == 10
-    assert trace['policy']['continuation_admissions'] == 10
+        bundle.state['handler'] = wire
+        bundle.state['transform'] = transform
+        schema = {**SOURCE_ONLY_REVIEW_SCHEMA, 'properties': {
+            **SOURCE_ONLY_REVIEW_SCHEMA['properties'],
+            'status': {'type': 'string', 'enum': ['clean', 'suspicious']},
+            'hypothesis': {'type': 'string'},
+            'caller_context_requests': REVIEW_SCHEMA['properties']['caller_context_requests']}}
+        review = make_review_fn(client, model_name=MODEL, schema=schema,
+            escalate_clean=False, original_review_passes=1)
+        config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=inventory,
+            profile="deployed", models=[MODEL], review_passes=1,
+            max_workers=1, resume=False, prefilter=False, validate=False, immediate_verify=False,
+            sweep_validate_findings=False, max_refinements=0, deepen_suspicious=False,
+            open_discovery=False, sage_recall=False, iris=False, adversarial=False,
+            joern_overrides={'enabled': False}, llm_budget_client=client)
+        config.review_fns_by_model = {MODEL: review}
+        config._knowledge_checkpoint_requirement = 'required'
+        config._knowledge_checkpoint_policy = 'bc63-core-v1'
+        with isolated_audit_shutdown(orch), wall_deadline(
+                600, code_bound_s=float('inf'), what='fairness integration safety ceiling'):
+            result = orch.run_orchestrator(config, review)
+        assert ''.join(admissions[:12]) == 'IIICIIICIIIC'
+        assert admissions.count('I') == 10 and admissions.count('C') == 10
+        assert len(result.outcomes) == 10
+        trace = json.loads((out / 'review-admission.json').read_text())
+        assert trace['scope'] == 'main_review_graph' and trace['global_review_ownership'] is False
+        assert trace['policy']['initial_admissions'] == 10
+        assert trace['policy']['continuation_admissions'] == 10
+        assert trace['policy']['policy_version'] == 'review-admission-v1'
+        assert trace['policy']['initial_per_continuation'] == 3
+        assert trace['policy']['max_initial_wait_opportunities'] <= 1
+        assert trace['policy']['max_continuation_wait_opportunities'] <= 3
+        assert trace['policy']['starvation_opportunities'] == 0
 
 
 def test_fair_parallel_executor_uses_free_slots_without_global_study_hold(tmp_path):

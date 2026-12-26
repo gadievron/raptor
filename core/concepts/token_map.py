@@ -762,7 +762,7 @@ def _reach_check(
 _MAX_CENSUS_CALLS = 12
 
 
-def learned_check_functions(model: Any) -> list[dict[str, Any]]:
+def _learned_check_functions(model: Any) -> list[dict[str, Any]]:
     """The study-learned token check functions, with provenance.
 
     Reads ``DomainModel.token_checks`` (duck-typed: any object with the
@@ -793,7 +793,7 @@ def learned_check_functions(model: Any) -> list[dict[str, Any]]:
     return out
 
 
-def entries_from_context_map(context_map: dict[str, Any]) -> list[dict[str, str]]:
+def _entries_from_context_map(context_map: dict[str, Any]) -> list[dict[str, str]]:
     """Adapt ``context-map.json`` entry_points to projection entries.
 
     Keeps only entries carrying a usable ``file``; the projection
@@ -814,7 +814,7 @@ def entries_from_context_map(context_map: dict[str, Any]) -> list[dict[str, str]
     return out
 
 
-def entries_from_checklist(checklist: dict[str, Any]) -> list[dict[str, str]]:
+def _entries_from_checklist(checklist: dict[str, Any]) -> list[dict[str, str]]:
     """Adapt a ``checklist.json`` inventory to projection entries.
 
     PHP is a script-per-file language: the request handler is the
@@ -855,7 +855,7 @@ def project_token_map_for_run(
     from core.json import load_json
 
     try:
-        if not learned_check_functions(model):
+        if not _learned_check_functions(model):
             return None
         root = Path(source_root)
         if not root.is_dir():
@@ -864,22 +864,22 @@ def project_token_map_for_run(
         entries: list[dict[str, str]] = []
         cm = load_json(output_dir / "context-map.json")
         if isinstance(cm, dict):
-            entries.extend(entries_from_context_map(cm))
+            entries.extend(_entries_from_context_map(cm))
         if (output_dir / "checklist.json").exists():
             from core.inventory import read_checklist
             cl = read_checklist(output_dir)
             if isinstance(cl, dict):
-                entries.extend(entries_from_checklist(cl))
+                entries.extend(_entries_from_checklist(cl))
         if not entries:
             return None
-        payload = build_token_map(model, entries, root)
-        return save_token_map(payload, output_dir)
+        payload = _build_token_map(model, entries, root)
+        return _save_token_map(payload, output_dir)
     except Exception:
         logger.debug("token-map projection skipped", exc_info=True)
         return None
 
 
-def build_token_map(
+def _build_token_map(
     model: Any,
     entries: list[dict[str, str]],
     source_root: Path,
@@ -888,13 +888,13 @@ def build_token_map(
 
     *entries*: ``[{"entry": <label>, "file": <path relative to
     source_root or absolute inside it>}, ...]`` — typically from
-    :func:`entries_from_context_map`.
+    :func:`_entries_from_context_map`.
 
     Returns the ``token-map.json`` payload. Pure computation plus
     reads under *source_root*; never writes.
     """
     source_root = Path(source_root)
-    checks = learned_check_functions(model)
+    checks = _learned_check_functions(model)
     check_names = frozenset(c["name"] for c in checks)
 
     payload: dict[str, Any] = {
@@ -1101,7 +1101,7 @@ def _post_output_check(
 # Persistence + drift
 # ------------------------------------------------------------------
 
-def save_token_map(payload: dict[str, Any], output_dir: Path) -> Path:
+def _save_token_map(payload: dict[str, Any], output_dir: Path) -> Path:
     from core.json import save_json
 
     out_path = Path(output_dir) / TOKEN_MAP_FILENAME

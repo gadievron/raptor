@@ -45,7 +45,7 @@ def owned_jsonl(tmp_path, monkeypatch):
         raise AssertionError('reader qualification must not collect or attribute receipts')
 
     monkeypatch.setattr(attribution, 'Path', OwnedPath)
-    monkeypatch.setattr(attribution, 'build_signal_index', forbidden)
+    monkeypatch.setattr(attribution, '_build_signal_index', forbidden)
     monkeypatch.setattr(attribution, 'attribute_row', forbidden)
     monkeypatch.setattr(attribution, 'annotate_results', forbidden)
     yield source, state

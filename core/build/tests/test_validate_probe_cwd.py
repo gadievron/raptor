@@ -19,6 +19,7 @@ attacker-controlled input at all.
 import os
 import shutil
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -55,11 +56,16 @@ def _build_system(build_type: str, working_dir: Path) -> BuildSystem:
     )
 
 
+@contextmanager
 def _ok_probe():
-    return mock.patch(
-        "core.build.build_detector._run_trusted",
-        return_value=SimpleNamespace(returncode=0),
-    )
+    with (
+        mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
+        mock.patch(
+            "core.build.build_detector._run_trusted",
+            return_value=SimpleNamespace(returncode=0),
+        ) as run,
+    ):
+        yield run
 
 
 @pytest.mark.parametrize("build_type", PROBED_TYPES)

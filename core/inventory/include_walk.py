@@ -338,7 +338,7 @@ def walk_entries(
     def _bump(k: str, n: int = 1) -> None:
         outcomes[k] = outcomes.get(k, 0) + n
 
-    def _stmts(path: str) -> list[tuple[int, str, dict[str, Any]]]:
+    def _stmts(path: str, boundaries: list[dict[str, Any]]) -> list[tuple[int, str, dict[str, Any]]]:
         out: list[tuple[int, str, dict[str, Any]]] = []
         for d in defines_by_file.get(path, ()):  # stable per kind
             if d.get("position") == "file_scope" and isinstance(
@@ -347,12 +347,14 @@ def walk_entries(
         for e in edges_by_file.get(path, ()):
             if isinstance(e.get("line"), int):
                 out.append((e["line"], "edge", e))
-        # Same-line polarity is refuse-over-guess: the EDGE sorts
-        # before the define, so `include(C.'x'); define('C',…)` on
-        # one line resolves against the pre-define environment
-        # (unbound → refused) instead of guessing that the later
-        # define ran first.
-        out.sort(key=lambda t: (t[0], 0 if t[1] == "edge" else 1))
+        for boundary in boundaries:
+            line = boundary.get("line")
+            if isinstance(line, int) and not isinstance(line, bool):
+                out.append((line, "boundary", boundary))
+        # Decide a boundary at its row before same-row edge/define facts
+        # whose relative order is unproved. Preserve edge-before-define.
+        priority = {"boundary": 0, "edge": 1, "define": 2}
+        out.sort(key=lambda t: (t[0], priority[t[1]]))
         return out
 
     def _note_env_resolution(path: str, edge: dict[str, Any],
@@ -406,10 +408,10 @@ def walk_entries(
         if parse_errors:
             member["parse_errors"] = True
             _bump("walk_parse_error_refusals")
-        eff_boundary = _effective_boundary(
-            boundaries, env, parse_errors=parse_errors)
-        if eff_boundary is not None:
-            member["boundary_line"] = eff_boundary
+        # Each boundary is frozen when source order reaches it. Earlier
+        # defines may satisfy a future guard; later bindings cannot erase
+        # crossed aborts or reactivate already passed no-op guards.
+        eff_boundary = None
         state.members.append(member)
 
         # Memoised subtree walk. The signature captures everything
@@ -422,6 +424,8 @@ def walk_entries(
         cached = memo.get(memo_key)
         if cached is not None:
             _bump("walk_memo_hits")
+            if cached["boundary_line"] is not None:
+                member["boundary_line"] = cached["boundary_line"]
             for name, b in cached["env_after"].items():
                 _merge_binding(env, name, b, outcomes)
             for sub in cached["members"]:
@@ -466,7 +470,17 @@ def walk_entries(
         # and its binding must not skip guards or ground resolutions.
         defines_trusted = guaranteed and not parse_errors
 
-        for line, kind, item in _stmts(path):
+        for line, kind, item in _stmts(path, boundaries):
+            if kind == "boundary":
+                if eff_boundary is None:
+                    applicable = _effective_boundary(
+                        [item], env, parse_errors=parse_errors)
+                    if applicable is not None:
+                        eff_boundary = applicable
+                        member["boundary_line"] = applicable
+                # The existing budget counts define/edge visits; this
+                # bookkeeping replaces the old up-front boundary scan.
+                continue
             if stmt_budget[0] <= 0:
                 state.truncated = True
                 _bump("walk_budget_exhausted")
@@ -561,6 +575,7 @@ def walk_entries(
                 rel["via"] = m["via"][len(chain):]
                 sub_members.append(rel)
             memo[memo_key] = {
+                "boundary_line": eff_boundary,
                 "members": sub_members,
                 "env_after": {n: Binding(b.value, b.anchor_dir,
                                          b.site, b.poisoned)

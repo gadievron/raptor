@@ -70,7 +70,7 @@ def _install_review_executor(
 
 
 @contextlib.contextmanager
-def review_work_active() -> Iterator[None]:
+def _review_work_active() -> Iterator[None]:
     """Scope one executing review-work item (see the section note)."""
     global _review_work_count
     with _review_work_lock:
@@ -94,7 +94,7 @@ def counted_review_call(fn: Callable) -> Callable:
     pools share for inflight accounting."""
     @functools.wraps(fn)
     def inner(*args: Any, **kwargs: Any) -> Any:
-        with review_work_active():
+        with _review_work_active():
             return fn(*args, **kwargs)
     return inner
 
@@ -146,6 +146,17 @@ class ExecutorStats:
             "budget_stopped": self.budget_stopped,
             "wall_time_s": round(self.wall_time_s, 1),
         }
+
+
+def _is_required_study_source_failure(exc: BaseException) -> bool:
+    # This private denial family is produced only by the original study
+    # billing-reader binding guards. Other SourceFoundationUnavailable cases
+    # retain their existing per-task policy. RuntimeError governors and raw
+    # cancellation never import additional source machinery on this path.
+    if not issubclass(type(exc), ValueError):
+        return False
+    from .original_study_failure_data import _RequiredStudySourceFailure
+    return type(exc) is _RequiredStudySourceFailure
 
 
 def _is_budget_stop(exc: Exception) -> bool:
@@ -368,18 +379,20 @@ def run_executor_sync(
             primary_error = exc
             raise
         finally:
+            cleanup_error = None
             try:
                 loop.close()
-            except BaseException:
-                if primary_error is None:
-                    raise
-            finally:
-                # wait=False preserves the pre-sizing teardown shape:
-                # the stdlib default executor was never joined by
-                # loop.close() either — stuck review threads must not
-                # turn a cancellation into a hang (the futures atexit
-                # hook still joins them at interpreter exit).
+            except BaseException as exc:
+                cleanup_error = exc
+            try:
+                # Preserve the existing non-waiting shutdown: cancellation
+                # must not turn into a join of stuck review threads.
                 review_pool.shutdown(wait=False)
+            except BaseException as exc:
+                if cleanup_error is None:
+                    cleanup_error = exc
+            if primary_error is None and cleanup_error is not None:
+                raise cleanup_error
         return stats
 
     glance_batch: list[Any] = []
@@ -431,6 +444,8 @@ def run_executor_sync(
                 result.terminated_by = "llm_budget_exceeded"
                 glance_batch.clear()
                 return True
+            if _is_required_study_source_failure(exc):
+                raise
             # Unexpected batch failure (e.g. a raise from
             # _build_context before the per-item guards): record the
             # uncommitted members as per-task error outcomes exactly
@@ -558,6 +573,8 @@ def run_executor_sync(
                 stats.budget_stopped = True
                 result.terminated_by = "llm_budget_exceeded"
                 break
+            if _is_required_study_source_failure(exc):
+                raise
             _record_task_failure(
                 task, exc, config, result, collector, graph, stats,
             )
@@ -623,6 +640,8 @@ def run_executor_sync(
                     stats.budget_stopped = True
                     result.terminated_by = "llm_budget_exceeded"
                     break
+                if _is_required_study_source_failure(exc):
+                    raise
                 # Repass tasks are already complete in the graph —
                 # nothing to unblock; log and move on.
                 logger.warning(
@@ -954,6 +973,8 @@ async def _run_async_body(
                     stats.budget_stopped = True
                     result.terminated_by = "llm_budget_exceeded"
                     return
+                if _is_required_study_source_failure(exc):
+                    raise
                 # Unexpected batch failure (per-item fallbacks are
                 # handled inside _process_glance_batch): record the
                 # remaining members as errors so dependents unblock
@@ -1022,6 +1043,8 @@ async def _run_async_body(
                     stats.budget_stopped = True
                     result.terminated_by = "llm_budget_exceeded"
                     return
+                if _is_required_study_source_failure(exc):
+                    raise
                 _record_task_failure(
                     task, exc, config, result, collector, graph, stats,
                 )
@@ -1137,12 +1160,16 @@ async def _run_async_body(
                     timeout=timeout,
                 )
                 inflight.difference_update(done)
+                for completed in done:
+                    if not completed.cancelled():
+                        completed_error = completed.exception()
+                        if isinstance(completed_error, BaseException) and not isinstance(completed_error, Exception):
+                            raise completed_error
                 for t in done:
                     if not t.cancelled() and t.exception() is not None:
                         task_error = t.exception()
-                        if isinstance(task_error, BaseException) and not isinstance(
-                            task_error, Exception,
-                        ):
+                        if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                                or _is_required_study_source_failure(task_error)):
                             raise task_error
                         logger.warning(
                             "unhandled task exception: %s",
@@ -1251,12 +1278,16 @@ async def _run_async_body(
             inflight, return_when=asyncio.FIRST_COMPLETED, timeout=idle_timeout,
         )
         inflight -= done
+        for completed in done:
+            if not completed.cancelled():
+                completed_error = completed.exception()
+                if isinstance(completed_error, BaseException) and not isinstance(completed_error, Exception):
+                    raise completed_error
         for t in done:
             if not t.cancelled() and t.exception() is not None:
                 task_error = t.exception()
-                if isinstance(task_error, BaseException) and not isinstance(
-                    task_error, Exception,
-                ):
+                if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                        or _is_required_study_source_failure(task_error)):
                     raise task_error
                 # Backstop only: _run_task/_run_batch record per-task
                 # failures internally, so anything landing here is a
@@ -1314,6 +1345,8 @@ async def _run_async_body(
                         stats.budget_stopped = True
                         result.terminated_by = "llm_budget_exceeded"
                         return
+                    if _is_required_study_source_failure(exc):
+                        raise
                     logger.warning(
                         "repass review failed for %s:%s (%s: %s)",
                         task.gap.get("file", "?"),
@@ -1338,12 +1371,16 @@ async def _run_async_body(
                 timeout=_idle_timeout(),
             )
             repass_inflight -= done
+            for completed in done:
+                if not completed.cancelled():
+                    completed_error = completed.exception()
+                    if isinstance(completed_error, BaseException) and not isinstance(completed_error, Exception):
+                        raise completed_error
             for t in done:
                 if not t.cancelled() and t.exception() is not None:
                     task_error = t.exception()
-                    if isinstance(task_error, BaseException) and not isinstance(
-                        task_error, Exception,
-                    ):
+                    if task_error is not None and (isinstance(task_error, BaseException) and not isinstance(task_error, Exception)
+                            or _is_required_study_source_failure(task_error)):
                         raise task_error
                     logger.warning(
                         "unhandled repass exception: %s",
@@ -1703,7 +1740,7 @@ def _process_glance_batch(
     exactly like an individual review (its escalation/fallback calls
     nest their own scopes harmlessly; the guard reads a count).
     """
-    with review_work_active():
+    with _review_work_active():
         _process_glance_batch_inner(
             tasks, batch_review_fn, shared, config, result,
             review_one_fn, review_fn,
@@ -1759,7 +1796,9 @@ def _process_glance_batch_inner(
 
     try:
         outcomes = batch_review_fn(contexts, config)
-    except Exception as exc:  # noqa: BLE001 — any batch failure falls back to individual reviews
+    except Exception as exc:  # noqa: BLE001 — ordinary batch failure falls back to individual reviews
+        if _is_required_study_source_failure(exc):
+            raise
         logger.warning("batch glance failed, falling back: %s", exc)
         outcomes = None
 
@@ -1828,6 +1867,8 @@ def _process_glance_batch_inner(
                         )
                 except Exception as exc:
                     if isinstance(exc, RuntimeError) and is_budget_exceeded_error(exc):
+                        raise
+                    if _is_required_study_source_failure(exc):
                         raise
                     logger.warning(
                         "glance escalation review failed for %s:%s",
@@ -1923,6 +1964,8 @@ def _process_glance_batch_inner(
                 )
             except Exception as exc:
                 if isinstance(exc, RuntimeError) and is_budget_exceeded_error(exc):
+                    raise
+                if _is_required_study_source_failure(exc):
                     raise
                 logger.warning(
                     "glance fallback failed for %s:%s",

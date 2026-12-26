@@ -65,9 +65,9 @@ def main() -> int:
         description="Stage E SMT verb for CWE-125 / CWE-787 OOB access.",
     )
     p.add_argument("--buffer-size", required=True, dest="buffer_size",
-                   help="Identifier/expression naming the buffer length")
+                   help="Atomic identifier, integer literal, or balanced call-shaped buffer length")
     p.add_argument("--index", required=True,
-                   help="Identifier/expression naming the index")
+                   help="Atomic identifier, integer literal, or balanced call-shaped index operand")
     p.add_argument("--profile", default="uint64",
                    help="Bitvector profile name (default: uint64)")
     p.add_argument("--guard", action="append", default=[],

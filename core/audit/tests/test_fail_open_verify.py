@@ -2226,8 +2226,8 @@ class TestDispatchWiring:
         assert (EvidenceSource.COCCINELLE in sources) == bool(suffix)
 
     def test_degradation_row_present(self):
-        from core.audit.degradation import get_fallback
-        fb = get_fallback("tree-sitter")
+        from core.audit.degradation import _get_fallback
+        fb = _get_fallback("tree-sitter")
         assert fb is not None
         assert "fail_open" in fb.impact
 

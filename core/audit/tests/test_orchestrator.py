@@ -653,7 +653,10 @@ class TestRunOrchestrator:
         config = _review_contract_config(
             target_path=target, out_dir=out,
         )
-        result = run_orchestrator(config, lambda c, cfg: None)
+        def unused_review(ctx, cfg):
+            pytest.fail("no-checklist path must not invoke review")
+
+        result = run_orchestrator(config, unused_review)
         assert result.terminated_by == "no_checklist"
         assert result.reviewed == 0
 
@@ -3587,7 +3590,7 @@ class TestRefutationGateWirePoint:
         # Gate wiring has no study assertions. Avoid a background preparation
         # subprocess for the planted source function.
         monkeypatch.setattr(
-            "core.concepts.lang_resolve.is_study_supported_path", lambda path: False,
+            "core.concepts.lang_resolve._is_study_supported_path", lambda path: False,
         )
         monkeypatch.setattr(
             _orch, "_start_joern_server_raw", lambda *a, **k: None,
@@ -4492,7 +4495,7 @@ class TestIterativeReReview:
         from core.audit.llm_review import make_review_fn
         from core.llm.providers import StructuredResponse
 
-        current = {}
+        current: dict[str, dict[str, object]] = {}
         class Client:
             _attempt_admission_protocol = 1
 
@@ -4523,7 +4526,7 @@ class TestIterativeReReview:
                              "has_callee_context": bool(ctx.get("callee_contract_violation"))})
             return rendered(ctx, config)
 
-        review_fn._knowledge_observed_client_contract = True
+        setattr(review_fn, "_knowledge_observed_client_contract", True)
 
         config = _review_contract_config(
             # hermetic: findings survive to post-loop — without the pin,
@@ -4868,7 +4871,7 @@ class TestDeepenSuspicious:
             contexts_seen.append(dict(ctx))
             return rendered(ctx, config)
 
-        review_fn._knowledge_observed_client_contract = True
+        setattr(review_fn, "_knowledge_observed_client_contract", True)
 
         config = _review_contract_config(
             # hermetic: findings survive to post-loop — without the pin,
@@ -5085,6 +5088,7 @@ class TestMultiPassReview:
         mechanisms = {h["mechanism"] for h in outcome.hypotheses}
         assert "page-cache aliasing" in mechanisms
         assert "integer overflow in outlen" in mechanisms
+        assert outcome.hypotheses is not None
         assert len(outcome.hypotheses) == 2
         page_cache = next(h for h in outcome.hypotheses if h["mechanism"] == "page-cache aliasing")
         assert page_cache["confidence"] == "medium"
@@ -5109,6 +5113,7 @@ class TestMultiPassReview:
                 return responses.pop(0)
         outcome = _multi_pass_review(review, {"file": "a.c", "function": "f", "line_start": 1}, config, passes=2)
         assert not responses and outcome.cost_usd == 0.02
+        assert outcome.hypotheses is not None
         secondary, = outcome.hypotheses
         assert secondary["confidence"] == ("high" if "high" in (first, second) else "medium")
         assert any(h["mechanism"] == "secondary concern" for h in _extract_all_hypotheses(outcome))
@@ -5129,6 +5134,7 @@ class TestMultiPassReview:
             with lock:
                 return responses.pop(0)
         outcome = _multi_pass_review(review, {"file": "a.c", "function": "f", "line_start": 1}, config, passes=2)
+        assert outcome.hypotheses is not None
         assert len(outcome.hypotheses) == 2
         assert {h["assumed_property"] for h in outcome.hypotheses} == {h["assumed_property"] for h in hypotheses}
         outcome.hypotheses[0]["assumed_property"] = "mutated result"

@@ -18,7 +18,7 @@ def guard(text, polarity="required", **values):
 def replay(text, witness):
     comparisons = {"<": operator.lt, "<=": operator.le, ">": operator.gt,
                    ">=": operator.ge, "==": operator.eq, "!=": operator.ne}
-    constraints = bridge.constraints_for_guard(guard(text))
+    constraints = bridge._constraints_for_guard(guard(text))
     assert set(witness) == {c.variable for c in constraints}
     assert all(comparisons[c.operator](witness[c.variable], c.bound_value) for c in constraints)
 

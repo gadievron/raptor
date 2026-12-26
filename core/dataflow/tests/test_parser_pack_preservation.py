@@ -18,7 +18,7 @@ def test_existing_malformed_pack_is_refused_without_write(tmp_path, monkeypatch,
     sources = tmp_path / "owned-sources.json"
     sources.write_text('{"sources": []}', encoding="utf-8")
     writes = []
-    monkeypatch.setattr(harvest, "write_pack", lambda *args: writes.append(args))
+    monkeypatch.setattr(harvest, "_write_pack", lambda *args: writes.append(args))
     with pytest.raises(ValueError):
         harvest.main(["--sources", str(sources), "--pack", str(pack_path)])
     assert writes == []
@@ -37,7 +37,7 @@ def test_valid_existing_pack_reaches_writer_with_entries_and_metadata(tmp_path, 
     sources = tmp_path / "owned-sources.json"
     sources.write_text('{"sources": []}', encoding="utf-8")
     writes = []
-    monkeypatch.setattr(harvest, "write_pack", lambda *args: writes.append(args))
+    monkeypatch.setattr(harvest, "_write_pack", lambda *args: writes.append(args))
     assert harvest.main(["--sources", str(sources), "--pack", str(pack_path)]) == 0
     assert writes == [(original, pack_path)]
 

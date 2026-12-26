@@ -1,5 +1,6 @@
 """Exercise real checked-hash caches without importing compiled sources."""
 import importlib.util
+import sys
 import marshal
 from pathlib import Path
 import py_compile
@@ -9,11 +10,19 @@ import pytest
 
 from core.testing.module_bindings import mock_module_attribute
 
-SPEC = importlib.util.spec_from_file_location(
-    'checked_bytecode', Path(__file__).resolve().parents[1] / 'compile_checked_bytecode.py',
-)
-compiler = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(compiler)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[1]), *_original_sys_path]
+    import compile_checked_bytecode as compiler
+
+    _expected_tool = (Path(__file__).resolve().parents[1] / "compile_checked_bytecode.py").resolve()
+    if compiler.__file__ is None or Path(compiler.__file__).resolve() != _expected_tool:
+        raise ImportError("compile_checked_bytecode resolved outside the repository")
+    if (compiler.__spec__ is None or compiler.__spec__.origin is None
+            or Path(compiler.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("compile_checked_bytecode has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def cache_path(source):

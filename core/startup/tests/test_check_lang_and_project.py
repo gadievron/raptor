@@ -172,7 +172,7 @@ class CheckActiveProjectTest(unittest.TestCase):
                                    return_value=os.getpid()), \
                  mock.patch.object(sessions, "_comm",
                                    lambda pid: "claude"):
-                sessions.record_session(name, pid=os.getpid(),
+                sessions._record_session(name, pid=os.getpid(),
                                         seeded_by="auto")
                 line = startup_init.check_active_project()
             self.assertIsNotNone(line)
@@ -203,7 +203,7 @@ class CheckActiveProjectTest(unittest.TestCase):
                                    return_value=os.getpid()), \
                  mock.patch.object(sessions, "_comm",
                                    lambda pid: "claude"):
-                sessions.record_session(name, pid=os.getpid(),
+                sessions._record_session(name, pid=os.getpid(),
                                         seeded_by="auto")
                 line = startup_init.check_active_project()
             self.assertIsNotNone(line)

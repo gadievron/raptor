@@ -8,7 +8,7 @@ from core.coverage.importer import (
     backfill,
     import_checked_by,
     import_findings,
-    import_record,
+    _import_record,
     import_run_dir,
     import_understand,
 )
@@ -158,7 +158,7 @@ def test_import_record_is_whole_file_and_skips_unknown(tmp_path):
     s = _store(tmp_path)
     tl = {"a.c": 100}
     rec = {"tool": "semgrep", "files_examined": ["a.c", "vendor/x.c"]}
-    assert import_record(s, rec, tl) == 1            # a.c marked; vendor/x.c skipped (no extent)
+    assert _import_record(s, rec, tl) == 1            # a.c marked; vendor/x.c skipped (no extent)
     assert s.who_checked("a.c", 50) == ["semgrep"]
     assert s.who_checked("a.c", 99) == ["semgrep"]   # whole file [0, 99]
     assert s.who_checked("vendor/x.c", 0) == []
@@ -421,7 +421,7 @@ def test_import_record_passes_version_through_to_stamp(tmp_path):
         "timestamp": "t",
         "run": "scan-1",
     }
-    import_record(s, record, {"a.c": 100}, prov_without_engines)
+    _import_record(s, record, {"a.c": 100}, prov_without_engines)
     # Verify the stamp landed via provenance_summary aggregation.
     summary = s.provenance_summary()
     assert "1.79.0" in summary["tools"].get("semgrep", [])
@@ -519,14 +519,14 @@ def test_import_run_dir_quarantines_a_hostile_record(tmp_path, monkeypatch):
         "tool": "semgrep", "files_examined": ["b.c"],
     }))
 
-    real = imp.import_record
+    real = imp._import_record
 
     def _boom(store, record, total_lines, provenance=None):
         if record.get("tool") == "evil":
             raise RuntimeError("next-generation shape")
         return real(store, record, total_lines, provenance)
 
-    monkeypatch.setattr(imp, "import_record", _boom)
+    monkeypatch.setattr(imp, "_import_record", _boom)
     import_run_dir(s, run, _CHECKLIST)
     assert s.who_checked("b.c", 5) == ["semgrep"]
 

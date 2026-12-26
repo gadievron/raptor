@@ -33,7 +33,11 @@ def _boolean_names(expressions) -> set[str]:
         if identity in seen:
             continue
         seen.add(identity)
-        if z3.is_const(expr) and z3.is_bool(expr):
+        if (
+            z3.is_const(expr)
+            and z3.is_bool(expr)
+            and expr.decl().kind() == z3.Z3_OP_UNINTERPRETED
+        ):
             names.add(str(expr.decl().name()))
         pending.extend(expr.children())
     return names
@@ -56,6 +60,7 @@ def track(
     variables. Pass an existing reverse map to retain display names.
     The reverse map preserves assertion order: each input appends one fresh
     marker, even when display names repeat. Existing entries retain order.
+    Marker keys are native Boolean declaration names, independent of display settings.
     """
     if rev is None:
         rev = {}
@@ -66,17 +71,33 @@ def track(
         if not z3.is_bool(expr) or expr.ctx != solver.ctx:
             raise ValueError("tracked expressions must be Boolean formulas in the solver context")
         batch.append((name, expr))
-    existing = _boolean_names(solver.assertions())
+    assertions = tuple(solver.assertions())
+    existing = _boolean_names(assertions)
     incoming = _boolean_names(expr for _, expr in batch)
     objectives = getattr(solver, "objectives", None)
     objective_names = _boolean_names(objectives()) if objectives is not None else set()
-    # Retain only labels still present after pop/reset, bounding registry
-    # lifetime to the solver's live assertions. A later source expression
-    # cannot reuse an active marker: those markers are assumed true by Z3.
-    active_labels = getattr(solver, "_raptor_track_labels", set(rev)) & existing
+    # Match the helper-created assertions, not just label names: after
+    # pop/reset an ordinary assertion can mention a removed label's name.
+    # Exact reassertions remain indistinguishable and conservatively active.
+    recorded_assertions = getattr(solver, "_raptor_track_assertions", None)
+    if recorded_assertions is None:
+        # Preserve the original first-call reverse-map/native-label fallback.
+        legacy_labels = getattr(solver, "_raptor_track_labels", set(rev)) & existing
+        recorded_assertions = {}
+    else:
+        # Never reseed removed helper labels from a carried reverse map.
+        legacy_labels = getattr(solver, "_raptor_track_legacy_labels", set()) & existing
+    tracked_assertions = {
+        name: assertion
+        for name, assertion in recorded_assertions.items()
+        if any(assertion.eq(current) for current in assertions)
+    }
+    active_labels = set(tracked_assertions) | legacy_labels
     if (incoming | objective_names) & active_labels:
         raise ValueError("tracked expressions or objectives reference an active tracking label")
     solver._raptor_track_labels = active_labels
+    solver._raptor_track_assertions = tracked_assertions
+    solver._raptor_track_legacy_labels = legacy_labels
     reserved = existing | incoming | objective_names | set(rev)
     for name, expr in batch:
         label = z3.FreshBool("_raptor_track", ctx=solver.ctx)
@@ -85,7 +106,10 @@ def track(
         reserved.add(str(label.decl().name()))
         active_labels.add(str(label.decl().name()))
         solver.assert_and_track(expr, label)
-        rev[str(label)] = name
+        # Solver/Optimize append the tracked assertion to assertions().
+        # Store that native representation rather than reconstructing it.
+        tracked_assertions[str(label.decl().name())] = solver.assertions()[-1]
+        rev[str(label.decl().name())] = name
     return rev
 
 
@@ -118,7 +142,14 @@ def core_names(solver: Any, rev: Mapping[str, str]) -> list[str]:
     except Z3_ERRORS + (AttributeError,):
         return names
     for label in core:
-        name = rev.get(str(label))
+        if (
+            z3 is not None and z3.is_bool(label)
+            and z3.is_const(label)
+            and label.decl().kind() == z3.Z3_OP_UNINTERPRETED
+        ):
+            name = rev.get(str(label.decl().name()))
+        else:
+            name = rev.get(str(label))
         if name is not None:
             names.append(name)
     return names

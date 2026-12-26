@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def make_llm_extractor(
+def _make_llm_extractor(
     llm_client: Any,
     *,
     task_type: str = TaskType.CLASSIFY,
@@ -118,7 +118,7 @@ def make_evidence_collector(
     cache across multiple validate calls in one run to amortise
     extraction across findings that share files.
     """
-    extractor = make_llm_extractor(llm_client, task_type=task_type)
+    extractor = _make_llm_extractor(llm_client, task_type=task_type)
 
     def _collector(dataflow, repo_path: Path) -> SanitizerEvidence:
         finding = from_dataflow_path(dataflow)

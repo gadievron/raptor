@@ -107,6 +107,7 @@ def test_modification_during_read_has_no_identity(tmp_path, monkeypatch):
     assert source.capture_source_identity(tmp_path, path.name) is None
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("mutation", ["edit", "outside_excerpt", "delete", "identical_replacement"])
 def test_collected_refutation_is_invalidated_by_later_source_changes(tmp_path, monkeypatch, mutation):
     outcome, config = case(tmp_path, monkeypatch)
@@ -125,6 +126,7 @@ def test_collected_refutation_is_invalidated_by_later_source_changes(tmp_path, m
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("restore", [False, True])
 def test_edits_during_checker_execution_cannot_create_a_refutation(tmp_path, monkeypatch, restore):
     outcome, config = case(tmp_path, monkeypatch)
@@ -150,6 +152,7 @@ def test_edits_during_checker_execution_cannot_create_a_refutation(tmp_path, mon
     assert not orch._retain_claim_refutation(outcome, result, config, hypothesis=outcome.hypothesis, phase="test")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_cannot_bind_an_old_result_to_a_new_file_at_retention_time(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     result = ToolChainResult(file=outcome.file, function=outcome.function, line_start=outcome.line,
@@ -160,6 +163,7 @@ def test_cannot_bind_an_old_result_to_a_new_file_at_retention_time(tmp_path, mon
     assert outcome.claim_refutations == ()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("changed", [False, True])
 @pytest.mark.parametrize("basis", ["ihv", "legacy"])
 def test_final_pass_rechecks_already_clean_refutation_verdicts(tmp_path, monkeypatch, changed, basis):
@@ -180,6 +184,7 @@ def test_final_pass_rechecks_already_clean_refutation_verdicts(tmp_path, monkeyp
         assert not result.outcomes[0].review_result.get("immediate_verified")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_persisted_refutation_includes_source_identity(tmp_path, monkeypatch):
     from core.audit.record import load_audit_log
 
@@ -190,6 +195,7 @@ def test_persisted_refutation_includes_source_identity(tmp_path, monkeypatch):
     assert row["source_identity"]["version"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("broken", ["missing", "wrong_digest", "wrong_version", "model_dictionary"])
 def test_missing_or_forged_source_binding_cannot_clear_a_claim(tmp_path, monkeypatch, broken):
     outcome, config = case(tmp_path, monkeypatch)
@@ -202,6 +208,7 @@ def test_missing_or_forged_source_binding_cannot_clear_a_claim(tmp_path, monkeyp
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_stale_cached_excerpt_does_not_get_the_new_files_identity(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     path = tmp_path / outcome.file
@@ -217,6 +224,7 @@ def test_stale_cached_excerpt_does_not_get_the_new_files_identity(tmp_path, monk
     assert result.source_identity is None
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_aggregation_rechecks_source_after_refutation_is_recorded(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     config.immediate_verify = True
@@ -245,6 +253,7 @@ def test_aggregation_rechecks_source_after_refutation_is_recorded(tmp_path, monk
     assert result.review_result["ihv_refuted"] == 0
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_a_new_refutation_of_edited_source_can_resolve_again(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     retain(outcome, config)
@@ -254,6 +263,7 @@ def test_a_new_refutation_of_edited_source_can_resolve_again(tmp_path, monkeypat
     assert resolve(outcome, config, {"joern": True}).status == "clean"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("mutation", ["unchanged", "edit", "outside_excerpt", "delete", "replacement", "restore"])
 def test_confirmation_is_usable_only_while_its_captured_source_stays_current(tmp_path, monkeypatch, mutation):
     outcome, config = case(tmp_path, monkeypatch)
@@ -291,6 +301,7 @@ def test_confirmation_is_usable_only_while_its_captured_source_stays_current(tmp
     assert inconclusive == (set() if mutation == "unchanged" else {"smt"})
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_a_later_chain_entry_cannot_preserve_an_earlier_confirmation_for_changed_source(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     path = tmp_path / outcome.file
@@ -318,6 +329,7 @@ def test_a_later_chain_entry_cannot_preserve_an_earlier_confirmation_for_changed
     assert inconclusive == {"smt"}
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_source_change_after_early_exit_still_withdraws_the_receipt_without_extra_dispatch(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     path = tmp_path / outcome.file
@@ -348,6 +360,7 @@ def test_source_change_after_early_exit_still_withdraws_the_receipt_without_extr
     assert inconclusive == {"smt"}
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_source_invalidation_is_enforced_when_its_trace_writer_fails(tmp_path, monkeypatch, caplog):
     from core.audit import check_trace
 
@@ -375,6 +388,7 @@ def test_source_invalidation_is_enforced_when_its_trace_writer_fails(tmp_path, m
     assert "could not record source invalidation" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_immediate_verification_exports_the_raw_witness_and_its_source_invalidation(tmp_path, monkeypatch):
     from core.audit.findings_export import export_findings, write_graded_findings
     from core.json import load_json
@@ -419,6 +433,7 @@ def test_immediate_verification_exports_the_raw_witness_and_its_source_invalidat
     assert graded["findings"][0]["discovery"]["confirmed_by"] == []
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_retry_with_stale_excerpt_cannot_reuse_a_confirmed_memo_entry(tmp_path, monkeypatch):
     from core.audit.findings_export import export_findings, write_graded_findings
     from core.json import load_json
@@ -456,6 +471,7 @@ def test_retry_with_stale_excerpt_cannot_reuse_a_confirmed_memo_entry(tmp_path, 
     assert sidecar["source_validation"]["unbound_inputs"] == 1
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unbound_excerpt_remains_skipped_when_rejection_reporting_fails(tmp_path, monkeypatch, caplog):
     from core.audit import check_trace
 
@@ -482,6 +498,7 @@ def test_unbound_excerpt_remains_skipped_when_rejection_reporting_fails(tmp_path
     assert "could not record source input rejection" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_an_unchanged_excerpt_can_still_use_the_memo_after_an_unrelated_file_edit(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     path = tmp_path / outcome.file

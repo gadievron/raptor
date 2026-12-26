@@ -419,7 +419,10 @@ def _confined_default_runner(
     ``target=`` the scanned tree (read-only in the mount view),
     ``output=`` the invocation's scratch dir (rule file + spatch temp
     copies, the one writable surface), and any ``-I`` include dirs as
-    read-only tool paths so the mount view keeps them visible.
+    read-only tool paths so the mount view keeps them visible. The
+    default invocation restricts reads to these declared surfaces and
+    the sandbox's system-runtime paths; explicit runners retain their
+    own isolation contract and subprocess-shaped signature.
     """
     if subprocess_runner is not None:
         return subprocess_runner
@@ -428,6 +431,7 @@ def _confined_default_runner(
         target=str(spatch_cwd) if spatch_cwd is not None else None,
         output=str(scratch),
         tool_paths=[str(d) for d in include_dirs or []],
+        restrict_reads=True,
     )
 
 

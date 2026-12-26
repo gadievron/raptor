@@ -46,19 +46,51 @@ from .budget_errors import (
 
 _client_log = _logging.getLogger(__name__)
 
-try:
-    import openai as _openai_module
-    _OPENAI_AVAILABLE = True
-except ImportError as _e:
-    _client_log.debug("openai SDK probe failed (client.py): %s", _e)
-    _OPENAI_AVAILABLE = False
+_CLIENT_SDK_IMPORTS = {
+    "_OPENAI_AVAILABLE": ("openai", "_openai_module"),
+    "_ANTHROPIC_AVAILABLE": ("anthropic", "_anthropic_module"),
+}
+_CLIENT_SDK_LOCK = threading.RLock()
 
-try:
-    import anthropic as _anthropic_module
-    _ANTHROPIC_AVAILABLE = True
-except ImportError as _e:
-    _client_log.debug("anthropic SDK probe failed (client.py): %s", _e)
-    _ANTHROPIC_AVAILABLE = False
+
+def _client_sdk_for_use(name):
+    module_name, binding = _CLIENT_SDK_IMPORTS[name]
+    with _CLIENT_SDK_LOCK:
+        if binding not in globals():
+            import importlib
+            globals()[binding] = importlib.import_module(module_name)
+        return globals()[binding]
+
+
+def _client_sdk_available(name):
+    with _CLIENT_SDK_LOCK:
+        if name in globals():
+            value = globals()[name]
+            if value:
+                _client_sdk_for_use(name)
+            return value
+        try:
+            _client_sdk_for_use(name)
+        except ImportError as error:
+            _client_log.debug("%s SDK probe failed (client.py): %s", _CLIENT_SDK_IMPORTS[name][0], error)
+            value = False
+        else:
+            value = True
+        globals()[name] = value
+        return value
+
+
+def __getattr__(name):
+    if name in _CLIENT_SDK_IMPORTS:
+        return _client_sdk_available(name)
+    for flag, (_, binding) in _CLIENT_SDK_IMPORTS.items():
+        if name == binding and _client_sdk_available(flag):
+            return _client_sdk_for_use(flag)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_CLIENT_SDK_IMPORTS))
 
 logger = get_logger()
 
@@ -331,15 +363,15 @@ def is_auth_refusal(exc: BaseException) -> bool:
     for e in _exception_chain(exc):
         if isinstance(e, (SchemaUnknownFieldError, json.JSONDecodeError)):
             return False
-        if _OPENAI_AVAILABLE:
+        if _client_sdk_available("_OPENAI_AVAILABLE"):
             try:
-                if isinstance(e, _openai_module.AuthenticationError):
+                if isinstance(e, _client_sdk_for_use("_OPENAI_AVAILABLE").AuthenticationError):
                     return True
             except AttributeError:
                 pass
-        if _ANTHROPIC_AVAILABLE:
+        if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
             try:
-                if isinstance(e, _anthropic_module.AuthenticationError):
+                if isinstance(e, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").AuthenticationError):
                     return True
             except AttributeError:
                 pass
@@ -771,11 +803,11 @@ def _instructor_typed_causes(error: Exception) -> tuple[Exception, ...] | None:
 
     causal_types = (OSError, subprocess.TimeoutExpired, httpx.HTTPError,
                     LLMBudgetExceededError, LLMCallAdmissionRefused)  # type: tuple[type[Exception], ...]
-    if _OPENAI_AVAILABLE:
-        causal_types += (_openai_module.APIError,
-                         _openai_module.ContentFilterFinishReasonError)
-    if _ANTHROPIC_AVAILABLE:
-        causal_types += (_anthropic_module.APIError,)
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
+        causal_types += (_client_sdk_for_use("_OPENAI_AVAILABLE").APIError,
+                         _client_sdk_for_use("_OPENAI_AVAILABLE").ContentFilterFinishReasonError)
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
+        causal_types += (_client_sdk_for_use("_ANTHROPIC_AVAILABLE").APIError,)
     return tuple(item for item in _exception_chain(error)
                  if item is not error and isinstance(item, causal_types))
 
@@ -801,16 +833,16 @@ def _is_auth_error(error: Exception) -> bool:
     if causes is not None:
         return any(_is_auth_error(cause) for cause in causes)
 
-    if _OPENAI_AVAILABLE:
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
         try:
-            if isinstance(error, _openai_module.AuthenticationError):
+            if isinstance(error, _client_sdk_for_use("_OPENAI_AVAILABLE").AuthenticationError):
                 return True
         except AttributeError:
             pass
 
-    if _ANTHROPIC_AVAILABLE:
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
         try:
-            if isinstance(error, _anthropic_module.AuthenticationError):
+            if isinstance(error, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").AuthenticationError):
                 return True
         except AttributeError:
             pass
@@ -838,16 +870,16 @@ def _is_quota_error(error: Exception) -> bool:
             return False
         return any(_is_quota_error(cause) for cause in causes)
 
-    if _OPENAI_AVAILABLE:
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
         try:
-            if isinstance(error, _openai_module.RateLimitError):
+            if isinstance(error, _client_sdk_for_use("_OPENAI_AVAILABLE").RateLimitError):
                 return True
         except AttributeError:
             pass
 
-    if _ANTHROPIC_AVAILABLE:
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
         try:
-            if isinstance(error, _anthropic_module.RateLimitError):
+            if isinstance(error, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").RateLimitError):
                 return True
         except AttributeError:
             pass

@@ -63,7 +63,7 @@ def bucket_key(when: str | datetime) -> str:
     return f"{dt.year:04d}-{dt.month:02d}"
 
 
-def bucket_age_days(bucket: str, now: datetime) -> float:
+def _bucket_age_days(bucket: str, now: datetime) -> float:
     """Age in days of a ``"YYYY-MM"`` bucket relative to ``now``, computed as the
     whole-month difference × the mean month length — so the *current* month is
     age 0 (fully weighted) and last month ≈ 30 days. Floored at 0 (future
@@ -152,7 +152,7 @@ def weighted_counts(
     for bucket, counts in buckets.items():
         if not isinstance(counts, dict):
             continue
-        w = decay_weight(bucket_age_days(bucket, now), half_life_days)
+        w = decay_weight(_bucket_age_days(bucket, now), half_life_days)
         correct += w * _coerce_count(counts.get("correct", 0))
         incorrect += w * _coerce_count(counts.get("incorrect", 0))
     return correct, incorrect

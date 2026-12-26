@@ -155,7 +155,7 @@ def write_error_json(stream, exc_or_kind, message: str | None = None,
 # --- query-shape validation ----------------------------------------------
 
 
-def strip_sql_noise(sql: str) -> str:
+def _strip_sql_noise(sql: str) -> str:
     """Return *sql* with comments removed and string bodies blanked.
 
     Handles ``--`` and ``#`` line comments, ``/* */`` block comments
@@ -236,7 +236,7 @@ def validate_query(sql: str) -> str:
             "query-length ceiling is 1024k characters"
         )
         raise QueryValidationError(msg)
-    stripped = strip_sql_noise(sql)
+    stripped = _strip_sql_noise(sql)
     if not stripped.strip():
         msg = "query is empty (after comment stripping)"
         raise QueryValidationError(msg)

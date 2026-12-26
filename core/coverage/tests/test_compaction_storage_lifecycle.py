@@ -1,5 +1,6 @@
 """Compaction should reclaim its own scratch without multiplying unchanged journals."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,35 @@ from core.coverage.tests.test_journal_compact import _entry, _reemission_run
 
 
 from core.testing.module_bindings import patch_module_attribute
+
+
+@pytest.fixture(autouse=True)
+def _owned_compaction_storage_metadata(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Own metadata only for the original main-thread journal producers."""
+    node = request.node
+    if not isinstance(node, pytest.Function):
+        yield
+        return
+    selected = node.originalname in (
+        'test_unchanged_second_pass_preserves_inode_and_creates_no_archive',
+        'test_compaction_does_not_sweep_legacy_unowned_temporary_file',
+        'test_replaced_journal_is_not_overwritten_by_compaction',
+        'test_dangling_backup_name_does_not_block_new_archive',
+        'test_orphan_sweep_only_removes_owned_regular_current_format',
+        'test_orphan_sweep_has_separate_scan_and_delete_caps',
+        'test_required_writer_lock_failure_refuses_before_any_rewrite',
+        'test_journal_changed_during_census_is_not_published',
+        'test_noop_census_still_observes_late_cancellation',
+        'test_cli_reports_unchanged_without_empty_backup_label',
+        'test_global_writer_lock_prevents_active_temp_reaping_and_redundant_generation',
+        'test_writer_lock_wait_respects_checkpoint_deadline',
+    )
+    if node.originalname == "test_unchanged_journal_allocates_no_rewrite_temp":
+        selected = node.callspec.params["content"] == "settled"
+    if selected:
+        request.getfixturevalue("_owned_tool_scratch")
+        request.getfixturevalue("_owned_coverage_key_metadata")
+    yield
 
 
 @pytest.mark.parametrize("mode", ["dedup", "supersede", "slim"])

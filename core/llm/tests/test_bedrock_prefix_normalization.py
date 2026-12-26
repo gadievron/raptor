@@ -14,7 +14,7 @@ import pytest
 from core.llm.bedrock_prefixes import (
     mantle_model_id,
     prefix_region_mismatch,
-    regional_prefix_of,
+    _regional_prefix_of,
 )
 
 
@@ -31,7 +31,7 @@ from core.llm.bedrock_prefixes import (
     ("arn:aws:bedrock:us-east-1:123456789012:inference-profile/x", None),
 ])
 def test_regional_prefix_of(model_id, expected):
-    assert regional_prefix_of(model_id) == expected
+    assert _regional_prefix_of(model_id) == expected
 
 
 # ---------------------------------------------------------------------------

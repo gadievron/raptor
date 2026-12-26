@@ -20,15 +20,15 @@ from core.dataflow.parser_pack_harvest import (
     PROVENANCE_LEGACY,
     HarvestSource,
     dumps_pack,
-    extract_fix_functions,
+    _extract_fix_functions,
     harvest,
-    harvest_diff_dir,
-    harvest_git_repo,
+    _harvest_diff_dir,
+    _harvest_git_repo,
     load_pack,
     load_sources,
     main,
-    merge_results,
-    write_pack,
+    _merge_results,
+    _write_pack,
 )
 
 _FIX_DIFF = """\
@@ -58,13 +58,13 @@ index 333..444 100644
 
 
 def test_extract_fix_functions_from_hunk_headers():
-    names = extract_fix_functions(_FIX_DIFF)
+    names = _extract_fix_functions(_FIX_DIFF)
     assert "XML_ParseBuffer" in names
     assert "helperThing" in names            # unfiltered at this layer
 
 
 def test_extract_ignores_non_c_files():
-    names = extract_fix_functions(_FIX_DIFF)
+    names = _extract_fix_functions(_FIX_DIFF)
     assert "XML_NotAFunction" not in names   # hunk in README.md
 
 
@@ -76,12 +76,12 @@ def test_extract_takes_last_call_like_identifier():
     )
     # The context's *last* `name(` is the parameter here — precision is
     # delegated to the api_patterns filter, this layer just extracts.
-    assert extract_fix_functions(diff) == {"qux"}
+    assert _extract_fix_functions(diff) == {"qux"}
 
 
 def test_extract_handles_headerless_hunks():
     diff = "diff --git a/x.c b/x.c\n@@ -1,1 +1,1 @@\n-a\n+b\n"
-    assert extract_fix_functions(diff) == set()
+    assert _extract_fix_functions(diff) == set()
 
 
 # --- git-repo harvesting (hermetic local repo) ------------------------------
@@ -152,7 +152,7 @@ def test_harvest_git_repo_extracts_public_api_with_cve(fix_repo: Path):
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), repo_dir=str(fix_repo),
     )
-    result = harvest_git_repo(source)
+    result = _harvest_git_repo(source)
     assert result.errors == []
     assert result.commits_walked == 1
     assert result.names == {"XML_ParseBuffer": {"CVE-2099-12345"}}
@@ -162,7 +162,7 @@ def test_harvest_git_repo_filters_internal_helpers(fix_repo: Path):
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), repo_dir=str(fix_repo),
     )
-    result = harvest_git_repo(source)
+    result = _harvest_git_repo(source)
     assert "internalHelper" not in result.names
 
 
@@ -170,7 +170,7 @@ def test_harvest_git_repo_missing_repo_reports_error(tmp_path: Path):
     source = HarvestSource(
         library="x", api_patterns=("^x",), repo_dir=str(tmp_path / "nope"),
     )
-    result = harvest_git_repo(source)
+    result = _harvest_git_repo(source)
     assert result.names == {}
     assert result.errors
 
@@ -205,7 +205,7 @@ def test_harvest_git_repo_timeout_on_one_commit_does_not_abort(
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), repo_dir=str(tmp_path),
     )
-    result = harvest_git_repo(source)
+    result = _harvest_git_repo(source)
     # The slow commit is an error entry; the good one still harvested.
     assert result.commits_walked == 1
     assert any("timed out" in e for e in result.errors)
@@ -226,7 +226,7 @@ def test_harvest_git_repo_log_timeout_recorded_not_raised(
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), repo_dir=str(tmp_path),
     )
-    result = harvest_git_repo(source)
+    result = _harvest_git_repo(source)
     assert result.commits_walked == 0
     assert result.names == {}
     assert any("timed out" in e for e in result.errors)
@@ -275,7 +275,7 @@ def test_harvest_diff_dir_cve_from_filename(tmp_path: Path):
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), diff_dir=str(tmp_path),
     )
-    result = harvest_diff_dir(source)
+    result = _harvest_diff_dir(source)
     assert result.names == {"XML_ParseBuffer": {"CVE-2099-11111"}}
 
 
@@ -287,7 +287,7 @@ def test_harvest_diff_dir_cve_from_sidecar(tmp_path: Path):
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), diff_dir=str(tmp_path),
     )
-    result = harvest_diff_dir(source)
+    result = _harvest_diff_dir(source)
     assert result.names["XML_ParseBuffer"] == {"CVE-2099-22222"}
 
 
@@ -296,7 +296,7 @@ def test_harvest_diff_dir_without_cve_id_still_harvests(tmp_path: Path):
     source = HarvestSource(
         library="expat", api_patterns=("^XML_",), diff_dir=str(tmp_path),
     )
-    result = harvest_diff_dir(source)
+    result = _harvest_diff_dir(source)
     assert result.names == {"XML_ParseBuffer": set()}
 
 
@@ -348,7 +348,7 @@ def test_merge_is_additive_only():
         {"name": "TIFFOpen", "library": "libtiff",
          "provenance": [PROVENANCE_LEGACY], "cves": []},
     ]}
-    merged = merge_results(pack, [_result("expat", {"XML_GetBuffer": {"CVE-2099-1"}})])
+    merged = _merge_results(pack, [_result("expat", {"XML_GetBuffer": {"CVE-2099-1"}})])
     names = {e["name"] for e in merged["entries"]}
     # A harvest that saw nothing for libtiff must not drop the entry.
     assert names == {"TIFFOpen", "XML_GetBuffer"}
@@ -359,7 +359,7 @@ def test_merge_corroborates_legacy_entry():
         {"name": "XML_ParseBuffer", "library": "expat",
          "provenance": [PROVENANCE_LEGACY], "cves": []},
     ]}
-    merged = merge_results(
+    merged = _merge_results(
         pack, [_result("expat", {"XML_ParseBuffer": {"CVE-2015-1283"}})],
     )
     (entry,) = merged["entries"]
@@ -375,8 +375,8 @@ def test_merge_output_deterministic():
         _result("zlib", {"inflateInit2": {"CVE-2099-2"}}),
         _result("expat", {"XML_GetBuffer": {"CVE-2099-1"}}),
     ]
-    a = dumps_pack(merge_results(pack, results))
-    b = dumps_pack(merge_results(pack, list(reversed(results))))
+    a = dumps_pack(_merge_results(pack, results))
+    b = dumps_pack(_merge_results(pack, list(reversed(results))))
     assert a == b
 
 
@@ -385,7 +385,7 @@ def test_merge_drops_malformed_existing_names():
         {"name": "not a name!", "library": "x", "provenance": [], "cves": []},
         {"name": "fine_name", "library": "x", "provenance": [], "cves": []},
     ]}
-    merged = merge_results(pack, [])
+    merged = _merge_results(pack, [])
     assert {e["name"] for e in merged["entries"]} == {"fine_name"}
 
 
@@ -402,7 +402,7 @@ def test_write_pack_roundtrip(tmp_path: Path):
         "name": "XML_GetBuffer", "library": "expat",
         "provenance": [PROVENANCE_CVE_FIX], "cves": ["CVE-2099-1"],
     }]
-    write_pack(pack, path)
+    _write_pack(pack, path)
     again = load_pack(path)
     assert again["entries"] == pack["entries"]
     assert list(tmp_path.glob("sub/*.tmp")) == []  # no droppings
@@ -490,7 +490,7 @@ class TestPackWriteLock:
     def test_lock_excludes_concurrent_lockers(self, tmp_path):
         import subprocess
         import sys
-        from core.dataflow.parser_pack_harvest import pack_write_lock
+        from core.dataflow.parser_pack_harvest import _pack_write_lock
 
         pack = tmp_path / "pack.json"
         probe = (
@@ -502,7 +502,7 @@ class TestPackWriteLock:
             "    sys.exit(42)\n"
             "sys.exit(0)\n"
         )
-        with pack_write_lock(pack):
+        with _pack_write_lock(pack):
             r = subprocess.run([sys.executable, "-c", probe],
                                capture_output=True, check=False)
             assert r.returncode == 42, r.stderr
@@ -520,7 +520,7 @@ class TestPackWriteLock:
         sources = tmp_path / "sources.json"
         sources.write_text(json.dumps({"sources": []}))
         held: list = []
-        real_lock = pph.pack_write_lock
+        real_lock = pph._pack_write_lock
 
         class _Recorder:
             def __init__(self, path):
@@ -534,7 +534,7 @@ class TestPackWriteLock:
                 held.pop()
                 return self._cm.__exit__(*exc)
 
-        monkeypatch.setattr(pph, "pack_write_lock", _Recorder)
+        monkeypatch.setattr(pph, "_pack_write_lock", _Recorder)
         real_load = pph.load_pack
 
         def checked_load(path):

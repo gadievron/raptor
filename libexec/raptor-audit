@@ -34,6 +34,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from typing import TextIO, TypedDict, Unpack
+
+    class _PrintOptions(TypedDict, total=False):
+        sep: str | None
+        end: str | None
+        file: TextIO | None
+        flush: bool
+
+if TYPE_CHECKING:
     from core.reporting.service import ReportingResult
     from packages.ghidra.model import REDatabase, REFunction
 
@@ -119,12 +128,25 @@ def _parse_study_libs(
     return tuple(pairs)
 
 
-def _print_scrubbed(text: object, **kwargs: object) -> None:
+def _print_scrubbed(text: object, **kwargs: Unpack[_PrintOptions]) -> None:
     """Terminal print for values that can carry target-/LLM-derived
     bytes (rule descriptions, sweep errors, report summaries):
     non-printables are escaped so a hostile string cannot inject
     ANSI/OSC sequences into the operator's terminal."""
     print(escape_nonprintable(str(text), preserve_newlines=True), **kwargs)
+
+
+def _gap_coverage_records(out_dir: Path) -> list[dict]:
+    """Normalize legacy record lists without swallowing loader failures."""
+    from core.coverage.record import load_records
+
+    records: list[dict] = []
+    for record in load_records(out_dir):
+        if isinstance(record, list):
+            records.extend(item for item in record if isinstance(item, dict))
+        else:
+            records.append(record)
+    return records
 
 
 def cmd_gaps(args: argparse.Namespace) -> int:
@@ -135,7 +157,6 @@ def cmd_gaps(args: argparse.Namespace) -> int:
         truncate_gaps_to_budget,
         write_gaps,
     )
-    from core.coverage.record import load_records
 
     out_dir = Path(args.out)
 
@@ -198,7 +219,7 @@ def cmd_gaps(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
-    coverage_records = load_records(out_dir)
+    coverage_records = _gap_coverage_records(out_dir)
     context_map = load_context_map(out_dir)
 
     if not context_map:
@@ -282,7 +303,7 @@ def cmd_gaps(args: argparse.Namespace) -> int:
     path = write_gaps(gaps, out_dir)
     print(f"gaps: {len(gaps)} unreviewed functions → {path}")
 
-    by_priority = {}
+    by_priority: dict[int, int] = {}
     for g in gaps:
         p = g["priority"]
         by_priority[p] = by_priority.get(p, 0) + 1
@@ -362,7 +383,13 @@ def cmd_context(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_record(args: argparse.Namespace) -> int:
+def cmd_record(args: argparse.Namespace, *, expected_data_home: Path | None = None) -> int:
+    if expected_data_home is not None:
+        from core.startup.journal_owner import require_original_record_source_preconditions
+        require_original_record_source_preconditions()
+    if expected_data_home is not None:
+        from core.llm.budget_errors import LLMBudgetExceededError as _record_budget_error
+        from core.security._journal_refusal import JournalProtectionRefused as _record_policy_refusal
     from core.audit.journal import (
         RUN_ID_UNATTRIBUTED,
         ReviewJournalEntry,
@@ -394,16 +421,28 @@ def cmd_record(args: argparse.Namespace) -> int:
         return 1
     raw_body = args.body
     raw_hypothesis = args.hypothesis
-    try:
+    original_gate_rows = None
+    if expected_data_home is None:
+        try:
+            if body_file is not None:
+                raw_body = (sys.stdin.read() if body_file == "-"
+                            else Path(body_file).read_text(encoding="utf-8"))
+            if hypothesis_file is not None:
+                raw_hypothesis = Path(hypothesis_file).read_text(
+                    encoding="utf-8").strip()
+        except OSError as e:
+            print(f"error: cannot read text input file: {e}", file=sys.stderr)
+            return 1
+    else:
+        from core.audit.record import load_existing_record_intake
+        body_text, hypothesis_text, original_gate_rows = load_existing_record_intake(
+            Path(args.out), expected_data_home=expected_data_home,
+            body_file=body_file, hypothesis_file=hypothesis_file,
+        )
         if body_file is not None:
-            raw_body = (sys.stdin.read() if body_file == "-"
-                        else Path(body_file).read_text(encoding="utf-8"))
+            raw_body = body_text
         if hypothesis_file is not None:
-            raw_hypothesis = Path(hypothesis_file).read_text(
-                encoding="utf-8").strip()
-    except OSError as e:
-        print(f"error: cannot read text input file: {e}", file=sys.stderr)
-        return 1
+            raw_hypothesis = hypothesis_text
 
     # Agent-authored text: the recording agent never mints a machine
     # marker into its own journal row (a `[mechanical]` lead would read
@@ -417,7 +456,17 @@ def cmd_record(args: argparse.Namespace) -> int:
     )
 
     out_dir = Path(args.out)
-    target_path = Path(args.target) if args.target else _guess_target(out_dir)
+    if expected_data_home is None:
+        target_path = Path(args.target) if args.target else _guess_target(out_dir)
+    elif args.target:
+        target_path = Path(args.target)
+    else:
+        from core.coverage import journal_mac as _target_journal_mac
+        with _target_journal_mac.existing_key_verification(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+            require_material_custody=True,
+        ):
+            target_path = _guess_target(out_dir, original_record_out=out_dir)
     if not target_path:
         print("error: --target required (or set in checklist.json)", file=sys.stderr)
         return 1
@@ -441,10 +490,26 @@ def cmd_record(args: argparse.Namespace) -> int:
     # the record workflow outright; the gates then fall back to the
     # unverified read and are honest hint-tier, as before the MAC.
     from core.coverage import journal_mac
-    if journal_mac.key_usable():
-        audit_log = load_verified_audit_log(out_dir)
+    if expected_data_home is not None:
+        # Fixed original reader result, after retirement/knownloss refusal;
+        # never a Namespace/DATA completion receipt or ambient/raw fallback.
+        from core.audit.record import AuditLogGateInputRefused
+        if type(original_gate_rows) is not list:
+            raise AuditLogGateInputRefused("original record gate rows unavailable")
+        audit_log = original_gate_rows
     else:
-        audit_log = load_audit_log(out_dir)
+        if journal_mac.key_usable():
+            if expected_data_home is None:
+                audit_log = load_verified_audit_log(out_dir)
+            else:
+                from core.coverage.journal_mac import existing_key_verification
+                with existing_key_verification(
+                    expected_data_home=expected_data_home, out_dir=out_dir,
+                    require_material_custody=True,
+                ):
+                    audit_log = load_verified_audit_log(out_dir)
+        else:
+            audit_log = load_audit_log(out_dir)
     func_key = f"{args.file}:{args.function}"
     related_to = args.related_to
     # Display spellings: file/function names come from the scanned
@@ -639,7 +704,11 @@ def cmd_record(args: argparse.Namespace) -> int:
                     _is_detection_variant,
                 )
                 return not _is_detection_variant(stamp)
-            except Exception:  # noqa: BLE001 — ungradeable: fail closed
+            except Exception as error:  # noqa: BLE001 — ungradeable: fail closed
+                if expected_data_home is not None and isinstance(
+                    error, (_record_budget_error, _record_policy_refusal),
+                ):
+                    raise
                 return False
         has_receipt = any(_verification_grade(e) for e in matching)
         if not has_receipt and matching:
@@ -744,8 +813,17 @@ def cmd_record(args: argparse.Namespace) -> int:
         load_context_map,
     )
 
-    checklist = load_checklist(out_dir)
-    context_map = load_context_map(out_dir)
+    if expected_data_home is None:
+        checklist = load_checklist(out_dir)
+        context_map = load_context_map(out_dir)
+    else:
+        from core.coverage import journal_mac as _gate_journal_mac
+        with _gate_journal_mac.existing_key_verification(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+            require_material_custody=True,
+        ):
+            checklist = load_checklist(out_dir, original_record_out=out_dir)
+            context_map = load_context_map(out_dir, original_record_out=out_dir)
 
     line_start = args.line_start or 0
     line_end = args.line_end
@@ -796,7 +874,7 @@ def cmd_record(args: argparse.Namespace) -> int:
                 if fe.get("path") == args.file
                 for item in fe.get("items") or []
             )
-            if fn_defined:
+            if fn_defined and inventory is not None:
                 try:
                     from core.analysis.reachability import (
                         InternalFunction,
@@ -807,9 +885,15 @@ def cmd_record(args: argparse.Namespace) -> int:
                         name=args.function,
                         line=line_start,
                     )
-                    result = callers_of(
-                        inventory, target, exclude_test_files=True,
-                    )
+                    if expected_data_home is None:
+                        result = callers_of(
+                            inventory, target, exclude_test_files=True,
+                        )
+                    else:
+                        result = callers_of(
+                            inventory, target, exclude_test_files=True,
+                            use_cache=False,
+                        )
                     has_callers = len(result.all_callers) > 0
                 except (ImportError, TypeError, ValueError):
                     pass
@@ -878,11 +962,23 @@ def cmd_record(args: argparse.Namespace) -> int:
     from core.inventory.binary_builder import BINARY_PATH_PREFIX as _BPP
     if args.file.startswith(_BPP):
         from core.audit.record import binary_source_hash
-        source_hash = binary_source_hash(out_dir, args.file, args.function) or ""
+        if expected_data_home is None:
+            source_hash = binary_source_hash(out_dir, args.file, args.function) or ""
+        else:
+            source_hash = binary_source_hash(
+                out_dir, args.file, args.function,
+                expected_data_home=expected_data_home,
+            ) or ""
     else:
-        source_hash = _compute_hash(
-            target_path, args.file, line_start or 0, line_end,
-        ) or ""
+        if expected_data_home is None:
+            source_hash = _compute_hash(
+                target_path, args.file, line_start or 0, line_end,
+            ) or ""
+        else:
+            source_hash = _compute_hash(
+                target_path, args.file, line_start or 0, line_end,
+                expected_data_home=expected_data_home, out_dir=out_dir,
+            ) or ""
 
     hypotheses_list = []
     if rec_hypothesis:
@@ -917,8 +1013,15 @@ def cmd_record(args: argparse.Namespace) -> int:
         producer="audit",
     )
     try:
-        append_entry(out_dir, entry)
+        if expected_data_home is None:
+            append_entry(out_dir, entry)
+        else:
+            append_entry(out_dir, entry, expected_data_home=expected_data_home)
     except Exception as exc:  # noqa: BLE001
+        if expected_data_home is not None and isinstance(
+            exc, (_record_budget_error, _record_policy_refusal),
+        ):
+            raise
         print(f"error: journal append failed: {sanitise_for_terminal(str(exc))}", file=sys.stderr)
         return 1
 
@@ -947,24 +1050,44 @@ def cmd_record(args: argparse.Namespace) -> int:
         audit_event["related_to"] = related_to
     if args.reach_via:
         audit_event["reach_via"] = args.reach_via
-    append_audit_log(out_dir, audit_event)
+    if expected_data_home is None:
+        append_audit_log(out_dir, audit_event)
+    else:
+        append_audit_log(out_dir, audit_event, expected_data_home=expected_data_home)
 
     if args.status == "finding":
         from core.audit.findings import emit_finding
-        emit_finding(
-            out_dir=out_dir,
-            file_path=args.file,
-            function_name=args.function,
-            line=line_start,
-            title=f"{args.vuln_type or 'novel'}: {args.function}",
-            description=rec_body or "",
-            cwe=args.cwe or args.vuln_type,
-            tool_evidence=(
-                [{"tool": et_normalised}] if et_normalised else None
-            ),
-            hypothesis=rec_hypothesis,
-            target_path=target_path,
-        )
+        if expected_data_home is None:
+            emit_finding(
+                out_dir=out_dir,
+                file_path=args.file,
+                function_name=args.function,
+                line=line_start,
+                title=f"{args.vuln_type or 'novel'}: {args.function}",
+                description=rec_body or "",
+                cwe=args.cwe or args.vuln_type,
+                tool_evidence=(
+                    [{"tool": et_normalised}] if et_normalised else None
+                ),
+                hypothesis=rec_hypothesis,
+                target_path=target_path,
+            )
+        else:
+            emit_finding(
+                out_dir=out_dir,
+                file_path=args.file,
+                function_name=args.function,
+                line=line_start,
+                title=f"{args.vuln_type or 'novel'}: {args.function}",
+                description=rec_body or "",
+                cwe=args.cwe or args.vuln_type,
+                tool_evidence=(
+                    [{"tool": et_normalised}] if et_normalised else None
+                ),
+                hypothesis=rec_hypothesis,
+                target_path=target_path,
+                expected_data_home=expected_data_home,
+            )
 
     status_display = args.status.title()
     print(f"recorded: {_k} → {status_display}")
@@ -1516,7 +1639,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     report = generate_report(out_dir, target_path=target_path)
     write_report(report, out_dir)
-    reporting = []
+    reporting: list[ReportingResult] = []
     write_markdown_report(report, out_dir, target_path=target_path, report_options=getattr(args, "report_options", None), reporting_sink=reporting)
 
     _print_scrubbed(report["summary"])
@@ -3202,21 +3325,21 @@ def cmd_backlog(args: argparse.Namespace) -> int:
 
     if sub == "regrade":
         try:
-            rep = regrade(run_dir, Path(args.overlay))
+            regrade_report = regrade(run_dir, Path(args.overlay))
         except BacklogError as exc:
             print(f"error: {sanitise_for_terminal(str(exc), max_len=500)}",
                   file=sys.stderr)
             return 1
-        print(f"backlog regrade: {rep.overlay_rows} overlay row(s) in "
+        print(f"backlog regrade: {regrade_report.overlay_rows} overlay row(s) in "
               f"{sanitise_for_terminal(str(args.overlay), max_len=300)}")
-        print(f"  moved: {rep.moved}   unmatched: {rep.unmatched}   "
-              f"no-cwe: {rep.no_cwe}   "
-              f"malformed-cwe: {rep.malformed_cwe}   "
-              f"unusable: {rep.skipped_unusable}")
-        print(f"  listed: {rep.listed_before} -> {rep.listed_after} "
+        print(f"  moved: {regrade_report.moved}   unmatched: {regrade_report.unmatched}   "
+              f"no-cwe: {regrade_report.no_cwe}   "
+              f"malformed-cwe: {regrade_report.malformed_cwe}   "
+              f"unusable: {regrade_report.skipped_unusable}")
+        print(f"  listed: {regrade_report.listed_before} -> {regrade_report.listed_after} "
               f"(a move never changes the listing)   "
-              f"clusters: {rep.clusters_before} -> {rep.clusters_after}")
-        for record in rep.rows:
+              f"clusters: {regrade_report.clusters_before} -> {regrade_report.clusters_after}")
+        for record in regrade_report.rows:
             # Row fields come from an agent-writable overlay — escape
             # every value before it reaches the terminal.
             bits = []
@@ -3232,9 +3355,9 @@ def cmd_backlog(args: argparse.Namespace) -> int:
             if reason:
                 bits.append(sanitise_for_terminal(str(reason), max_len=160))
             print("  " + "  ".join(bits))
-        if rep.rows_truncated:
+        if regrade_report.rows_truncated:
             print("  … per-row listing truncated (counts above are exact)")
-        if not rep.changed:
+        if not regrade_report.changed:
             print("  artifact unchanged (no listed unclassified match)")
         return 0
 
@@ -4359,7 +4482,6 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         from core.llm.billing import can_estimate_api_spend
         from core.audit.gaps import compute_gaps, load_context_map
         from core.coverage.journal import INDEX_FILENAME
-        from core.coverage.record import load_records
 
         project_dir = (
             out_dir.parent
@@ -4367,7 +4489,7 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         )
         gaps = compute_gaps(
             checklist_data,
-            load_records(out_dir),
+            _gap_coverage_records(out_dir),
             context_map=load_context_map(out_dir),
             strategy_filter=args.strategy,
             budget=args.budget,
@@ -4400,8 +4522,10 @@ def _compute_forecast(args: argparse.Namespace, out_dir: Path,
         priors = filter_priors_to_checklist(priors, checklist_data)
         density = predicted_suspicious_density(gaps, priors)
         queue_keys = {
-            (g.get("file"), g.get("name"))
+            (file_path, function_name)
             for g in gaps if isinstance(g, dict)
+            if isinstance(file_path := g.get("file"), str)
+            and isinstance(function_name := g.get("name"), str)
         }
         seed = seed_rereview_mass(priors, queue_keys)
         return forecast_audit_cost(
@@ -4682,7 +4806,7 @@ def _checklist_file_language(out_dir: Path, file_path: str) -> str | None:
     return None
 
 
-def _guess_target(out_dir: Path) -> Path | None:
+def _guess_target(out_dir: Path, *, original_record_out=None) -> Path | None:
     """Try to extract target_path from checklist.json.
 
     The recovered path is corroborated against the ``target_path``
@@ -4692,13 +4816,16 @@ def _guess_target(out_dir: Path) -> Path | None:
     error telling the operator to pass ``--target`` explicitly.
     """
     from core.inventory import checklist_exists, read_checklist_meta
-    if checklist_exists(out_dir):
+    if original_record_out is not None or checklist_exists(out_dir):
         try:
-            data = read_checklist_meta(out_dir)
+            data = (read_checklist_meta(out_dir) if original_record_out is None else
+                    read_checklist_meta(out_dir, original_record_out=original_record_out))
             tp = data.get("target_path")
             if tp:
                 from core.run.metadata import corroborate_target_path
-                mismatch = corroborate_target_path(out_dir, tp)
+                mismatch = (corroborate_target_path(out_dir, tp)
+                            if original_record_out is None else corroborate_target_path(
+                                out_dir, tp, original_record_out=original_record_out))
                 if mismatch:
                     print(
                         f"error: {mismatch}; pass --target explicitly",
@@ -4707,6 +4834,8 @@ def _guess_target(out_dir: Path) -> Path | None:
                     return None
                 return Path(tp)
         except (OSError, ValueError):
+            if original_record_out is not None:
+                raise
             pass
     return None
 
@@ -5654,6 +5783,42 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    if args.command == "record" and sys.platform == "darwin":
+        # Darwin retains the original unowned record path. This decision is
+        # made before Linux bootstrap; a failed owning selection never falls
+        # back here. Existing or incomplete owning contexts still refuse.
+        from core.startup._journal_initial_origin import (
+            InitialJournalOriginRefused, _initial_journal_origin_if_present,
+        )
+        if _initial_journal_origin_if_present() is not None:
+            raise InitialJournalOriginRefused("original Linux record selection required")
+        return _dispatch_original_parsed_audit(args, parser)
+    if args.command == "record":
+        from core.llm.budget_errors import LLMBudgetExceededError
+        from core.startup._journal_initial_origin import original_journal_invocation
+        from core.startup.journal_owner import (
+            select_original_record_owner, require_original_record_source_preconditions,
+        )
+        try:
+            with original_journal_invocation():
+                selected_root = select_original_record_owner()
+                from core.security._private_key_store import install_original_private_store_denial
+                install_original_private_store_denial()
+                # Bootstrap postvalidation/all-close completed before PATH.
+                # Actual remaining intake/final-policy leaves are not waived.
+                require_original_record_source_preconditions()
+                return _dispatch_original_parsed_audit(
+                    args, parser, expected_data_home=selected_root,
+                )
+        except LLMBudgetExceededError:
+            raise
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"ERROR: {sanitise_for_terminal(str(error), max_len=500)}", file=sys.stderr)
+            return 1
+    return _dispatch_original_parsed_audit(args, parser)
+
+
+def _dispatch_original_parsed_audit(args, parser, *, expected_data_home=None):
     if hasattr(args, "report_format"):
         from core.reporting.options import options_from_args
         args.report_options = options_from_args(args, parser) if (args.report_format or args.report_output or args.no_report) else None
@@ -5709,6 +5874,8 @@ def main() -> int:
         "audit-log": cmd_audit_log,
     }
 
+    if args.command == "record" and expected_data_home is not None:
+        return cmd_record(args, expected_data_home=expected_data_home)
     return dispatch[args.command](args)
 
 

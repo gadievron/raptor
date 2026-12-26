@@ -36,6 +36,7 @@ import hashlib
 import json as json_mod
 import math
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -43,25 +44,37 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from codeql_scope import (
-    build_graph,
-    discover_py_files,
-    init_imports,
-    transitive_dependents,
-)
-from test_scope import (
-    TIERS,
-    build_data_file_map,
-    expand_conftest,
-    file_in_fast_tier,
-    file_matches_tier,
-    is_test_file,
-    resolve_test_drivers,
-    with_private_test_drivers,
-    script_reference_seeds,
-)
+_caller_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parent), *_caller_path]
+    from codeql_scope import (
+        build_graph,
+        SCAN_ROOTS,
+        discover_py_files,
+        init_imports,
+        transitive_dependents,
+    )
+    from test_scope import (
+        TIERS,
+        FIXTURE_SOURCE_SUFFIXES,
+        build_data_file_map,
+        expand_conftest,
+        file_in_fast_tier,
+        file_matches_tier,
+        is_dependency_manifest,
+        is_test_file,
+        helper_reference_inputs,
+        _owning_package_seeds,
+        with_helper_references,
+        resolve_test_drivers,
+        validate_pytest_file_list,
+        pytest_file_argument,
+        with_private_test_drivers,
+        script_reference_seeds,
+    )
+finally:
+    sys.path = _caller_path
+    del _caller_path
 
 _EXTRA_ROOTS = (".github",)
 
@@ -399,7 +412,11 @@ def main() -> int:
         reverse_graph, parse_failures = cached
         cache_status = "hit"
     else:
-        reverse_graph, parse_failures = build_graph(all_py, repo)
+        helpers, references = helper_reference_inputs(all_py)
+        reverse_graph, parse_failures = build_graph(
+            all_py, repo, literal_references=references or None,
+        )
+        reverse_graph = with_helper_references(reverse_graph, helpers, references)
         if cache_file is not None:
             _save_graph_cache(
                 cache_file, fingerprint, reverse_graph, parse_failures,
@@ -423,7 +440,9 @@ def main() -> int:
         changed_py.update(all_py)
 
     # Compute closure.
-    closure = transitive_dependents(changed_py, reverse_graph)
+    # Missing edges in an incomplete graph cannot establish irrelevance.
+    closure = (set(all_py) if parse_failures
+               else transitive_dependents(changed_py, reverse_graph))
 
     # Outside-graph tiers: prompt_audit and ci_lint have trigger_files
     # or extra_triggers that the import graph can't see.
@@ -459,26 +478,41 @@ def main() -> int:
                 if (repo / fp).is_file() and is_test_file(fp):
                     outside_tests.add(fp)
 
-    # Non-Python infrastructure changes trigger the full fast tier.
-    infra_triggered = any(
-        f.startswith("requirements") or f == "pyproject.toml"
-        for f in changed_non_py
+    # Share CI's root-manifest policy across all discovered test environments.
+    dependency_changed = any(is_dependency_manifest(f) for f in changed)
+    # Keep the existing fast-tier fallback for legacy requirements-directory
+    # paths which are outside that root-manifest policy.
+    infra_triggered = not dependency_changed and any(
+        f.startswith("requirements") for f in changed_non_py
     )
 
     # Data-file dependencies: if a fixture file changed, pull in
     # the test files that reference its directory.
-    all_test_py = [f for f in all_py if is_test_file(f)]
-    data_map = build_data_file_map(all_test_py, repo)
     data_triggered: set[Path] = set()
-    changed_all = set(changed)
-    for data_file, test_files in data_map.items():
-        if str(data_file) in changed_all:
-            data_triggered |= test_files
+    resource_fallbacks: dict[str, str] = {}
+    data_changes = {Path(name) for name in changed
+                    if Path(name).suffix not in FIXTURE_SOURCE_SUFFIXES}
+    if data_changes:
+        all_test_py = [f for f in all_py if is_test_file(f)]
+        data_map = build_data_file_map(all_test_py, repo)
+        for path in data_changes:
+            if path in data_map:
+                data_triggered.update(data_map[path])
+            elif any(path.is_relative_to(root) for root in SCAN_ROOTS):
+                # Deleted resources are absent from live fixture discovery.
+                owners = _owning_package_seeds(path, all_py)
+                if owners:
+                    data_triggered.update(transitive_dependents(owners, reverse_graph))
+                    resource_fallbacks[str(path)] = "owning-package"
+                else:
+                    data_triggered.update(all_test_py)
+                    resource_fallbacks[str(path)] = "all-tests"
 
     # Collect candidate tests.
     all_affected = closure | outside_tests | data_triggered
+    candidate_inputs = all_affected | set(all_py) if dependency_changed else all_affected
     candidate_tests = sorted(
-        f for f in all_affected
+        f for f in candidate_inputs
         if is_test_file(f) and f.name != "conftest.py"
     )
     if infra_triggered:
@@ -507,10 +541,12 @@ def main() -> int:
             "changed_files": sorted(str(f) for f in changed_py) + changed_non_py,
             "graph_build_seconds": round(graph_time, 2),
             "graph_cache": cache_status,
+            "graph_parse_failures": parse_failures,
             "total_python_files": total_files,
             "closure_size": len(closure),
             "slow_excluded": len(slow_files),
             "affected_tests": [str(t) for t in affected_tests],
+            "resource_fallbacks": dict(sorted(resource_fallbacks.items())),
             "affected_source": [str(s) for s in affected_source],
             "by_environment": {
                 env: [str(t) for t in tests]
@@ -564,6 +600,8 @@ def main() -> int:
     # Text output.
     print(f"Graph: {total_files} Python files, built in {graph_time:.1f}s"
           f" ({parse_failures} parse failures, cache {cache_status})")
+    if parse_failures:
+        print("Incomplete graph: retaining all discovered candidate tests.")
     print(f"Changed: {len(changed_py)} Python files"
           + (f", {len(changed_non_py)} non-Python" if changed_non_py else ""))
     print(f"Closure: {len(closure)} files "
@@ -572,6 +610,11 @@ def main() -> int:
           + (f" ({len(slow_files)} slow-only files excluded)"
              if slow_files else ""))
     print()
+
+    if resource_fallbacks:
+        print("Resource fallback: " + ", ".join(
+            f"{name} ({kind})" for name, kind in sorted(resource_fallbacks.items())
+        ))
 
     if args.closure:
         print("=== Affected source files ===")
@@ -592,7 +635,13 @@ def main() -> int:
             suffix = f"  ({_fmt_duration(dur)})" if dur > 0 else ""
             print(f"    {t}{suffix}")
 
-    # Emit pytest commands.
+    # Emit only commands whose file arguments pytest can interpret literally.
+    # JSON analysis above remains useful even for unrepresentable filenames.
+    try:
+        validate_pytest_file_list(affected_tests, whitespace_separated=False)
+    except ValueError as error:
+        print(f"Cannot emit pytest commands: {error}", file=sys.stderr)
+        return 2
     seed = int(time.monotonic() * 1000) % 2**31
     print("\n=== Pytest commands ===")
     print(f"  # Set RAPTOR_RANDOMISE_TESTS={seed} to randomise test order")
@@ -600,7 +649,7 @@ def main() -> int:
         tests = by_env[env]
         if not tests:
             continue
-        file_args = " ".join(str(t) for t in tests)
+        file_args = shlex.join(pytest_file_argument(t) for t in tests)
         if env == "standard":
             print(f"\n  # Standard environment ({len(tests)} files)")
         else:

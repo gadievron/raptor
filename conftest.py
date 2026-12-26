@@ -21,6 +21,8 @@ in every test invocation, while production code paths still
 require operators to set it explicitly per the launcher rule.
 """
 
+from collections.abc import Callable
+
 import os
 import sys
 import tempfile
@@ -85,15 +87,27 @@ os.environ["RAPTOR_DIR"] = _conftest_dir
 # for every test that builds a real ``LLMConfig`` — observed as a
 # full-suite hang when the egress proxy dutifully allowed the
 # configured Bedrock host and a test's SDK call attempted a live
-# connection. Pin ``RAPTOR_CONFIG`` at a nonexistent in-tree path;
-# tests that exercise config parsing set ``RAPTOR_CONFIG`` to their
-# own tmp file (monkeypatch wins over this default). ``setdefault``
-# keeps a deliberately exported RAPTOR_CONFIG usable for
-# operator-driven runs against real config.
-os.environ.setdefault(
-    "RAPTOR_CONFIG",
-    str(Path(_conftest_dir) / ".pytest-no-operator-models.json"),
-)
+# connection. Keep an actual empty-models resource for the unconfigured
+# test session: native launch protection must deny a real config object.
+# Tests that exercise config parsing set their own path afterwards, and
+# an explicitly exported RAPTOR_CONFIG remains untouched, even if empty.
+_pytest_models_missing = str(Path(_conftest_dir) / ".pytest-no-operator-models.json")
+_pytest_models_default = "RAPTOR_CONFIG" not in os.environ
+os.environ.setdefault("RAPTOR_CONFIG", _pytest_models_missing)
+if _pytest_models_default and os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
+    # Keep the prior non-operator sentinel if creation fails. Publish the
+    # real path only after the new private file is fully written/closed.
+    _pytest_models_dir = tempfile.mkdtemp(prefix=f"raptor-pytest-{os.getpid()}-models-")
+    _pytest_models_fd, _pytest_models_path = tempfile.mkstemp(
+        prefix="models-", suffix=".json", dir=_pytest_models_dir,
+    )
+    with os.fdopen(_pytest_models_fd, "w", encoding="utf-8") as _pytest_models_stream:
+        _pytest_models_stream.write('{"models": []}\n')
+    if os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
+        os.environ["RAPTOR_CONFIG"] = _pytest_models_path
+    # The controller/worker/native-child lifetime may outlast fixtures.
+    # Retain this pid-owned resource for existing scratch retirement;
+    # do not unlink it from a test teardown or manufacture a receipt.
 
 # The claude CLI transport is the models.json analog for hosts running
 # inside (or alongside) a live claude session: with ``CLAUDECODE`` set
@@ -844,7 +858,7 @@ def pytest_runtest_makereport(item, call):
     return report
 
 
-def _effective_wall_budget(report) -> float:
+def _effective_wall_budget(report, threshold: float) -> float:
     """The report's guard threshold: the global budget, raised (never
     lowered) by the item's wall_budget stamp when one rode along.
 
@@ -855,7 +869,6 @@ def _effective_wall_budget(report) -> float:
     the guard (inf/NaN) nor shadow the real stamp.
     """
     import math
-    threshold = _slow_test_threshold
     for key, value in getattr(report, "user_properties", []):
         if (
             key == _WALL_BUDGET_PROP
@@ -896,7 +909,7 @@ def pytest_runtest_logreport(report):
         return
     if report.when not in ("setup", "call"):
         return
-    threshold = _effective_wall_budget(report)
+    threshold = _effective_wall_budget(report, _slow_test_threshold)
     if report.duration > threshold:
         _slow_test_overruns.append(
             (report.nodeid, report.when, report.duration))
@@ -1089,6 +1102,69 @@ _egress_leak_dir: "str | None" = None
 _egress_leak_dir_owner = False
 
 
+def _start_probe_diagnostic_retention() -> Callable[[], None] | None:
+    """Retain safe probe decisions only for an explicitly selected CI worker."""
+    prefix = os.environ.get("RAPTOR_CI_SANDBOX_PROBE_LOG")
+    if not prefix:
+        return None
+    import logging
+
+    messages = {
+        "Sandbox: %s": "trusted-namespace-binary-unavailable",
+        "Sandbox: true not found in trusted system directories": "trusted-true-unavailable",
+        "Sandbox: unprivileged user namespaces disabled (sysctl)": "user-namespace-sysctl-disabled",
+        "Sandbox: network test failed: %s": "network-test-refused",
+        "Sandbox: staged pid-namespace creation refused (restricted unprivileged user namespaces) — namespace backend unavailable": "staged-pid-namespace-refused",
+        "Sandbox: namespace probe could not run (transient infrastructure failure) — verdict unknown, not cached; attempting the namespace lane": "network-probe-unknown-not-cached",
+        "Sandbox: mount-namespace probe could not run (transient infrastructure failure) — verdict unknown, not cached; attempting the mount-namespace lane": "mount-probe-unknown-not-cached",
+    }
+    exception_classes = {"TimeoutExpired", "FileNotFoundError", "OSError", "PermissionError", "NotADirectoryError", "IsADirectoryError", "InterruptedError", "BlockingIOError", "ChildProcessError", "ProcessLookupError"}
+    fd = os.open(f"{prefix}-{os.getpid()}.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    stream = os.fdopen(fd, "w", encoding="utf-8")
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("pid=%(process)d event=%(message)s"))
+
+    class RetainProbeDecision(logging.Filter):
+        def __init__(self, original_level: int) -> None:
+            super().__init__()
+            self.original_level = original_level
+
+        def filter(self, record: logging.LogRecord) -> bool:
+            if record.levelno == logging.DEBUG and isinstance(record.msg, str):
+                event = messages.get(record.msg)
+                if record.msg == "Sandbox: network probe failed: %s":
+                    event = "network-probe-exception"
+                    args = record.args
+                    if isinstance(args, tuple) and len(args) == 1 and isinstance(args[0], str) and args[0] in exception_classes:
+                        event += ":" + args[0]
+                if event is not None:
+                    safe_record = logging.LogRecord(record.name, logging.DEBUG, record.pathname, record.lineno, event, (), None)
+                    handler.handle(safe_record)
+            # Keep the original logger's normal output threshold. In particular,
+            # enabling this side channel must not add DEBUG/INFO to pytest logs.
+            return record.levelno >= self.original_level
+
+    configured = []
+    for name in ("core.sandbox.probes", "raptor.core.sandbox.probes"):
+        logger = logging.getLogger(name)
+        old_level = logger.level
+        tap = RetainProbeDecision(logger.getEffectiveLevel())
+        logger.addFilter(tap)
+        if logger.getEffectiveLevel() > logging.DEBUG:
+            logger.setLevel(logging.DEBUG)
+        configured.append((logger, old_level, tap))
+
+    def close() -> None:
+        for logger, old_level, tap in configured:
+            logger.removeFilter(tap)
+            logger.setLevel(old_level)
+        handler.flush()
+        handler.close()
+        stream.close()
+
+    return close
+
+
 def pytest_configure(config):
     """Mint or adopt the egress-guard marker dir.
 
@@ -1105,6 +1181,9 @@ def pytest_configure(config):
     controller's. The reaper-listed raptor-pytest- prefix covers the
     SIGKILL-leak case (normal exits remove it in sessionfinish).
     """
+    probe_cleanup = _start_probe_diagnostic_retention()
+    if probe_cleanup is not None:
+        config.add_cleanup(probe_cleanup)
     _apply_platform_emulation(config)
     _sweep_dead_session_scratch(config)
     global _egress_leak_dir, _egress_leak_dir_owner

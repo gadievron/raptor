@@ -15,6 +15,7 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.module_views import module_function_view
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("tracking", ["other", "current", "stale", "absent"])
 @pytest.mark.parametrize("journal_failure", [False, True], ids=["ack", "refused"])
 def test_forced_review_preserves_another_same_named_occurrence(

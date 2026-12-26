@@ -385,7 +385,7 @@ def _classify_rhs_text(rhs: str, params: Iterable[str]) -> str:
     return RHS_UNKNOWN
 
 
-def function_spans_regex(source: str) -> list[FunctionSpan]:
+def _function_spans_regex(source: str) -> list[FunctionSpan]:
     """Regex-tier function span extraction (brace counting)."""
     spans: list[FunctionSpan] = []
     native_source = type(source) is str
@@ -446,9 +446,9 @@ def function_spans(source: str, file_path: str = "") -> list[FunctionSpan]:
         except Exception:
             tree = None
     if tree is None:
-        return function_spans_regex(source)
+        return _function_spans_regex(source)
     spans = _function_spans_ts(tree, source)
-    return spans or function_spans_regex(source)
+    return spans or _function_spans_regex(source)
 
 
 # ── tree-sitter tier ────────────────────────────────────────────────
@@ -1043,7 +1043,7 @@ def _scan_file_regex(
     raw: dict[str, FieldRecord],
     keep: Any,
 ) -> list[FunctionSpan]:
-    spans = function_spans_regex(source)
+    spans = _function_spans_regex(source)
     span_for_line = (
         _span_lookup(spans) if len(spans) >= _SPAN_LOOKUP_MIN_SPANS else None
     )

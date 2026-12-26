@@ -14,7 +14,7 @@ from core.run.verdict_mac import (
 from core.run.verdicts import (
     finding_coords,
     finding_rule_id,
-    iter_findings,
+    _iter_findings,
     resolve_finding,
     set_manual_override,
 )
@@ -49,25 +49,25 @@ class TestIterFindings:
         run2 = tmp_path / "r2"
         run2.mkdir()
         _write_findings(run2, [_finding("f-2")], wrapped=True)
-        assert [r.finding_id for r in iter_findings(tmp_path)] == ["f-1"]
-        assert [r.finding_id for r in iter_findings(run2)] == ["f-2"]
+        assert [r.finding_id for r in _iter_findings(tmp_path)] == ["f-1"]
+        assert [r.finding_id for r in _iter_findings(run2)] == ["f-2"]
 
     def test_sca_and_openant_artifacts_walked(self, tmp_path):
         _write_findings(tmp_path, [_finding("sca-1")],
                         rel="sca/findings.json")
         _write_findings(tmp_path, [_finding("oa-1")],
                         rel="openant_findings.json")
-        ids = {r.finding_id for r in iter_findings(tmp_path)}
+        ids = {r.finding_id for r in _iter_findings(tmp_path)}
         assert ids == {"sca-1", "oa-1"}
 
     def test_malformed_artifact_skipped(self, tmp_path):
         (tmp_path / "findings.json").write_text("{not json",
                                                 encoding="utf-8")
-        assert list(iter_findings(tmp_path)) == []
+        assert list(_iter_findings(tmp_path)) == []
 
     def test_finding_id_key_variant(self, tmp_path):
         _write_findings(tmp_path, [{"finding_id": "alt-1"}])
-        assert [r.finding_id for r in iter_findings(tmp_path)] == ["alt-1"]
+        assert [r.finding_id for r in _iter_findings(tmp_path)] == ["alt-1"]
 
     def test_orchestrated_results_resolve_read_only(self, tmp_path):
         (tmp_path / "orchestrated_report.json").write_text(json.dumps({
@@ -76,7 +76,7 @@ class TestIterFindings:
                          "file_path": "a.c", "function": "parse",
                          "line": 3, "rule_id": "cpp/overflow"}],
         }), encoding="utf-8")
-        (ref,) = iter_findings(tmp_path)
+        (ref,) = _iter_findings(tmp_path)
         assert ref.finding_id == "orc-1"
         assert ref.editable is False
         # A verdict edit never rewrites an analysis report.

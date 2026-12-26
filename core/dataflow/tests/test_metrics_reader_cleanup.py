@@ -45,7 +45,7 @@ def owned_csv(tmp_path, monkeypatch):
         raise AssertionError("reader-only qualification")
 
     monkeypatch.setattr(metrics, "render", forbidden)
-    monkeypatch.setattr(metrics, "check_pivot_gate", forbidden)
+    monkeypatch.setattr(metrics, "_check_pivot_gate", forbidden)
     yield OwnedPath(source), state
     assert state["reads"] == payload.splitlines(keepends=True)
     assert state["closes"] == len(state["streams"]) == 1

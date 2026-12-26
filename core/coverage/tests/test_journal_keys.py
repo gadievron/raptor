@@ -8,6 +8,8 @@ keeping every historical key (no ':'/'%' in the path) byte-identical.
 
 from __future__ import annotations
 
+import pytest
+
 from core.coverage.journal import (
     ReviewJournalEntry,
     append_entry,
@@ -81,6 +83,7 @@ class TestEntryKeys:
         e = self._entry("a:b.c", "f")
         assert e.index_key.startswith("a%3Ab.c:f:")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_reviewed_set_and_latest_entries_align(self, tmp_path):
         """Journal round-trip: keys coming back from reviewed_set /
         latest_entries match make_function_key for the same fields —

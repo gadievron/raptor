@@ -185,12 +185,54 @@ def _exercise(scratch, *, ambient, cancel, body_error, scope=False):
         "subprocess": SimpleNamespace(PIPE=-1, CompletedProcess=subprocess.CompletedProcess),
     }, import_hook=import_local)
     def invoke():
-        return view.run_sandboxed(
-            ["INERT-NOT-EXECUTED"], target=str(scratch) if scope else None, output=None,
-            block_network=True, nproc_limit=0, limits={}, writable_paths=[],
-            readable_paths=None, allowed_tcp_ports=None, seccomp_profile="full" if scope else None,
-            seccomp_block_udp=False, env={}, cwd=None, timeout=None,
-            capture_output=False,
+        # Prepare only harness-owned resources for the parent component.
+        # The token is inert: no native child or certification owner exists.
+        mkdir(prefix=".raptor-sbx-")
+        ready_r, ready_w = pipe()
+        go_r, go_w = pipe()
+        status_r, status_w = pipe()
+        death_r, death_w = death_pipe()
+        child_pid = fork()
+        duplicate = owned - {fd for pair in pairs for fd in pair}
+        assert len(duplicate) == 1
+        mapping(child_pid, "inert-newuidmap", ["0", "1234", "1"])
+        mapping(child_pid, "inert-newgidmap", ["0", "1234", "1"])
+        for fd in (ready_r, ready_w, go_r, go_w, status_w, death_r):
+            close(fd)
+        parent_fds = owned - duplicate
+        parent_socket, child_socket = socketpair() if scope else (None, None)
+
+        def close_parent_fd(fd):
+            if fd not in parent_fds:
+                return
+            parent_fds.remove(fd)
+            if not death_close(fd):
+                close(fd)
+
+        def close_socket(sock):
+            with contextlib.suppress(OSError):
+                sock.close()
+
+        def retire_scope_endpoints():
+            view._retire_parent_scope_endpoints(
+                [], parent_socket, child_socket, close_socket)
+
+        def close_leftover():
+            view._retire_parent_resources(
+                *(lambda fd=fd: close_parent_fd(fd) for fd in tuple(parent_fds)))
+
+        from core.sandbox.errors import SandboxSetupError
+        return view._collect_parent_result(
+            SandboxSetupError=SandboxSetupError, cmd=["INERT-NOT-EXECUTED"],
+            child_pid=child_pid, timeout=None, text=False, pidns_attest=False,
+            _capture_any=False, _capture_stdout=False, _capture_stderr=False,
+            _capture_cap=0, out_r=None, err_r=None, status_r=status_r, att_r=None,
+            death_w=death_w, tracer_pid=None, _exec_pid_delivered=False,
+            _execution_handoff=None, _parent_fds=parent_fds, _root_dir=str(root),
+            _native_retirement_owner=None, _native_retirement_faults=[],
+            _close_parent_fd=close_parent_fd, retire_scope_endpoints=retire_scope_endpoints,
+            _retire_audit_config=lambda: None, _retire_evidence=lambda: None,
+            _close_leftover=close_leftover, _fail_native_retirement=lambda error: None,
         )
 
     def caller():

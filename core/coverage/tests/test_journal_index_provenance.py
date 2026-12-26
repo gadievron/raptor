@@ -38,6 +38,13 @@ def _isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_index_metadata(
+    _isolated_key: object, request: pytest.FixtureRequest,
+) -> None:
+    request.getfixturevalue("_owned_coverage_key_metadata")
+
+
 def _entry(function: str = "check_pw") -> ReviewJournalEntry:
     return ReviewJournalEntry(
         ts=now_iso(),
@@ -75,6 +82,7 @@ def _rewrite_journal_row(run_dir: Path, mutate) -> dict:
 
 
 class TestVerifyBeforeWrite:
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_healthy_row_token_survives_and_verifies(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -88,6 +96,7 @@ class TestVerifyBeforeWrite:
         assert token
         assert journal_mac.verify_row(row, token)
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_lossy_roundtrip_strips_token_instead_of_indexing_tampered(
         self, tmp_path, caplog,
     ):
@@ -116,6 +125,7 @@ class TestVerifyBeforeWrite:
             "token stripped" in r.message for r in caplog.records
         ), "the strip must be loud"
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_already_tampered_row_lands_unstamped_too(self, tmp_path):
         """A genuinely edited row (content changed, token stale) takes
         the same strip: the index never stores a token its own row
@@ -180,6 +190,7 @@ def _seed_broken_index_copy(project: Path, run: Path) -> str:
 
 
 class TestSameTsRepair:
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_verifying_copy_replaces_broken_same_ts_row(
         self, tmp_path, caplog,
     ):
@@ -199,6 +210,7 @@ class TestSameTsRepair:
         assert row.get("body") == "reviewed, no concern"
         assert any("repaired 1 row" in r.message for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_remerge_of_identical_rows_is_a_noop(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -210,6 +222,7 @@ class TestSameTsRepair:
         assert merge_into_index(project, run) == 0
         assert _raw_index_rows(project) == before
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_unstamped_incoming_never_replaces_verifying_row(
         self, tmp_path,
     ):
@@ -233,6 +246,7 @@ class TestSameTsRepair:
         (row,) = _raw_index_rows(project).values()
         assert journal_mac.TOKEN_KEY in row
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_broken_incoming_never_heals_broken_stored_row(
         self, tmp_path,
     ):
@@ -256,6 +270,7 @@ class TestSameTsRepair:
         assert token
         assert not journal_mac.verify_row(row, token)
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_older_verifying_copy_never_rewinds_newer_row(self, tmp_path):
         """The repair fires at EQUAL ``ts`` only — a verifying but
         older row must not replace a newer VERIFIED stored copy
@@ -310,6 +325,7 @@ class TestReindexCli:
             loader.exec_module(mod)
         return mod
 
+    @pytest.mark.usefixtures("_owned_index_metadata")
     def test_reindex_repairs_skew_damaged_index(
         self, tmp_path, monkeypatch, capsys,
     ):

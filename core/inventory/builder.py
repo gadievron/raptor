@@ -78,6 +78,11 @@ from .translation_view import detect_macro_call_targets, preprocess_view
 
 logger = logging.getLogger(__name__)
 
+# Semantic model identity included in inventory parse fingerprints.
+# Change it when persisted source facts require fresh extraction, without
+# changing cache storage identity. It is not an implementation-byte digest.
+_EXTRACTOR_GENERATION = "source-java-member-headers-v3;literal-name-currency-mark-v1;java-qualified-throws-v1;lua-local-declarations-v1;perl-lexical-sub-declarations-v1;perl-qualified-name-boundary-v1;python-eager-default-import-observation-v1;workflow-step-list-scope-v1;asm-closed-export-list-consolidation-v1;shell-escaped-quote-body-bounds-v1"
+
 def _extract_python_dunder_all(content: str) -> list[str] | None:
     """Return the list of names declared in module-level ``__all__``, or
     ``None`` if not declared (or the file isn't valid Python).
@@ -106,10 +111,15 @@ def _extract_python_dunder_all(content: str) -> list[str] | None:
     def _literal_names(value: ast.expr) -> list[str] | None:
         """Names from a literal list/tuple/set, or None when computed."""
         if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
-            return [
-                el.value for el in value.elts
-                if isinstance(el, ast.Constant) and isinstance(el.value, str)
-            ]
+            harvested: list[str] = []
+            for element in value.elts:
+                if not (isinstance(element, ast.Constant)
+                        and isinstance(element.value, str)):
+                    # A partial export set is not an authoritative contract.
+                    # Starred/computed/unsupported entries may add other names.
+                    return None
+                harvested.append(element.value)
+            return harvested
         return None
 
     names: list[str] = []
@@ -863,7 +873,8 @@ def build_inventory(
     # entries parsed under a STALE macro config / TU set (stale
     # ``build_excluded`` marks, stale #ifdef blanking) after
     # compile_commands.json changes.
-    parse_fingerprint = "symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|c-source-review=1|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+    parse_fingerprint = ("symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|c-source-review=1|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+                         + "|extractor=" + _EXTRACTOR_GENERATION)
     old_parse_fp = (
         old_inventory.get('parse_fingerprint', '')
         if isinstance(old_inventory, dict) else ''
@@ -882,7 +893,7 @@ def build_inventory(
                 old_files_by_path[f['path']] = f
     elif isinstance(old_inventory, dict):
         logger.info(
-            "inventory: build configuration changed since the cached "
+            "inventory: parse configuration or extractor generation changed since the cached "
             "checklist was written — re-parsing all files (coverage "
             "marks are still carried forward)",
         )
@@ -2094,9 +2105,9 @@ def _process_single_file(
         # content, so future preprocessing fidelity (e.g. C/C++ #if 0
         # blanking, real cpp) slots in behind this seam without rewiring
         # consumers. Identity view today ⇒ byte-identical behavior.
-        # Metrics (sloc, line_count, sha256) and text scanners
-        # (detect_dead_scopes / detect_module_load_abort) keep using the
-        # real `content`; only the tree-sitter / AST parse uses parse_text.
+        # Raw metrics/hash/span custody keeps the original `content`.
+        # Python AST dead-scope/load-abort consumers share parse_text below;
+        # non-Python text scanners keep their original raw-content contract.
         selected_config = (macro_config.for_source(filepath)
                            if hasattr(macro_config, "for_source") else macro_config)
         view = preprocess_view(
@@ -2105,6 +2116,27 @@ def _process_single_file(
             config=selected_config,
         )
         parse_text = view.parse_text
+        if (language == "python" and raw_bytes.startswith(b"\xef\xbb\xbf")
+                and parse_text.startswith("\ufeff")
+                and not parse_text.startswith("\ufeff\ufeff")
+                # AST universal-newline rows must agree with the inventory's
+                # LF row protocol; do not newly admit any bare-CR file.
+                and b"\r" not in raw_bytes.replace(b"\r\n", b"")):
+            # Only a closed no-cookie UTF-8 signature subset is admitted.
+            # Keep conflicting/unknown coding declarations on the legacy view;
+            # ast.parse(str) cannot establish their original byte semantics.
+            prefix = parse_text[1:4097]
+            physical_lines = prefix.replace("\r\n", "\n").replace("\r", "\n").split("\n", 2)
+            complete_prefix = len(parse_text) <= 4097 or len(physical_lines) == 3
+            if complete_prefix and not any("coding" in line for line in physical_lines[:2]):
+                # Raw content/SHA/span hashes stay intact. LF rows are unchanged;
+                # AST columns belong only to this parser view, never raw bytes.
+                try:
+                    raw_bytes.decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    pass  # Preserve legacy replacement-decoded unknown input.
+                else:
+                    parse_text = parse_text[1:]
         tree_cache: dict[str, Any] = {}
         items = extract_items(str(filepath), language, parse_text, _tree_cache=tree_cache)  # type: ignore[arg-type]
         # Safety net: every SLOC-bearing line outside an extracted item becomes
@@ -2198,7 +2230,9 @@ def _process_single_file(
         # as mutually CALLED). Tagged here (not in each extractor) so
         # detection lives in one place per language; field is set only
         # when dead so inventory size stays flat.
-        dead_ranges = detect_dead_scopes(language, content)  # type: ignore[arg-type]
+        dead_ranges = (detect_dead_scopes(
+            language, parse_text if language == "python" else content,
+        ) if language is not None else [])
         if dead_ranges:
             for item_dict in record['items']:
                 ls = item_dict.get('line_start') or 0
@@ -2317,7 +2351,9 @@ def _process_single_file(
         # NOT_REACHED gate. Stored only when detected so the field
         # is absent (not False) on the overwhelming majority of
         # files — keeps inventory size flat.
-        abort = detect_module_load_abort(language, content)  # type: ignore[arg-type]
+        abort = (detect_module_load_abort(
+            language, parse_text if language == "python" else content,
+        ) if language is not None else None)
         if abort is not None:
             record['module_aborts_on_load'] = {
                 'line': abort.line,

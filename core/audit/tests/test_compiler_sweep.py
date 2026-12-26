@@ -29,7 +29,7 @@ from core.audit import compiler_sweep
 from core.audit.compiler_sweep import (
     COMPILER_CWE_MAP,
     compiler_applicable,
-    extract_hypothesis_identifiers,
+    _extract_hypothesis_identifiers,
     get_compiler_check_role,
     run_compiler_analyzer_sweep,
 )
@@ -325,33 +325,33 @@ class TestIdentifierAttribution:
 
 class TestExtractIdentifiers:
     def test_backtick_ids_win(self):
-        ids = extract_hypothesis_identifiers(
+        ids = _extract_hypothesis_identifiers(
             "overflow of `dst` when `count` is large", "int x;", "f",
         )
         assert ids == ["dst", "count"]
 
     def test_explicit_identifiers_bypass_prose_stop_words(self):
-        ids = extract_hypothesis_identifiers(
+        ids = _extract_hypothesis_identifiers(
             "`buffer` overflow via `memcpy_wrapper`", "", "f",
         )
         assert ids == ["buffer", "memcpy_wrapper"]
 
     def test_prose_must_be_grounded_in_source(self):
         source = "int msg_qbytes = limit;"
-        ids = extract_hypothesis_identifiers(
+        ids = _extract_hypothesis_identifiers(
             "negative msg_qbytes bypasses the limit check", source, "f",
         )
         assert "msg_qbytes" in ids
         assert "bypasses" not in ids
 
     def test_function_name_excluded(self):
-        ids = extract_hypothesis_identifiers(
+        ids = _extract_hypothesis_identifiers(
             "`parse_packet` frees `hdr` twice", "", "parse_packet",
         )
         assert ids == ["hdr"]
 
     def test_no_identifiers_at_all(self):
-        assert extract_hypothesis_identifiers(
+        assert _extract_hypothesis_identifiers(
             "memory is freed and then used", "int p;", "f",
         ) == []
 
@@ -1707,6 +1707,7 @@ def _clang_pp(tu: Path, *, cwd: Path | None = None,
     cc = _CLANG
     if cxx and _CLANG:
         cc = str(Path(_CLANG).with_name("clang++"))
+    assert cc is not None
     tu_arg = str(tu) if cwd is None else os.path.relpath(tu, cwd)
     proc = subprocess.run(
         [cc, "-E", "-D__clang_analyzer__=1", *inc, tu_arg],
@@ -2954,7 +2955,9 @@ def _per_line_owner(pp: str, tu: Path):
         m = compiler_sweep._ADD_DIRECTIVE_RE.match(line)
         if not m or m.group(1) == "pragma":
             continue
-        current = compiler_sweep._parse_marker_operands(line[m.start(1):])[0]
+        parsed_marker = compiler_sweep._parse_marker_operands(line[m.start(1):])
+        assert parsed_marker is not None
+        current = parsed_marker[0]
     starts = [o for o, _ in owners]
     return lambda at: owners[max(0, bisect.bisect_right(starts, at) - 1)][1]
 
@@ -3385,7 +3388,8 @@ class _FakeClock:
 
     def __init__(self, site: str, log: dict | None = None, n: int = 1):
         self.site, self.n, self.log = site, n, log
-        self.hits, self.expired, self.ops_at_expiry = 0, False, None
+        self.hits, self.expired = 0, False
+        self.ops_at_expiry: int | None = None
 
     def __call__(self) -> float:
         import sys as _sys
@@ -3874,13 +3878,13 @@ def test_explicit_common_identifier_does_not_confirm_another_objects_bug(
 @pytest.mark.parametrize('name', ['buffer', 'size', 'index'])
 @pytest.mark.parametrize('quote', ['`', "'", '"'])
 def test_explicit_common_identifiers_survive_all_supported_quotes(name, quote):
-    assert extract_hypothesis_identifiers(
+    assert _extract_hypothesis_identifiers(
         f'check {quote}{name}{quote}', '', 'f',
     ) == [name]
 
 
 def test_unquoted_common_words_still_use_prose_filter():
-    assert extract_hypothesis_identifiers(
+    assert _extract_hypothesis_identifiers(
         'buffer size index overflow', 'int buffer, size, index;', 'f',
     ) == []
 

@@ -20,7 +20,7 @@ def setup_cache(tmp_path, monkeypatch, version):
         assert got == sources
         calls.append(True)
         return rebuilt
-    monkeypatch.setattr(ci, "build_clone_index", fake_builder)
+    monkeypatch.setattr(ci, "_build_clone_index", fake_builder)
     monkeypatch.setattr(core_json, "save_json", lambda *args, **kwargs: saves.append(args))
     return sources, rebuilt, calls, saves
 

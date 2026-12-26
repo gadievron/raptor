@@ -469,7 +469,7 @@ class TestTaintPropagationE2E:
     ):
         """parse_headers has memcpy calls reachable from tainted buf."""
         from core.audit.block_review import (
-            analyze_complexity,
+            _analyze_complexity,
             try_build_cfg,
         )
 
@@ -482,7 +482,7 @@ class TestTaintPropagationE2E:
         if key in evidence_index and evidence_index[key].taint_approx:
             taint = evidence_index[key].taint_approx
 
-        profile = analyze_complexity(cfg, taint_approx=taint)
+        profile = _analyze_complexity(cfg, taint_approx=taint)
         assert profile.path_to_sink_count > 0, (
             "parse_headers has memcpy calls reachable from tainted buf"
         )
@@ -492,7 +492,7 @@ class TestTaintPropagationE2E:
     ):
         """lookup_user has snprintf calls reachable from tainted username."""
         from core.audit.block_review import (
-            analyze_complexity,
+            _analyze_complexity,
             try_build_cfg,
         )
 
@@ -505,7 +505,7 @@ class TestTaintPropagationE2E:
         if key in evidence_index and evidence_index[key].taint_approx:
             taint = evidence_index[key].taint_approx
 
-        profile = analyze_complexity(cfg, taint_approx=taint)
+        profile = _analyze_complexity(cfg, taint_approx=taint)
         assert profile.path_to_sink_count > 0, (
             "lookup_user has snprintf calls reachable from tainted username"
         )
@@ -519,7 +519,7 @@ class TestTaintPropagationE2E:
         were added to the taint set, inflating taint_relevant_branches.
         """
         from core.audit.block_review import (
-            analyze_complexity,
+            _analyze_complexity,
             try_build_cfg,
         )
 
@@ -532,7 +532,7 @@ class TestTaintPropagationE2E:
         if key in evidence_index and evidence_index[key].taint_approx:
             taint = evidence_index[key].taint_approx
 
-        profile = analyze_complexity(cfg, taint_approx=taint)
+        profile = _analyze_complexity(cfg, taint_approx=taint)
 
         params = getattr(taint, "params", []) if taint else []
         assert profile.taint_relevant_branches <= len(params) * 10, (

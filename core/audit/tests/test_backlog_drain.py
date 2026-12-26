@@ -25,9 +25,9 @@ from core.audit.backlog_drain import (
     BacklogError,
     DarkRow,
     drain,
-    load_backlog,
-    load_pending_questions,
-    plan_rows,
+    _load_backlog,
+    _load_pending_questions,
+    _plan_rows,
     rank,
 )
 from core.audit.checker_synthesis import OnDemandSynthesisResult
@@ -151,7 +151,7 @@ class TestLoadBacklog:
     def test_valid_rows_and_additive_keys(self, tmp_path):
         run_dir = tmp_path / "run"
         _write_backlog(run_dir, [_cmd_injection_cluster(extra_site_key=1)])
-        artifact, rows, malformed = load_backlog(run_dir)
+        artifact, rows, malformed = _load_backlog(run_dir)
         assert len(rows) == 1
         assert not malformed
         assert rows[0].file == "app/run.py"
@@ -163,21 +163,21 @@ class TestLoadBacklog:
 
     def test_missing_artifact_refused_loudly(self, tmp_path):
         with pytest.raises(BacklogError, match="nothing to drain"):
-            load_backlog(tmp_path)
+            _load_backlog(tmp_path)
 
     def test_non_dict_artifact_refused(self, tmp_path):
         run_dir = tmp_path / "run"
         run_dir.mkdir()
         (run_dir / BACKLOG_FILENAME).write_text("[1, 2]", encoding="utf-8")
         with pytest.raises(BacklogError, match="no clusters list"):
-            load_backlog(run_dir)
+            _load_backlog(run_dir)
 
     def test_malformed_json_refused(self, tmp_path):
         run_dir = tmp_path / "run"
         run_dir.mkdir()
         (run_dir / BACKLOG_FILENAME).write_text("{nope", encoding="utf-8")
         with pytest.raises(BacklogError, match="unreadable|malformed"):
-            load_backlog(run_dir)
+            _load_backlog(run_dir)
 
     def test_oversized_artifact_refused(self, tmp_path, monkeypatch):
         run_dir = tmp_path / "run"
@@ -186,7 +186,7 @@ class TestLoadBacklog:
             "core.audit.backlog_drain.MAX_BACKLOG_BYTES", 10,
         )
         with pytest.raises(BacklogError, match="oversized|malformed"):
-            load_backlog(run_dir)
+            _load_backlog(run_dir)
 
     @pytest.mark.skipif(
         not hasattr(os, "mkfifo"), reason="platform has no mkfifo",
@@ -197,7 +197,7 @@ class TestLoadBacklog:
         os.mkfifo(run_dir / BACKLOG_FILENAME)
         # Must refuse via lstat, never open (an open would hang).
         with pytest.raises(BacklogError, match="not a regular file"):
-            load_backlog(run_dir)
+            _load_backlog(run_dir)
 
     def test_malformed_rows_refused_per_row_not_fatal(self, tmp_path):
         run_dir = tmp_path / "run"
@@ -214,7 +214,7 @@ class TestLoadBacklog:
                 _site("app/ok.py", "f", 3, "fine"),
             ],
         }])
-        _artifact, rows, malformed = load_backlog(run_dir)
+        _artifact, rows, malformed = _load_backlog(run_dir)
         assert [r.file for r in rows] == ["app/ok.py"]
         assert len(malformed) == 4
         reasons = " | ".join(m["reason"] for m in malformed)
@@ -229,7 +229,7 @@ class TestLoadBacklog:
             "sites": [_site("app/a.py", "f", {"evil": 1}, "t",
                             drain_attempts="99")],
         }])
-        _artifact, rows, _malformed = load_backlog(run_dir)
+        _artifact, rows, _malformed = _load_backlog(run_dir)
         assert rows[0].line == 0
         assert rows[0].attempts == 0
 
@@ -246,7 +246,7 @@ class TestLoadBacklog:
                 "title": "cmd injection\x1b[2Jvia os.system",
             }],
         }])
-        _artifact, rows, _malformed = load_backlog(run_dir)
+        _artifact, rows, _malformed = _load_backlog(run_dir)
         assert "\x1b" not in rows[0].id
         assert "\\x1b" in rows[0].id
         assert "\x1b" not in rows[0].title
@@ -267,7 +267,7 @@ class TestLoadBacklog:
         _write_backlog(run_dir, [{
             "class": "CWE-78", "count": 5, "sites": copies,
         }])
-        _artifact, rows, malformed = load_backlog(run_dir)
+        _artifact, rows, malformed = _load_backlog(run_dir)
         assert len(rows) == 1
         assert not malformed
         assert len(rows[0].dups) == 4
@@ -281,13 +281,13 @@ class TestStudyQuestions:
             {"question": "q1", "source_file": "a.py", "status": "pending"},
             {"question": "q2", "source_file": "a.py", "status": "resolved"},
         ]}), encoding="utf-8")
-        pending, source = load_pending_questions(tmp_path, ledger)
+        pending, source = _load_pending_questions(tmp_path, ledger)
         assert [q["question"] for q in pending] == ["q1"]
         assert source == str(ledger)
 
     def test_explicit_ledger_unreadable_is_loud(self, tmp_path):
         with pytest.raises(BacklogError, match="study-answers"):
-            load_pending_questions(tmp_path, tmp_path / "missing.json")
+            _load_pending_questions(tmp_path, tmp_path / "missing.json")
 
     def test_sibling_discovery_newest_first(self, tmp_path):
         run_dir = tmp_path / "proj" / "validate-1"
@@ -302,14 +302,14 @@ class TestStudyQuestions:
             {"question": "new", "source_file": "a.py", "status": "pending"},
         ]}), encoding="utf-8")
         os.utime(old / "study-answers.json", (1, 1))
-        pending, source = load_pending_questions(run_dir)
+        pending, source = _load_pending_questions(run_dir)
         assert [q["question"] for q in pending] == ["new"]
         assert source == str(new / "study-answers.json")
 
     def test_no_ledger_degrades_quietly(self, tmp_path):
         run_dir = tmp_path / "solo"
         run_dir.mkdir()
-        pending, source = load_pending_questions(run_dir)
+        pending, source = _load_pending_questions(run_dir)
         assert pending == []
         assert source == ""
 
@@ -332,7 +332,7 @@ class TestPlanning:
         ]
 
     def test_ranking_cluster_before_inferred_before_refused(self):
-        plans = plan_rows(self._rows(), [])
+        plans = _plan_rows(self._rows(), [])
         ids = [p.row.id for p in plans]
         # Declared cluster CWE (2) before inferred (1); no-mechanism
         # (3) and no-engine (4) refused at the tail.
@@ -351,7 +351,7 @@ class TestPlanning:
              "source_file": "app/b.py", "source_function": "g",
              "status": "pending"},
         ]
-        plans = plan_rows(self._rows(), pending)
+        plans = _plan_rows(self._rows(), pending)
         ids = [p.row.id for p in plans if p.attemptable]
         # Row 2 (cluster CWE) is held by its question, so the
         # inferred-CWE row 1 outranks it: questions first.
@@ -367,7 +367,7 @@ class TestPlanning:
              "source_function": "interstitial:1-100",
              "status": "pending"},
         ]
-        plans = plan_rows(self._rows(), pending)
+        plans = _plan_rows(self._rows(), pending)
         assert next(p for p in plans if p.row.id == "2").held
 
     def test_other_functions_question_does_not_hold(self):
@@ -376,7 +376,7 @@ class TestPlanning:
              "source_file": "app/b.py", "source_function": "unrelated_fn",
              "status": "pending"},
         ]
-        plans = plan_rows(self._rows(), pending)
+        plans = _plan_rows(self._rows(), pending)
         assert not next(p for p in plans if p.row.id == "2").held
 
     def test_not_tool_verifiable_class_refused(self):
@@ -385,7 +385,7 @@ class TestPlanning:
             title="operations are not logged for audit",
             cluster_class="CWE-778", attempts=0,
         )]
-        plans = plan_rows(rows, [])
+        plans = _plan_rows(rows, [])
         assert not plans[0].attemptable
         assert "not tool-verifiable" in plans[0].refusal
 

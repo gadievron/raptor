@@ -44,12 +44,12 @@ def database(tmp_path, monkeypatch):
         pytest.fail('empty metadata control dispatched target or git work')
 
     monkeypatch.setattr(walker, 'sqlite3', SimpleNamespace(**{**vars(sqlite3), 'connect': connect}))
-    for name in ('process_pair', 'run_git'):
+    for name in ('_process_pair', 'run_git'):
         monkeypatch.setattr(walker, name, forbidden)
     state.run = lambda entry: (
         walker.walk(metadata, results, work_dir=tmp_path / 'work', log=lambda *a: None)
         if entry == 'walk' else
-        walker.promote_misses(results, work_dir=tmp_path / 'work', log=lambda *a: None)
+        walker._promote_misses(results, work_dir=tmp_path / 'work', log=lambda *a: None)
     )
     try:
         yield state

@@ -75,7 +75,8 @@ grammars = [
 # Smaller optional deps
 h2 = ["h2==4.4.1"]
 cvss = ["cvss==3.6"]
-orjson = ["orjson==3.11.9"]
+# Keep the existing extra name for callers; use the fork and its import shim.
+orjson = ["meteorjson[orjson]==3.13.0"]
 r2pipe = ["r2pipe==1.9.8"]
 pyghidra = ["pyghidra==3.1.0"]
 frida = ["frida==16.7.19"]
@@ -109,10 +110,13 @@ lint = [
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
+    "flask==3.1.3",
 ]
 
 [tool.uv]
 package = false
+# The compatibility extra supplies imports, not the upstream distribution.
+exclude-dependencies = ["orjson"]
 override-dependencies = [
     "z3-solver==4.15.4.0",
 ]
@@ -138,7 +142,7 @@ module = [
     "google.*",
     "instructor.*",
     "jsonschema.*",
-    "orjson",
+    "meteorjson",
     "playwright.*",
     "pwn",
     "pwnlib.*",

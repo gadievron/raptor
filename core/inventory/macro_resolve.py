@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from core.inventory._walk import iter_regular_files
 from core.source import read_bytes_capped
+from core.source.strip import blank_c_noncode
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -159,8 +160,35 @@ def _iter_enum_bodies(text: str):
         pos = close + 1
 
 
-def _parse_enumerator_value(text: str, start: int) -> str:
-    """Extract value from enumerator, respecting parentheses."""
+def _iter_enumerator_assignments(syntax: str):
+    """Match an explicit name only at a top-level enumerator item start.
+
+    Parenthesis nesting is the existing raw-value delimiter model, not C
+    expression evaluation. A name inside sizeof or a comparison operand
+    must not become a second enumerator merely because it precedes '='.
+    """
+    depth = 0
+    item_start = True
+    for pos, char in enumerate(syntax):
+        if item_start:
+            if char.isspace():
+                continue
+            match = _ENUMERATOR_NAME_RE.match(syntax, pos)
+            if match is not None:
+                yield match
+            item_start = False
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            item_start = True
+
+
+def _parse_enumerator_value(text: str, start: int, *,
+                            syntax: str | None = None) -> str:
+    """Extract the original value using same-offset delimiter syntax."""
+    delimiters = text if syntax is None else syntax
     depth = 0
     i = start
     # Native strings have immutable length; subclasses keep observable
@@ -168,7 +196,7 @@ def _parse_enumerator_value(text: str, start: int) -> str:
     if type(text) is str:
         size = len(text)
         while i < size:
-            ch = text[i]
+            ch = delimiters[i]
             if ch == "(":
                 depth += 1
             elif ch == ")":
@@ -178,7 +206,7 @@ def _parse_enumerator_value(text: str, start: int) -> str:
             i += 1
         return text[start:i].strip()
     while i < len(text):
-        ch = text[i]
+        ch = delimiters[i]
         if ch == "(":
             depth += 1
         elif ch == ")":
@@ -352,8 +380,15 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                     continue
             except OSError:
                 continue
-            text = text.replace("\\\n", " ")
+            text = text.replace("\\\n", "")
+            # Reuse the same-offset view for directive admission and enums.
+            # Keep raw replacement bodies; only a real directive '#' may
+            # introduce a definition, never a line inside a block comment.
+            enum_syntax = blank_c_noncode(text, allow_digit_separators=True)
             for m in _iter_macro_definitions(text):
+                directive = text.index("#", m.start(), m.start(1))
+                if enum_syntax[directive] != "#":
+                    continue
                 name = m.group(1)
                 params = m.group(2) or ""
                 body = m.group(3).strip()
@@ -366,10 +401,27 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                         "macro %s redefined in %s (keeping first definition)",
                         name, p,
                     )
-            for _block_start, body in _iter_enum_bodies(text):
-                for ev in _ENUMERATOR_NAME_RE.finditer(body):
+            # Quoted punctuation is not enum/initializer syntax; retain raw bodies.
+            for block_start, syntax_body in _iter_enum_bodies(enum_syntax):
+                head = _ENUM_HEAD_RE.match(enum_syntax, block_start)
+                if head is None:
+                    continue
+                body = text[head.end():head.end() + len(syntax_body)]
+                if "'" in body or '"' in body:
+                    # The existing closed replacement-token proof rejects
+                    # unclosed/newline-bearing or unmodelled literal syntax.
+                    # Unmasked apostrophes belong to pp-number separators;
+                    # ignore them only for this validation, never in output.
+                    validation = ''.join(
+                        ' ' if raw == "'" and code == "'" else raw
+                        for raw, code in zip(body, syntax_body))
+                    if _macro_replacement_identifiers(validation) is None:
+                        continue
+                for ev in _iter_enumerator_assignments(syntax_body):
                     ename = ev.group(1).strip()
-                    evalue = _parse_enumerator_value(body, ev.end())
+                    evalue = _parse_enumerator_value(
+                        body, syntax_body.index("=", ev.end(1), ev.end()) + 1,
+                        syntax=syntax_body)
                     if ename in _SKIP_IDENTS_C:
                         continue
                     if ename not in table:
@@ -387,6 +439,84 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
         _table_cache.popitem(last=False)
     _table_cache[key] = table
     return table
+
+
+def _macro_parameter_bindings(params: str) -> frozenset[str] | None:
+    """Closed formal-name negatives, never macro expansion/substitution.
+
+    Unknown parameter syntax preserves the old lexical dependency view.
+    Only a complete bounded ordinary identifier list excludes its own names.
+    """
+    if type(params) is not str or len(params) > 4096:
+        return None
+    if params == '':
+        return frozenset()  # Object-like macro has no bound formal names.
+    if not params.startswith('(') or not params.endswith(')'):
+        return None
+    inner = params[1:-1].strip(' \t\r\v\f')
+    if not inner:
+        return frozenset()
+    parts = inner.split(',')
+    if len(parts) > 32:
+        return None
+    names = set()
+    for part in parts:
+        name = part.strip(' \t\r\v\f')
+        if (not 1 <= len(name) <= 128 or not name.isascii()
+                or name[0] not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_'
+                or any(char not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789' for char in name)
+                or name in names):
+            return None
+        names.add(name)
+    return frozenset(names)
+
+
+def _macro_replacement_identifiers(body: str) -> set[str] | None:
+    """Closed ordinary C replacement-token view, never expansion.
+
+    Unsupported translation/prefix/suffix syntax keeps the old lexical view.
+    Mask with spaces so separated identifiers never become a new token.
+    """
+    if (type(body) is not str or len(body) > 65536 or not body.isascii()
+            or '??' in body or '\\u' in body or '\\U' in body
+            or '\\\n' in body or '\\\r' in body):
+        return None
+    masked = list(body)
+    i = 0
+    while i < len(body):
+        start = i
+        if body.startswith('//', i):
+            end = body.find('\n', i + 2)
+            i = len(body) if end < 0 else end
+        elif body.startswith('/*', i):
+            end = body.find('*/', i + 2)
+            if end < 0:
+                return None
+            i = end + 2
+        elif body[i] in ('"', "'"):
+            # C/C++ encoded/raw literals and UDLs need a separate token proof.
+            if i and (body[i - 1].isalnum() or body[i - 1] == '_'):
+                return None
+            quote = body[i]
+            i += 1
+            while i < len(body) and body[i] != quote:
+                if body[i] in '\r\n':
+                    return None
+                if body[i] == '\\':
+                    i += 1
+                    if i >= len(body) or body[i] in '\r\n':
+                        return None
+                i += 1
+            if i >= len(body):
+                return None
+            i += 1
+            if i < len(body) and (body[i].isalnum() or body[i] == '_'):
+                return None
+        else:
+            i += 1
+            continue
+        masked[start:i] = ' ' * (i - start)
+    return set(_MACRO_IDENT_RE.findall(''.join(masked)))
 
 
 def resolve_macros(
@@ -429,7 +559,13 @@ def resolve_macros(
         resolved[name] = (display, body, depth)
 
         if depth < max_depth:
-            body_idents = set(_MACRO_IDENT_RE.findall(body)) - _SKIP_IDENTS_C
+            replacement_idents = _macro_replacement_identifiers(body)
+            body_idents = (set(_MACRO_IDENT_RE.findall(body))
+                           if replacement_idents is None else replacement_idents)
+            body_idents -= _SKIP_IDENTS_C
+            bound_params = _macro_parameter_bindings(params)
+            if bound_params is not None:
+                body_idents -= bound_params
             worklist.extend((child, depth + 1) for child in body_idents if child not in visited and child in table)
 
     if not resolved:

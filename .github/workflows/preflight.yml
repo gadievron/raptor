@@ -15,12 +15,10 @@ name: PR preflight
 #                           (the set derives from the dependency group,
 #                           so new wheels are hidden
 #                           automatically).
-#   duration-guard        — RAPTOR_MAX_TEST_SECONDS over the changed
-#                           files (root conftest.py flag-not-kill
-#                           guard), single-process so durations are
-#                           honest.
-#   tree-hygiene          — git status --porcelain must be empty after
-#                           the run: tests must not dirty the checkout.
+#   duration + hygiene   — one unshuffled run enforces the duration
+#                           guard and checks git status --porcelain
+#                           afterwards, even when tests fail. Single
+#                           process keeps per-test durations honest.
 #   shuffle-a / shuffle-b — two seeded random orders (root conftest.py
 #                           RAPTOR_RANDOMISE_TESTS) to surface
 #                           order-dependence inside the changed files.
@@ -85,9 +83,10 @@ jobs:
             hide: optional-deps
           - sim: hidden-tree-sitter
             hide: tree-sitter
-          - sim: duration-guard
+          # Both checks use the same unshuffled test set and environment;
+          # checking the resulting checkout needs no second test run.
+          - sim: duration-guard-and-tree-hygiene
             max_test_seconds: "10"
-          - sim: tree-hygiene
             tree_check: "true"
           # Two distinct seeds per run, both reproducible from the run
           # id (the root conftest prints the seed in the pytest
@@ -115,6 +114,7 @@ jobs:
           save-on-rebuild: 'true'
 
       - name: Run changed tests under simulation
+        id: simulation
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HIDE_SET: ${{ matrix.hide }}
@@ -154,7 +154,8 @@ jobs:
           exit "$rc"
 
       - name: Verify the run left the checkout clean
-        if: matrix.tree_check == 'true'
+        id: checkout_hygiene
+        if: ${{ !cancelled() && matrix.tree_check == 'true' && (steps.simulation.outcome == 'success' || steps.simulation.outcome == 'failure') }}
         run: |
           set -euo pipefail
           status=$(git status --porcelain)
@@ -245,6 +246,19 @@ jobs:
                           summary.append(f"- {cell(message)}")
               except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
                   annotation('warning', f"Could not retrieve upstream runner details. Inspect {run_url}. Required-job failures remain blocking.")
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
-              output.write('\n'.join(summary) + '\n')
+          summary_output = None
+          try:
+              summary_output = open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8')
+              summary_output.write('\n'.join(summary) + '\n')
+          except OSError:
+              annotation('warning', f"Could not write job summary. Results remain in this log. Inspect {run_url}.")
+          finally:
+              if summary_output is not None:
+                  interrupted = sys.exc_info()[0] is not None
+                  try:
+                      summary_output.close()
+                  except OSError:
+                      # Optional cleanup must not replace an active protected stop.
+                      if not interrupted:
+                          annotation('warning', f"Could not write job summary. Results remain in this log. Inspect {run_url}.")
           sys.exit(1 if failed else 0)

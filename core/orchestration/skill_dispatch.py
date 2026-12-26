@@ -739,7 +739,7 @@ def start_lifecycle(command: str, target: Path,
     return LifecycleStart(None, "helper did not emit OUTPUT_DIR=")
 
 
-def complete_lifecycle(output_dir: Path) -> None:
+def _complete_lifecycle(output_dir: Path) -> None:
     """Mark a lifecycle run as completed. Best-effort; swallows errors.
 
     See `start_lifecycle` for the env=safe_env rationale.
@@ -885,7 +885,7 @@ def _tree_class_rank(f: dict) -> int:
     return 1 if isinstance(tree_class, str) and tree_class in NON_PRODUCTION_TREE_CLASSES else 0
 
 
-def rank_findings_by_signal(findings: list) -> list:
+def _rank_findings_by_signal(findings: list) -> list:
     """Rank by the shared signal policy, preserving input order on ties.
 
     Callers needing deterministic ties should supply a stable input order.
@@ -917,7 +917,7 @@ def truncate_findings_by_signal(
     """
     if len(findings) <= cap:
         return findings
-    ranked = rank_findings_by_signal(findings)
+    ranked = _rank_findings_by_signal(findings)
     logger.warning(
         "%s: %d findings selected; truncating to %d "
         "(keeping highest-signal: is_exploitable then exploitability_score)",
@@ -1401,7 +1401,7 @@ def run_skill_dispatch(
                     duration_s=time.monotonic() - t0,
                     child_exit=str(proc.returncode))
 
-        complete_lifecycle(run_dir)
+        _complete_lifecycle(run_dir)
         lifecycle_settled = True
 
         return SkillDispatchResult(ran=True, run_dir=run_dir,
@@ -1445,7 +1445,6 @@ __all__ = [
     "SkillDispatchResult",
     "StageError",
     "build_checklist",
-    "complete_lifecycle",
     "fail_lifecycle",
     "missing_validation_report",
     "run_skill_dispatch",

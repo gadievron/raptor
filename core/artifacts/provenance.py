@@ -94,7 +94,7 @@ def sanitise_artifact_text(s: str) -> str:
     )
 
 
-def build_provenance(
+def _build_provenance(
     generator: str,
     *,
     untrusted: bool = True,
@@ -124,7 +124,7 @@ def _stamp_dict(
         prior = existing.get("generator")
         if not overwrite_generator and isinstance(prior, str) and prior:
             generator = prior
-    data[PROVENANCE_KEY] = build_provenance(
+    data[PROVENANCE_KEY] = _build_provenance(
         generator, untrusted=untrusted, schema_validated=schema_validated
     )
     data[SCHEMA_VERSION_KEY] = PROVENANCE_SCHEMA_VERSION
@@ -321,7 +321,7 @@ def provenance_of(data: Any) -> dict:
 # Free-text field handling
 # ─────────────────────────────────────────────────────────────────────
 
-def iter_free_text_fields(
+def _iter_free_text_fields(
     data: Any, schema: dict, path: str = ""
 ) -> Iterator[tuple[str, str]]:
     """Yield ``(field_path, value)`` for schema-marked free-text strings.
@@ -341,12 +341,12 @@ def iter_free_text_fields(
             for key, sub in props.items():
                 if isinstance(sub, dict) and key in data:
                     sub_path = f"{path}.{key}" if path else key
-                    yield from iter_free_text_fields(data[key], sub, sub_path)
+                    yield from _iter_free_text_fields(data[key], sub, sub_path)
     elif isinstance(data, list):
         items = schema.get("items")
         if isinstance(items, dict):
             for i, el in enumerate(data):
-                yield from iter_free_text_fields(el, items, f"{path}[{i}]")
+                yield from _iter_free_text_fields(el, items, f"{path}[{i}]")
 
 
 def _sanitise_walk(data: Any, schema: dict, path: str, changed: list[str]) -> None:
@@ -400,7 +400,7 @@ def check_free_text_idempotent(data: Any, schema: dict) -> list[str]:
     no-op (the writer already sanitised).
     """
     offenders = []
-    for field_path, value in iter_free_text_fields(data, schema):
+    for field_path, value in _iter_free_text_fields(data, schema):
         if sanitise_artifact_text(value) != value:
             offenders.append(field_path)
     return offenders

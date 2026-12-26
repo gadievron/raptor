@@ -33,7 +33,7 @@ from core.concepts.study import (
     _promote_to_project,
     _queue_unresolved,
     _scope_items_for_reading_list,
-    check_evidence_staleness,
+    _check_evidence_staleness,
     run_phase2,
     run_phase3,
     run_study,
@@ -1309,7 +1309,7 @@ class TestCheckEvidenceStaleness:
         )
         src.write_text("int x = 99;\nint y = 2;\n", encoding="utf-8")
 
-        stale = check_evidence_staleness(model, tmp_path)
+        stale = _check_evidence_staleness(model, tmp_path)
         assert len(stale) == 1
         assert stale[0]["concept_id"] == "c1"
         assert stale[0]["status"] == "modified"
@@ -1330,7 +1330,7 @@ class TestCheckEvidenceStaleness:
                 )],
             )],
         )
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     def test_no_hash_skipped(self, tmp_path: Path) -> None:
         model = DomainModel(
@@ -1342,7 +1342,7 @@ class TestCheckEvidenceStaleness:
                 )],
             )],
         )
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     def test_deleted_file(self, tmp_path: Path) -> None:
         model = DomainModel(
@@ -1355,7 +1355,7 @@ class TestCheckEvidenceStaleness:
                 )],
             )],
         )
-        stale = check_evidence_staleness(model, tmp_path)
+        stale = _check_evidence_staleness(model, tmp_path)
         assert len(stale) == 1
         assert stale[0]["status"] == "deleted"
 
@@ -1382,7 +1382,7 @@ class TestCheckEvidenceStaleness:
         # The quoted check is removed by a refactor — the invariant's
         # "the API validates offset" claim is now unverifiable.
         src.write_text("int y = 2;\n", encoding="utf-8")
-        stale = check_evidence_staleness(model, tmp_path)
+        stale = _check_evidence_staleness(model, tmp_path)
         assert len(stale) == 1
         assert stale[0]["kind"] == "invariant"
         assert stale[0]["id"] == "inv1"
@@ -1394,11 +1394,11 @@ class TestCheckEvidenceStaleness:
             "file": "a.c", "line": 1,
             "quote": "check_offset(off, len);", "verified": True,
         })])
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     def test_invariant_without_receipt_skipped(self, tmp_path: Path) -> None:
         model = DomainModel(invariants=[self._invariant(None)])
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     # ----- contracts (span hashes) --------------------------------
 
@@ -1415,7 +1415,7 @@ class TestCheckEvidenceStaleness:
         )])
         src.write_text("int f(void) {\n  return g(x + 1);\n}\n",
                        encoding="utf-8")
-        stale = check_evidence_staleness(model, tmp_path)
+        stale = _check_evidence_staleness(model, tmp_path)
         assert len(stale) == 1
         assert stale[0]["kind"] == "contract"
         assert stale[0]["id"] == "f"
@@ -1431,7 +1431,7 @@ class TestCheckEvidenceStaleness:
             hash=hash_span(src, 1, 3),
             hash_span={"file": "a.c", "start": 1, "end": 3},
         )])
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     def test_contract_without_span_skipped(self, tmp_path: Path) -> None:
         # Legacy models carry Contract.hash without the stamped span —
@@ -1441,7 +1441,7 @@ class TestCheckEvidenceStaleness:
         model = DomainModel(contracts=[Contract(
             function="f", file="a.c", hash="abcdef012345",
         )])
-        assert check_evidence_staleness(model, tmp_path) == []
+        assert _check_evidence_staleness(model, tmp_path) == []
 
     # ----- strict mode (skip-licensing callers) -------------------
 
@@ -1460,8 +1460,8 @@ class TestCheckEvidenceStaleness:
                 observation="forged", line=1, hash="beefbeefbeef",
             )],
         )])
-        assert check_evidence_staleness(model, tmp_path) == []
-        strict = check_evidence_staleness(model, tmp_path, strict=True)
+        assert _check_evidence_staleness(model, tmp_path) == []
+        strict = _check_evidence_staleness(model, tmp_path, strict=True)
         assert len(strict) == 1
         assert strict[0]["status"] == "unconfined"
         assert strict[0]["concept_id"] == "c1"
@@ -1482,10 +1482,10 @@ class TestCheckEvidenceStaleness:
                 observation="obs", line=999, hash="beefbeefbeef",
             )],
         )])
-        lenient = check_evidence_staleness(model, tmp_path)
+        lenient = _check_evidence_staleness(model, tmp_path)
         assert len(lenient) == 1
         assert lenient[0]["status"] == "modified"
-        strict = check_evidence_staleness(model, tmp_path, strict=True)
+        strict = _check_evidence_staleness(model, tmp_path, strict=True)
         assert len(strict) == 1
         assert strict[0]["status"] == "modified"
 
@@ -1497,8 +1497,8 @@ class TestCheckEvidenceStaleness:
             function="f", file="a.c", hash="beefbeefbeef",
             hash_span={"file": "/outside/f.c", "start": 1, "end": 3},
         )])
-        assert check_evidence_staleness(model, tmp_path) == []
-        strict = check_evidence_staleness(model, tmp_path, strict=True)
+        assert _check_evidence_staleness(model, tmp_path) == []
+        strict = _check_evidence_staleness(model, tmp_path, strict=True)
         assert len(strict) == 1
         assert strict[0]["kind"] == "contract"
         assert strict[0]["status"] == "unconfined"
@@ -1517,7 +1517,7 @@ class TestCheckEvidenceStaleness:
                 observation="obs", line=1, hash=hash_span(src, 1, 1),
             )],
         )])
-        assert check_evidence_staleness(model, tmp_path, strict=True) == []
+        assert _check_evidence_staleness(model, tmp_path, strict=True) == []
 
 
 # ------------------------------------------------------------------
@@ -2408,7 +2408,7 @@ class TestEvidenceHashContainment:
             )],
         )
         # Escaping evidence is dropped, not read and not reported stale.
-        assert check_evidence_staleness(model, root) == []
+        assert _check_evidence_staleness(model, root) == []
 
 
 # ------------------------------------------------------------------
@@ -2472,7 +2472,7 @@ class TestLoadDocContext:
 # ------------------------------------------------------------------
 
 class TestQuarantineStalePrior:
-    """check_evidence_staleness is wired into the load path: prior
+    """_check_evidence_staleness is wired into the load path: prior
     concepts with drifted evidence are quarantined (state=stale,
     provenance demoted) and study-stale.json carries the re-derive
     signal."""
@@ -2575,6 +2575,7 @@ class TestQuarantineStalePrior:
         inv = prior.invariants[0]
         assert inv.state == "stale"
         assert inv.provenance == "llm_summarized"
+        assert inv.receipt is not None
         assert inv.receipt["verified"] is False
         data = json.loads(
             (out_dir / "study-stale.json").read_text(encoding="utf-8"))
@@ -2599,6 +2600,7 @@ class TestQuarantineStalePrior:
         _quarantine_stale_prior(prior, tmp_path, out_dir)
         assert prior.invariants[0].state == ""
         assert prior.invariants[0].provenance == "verbatim"
+        assert prior.invariants[0].receipt is not None
         assert prior.invariants[0].receipt["verified"] is True
 
     def test_stale_contract_quarantined(self, tmp_path: Path) -> None:
@@ -2630,7 +2632,7 @@ class TestCollectSecurityContextTexts:
     def test_nested_sources_collected(self, tmp_path: Path) -> None:
         from core.concepts.study import (
             _collect_security_context_texts,
-            infer_security_context,
+            _infer_security_context,
         )
 
         sub = tmp_path / "src" / "net"
@@ -2641,7 +2643,7 @@ class TestCollectSecurityContextTexts:
         )
         texts = _collect_security_context_texts(tmp_path)
         assert "src/net/server.c" in texts
-        sc = infer_security_context(texts)
+        sc = _infer_security_context(texts)
         assert sc is not None
         assert sc.attack_surface == "network"
 
@@ -2767,7 +2769,7 @@ class TestPhase2TruncationRecovery:
                 if self.marker_only:
                     err = RuntimeError(
                         "model stopped early (finish_reason=cap)")
-                    err.llm_truncation = True
+                    setattr(err, "llm_truncation", True)
                     raise err
                 raise RuntimeError(
                     TestPhase2TruncationRecovery._TRUNC_MSG)

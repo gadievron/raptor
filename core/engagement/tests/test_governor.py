@@ -36,8 +36,8 @@ from core.engagement.governor import (
     VERDICT_FITS,
     VERDICT_TIGHT,
     VERDICT_UNGATED,
-    assign_depth,
-    depth_label,
+    _assign_depth,
+    _depth_label,
 )
 
 
@@ -293,11 +293,11 @@ class TestTierVocabulary:
             TIER_T2: TriageBucket.INVESTIGATE,
             TIER_T3: TriageBucket.DEEP_DIVE,
         }
-        assert depth_label(TIER_T3) == "T3:deep_dive"
-        assert depth_label(TIER_T0) == "T0:skip"
+        assert _depth_label(TIER_T3) == "T3:deep_dive"
+        assert _depth_label(TIER_T0) == "T0:skip"
         # labels fit the ledger's charset-gated depth slot
         for tier in TIER_BUCKET:
-            assert ledger_mod._DEPTH_RE.fullmatch(depth_label(tier))
+            assert ledger_mod._DEPTH_RE.fullmatch(_depth_label(tier))
 
 
 class TestAssignDepth:
@@ -306,12 +306,12 @@ class TestAssignDepth:
             _row("a1", exposure=[_signal()]),
             _row("a2"), _row("a3"), _row("a4"),
         ])
-        assert assign_depth(doc) == assign_depth(doc)
+        assert _assign_depth(doc) == _assign_depth(doc)
 
     @pytest.mark.parametrize("feature", sorted(
         gov.T3_SIGNAL_FEATURES))
     def test_any_single_signal_earns_t3(self, feature):
-        policy = assign_depth(_doc([
+        policy = _assign_depth(_doc([
             _row("a1", exposure=[_signal(feature)]),
         ]))
         a = policy.by_id()["a1"]
@@ -319,13 +319,13 @@ class TestAssignDepth:
         assert a.signals[0][0] == feature
 
     def test_elevated_interest_is_signal_grade(self):
-        a = assign_depth(_doc([
+        a = _assign_depth(_doc([
             _row("a1", elevated_interest=True),
         ])).by_id()["a1"]
         assert a.tier == TIER_T3 and a.basis == BASIS_SIGNAL
 
     def test_non_signal_exposure_earns_nothing(self):
-        a = assign_depth(_doc([
+        a = _assign_depth(_doc([
             _row("a1", exposure=[_facts_feature()]),
             _row("a2"),  # keeps the sample off a1 deterministically?
         ])).by_id()["a1"]
@@ -333,7 +333,7 @@ class TestAssignDepth:
         assert a.basis != BASIS_SIGNAL
 
     def test_floors_score_independent(self):
-        policy = assign_depth(_doc([
+        policy = _assign_depth(_doc([
             _row(f"e{i}") for i in range(10)
         ] + [
             _row("fam", cls="corpus-family"),
@@ -358,13 +358,13 @@ class TestAssignDepth:
         """M3b covers ALL analysable format tiers — full, near-full
         and core-capable classes each floor at T1 (one probe per
         class so dropping a tier from the analysable set is caught)."""
-        a = assign_depth(_doc([_row("probe", cls=cls)])).by_id()["probe"]
+        a = _assign_depth(_doc([_row("probe", cls=cls)])).by_id()["probe"]
         assert a.floor == TIER_T1
         assert a.tier in (TIER_T1, TIER_T2)
 
     @pytest.mark.parametrize("cls", ["te", "elf-ebpf"])
     def test_classify_only_classes_default_t0(self, cls):
-        a = assign_depth(_doc([_row("probe", cls=cls)])).by_id()["probe"]
+        a = _assign_depth(_doc([_row("probe", cls=cls)])).by_id()["probe"]
         assert a.floor == TIER_T0
         assert a.tier == TIER_T0
 
@@ -374,7 +374,7 @@ class TestAssignDepth:
         then refuse, crashing the run) collapses to the fallback."""
         assert gov._copy_token("évil٣", "unrecognized") \
             == "unrecognized"
-        by = assign_depth(_doc([
+        by = _assign_depth(_doc([
             _row("a1", exposure=[{
                 "feature": "sink_imports",
                 "value": ["exec"],
@@ -417,7 +417,7 @@ class TestAssignDepth:
                 {"name": "libleaf.so", "providers": ["leaf"]},
             ],
         )
-        by = assign_depth(doc).by_id()
+        by = _assign_depth(doc).by_id()
         assert by["mid"].tier == TIER_T2
         assert by["mid"].basis == BASIS_NEEDED_BY_T3
         assert by["mid"].promoted_by == ("cons",)
@@ -433,15 +433,15 @@ class TestAssignDepth:
             reverse_needed=[{"name": "lib.so",
                              "providers": ["prov"]}],
         )
-        by = assign_depth(doc).by_id()
+        by = _assign_depth(doc).by_id()
         assert by["prov"].tier == TIER_T3
         assert by["prov"].basis == BASIS_SIGNAL
         assert by["prov"].promoted_by == ("cons",)
 
     def test_sample_bounded_and_seed_deterministic(self):
         rows = [_row(f"e{i:03d}") for i in range(200)]
-        p1 = assign_depth(_doc(rows))
-        p2 = assign_depth(_doc(list(reversed(rows))))
+        p1 = _assign_depth(_doc(rows))
+        p2 = _assign_depth(_doc(list(reversed(rows))))
         assert p1.sampled_ids == p2.sampled_ids  # row order immaterial
         assert p1.sample_seed == p2.sample_seed
         assert len(p1.sampled_ids) == gov._SAMPLE_MAX
@@ -449,14 +449,14 @@ class TestAssignDepth:
             assert p1.by_id()[aid].basis == BASIS_SAMPLE
             assert p1.by_id()[aid].tier == TIER_T2
         # floor 1 while any low-tier analyzable artifact exists
-        small = assign_depth(_doc([_row("only")]))
+        small = _assign_depth(_doc([_row("only")]))
         assert len(small.sampled_ids) == 1
         # and zero when nothing is eligible
-        none = assign_depth(_doc([_row("f", cls="corpus-family")]))
+        none = _assign_depth(_doc([_row("f", cls="corpus-family")]))
         assert none.sampled_ids == ()
 
     def test_scored_low_vs_verified_low(self):
-        by = assign_depth(_doc([
+        by = _assign_depth(_doc([
             _row("verified", exposure=[_facts_feature()]),
             _row("scored"),
             _row("capped", exposure=[_facts_feature()],
@@ -465,7 +465,7 @@ class TestAssignDepth:
         assert by["verified"].low_exposure_verified is True
         assert by["scored"].low_exposure_verified is False
         assert by["capped"].low_exposure_verified is False
-        counts = assign_depth(_doc([
+        counts = _assign_depth(_doc([
             _row("verified", exposure=[_facts_feature()]),
             _row("scored"),
         ] + [_row(f"pad{i}") for i in range(60)])).counts
@@ -473,7 +473,7 @@ class TestAssignDepth:
         assert counts["scored_low"] >= 1
 
     def test_hostile_extractor_string_collapses_to_fallback(self):
-        by = assign_depth(_doc([
+        by = _assign_depth(_doc([
             _row("a1", exposure=[{
                 "feature": "input_channels",
                 "value": ["network"],
@@ -484,7 +484,7 @@ class TestAssignDepth:
                                      "unrecognized"),)
 
     def test_malformed_rows_skipped(self):
-        policy = assign_depth(_doc([
+        policy = _assign_depth(_doc([
             {"artifact_id": "../evil", "class": "elf-linux"},
             {"no_id": True},
             "not a dict",
@@ -502,7 +502,7 @@ class TestPolicyPersistence:
         doc2 = ledger_mod.load_ledger(out)
         slots2, fresh2 = gov.ensure_policy(out, doc2)
         assert not fresh2
-        assert slots2 == gov.load_assignments(doc2)
+        assert slots2 == gov._load_assignments(doc2)
 
     def test_amended_slot_survives_resume(self, tmp_path):
         """S15: resume consumes the AMENDED policy, never launch
@@ -607,12 +607,12 @@ class TestSampleNonce:
         offline and byte-tweak an artifact until it dodges. Different
         nonces over the SAME id set must be able to differ."""
         rows = [_row(f"e{i:03d}") for i in range(60)]
-        p_zero = assign_depth(_doc(rows), sample_nonce="0" * 32)
-        p_ff = assign_depth(_doc(rows), sample_nonce="f" * 32)
+        p_zero = _assign_depth(_doc(rows), sample_nonce="0" * 32)
+        p_ff = _assign_depth(_doc(rows), sample_nonce="f" * 32)
         assert p_zero.sample_seed != p_ff.sample_seed
         assert p_zero.sampled_ids != p_ff.sampled_ids
         # while the SAME nonce stays deterministic (resume-safe)
-        again = assign_depth(_doc(list(reversed(rows))),
+        again = _assign_depth(_doc(list(reversed(rows))),
                              sample_nonce="0" * 32)
         assert again.sampled_ids == p_zero.sampled_ids
 
@@ -945,15 +945,15 @@ class TestFeasibility:
             ledger_mod.set_artifact_policy(out, aid,
                                            policy=_t3_slot(slots[aid]))
         doc = ledger_mod.load_ledger(out)
-        want = gov.policy_want(doc)[0]
+        want = gov._policy_want(doc)[0]
         assert want == 225.0  # 3 × T3 fallback
-        assert gov.launch_feasibility(doc, want).verdict \
+        assert gov._launch_feasibility(doc, want).verdict \
             == VERDICT_FITS
-        assert gov.launch_feasibility(doc, want / 2 + 1).verdict \
+        assert gov._launch_feasibility(doc, want / 2 + 1).verdict \
             == VERDICT_TIGHT
-        assert gov.launch_feasibility(doc, want / 2 - 1).verdict \
+        assert gov._launch_feasibility(doc, want / 2 - 1).verdict \
             == VERDICT_CONFLICT
-        assert gov.launch_feasibility(doc, None).verdict \
+        assert gov._launch_feasibility(doc, None).verdict \
             == VERDICT_UNGATED  # no envelope: distinct state, not a pass
 
     def test_unattended_conflict_parks_before_spend(self, tmp_path):
@@ -999,11 +999,11 @@ class TestFeasibility:
             ledger_mod.set_artifact_policy(out, aid,
                                            policy=_t3_slot(slots[aid]))
         gov.set_envelope(out, 500.0)
-        gov.park_artifact(out, ids[0], "operator")
+        gov._park_artifact(out, ids[0], "operator")
         gov.reserve_segment(out, ids[1], 1)
         gov.reconcile_segment(out, ids[1], 1.0)
         doc = ledger_mod.load_ledger(out)
-        want, by_tier, _src = gov.policy_want(doc)
+        want, by_tier, _src = gov._policy_want(doc)
         assert want == 75.0  # only ids[2] still wants
         assert by_tier == {"T3": 75.0}
 
@@ -1022,7 +1022,7 @@ class TestFeasibility:
         res = gov.reserve_segment(out, aid, 1)
         assert res and res["reserved_usd"] == 75.0
         doc = ledger_mod.load_ledger(out)
-        want, _by_tier, _src = gov.policy_want(doc)
+        want, _by_tier, _src = gov._policy_want(doc)
         assert want == 0.0  # the open reservation is not re-counted
         # the resume fits and never parks
         v = gov.enforce_feasibility(out, doc, 75.0, attended=False)
@@ -1076,7 +1076,7 @@ class TestDegradationLadder:
         assert step == {"action": "sample_revoked",
                         "artifact_id": sampled[0], "tier": TIER_T1}
         doc = ledger_mod.load_ledger(out)
-        slot = gov.load_assignments(doc)[sampled[0]]
+        slot = gov._load_assignments(doc)[sampled[0]]
         assert slot["tier"] == TIER_T1
         assert slot["basis"] == "sample_revoked"
         # S15: the amendment trail records the degradation, and a
@@ -1182,7 +1182,7 @@ class TestDegradationLadder:
         out, doc = _build(tmp_path, names=("alpha",))
         slots, _fresh = gov.ensure_policy(out, doc)
         aid = next(iter(slots))
-        gov.park_artifact(out, aid, "operator")
+        gov._park_artifact(out, aid, "operator")
         assert gov.apply_degradation(out, reason="over_budget") \
             is None
 

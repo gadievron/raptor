@@ -74,6 +74,95 @@ class RowMacKeyTmpDirCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+        # Only the reviewed sequential, namespace-preserving key cases opt in.
+        import sys
+        if sys.platform != "linux":
+            return
+        eligible = {
+            'TestEncodingInjectivity': ('test_delimiter_style_value_does_not_collide', 'test_empty_map_and_empty_field', 'test_field_content_swap_does_not_collide', 'test_key_value_boundary_shift_does_not_collide', 'test_value_containing_separator_does_not_collide'),
+            'TestKeyLifecycle': ('test_existing_key_reused_not_rotated', 'test_key_replacement_fails_old_tokens', 'test_lazy_create_permissions'),
+            'TestMintVerify': ('test_any_field_change_fails', 'test_empty_or_malformed_token_fails', 'test_insertion_order_irrelevant', 'test_missing_or_extra_field_fails', 'test_roundtrip', 'test_token_case_and_whitespace_tolerated'),
+            'TestShortOrEmptyKeyRefused': ('test_empty_key_file_refused', 'test_empty_key_refused_immediately_without_retry_stall', 'test_mint_refuses_on_short_key', 'test_refusal_is_loud', 'test_short_key_file_refused', 'test_short_key_never_used_never_replaced', 'test_verify_demotes_on_short_key'),
+            'TestStampStrip': ('test_multiline_content_supported', 'test_stamp_strip_roundtrip', 'test_strip_idempotent'),
+        }
+        concrete = type(self)
+        if (globals().get(concrete.__name__) is not concrete
+                or self._testMethodName not in eligible.get(concrete.__name__, ())):
+            return
+        from contextlib import contextmanager
+        from core.security import mac_key
+        from core.security import _journal_child_descriptors as descriptors
+        from core.security import _private_key_store as store
+        from core.startup import _journal_initial_origin as origin
+
+        expected_key_path = self.key_path
+
+        def require_clean_phase():
+            mac_key._normal_denial_process()
+            assert store._STORE is None and not store._FAILURE
+            assert origin._CURRENT.get() is None
+            assert mac_key._NORMAL_DENIAL_ACTIVE is None
+            assert not mac_key._NORMAL_DENIAL_FAILURE
+            assert not mac_key._NORMAL_DENIAL_SEALED
+            assert not mac_key._NORMAL_DENIAL_IMPORT_PENDING
+            assert not mac_key._NORMAL_DENIAL_PREPARING
+            assert mac_key._NORMAL_DENIAL_CALLBACK is None
+            assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+            assert mac_key._NORMAL_PARENT_DATA.get() is None
+            assert not mac_key._RETAINED_KEYS
+            assert descriptors.active_scope() is None
+            assert not descriptors._UNCERTAIN
+
+        @contextmanager
+        def owned_metadata_lifetime():
+            # Refuse inherited mutexes before acquisition, including empty ones.
+            mac_key._normal_denial_process()
+            with mac_key._NORMAL_DENIAL_LOCK:
+                require_clean_phase()
+                assert mac_key._NORMAL_METADATA_SCOPE is None
+                assert not mac_key._NORMAL_DENIAL_RECORDS
+                assert not descriptors._ACTIVE
+                scope = mac_key._original_process_metadata_scope()
+                try:
+                    yield
+                finally:
+                    # No cleanup of a launch, uncertain effect or foreign owner.
+                    require_clean_phase()
+                    assert mac_key._NORMAL_METADATA_SCOPE is scope
+                    assert descriptors._ACTIVE == {scope}
+                    owned = tuple(mac_key._NORMAL_DENIAL_RECORDS.items())
+                    assert len(owned) <= 1
+                    if owned:
+                        expected = mac_key._retained_fd_identity(
+                            os.stat(expected_key_path, follow_symlinks=False))
+                        assert owned[0][0] == expected
+                    tokens = []
+                    for identity, owner in owned:
+                        assert owner.identity == identity
+                        owner.require_current()
+                        for record in owner.records:
+                            token = record["child_token"]
+                            assert token.scope is scope
+                            tokens.append(token)
+                    assert len(tokens) == len(scope.records)
+                    assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                    faults = []
+                    for _, owner in owned:
+                        faults.extend(mac_key._retire_key_fd_records(owner.records))
+                    faults.extend(scope.retire())
+                    assert not faults, "owned metadata retirement failed; worker must exit"
+                    assert scope.closed and scope not in descriptors._ACTIVE
+                    assert all(token.state == "closed" for token in tokens)
+                    for identity, owner in owned:
+                        assert mac_key._NORMAL_DENIAL_RECORDS[identity] is owner
+                        del mac_key._NORMAL_DENIAL_RECORDS[identity]
+                    mac_key._NORMAL_METADATA_SCOPE = None
+                    # Preserve generation, uncertainty flags and atfork hooks.
+
+        # unittest cleanup is LIFO: retire before patcher.stop and tmp.cleanup.
+        # A dirty/failed worker is not made reusable by this fixture.
+        self.enterContext(owned_metadata_lifetime())
+
 
 class TestMintVerify(RowMacKeyTmpDirCase):
     def test_roundtrip(self):

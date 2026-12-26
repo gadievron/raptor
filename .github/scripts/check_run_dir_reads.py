@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from collections.abc import Callable
 import json
 import re
 import sys
@@ -225,15 +226,17 @@ class _Visitor(ast.NodeVisitor):
         self.raw: list[tuple[int, str, str]] = []      # lineno, artifact, prim
         self.hardened: list[tuple[int, str, str]] = []
         self._name_artifacts: dict[str, str] = {}
-        self._visitor_methods = {}
+        self._visitor_methods: dict[type[ast.AST], Callable[..., None]] = {}
 
     def visit(self, node: ast.AST) -> None:
         kind = type(node)
         method = self._visitor_methods.get(kind)
         if method is None:
-            method = getattr(type(self), "visit_" + kind.__name__, type(self).generic_visit)
-            self._visitor_methods[kind] = method
-        method(self, node)
+            selected = getattr(type(self), "visit_" + kind.__name__, type(self).generic_visit)
+            self._visitor_methods[kind] = selected
+            selected(self, node)
+        else:
+            method(self, node)
 
     def visit_Name(self, node: ast.Name) -> None:
         # Parents inspect identifiers/literals through _literals_in; their

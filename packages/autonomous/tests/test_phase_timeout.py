@@ -193,6 +193,50 @@ class RunCommandStreamingTimeoutTests(unittest.TestCase):
         )
 
 
+    def test_timeout_before_spawn_preserves_original_exception(self):
+        run_command_streaming = self._import_helper()
+        failure = subprocess.TimeoutExpired(["owned-program"], 1)
+        kill = mock.Mock()
+        config = run_command_streaming.__globals__["RaptorConfig"]
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(config, "get_safe_env", return_value={}),
+            mock.patch.object(config, "llm_routing_env", return_value={}),
+            mock.patch.dict(run_command_streaming.__globals__, {
+                "_parent_death_preexec": lambda: None,
+                "_export_disable_consent": lambda env: None,
+                "_kill_process_tree": kill,
+            }),
+            mock.patch("subprocess.Popen", side_effect=failure) as spawn,
+        ):
+            with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                run_command_streaming(["owned-program"], "test", timeout=1)
+        self.assertIs(caught.exception, failure)
+        spawn.assert_called_once()
+        kill.assert_not_called()
+
+    def test_ordinary_spawn_failure_keeps_existing_error_return(self):
+        run_command_streaming = self._import_helper()
+        failure = OSError("owned spawn refusal")
+        kill = mock.Mock()
+        config = run_command_streaming.__globals__["RaptorConfig"]
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(config, "get_safe_env", return_value={}),
+            mock.patch.object(config, "llm_routing_env", return_value={}),
+            mock.patch.dict(run_command_streaming.__globals__, {
+                "_parent_death_preexec": lambda: None,
+                "_export_disable_consent": lambda env: None,
+                "_kill_process_tree": kill,
+            }),
+            mock.patch("subprocess.Popen", side_effect=failure) as spawn,
+        ):
+            result = run_command_streaming(["owned-program"], "test", timeout=1)
+        self.assertEqual(result, (-1, "", "owned spawn refusal"))
+        spawn.assert_called_once()
+        kill.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
 

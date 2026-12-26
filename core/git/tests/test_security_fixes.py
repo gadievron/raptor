@@ -8,7 +8,7 @@ from core.git.security_fixes import (
     GREP_UNION,
     SECURITY_FIX_PATTERNS,
     classify,
-    is_security_fix,
+    _is_security_fix,
     match_categories,
 )
 
@@ -56,7 +56,7 @@ class TestIsSecurityFix:
             "this bug is remotely exploitable",
             "patch vulnerability in session handling",
         ):
-            assert is_security_fix(msg), msg
+            assert _is_security_fix(msg), msg
 
     def test_negatives(self):
         for msg in (
@@ -66,11 +66,11 @@ class TestIsSecurityFix:
             "add feature flag for dark mode",
             "",
         ):
-            assert not is_security_fix(msg), msg
+            assert not _is_security_fix(msg), msg
 
     def test_case_insensitive(self):
-        assert is_security_fix("FIX BUFFER OVERFLOW")
-        assert is_security_fix("Use After Free in x")
+        assert _is_security_fix("FIX BUFFER OVERFLOW")
+        assert _is_security_fix("Use After Free in x")
 
 
 class TestClassify:

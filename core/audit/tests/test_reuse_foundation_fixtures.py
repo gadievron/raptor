@@ -37,6 +37,15 @@ def _fold(target, tmp_path, fields):
     return covered, sink, stats
 
 
+@pytest.fixture
+def _owned_foundation_metadata(owned_target, tmp_path):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+        yield
+
+
+@pytest.mark.usefixtures("_owned_foundation_metadata")
 def test_rendered_source_selected_foundation_reaches_reuse(owned_target, tmp_path):
     fields = current_foundation_fields(owned_target, "unit.c", 1, 1)
     history = fields["review_claims"]
@@ -57,6 +66,7 @@ def test_omitted_selected_core_is_not_current(owned_target):
     assert not review_has_current_foundation(history, source=_SOURCE, file="unit.c")
 
 
+@pytest.mark.usefixtures("_owned_foundation_metadata")
 def test_changed_owned_source_does_not_reuse_receipt(owned_target, tmp_path):
     fields = current_foundation_fields(owned_target, "unit.c", 1, 1)
     (owned_target / "unit.c").write_text(_SOURCE.replace("x + 1", "x + 2"))

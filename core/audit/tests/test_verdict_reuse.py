@@ -116,6 +116,7 @@ def _gap_keys(gaps):
 
 
 class TestFoldReuseEligibility:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_eligible_entry_lands_in_sink_and_stays_covered(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(tmp_path, _entry(target))
@@ -128,6 +129,7 @@ class TestFoldReuseEligibility:
         assert "auth.c:check_pw" in sink
         assert sink["auth.c:check_pw"].verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_findings_are_reusable_too(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -140,6 +142,7 @@ class TestFoldReuseEligibility:
         )
         assert sink["auth.c:check_pw"].verdict == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_hash_mismatch_never_in_sink(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -153,6 +156,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_legacy_entry_without_hash_suppressed_not_reused(self, tmp_path):
         """Authentic legacy hashless history cannot establish current coverage."""
         target = _write_target(tmp_path)
@@ -165,6 +169,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_provisional_row_resurfaces_with_reuse_on(self, tmp_path):
         """A provisional (unfinalized cadence-tick) finding row is not
         a settled verdict: no import, no suppression."""
@@ -180,6 +185,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_provisional_row_gets_no_plain_fold_credit(self, tmp_path):
         """With verdict reuse OFF the fold must not credit a
         provisional row either — plain coverage credit would silently
@@ -195,6 +201,7 @@ class TestFoldReuseEligibility:
         )
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_provisional_skip_counted_in_reuse_stats(self, tmp_path):
         """The pre-hash provisional screen still feeds the run
         summary's not-reusable split (it went silent when the screen
@@ -211,6 +218,7 @@ class TestFoldReuseEligibility:
         )
         assert stats == {"auth.c:check_pw": "provisional"}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_context_reduced_verdict_resurfaces(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -227,6 +235,7 @@ class TestFoldReuseEligibility:
             "reuse enabled it must re-review, not stay suppressed"
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_verdict_never_reused(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(tmp_path, _entry(target, verdict="error"))
@@ -238,6 +247,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_model_change_resurfaces(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(tmp_path, _entry(target, model="model-a"))
@@ -249,6 +259,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_default_model_run_cannot_compare_and_reuses(self, tmp_path):
         # Current run on the default/session model: no stable name to
         # compare against — the model gate is skipped (documented).
@@ -261,6 +272,7 @@ class TestFoldReuseEligibility:
         )
         assert "auth.c:check_pw" in sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_strategy_change_resurfaces(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -275,6 +287,7 @@ class TestFoldReuseEligibility:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_strategy_order_and_duplicates_do_not_block(self, tmp_path):
         # The recorded strategy ORDER (and any duplicate) is
         # presentation, not review context — the eligibility compare
@@ -296,6 +309,7 @@ class TestFoldReuseEligibility:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reuse_disabled_keeps_plain_fold(self, tmp_path):
         # reuse_sink=None (--no-verdict-reuse): hash-verified entries
         # suppress silently, exactly the pre-reuse behaviour — even
@@ -329,11 +343,13 @@ class TestReuseBlockedStats:
         )
         return stats, sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_context_reduced_counted(self, tmp_path):
         stats, sink = self._stats_for(tmp_path, {"context_reduced": True})
         assert stats == {"auth.c:check_pw": "context_reduced"}
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_model_changed_counted(self, tmp_path):
         stats, sink = self._stats_for(
             tmp_path, {"model": "model-b"}, current_model="model-a",
@@ -341,6 +357,7 @@ class TestReuseBlockedStats:
         assert stats == {"auth.c:check_pw": "model_changed"}
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_strategy_changed_counted(self, tmp_path):
         stats, sink = self._stats_for(
             tmp_path, {"strategies": ["some_retired_strategy"]},
@@ -348,11 +365,13 @@ class TestReuseBlockedStats:
         assert stats == {"auth.c:check_pw": "strategy_changed"}
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_eligible_entry_counts_nothing(self, tmp_path):
         stats, sink = self._stats_for(tmp_path, {})
         assert stats == {}
         assert "auth.c:check_pw" in sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_key_refused_in_both_folds_counts_once(self, tmp_path):
         # A resumed project run screens the same function in its OWN
         # journal fold AND the project-index fold. Refused twice, it
@@ -425,6 +444,7 @@ class TestCorrectiveStrategyBackfill:
         fields.update(over)
         return _entry(target, **fields)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrective_empty_row_reuses_via_same_run_sibling(
             self, tmp_path):
         """Legacy None-end corrective history remains visible for fresh review."""
@@ -441,6 +461,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corrective_empty_row_reuses_via_same_run_sibling_measured_current(
             self, tmp_path):
         """Separately measured current history preserves the strategy contract."""
@@ -460,6 +481,7 @@ class TestCorrectiveStrategyBackfill:
         # The FINAL verdict (the corrective row's) is what reuses.
         assert sink["auth.c:check_pw"].verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_deepen_shape_reuses_via_same_hash_sibling(self, tmp_path):
         # Deepen-shaped corrective: full span + full-span hash, but a
         # different run than the populated sibling — donation matches
@@ -481,6 +503,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink["auth.c:check_pw"].verdict == "clean"
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_strategy_regression_still_refused(self, tmp_path):
         """Legacy None-end corrective history remains visible for fresh review."""
         target = _write_target(tmp_path)
@@ -501,6 +524,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_strategy_regression_still_refused_measured_current(self, tmp_path):
         """Separately measured current history preserves the strategy contract."""
         # The sibling proves the review was briefed with a SUPERSET of
@@ -527,6 +551,7 @@ class TestCorrectiveStrategyBackfill:
         assert "auth.c:check_pw" in _gap_keys(gaps)
         assert stats == {"auth.c:check_pw": "strategy_changed"}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_empty_row_without_sibling_still_refused(self, tmp_path):
         # No populated sibling: the pre-backfill guard holds — an
         # empty record only matches a currently-empty inference.
@@ -541,6 +566,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unrelated_sibling_never_donates(self, tmp_path):
         # A populated row from another run AND another source snapshot
         # (different hash) is not evidence of this row's briefing.
@@ -560,6 +586,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_mechanical_echo_sibling_never_donates(self, tmp_path):
         """Legacy None-end corrective history remains visible for fresh review."""
         target = _write_target(tmp_path)
@@ -580,6 +607,7 @@ class TestCorrectiveStrategyBackfill:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_mechanical_echo_sibling_never_donates_measured_current(self, tmp_path):
         """Separately measured current history preserves the strategy contract."""
         # When a post-loop pattern hit triggered the correction, the
@@ -804,6 +832,7 @@ class TestImportReusedVerdicts:
         assert n == 1
         assert result.clean == 1
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_journal_records_reuse_provenance(self, tmp_path, monkeypatch):
         import core.audit.orchestrator as orch
         monkeypatch.setattr(
@@ -842,6 +871,7 @@ class TestImportReusedVerdicts:
 
 
 class TestContextReducedJournalled:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_collector_records_context_reduced(self, tmp_path):
         from core.audit.collector import Collector
         from core.audit.orchestrator import ReviewOutcome
@@ -872,6 +902,7 @@ class TestFoldDriftFailClosed:
     stale verdict was reused as hash-verified at $0 — while
     compute_drift flags the identical cases as drift."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_deleted_file_resurfaces_as_gap(self, tmp_path):
         target = _write_target(tmp_path)
         entry = _entry(target)
@@ -885,6 +916,7 @@ class TestFoldDriftFailClosed:
         assert "auth.c:check_pw" in _gap_keys(gaps)
         assert "auth.c:check_pw" not in sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_out_of_range_span_resurfaces_as_gap(self, tmp_path):
         """The recorded span is beyond the current file's end — the
         current hash is '' and must read as drift, never verified."""
@@ -903,6 +935,7 @@ class TestFoldDriftFailClosed:
         assert "auth.c:check_pw" in _gap_keys(gaps)
         assert "auth.c:check_pw" not in sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_intact_file_still_folds_covered(self, tmp_path):
         """Positive control: verification still passes when nothing
         drifted."""
@@ -948,6 +981,7 @@ class TestContextStaleness:
             reuse_sink=sink, current_model="model-a",
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_relevant_new_concept_resurfaces(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -958,6 +992,7 @@ class TestContextStaleness:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_irrelevant_new_concept_stays_reused(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -972,6 +1007,7 @@ class TestContextStaleness:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_matching_hash_stays_reused(self, tmp_path):
         from core.coverage.journal import domain_model_context
         target = _write_target(tmp_path)
@@ -985,6 +1021,7 @@ class TestContextStaleness:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_legacy_entry_without_dm_hash_stays_reused(self, tmp_path):
         # No knowledge-state evidence → keep historical suppression
         # (same precedent as source_hash) — no storm on upgrade.
@@ -996,6 +1033,7 @@ class TestContextStaleness:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_concept_already_available_stays_reused(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(tmp_path, _entry(
@@ -1008,6 +1046,7 @@ class TestContextStaleness:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_new_invariant_on_known_concept_resurfaces(self, tmp_path):
         # CopyFail shape: the concept was known at review time, but
         # the study loop later resolved a NEW invariant under it.
@@ -1026,6 +1065,7 @@ class TestContextStaleness:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unstamped_concept_is_storm_safe(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -1040,6 +1080,7 @@ class TestContextStaleness:
 
 
 class TestModelIdentityNormalisation:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_route_prefixed_current_model_reuses_wire_form_entry(self, tmp_path):
         # Journal records the resolved wire name; the run pins the
         # bedrock/ override string. Same model — must reuse, not
@@ -1056,6 +1097,7 @@ class TestModelIdentityNormalisation:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_genuinely_different_model_still_blocks(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -1173,6 +1215,7 @@ class TestProvisionalFourPathMatrix:
             )
         return covered, sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     @pytest.mark.parametrize(
         ("cross_run", "reuse_on"),
         [(False, False), (False, True), (True, False), (True, True)],
@@ -1192,6 +1235,7 @@ class TestProvisionalFourPathMatrix:
         if sink is not None:
             assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     @pytest.mark.parametrize(
         ("cross_run", "reuse_on"),
         [(False, False), (False, True), (True, False), (True, True)],
@@ -1271,6 +1315,7 @@ class TestSliceStampReuse:
         _write_domain_model(project, concepts=concepts)
         self._clear_model_cache()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unchanged_slice_survives_model_regeneration(self, tmp_path):
         target = _write_target(tmp_path)
         project = tmp_path / "project"
@@ -1291,6 +1336,7 @@ class TestSliceStampReuse:
         assert "auth.c:check_pw" in sink
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_changed_slice_resurfaces(self, tmp_path):
         target = _write_target(tmp_path)
         project = tmp_path / "project"
@@ -1309,6 +1355,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_missing_stamp_keeps_whole_model_behaviour(self, tmp_path):
         target = _write_target(tmp_path)
         project = _project_with(
@@ -1320,6 +1367,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_mismatching_stamp_never_blocks_diff_granted_reuse(
         self, tmp_path,
     ):
@@ -1382,6 +1430,7 @@ class TestSliceStampReuse:
             reuse_sink=sink, current_model="model-a",
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_moved_function_recomputes_slice_at_verified_span(
         self, tmp_path,
     ):
@@ -1412,6 +1461,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_moved_function_with_unchanged_slice_still_reuses(
         self, tmp_path,
     ):
@@ -1471,6 +1521,7 @@ class TestSliceStampReuse:
             project / "run2", target, "auth.c", "check_pw",
             line_start, None)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unmoved_row_without_line_end_keeps_reuse_via_raw_window(
         self, tmp_path,
     ):
@@ -1507,6 +1558,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_moved_function_without_line_end_recomputes_full_window(
         self, tmp_path,
     ):
@@ -1545,6 +1597,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_sibling_row_without_line_end_keeps_reuse_at_recorded_site(
         self, tmp_path,
     ):
@@ -1623,6 +1676,7 @@ class TestSliceStampReuse:
         ), encoding="utf-8")
         return target
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_stamped_line_dropped_from_checklist_resurfaces(
         self, tmp_path,
     ):
@@ -1672,6 +1726,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_measured_stamp_blind_to_widened_prompt_window_resurfaces(
         self, tmp_path,
     ):
@@ -1710,6 +1765,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_row_without_line_end_on_measured_item_still_re_reviews(
         self, tmp_path,
     ):
@@ -1751,6 +1807,7 @@ class TestSliceStampReuse:
         assert sink == {}
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_first_listed_same_named_item_never_speaks_for_the_site(
         self, tmp_path,
     ):
@@ -1839,12 +1896,15 @@ class TestSliceStampReuse:
         assert sink["auth.c:check_pw"].verdict == "clean"
         assert {g["line_start"] for g in gaps} == {1}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_measured_current_sibling_reuses_only_recorded_site(self, tmp_path):
         self._measured_second_site(tmp_path, decoy_first=False)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_measured_current_second_site_reuses_with_first_decoy(self, tmp_path):
         self._measured_second_site(tmp_path, decoy_first=True)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_truncated_stamp_prefix_never_short_circuits(self, tmp_path):
         """Full-string equality pin: a stamp that is a strict PREFIX
         of the recomputed slice hash must not short-circuit fresh.
@@ -1913,6 +1973,7 @@ class TestSliceStampReuse:
         assert stale is not None
         assert "cred_cache_rules" in stale
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_recompute_error_falls_back_to_re_review(
         self, tmp_path, monkeypatch,
     ):

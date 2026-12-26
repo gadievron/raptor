@@ -16,7 +16,7 @@ def test_native_chunks_preserve_leading_lf_and_file_order(monkeypatch):
 
     monkeypatch.setattr(dispatch, '_IOCTL_CASE_RE', Observed())
     gaps = [{'file': 'b.c' if i % 2 else 'a.c', 'name': f'f{i}', 'source': f'body{i}'} for i in range(10)]
-    assert dispatch.find_dispatch_members(gaps) == {}
+    assert dispatch._find_dispatch_members(gaps) == {}
     assert seen == [''.join('\nbody' + str(i) for i in range(0, 10, 2)), ''.join('\nbody' + str(i) for i in range(1, 10, 2))]
 
 
@@ -29,7 +29,7 @@ def test_foreign_gap_mappings_retain_one_pass_operations():
             return super().get(key, default)
 
     gaps = [Gap(file='a.c', name=f'f{i}', source=f'.read = f{i},') for i in range(8)]
-    assert len(dispatch.find_dispatch_members(gaps)['a.c']) == 8
+    assert len(dispatch._find_dispatch_members(gaps)['a.c']) == 8
     assert calls == ['file', 'name', 'source'] * 8
 
 
@@ -42,7 +42,7 @@ def test_source_adapters_retain_concatenation_operations():
             return other + str(self)
 
     gaps = [{'file': 'a.c', 'name': f'f{i}', 'source': Source(f'.read = f{i},')} for i in range(8)]
-    assert len(dispatch.find_dispatch_members(gaps)['a.c']) == 8
+    assert len(dispatch._find_dispatch_members(gaps)['a.c']) == 8
     assert len(calls) == 8
     assert calls[0] == '\n' and calls[1] == '\n.read = f0,\n'
 
@@ -62,7 +62,7 @@ def _legacy_handlers(members):
 def test_suffixes_keep_first_available_key_including_literal_suffix_collisions(monkeypatch):
     fields = ['read', 'read#2', 'read', 'read#3', 'read', 'read#2', 'read'] * 20
     members = [dispatch.DispatchMember(f'f{i}', 'a.c', field) for i, field in enumerate(fields)]
-    monkeypatch.setattr(dispatch, 'find_dispatch_members', lambda gaps: {'a.c': members})
+    monkeypatch.setattr(dispatch, '_find_dispatch_members', lambda gaps: {'a.c': members})
     assert dispatch.build_dispatch_tables([])[0].handlers == _legacy_handlers(members)
 
 
@@ -83,7 +83,7 @@ def test_foreign_field_keys_keep_hash_and_equality_operations(monkeypatch):
     expected = _legacy_handlers(members)
     expected_ops = operations.copy()
     operations.clear()
-    monkeypatch.setattr(dispatch, 'find_dispatch_members', lambda gaps: {'a.c': members})
+    monkeypatch.setattr(dispatch, '_find_dispatch_members', lambda gaps: {'a.c': members})
     assert dispatch.build_dispatch_tables([])[0].handlers == expected
     assert operations == expected_ops
 
@@ -91,7 +91,7 @@ def test_foreign_field_keys_keep_hash_and_equality_operations(monkeypatch):
 def test_capability_membership_keeps_first_occurrence_order():
     source = ' '.join(f'capable(CAP_{i % 200})' for i in range(600))
     source += ' ns_capable(ns, CAP_EXTRA) capable(CAP_0)'
-    caps = dispatch.find_capability_checks([{'file': 'a.c', 'name': 'f', 'source': source}])
+    caps = dispatch._find_capability_checks([{'file': 'a.c', 'name': 'f', 'source': source}])
     assert caps['a.c']['f'] == [f'CAP_{i}' for i in range(200)] + ['CAP_EXTRA']
 
 
@@ -116,14 +116,14 @@ def test_foreign_capability_capture_retains_list_equality_operations(monkeypatch
             return iter(SimpleNamespace(group=lambda index, value=value: value) for value in values)
 
     monkeypatch.setattr(dispatch, '_CAPABILITY_PATTERNS', [Pattern()])
-    result = dispatch.find_capability_checks([{'file': 'a.c', 'name': 'f', 'source': 'source'}])
+    result = dispatch._find_capability_checks([{'file': 'a.c', 'name': 'f', 'source': 'source'}])
     assert result['a.c']['f'] == expected and operations == expected_ops
 
 
 def test_missing_member_lists_are_fresh_and_keep_member_order(monkeypatch):
     members = [dispatch.DispatchMember('b', 'a.c'), dispatch.DispatchMember('a', 'a.c')]
-    monkeypatch.setattr(dispatch, 'find_dispatch_members', lambda gaps: {'a.c': members})
-    monkeypatch.setattr(dispatch, 'find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B']}})
+    monkeypatch.setattr(dispatch, '_find_dispatch_members', lambda gaps: {'a.c': members})
+    monkeypatch.setattr(dispatch, '_find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B']}})
     rows = dispatch.check_capability_displacement([])
     assert [r.capability for r in rows] == ['CAP_A', 'CAP_B']
     assert rows[0].dispatch_members_without == rows[1].dispatch_members_without == ['b', 'a']
@@ -144,8 +144,8 @@ def test_foreign_members_keep_accesses_even_for_suppressed_capability(monkeypatc
             return self.value
 
     members = [Member('a'), Member('b')]
-    monkeypatch.setattr(dispatch, 'find_dispatch_members', lambda gaps: {'a.c': members})
-    monkeypatch.setattr(dispatch, 'find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B'], 'a': ['CAP_A']}})
+    monkeypatch.setattr(dispatch, '_find_dispatch_members', lambda gaps: {'a.c': members})
+    monkeypatch.setattr(dispatch, '_find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B'], 'a': ['CAP_A']}})
     rows = dispatch.check_capability_displacement([])
     assert [r.capability for r in rows] == ['CAP_B']
     assert operations == ['a', 'b', 'a', 'b', 'b', 'a', 'a', 'b', 'b']
@@ -277,8 +277,8 @@ def test_replaced_sorter_keeps_bound_queries_after_sort_callbacks(monkeypatch):
 
 def test_result_constructor_override_can_update_members_between_rows(monkeypatch):
     members = [dispatch.DispatchMember('a', 'a.c'), dispatch.DispatchMember('b', 'a.c')]
-    monkeypatch.setattr(dispatch, 'find_dispatch_members', lambda gaps: {'a.c': members})
-    monkeypatch.setattr(dispatch, 'find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B']}})
+    monkeypatch.setattr(dispatch, '_find_dispatch_members', lambda gaps: {'a.c': members})
+    monkeypatch.setattr(dispatch, '_find_capability_checks', lambda gaps: {'a.c': {'init': ['CAP_A', 'CAP_B']}})
     actual = dispatch.CapabilityDisplacement
 
     def observed(**kwargs):

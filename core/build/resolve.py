@@ -118,7 +118,8 @@ def _build_command_slots(
             return {}
         if not run_target_matches_project(target, run_dir):
             return {}
-        data = load_json(PROJECTS_DIR / f"{name}.json")
+        projects_dir: Path = PROJECTS_DIR
+        data = load_json(projects_dir / f"{name}.json")
         if not isinstance(data, dict):
             return {}
         raw = (data.get("settings") or {}).get("build-command")

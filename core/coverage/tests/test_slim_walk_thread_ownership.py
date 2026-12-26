@@ -80,6 +80,7 @@ def _exercise(tmp_path, error, index, after):
                 assert not worker.is_alive()
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 @pytest.mark.parametrize("error", [OSError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize("index", [0, 1])
 @pytest.mark.parametrize("after", [False, True])
@@ -87,5 +88,6 @@ def test_slim_walk_start_errors_retire_started_workers(tmp_path, error, index, a
     _exercise(tmp_path, error, index, after)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_native_concurrent_walks_keep_assertions_and_retire_workers(tmp_path):
     _exercise(tmp_path, None, 1, True)

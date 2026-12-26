@@ -364,7 +364,7 @@ def probe_mkfifo_on_drvfs(ctx: Context) -> ProbeResult:
     except OSError as exc:
         return ProbeResult(STATUS_PASS,
                            value=f"OSError errno={exc.errno} "
-                                 f"({errno.errorcode.get(exc.errno, '?')})",
+                                 f"({errno.errorcode.get(exc.errno, '?') if exc.errno is not None else '?'})",
                            expected="mkfifo fails on drvfs/9p")
     os.unlink(target)
     return ProbeResult(STATUS_FAIL, value="mkfifo succeeded",

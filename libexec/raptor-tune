@@ -179,7 +179,7 @@ def _show() -> None:
     for name, value, unit in fields:
         raw_val = raw.get(name, _DEFAULTS.get(name))
         if raw_val == "auto":
-            shown = value
+            shown: int | str = value
             if name == "codeql_threads" and value == 0:
                 shown = f"all {info['cpus']}" if info["cpus"] else "all"
             if name == "joern_cpg_timeout_s" and value == 0:

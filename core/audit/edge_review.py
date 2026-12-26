@@ -112,7 +112,7 @@ _EDGE_SYSTEM_PROMPT = (
 )
 
 
-def edge_callee_id(callee_file: str, callee: str) -> str:
+def _edge_callee_id(callee_file: str, callee: str) -> str:
     """Canonical ``edge_callee`` value ("callee_file:callee",
     file component percent-encoded like every journal key)."""
     return f"{encode_key_file(callee_file)}:{callee}"
@@ -121,7 +121,7 @@ def edge_callee_id(callee_file: str, callee: str) -> str:
 def edge_key(rec: dict[str, Any]) -> str:
     """The journal ``entry.key`` an obligation's review will carry."""
     base = make_function_key(rec["caller_file"], rec["caller"])
-    return f"{base}->{edge_callee_id(rec['callee_file'], rec['callee'])}"
+    return f"{base}->{_edge_callee_id(rec['callee_file'], rec['callee'])}"
 
 
 def edge_source_hash(
@@ -328,7 +328,7 @@ def _edge_knowledge_block(
         return ""
 
 
-def build_edge_prompt(
+def _build_edge_prompt(
     rec: dict[str, Any],
     caller_src: str,
     callee_src: str,
@@ -588,7 +588,7 @@ def run_edge_pass(
                 Path(config.target_path), rec["caller_file"], caller_span)
             callee_src = _read_span(
                 Path(config.target_path), rec["callee_file"], callee_span)
-            prompt = build_edge_prompt(
+            prompt = _build_edge_prompt(
                 rec, caller_src, callee_src,
                 knowledge=_edge_knowledge_block(
                     getattr(config, "out_dir", None), rec,
@@ -661,7 +661,7 @@ def run_edge_pass(
             "line_end": caller_span[1],
             "strategies": [EDGE_STRATEGY],
             "qualified_name": f"{rec['caller']}->{rec['callee']}",
-            "edge_callee": edge_callee_id(rec["callee_file"], rec["callee"]),
+            "edge_callee": _edge_callee_id(rec["callee_file"], rec["callee"]),
             "edge_callee_file": rec["callee_file"],
             "edge_callee_name": rec["callee"],
             "edge_callee_span": list(callee_span),

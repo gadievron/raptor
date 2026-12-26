@@ -74,14 +74,14 @@ def _llm_eps(m: dict[str, Any]) -> list[dict[str, Any]]:
 def test_within_budget_is_untouched():
     m = _context_map()
     before = copy.deepcopy(m)
-    applied = cmb.enforce_context_map_budget(
+    applied = cmb._enforce_context_map_budget(
         m, budget_bytes=cmb._serialized_size(m) + 1)
     assert applied == []
     assert m == before
 
 
 def test_non_dict_is_noop():
-    assert cmb.enforce_context_map_budget([1, 2]) == []  # type: ignore[arg-type]
+    assert cmb._enforce_context_map_budget([1, 2]) == []  # type: ignore[arg-type]
 
 
 def test_step1_drops_only_synth_ast_views():
@@ -91,7 +91,7 @@ def test_step1_drops_only_synth_ast_views():
     cmb._drop_synth_ast_views(sim)
     budget = cmb._serialized_size(sim)
 
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert len(applied) == 1
     assert applied[0].startswith("dropped ast_view")
     assert all("ast_view" not in e for e in _synth_eps(m))
@@ -112,7 +112,7 @@ def test_step2_drops_name_lists_keeps_counts():
     cmb._drop_synth_reachable_names(sim)
     budget = cmb._serialized_size(sim)
 
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert len(applied) == 2
     assert applied[1].startswith("dropped forward_reachable")
     for e in _synth_eps(m):
@@ -135,7 +135,7 @@ def test_step3_caps_synth_entries_never_llm():
     sim["entry_points"] = _llm_eps(sim)
     budget = cmb._serialized_size(sim)
 
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert len(applied) == 3
     assert applied[2].startswith("capped synthesized entry points")
     assert len(_llm_eps(m)) == 2          # untouched
@@ -155,7 +155,7 @@ def test_step3_partial_cap_keeps_prefix():
     del sim_eps[-2:]                      # drop last two synthesized
     budget = cmb._serialized_size(sim)
 
-    cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    cmb._enforce_context_map_budget(m, budget_bytes=budget)
     kept_ids = [e["id"] for e in _synth_eps(m)]
     assert kept_ids                       # not everything shed
     assert kept_ids == original_synth_ids[: len(kept_ids)]  # prefix, tail-first
@@ -166,7 +166,7 @@ def test_step3_partial_cap_keeps_prefix():
 def test_llm_only_overage_is_never_degraded():
     m = {"entry_points": [_llm_entry(i) for i in range(4)]}
     before = copy.deepcopy(m)
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=64)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=64)
     assert applied == []
     assert m == before
 
@@ -204,7 +204,7 @@ def test_machine_sinks_capped_before_synth_entry_points():
         for i in range(400)
     ]
     budget = cmb._serialized_size(_context_map(n_llm=1, n_synth=2)) + 2_000
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert any("machine-generated sink" in a for a in applied)
     # LLM-authored sink survives every step.
     assert any(s.get("id") == "SINK-N-001" for s in m["sink_details"])
@@ -223,7 +223,7 @@ def test_stamped_flat_sinks_are_capped():
         for i in range(300)
     ]
     budget = cmb._serialized_size(_context_map(n_llm=1, n_synth=0)) + 2_000
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert any("machine-generated sink" in a for a in applied)
     assert any(s.get("id") == "SINK-N-000" for s in m["sinks"])
     assert cmb._serialized_size(m) <= budget
@@ -248,7 +248,7 @@ def test_indented_overage_compact_fit_is_lossless() -> None:
     assert compact <= budget < indented  # the defect's shape
 
     before = copy.deepcopy(m)
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert applied == []
     assert m == before
 
@@ -318,7 +318,7 @@ def test_llm_sinks_never_dropped():
     m["sinks"] = [_llm_sink(i) for i in range(50)]
     tiny = 1_000
     before = copy.deepcopy(m["sink_details"])
-    cmb.enforce_context_map_budget(m, budget_bytes=tiny)
+    cmb._enforce_context_map_budget(m, budget_bytes=tiny)
     assert m["sink_details"] == before
     assert len(m["sinks"]) == 50
 
@@ -364,7 +364,7 @@ def test_sheds_mechanical_bulk_never_narrative():
     budget = _size_without_bulk(m) + 1_000
     assert cmb._serialized_size(m) > budget
 
-    applied = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied = cmb._enforce_context_map_budget(m, budget_bytes=budget)
 
     assert cmb._serialized_size(m) <= budget
     # Mechanical keys shed, markers name the regeneration commands.
@@ -393,7 +393,7 @@ def test_sheds_largest_payload_first_and_stops_when_fitting():
     budget = cmb._serialized_size(hollow) + 1_000
     assert cmb._serialized_size(m) > budget
 
-    cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    cmb._enforce_context_map_budget(m, budget_bytes=budget)
 
     assert cmb._serialized_size(m) <= budget
     assert m["sink_discovery"]["transitive_reach"] == []
@@ -406,9 +406,9 @@ def test_sheds_largest_payload_first_and_stops_when_fitting():
 def test_shed_is_idempotent():
     m = _bulk_map()
     budget = _size_without_bulk(m) + 1_000
-    cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    cmb._enforce_context_map_budget(m, budget_bytes=budget)
     after_first = copy.deepcopy(m)
-    applied_again = cmb.enforce_context_map_budget(m, budget_bytes=budget)
+    applied_again = cmb._enforce_context_map_budget(m, budget_bytes=budget)
     assert applied_again == []
     assert m == after_first
 
@@ -418,7 +418,7 @@ def test_still_over_budget_warning_states_consumer_consequence(caplog):
     # say what the consumer side does with the artifact.
     m = {"entry_points": [_llm_entry(i) for i in range(20)]}
     with caplog.at_level("WARNING", logger="core.artifacts.context_map_budget"):
-        cmb.enforce_context_map_budget(m, budget_bytes=100)
+        cmb._enforce_context_map_budget(m, budget_bytes=100)
     messages = [r.getMessage() for r in caplog.records]
     assert any("refuse the WHOLE artifact" in msg for msg in messages)
     assert any("proceeds mapless" in msg for msg in messages)
@@ -459,9 +459,9 @@ def test_streaming_budget_threshold_preserves_degradation(monkeypatch):
     data["unicode"] = "😀 café"
     exact = len(dumps_artifact(data, indent=None).encode("utf-8"))
     before = copy.deepcopy(data)
-    assert cmb.enforce_context_map_budget(data, budget_bytes=exact) == []
+    assert cmb._enforce_context_map_budget(data, budget_bytes=exact) == []
     assert data == before
-    steps = cmb.enforce_context_map_budget(data, budget_bytes=exact - 1)
+    steps = cmb._enforce_context_map_budget(data, budget_bytes=exact - 1)
     assert steps == ["dropped ast_view on 1 synthesized entry point(s)"]
     assert "ast_view" in data["entry_points"][0]
     assert "ast_view" not in data["entry_points"][1]
@@ -477,7 +477,7 @@ def test_streaming_late_failure_rolls_back(monkeypatch, tmp_path):
     target.chmod(0o600)
     # Bypass the measurement pass to exercise failure AFTER writer chunks
     # reached its temporary file, rather than pre-write validation failure.
-    monkeypatch.setattr(cmb, "enforce_context_map_budget", lambda *a, **kw: [])
+    monkeypatch.setattr(cmb, "_enforce_context_map_budget", lambda *a, **kw: [])
     payload = {"rows": ["a" * 1024] * 100, "late": float("nan")}
     chunks = cmb._document_chunks(payload, sort_keys=False)
     assert len(next(chunks)) >= 64 * 1024

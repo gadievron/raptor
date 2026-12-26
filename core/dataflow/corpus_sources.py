@@ -51,7 +51,7 @@ class PinnedSource:
     local_path: str  # repo-root-relative clone directory
 
 
-def sources_md_path() -> Path:
+def _sources_md_path() -> Path:
     return Path(__file__).resolve().parent / "corpus" / "SOURCES.md"
 
 
@@ -59,7 +59,7 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def parse_pinned_sources(text: str) -> list[PinnedSource]:
+def _parse_pinned_sources(text: str) -> list[PinnedSource]:
     """Parse ``## <name>`` sections carrying ``Pinned sha`` and
     ``Local path`` bullet lines. A section with a sha but no path (or
     vice versa) is a documentation error and raises — a half-parsed
@@ -109,10 +109,10 @@ def parse_pinned_sources(text: str) -> list[PinnedSource]:
     return out
 
 
-def load_pinned_sources() -> list[PinnedSource]:
+def _load_pinned_sources() -> list[PinnedSource]:
     """Pins from the in-tree SOURCES.md."""
-    return parse_pinned_sources(
-        sources_md_path().read_text(encoding="utf-8"),
+    return _parse_pinned_sources(
+        _sources_md_path().read_text(encoding="utf-8"),
     )
 
 
@@ -126,7 +126,7 @@ def verify_present_pinned_clones(
 
     root = repo_root if repo_root is not None else _repo_root()
     verified: list[str] = []
-    for src in load_pinned_sources():
+    for src in _load_pinned_sources():
         clone_dir = root / src.local_path
         if not clone_dir.is_dir():
             continue

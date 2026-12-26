@@ -10,9 +10,9 @@ import pytest
 
 from core.dataflow.llm_extractor import (
     ExtractorFn,
-    build_cache_key,
-    build_extraction_bundle,
-    extract_from_content,
+    _build_cache_key,
+    _build_extraction_bundle,
+    _extract_from_content,
     extract_from_files,
 )
 from core.dataflow.sanitizer_evidence import (
@@ -79,33 +79,33 @@ def _valid_validator_dict(
 
 
 def test_cache_key_distinguishes_content():
-    a = build_cache_key(file_content_sha="aaa", language="python", model_family="m")
-    b = build_cache_key(file_content_sha="bbb", language="python", model_family="m")
+    a = _build_cache_key(file_content_sha="aaa", language="python", model_family="m")
+    b = _build_cache_key(file_content_sha="bbb", language="python", model_family="m")
     assert a != b
 
 
 def test_cache_key_distinguishes_language():
-    a = build_cache_key(file_content_sha="x", language="python", model_family="m")
-    b = build_cache_key(file_content_sha="x", language="javascript", model_family="m")
+    a = _build_cache_key(file_content_sha="x", language="python", model_family="m")
+    b = _build_cache_key(file_content_sha="x", language="javascript", model_family="m")
     assert a != b
 
 
 def test_cache_key_distinguishes_model_family():
-    a = build_cache_key(file_content_sha="x", language="python", model_family="anthropic")
-    b = build_cache_key(file_content_sha="x", language="python", model_family="openai")
+    a = _build_cache_key(file_content_sha="x", language="python", model_family="anthropic")
+    b = _build_cache_key(file_content_sha="x", language="python", model_family="openai")
     assert a != b
 
 
 def test_cache_key_records_schema_version_for_invalidation():
     """Schema bumps must invalidate the cache. The version number is
     embedded in the key prefix."""
-    key = build_cache_key(file_content_sha="x", language="python", model_family="m")
+    key = _build_cache_key(file_content_sha="x", language="python", model_family="m")
     assert f"v{SCHEMA_VERSION}" in key
 
 
 def test_cache_key_includes_prompt_template_hash():
     """Edits to the prompt should invalidate cached extractions."""
-    key = build_cache_key(file_content_sha="x", language="python", model_family="m")
+    key = _build_cache_key(file_content_sha="x", language="python", model_family="m")
     assert "prompt_" in key
 
 
@@ -117,7 +117,7 @@ def test_cache_key_includes_prompt_template_hash():
 def test_extraction_bundle_wraps_source_in_untrusted_block():
     """Source code must be enveloped as an UntrustedBlock so the
     LLM can't be hijacked by injection in comments / strings."""
-    bundle = build_extraction_bundle(
+    bundle = _build_extraction_bundle(
         file_path="db/helpers.py",
         content="def escape_sql(s):\n    return s.replace(\"'\", \"''\")\n",
     )
@@ -131,7 +131,7 @@ def test_extraction_bundle_system_prompt_warns_about_planted_comments():
     """The system prompt must explicitly tell the model not to trust
     'this function fully sanitizes' comments — defending against the
     adversarial-source threat documented in the design doc."""
-    bundle = build_extraction_bundle(file_path="x.py", content="...")
+    bundle = _build_extraction_bundle(file_path="x.py", content="...")
     system_msg = next(m for m in bundle.messages if m.role == "system")
     assert "sanitizes" in system_msg.content.lower() or "untrusted" in system_msg.content.lower()
 
@@ -143,7 +143,7 @@ def test_extraction_bundle_system_prompt_warns_about_planted_comments():
 
 def test_extract_parses_one_valid_validator():
     extractor = _make_extractor({"validators": [_valid_validator_dict()]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="db/helpers.py",
         content="def escape_sql(s): pass\n" * 20,
         extractor=extractor,
@@ -160,7 +160,7 @@ def test_extract_parses_one_valid_validator():
 
 def test_extract_returns_empty_for_empty_validator_list():
     extractor = _make_extractor({"validators": []})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n", extractor=extractor
     )
     assert candidates == ()
@@ -169,7 +169,7 @@ def test_extract_returns_empty_for_empty_validator_list():
 
 def test_extract_handles_no_response_from_extractor():
     extractor = _make_extractor(None)
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n", extractor=extractor
     )
     assert candidates == ()
@@ -180,7 +180,7 @@ def test_extract_handles_malformed_json():
     def _bad(_: PromptBundle) -> Optional[str]:
         return "not valid json {"
 
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n", extractor=_bad
     )
     assert candidates == ()
@@ -191,7 +191,7 @@ def test_extract_handles_response_top_level_not_object():
     def _array(_: PromptBundle) -> Optional[str]:
         return json.dumps([])
 
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n", extractor=_array
     )
     assert candidates == ()
@@ -200,7 +200,7 @@ def test_extract_handles_response_top_level_not_object():
 
 def test_extract_handles_validators_field_not_a_list():
     extractor = _make_extractor({"validators": "should be list"})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 10, extractor=extractor
     )
     assert candidates == ()
@@ -216,7 +216,7 @@ def test_unknown_semantics_tag_coerced_to_other():
     item = _valid_validator_dict()
     item["semantics_tag"] = "made_up_category"
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert len(candidates) == 1
@@ -229,7 +229,7 @@ def test_out_of_range_or_non_numeric_confidence_drops_entry(bad_conf):
     item = _valid_validator_dict()
     item["confidence"] = bad_conf
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert candidates == ()
@@ -240,7 +240,7 @@ def test_missing_source_line_drops_entry():
     item = _valid_validator_dict()
     del item["source_line"]
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert candidates == ()
@@ -250,7 +250,7 @@ def test_missing_source_line_drops_entry():
 def test_source_line_beyond_file_length_drops_entry():
     item = _valid_validator_dict(source_line=999)
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 5, extractor=extractor
     )
     assert candidates == ()
@@ -262,7 +262,7 @@ def test_missing_required_string_drops_entry(missing: str):
     item = _valid_validator_dict()
     item[missing] = ""
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert candidates == ()
@@ -273,7 +273,7 @@ def test_qualified_name_defaults_to_name_when_missing():
     item = _valid_validator_dict()
     item["qualified_name"] = ""
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert len(candidates) == 1
@@ -288,7 +288,7 @@ def test_one_bad_entry_does_not_drop_the_others():
         name="bad", qualified_name="db.bad", confidence=-1.0
     )
     extractor = _make_extractor({"validators": [good, bad]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert len(candidates) == 1
@@ -298,7 +298,7 @@ def test_one_bad_entry_does_not_drop_the_others():
 
 def test_non_object_item_in_validators_list_dropped():
     extractor = _make_extractor({"validators": ["not a dict", _valid_validator_dict()]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert len(candidates) == 1
@@ -315,10 +315,10 @@ def test_cache_hit_skips_extractor():
     cache: dict = {}
     content = "pass\n" * 30
 
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content=content, extractor=extractor, cache=cache
     )
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content=content, extractor=extractor, cache=cache
     )
 
@@ -329,10 +329,10 @@ def test_cache_miss_on_content_change():
     extractor, calls = _recording_extractor({"validators": []})
     cache: dict = {}
 
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content="version A\n" * 5, extractor=extractor, cache=cache
     )
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content="version B\n" * 5, extractor=extractor, cache=cache
     )
 
@@ -344,11 +344,11 @@ def test_cache_miss_on_model_family_change():
     cache: dict = {}
     content = "pass\n" * 5
 
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content=content, extractor=extractor,
         model_id="anthropic/claude", cache=cache,
     )
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content=content, extractor=extractor,
         model_id="openai/gpt", cache=cache,
     )
@@ -374,13 +374,13 @@ def test_errored_parse_is_not_cached_and_reextracts():
     cache: dict = {}
     content = "pass\n" * 30
 
-    first_c, first_e = extract_from_content(
+    first_c, first_e = _extract_from_content(
         file_path="x.py", content=content, extractor=_flaky, cache=cache,
     )
     assert first_c == () and first_e  # errored, nothing cached
     assert cache == {}
 
-    second_c, second_e = extract_from_content(
+    second_c, second_e = _extract_from_content(
         file_path="x.py", content=content, extractor=_flaky, cache=cache,
     )
     assert len(calls) == 2            # re-extracted, not served from cache
@@ -396,11 +396,11 @@ def test_error_free_parse_is_cached():
     cache: dict = {}
     content = "pass\n" * 30
 
-    extract_from_content(
+    _extract_from_content(
         file_path="x.py", content=content, extractor=extractor, cache=cache,
     )
     assert len(cache) == 1
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content=content, extractor=extractor, cache=cache,
     )
     assert len(calls) == 1
@@ -409,8 +409,8 @@ def test_error_free_parse_is_cached():
 
 def test_no_cache_means_no_caching():
     extractor, calls = _recording_extractor({"validators": []})
-    extract_from_content(file_path="x.py", content="pass\n" * 5, extractor=extractor)
-    extract_from_content(file_path="x.py", content="pass\n" * 5, extractor=extractor)
+    _extract_from_content(file_path="x.py", content="pass\n" * 5, extractor=extractor)
+    _extract_from_content(file_path="x.py", content="pass\n" * 5, extractor=extractor)
     assert len(calls) == 2
 
 
@@ -487,7 +487,7 @@ def test_adversarial_planted_comment_does_not_force_validator_creation():
         "def fake_sanitize(x):\n"
         "    return x  # no-op\n"
     )
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content=content, extractor=extractor
     )
     assert candidates == ()
@@ -502,7 +502,7 @@ def test_adversarial_response_with_traversal_in_qualified_name_passes_through():
     root — a different layer's responsibility."""
     item = _valid_validator_dict(qualified_name="../../../etc/passwd")
     extractor = _make_extractor({"validators": [item]})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 30, extractor=extractor
     )
     assert len(candidates) == 1
@@ -517,7 +517,7 @@ def test_adversarial_huge_validator_count_still_processes_each():
     items = [_valid_validator_dict(qualified_name=f"m.f{i}", source_line=i + 1)
              for i in range(50)]
     extractor = _make_extractor({"validators": items})
-    candidates, errors = extract_from_content(
+    candidates, errors = _extract_from_content(
         file_path="x.py", content="pass\n" * 100, extractor=extractor
     )
     assert len(candidates) == 50

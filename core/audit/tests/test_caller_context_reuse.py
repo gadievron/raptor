@@ -19,12 +19,14 @@ from core.staleness import hash_span
 @pytest.fixture
 def subject(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    root = tmp_path / "target"
-    root.mkdir()
-    (root / "a.c").write_text("int f(void) { return 0; }\n\nint f(void) { return 1; }\n")
-    (root / "caller.c").write_text("int caller(void) { return f(); }\n")
-    return root
+    from core.testing.key_metadata import _owned_test_key_metadata
 
+    with _owned_test_key_metadata(tmp_path / "xdg"):
+        root = tmp_path / "target"
+        root.mkdir()
+        (root / "a.c").write_text("int f(void) { return 0; }\n\nint f(void) { return 1; }\n")
+        (root / "caller.c").write_text("int caller(void) { return f(); }\n")
+        yield root
 
 def _entry(root, *, context=True, line=1, ts="2026-11-10T01:00:00Z", **changes):
     source = hashlib.sha256((root / "a.c").read_bytes()).hexdigest()

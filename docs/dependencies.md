@@ -97,7 +97,7 @@ source .venv/bin/activate                                         # use the inst
 | google-genai | Apache 2.0 | Google Gemini native SDK |
 | botocore | Apache 2.0 | AWS Bedrock SigV4 signing (parent-only, not needed for bearer-token auth) |
 | beautifulsoup4 | MIT | HTML parsing (web scanning) |
-| orjson | MPL-2.0 AND (Apache-2.0 OR MIT) | Faster JSON parse and serialise (transparent fallback to stdlib `json`) |
+| meteorjson | MPL-2.0 AND (Apache-2.0 OR MIT) | Optional faster JSON backend; the existing `orjson` project extra installs `meteorjson[orjson]`, with stdlib fallback when absent. |
 | cvss | LGPL-3.0-or-later | Optional CVSS v4 scoring for SCA (`[cvss]` extra) |
 | pwntools | MIT | Binary exploit analysis (ELF parsing, gadget search) — optional at runtime; pinned in the `sandbox-wrappers` dependency group |
 | r2pipe | MIT | Python bridge for radare2 (binary disassembly, call-graph extraction, `--binary-edges`) |
@@ -155,3 +155,5 @@ jadx) happen outside RAPTOR — export the same proxy variables in the
 installing shell. Note that JVM-based installers (e.g. coursier for
 joern) ignore proxy env vars and need
 `JAVA_TOOL_OPTIONS="-Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port>"`.
+
+The legacy `orjson` extra now selects MeteorJSON 3.13.0 and its import-compatibility extra. Project code imports `meteorjson` directly; `uv` excludes the upstream `orjson` distribution, including future transitive requirements. The compatibility extra alone does not satisfy distribution requirements under pip, which ignores `[tool.uv]`; verify the installed distributions when migrating an existing environment. Trail of Bits documents support for CPython 3.10–3.15 and a temporary maintenance commitment through May 31, 2027 ([official migration guide](https://github.com/trailofbits/meteorjson#Migrating-from-orjson)). The project retains its existing Python floor, optional stdlib fallback and JSON interface; exact integer identities continue through stdlib-only helpers.

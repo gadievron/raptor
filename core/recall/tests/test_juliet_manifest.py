@@ -14,7 +14,7 @@ from core.recall.juliet_manifest import (
     generate_manifest,
     generate_manifest_b,
     main as jm_main,
-    split_bad_good_spans,
+    _split_bad_good_spans,
 )
 from core.recall.manifest import parse_manifest
 
@@ -50,7 +50,7 @@ public class X {
 
 class TestSplit:
     def test_spans_cover_bad_then_good(self):
-        spans = split_bad_good_spans(_GOOD_FILE)
+        spans = _split_bad_good_spans(_GOOD_FILE)
         assert spans is not None
         (bad_start, bad_end), (good_start, good_end) = spans
         lines = _GOOD_FILE.splitlines()
@@ -64,11 +64,11 @@ class TestSplit:
         assert bad_start <= helper_line <= bad_end
 
     def test_ordering_violation_refused(self):
-        assert split_bad_good_spans(_UNORDERED) is None
+        assert _split_bad_good_spans(_UNORDERED) is None
 
     def test_missing_methods_refused(self):
-        assert split_bad_good_spans("class X { }") is None
-        assert split_bad_good_spans(
+        assert _split_bad_good_spans("class X { }") is None
+        assert _split_bad_good_spans(
             "public void bad() throws Throwable { }") is None
 
 

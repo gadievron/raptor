@@ -15,6 +15,8 @@ states the remainder.
 
 from __future__ import annotations
 
+import pytest
+
 import json
 from pathlib import Path
 
@@ -549,3 +551,16 @@ class TestChildTailReadHardening:
         assert "bytes elided" in lines[1]
         # Window body starts on a TRUE artifact line boundary.
         assert lines[2] in ("A" * 39, "ZZZ-end")
+
+
+@pytest.fixture
+def _report_material_metadata(request: pytest.FixtureRequest) -> None:
+    """Keep signing ownership on material cases, not raw report-only data."""
+    if request.cls is TestReportCompleteness or (
+            request.cls is TestDarkExclusion
+            and request.node.name == "test_no_outcomes_returns_early"):
+        return
+    request.getfixturevalue("_owned_audit_key_metadata")
+
+
+pytestmark = pytest.mark.usefixtures("_report_material_metadata")

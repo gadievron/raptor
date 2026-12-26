@@ -11,7 +11,7 @@ _MAX_TOKENS = 512
 _MAX_DEPTH = 64
 _IDENT = r"[A-Za-z_]\w*(?:\.\w+){0,32}"
 _INTEGER = r"-?(?:0[xX][0-9a-fA-F]+|0|[1-9][0-9]*)"
-_TOKEN = re.compile(rf"{_IDENT}|{_INTEGER}|==|!=|<=|>=|&&|[<>()]")
+_TOKEN = re.compile(rf"{_IDENT}|{_INTEGER}(?![\w.])|==|!=|<=|>=|&&|[<>()]")
 _FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
 
 
@@ -47,7 +47,7 @@ def integer_conjunction(text, constants=None):
             raise ValueError
         token = tokens[position]
         position += 1
-        if token in constants:
+        if re.fullmatch(_IDENT, token) and token not in {"and", "or", "not"} and token in constants:
             token = constants[token]
             if not isinstance(token, str) or len(token) > _MAX_CHARS or re.fullmatch(_INTEGER, token) is None:
                 raise ValueError

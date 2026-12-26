@@ -1,5 +1,7 @@
 """Fresh input admission remains separate from portable historical reuse."""
 
+import pytest
+
 from core.audit.collector import append_journal_for_outcome
 from core.audit.orchestrator import ReviewOutcome
 from core.audit.knowledge_requests import KnowledgeOrigin
@@ -10,6 +12,17 @@ from core.audit.source_anchor import parse_context_source_anchor
 from core.audit.gaps import _verify_entries_fold
 
 
+@pytest.fixture
+def _owned_fresh_concern_metadata(_isolated_mac_keys, tmp_path, monkeypatch):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    original_data = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_DATA_HOME", str(original_data))
+    with _owned_test_key_metadata(original_data, tmp_path):
+        yield
+
+
+@pytest.mark.usefixtures("_owned_fresh_concern_metadata")
 def test_fresh_concern_with_conflicting_historical_input_is_recorded_without_reuse(tmp_path, monkeypatch):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path/'xdg'))
     target=tmp_path/'target'; target.mkdir()
@@ -38,9 +51,6 @@ def test_fresh_concern_with_conflicting_historical_input_is_recorded_without_reu
     assert not covered
     outcome.review_input_scope=None
     assert append_journal_for_outcome(out_dir=tmp_path/'without',target_path=target,run_id='control',outcome=outcome,gap=gap) is None
-
-
-import pytest
 
 
 @pytest.mark.parametrize('multi_model', [False, True])

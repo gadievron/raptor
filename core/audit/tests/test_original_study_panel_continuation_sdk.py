@@ -147,7 +147,8 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
             if control_variant=='reference-only':
                 payload['reading_list']=[]
                 payload['language_reference_requests']=[] if local.kind=='continuation' else [
-                    {'topic':'string composition','entry_id':'python.string-composition'}]
+                    {'topic':'string composition','entry_id':'python.string-composition',
+                     'needed_for':'Interpret the supplied source-language operation; no target safety proof.'}]
                 if local.kind=='continuation':payload['body']='Actual reference continuation; no safety proof.'
             if local.kind=='unrelated':
                 payload.update(body='Independent actual unrelated review.',reading_list=[],hypothesis='')
@@ -234,7 +235,12 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
         def observe(frame, event, value):
             if failure_variant is not None:
                 if (event=='return' and frame.f_code is failure_data._ACCESS.__code__
-                        and frame.f_locals.get('action')=='retain'):
+                        and frame.f_locals.get('action')=='retain' and value is not None):
+                    # PY_UNWIND is reported as return(None): a refused original
+                    # issuance did not return a receipt. A successful retain
+                    # returns precisely its original seven-field row.
+                    assert type(value) is tuple and len(value)==7
+                    assert value is frame.f_locals['row']
                     observed['failure_receipt_issued']=True
                     result=observed['result'];prior=observed['prior']
                     assert failure_data.original_study_failure_snapshot(result,config,prior) is not None
@@ -340,10 +346,18 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                     observed['runtime'] = frame.f_locals['runtime']
                     observed['reservation'] = reservation
                     assert frame.f_locals['required_calls'] == 2
+                    if control_variant in ('counterfeit-fail','counterfeit-complete') or fault == 'policy-drift':
+                        allocation = frame.f_back
+                        assert allocation is not None
+                        assert allocation.f_code is AuditKnowledgeRuntime._reserve_cycle.__code__
+                        assert allocation.f_globals is AuditKnowledgeRuntime._reserve_cycle.__globals__
+                        assert allocation.f_locals['self'] is frame.f_locals['runtime']
+                        assert allocation.f_locals['reservation'] is reservation
+                        assert allocation.f_locals['required_calls'] == frame.f_locals['required_calls']
+                        cycle = allocation.f_locals['cycle']
                     if control_variant in ('counterfeit-fail','counterfeit-complete'):
                         runtime=frame.f_locals['runtime']
                         original=producer._SCHEDULED[id(reservation)]
-                        cycle=frame.f_locals['cycle']
                         started=cycle.started
                         copied=copy(reservation)
                         if control_variant=='counterfeit-fail':
@@ -355,7 +369,7 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                         assert cycle.started==started==1
                         observed['counterfeit_terminal_denied']=True
                     if fault == 'policy-drift':
-                        frame.f_locals['cycle'].max_model_calls += 1
+                        cycle.max_model_calls += 1
                         observed['fault'] = fault
             if event == 'return' and frame.f_code is producer.prepare_original_caller_panel.__code__ and value is not None:
                 observed['handoff'] = value
@@ -464,8 +478,36 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                 if fault == 'commit-cancel' and value == 'published':
                     observed['fault'] = fault
                     raise protected
-        sys.setprofile(observe)
-        threading.setprofile(observe)
+        from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
+        targets = [
+            (AuditKnowledgeRuntime.begin_original_ordinary_source_dispatch.__code__, ('call', 'return')),
+            (AuditKnowledgeRuntime.close.__code__, ('call', 'return')),
+            (actual_executor._is_budget_stop.__code__, ('call', 'return')),
+            (g.original_live_acknowledged.__code__, ('call', 'return')),
+            (orch._tally_outcome.__code__, ('call', 'return')),
+            (ordinary_commit.write_original_commit.__code__, ('call', 'return')),
+            (panel.capture_original_member_return.__code__, ('call', 'return')),
+            (producer._MainProcessing.__enter__.__code__, ('call', 'return')),
+            (producer._WORKER_CODE, ('call', 'return')),
+            (producer._original_counter_functions.__code__, ('call', 'return')),
+            (producer.bind_original_context_panel_worker.__code__, ('call', 'return')),
+            (producer.capture_original_caller_reservation.__code__, ('call', 'return')),
+            (producer.invoke_original_caller_panel.__code__, ('call', 'return')),
+            (producer.prepare_original_caller_panel.__code__, ('call', 'return')),
+            (producer.publish_original_caller_panel.__code__, ('call', 'return')),
+        ]
+        if failure_variant is not None:
+            targets.extend((code, ('call', 'return')) for code in (
+                failure_data._ACCESS.__code__,
+                failure_data._observed_frontier.__code__,
+                failure_data.retain_original_study_failure.__code__,
+                g._CALLER_PANEL_RETAINED_CUSTODY[3][2].__code__,
+            ))
+        unique_targets = {}
+        for code, events in targets:
+            unique_targets[code] = events
+        observer = TargetedFrameObserver(observe, tuple(unique_targets.items()), all_threads=True)
+        observer.start()
         try:
             with isolated_audit_shutdown(orch):
                 if failure_variant in ('budget-after-ACK','clean-budget-after-ACK','task-budget-context','schema-budget-text'):
@@ -476,9 +518,18 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                     assert caught.value is protected
                     result = observed['result']
                 elif control_variant in ('config-model-final','semantic-policy-final'):
-                    with pytest.raises(primary.SourceFoundationUnavailable,
-                            match='^original_ordinary_G_completion_or_publication_unavailable$'):
+                    with pytest.raises(primary.SourceFoundationUnavailable) as final_policy_error:
                         orch.run_orchestrator(config,review)
+                    # pytest's match() joins diagnostic notes to the message.
+                    # Require the exact original exception argument instead,
+                    # and admit only the known unavailable-report diagnostic.
+                    error=final_policy_error.value
+                    assert BaseException.args.__get__(error,type(error)) == (
+                        'original_ordinary_G_completion_or_publication_unavailable',)
+                    raw_error=BaseException.__dict__['__dict__'].__get__(error,type(error))
+                    notes=dict.get(raw_error,'__notes__',())
+                    assert type(notes) in (list,tuple) and all(type(note) is str for note in notes)
+                    assert tuple(notes) in ((),('Original study failure report unavailable: ValueError',))
                     result=observed['result']
                 elif fault in ('counter-stage', 'counter-ACK', 'material-final', 'cost-mutation'):
                     with pytest.raises(primary.SourceFoundationUnavailable,
@@ -498,8 +549,9 @@ def test_original_study_answer_reaches_reserved_native_panel_and_report(
                 else:
                     result = orch.run_orchestrator(config, review)
         finally:
-            sys.setprofile(original_profile)
-            threading.setprofile(original_threads)
+            observer.close()
+            assert sys.getprofile() is original_profile
+            assert threading.getprofile() is original_threads
         store = bundle.client._attempt_reservation_store
         runtime = observed['runtime']
         assert runtime._closed and not runtime._active and not runtime._active_units

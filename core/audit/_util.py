@@ -44,7 +44,7 @@ def safe_join(base: Path, relative: str) -> Path | None:
 
 def is_valid_identifier(name: str) -> bool:
     """True when *name* looks like a C / Python identifier."""
-    return bool(IDENTIFIER_RE.match(name))
+    return bool(IDENTIFIER_RE.fullmatch(name))
 
 
 def safe_joern_name(value: str) -> str | None:
@@ -60,7 +60,7 @@ def safe_joern_name(value: str) -> str | None:
             validate_substitution_value,
         )
     except ImportError:
-        if not _IDENTIFIER_QUALIFIED_RE.match(value):
+        if not _IDENTIFIER_QUALIFIED_RE.fullmatch(value):
             return None
         return (
             value.replace("\\", "\\\\")
@@ -105,7 +105,7 @@ def safe_joern_name_lenient(value: str) -> str | None:
     return escape_scala_string(value)
 
 
-def find_function_in_checklist(
+def _find_function_in_checklist(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,
@@ -130,7 +130,7 @@ def find_function_line(
     function_name: str,
 ) -> int:
     """Return ``line_start`` for a function, or 0 if not found."""
-    item = find_function_in_checklist(checklist, file_path, function_name)
+    item = _find_function_in_checklist(checklist, file_path, function_name)
     if item:
         return item.get("line_start", 0) or 0
     return 0
@@ -142,7 +142,7 @@ def find_function_lines(
     function_name: str,
 ) -> tuple[int, int]:
     """Return ``(line_start, line_end)`` for a function, or ``(0, 0)``."""
-    item = find_function_in_checklist(checklist, file_path, function_name)
+    item = _find_function_in_checklist(checklist, file_path, function_name)
     if item:
         return (
             item.get("line_start", 0) or 0,

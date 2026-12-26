@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from core.dataflow.finding_diff import diff_sarif_data
+from core.dataflow.finding_diff import _diff_sarif_data
 
 
 def _document():
@@ -20,12 +20,12 @@ def _document():
 
 def test_malformed_path_cannot_be_counted_as_suppression():
     valid = _document()
-    assert diff_sarif_data(valid, valid).suppression_rate == 0
-    assert diff_sarif_data(valid, {"runs": []}).suppression_rate == 1
+    assert _diff_sarif_data(valid, valid).suppression_rate == 0
+    assert _diff_sarif_data(valid, {"runs": []}).suppression_rate == 1
     malformed = deepcopy(valid)
     result = malformed["runs"][0]["results"][0]
     source = result["codeFlows"][0]["threadFlows"][0]["locations"][0]
     source["location"]["physicalLocation"]["region"]["startLine"] = 0
     for baseline, augmented in ((valid, malformed), (malformed, valid)):
         with pytest.raises(ValueError, match="line"):
-            diff_sarif_data(baseline, augmented)
+            _diff_sarif_data(baseline, augmented)

@@ -2,20 +2,21 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
+import sys
 import weakref
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 
 @pytest.fixture(scope="module")
 def visitor_module():
-    spec = importlib.util.spec_from_file_location(
-        "census_visitor_contract", Path(__file__).resolve().parents[1] / "ast_census.py",
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    script = Path(__file__).resolve().parents[1] / "ast_census.py"
+    with patch.object(sys, "path", [str(script.parent), *sys.path]):
+        import ast_census as module
+    if module.__file__ is None or Path(module.__file__).resolve() != script.resolve():
+        raise ImportError("ast_census belongs to a different checkout")
     return module
 
 

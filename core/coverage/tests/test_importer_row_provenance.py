@@ -52,6 +52,13 @@ def _isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_row_import_metadata(
+    _isolated_key: object, request: pytest.FixtureRequest,
+) -> None:
+    request.getfixturevalue("_owned_coverage_key_metadata")
+
+
 @pytest.fixture()
 def target(tmp_path):
     t = tmp_path / "target"
@@ -75,6 +82,7 @@ def _reviewed(store):
     return store_view(store, _CHECKLIST)["functions_reviewed"]
 
 
+@pytest.mark.usefixtures("_owned_row_import_metadata")
 def test_verified_row_imports_under_tool_label(tmp_path, target):
     row = {"file": "auth.c", "function": "check_pw"}
     row[journal_mac.TOKEN_KEY] = journal_mac.mint_coverage_row(row, "llm")
@@ -134,6 +142,7 @@ def test_unstamped_finding_class_row_demotes_despite_hash(
         assert _reviewed(store) == 0, status
 
 
+@pytest.mark.usefixtures("_owned_row_import_metadata")
 def test_tampered_row_demotes(tmp_path, target):
     row = {"file": "auth.c", "function": "check_pw", "status": "error"}
     row[journal_mac.TOKEN_KEY] = journal_mac.mint_coverage_row(row, "llm")

@@ -7,13 +7,18 @@ from core.evidence import EvidenceTier, make_evidence
 from core.reporting.writer import load_committed_report
 from core.run.metadata import load_run_metadata
 from core.testing.logging_state import isolated_cli_logging
+from core.testing.tempdirs import isolated_test_dir
 from packages.binary_analysis import cli
 from packages.binary_analysis.manifest import BinaryManifest
 from packages.binary_analysis.pipeline import BinaryAnalysisResult
 
 
 @pytest.fixture(autouse=True)
-def isolated_run_owner(monkeypatch):
+def isolated_run_owner(monkeypatch, tmp_path_factory):
+    monkeypatch.setenv(
+        "XDG_DATA_HOME",
+        str(isolated_test_dir(tmp_path_factory, "binary-report-data")),
+    )
     monkeypatch.setattr("core.run.metadata._get_session_pid", lambda: None)
     monkeypatch.setattr("core.run.provenance.build_start_manifest", lambda **kwargs: {"target": {"source": "owned fixture"}})
 

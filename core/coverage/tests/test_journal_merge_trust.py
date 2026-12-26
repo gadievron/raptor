@@ -119,6 +119,7 @@ def _assert_verified(row: dict, body: str) -> None:
 
 
 class TestMergeTrustGate:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_future_ts_unstamped_row_cannot_demote_verified_row(
         self, tmp_path,
     ):
@@ -141,6 +142,7 @@ class TestMergeTrustGate:
         assert merge_run_into_index(project, planted) == 0
         _assert_verified(_single_row(project), "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_refusal_is_disclosed_in_stats(self, tmp_path):
         """The refused replacement reaches the caller-visible stats
         channel (same contract as ``stripped``/``healed``) — a sweep

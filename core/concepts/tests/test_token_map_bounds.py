@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from core.concepts import token_map
-from core.concepts.token_map import _parse_php_unit, build_token_map
+from core.concepts.token_map import _parse_php_unit, _build_token_map
 
 MODEL = {
     "token_checks": [
@@ -45,7 +45,7 @@ def test_oversized_file_degrades_to_parse_failure(
     assert unit.parse_error == "file exceeds parse budget"
     # End-to-end: the entry degrades to unknown, never to a verdict
     # computed over a truncated prefix.
-    payload = build_token_map(
+    payload = _build_token_map(
         MODEL, [{"entry": "big.php", "file": "big.php"}], tmp_path,
     )
     (rec,) = payload["entries"]

@@ -433,6 +433,7 @@ _PL_SCALAR_ASSIGN_RE = re.compile(
 # with perl interpolation (``${prefix}_encrypt_kernel:``).
 # Local (.L*) and numeric labels are not routines (AsmExtractor rule).
 _PL_LABEL_DEF_RE = re.compile(r"^([A-Za-z_$][\w.${}]*):[ \t]*$")
+_PL_SIZE_DIRECTIVE_RE = re.compile(r"^[ \t]*\.size[ \t]+([A-Za-z_$][\w.${}]*)[ \t]*,")
 _PL_VAR_RE = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
@@ -458,10 +459,19 @@ def pl_kernel_items(pl_text: str, kernel_names: set[str]) -> list:
 
     if not kernel_names:
         return []
-    assigns = {
-        m.group(1): m.group(3)
-        for m in _PL_SCALAR_ASSIGN_RE.finditer(pl_text)
-    }
+    assigns: dict[str, str] = {}
+    ambiguous_assigns: set[str] = set()
+    for match in _PL_SCALAR_ASSIGN_RE.finditer(pl_text):
+        name = match.group(1)
+        if name in assigns:
+            # This text-only mapper cannot prove assignment order, scope,
+            # or equal-value rebinding. Never borrow a later value for an
+            # earlier heredoc; any repeated matched name stays unresolved.
+            ambiguous_assigns.add(name)
+        else:
+            assigns[name] = match.group(3)
+    for name in ambiguous_assigns:
+        del assigns[name]
     lines = pl_text.split("\n")  # line-model: universal-newline read_text upstream
     defs: list[tuple[int, str, str]] = []
     for i, line in enumerate(lines, 1):
@@ -491,8 +501,8 @@ def pl_kernel_items(pl_text: str, kernel_names: set[str]) -> list:
         seen.add(literal)
         end = None
         for j in range(ln, len(lines)):
-            stripped = lines[j].strip()
-            if stripped.startswith(".size") and literal in stripped:
+            size = _PL_SIZE_DIRECTIVE_RE.match(lines[j])
+            if size is not None and size.group(1) == literal:
                 end = j + 1
                 break
         if end is None:

@@ -39,9 +39,13 @@ def test_trim_preserves_existing_ascii_boundaries(text, expected):
     assert fold(text) == expected
 
 
-@pytest.mark.parametrize("text", ['"é".trim()', '"a".trim(1)'])
-def test_trim_does_not_admit_unicode_or_arguments(text):
-    assert fold(text) is REFUSE
+@pytest.mark.parametrize("text,expected", [('"é".trim()', 'é'), ('"a".trim(1)', REFUSE)])
+def test_trim_preserves_unicode_and_refuses_arguments(text, expected):
+    result = fold(text)
+    if expected is REFUSE:
+        assert result is REFUSE
+    else:
+        assert result == expected
 
 
 def test_raw_nul_is_outside_the_parser_accepted_fixture_domain():

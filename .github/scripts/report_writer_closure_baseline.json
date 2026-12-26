@@ -148,10 +148,10 @@
     "core/audit/corpus/corpus_metrics.py::main::unsanitised_llm_value::format_report": {
       "note": "dev corpus/bench harness terminal lane over self-produced corpora; sanitise + register on next functional touch"
     },
-    "core/audit/corpus/rule_eval.py::evaluate::unsanitised_llm_value::message": {
+    "core/audit/corpus/rule_eval.py::_evaluate::unsanitised_llm_value::message": {
       "note": "corpus evaluator: engine hit message written into the machine-readable label_rows JSON artifact (save_json lane), from local tool runs over the checked-in corpus fixtures; not a rendered operator report"
     },
-    "core/audit/corpus/rule_eval.py::format_summary::unsanitised_llm_value::reason": {
+    "core/audit/corpus/rule_eval.py::_format_summary::unsanitised_llm_value::reason": {
       "note": "dev corpus/bench harness terminal lane over self-produced corpora; sanitise + register on next functional touch"
     },
     "core/audit/corpus/rule_eval.py::main::unsanitised_llm_value::reason": {
@@ -190,10 +190,10 @@
     "core/audit/evidence_fusion.py::format_fused_evidence::unsanitised_llm_value::to_prompt_section": {
       "note": "prompt-builder lane, not an operator report/terminal writer: the fused-evidence block is rendered for the review PROMPT and its ONLY consumer (orchestrator._store_fused_evidence -> context.format_context_for_prompt) routes it through the defend_repo_text prompt-defence chokepoint before it is stored; pinned by TestFusedEvidenceReachesThePrompt.test_stored_block_is_defended"
     },
-    "core/audit/evidence_grade.py::format_evidence_chain::unsanitised_llm_value::description": {
+    "core/audit/evidence_grade.py::_format_evidence_chain::unsanitised_llm_value::description": {
       "note": "prompt/context construction \u2014 the flagged accumulator feeds an LLM prompt, not an operator render surface; the input side is the prompt-envelope audit's territory"
     },
-    "core/audit/evidence_grade.py::format_evidence_chain::unsanitised_llm_value::detail": {
+    "core/audit/evidence_grade.py::_format_evidence_chain::unsanitised_llm_value::detail": {
       "note": "widened-vocabulary hit in an unregistered writer; triaged residual \u2014 sanitise + register on next functional touch"
     },
     "core/audit/goconc.py::_text::sanitiser_shadow::_text": {

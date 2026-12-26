@@ -1316,7 +1316,7 @@ def seed_from_config(store: CredentialStore) -> None:
         WorldReadableModelsConfigError: see above.
     """
     try:
-        from core.json import load_json_with_comments
+        from core.llm._models_config_custody import load_models_config
     except ImportError:
         return
 
@@ -1337,7 +1337,7 @@ def seed_from_config(store: CredentialStore) -> None:
     # case is handled by load_json_with_comments below).
     loose_mode = loose_mode_bits(config_path)
 
-    data = load_json_with_comments(config_path)
+    data = load_models_config(config_path)
     if data is None:
         return
 

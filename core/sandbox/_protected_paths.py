@@ -4,6 +4,105 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
+
+
+def require_key_descriptor_exclusion(descriptors, identities) -> None:
+    """Refuse actual descriptors for held keys or their directory ancestors.
+
+    The trusted parent obtains identities from original key custody, never
+    from child DATA. A caller declaration cannot waive this check. Descriptors
+    remain borrowed: this function neither reads nor closes them.
+    """
+    if not identities:
+        return
+    from .errors import SandboxSetupError
+    from ._fd_sweep import require_plain_data_descriptor
+
+    for descriptor in descriptors:
+        try:
+            info = os.fstat(descriptor)
+        except (OSError, TypeError, ValueError) as error:
+            raise SandboxSetupError(
+                "protected-key descriptor admission could not be verified"
+            ) from error
+        if (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) in identities:
+            raise SandboxSetupError(
+                "child descriptor would expose protected key custody"
+            )
+        try:
+            require_plain_data_descriptor(descriptor)
+        except (OSError, TypeError, ValueError, OverflowError, MemoryError) as error:
+            raise SandboxSetupError(
+                "child descriptor capability is not admitted under key protection"
+            ) from error
+
+
+def require_key_mount_source_exclusion(descriptors, identities) -> None:
+    """Check internal pinned bind objects, which never become target handles."""
+    if not identities:
+        return
+    from .errors import SandboxSetupError
+
+    for descriptor in descriptors:
+        try:
+            info = os.fstat(descriptor)
+        except (OSError, TypeError, ValueError, OverflowError, MemoryError) as error:
+            raise SandboxSetupError("protected-key bind source is uncertain") from error
+        if (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) in identities:
+            raise SandboxSetupError("bind source would expose protected key custody")
+        from ._fd_sweep import require_local_data_filesystem
+
+        try:
+            require_local_data_filesystem(descriptor)
+        except (OSError, TypeError, ValueError, OverflowError, MemoryError) as error:
+            raise SandboxSetupError(
+                "bind source filesystem is not admitted under key protection"
+            ) from error
+
+
+def prepare_key_descriptor_exclusion(kwargs):
+    """Bind caller streams once and check all forwarded parent descriptors.
+
+    This covers original inputs before dispatch. Backends must independently
+    check their final duplicated streams and final grant objects. No guarantee
+    about unregistered keys or hostile in-process FD replacement is made.
+    """
+    from core.security.mac_key import existing_key_launch_exclusions
+
+    identities = existing_key_launch_exclusions()
+    if not identities:
+        return identities
+    from .errors import SandboxSetupError
+
+    descriptors = tuple(kwargs.get("pass_fds") or ())
+    if "pass_fds" in kwargs:
+        kwargs["pass_fds"] = descriptors
+    descriptors = list(descriptors)
+    for index, name in enumerate(("stdin", "stdout", "stderr")):
+        value = kwargs.get(name)
+        if value is None:
+            if name in ("stdout", "stderr") and kwargs.get("capture_output"):
+                continue  # Backend-created pipes are checked after installation.
+            if name == "stdin" and kwargs.get("input") is not None:
+                continue
+            descriptors.append(index)
+        elif type(value) is int:
+            if value >= 0:
+                descriptors.append(value)
+        else:
+            try:
+                descriptor = value.fileno()
+                if type(descriptor) is not int or descriptor < 0:
+                    raise ValueError("invalid stream descriptor")
+            except (AttributeError, OSError, TypeError, ValueError) as error:
+                raise SandboxSetupError(
+                    "protected-key stream admission could not be verified"
+                ) from error
+            kwargs[name] = descriptor
+            descriptors.append(descriptor)
+    require_key_descriptor_exclusion(descriptors, identities)
+    return identities
 
 
 def models_config_read_paths() -> tuple[str, ...]:
@@ -14,14 +113,52 @@ def models_config_read_paths() -> tuple[str, ...]:
     Backends without an overriding read denial retain their existing policy.
     """
     from core.llm.detection import _models_config_path
+    from core.llm.budget_errors import LLMBudgetExceededError
 
     try:
         path = _models_config_path()
         lexical = os.path.abspath(os.environ.get("RAPTOR_CONFIG") or os.fspath(path))
         resolved = os.path.realpath(path)
+    except LLMBudgetExceededError:
+        raise
     except (OSError, RuntimeError, ValueError):
         logging.getLogger(__name__).warning(
             "Sandbox: models config path could not be resolved; existing read policy retained"
         )
         return ()
     return tuple(dict.fromkeys((lexical, resolved)))
+
+
+def key_protected_exec_environment(environment):
+    """Apply the existing safe-name policy even to explicit child mappings.
+
+    This is not content-based secret discovery: a trusted parent must not
+    deliberately place secrets under innocent data names or in command text.
+    """
+    from core.config import RaptorConfig
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from .errors import SandboxSetupError
+
+    try:
+        source = RaptorConfig.get_safe_env() if environment is None else dict(environment)
+        credentials = frozenset(RaptorConfig._metadata_credential_names())
+    except LLMBudgetExceededError:
+        raise
+    except (OSError, TypeError, ValueError, RuntimeError) as error:
+        raise SandboxSetupError("protected child environment policy is unavailable") from error
+    safe = {}
+    for name, value in source.items():
+        if type(name) is not str or type(value) is not str:
+            raise SandboxSetupError("protected child environment requires text pairs")
+        if not (name in RaptorConfig.SAFE_ENV_ALLOWLIST
+                or name.startswith(RaptorConfig.SAFE_ENV_PREFIXES)):
+            continue
+        if (RaptorConfig.is_dangerous_env_name(name) or name in credentials
+                or name.endswith(("_API_KEY", "_API_TOKEN"))
+                or name in RaptorConfig.PROXY_ENV_VARS):
+            continue
+        safe[name] = value
+    # These are original fixed isolation values, not caller overrides. The
+    # native strict filter already recognizes this exact exception.
+    safe.update(RaptorConfig.GIT_ENV_VARS)
+    return safe

@@ -29,11 +29,11 @@ def test_empty_inputs_yield_no_candidates() -> None:
 
 
 def test_normalize_token_strips_scheme_port_path() -> None:
-    assert rg.normalize_registry_token("https://Mirror.GCR.io:443/v2/") == \
+    assert rg._normalize_registry_token("https://Mirror.GCR.io:443/v2/") == \
         "mirror.gcr.io"
-    assert rg.normalize_registry_token("index.docker.io") == "docker.io"
-    assert rg.normalize_registry_token("dockerhub") == "docker.io"
-    assert rg.normalize_registry_token("") == ""
+    assert rg._normalize_registry_token("index.docker.io") == "docker.io"
+    assert rg._normalize_registry_token("dockerhub") == "docker.io"
+    assert rg._normalize_registry_token("") == ""
 
 
 def test_deny_dockerhub_drops_bare_and_library_refs() -> None:
@@ -63,19 +63,19 @@ def test_empty_denylist_is_noop() -> None:
 
 
 def test_429_classified_rate_limited_not_transport() -> None:
-    assert rg.classify_inspect_failure(
+    assert rg._classify_inspect_failure(
         "received unexpected HTTP status: 429 Too Many Requests"
     ) == "rate_limited"
-    assert rg.classify_inspect_failure("toomanyrequests: slow down") == \
+    assert rg._classify_inspect_failure("toomanyrequests: slow down") == \
         "rate_limited"
 
 
 def test_classify_permanent_and_transient() -> None:
-    assert rg.classify_inspect_failure("manifest unknown") == "not_found"
-    assert rg.classify_inspect_failure("unauthorized") == "auth"
-    assert rg.classify_inspect_failure("i/o timeout") == "transport"
-    assert rg.classify_inspect_failure("") == "transport"
-    assert rg.classify_inspect_failure("mystery") == "transport"
+    assert rg._classify_inspect_failure("manifest unknown") == "not_found"
+    assert rg._classify_inspect_failure("unauthorized") == "auth"
+    assert rg._classify_inspect_failure("i/o timeout") == "transport"
+    assert rg._classify_inspect_failure("") == "transport"
+    assert rg._classify_inspect_failure("mystery") == "transport"
 
 
 def test_worst_class_priority() -> None:
@@ -103,7 +103,7 @@ _LIST_PAYLOAD = [
 
 
 def test_parse_manifest_list_payload() -> None:
-    platforms, digests = rg.parse_inspect_payload(_LIST_PAYLOAD)
+    platforms, digests = rg._parse_inspect_payload(_LIST_PAYLOAD)
     assert "linux/amd64" in platforms and "linux/arm64" in platforms
     assert "unknown/unknown" not in platforms
     assert digests["linux/amd64"] == "sha256:aaa"  # first wins
@@ -113,7 +113,7 @@ def test_parse_single_descriptor_payload() -> None:
     single = {"Descriptor": {"platform": {"os": "linux",
                                           "architecture": "amd64"},
                              "digest": "sha256:eee"}}
-    platforms, digests = rg.parse_inspect_payload(single)
+    platforms, digests = rg._parse_inspect_payload(single)
     assert platforms == ["linux/amd64"]
     assert digests == {"linux/amd64": "sha256:eee"}
 
@@ -210,21 +210,21 @@ def test_candidate_refs_reject_authority_and_digest_smuggling() -> None:
 
 
 def test_registry_authority_resolution() -> None:
-    assert rg.registry_authority("redis:7.0") == "docker.io"
-    assert rg.registry_authority("library/redis:7.0") == "docker.io"
-    assert rg.registry_authority("vulhub/redis:7.0") == "docker.io"
-    assert rg.registry_authority("mirror.gcr.io/library/redis:7.0") == \
+    assert rg._registry_authority("redis:7.0") == "docker.io"
+    assert rg._registry_authority("library/redis:7.0") == "docker.io"
+    assert rg._registry_authority("vulhub/redis:7.0") == "docker.io"
+    assert rg._registry_authority("mirror.gcr.io/library/redis:7.0") == \
         "mirror.gcr.io"
-    assert rg.registry_authority("localhost/x:1") == "localhost"
-    assert rg.registry_authority("index.docker.io/library/x:1") == "docker.io"
+    assert rg._registry_authority("localhost/x:1") == "localhost"
+    assert rg._registry_authority("index.docker.io/library/x:1") == "docker.io"
     # Explicit ports are preserved — a port-bearing authority is a
     # DIFFERENT network endpoint and never inherits the bare host's
     # allowlisting (quay.io:8080 != quay.io).
-    assert rg.registry_authority("10.0.0.1:5000/x:1") == "10.0.0.1:5000"
-    assert rg.registry_authority("quay.io:8080/x:1") == "quay.io:8080"
-    assert rg.registry_authority("index.docker.io:1337/x:1") == \
+    assert rg._registry_authority("10.0.0.1:5000/x:1") == "10.0.0.1:5000"
+    assert rg._registry_authority("quay.io:8080/x:1") == "quay.io:8080"
+    assert rg._registry_authority("index.docker.io:1337/x:1") == \
         "docker.io:1337"
-    assert rg.registry_authority("[2001:db8::1]:5000/x:1") == \
+    assert rg._registry_authority("[2001:db8::1]:5000/x:1") == \
         "2001:db8::1:5000"
 
 
@@ -244,7 +244,7 @@ def test_probe_denies_allowlisted_host_with_explicit_port(
     with patch.object(rg, "run_cli", side_effect=spy):
         for ref in ("quay.io:8080/x:1", "docker.io:1337/x:1",
                     "ghcr.io:22/x:1"):
-            result, klass, _stderr = rg.probe_manifest_once(
+            result, klass, _stderr = rg._probe_manifest_once(
                 ref, timeout_seconds=5)
             assert result is None and klass == "denied", ref
     assert calls == []  # no probe ever issued
@@ -261,7 +261,7 @@ def test_probe_denies_off_allowlist_authority_without_network(
                           timed_out=False)
 
     with patch.object(rg, "run_cli", side_effect=spy):
-        result, klass, stderr = rg.probe_manifest_once(
+        result, klass, stderr = rg._probe_manifest_once(
             "10.0.0.1:5000/x:1", timeout_seconds=5)
     assert result is None and klass == "denied"
     assert "not in the probe allowlist" in stderr
@@ -276,7 +276,7 @@ def test_probe_denies_off_allowlist_authority_without_network(
 def test_probe_allowlist_operator_extension(monkeypatch) -> None:
     monkeypatch.setenv("RAPTOR_REGISTRY_ALLOW",
                        "https://registry.example:5000/v2/, my-mirror.local")
-    hosts = rg.allowed_registry_hosts()
+    hosts = rg._allowed_registry_hosts()
     # Port-bearing entries keep their port; bare entries stay bare.
     assert "registry.example:5000" in hosts and "my-mirror.local" in hosts
     assert rg.DEFAULT_REGISTRY_ALLOWLIST <= hosts
@@ -286,15 +286,15 @@ def test_probe_allowlist_operator_extension(monkeypatch) -> None:
                           timed_out=False)
 
     with patch.object(rg, "run_cli", side_effect=ok):
-        _result, klass, _stderr = rg.probe_manifest_once(
+        _result, klass, _stderr = rg._probe_manifest_once(
             "registry.example:5000/x:1", timeout_seconds=5)
         assert klass != "denied"
         # The allowlisted endpoint is host:port — a different port (or
         # the bare host) on the same name stays denied.
-        _result, klass, _stderr = rg.probe_manifest_once(
+        _result, klass, _stderr = rg._probe_manifest_once(
             "registry.example:9999/x:1", timeout_seconds=5)
         assert klass == "denied"
-        _result, klass, _stderr = rg.probe_manifest_once(
+        _result, klass, _stderr = rg._probe_manifest_once(
             "registry.example/x:1", timeout_seconds=5)
         assert klass == "denied"
 
@@ -313,7 +313,7 @@ def test_pin_digest_ref_port_bearing_tagless_ref() -> None:
 def test_parse_inspect_payload_null_descriptor_is_data_not_crash() -> None:
     # {"Descriptor": null} — present-but-null must not raise from the
     # never-raises probe path; the entry is simply unusable.
-    platforms, digests = rg.parse_inspect_payload(
+    platforms, digests = rg._parse_inspect_payload(
         [{"Descriptor": None},
          {"Descriptor": "not-a-dict"},
          {"Descriptor": {"platform": {"os": "linux",
@@ -327,11 +327,11 @@ def test_parse_inspect_payload_null_descriptor_is_data_not_crash() -> None:
 def test_classify_inspect_pull_access_denied_is_not_found() -> None:
     # Direction parity with failures.py's classifier — pre-fix this
     # shape fell through to the retry-eligible transport default.
-    out = rg.classify_inspect_failure(
+    out = rg._classify_inspect_failure(
         "pull access denied for acme/gone, repository does not exist "
         "or may require 'docker login'",
     )
     assert out == "not_found"
     # Genuine transport shapes stay retry-eligible.
-    assert rg.classify_inspect_failure("i/o timeout talking to hub") == \
+    assert rg._classify_inspect_failure("i/o timeout talking to hub") == \
         "transport"

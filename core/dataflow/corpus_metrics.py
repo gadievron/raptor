@@ -174,7 +174,7 @@ def render(m: Metrics) -> str:
     return "\n".join(lines)
 
 
-def check_pivot_gate(m: Metrics) -> tuple[bool, str]:
+def _check_pivot_gate(m: Metrics) -> tuple[bool, str]:
     """Return ``(ok, message)``. ``ok`` is True iff
     ``missing_sanitizer_model`` accounts for at least
     :data:`PIVOT_GATE_THRESHOLD` of the labelled FPs.
@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     print(render(m))
 
     if args.check_pivot_gate:
-        ok, msg = check_pivot_gate(m)
+        ok, msg = _check_pivot_gate(m)
         print()
         print(f"Pivot gate: {msg}")
         if not ok:

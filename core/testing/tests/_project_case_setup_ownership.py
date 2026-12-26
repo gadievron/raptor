@@ -14,7 +14,8 @@ def audit(event,args):
 sys.addaudithook(audit)
 source=a.root/'core/project/tests/test_project.py'
 raw=source.read_bytes()
-assert hashlib.sha256(raw).hexdigest()=='0cddd4a749c31211501a21ab758a2647edaa772b21c701dbfc1b57846068d0f2'
+# Only the two extracted methods execute. Their exact pins below are the
+# boundary; unrelated test additions must not invalidate this projection.
 text=raw.decode()
 cl=next(n for n in ast.parse(text).body if isinstance(n,ast.ClassDef) and n.name=='TestProject')
 assert [ast.unparse(b) for b in cl.bases]==['unittest.TestCase'] and not cl.decorator_list

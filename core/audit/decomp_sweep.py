@@ -149,7 +149,7 @@ class _SidecarIndex:
         return None
 
 
-def build_finding_record(
+def _build_finding_record(
     *,
     binary_file_key: str,
     entry: dict,
@@ -614,7 +614,7 @@ def run_decomp_tree_sweep(
             if key in mapped:
                 mapped[key]["match_count"] += 1
                 continue
-            record = build_finding_record(
+            record = _build_finding_record(
                 binary_file_key=binary_file_key,
                 entry=entry,
                 rule_id=f_rule,

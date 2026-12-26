@@ -234,7 +234,7 @@ def _md_table_cell(s: str) -> str:
     r"""Escape characters that break out of a markdown table cell.
 
     Pre-fix only `|` was escaped, and only at one site
-    (`build_finding_detail`'s code-line). Other cells interpolated
+    (`_build_finding_detail`'s code-line). Other cells interpolated
     raw — a `vtype` containing `|` rendered as a column split,
     a `function` name with backtick injection broke `code` cell
     rendering, and any cell starting with a `-` or `+` could
@@ -286,7 +286,7 @@ def _md_table_cell(s: str) -> str:
     return s.replace("\r\n", "<br>").replace("\n", "<br>").replace("\r", "<br>")
 
 
-def build_finding_detail(finding: dict[str, Any], index: int) -> ReportSection:
+def _build_finding_detail(finding: dict[str, Any], index: int) -> ReportSection:
     """Build a per-finding detail section."""
     fid = finding.get("id") or finding.get("finding_id") or f"FIND-{index:04d}"
     vtype = title_case_type(finding.get("vuln_type", "unknown"))
@@ -482,7 +482,7 @@ def build_findings_spec(
     details = []
     if include_details:
         for i, f in enumerate(findings, 1):
-            details.append(build_finding_detail(f, i))
+            details.append(_build_finding_detail(f, i))
 
     return ReportSpec(
         title=title,

@@ -10,6 +10,8 @@ that index, and a direct bounded re-execution of the source loop replays
 the access independently. A safety verdict exists only where the exit
 increment provably stays inside the counter's storage type; any possible
 counter wrap declines instead of guessing the wrapped progression.
+C literal stores must pass the existing defined-prefix conversion model;
+implementation-defined signed narrowing cannot silently justify continuation.
 """
 
 from dataclasses import asdict, dataclass
@@ -107,7 +109,7 @@ def _single_statement(node):
     return node
 
 
-def bind_loop_access(source, hypothesis, *, language, integer_abi=None):
+def _bind_loop_access(source, hypothesis, *, language, integer_abi=None):
     """Build a closed loop-progression obligation without guessing wrap behavior."""
     abi = resolve_integer_abi(integer_abi)
     claim = parse_array_access_claim(hypothesis, access_kind="write")
@@ -253,6 +255,25 @@ def bind_loop_access(source, hypothesis, *, language, integer_abi=None):
         return LoopAccess("unavailable", "a literal-extent builtin-element local array is required")
     if any(child.type in {"storage_class_specifier", "type_qualifier"} for child in declaration.named_children):
         return LoopAccess("unavailable", "automatic unqualified array storage required")
+    if language == "c":
+        from .arithmetic_prefix import PrefixIntegerModel
+
+        prefix = PrefixIntegerModel(data, language, abi)
+        stored = assignment.child_by_field_name("right")
+        if text(element) == "char":
+            # Plain char may be signed. Require conversion to be defined
+            # under either choice; do not infer its implementation's sign.
+            domain = prefix.value_domain(stored)
+            limit = 1 << (abi.char_bits - 1)
+            conversion_defined = (domain is not None
+                                  and -limit <= domain[0] <= domain[1] < limit)
+        else:
+            conversion_defined = prefix.initialization_defined(
+                stored, integer_type(text(element), abi),
+            )
+        if not conversion_defined:
+            return LoopAccess("unavailable", "C store conversion is outside the defined prefix model")
+
     if declaration.end_byte > loop.start_byte:
         return LoopAccess("unavailable", "the array declaration must precede the loop")
     if any(node.type == "declaration" and node not in (declaration, initializer) for node in body_nodes):
@@ -394,7 +415,7 @@ def check_loop_bounds(source, hypothesis, *, language, integer_abi=None):
     if not has_array_write_goal(hypothesis):
         return {"loop_bounds_status": "unavailable", "violation": None,
                 "reason": "closed array write objective required"}
-    access = bind_loop_access(source, hypothesis, language=language, integer_abi=integer_abi)
+    access = _bind_loop_access(source, hypothesis, language=language, integer_abi=integer_abi)
     details = {"loop_bounds_status": "unavailable", "reason": access.reason, "violation": None}
     if access.status != "bound":
         return details

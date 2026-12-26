@@ -14,6 +14,7 @@ here instead of shipping the same silent-discard behaviour.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -38,11 +39,16 @@ def test_every_detectable_type_has_a_validation_probe():
     )
 
 
+@contextmanager
 def _ok_probe():
-    return mock.patch(
-        "core.build.build_detector._run_trusted",
-        return_value=SimpleNamespace(returncode=0),
-    )
+    with (
+        mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
+        mock.patch(
+            "core.build.build_detector._run_trusted",
+            return_value=SimpleNamespace(returncode=0),
+        ) as run,
+    ):
+        yield run
 
 
 # Detection fixture → expected (type, probe argv) per build system the

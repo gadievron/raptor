@@ -20,23 +20,23 @@ def native():
 def test_readonly_tree_failure_never_regrants_state(native, monkeypatch):
     binds = []
     monkeypatch.setattr(native, 'mount', lambda *args, **kwargs: binds.append((args, kwargs)))
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
     def fail(path, **kwargs):
         if kwargs.get('set_flags', 0) & native.RDONLY:
             raise PermissionError('recursive readonly refused')
-    monkeypatch.setattr(native, 'mount_attributes', fail)
+    monkeypatch.setattr(native, '_mount_attributes', fail)
     with pytest.raises(PermissionError, match='recursive readonly'):
-        native.setup_mounts([(Path('/install/out'), 99)], [], [(Path('/install'), 88)])
+        native._setup_mounts([(Path('/install/out'), 99)], [], [(Path('/install'), 88)])
     assert not any(args[0] == '/proc/self/fd/99' for args, _ in binds)
 
 
 def test_only_private_devices_clear_nodev(native, monkeypatch):
     changes = []
     monkeypatch.setattr(native, 'mount', lambda *args, **kwargs: None)
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
-    monkeypatch.setattr(native, 'mount_attributes', lambda path, **kwargs: changes.append((path, kwargs)))
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_mount_attributes', lambda path, **kwargs: changes.append((path, kwargs)))
     patch_module_attribute(monkeypatch, native, 'os', 'statvfs', lambda _: SimpleNamespace(f_flag=0))
-    native.setup_mounts([(Path('/state'), 99)], [])
+    native._setup_mounts([(Path('/state'), 99)], [])
     assert changes[0] == ('/', {'set_flags': native.NOSUID | native.NODEV, 'recursive': True})
     assert [path for path, flags in changes if flags.get('clear_flags', 0) & native.NODEV] == ['/dev']
     state = next(flags for path, flags in changes if path == '/state')
@@ -46,11 +46,11 @@ def test_only_private_devices_clear_nodev(native, monkeypatch):
 
 def test_state_is_not_advertised_writable_when_source_is_readonly(native, monkeypatch):
     monkeypatch.setattr(native, 'mount', lambda *args, **kwargs: None)
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
-    monkeypatch.setattr(native, 'mount_attributes', lambda *args, **kwargs: None)
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_mount_attributes', lambda *args, **kwargs: None)
     patch_module_attribute(monkeypatch, native, 'os', 'statvfs', lambda _: SimpleNamespace(f_flag=native.os.ST_RDONLY))
     with pytest.raises(OSError, match='incorrect write policy'):
-        native.setup_mounts([(Path('/state'), 99)], [])
+        native._setup_mounts([(Path('/state'), 99)], [])
 
 
 def test_parent_death_signal_is_armed_before_pipe_race_check(native, monkeypatch):
@@ -58,7 +58,7 @@ def test_parent_death_signal_is_armed_before_pipe_race_check(native, monkeypatch
     monkeypatch.setattr(native, 'checked', lambda result, operation: calls.append(operation))
     monkeypatch.setattr(native, '_LIBC', SimpleNamespace(prctl=lambda *args: 0))
     monkeypatch.setattr(native.select, 'select', lambda *args: (calls.append('pipe check') or [], [], []))
-    native.arm_parent_death(42)
+    native._arm_parent_death(42)
     assert calls == ['arm namespace parent death', 'pipe check']
 
 
@@ -75,7 +75,7 @@ def test_repin_rejects_changed_source_identity_or_symlink(native, tmp_path, syml
         else:
             path.mkdir()
         with pytest.raises(OSError, match='state grant changed'):
-            native.repin_current_mount(path, original)
+            native._repin_current_mount(path, original)
     finally:
         os.close(original)
 
@@ -96,7 +96,7 @@ directory = os.open(sys.argv[3], os.O_RDONLY | os.O_DIRECTORY)
 read, write = os.pipe()
 def armed(death):
     os.fstat(death)
-native.arm_parent_death = armed
+native._arm_parent_death = armed
 
 def assert_setup_closed():
     for descriptor in (control, directory, read, write):
@@ -125,7 +125,7 @@ def frontend():
     assert_setup_closed()
     print('descriptor isolation verified', flush=True)
     os._exit(0)
-native.namespace_init(read, frontend)
+native._namespace_init(read, frontend)
 '''
     control = tmp_path / 'host-control'
     control.write_text('must remain outside the protected process tree')
@@ -144,17 +144,17 @@ native.namespace_init(read, frontend)
 def test_install_output_and_metadata_are_mounted_in_hierarchical_order(native, monkeypatch):
     binds = []
     readonly = set()
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
     monkeypatch.setattr(native, 'mount', lambda source, destination, *args, **kwargs: binds.append(destination))
     def attributes(path, *, set_flags=0, clear_flags=0, **kwargs):
         if set_flags & native.RDONLY:
             readonly.add(str(path))
         if clear_flags & native.RDONLY:
             readonly.discard(str(path))
-    monkeypatch.setattr(native, 'mount_attributes', attributes)
+    monkeypatch.setattr(native, '_mount_attributes', attributes)
     patch_module_attribute(monkeypatch, native, 'os', 'statvfs', lambda path: SimpleNamespace(
         f_flag=native.os.ST_RDONLY if str(path) in readonly else 0))
-    native.setup_mounts([(Path('/install/out'), 2)], [],
+    native._setup_mounts([(Path('/install/out'), 2)], [],
                         [(Path('/install/out/session/metadata'), 3), (Path('/install'), 1)])
     assert binds[-3:] == ['/install', '/install/out', '/install/out/session/metadata']
     assert '/' not in readonly
@@ -165,10 +165,10 @@ def test_install_output_and_metadata_are_mounted_in_hierarchical_order(native, m
 def test_binding_mounts_preserve_parent_write_policy(native, monkeypatch):
     changes = []
     binds = []
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
     monkeypatch.setattr(native, 'mount', lambda *args, **kwargs: binds.append(args))
-    monkeypatch.setattr(native, 'mount_attributes', lambda path, **kwargs: changes.append((path, kwargs)))
-    native.setup_mounts([], [], [], [(Path('/home/user'), 7)])
+    monkeypatch.setattr(native, '_mount_attributes', lambda path, **kwargs: changes.append((path, kwargs)))
+    native._setup_mounts([], [], [], [(Path('/home/user'), 7)])
     assert ('/proc/self/fd/7', '/home/user') in binds
     assert not any(path == '/home/user' for path, _ in changes)
 
@@ -176,14 +176,14 @@ def test_binding_mounts_preserve_parent_write_policy(native, monkeypatch):
 def test_parent_pins_cannot_reopen_writable_holes_beneath_installation(native, monkeypatch):
     binds = []
     readonly = set()
-    monkeypatch.setattr(native, 'minimal_devices', lambda _: None)
+    monkeypatch.setattr(native, '_minimal_devices', lambda _: None)
     monkeypatch.setattr(native, 'mount', lambda *args, **kwargs: binds.append(args))
     def attributes(path, *, set_flags=0, clear_flags=0, **kwargs):
         if set_flags & native.RDONLY:
             readonly.add(str(path))
-    monkeypatch.setattr(native, 'mount_attributes', attributes)
+    monkeypatch.setattr(native, '_mount_attributes', attributes)
     patch_module_attribute(monkeypatch, native, 'os', 'statvfs', lambda path: SimpleNamespace(
         f_flag=native.os.ST_RDONLY if str(path) in readonly else 0))
-    native.setup_mounts([], [], [(Path('/install'), 1), (Path('/install/venv/lib/python'), 2)],
+    native._setup_mounts([], [], [(Path('/install'), 1), (Path('/install/venv/lib/python'), 2)],
                         [(Path('/install/venv/lib'), 3)])
     assert not any(args[0] == '/proc/self/fd/3' for args in binds)

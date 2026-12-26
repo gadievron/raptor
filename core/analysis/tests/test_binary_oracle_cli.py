@@ -331,12 +331,13 @@ class TestProvenanceGateSandboxed:
         # Strict read-only posture rides on the argv.
         assert any("protocol.allow=never" in part for part in sb["cmd"])
         assert sb["block_network"] is True
+        assert sb["restrict_reads"] is True
         assert sb["target"] == str(tmp_path)
         assert sb["output"]
         assert sb["env"]["LC_ALL"] == "C"
         assert sb["env_caller_filtered"] is True
 
-    def test_sandbox_refusal_is_conservative(self, tmp_path, monkeypatch):
+    def test_sandbox_refusal_is_conservative(self, tmp_path, monkeypatch, caplog):
         """Refusal (BaseException by design) maps to the same
         all-candidates-unverified split as not-a-repo — never a bare
         run, never an abort."""
@@ -351,8 +352,10 @@ class TestProvenanceGateSandboxed:
         binary = tmp_path / "build-out"
         binary.write_bytes(b"\x7fELF")
 
+        refusal = SandboxSetupError("floor refused")
+
         def refusing_run(cmd, **kwargs):
-            raise SandboxSetupError("floor refused")
+            raise refusal
 
         monkeypatch.setattr(sbx_context, "run", refusing_run)
         locally_built, repo_committed = _filter_locally_built(
@@ -360,6 +363,44 @@ class TestProvenanceGateSandboxed:
         )
         assert locally_built == []
         assert repo_committed == [binary]
+        [record] = [r for r in caplog.records if r.name == "core.analysis.binary_oracle_cli"]
+        assert record.levelname == "WARNING"
+        assert "sandbox refused Git provenance inspection" in record.getMessage()
+        assert record.exc_info is not None and record.exc_info[1] is refusal
+
+    @pytest.mark.parametrize("failure", ["timeout", "git-error"])
+    def test_failed_inspection_reports_reason_without_granting_provenance(
+        self, tmp_path, monkeypatch, caplog, failure,
+    ):
+        import subprocess
+
+        import core.sandbox.context as sbx_context
+
+        binary = tmp_path / "build-out"
+        binary.write_bytes(b"\x7fELF")
+        timeout = subprocess.TimeoutExpired(["git", "ls-files"], 30)
+
+        def failed_run(cmd, **kwargs):
+            if failure == "timeout":
+                raise timeout
+            return subprocess.CompletedProcess(
+                cmd, 128, stdout=b"", stderr=b"fatal: unavailable\x1b[31m\n" + b"x" * 4096,
+            )
+
+        monkeypatch.setattr(shutil, "which", lambda *a, **k: "/usr/bin/git")
+        monkeypatch.setattr(sbx_context, "run", failed_run)
+        locally_built, repo_committed = _filter_locally_built(tmp_path, [binary])
+        assert locally_built == [] and repo_committed == [binary]
+        [record] = [r for r in caplog.records if r.name == "core.analysis.binary_oracle_cli"]
+        assert record.levelname == "WARNING"
+        if failure == "timeout":
+            assert "timed out" in record.getMessage()
+            assert record.exc_info is not None and record.exc_info[1] is timeout
+        else:
+            message = record.getMessage()
+            assert "exited 128" in message and "fatal: unavailable" in message
+            assert "\x1b" not in message and "\n" not in message
+            assert len(message) < 2300
 
 
 class TestAutodetectIntegratesGate:

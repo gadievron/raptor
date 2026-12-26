@@ -21,7 +21,6 @@ from typing import Any, TYPE_CHECKING
 from core.schema_constants import AuditStatus, POSITIVE_STATUSES
 
 from .context import format_context_for_prompt, render_pattern_library
-from .orchestrator import OrchestratorConfig, ReviewOutcome, _ContentFilterError
 from .pipeline import ReviewMode
 
 if TYPE_CHECKING:
@@ -1637,12 +1636,24 @@ def make_review_fn(
         from core.llm.structured_call import unwrap_structured_response
         from .knowledge_calls import observed_client
 
-        response = observed_client(llm_client, purpose="review").generate_structured(
-            prompt,
-            active_schema,
-            system_prompt=effective_system_prompt,
-            **kwargs,
-        )
+        from .ordinary_primary_publication import _original_scalar_reference_endpoint
+        from .primary_review_input import _active_primary
+        original_call=_original_scalar_reference_endpoint('begin_original_scalar_reference_call')
+        reference_call=original_call(_active_primary.get(),prompt)
+        try:
+            response = observed_client(llm_client, purpose="review").generate_structured(
+                prompt,
+                active_schema,
+                system_prompt=effective_system_prompt,
+                **kwargs,
+            )
+        finally:
+            if reference_call is not None:
+                variable,token,frames=reference_call
+                try:
+                    list.clear(frames)
+                finally:
+                    variable.reset(token)
         call = unwrap_structured_response(
             response,
             empty_result={"status": "error", "body": "empty LLM response"},
@@ -1696,15 +1707,23 @@ def make_review_fn(
             with original_primary_formatting(primary_receipt,ctx) as original_sink:
                 def receive_original(row):
                     delivered_primary.append(original_sink(row))
-                prompt = format_context_for_prompt(
-                    formatting_ctx, budget_limit=budget,
-                    patterns_in_system=patterns_in_system,
-                    claim_delivery_sink=delivered_claim_context.append,
-                    caller_delivery_sink=delivered_caller_context.append,
-                    knowledge_delivery_sink=delivered_knowledge_context.append,
-                    external_delivery_sink=delivered_external_context.append,
-                    primary_delivery_sink=receive_original,
-                )
+                from .ordinary_primary_publication import _original_scalar_reference_endpoint
+                original_reference_format=_original_scalar_reference_endpoint('begin_original_scalar_reference_format')
+                reference_format=original_reference_format(primary_receipt,ctx)
+                try:
+                    prompt = format_context_for_prompt(
+                        formatting_ctx, budget_limit=budget,
+                        patterns_in_system=patterns_in_system,
+                        claim_delivery_sink=delivered_claim_context.append,
+                        caller_delivery_sink=delivered_caller_context.append,
+                        knowledge_delivery_sink=delivered_knowledge_context.append,
+                        external_delivery_sink=delivered_external_context.append,
+                        primary_delivery_sink=receive_original,
+                        reference_delivery_sink=reference_format[0] if reference_format is not None else None,
+                    )
+                finally:
+                    if reference_format is not None:
+                        list.clear(reference_format[1])
         if primary_receipt is not None:
             if (not primary_receipt.dispatch_current(ctx)
                     or record_primary_delivery(primary_receipt,ctx,prompt,
@@ -2122,3 +2141,8 @@ def call_llm_for_rule_refinement(
     except Exception:
         logger.debug("rule refinement LLM call failed", exc_info=True)
         return None
+
+
+# Finish factory definitions before orchestrator captures their original codes.
+# Both public import orders must reach the same complete definition epoch.
+from .orchestrator import OrchestratorConfig, ReviewOutcome, _ContentFilterError  # noqa: E402

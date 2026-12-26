@@ -2,12 +2,12 @@
 
 import json
 
-from core.dataflow.llm_extractor import build_cache_key, extract_from_content
+from core.dataflow.llm_extractor import _build_cache_key, _extract_from_content
 
 
 def test_surrogate_filename_cache_identity_is_lossless():
     paths = ("source-\udcff.py", "source-\udcfe.py")
-    keys = [build_cache_key(
+    keys = [_build_cache_key(
         file_content_sha="same-content", language="python", model_family="scripted",
         file_path=path,
     ) for path in paths]
@@ -23,7 +23,7 @@ def test_surrogate_filename_cache_identity_is_lossless():
 
     cache = {}
     for path in (*paths, paths[1]):
-        candidates, errors = extract_from_content(
+        candidates, errors = _extract_from_content(
             file_path=path, content="pass\n", extractor=scripted_response, cache=cache,
         )
         assert not errors

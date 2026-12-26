@@ -140,9 +140,20 @@ runs:
         fi
         if [ -n "$ADDITIONAL_PACKAGES" ]; then
           read -r -a packages <<< "$ADDITIONAL_PACKAGES"
-          wsl_root DEBIAN_FRONTEND=noninteractive apt-get update --quiet
-          wsl_root DEBIAN_FRONTEND=noninteractive \
-            apt-get install --quiet --yes "${packages[@]}"
+          for attempt in 1 2; do
+            if wsl_root DEBIAN_FRONTEND=noninteractive \
+                apt-get -o Acquire::http::No-Cache=true \
+                -o APT::Update::Error-Mode=any update --quiet \
+                && wsl_root DEBIAN_FRONTEND=noninteractive \
+                apt-get install --quiet --yes "${packages[@]}"; then
+              break
+            else
+              status=$?
+              if [ "$attempt" -eq 2 ]; then
+                exit "$status"
+              fi
+            fi
+          done
         fi
 
     - name: Register the wsl-bash shell wrapper

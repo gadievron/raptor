@@ -65,10 +65,17 @@ def _patch_safe_env_for_gnupghome(monkeypatch, gnupghome: str) -> None:
     monkeypatch.setattr(RaptorConfig, "get_safe_env", staticmethod(_patched))
 
 
+def _owned_git_env() -> dict[str, str]:
+    """Keep a temporary repository on its own index, without changing its parent."""
+    env = dict(os.environ)
+    env.pop("GIT_INDEX_FILE", None)
+    return env
+
+
 def _git(target: Path, *args: str) -> None:
     r = subprocess.run(
         ["git", "-C", str(target), *args],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False, env=_owned_git_env(),
     )
     if r.returncode != 0:
         raise AssertionError(
@@ -128,7 +135,7 @@ def gpg_signing_key(tmp_path: Path):
     gnupghome = tmp_path / "gnupg-fixture"
     gnupghome.mkdir(mode=0o700)
     env = {
-        **os.environ,
+        **_owned_git_env(),
         "GNUPGHOME": str(gnupghome),
         "LC_ALL": "C",
         "GPG_TTY": "",
@@ -194,22 +201,22 @@ def gpg_signing_key(tmp_path: Path):
             subprocess.run(
                 ["git", "-C", str(smoke_repo), "init",
                  "--initial-branch=main"],
-                check=True, capture_output=True,
+                env=env, check=True, capture_output=True,
             )
             subprocess.run(
                 ["git", "-C", str(smoke_repo), "config",
                  "user.email", "signer@test.invalid"],
-                check=True, capture_output=True,
+                env=env, check=True, capture_output=True,
             )
             subprocess.run(
                 ["git", "-C", str(smoke_repo), "config",
                  "user.name", "Test Signer"],
-                check=True, capture_output=True,
+                env=env, check=True, capture_output=True,
             )
             (smoke_repo / "f").write_text("x")
             subprocess.run(
                 ["git", "-C", str(smoke_repo), "add", "f"],
-                check=True, capture_output=True,
+                env=env, check=True, capture_output=True,
             )
             subprocess.run(
                 ["git", "-C", str(smoke_repo),
@@ -219,7 +226,8 @@ def gpg_signing_key(tmp_path: Path):
                 env=env, check=True, capture_output=True, text=True,
             )
             verify = subprocess.run(
-                ["git", "-C", str(smoke_repo), "log",
+                ["git", "-C", str(smoke_repo),
+                 "-c", "gpg.program=gpg", "log",
                  "--format=%G?", "-n", "1"],
                 env=env, check=True, capture_output=True, text=True,
             )
@@ -255,7 +263,7 @@ def _commit_workflow_signed(
     wf_dir.mkdir(parents=True, exist_ok=True)
     (wf_dir / name).write_text(body, encoding="utf-8")
     _git(target, "add", ".github/")
-    env = {**os.environ, "GNUPGHOME": gnupghome, "LC_ALL": "C",
+    env = {**_owned_git_env(), "GNUPGHOME": gnupghome, "LC_ALL": "C",
            "GPG_TTY": ""}
     result = subprocess.run(
         ["git", "-C", str(target),
@@ -277,7 +285,8 @@ def _commit_workflow_signed(
     # earlier than the test assertion. Use the same env so git can
     # find the signing key for verification.
     verify = subprocess.run(
-        ["git", "-C", str(target), "log",
+        ["git", "-C", str(target),
+         "-c", "gpg.program=gpg", "log",
          "--format=%G?", "-n", "1"],
         env=env, capture_output=True, text=True, check=True,
     )
@@ -689,3 +698,62 @@ def test_bad_signature_finding_joins_summary_in_mixed_regime(
     summaries = [f for f in findings if f.stats is not None]
     assert len(b_hits) == 1
     assert len(summaries) == 1
+
+
+@pytest.mark.skipif(not (_HAS_GIT and _HAS_GPG), reason="git and gpg required for synthetic signer control")
+def test_synthetic_gpg_fixture_uses_selected_verifier(tmp_path, monkeypatch):
+    """The selected real signer also verifies when Git's default verifier is neutral."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "gpg.program")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    generated = gpg_signing_key.__wrapped__(tmp_path)
+    try:
+        keyid, home = next(generated)
+        assert type(keyid) is str and keyid
+        assert Path(home) == tmp_path / "gnupg-fixture"
+        target = tmp_path / "signed-control"
+        _init_repo(target)
+        _commit_workflow_signed(
+            target, "ci.yml", "name: synthetic signer control\n",
+            message="synthetic selected verifier control", keyid=keyid, gnupghome=home,
+        )
+        # Both smoke and signed-workflow helper require real G/U.
+    finally:
+        generated.close()
+
+
+def test_owned_git_environment_preserves_parent_settings(monkeypatch):
+    """Only a child repository's inherited index override is removed."""
+    monkeypatch.setenv("GIT_INDEX_FILE", "/owned-parent-index")
+    monkeypatch.setenv("GNUPGHOME", "/owned-keyring")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    before = dict(os.environ)
+    child = _owned_git_env()
+    assert "GIT_INDEX_FILE" not in child
+    assert child["GNUPGHOME"] == "/owned-keyring"
+    assert child["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert child == {name: value for name, value in before.items() if name != "GIT_INDEX_FILE"}
+    assert dict(os.environ) == before
+
+
+@pytest.mark.skipif(not (_HAS_GIT and _HAS_GPG), reason="git and gpg required for synthetic signer control")
+def test_synthetic_signer_preserves_inherited_parent_index(tmp_path, monkeypatch):
+    """Real smoke and workflow signing leave an unrelated parent index untouched."""
+    parent = tmp_path / "parent"
+    _init_repo(parent)
+    (parent / "parent-only").write_text("parent index material")
+    _git(parent, "add", "parent-only")
+    index = parent / ".git" / "index"
+    original_bytes = index.read_bytes()
+    original_mode = index.stat().st_mode
+    child = tmp_path / "child"
+    child.mkdir()
+    with monkeypatch.context() as patch:
+        patch.setenv("GIT_INDEX_FILE", str(index))
+        inherited = dict(os.environ)
+        test_synthetic_gpg_fixture_uses_selected_verifier(child, patch)
+        assert os.environ["GIT_INDEX_FILE"] == inherited["GIT_INDEX_FILE"]
+        assert index.read_bytes() == original_bytes
+        assert index.stat().st_mode == original_mode
+    assert index.read_bytes() == original_bytes
+    assert index.stat().st_mode == original_mode

@@ -2,11 +2,11 @@
 
 import json
 
-from core.dataflow.llm_extractor import extract_from_content
+from core.dataflow.llm_extractor import _extract_from_content
 
 
 def _extract(raw, cache):
-    return extract_from_content(
+    return _extract_from_content(
         file_path="app.py", content="pass\n", extractor=lambda _bundle: raw, cache=cache,
     )
 

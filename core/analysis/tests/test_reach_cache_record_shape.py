@@ -45,3 +45,33 @@ def test_scalar_test_path_entries_remain_valid(owned_cache):
     restored = owned_cache("test_paths", ["tests/owned_marker.py"])
     assert restored is not None
     assert restored.test_paths == frozenset({"tests/owned_marker.py"})
+
+
+@pytest.mark.parametrize("definition_id", [1, True, None, {}, []],
+                         ids=["integer", "boolean", "none", "object", "array"])
+def test_non_string_fourth_identity_slot_is_miss(owned_cache, definition_id):
+    record = ["owned.py", "same", 3, definition_id]
+    assert owned_cache("definitions", [["owned.py", "same", [record]]]) is None
+
+
+def test_valid_fourth_identity_slot_and_legacy_three_slot_both_remain_valid(owned_cache):
+    from core.analysis.reachability import InternalFunction
+
+    records = [["owned.py", "same", 3, "owned.py::physical"], ["owned.py", "same", 3]]
+    restored = owned_cache("definitions", [["owned.py", "same", records]])
+    assert restored is not None
+    assert restored.definitions[("owned.py", "same")] == {
+        InternalFunction("owned.py", "same", 3, definition_id="owned.py::physical"),
+        InternalFunction("owned.py", "same", 3),
+    }
+
+
+@pytest.mark.parametrize("value", ["loss.go", [1], [True], [{}]],
+                         ids=["scalar-container", "integer-path", "boolean-path", "object-path"])
+def test_unresolved_file_records_keep_string_list_contract(owned_cache, value):
+    assert owned_cache("unresolved_files", value) is None
+
+
+def test_scalar_unresolved_file_path_remains_valid(owned_cache):
+    restored = owned_cache("unresolved_files", ["loss.go"])
+    assert restored is not None and restored.unresolved_files == {"loss.go"}

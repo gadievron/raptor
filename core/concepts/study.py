@@ -59,7 +59,7 @@ def _quarantine_stale_prior(
 ) -> None:
     """Quarantine prior-run entries whose evidence drifted on disk.
 
-    ``check_evidence_staleness`` existed with zero production callers —
+    ``_check_evidence_staleness`` existed with zero production callers —
     prior-run concepts merged into this run carried drifted evidence
     with their original (possibly ``verbatim``) provenance intact.
     Wire it into the load path: any concept, invariant, or contract
@@ -83,7 +83,7 @@ def _quarantine_stale_prior(
     # except, silently disabling the quarantine on every run.
     source_root = Path(source_root)
     try:
-        stale = check_evidence_staleness(prior, source_root)
+        stale = _check_evidence_staleness(prior, source_root)
     except Exception:
         logger.warning("staleness check on prior model failed — "
                        "prior concepts NOT checked for drifted "
@@ -2703,7 +2703,7 @@ def _stamp_contract_hashes(
         for (ct, item_file, start, end), h in zip(entries, hashes):
             if h:
                 ct.hash = h
-                # Record the hashed span so check_evidence_staleness
+                # Record the hashed span so _check_evidence_staleness
                 # can re-verify the hash later — a bare hash has no
                 # reader without the (file, start, end) it covered.
                 ct.hash_span = {"file": item_file, "start": start, "end": end}
@@ -4587,7 +4587,7 @@ _SECURITY_CONTEXT_MAX_DIRS = 1000
 
 
 def _collect_security_context_texts(src_root: Path) -> dict[str, str]:
-    """Gather C source texts for ``infer_security_context``.
+    """Gather C source texts for ``_infer_security_context``.
 
     Recursive with file AND directory caps — the previous top-level
     ``iterdir()`` scan missed every target that keeps sources in
@@ -4631,7 +4631,7 @@ def _collect_security_context_texts(src_root: Path) -> dict[str, str]:
     return source_texts
 
 
-def infer_security_context(
+def _infer_security_context(
     source_texts: dict[str, str],
 ) -> SecurityContext | None:
     """Infer target security context from source code markers.
@@ -5605,7 +5605,7 @@ def run_study(
         if src_root and src_root.is_dir():
             source_texts = _collect_security_context_texts(src_root)
             if source_texts:
-                sc = infer_security_context(source_texts)
+                sc = _infer_security_context(source_texts)
                 if sc and on_progress:
                     on_progress(
                         "security_context",
@@ -6314,7 +6314,7 @@ def _local_prior_is_fresh(
         contracts=contracts,
     )
     try:
-        return not check_evidence_staleness(
+        return not _check_evidence_staleness(
             mini, source_root, strict=True,
         )
     except Exception:
@@ -6367,7 +6367,7 @@ def _find_local_models(output_dir: Path) -> list[Path]:
 # Evidence staleness check
 # ------------------------------------------------------------------
 
-def check_evidence_staleness(
+def _check_evidence_staleness(
     model: DomainModel,
     source_root: Path,
     *,

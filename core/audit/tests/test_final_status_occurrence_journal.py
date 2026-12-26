@@ -162,3 +162,6 @@ def test_unverified_row_cannot_hide_final_claim_correction(tmp_path, monkeypatch
     assert orch._relog_final_statuses(orch.OrchestratorResult(outcomes=[final]), config) == 1
     rows = list(load_verified_audit_log(out))
     assert rows[-1]["hypothesis"] == final.hypothesis
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

@@ -805,12 +805,12 @@ class TestEdgeObligationsBlock:
 
     @staticmethod
     def _edge_entry(ts: str, verdict: str):
-        from core.audit.edge_review import edge_callee_id
+        from core.audit.edge_review import _edge_callee_id
         from core.coverage.journal import ReviewJournalEntry
         return ReviewJournalEntry(
             ts=ts, run_id="r1", file="src/a.c", function="caller_fn",
             verdict=verdict, source_hash="",
-            edge_callee=edge_callee_id("src/b.c", "callee_fn"),
+            edge_callee=_edge_callee_id("src/b.c", "callee_fn"),
         )
 
     def test_re_reviewed_finding_to_clean_drops_stale_row(self, tmp_path):

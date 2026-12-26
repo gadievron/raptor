@@ -149,7 +149,7 @@ def _verify_clone(clone_dir: Path) -> None:
                         hint=_ACQUIRE_HINT)
 
 
-def split_bad_good_spans(
+def _split_bad_good_spans(
         text: str) -> tuple[tuple[int, int], tuple[int, int]] | None:
     """Return ((bad_start, bad_end), (good_start, good_end)) or None.
 
@@ -217,7 +217,7 @@ def generate_manifest(clone_dir: Path, *, cwes: list[int] | None = None,
             if _MULTI_FILE_RE.search(path.name):
                 skipped_multi += 1
                 continue
-            spans = split_bad_good_spans(
+            spans = _split_bad_good_spans(
                 path.read_text(encoding="utf-8", errors="replace"))
             if spans is None:
                 skipped_unsplit += 1
@@ -463,7 +463,7 @@ def generate_manifest_b(clone_dir: Path, *, cwes: list[int] | None = None,
                 _refuse("chain_sink_ambiguous")
                 continue
             letter, _ = picked
-            spans = split_bad_good_spans(texts[letter])
+            spans = _split_bad_good_spans(texts[letter])
             if spans is None:
                 _refuse("chain_sink_no_bad_good_split")
                 continue

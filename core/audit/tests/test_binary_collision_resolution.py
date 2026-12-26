@@ -9,6 +9,8 @@ receipt) a different function than the one the item denotes.
 
 from __future__ import annotations
 
+import pytest
+
 import importlib.util
 import sys
 from importlib.machinery import SourceFileLoader
@@ -130,3 +132,6 @@ def test_heap_copy_sweep_uses_address_resolution(tmp_path, monkeypatch):
     assert rc == 0
     assert "return 2" in seen["source"]
     assert "return 1" not in seen["source"]
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

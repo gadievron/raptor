@@ -13,6 +13,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
@@ -1412,7 +1413,7 @@ def _presweep_flows_identity(
     return (cpg_hash, sink_hash)
 
 
-def load_presweep_flows_cache(
+def _load_presweep_flows_cache(
     out_dir, identity: tuple[str, str],
 ) -> dict[str, list] | None:
     """Reload cached pre-sweep flows for a matching identity.
@@ -1485,7 +1486,7 @@ def load_presweep_flows_cache(
     return flows_by_key
 
 
-def save_presweep_flows_cache(
+def _save_presweep_flows_cache(
     out_dir, identity: tuple[str, str],
     flows: dict[str, list] | None, status: dict,
 ) -> None:
@@ -1588,7 +1589,7 @@ def build_joern_evidence(
     identity = _presweep_flows_identity(
         target_path, scope_exclude_dirs=scope_exclude_dirs)
     if identity is not None:
-        cached = load_presweep_flows_cache(out_dir, identity)
+        cached = _load_presweep_flows_cache(out_dir, identity)
         if cached is not None:
             return cached or None
 
@@ -1643,7 +1644,7 @@ def build_joern_evidence(
         )
         _write_presweep_status(out_dir, status)
     if identity is not None:
-        save_presweep_flows_cache(out_dir, identity, flows, status)
+        _save_presweep_flows_cache(out_dir, identity, flows, status)
     return flows or None
 
 
@@ -1843,10 +1844,10 @@ def resolve_joern_evidence(
     return (None, future)
 
 
-def persist_joern_flows(
+def _persist_joern_flows(
     out_dir,
     target_path,
-    joern_flows: dict[str, list],
+    joern_flows: Mapping[str, object],
 ) -> None:
     """Persist this run's resolved taint flows for cross-run consumers.
 
@@ -1917,7 +1918,7 @@ def merge_joern_flows(
     set via :func:`persist_joern_flows` so sibling runs and the project
     graph can consume what this run proved."""
     if persist_dir is not None:
-        persist_joern_flows(persist_dir, target_path, joern_flows)
+        _persist_joern_flows(persist_dir, target_path, joern_flows)
     from core.evidence import build_evidence_index
     merged = build_evidence_index(
         checklist=checklist,

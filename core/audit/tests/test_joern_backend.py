@@ -473,7 +473,7 @@ class TestPreSweepAbort:
             lambda t, scope_exclude_dirs=(): ("cpg", "sinks"),
         )
         monkeypatch.setattr(
-            jb, "load_presweep_flows_cache", lambda o, i: None,
+            jb, "_load_presweep_flows_cache", lambda o, i: None,
         )
 
         def interrupted_sweep(*args, status_out=None, abort_check=None,

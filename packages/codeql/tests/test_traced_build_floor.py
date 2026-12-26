@@ -153,11 +153,43 @@ def test_toolchain_grants_are_scoped_and_wrapper_is_cleaned(create, monkeypatch,
     assert not list((create.manager.db_root/'tmp').glob('.raptor_codeql_build_*'))
 
 
-def test_real_denied_kernel_refuses_before_buildless_retry(create, monkeypatch):
+@pytest.fixture
+def key_free_denied_floor_input(tmp_path, monkeypatch):
+    """Use optional absent config only before genuinely key-free preparation."""
+    from core.security import mac_key, _private_key_store as store
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _journal_native_route as route
+    from core.startup import _journal_initial_origin as origin
+
+    # These are observations, never a reset or cleanup of another lifetime.
+    assert store._STORE is None
+    assert mac_key._NORMAL_METADATA_SCOPE is None
+    assert not mac_key._NORMAL_DENIAL_RECORDS
+    assert not tuple(mac_key._RETAINED_KEYS)
+    assert mac_key._NORMAL_DENIAL_ACTIVE is None
+    assert not mac_key._NORMAL_DENIAL_IMPORT_PENDING
+    assert not mac_key._NORMAL_DENIAL_PREPARING
+    assert mac_key._NORMAL_DENIAL_CALLBACK is None
+    assert descriptors.active_scope() is None
+    assert origin._CURRENT.get() is None
+    assert route._ROUTE.get() is None
+    assert mac_key._NORMAL_DENIAL_FAILURE is False
+    assert mac_key._NORMAL_DENIAL_SEALED is False
+    assert store._FAILURE is False
+    absent_config = tmp_path / 'absent-models-for-denied-floor.json'
+    assert not absent_config.exists()
+    # The tripwire listener and all its other environment guards stay active.
+    # No file is created; original optional ENOENT handling remains authoritative.
+    monkeypatch.setenv('RAPTOR_CONFIG', str(absent_config))
+
+
+def test_real_denied_kernel_refuses_before_buildless_retry(
+        create, monkeypatch, request):
     import sys
     from core.sandbox.probes import check_net_available
     if sys.platform != 'linux' or check_net_available():
         pytest.skip('requires Linux with namespace creation denied')
+    request.getfixturevalue('key_free_denied_floor_input')
     def unexpected_retry(*args, **kwargs):
         raise AssertionError('containment refusal must not retry buildless')
     monkeypatch.setattr(create.manager, '_buildless_fallback', unexpected_retry)

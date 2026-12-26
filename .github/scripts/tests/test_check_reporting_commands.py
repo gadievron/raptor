@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -16,17 +16,11 @@ _SCRIPT = _SCRIPTS_DIR / "check_reporting_commands.py"
 
 @pytest.fixture(scope="module")
 def gate():
-    # the script imports reporting_command_census from its own dir
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "check_reporting_commands", _SCRIPT)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    finally:
-        sys.path.remove(str(_SCRIPTS_DIR))
+    with patch.object(sys, "path", [str(_SCRIPTS_DIR), *sys.path]):
+        import check_reporting_commands as mod
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_reporting_commands belongs to a different checkout")
+    return mod
 
 
 _HELPER = (

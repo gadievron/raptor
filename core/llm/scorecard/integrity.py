@@ -108,6 +108,10 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+# Dispatch only: None uses the shared original reader; it never invokes this
+# callable. Replaced readers still pass through the shared custom-reader guard.
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
 def _load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
@@ -120,7 +124,8 @@ def _load_or_create_key() -> bytes | None:
     tampered-or-legacy on the next read)."""
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key)
+        read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
+                       else _read_existing_key))
 
 
 def key_usable() -> bool:

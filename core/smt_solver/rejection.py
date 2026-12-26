@@ -259,11 +259,13 @@ def propagate(text: str, sub: Rejection) -> Rejection:
     (caller propagates a same-level rejection), no annotation is
     added — keeps the message clean for non-chained cases.
     """
-    detail = sub.detail
-    if sub.text and sub.text != text and "(in:" not in detail:
+    text = str.__str__(text)
+    sub_text = str.__str__(sub.text)
+    detail = str.__str__(sub.detail)
+    if sub_text and sub_text != text and "(in:" not in detail:
         # Truncate inner-text rendering at 80 chars so a deeply
         # nested expression doesn't blow up the rejection message.
-        inner = sub.text if len(sub.text) <= 80 else sub.text[:77] + "..."
+        inner = sub_text if len(sub_text) <= 80 else sub_text[:77] + "..."
         detail = f"{detail} (in: {inner!r})" if detail else f"(in: {inner!r})"
     return Rejection(text, sub.kind, detail, sub.hint)
 
@@ -317,7 +319,7 @@ def parse_literal_value(
     # Text anchor: prefer caller-supplied outer expression when
     # provided, otherwise the bare token. Conversion-budget refusals retain
     # this anchor without repeating an oversized token in their detail.
-    text = outer_text if outer_text is not None else tok
+    text = str.__str__(outer_text) if outer_text is not None else tok
     is_hex = bool(_HEX_LITERAL_RE.fullmatch(tok))
     if is_hex:
         v = int(tok, 16)

@@ -29,6 +29,8 @@ import io
 import json
 import os
 import re
+import tomllib
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -192,7 +194,10 @@ def _check_npm(manifests, root):
             continue
         if not isinstance(data, dict):
             continue
-        has_lib = any(k in data for k in
+        # A JSON null does not declare an entry surface. Preserve the
+        # existing non-null hint policy; this is not an exports resolver or
+        # proof of default files, reachable entries, or manifest validity.
+        has_lib = any(k in data and data[k] is not None for k in
                       ("main", "module", "exports", "types", "typings"))
         has_bin = bool(data.get("bin"))
         rel = _rel(p, root)
@@ -205,6 +210,37 @@ def _check_npm(manifests, root):
     return (None, "")
 
 
+def _setup_python_code(text: str) -> str:
+    """Exclude complete Python comments/literals from package-keyword hints.
+
+    This is lexical evidence only, not a setup-call binder or execution proof.
+    Incomplete or over-budget tokenization retains the legacy hint behavior.
+    """
+    # Token rows follow readline physical LF boundaries, not Unicode layout.
+    lines = text.split("\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line) + 1)
+    spans = []
+    try:
+        for count, token in enumerate(tokenize.generate_tokens(io.StringIO(text).readline)):
+            if count >= 100_000 or token.type == tokenize.ERRORTOKEN:
+                return text
+            if tokenize.tok_name[token.type] in (
+                    "STRING", "COMMENT", "FSTRING_MIDDLE", "TSTRING_MIDDLE"):
+                start = offsets[token.start[0] - 1] + token.start[1]
+                end = offsets[token.end[0] - 1] + token.end[1]
+                spans.append((start, end))
+    except (tokenize.TokenError, IndentationError, SyntaxError, IndexError):
+        return text
+    chars = list(text)
+    for start, end in spans:
+        for index in range(start, end):
+            if chars[index] not in "\r\n":
+                chars[index] = " "
+    return "".join(chars)
+
+
 def _check_python(manifests, root):
     """Distributable package = library surface; console_scripts /
     [project.scripts] / __main__.py = app entry. Both → hybrid (a packaged CLI
@@ -215,16 +251,29 @@ def _check_python(manifests, root):
         app = f"{_rel(manifests['pymain'][0], root)}"
     for p in manifests["pyproject"]:
         text = _read_text(p) or ""
-        if (_RE_PYPROJECT_PROJECT.search(text)
-                or _RE_PYPROJECT_POETRY.search(text)):
+        try:
+            parsed = tomllib.loads(text)
+        except (ValueError, RecursionError):
+            continue  # An unreadable table cannot supply a positive hint.
+        project = parsed.get("project")
+        tool = parsed.get("tool")
+        poetry = tool.get("poetry") if isinstance(tool, dict) else None
+        # Keep the original header-hint domain, but require a real table:
+        # a header-shaped line inside a TOML string is not package metadata.
+        if ((_RE_PYPROJECT_PROJECT.search(text) and isinstance(project, dict))
+                or (_RE_PYPROJECT_POETRY.search(text) and isinstance(poetry, dict))):
             package = package or f"{_rel(p, root)} ([project]/[tool.poetry])"
-        if (_RE_PYPROJECT_SCRIPTS.search(text)
-                or _RE_PYPROJECT_POETRY_SCRIPTS.search(text)):
+        project_scripts = (isinstance(project, dict) and any(
+            isinstance(project.get(key), dict) for key in ("scripts", "gui-scripts")))
+        poetry_scripts = isinstance(poetry, dict) and isinstance(poetry.get("scripts"), dict)
+        if ((_RE_PYPROJECT_SCRIPTS.search(text) and project_scripts)
+                or (_RE_PYPROJECT_POETRY_SCRIPTS.search(text) and poetry_scripts)):
             app = app or f"{_rel(p, root)} ([project.scripts])"
     for p in manifests["setup"]:
         text = _read_text(p) or ""
-        if (_RE_SETUP_PACKAGES.search(text)
-                or _RE_SETUP_PACKAGES_TOML.search(text)):
+        package_text = _setup_python_code(text) if p.name == "setup.py" else text
+        if (_RE_SETUP_PACKAGES.search(package_text)
+                or _RE_SETUP_PACKAGES_TOML.search(package_text)):
             package = package or f"{_rel(p, root)} (packages=)"
         if "console_scripts" in text or "gui_scripts" in text:
             app = app or f"{_rel(p, root)} (console_scripts)"
@@ -235,6 +284,62 @@ def _check_python(manifests, root):
     if app:
         return ("application", f"Python app entry: {app}")
     return (None, "")
+
+
+def _csproj_comment_context(text: str) -> str | None:
+    """Mask complete comments in a closed tag/quote context only.
+
+    This is not XML validation or MSBuild evaluation. CDATA, processing
+    instructions, declarations/entities and malformed lexical context keep
+    the old manifest hint view wholesale. Never reinterpret their contents.
+    """
+    if len(text) > _MAX_MANIFEST_BYTES:
+        return None
+    pieces: list[str] = []
+    cursor = 0
+    copied = 0
+    while cursor < len(text):
+        start = text.find("<", cursor)
+        if start < 0:
+            break
+        if text.startswith("<!--", start):
+            end = text.find("-->", start + 4)
+            if (end < 0 or "--" in text[start + 4:end]
+                    or (end > start + 4 and text[end - 1] == "-")):
+                return None
+            end += 3
+            pieces.append(text[copied:start])
+            # Keep source width/layout; only comment contents lose hint power.
+            pieces.append("".join("\n" if char == "\n" else " "
+                                  for char in text[start:end]))
+            copied = cursor = end
+            continue
+        if text.startswith(("<!", "<?"), start):
+            return None
+        position = start + 1
+        if position < len(text) and text[position] == "/":
+            position += 1
+        if position >= len(text) or not (
+                text[position] in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"):
+            return None
+        quote = None
+        while position < len(text):
+            char = text[position]
+            if char == "<":
+                return None  # Not an XML attribute character or nested tag.
+            if quote is not None:
+                if char == quote:
+                    quote = None
+            elif char in ("\"", "'"):
+                quote = char
+            elif char == ">":
+                cursor = position + 1
+                break
+            position += 1
+        else:
+            return None
+    pieces.append(text[copied:])
+    return "".join(pieces)
 
 
 def _check_csharp(manifests, root):
@@ -248,6 +353,9 @@ def _check_csharp(manifests, root):
         if text is None:
             continue
         rel = _rel(p, root)
+        contextual = _csproj_comment_context(text)
+        if contextual is not None:
+            text = contextual
         m = _RE_CSPROJ_OUTPUT_TYPE.search(text)
         if m:
             if m.group(1).lower() == "library":
@@ -334,6 +442,12 @@ def _has_java_main(files_info: list[dict[str, Any]] | None) -> bool:
             continue
         for it in f.get("items", []) or []:
             if isinstance(it, dict) and it.get("name") == "main":
+                # A known data/class/residue item is not a main method.
+                # Missing or unknown kinds retain the legacy name hint;
+                # this is not a JVM signature/accessibility resolver.
+                if it.get("kind") in ("global", "class", "macro", "top_level",
+                                      "interstitial", "declaration", "constant_macro"):
+                    continue
                 return True
     return False
 

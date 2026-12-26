@@ -77,7 +77,7 @@ _FN_PROBES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-def classify_fn_source(text: str) -> tuple[str, list[str]]:
+def _classify_fn_source(text: str) -> tuple[str, list[str]]:
     """Return (primary construct, all matched constructs) for a miss."""
     matched = [name for name, probe in _FN_PROBES if probe.search(text)]
     primary = matched[0] if matched else UNCLASSIFIED
@@ -151,7 +151,7 @@ def build_fn_census(
             matched: list[str]
             primary, matched = UNCLASSIFIED, []
         else:
-            primary, matched = classify_fn_source(text)
+            primary, matched = _classify_fn_source(text)
         by_idiom[primary] += 1
         idiom_x_cwe[(primary, cwe)] += 1
 

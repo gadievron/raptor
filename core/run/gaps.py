@@ -133,7 +133,7 @@ def _clean(value: object, limit: int) -> str:
     return escape_nonprintable(text)
 
 
-def build_gap_record(
+def _build_gap_record(
     *,
     file_path: str,
     reason: str,
@@ -246,7 +246,7 @@ def record_analysis_gap(
     for a caller-owned transport. Returns True only when the record
     was persisted to a trail file.
     """
-    record = build_gap_record(
+    record = _build_gap_record(
         file_path=file_path, reason=reason, tool=tool,
         detail=detail, extra=extra,
     )
@@ -301,7 +301,7 @@ def persist_gap_records(
     out_dir: Path | None = None,
 ) -> int:
     """Parent-side re-emit of drained worker records. Returns the
-    number persisted. Records were built by :func:`build_gap_record`
+    number persisted. Records were built by :func:`_build_gap_record`
     in the worker but crossed a process boundary — shape-check and
     drop anything that is not a gap record."""
     if out_dir is None:

@@ -59,7 +59,7 @@ class ResolveForStartTest(_PinCase):
         self.mgr.create("other", str(self.root / "code"),
                         output_dir=str(self.root / "out" / "other"))
         self.mgr.set_active("other")
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         with patch.object(sessions, "resolve_session_pid",
                           return_value=os.getpid()):
             self.assertEqual(resolve_pin_for_start(),
@@ -92,7 +92,7 @@ class ResolveForStartTest(_PinCase):
         self.mgr.create("doomed", str(self.root / "code"),
                         output_dir=str(self.root / "out" / "doomed"))
         self.mgr.set_active("pinned")
-        sessions.record_session("doomed", pid=os.getpid())
+        sessions._record_session("doomed", pid=os.getpid())
         self.mgr.delete("doomed")
         with patch.object(sessions, "resolve_session_pid",
                           return_value=os.getpid()):
@@ -259,7 +259,7 @@ class ResolveRunPinTest(_PinCase):
 class LedgerWiringTest(_PinCase):
 
     def test_start_and_terminal_wire_the_ledger(self):
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         out = self.root / "out" / "pinned" / "scan-9"
         with patch("core.run.metadata._get_session_pid",
                    return_value=os.getpid()), \
@@ -498,7 +498,7 @@ class PinFreezeCacheTest(_PinCase):
         # elect a project — that is the planted-marker defense).
         from core.run.metadata import complete_run, load_run_metadata, start_run
         from core.run.pin import _frozen_pins
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         patcher = patch.object(sessions, "resolve_session_pid",
                                return_value=os.getpid())
         patcher.start()
@@ -745,7 +745,7 @@ class WitnessAndTamperTest(_PinCase):
     closed, and the out-root capture stop."""
 
     def _sessioned(self):
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         # The conftest neutralises ambient session resolution for
         # hermeticity; the witness reader resolves ambiently like the
         # real completion path, so give it this test's session.
@@ -868,7 +868,7 @@ class ResumeAndTamperTest(_PinCase):
     non-string tamper, bounded reads."""
 
     def _sessioned(self):
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         patcher = patch.object(sessions, "resolve_session_pid",
                                return_value=os.getpid())
         patcher.start()
@@ -950,7 +950,7 @@ class ResumeWitnessLifecycleTest(_PinCase):
     lookup via the prior owner's ledger, fresh witness for segment 2."""
 
     def _sessioned(self, name="pinned"):
-        sessions.record_session(name, pid=os.getpid())
+        sessions._record_session(name, pid=os.getpid())
         patcher = patch.object(sessions, "resolve_session_pid",
                                return_value=os.getpid())
         patcher.start()
@@ -1080,7 +1080,7 @@ class FallbackWitnessVetoTest(_PinCase):
         from core.json import load_json
         from core.run.metadata import resume_run
         from core.run.pin import _frozen_pins
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         d = self.root / "out" / "standalone" / "scan_v"
         d.mkdir(parents=True)
         save_json(d / RUN_METADATA_FILE, {
@@ -1107,7 +1107,7 @@ class FallbackWitnessVetoTest(_PinCase):
     def test_forged_pid_at_unregistered_ledger_reads_not_found(self):
         # An explicit pid with no registered/verified entry must not
         # read an orphan ledger as authority.
-        sessions.record_session("pinned", pid=os.getpid())
+        sessions._record_session("pinned", pid=os.getpid())
         d = self.root / "out" / "standalone" / "scan_w"
         d.mkdir(parents=True)
         ledger = Path(sessions.SESSIONS_DIR) / "999999.run"

@@ -194,13 +194,35 @@ def _invariant_math_operator(char):
     return _unicode_category(char) == "Sm"
 
 
+def _invariant_top_level_statements(text):
+    """Keep nested statement separators attached to their external wrapper."""
+    depth = 0
+    start = 0
+    nested_separator = False
+    for index, character in enumerate(text):
+        if character in "([":
+            depth += 1
+        elif character in ")]":
+            depth = max(0, depth - 1)
+        elif character == ";":
+            if depth:
+                nested_separator = True
+            else:
+                if not nested_separator:
+                    yield text[start:index]
+                start = index + 1
+                nested_separator = False
+    if not nested_separator:
+        yield text[start:]
+
+
 def _invariant_candidate_segments(text):
     """Keep multiline expression context attached to its comparison.
 
     Newlines can separate prose candidates, but C continuation operators
     and wrappers cannot be discarded as if they ended a predicate.
     """
-    for statement in text.split(";"):
+    for statement in _invariant_top_level_statements(text):
         if len(statement) > _MAX_INVARIANT_TEXT or any(token in statement for token in ("&&", "||", "?")):
             continue
         lines = statement.splitlines()
@@ -279,6 +301,7 @@ def extract_invariants(*texts: str) -> list[str]:
 
 
 def _parse_invariant(invariant: str) -> tuple[tuple, str, tuple]:
+    invariant = str.__str__(invariant)
     text = invariant.strip()
     m = _OP_RE.search(text)
     if not m:
@@ -302,6 +325,7 @@ def negate_comparison(text: str) -> str | None:
     Returns ``None`` when the text is not a comparison in the
     supported fragment. A proof consumer must treat that guard as
     unsupported rather than silently omit it from the obligation."""
+    text = str.__str__(text)
     try:
         _lhs, op, _rhs = _parse_invariant(text)
     except _ParseError:
