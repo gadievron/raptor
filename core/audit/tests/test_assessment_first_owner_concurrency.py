@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.audit.assessment_publication import AssessmentOwners
-from core.audit.gaps import compute_gaps, gap_keys, hoist_pins
+from core.audit.gaps import compute_gaps, _gap_keys, hoist_pins
 from core.audit.knowledge_requests import KnowledgeOrigin
 from core.audit.refutation_source import capture_source_identity
 from core.inventory import build_inventory
@@ -31,7 +31,7 @@ def actual_url_origins(tmp_path):
     pins = ['starlette/datastructures.py:URL.__init__',
             'starlette/datastructures.py:URL.replace']
     ordered = hoist_pins(gaps, pins, checklist=inventory)
-    chosen = [next(gap for gap in ordered if pin in gap_keys(gap)) for pin in pins]
+    chosen = [next(gap for gap in ordered if pin in _gap_keys(gap)) for pin in pins]
     assert [(gap['line_start'], gap['line_end']) for gap in chosen] == [(2, 3), (5, 6)]
     assert all(gap.get('pinned') for gap in chosen)
     identity = capture_source_identity(target, 'starlette/datastructures.py')

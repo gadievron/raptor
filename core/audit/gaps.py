@@ -1031,7 +1031,7 @@ def compute_gaps(
     return gaps
 
 
-def gap_keys(gap: dict[str, Any]) -> set:
+def _gap_keys(gap: dict[str, Any]) -> set:
     """All ``file:function`` keys a gap answers to.
 
     The bare inventory key always; additionally the receiver-qualified
@@ -1274,7 +1274,7 @@ def hoist_pins(
         return gaps
     pin_set = set(wanted)
 
-    keys_by_gap = [(g, gap_keys(g)) for g in gaps]
+    keys_by_gap = [(g, _gap_keys(g)) for g in gaps]
     matched: set = set()
     pinned: list[dict[str, Any]] = []
     pinned_ids: set = set()
@@ -1504,7 +1504,7 @@ def truncate_gaps_to_budget(
     )
     if out_dir is not None:
         try:
-            write_not_attempted(dropped, Path(out_dir))
+            _write_not_attempted(dropped, Path(out_dir))
         except Exception:
             logger.warning(
                 "could not record budget-truncated tail — %d functions "
@@ -1550,7 +1550,7 @@ def _write_scope_coverage(
         logger.warning("could not write scope-coverage.json", exc_info=True)
 
 
-def write_not_attempted(
+def _write_not_attempted(
     dropped: list[dict[str, Any]],
     out_dir: Path,
     *,
