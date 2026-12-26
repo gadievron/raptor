@@ -363,6 +363,8 @@ _PERSONA_SOURCE_LAYOUT = (
     ('/sys/class/dmi/id/board_asset_tag', 'dmi/board_asset_tag'),
     ('/sys/class/dmi/id/chassis_asset_tag', 'dmi/chassis_asset_tag'),
     ('/sys/class/dmi/id/product_sku', 'dmi/product_sku'),
+    ('/sys/class/dmi/id/modalias', 'dmi/modalias'),
+    ('/sys/class/dmi/id/uevent', 'dmi/uevent'),
 )
 
 def _source_stamp(info: os.stat_result) -> tuple[int, ...]:

@@ -38,11 +38,21 @@ def sources(tmp_path: Path) -> Iterator[tuple[Path, fingerprint.Persona, list[in
             os.close(descriptor)
 
 
+def test_custody_layout_covers_original_generated_dmi_sources():
+    layout = dict(fingerprint._PERSONA_SOURCE_LAYOUT)
+    generated_dmi = {
+        f"/sys/class/dmi/id/{name}": f"dmi/{name}"
+        for name in fingerprint._DMI_STORY
+    }
+    assert {target: relative for target, relative in layout.items()
+            if target.startswith("/sys/class/dmi/id/")} == generated_dmi
+
+
 def test_original_sources_are_pinned_without_inheritable_handles(sources):
     root, persona, owned, exclusions = sources
     snapshot, pins, stamps = fingerprint._prepare_key_persona_sources(persona, exclusions, owned.append)
-    assert len(snapshot.files) == len(stamps) == 37
-    assert len(pins) == len(owned) == 40
+    assert len(snapshot.files) == len(stamps) == 39
+    assert len(pins) == len(owned) == 42
     assert all(not os.get_inheritable(descriptor) for descriptor in owned)
     assert pins[str(root)] in owned
     for target, source in snapshot.files.items():
@@ -52,7 +62,7 @@ def test_original_sources_are_pinned_without_inheritable_handles(sources):
     original = persona.files
     assert isinstance(original, dict)
     original.clear()
-    assert len(snapshot.files) == 37
+    assert len(snapshot.files) == 39
 
 
 def test_empty_exclusions_cannot_replace_current_custody(sources):
@@ -80,10 +90,11 @@ def test_non_generated_source_maps_refuse_before_open(sources, tmp_path: Path, c
     assert not owned
 
 
-@pytest.mark.parametrize("excluded", ["root", "leaf"])
+@pytest.mark.parametrize("excluded", ["root", "leaf", "modalias", "uevent"])
 def test_actual_excluded_objects_refuse_before_admission(sources, excluded):
     root, persona, owned, _ = sources
-    selected = root if excluded == "root" else root / "cpuinfo"
+    selected = (root if excluded == "root" else root / "cpuinfo"
+                if excluded == "leaf" else root / "dmi" / excluded)
     with pytest.raises(SandboxSetupError, match="bind source would expose protected key custody"):
         fingerprint._prepare_key_persona_sources(persona, frozenset({_identity(selected)}), owned.append)
     assert owned
