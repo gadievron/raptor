@@ -134,10 +134,10 @@ class SiteResult:
         }
         if self.reason:
             d["reason"] = self.reason
-        if self.model:
-            d["model"] = self.model
+        if dict.__len__(self.model):
+            d["model"] = dict(dict.items(self.model))
         if self.integer_abi is not None:
-            d["integer_abi"] = dict(self.integer_abi)
+            d["integer_abi"] = dict(dict.items(self.integer_abi))
         return d
 
 
@@ -157,7 +157,7 @@ class InvariantPreservationResult:
             "invariant": self.invariant,
             "rule_id": self.rule_id,
             "reason": self.reason,
-            "sites": [s.to_dict() for s in self.sites],
+            "sites": [s.to_dict() for s in list.__iter__(self.sites)],
         }
 
 
