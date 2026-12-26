@@ -18,16 +18,15 @@ core.sandbox.context):
   explicit grants stay, the deny is for the ambient surface only.
 
 Unit tests pin the split semantics; functional probes run the real
-mount-ns lane both directions (mocked WSL detection is inherited by
-the forked sandbox child). Target-on-/mnt exemption is unit-covered
-only — planting a target under a real /mnt needs a WSL box
-([verify-live] there); the exemption logic is pure path algebra.
+mount-ns lane both directions using an owned automount-root fixture
+(mocked WSL detection and root are inherited by the forked child).
+The literal /mnt policy remains unit-covered. Functional controls never
+grant the host /mnt tree, which can contain unrelated locked mounts.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import sys
 import textwrap
 from pathlib import Path
@@ -191,10 +190,21 @@ class TestSymlinkSpellings:
 
 @requires_network_block_backend
 class TestFunctionalMountNs:
+    @pytest.fixture(autouse=True)
+    def _owned_automount_root(self, tmp_path, monkeypatch):
+        # Policy input, not a host mount: unrelated host /mnt submounts must
+        # not become read grants or requirements of these native controls.
+        self._mnt = tmp_path / "mnt"
+        self._mnt.mkdir()
+        (self._mnt / "owned-marker").write_text("owned automount fixture", encoding="utf-8")
+        monkeypatch.setattr(sandbox_context, "_WSL_AUTOMOUNT_ROOT", str(self._mnt))
+
     def _run(self, tmp_path, monkeypatch, *, wsl: bool,
-             readable=("/mnt",), cli_readable=None):
+             readable=None, cli_readable=None):
         from core.sandbox import run
         _mock_wsl(monkeypatch, wsl=wsl)
+        if readable is None:
+            readable = (str(self._mnt),)
         if cli_readable is not None:
             monkeypatch.setattr(
                 state, "_cli_sandbox_readable_paths", list(cli_readable))
@@ -202,9 +212,14 @@ class TestFunctionalMountNs:
         output = tmp_path / "output"
         target.mkdir(exist_ok=True)
         output.mkdir(exist_ok=True)
-        child = textwrap.dedent("""
+        child = textwrap.dedent(f"""
             import os
-            print("MNT_VISIBLE", os.path.exists("/mnt"))
+            visible = os.path.exists({str(self._mnt)!r})
+            print("MNT_VISIBLE", visible)
+            if visible:
+                with open({str(self._mnt / 'owned-marker')!r}) as marker:
+                    assert marker.read() == "owned automount fixture"
+                print("MNT_MARKER_READ")
         """)
         return run(
             [_PY, "-c", child],
@@ -220,15 +235,9 @@ class TestFunctionalMountNs:
         if not info.get("mount_ns_active"):
             pytest.skip("mount-ns lane not taken on this host")
 
-    @staticmethod
-    def _host_has_mnt() -> bool:
-        return os.path.isdir("/mnt")
-
     @pytest.mark.linux_native
     def test_ambient_mnt_dropped_under_mocked_wsl(
             self, monkeypatch, tmp_path, caplog):
-        if not self._host_has_mnt():
-            pytest.skip("host has no /mnt")
         with caplog.at_level(logging.WARNING, logger="core.sandbox.context"):
             r = self._run(tmp_path, monkeypatch, wsl=True)
         self._require_mount_ns_taken(r)
@@ -244,13 +253,12 @@ class TestFunctionalMountNs:
     def test_same_grant_binds_off_wsl(self, monkeypatch, tmp_path, caplog):
         # Inertness pin, functional direction: the identical call
         # off-WSL keeps its /mnt read grant (bound into the view).
-        if not self._host_has_mnt():
-            pytest.skip("host has no /mnt")
         with caplog.at_level(logging.WARNING, logger="core.sandbox.context"):
             r = self._run(tmp_path, monkeypatch, wsl=False)
         self._require_mount_ns_taken(r)
         assert r.returncode == 0, r.stderr
         assert "MNT_VISIBLE True" in r.stdout, r.stdout
+        assert "MNT_MARKER_READ" in r.stdout, r.stdout
         assert not any("dropping ambient read grant" in rec.getMessage()
                        for rec in caplog.records)
 
@@ -260,12 +268,10 @@ class TestFunctionalMountNs:
         # Functional leg of the reviewer's symlink repro, fixed: an
         # ambient readable path spelled as a link to /mnt is dropped
         # (warned) and nothing is bound at the link path.
-        if not self._host_has_mnt():
-            pytest.skip("host has no /mnt")
         from core.sandbox import run
         _mock_wsl(monkeypatch, wsl=True)
         link = tmp_path / "wlink"
-        link.symlink_to("/mnt")
+        link.symlink_to(self._mnt)
         target = tmp_path / "target"
         output = tmp_path / "output"
         target.mkdir()
@@ -299,10 +305,9 @@ class TestFunctionalMountNs:
         # --sandbox-readable-path is the operator override: the same
         # /mnt entry arriving through the CLI slot stays granted on a
         # mocked-WSL host.
-        if not self._host_has_mnt():
-            pytest.skip("host has no /mnt")
         r = self._run(tmp_path, monkeypatch, wsl=True,
-                      readable=(), cli_readable=["/mnt"])
+                      readable=(), cli_readable=[str(self._mnt)])
         self._require_mount_ns_taken(r)
         assert r.returncode == 0, r.stderr
         assert "MNT_VISIBLE True" in r.stdout, r.stdout
+        assert "MNT_MARKER_READ" in r.stdout, r.stdout
