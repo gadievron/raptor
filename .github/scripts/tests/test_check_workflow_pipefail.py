@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
+from unittest.mock import patch as _import_path
 import json
 from pathlib import Path
 
@@ -14,12 +16,14 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(scope="module")
 def lint():
-    spec = importlib.util.spec_from_file_location(
-        "check_workflow_pipefail", _SCRIPT,
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    with _import_path.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import check_workflow_pipefail as module
+    if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("Pipefail helper belongs to a different checkout")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("Pipefail helper has a foreign import origin")
+    return module
 
 
 def _tree(tmp_path: Path, body: str, name: str = "wf.yml") -> Path:

@@ -34,7 +34,7 @@
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
-    ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
+    ".github/scripts/tests/test_check_workflow_pipefail.py": "dfb17593f8fd4c17ed5fe33cab7307e296752b9c34d83483e97591d1ab582735",
     ".github/scripts/tests/test_ci_cache_key.py": "585c76327702e118456bd847e5698ecd02a61ae7ed6605ec91b5db2b31b79452",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
@@ -1332,7 +1332,7 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    ".github/scripts/check_workflow_pipefail.py": "a6d9e4eec85671e8b34377e95b3c0dd4c887e2af7e7c727907b0b788c48ba8e4",
+    ".github/scripts/check_workflow_pipefail.py": "0256c822265ecd1e4b2c995915a5ea2c2499cd715b1793ef1f65f214a54275b4",
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/scripts/tests/test_ci_workflow_yaml.py": "550b17db312b22474eba6aa0172d29067f81f4eec9e429279b6ca9c14d9dbe0c",
@@ -2740,14 +2740,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:gate: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
-      "scope": "lint",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:lint: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_ci_cache_key.py",
@@ -52764,14 +52756,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Runs the real selected-verifier smoke and signed-workflow fixture under the inherited parent index; asserts parent bytes and mode survive. External owned Git/GPG fixture only; no first-party CLI or standalone isolation claim."
-    },
-    {
-      "path": ".github/scripts/check_workflow_pipefail.py",
-      "scope": "",
-      "signature": "2efe050329e928bee0da31a9d7303c427f69f6a90aa958c9b4d41fd5b9f58fa3",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/check_workflow_pipefail.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'))."
     },
     {
       "path": ".github/scripts/ci_changed_files.py",

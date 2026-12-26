@@ -71,7 +71,6 @@ error.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import re
 import sys
@@ -177,15 +176,20 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
-_yaml_spec = importlib.util.spec_from_file_location(
-    'pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'),
-)
-if _yaml_spec is None:
-    raise AttributeError("'NoneType' object has no attribute 'loader'")
-workflow_source = importlib.util.module_from_spec(_yaml_spec)
-if _yaml_spec.loader is None:
-    raise AttributeError("'NoneType' object has no attribute 'exec_module'")
-_yaml_spec.loader.exec_module(workflow_source)
+_decoder_path = Path(__file__).with_name("ci_workflow_yaml.py").resolve()
+_previous_import_path = sys.path
+try:
+    sys.path = [str(_decoder_path.parent), *_previous_import_path]
+    import ci_workflow_yaml as workflow_source
+finally:
+    sys.path = _previous_import_path
+    del _previous_import_path
+if (workflow_source.__file__ is None
+        or Path(workflow_source.__file__).resolve() != _decoder_path):
+    raise ImportError("Workflow decoder belongs to a different checkout")
+if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+        or Path(workflow_source.__spec__.origin).resolve() != _decoder_path):
+    raise ImportError("Workflow decoder has a foreign import origin")
 
 def parse_steps(workflow_name: str, text: str) -> list[Step]:
     """Inspect actual job steps, independent of YAML presentation."""
