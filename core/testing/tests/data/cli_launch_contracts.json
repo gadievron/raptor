@@ -127,7 +127,6 @@
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
-    ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
     ".github/tests/test_wsl_staleness.py": "6c5a53494d0b1d3b63e089190dd444a763e45a5929c73e12a21f3860bd0d7095",
@@ -8163,14 +8162,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_wrapper_runner_fresh_process.py:test_selection_pid_flags_environment_and_cleanup: scoped wrapper-runner loader and controlled child/report fixture; exact fake interpreter and original runner source are pinned. No product replay or native admission claim."
-    },
-    {
-      "path": ".github/tests/test_wrapper_runner_parallelism.py",
-      "scope": "runner",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_wrapper_runner_parallelism.py:runner: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_wrapper_workflow_setup.py",
