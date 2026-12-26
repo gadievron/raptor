@@ -4,7 +4,7 @@ import pytest
 from core.inventory.builder import _process_single_file
 from core.inventory.script_handler import (
     _php_interstitial_is_handler, stamp_script_handler_items,
-    script_handler_stamp, interstitial_is_handler,
+    script_handler_stamp, _interstitial_is_handler,
 )
 
 _KEYWORDS=("include","include_once","require","require_once","use","declare")
@@ -90,7 +90,7 @@ def test_comments_and_literal_keyword_bytes_do_not_create_handler_logic():
 def test_other_language_and_span_coordinates_unchanged():
     source=_main("include\u00a0")
     item={"kind":"interstitial","name":"interstitial:3-3","line_start":3,"line_end":3}
-    assert interstitial_is_handler("python",source) is False
+    assert _interstitial_is_handler("python",source) is False
     assert stamp_script_handler_items([item],"python",source) is False
     assert "script_handler" not in item
     assert (item["line_start"],item["line_end"])==(3,3)
@@ -134,10 +134,10 @@ def test_original_builder_identifier_prefix_and_physical_call_row(prefix,tmp_pat
 @pytest.mark.parametrize("name",["\u00a0","\x85"])
 @pytest.mark.parametrize("argument",["{name}('a.php')","({name}('a.php'))","'prefix'.{name}('a.php')"])
 def test_include_argument_keeps_highbyte_callable_token_dynamic(name,argument):
-    from core.inventory.script_handler import classify_include_argument
+    from core.inventory.script_handler import _classify_include_argument
     expression=argument.format(name=name)
     assert name+"($value)" in _defined_library(name)
-    assert classify_include_argument(expression).shape=="dynamic"
+    assert _classify_include_argument(expression).shape=="dynamic"
     assert _php_interstitial_is_handler("<?php\ninclude "+expression+";\n") is True
 
 
@@ -155,9 +155,9 @@ def test_original_builder_dynamic_include_argument_is_handler(tmp_path):
 
 @pytest.mark.parametrize("char",["\u00a0","\x85"])
 def test_quoted_literal_data_is_not_trimmed_or_excluded(char):
-    from core.inventory.script_handler import classify_include_argument
+    from core.inventory.script_handler import _classify_include_argument
     value=char+"path"+char
-    result=classify_include_argument(" ('"+value+"') ")
+    result=_classify_include_argument(" ('"+value+"') ")
     assert result.shape=="literal" and result.literal_tail==value
     if char=="\u00a0":
         assert _php_interstitial_is_handler("<?php include '"+value+"';\n") is False

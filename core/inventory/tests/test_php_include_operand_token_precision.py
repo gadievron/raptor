@@ -30,9 +30,9 @@ def _classify_and_stamp(expression):
     source = "<?php\ninclude (" + expression + ");\n"
     items = [{"name": "interstitial:1", "kind": "interstitial",
               "line_start": 1, "line_end": 2, "checked_by": []}]
-    classified = handler.classify_include_argument(expression)
+    classified = handler._classify_include_argument(expression)
     direct = handler._php_interstitial_is_handler(source)
-    routed = handler.interstitial_is_handler("php", source)
+    routed = handler._interstitial_is_handler("php", source)
     stamped = handler.stamp_script_handler_items(items, "php", source)
     value = handler.script_handler_stamp(items[0])
     # Compute each original API result before behavior assertions, including
@@ -87,7 +87,7 @@ def test_existing_interpolation_remains_dynamic_with_its_literal_tail(expression
 
 @pytest.mark.parametrize("expression", ["'unterminated", '"unterminated', "('x'"])
 def test_unknown_malformed_argument_stays_dynamic(expression):
-    assert handler.classify_include_argument(expression).shape == "dynamic"
+    assert handler._classify_include_argument(expression).shape == "dynamic"
 
 
 def test_origin_ordinary_unpinned_mode(monkeypatch):

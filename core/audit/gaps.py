@@ -30,7 +30,7 @@ from core.inventory.review_policy import (
     item_is_reviewable, reviewable_kinds,
 )
 from core.inventory.script_handler import (
-    interstitial_is_handler,
+    _interstitial_is_handler,
     script_handler_stamp,
 )
 from core.json import load_json, save_json
@@ -97,7 +97,7 @@ def _script_interstitials_enabled(include_kinds: set | None) -> bool:
 # ``core.inventory.script_handler`` (the one shared home): the
 # inventory builder stamps the verdict on checklist items at build
 # time, and every consumer — including this module — reads that stamp.
-# ``interstitial_is_handler`` is imported above only for the
+# ``_interstitial_is_handler`` is imported above only for the
 # stamp-absent recompute fallbacks (``compute_gaps`` and
 # ``_site_script_handler``).
 
@@ -795,7 +795,7 @@ def compute_gaps(
                         and not isinstance(_ls, bool)
                         and _ls > 0
                     ):
-                        script_handler = interstitial_is_handler(
+                        script_handler = _interstitial_is_handler(
                             file_language,
                             _function_source(
                                 file_path, _ls, item.get("line_end"),
@@ -1983,7 +1983,7 @@ def _site_script_handler(
     end = line_end if (isinstance(line_end, int)
                        and not isinstance(line_end, bool)
                        and line_end) else line_start
-    return interstitial_is_handler(
+    return _interstitial_is_handler(
         language, "\n".join(lines[line_start - 1:end]))
 
 

@@ -21,7 +21,7 @@ from typing import Callable, TypeVar
 from core.inventory.script_handler import (
     _INTERP_VAR_RE,
     _PHP_WIRING_STMT_RE,
-    classify_include_argument,
+    _classify_include_argument,
     _php_interstitial_is_handler,
 )
 
@@ -116,19 +116,19 @@ class TestInterpHostileShapesLinear:
 
     def test_dollar_brace_salt_is_dynamic_and_fast(self):
         arg = '"' + "${." * 60000 + '"'
-        result, took = _timed(lambda: classify_include_argument(arg))
+        result, took = _timed(lambda: _classify_include_argument(arg))
         assert result.shape == "dynamic"  # never static string material
         assert took < _CPU_BOUND_S
 
     def test_curly_dollar_salt_is_dynamic_and_fast(self):
         arg = '"' + "{$." * 60000 + '"'
-        result, took = _timed(lambda: classify_include_argument(arg))
+        result, took = _timed(lambda: _classify_include_argument(arg))
         assert result.shape == "dynamic"
         assert took < _CPU_BOUND_S
 
     def test_subscript_salt_is_dynamic_and_fast(self):
         arg = '"' + "$a[ " * 60000 + '"'
-        result, took = _timed(lambda: classify_include_argument(arg))
+        result, took = _timed(lambda: _classify_include_argument(arg))
         assert result.shape == "dynamic"
         assert took < _CPU_BOUND_S
 
@@ -140,33 +140,33 @@ class TestInterpWindowBound:
 
     def test_at_bound_hole_swallows_interior(self):
         body = "mod/${" + "x" * 1000 + "}.php"
-        result = classify_include_argument('"' + body + '"')
+        result = _classify_include_argument('"' + body + '"')
         assert result.shape == "dynamic"
         assert result.literal_tail == ".php"  # closer consumed
 
     def test_over_bound_closed_hole_stays_dynamic(self):
         body = "mod/${" + "x" * 1500 + "}.php"
-        result = classify_include_argument('"' + body + '"')
+        result = _classify_include_argument('"' + body + '"')
         assert result.shape == "dynamic"
 
     def test_over_bound_unclosed_hole_stays_dynamic(self):
         body = "mod/${" + "x" * 1500
-        result = classify_include_argument('"' + body + '"')
+        result = _classify_include_argument('"' + body + '"')
         assert result.shape == "dynamic"
 
     def test_over_bound_subscript_stays_dynamic(self):
         body = "$arr[" + "k" * 1500 + "].php"
-        result = classify_include_argument('"' + body + '"')
+        result = _classify_include_argument('"' + body + '"')
         assert result.shape == "dynamic"  # bare $arr hole still fires
 
     def test_short_unclosed_opener_stays_literal(self):
         # Below the overflow gate an unclosed ``${`` is not a hole —
         # unchanged behaviour.
         assert _INTERP_VAR_RE.search("${abc") is None
-        result = classify_include_argument('"mod/${abc.php"')
+        result = _classify_include_argument('"mod/${abc.php"')
         assert result.shape == "literal"
 
     def test_plain_literal_stays_literal(self):
-        result = classify_include_argument('"mod/plain.php"')
+        result = _classify_include_argument('"mod/plain.php"')
         assert result.shape == "literal"
         assert result.literal_tail == "mod/plain.php"

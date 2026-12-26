@@ -20,7 +20,7 @@ import pytest
 from core.inventory.builder import build_inventory
 from core.inventory.script_handler import (
     SCRIPT_HANDLER_FIELD,
-    interstitial_is_handler,
+    _interstitial_is_handler,
     script_handler_stamp,
     stamp_script_handler_items,
 )
@@ -235,12 +235,12 @@ class TestStampHelpers:
         assert SCRIPT_HANDLER_FIELD not in items[0]
 
     def test_classifier_dispatch(self):
-        assert interstitial_is_handler("php", "$x = $_GET['q'];\n") is True
-        assert interstitial_is_handler(
+        assert _interstitial_is_handler("php", "$x = $_GET['q'];\n") is True
+        assert _interstitial_is_handler(
             "php", "include_once('lib/a.php');\n") is False
         # Non-script languages never classify as handler.
-        assert interstitial_is_handler("c", "$x = $_GET['q'];\n") is False
-        assert interstitial_is_handler("", "$x = 1;\n") is False
+        assert _interstitial_is_handler("c", "$x = $_GET['q'];\n") is False
+        assert _interstitial_is_handler("", "$x = 1;\n") is False
 
     def test_bool_line_numbers_are_not_spans(self):
         # JSON true/false decode as Python bools; a forged

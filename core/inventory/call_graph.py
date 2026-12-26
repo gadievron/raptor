@@ -564,7 +564,7 @@ class IncludeEdge:
     """One structured include/require edge (PHP walker only today).
 
     ``shape`` is the census classification from
-    :func:`core.inventory.script_handler.classify_include_argument` —
+    :func:`core.inventory.script_handler._classify_include_argument` —
     a syntactic class, never a resolution verdict (constant prefixes
     resolve per entry, not per statement). ``target`` is populated
     only for pure-literal edges anchorable relative to the including
@@ -8074,7 +8074,7 @@ class _PhpCallGraph:
         wiring test is the other consumer) — a census of syntactic
         shape, never a resolution verdict.
         """
-        from core.inventory.script_handler import classify_include_argument
+        from core.inventory.script_handler import _classify_include_argument
         if self.graph.includes_truncated:
             return
         if len(self.graph.includes) >= self._MAX_INCLUDE_EDGES:
@@ -8096,7 +8096,7 @@ class _PhpCallGraph:
             arg = inner
         raw_full = (arg.text.decode("utf-8", errors="replace")
                     if arg is not None else "")
-        cls = classify_include_argument(raw_full)
+        cls = _classify_include_argument(raw_full)
         raw = raw_full
         if len(raw) > self._MAX_RAW_LEN:
             raw = raw[:self._MAX_RAW_LEN] + "…"
@@ -8297,7 +8297,7 @@ class _PhpCallGraph:
             if not self._include_arg_side_effect_free(expr):
                 return False
             from core.inventory.script_handler import (
-                classify_include_argument,
+                _classify_include_argument,
             )
             arg = None
             for c in expr.children:
@@ -8316,7 +8316,7 @@ class _PhpCallGraph:
                 arg = nxt
             raw = (arg.text.decode("utf-8", errors="replace")
                    if arg is not None else "")
-            return classify_include_argument(raw).shape in (
+            return _classify_include_argument(raw).shape in (
                 "literal", "const_prefix")
         if expr.type == self._FUNCTION_CALL:
             return self._is_literal_define(expr)

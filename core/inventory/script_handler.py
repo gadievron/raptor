@@ -7,7 +7,7 @@ whose content goes beyond include/require wiring is the request
 handler, not extraction residue. This module owns that classification
 end to end:
 
-* the content classifier (``interstitial_is_handler``);
+* the content classifier (``_interstitial_is_handler``);
 * the builder-side stamping helpers that persist the verdict on the
   checklist item at inventory time (``stamp_script_handler_items``),
   under the additive snake_case field ``script_handler``;
@@ -381,7 +381,7 @@ def _atomize(part: str) -> list[tuple[str, str]]:
     return [("dyn", "")]
 
 
-def classify_include_argument(arg: str) -> IncludeClassification:
+def _classify_include_argument(arg: str) -> IncludeClassification:
     """Classify one include/require argument expression's shape.
 
     Never a resolution verdict — a ``const_prefix`` edge's constant
@@ -505,7 +505,7 @@ def _php_wiring_statement(stmt: str) -> bool:
         # call-graph include edges). Literal → wiring; const_prefix /
         # dynamic → handler code (a request-controllable or
         # environment-dependent include is never boilerplate).
-        return classify_include_argument(stmt[m.end():]).shape == "literal"
+        return _classify_include_argument(stmt[m.end():]).shape == "literal"
     return bool(_PHP_WIRING_STMT_RE.match(stmt))
 
 
@@ -627,7 +627,7 @@ _CLASSIFIERS = {
 }
 
 
-def interstitial_is_handler(language: str, source: str | None) -> bool:
+def _interstitial_is_handler(language: str, source: str | None) -> bool:
     """Classify one interstitial span's content for ``language``.
 
     False for every language outside ``SCRIPT_PER_FILE_LANGUAGES``
@@ -723,7 +723,7 @@ def stamp_script_handler_items(
             source_lines = split_lines(content)
         span = _span_source(
             source_lines, item.get("line_start"), item.get("line_end"))
-        item[SCRIPT_HANDLER_FIELD] = interstitial_is_handler(language, span)
+        item[SCRIPT_HANDLER_FIELD] = _interstitial_is_handler(language, span)
         stamped = True
     return stamped
 
