@@ -175,7 +175,7 @@ def _closure(seeds: set[Node], adj: dict[Node, set]) -> set[Node]:
     return seen
 
 
-def build_edge_obligations(
+def _build_edge_obligations(
     checklist: dict[str, Any],
     context_map: dict[str, Any] | None,
     *,
@@ -374,7 +374,7 @@ def build_edge_obligations(
     }
 
 
-def write_edge_obligations(run_dir: Path, payload: dict[str, Any]) -> Path:
+def _write_edge_obligations(run_dir: Path, payload: dict[str, Any]) -> Path:
     """Persist ``edge-obligations.json`` (idempotent overwrite)."""
     path = Path(run_dir) / EDGE_OBLIGATIONS_FILENAME
     save_json(path, payload)
@@ -394,10 +394,10 @@ def build_and_write(
     the same ``stats.degraded`` channel — one place for every
     honesty-of-coverage note.
     """
-    payload = build_edge_obligations(
+    payload = _build_edge_obligations(
         checklist, context_map, touched=load_touched(Path(run_dir)))
     for reason in extra_degraded or []:
         if reason not in payload["stats"]["degraded"]:
             payload["stats"]["degraded"].append(reason)
-    write_edge_obligations(Path(run_dir), payload)
+    _write_edge_obligations(Path(run_dir), payload)
     return payload

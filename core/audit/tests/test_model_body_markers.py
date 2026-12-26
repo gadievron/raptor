@@ -750,7 +750,7 @@ class TestTaintAtSource:
         )
         monkeypatch.setattr("core.coverage.journal.load_domain_model", lambda *args: None)
         monkeypatch.setattr(
-            "core.audit.edge_obligations.write_edge_obligations", lambda *args: None,
+            "core.audit.edge_obligations._write_edge_obligations", lambda *args: None,
         )
         monkeypatch.setattr(
             "core.audit.edge_review._edge_knowledge_block", lambda *args: "",
