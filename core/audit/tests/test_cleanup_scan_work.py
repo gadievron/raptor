@@ -72,7 +72,7 @@ def test_substring_upper_bound_is_conservative(view, body):
     legacy = module_function_view(original, bindings={
         '_cleanup_scan_definitely_empty': lambda *args: False,
     })
-    assert view.check_cleanup_consistency(source) == legacy.check_cleanup_consistency(source)
+    assert view.check_cleanup_consistency(source) == legacy._check_cleanup_consistency(source)
 
 
 def test_foreign_cleanup_matcher_keeps_every_line_callback(view):

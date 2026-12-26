@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from core.audit.intra_function import (
     analyse_intra_function,
-    check_cleanup_consistency,
-    check_operator_consistency,
+    _check_cleanup_consistency,
+    _check_operator_consistency,
     format_intra_function_context,
 )
 
@@ -31,7 +31,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_cleanup_consistency(src)
+        results = _check_cleanup_consistency(src)
         assert len(results) >= 1
         assert any(r.kind == "cleanup" and "kfree" in r.description for r in results)
 
@@ -47,7 +47,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_cleanup_consistency(src)
+        results = _check_cleanup_consistency(src)
         assert len(results) == 0
 
     def test_too_few_paths_skipped(self):
@@ -56,7 +56,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        assert check_cleanup_consistency(src) == []
+        assert _check_cleanup_consistency(src) == []
 
     def test_mutex_unlock_missing(self):
         src = (
@@ -73,7 +73,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_cleanup_consistency(src)
+        results = _check_cleanup_consistency(src)
         assert any("mutex_unlock" in r.description for r in results)
 
     def test_fclose_missing(self):
@@ -94,7 +94,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_cleanup_consistency(src, min_paths=2)
+        results = _check_cleanup_consistency(src, min_paths=2)
         assert any("fclose" in r.description for r in results)
 
     def test_multiple_cleanups_tracked_independently(self):
@@ -116,7 +116,7 @@ class TestCleanupConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_cleanup_consistency(src, min_paths=2)
+        results = _check_cleanup_consistency(src, min_paths=2)
         assert any("fclose" in r.description for r in results)
         assert not any("free" in r.description and "missing" in r.description
                        for r in results)
@@ -134,7 +134,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_operator_consistency(src)
+        results = _check_operator_consistency(src)
         assert len(results) == 1
         assert results[0].kind == "operator"
         assert "`<`" in results[0].description
@@ -149,7 +149,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        assert check_operator_consistency(src) == []
+        assert _check_operator_consistency(src) == []
 
     def test_too_few_comparisons_skipped(self):
         src = (
@@ -159,7 +159,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        assert check_operator_consistency(src) == []
+        assert _check_operator_consistency(src) == []
 
     def test_different_variables_not_grouped(self):
         src = (
@@ -171,7 +171,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        assert check_operator_consistency(src) == []
+        assert _check_operator_consistency(src) == []
 
     def test_comment_lines_skipped(self):
         src = (
@@ -183,7 +183,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        assert check_operator_consistency(src) == []
+        assert _check_operator_consistency(src) == []
 
     def test_equality_vs_inequality_detected(self):
         src = (
@@ -195,7 +195,7 @@ class TestOperatorConsistency:
             "    return 0;\n"
             "}\n"
         )
-        results = check_operator_consistency(src)
+        results = _check_operator_consistency(src)
         assert len(results) == 1
         assert "`!=`" in results[0].description
 
@@ -260,7 +260,7 @@ class TestCleanupVocabulary:
         assert len(_SEED_CLEANUP_NAMES) <= 9
 
     def test_learned_release_verb_extends_matcher(self):
-        from core.audit.intra_function import check_cleanup_consistency
+        from core.audit.intra_function import _check_cleanup_consistency
 
         src = (
             "int handle(struct conn *c) {\n"
@@ -276,9 +276,9 @@ class TestCleanupVocabulary:
             "provenance": "verbatim",
         }]}
         # Without vocabulary: conn_teardown is unknown, no asymmetry.
-        assert check_cleanup_consistency(src) == []
+        assert _check_cleanup_consistency(src) == []
         # With the learned release verb the missing-cleanup path fires.
-        res = check_cleanup_consistency(src, domain_model=dm)
+        res = _check_cleanup_consistency(src, domain_model=dm)
         assert res and res[0].kind == "cleanup"
         assert "conn_teardown" in res[0].description
 
@@ -320,7 +320,7 @@ class TestCleanupLineAttribution:
             "    return 0;\n"            # 11
             "}\n"
         )
-        results = check_cleanup_consistency(src)
+        results = _check_cleanup_consistency(src)
         flagged = [r for r in results if r.kind == "cleanup"]
         assert len(flagged) == 1
         assert flagged[0].line == 8
