@@ -35,7 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
-    ".github/scripts/tests/test_ci_cache_key.py": "5d57029667aabdbbc415555767b92b2fbb615d7810ee38402900003a7b26f089",
+    ".github/scripts/tests/test_ci_cache_key.py": "57fe56216d68a818c81d4ea2ed259af837bdf1a8f92d264edda04b0ec2904e61",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
@@ -52990,6 +52990,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_ci_cache_key.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_cache_key.py",
+      "scope": "test_matching_image_publication_wait_preserves_exact_identity_and_failures",
+      "signature": "a27627d340ff9726b02002ad21a56c9f2670f9488441578546a90b65093a7f11",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Execute the shared resolver shell against owned Docker/jq/sleep stand-ins and synthetic recipe files; verify exact content-tag lookup, delayed publication, bounded missing refusal, authentication and other error propagation, digest validation and output secrecy. No real registry/image/build/pull/workflow/native/provider/probe execution or grant."
     },
     {
       "path": ".github/scripts/tests/test_ci_workflow_yaml.py",

@@ -91,8 +91,23 @@ jobs:
           reqhash="$(cat .github/docker/ci-deps.Dockerfile pyproject.toml uv.lock | sha256sum | cut -c1-12)"
           tag="${image}:req-${reqhash}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          # Resolve once before container startup. Never use :main as a fallback.
-          docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' > "$RUNNER_TEMP/ci-deps-manifest.json"
+          # The matching publisher runs separately. Wait only for this exact tag.
+          for attempt in {1..90}; do
+            if docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' > "$RUNNER_TEMP/ci-deps-manifest.json" 2> "$RUNNER_TEMP/ci-deps-manifest.err"; then
+              break
+            else
+              resolve_status=$?
+            fi
+            cat "$RUNNER_TEMP/ci-deps-manifest.err" >&2
+            # Reported authentication and other errors retain immediate failure.
+            if grep -Eiq 'unauthorized|authentication required|denied|forbidden' "$RUNNER_TEMP/ci-deps-manifest.err" ||
+               ! grep -Fq -- "${tag}: not found" "$RUNNER_TEMP/ci-deps-manifest.err" ||
+               [ "$attempt" -eq 90 ]; then
+              exit "$resolve_status"
+            fi
+            printf 'Awaiting matching dependency image publication (%s/90): %s\n' "$attempt" "$tag"
+            sleep 10
+          done
           digest="$(jq -er '.digest | select(type == "string") | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/ci-deps-manifest.json")"
           printf 'reference=%s@%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
           printf 'Selected %s -> %s@%s\n' "$tag" "$image" "$digest"
