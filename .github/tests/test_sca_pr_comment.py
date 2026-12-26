@@ -1,20 +1,31 @@
 """Exercise the real workflow comment script against a paginated fake API."""
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 
-spec = importlib.util.spec_from_file_location('sca_comment_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(workflow_source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (workflow_source.__file__ is None
+            or Path(workflow_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def _comment_script(workflow):

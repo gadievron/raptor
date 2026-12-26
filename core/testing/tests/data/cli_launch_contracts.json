@@ -59,7 +59,7 @@
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
-    ".github/tests/test_codeql_job_scope.py": "7a89085e9d57de4834a456ae58f88fa827a1873da8f597a8234ca8905a1ef254",
+    ".github/tests/test_codeql_job_scope.py": "b3ee8487a3c4ca07732fed5cfbe81e91428b4547a71e672d74450c63e00ed509",
     ".github/tests/test_codeql_source_scope.py": "0e72ade6b1f8f7f24729f6aa29a4ff167f422be4d4eddf841b098e52aa109183",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
@@ -113,7 +113,7 @@
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
     ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
-    ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
+    ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
     ".github/tests/test_scheduled_ci_provisioning.py": "07d87a49a2984b4b7be526c563900d4623d4422ef2cce1e005db616f480c4215",
@@ -53273,22 +53273,6 @@
     },
     {
       "path": ".github/tests/test_codeql_job_scope.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_job_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('codeql_job_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_codeql_job_scope.py",
-      "scope": "test_owned_codeql_fields_keep_semantics_without_layout_contract",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_job_scope.py:test_owned_codeql_fields_keep_semantics_without_layout_contract: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_codeql_yaml_writer', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_codeql_job_scope.py",
       "scope": "test_required_status_accepts_intentional_skips_and_refuses_failures",
       "signature": "fec27f3524bf9d4cbbd1441e7b318b1d40da0a94f1a4559e495967ff91d427e1",
       "count": 1,
@@ -53446,14 +53430,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_sbom_checksums.py:test_owned_attestation_fields_preserve_evidence_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_sca_pr_comment.py",
-      "scope": "",
-      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_pr_comment.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_comment_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",

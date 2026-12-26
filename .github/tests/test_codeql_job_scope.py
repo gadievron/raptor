@@ -1,7 +1,6 @@
 """CodeQL allocates analysis runners only when their outputs are needed."""
 
 import ast
-import importlib.util
 import json
 from pathlib import Path
 import re
@@ -16,11 +15,20 @@ from core.testing.processes import run_in_process_group
 WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml'
 
 
-yaml_spec = importlib.util.spec_from_file_location(
-    'codeql_job_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py',
-)
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(WORKFLOW.parents[2] / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_reader = (WORKFLOW.parents[2] / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (workflow_source.__file__ is None
+            or Path(workflow_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def _job(name):
@@ -193,10 +201,7 @@ def test_owned_codeql_fields_keep_semantics_without_layout_contract(tmp_path, mo
              'if': cleanup_if, 'run': 'echo owned-cleanup\n'}
     jobs = {'analyze': {'if': condition, 'steps': [owner, {'run': 'echo later'}]},
             'codeql-passed': {'steps': [{'id': 'required_status', 'run': 'echo owned-status\n'}]}}
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('owned_codeql_yaml_writer', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = workflow_source
     # json is valid YAML: exercises flow mappings and quoted keys without another writer dependency.
     if variant == 'duplicate-cleanup-id':
         jobs['analyze']['steps'].append(dict(owner))
