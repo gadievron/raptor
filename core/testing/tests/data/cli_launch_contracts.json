@@ -171,7 +171,7 @@
     "core/ast/tests/test_raptor_enrich_context_map_ast_view.py": "0f2a6b78cd6174a5d0ed8416c3737dceca7550ebd27fdc05eec414f58f5b4b69",
     "core/ast/tests/test_raptor_enrich_flow_trace_ast_view.py": "05d75768c309663bfc4246c3fa2c844f5ef7290bca9e84088fa7802115923a84",
     "core/atomic_fs/tests/test_fs_lock_bounded.py": "8e9220b0da3139502462686ad9304a98e86e18f2b1e080f15cebe899e697e78c",
-    "core/audit/corpus/tests/test_lint.py": "096b64e94076003ae85a14b6cbef9b2d63d4316fc6043e5507f8228e452126c0",
+    "core/audit/corpus/tests/test_lint.py": "ffe8355d092b9138cd867f87df5c71811d40947edc126af0163aec7f0e359066",
     "core/audit/corpus/tests/test_original_corpus_lifecycle.py": "ac4dc9deb4da6b39f7ca544fcf0a4210af79c4bfdf3aede45ab8e5d5c850fed8",
     "core/audit/corpus/tests/test_run_budget.py": "c5338d8c6dd9a994f4e1a786efe2b57dbaee09e4208d14e0180f4dfbe746e64b",
     "core/audit/corpus/tests/test_run_corpus.py": "fa603dfd28dae503a4bdb5b4c6f9ad26cdd9618a803d03e6bcf8a479b880aebc",

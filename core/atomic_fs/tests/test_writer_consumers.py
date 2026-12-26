@@ -63,13 +63,13 @@ def writer(request, tmp_path, monkeypatch):
         )
         save = lambda: mutation.apply_labels_to_tree([label], {"demo": root})
     elif request.param == "labels":
-        from core.audit.corpus.lint import PIN_OK, PinCheck, stamp_labels
+        from core.audit.corpus.lint import PIN_OK, PinCheck, _stamp_labels
 
         label = SimpleNamespace(source=SimpleNamespace(span_sha=""))
         check = PinCheck(
             label=label, path=target, outcome=PIN_OK, current_span_sha="123456789abc"
         )
-        save = lambda: stamp_labels([check])
+        save = lambda: _stamp_labels([check])
     else:
         from packages.openant import scanner
 

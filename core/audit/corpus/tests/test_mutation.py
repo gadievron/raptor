@@ -13,7 +13,7 @@ from core.audit.corpus.label import (
     compute_span_sha,
     load_label,
 )
-from core.audit.corpus.lint import provenance_check
+from core.audit.corpus.lint import _provenance_check
 from core.audit.corpus.mutation import (
     KIND_REAL,
     MAX_MUTATION_SPEC_BYTES,
@@ -45,7 +45,7 @@ int use_buf(char *p)
 # The pinned function span of use_buf in CLEAN_TEXT.
 SPAN = (3, 9)
 # Dropping the two guard lines (5-6).
-GUARD_EDIT = (5, 6, [])
+GUARD_EDIT: tuple[int, int, list[str]] = (5, 6, [])
 
 
 def _spec(**overrides):
@@ -341,13 +341,13 @@ class TestApplyToTree:
 
 class TestLintCarveOut:
     def test_synthetic_finding_not_warned(self):
-        warnings = provenance_check([(None, _label())])
+        warnings = _provenance_check([(None, _label())])
         assert warnings == []
 
     def test_real_finding_still_warned(self):
         real = _label(
             provenance_kind="", mutation={}, bug_class="auth",
         )
-        warnings = provenance_check([(None, real)])
+        warnings = _provenance_check([(None, real)])
         assert len(warnings) == 1
         assert "no public provenance" in warnings[0]
