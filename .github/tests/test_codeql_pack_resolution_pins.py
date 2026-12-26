@@ -26,17 +26,27 @@ from __future__ import annotations
 
 import ast
 import io
-from importlib.util import module_from_spec, spec_from_file_location
+import sys
 from pathlib import Path
 import tokenize
 
 import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
-_spec = spec_from_file_location("codeql_runtime_sources", _REPO / ".github/scripts/runtime_universe.py")
-assert _spec is not None and _spec.loader is not None
-_runtime_universe = module_from_spec(_spec)
-_spec.loader.exec_module(_runtime_universe)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(_REPO / ".github/scripts"), *_original_sys_path]
+    import runtime_universe as _runtime_universe
+
+    _expected_runtime = (_REPO / ".github/scripts/runtime_universe.py").resolve()
+    if (_runtime_universe.__file__ is None
+            or Path(_runtime_universe.__file__).resolve() != _expected_runtime):
+        raise ImportError("runtime_universe resolved outside the repository")
+    if (_runtime_universe.__spec__ is None or _runtime_universe.__spec__.origin is None
+            or Path(_runtime_universe.__spec__.origin).resolve() != _expected_runtime):
+        raise ImportError("runtime_universe has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 _FLAGS = ("--additional-packs", "--search-path", "--codescanning-config")
 # A quoted occurrence: the flag spelling immediately preceded by a

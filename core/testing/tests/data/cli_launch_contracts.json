@@ -1353,7 +1353,6 @@
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
-    ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
@@ -53295,14 +53294,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_codeql_job_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: Execute actual CodeQL required-status shell with owned result variables for success/skipped/failure, preserving job-gate semantics; no CodeQL analysis or product CLI qualification."
-    },
-    {
-      "path": ".github/tests/test_codeql_pack_resolution_pins.py",
-      "scope": "",
-      "signature": "2c49c6b80ae3149b7fd438b36555a09250277f54271097fb198419ef2a5ba21a",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_pack_resolution_pins.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: spec_from_file_location('codeql_runtime_sources', _REPO / '.github/scripts/runtime_universe.py')."
     },
     {
       "path": ".github/tests/test_codeql_source_scope.py",
