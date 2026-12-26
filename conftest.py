@@ -21,6 +21,8 @@ in every test invocation, while production code paths still
 require operators to set it explicitly per the launcher rule.
 """
 
+from collections.abc import Callable
+
 import os
 import sys
 import tempfile
@@ -1100,6 +1102,69 @@ _egress_leak_dir: "str | None" = None
 _egress_leak_dir_owner = False
 
 
+def _start_probe_diagnostic_retention() -> Callable[[], None] | None:
+    """Retain safe probe decisions only for an explicitly selected CI worker."""
+    prefix = os.environ.get("RAPTOR_CI_SANDBOX_PROBE_LOG")
+    if not prefix:
+        return None
+    import logging
+
+    messages = {
+        "Sandbox: %s": "trusted-namespace-binary-unavailable",
+        "Sandbox: true not found in trusted system directories": "trusted-true-unavailable",
+        "Sandbox: unprivileged user namespaces disabled (sysctl)": "user-namespace-sysctl-disabled",
+        "Sandbox: network test failed: %s": "network-test-refused",
+        "Sandbox: staged pid-namespace creation refused (restricted unprivileged user namespaces) — namespace backend unavailable": "staged-pid-namespace-refused",
+        "Sandbox: namespace probe could not run (transient infrastructure failure) — verdict unknown, not cached; attempting the namespace lane": "network-probe-unknown-not-cached",
+        "Sandbox: mount-namespace probe could not run (transient infrastructure failure) — verdict unknown, not cached; attempting the mount-namespace lane": "mount-probe-unknown-not-cached",
+    }
+    exception_classes = {"TimeoutExpired", "FileNotFoundError", "OSError", "PermissionError", "NotADirectoryError", "IsADirectoryError", "InterruptedError", "BlockingIOError", "ChildProcessError", "ProcessLookupError"}
+    fd = os.open(f"{prefix}-{os.getpid()}.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    stream = os.fdopen(fd, "w", encoding="utf-8")
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(logging.Formatter("pid=%(process)d event=%(message)s"))
+
+    class RetainProbeDecision(logging.Filter):
+        def __init__(self, original_level: int) -> None:
+            super().__init__()
+            self.original_level = original_level
+
+        def filter(self, record: logging.LogRecord) -> bool:
+            if record.levelno == logging.DEBUG and isinstance(record.msg, str):
+                event = messages.get(record.msg)
+                if record.msg == "Sandbox: network probe failed: %s":
+                    event = "network-probe-exception"
+                    args = record.args
+                    if isinstance(args, tuple) and len(args) == 1 and isinstance(args[0], str) and args[0] in exception_classes:
+                        event += ":" + args[0]
+                if event is not None:
+                    safe_record = logging.LogRecord(record.name, logging.DEBUG, record.pathname, record.lineno, event, (), None)
+                    handler.handle(safe_record)
+            # Keep the original logger's normal output threshold. In particular,
+            # enabling this side channel must not add DEBUG/INFO to pytest logs.
+            return record.levelno >= self.original_level
+
+    configured = []
+    for name in ("core.sandbox.probes", "raptor.core.sandbox.probes"):
+        logger = logging.getLogger(name)
+        old_level = logger.level
+        tap = RetainProbeDecision(logger.getEffectiveLevel())
+        logger.addFilter(tap)
+        if logger.getEffectiveLevel() > logging.DEBUG:
+            logger.setLevel(logging.DEBUG)
+        configured.append((logger, old_level, tap))
+
+    def close() -> None:
+        for logger, old_level, tap in configured:
+            logger.removeFilter(tap)
+            logger.setLevel(old_level)
+        handler.flush()
+        handler.close()
+        stream.close()
+
+    return close
+
+
 def pytest_configure(config):
     """Mint or adopt the egress-guard marker dir.
 
@@ -1116,6 +1181,9 @@ def pytest_configure(config):
     controller's. The reaper-listed raptor-pytest- prefix covers the
     SIGKILL-leak case (normal exits remove it in sessionfinish).
     """
+    probe_cleanup = _start_probe_diagnostic_retention()
+    if probe_cleanup is not None:
+        config.add_cleanup(probe_cleanup)
     _apply_platform_emulation(config)
     _sweep_dead_session_scratch(config)
     global _egress_leak_dir, _egress_leak_dir_owner

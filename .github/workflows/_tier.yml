@@ -165,6 +165,7 @@ jobs:
         id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
+          RAPTOR_CI_TEST_TIER: ${{ inputs.tier }}
           PYTEST_EXTRA: ${{ inputs.pytest_args }}
           NATIVE_PYTEST_MARKERS: ${{ inputs.native_pytest_markers }}
           PYTEST_ADDOPTS: "-o faulthandler_timeout=120"
@@ -444,6 +445,9 @@ jobs:
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
+            if [ "${RAPTOR_CI_TEST_TIER:-}" = engine ]; then
+              export RAPTOR_CI_SANDBOX_PROBE_LOG="$RUNNER_TEMP/pytest-native-probes"
+            fi
             native_status=0
             RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
@@ -601,6 +605,15 @@ jobs:
 
   # Fallback path: fork PRs can't pull the private image, so install into
   # the runner's system Python (uv's cache keyed on uv.lock).
+      - name: Retain Engine probe decisions
+        if: ${{ always() && inputs.tier == 'engine' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sandbox-probe-decisions-image-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pytest-native-probes-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   runner:
     if: ${{ !inputs.use_container }}
     runs-on: ubuntu-latest
@@ -649,6 +662,7 @@ jobs:
         id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
+          RAPTOR_CI_TEST_TIER: ${{ inputs.tier }}
           PYTEST_EXTRA: ${{ inputs.pytest_args }}
           NATIVE_PYTEST_MARKERS: ${{ inputs.native_pytest_markers }}
           PYTEST_ADDOPTS: "-o faulthandler_timeout=120"
@@ -928,6 +942,9 @@ jobs:
           fi
           native_status=5
           if [ -n "$NATIVE_PYTEST_MARKERS" ] && [ "$witness_bulk_needed" = true ]; then
+            if [ "${RAPTOR_CI_TEST_TIER:-}" = engine ]; then
+              export RAPTOR_CI_SANDBOX_PROBE_LOG="$RUNNER_TEMP/pytest-native-probes"
+            fi
             native_status=0
             RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA $witness_deselect $codeql_floor_deselect $sage_deselect $orchestration_owner_deselect \
               -m "$NATIVE_PYTEST_MARKERS" \
@@ -1074,3 +1091,12 @@ jobs:
             ${{ runner.temp }}/pytest-orchestration-owner-fresh-3.xml
             ${{ runner.temp }}/pytest-orchestration-owner-fresh.pid
           if-no-files-found: error
+
+      - name: Retain Engine probe decisions
+        if: ${{ always() && inputs.tier == 'engine' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sandbox-probe-decisions-runner-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pytest-native-probes-*.log
+          if-no-files-found: ignore
+          retention-days: 7
