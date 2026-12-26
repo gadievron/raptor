@@ -1,6 +1,5 @@
 """Caller pytest controls cannot narrow the registered wrapper checks."""
 from concurrent.futures import Future
-import importlib.util
 from pathlib import Path
 import shlex
 import subprocess
@@ -34,11 +33,13 @@ class InlinePool:
 def exercise(monkeypatch, tmp_path, inherited, *, lane='contracts', returncode=0):
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
     with patch.object(sys, 'path', [str(scripts), *sys.path]):
-        spec = importlib.util.spec_from_file_location(
-            'wrapper_environment_runner', scripts / 'run_sandbox_wrapper_tests.py',
-        )
-        runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
+        import run_sandbox_wrapper_tests as runner
+    expected = (scripts / 'run_sandbox_wrapper_tests.py').resolve()
+    if runner.__file__ is None or Path(runner.__file__).resolve() != expected:
+        raise ImportError('wrapper environment runner belongs to a different checkout')
+    if (runner.__spec__ is None or runner.__spec__.origin is None
+            or Path(runner.__spec__.origin).resolve() != expected):
+        raise ImportError('wrapper environment runner has a foreign import origin')
 
     selectors = ['owned::expanded', 'owned::second', 'owned::third']
     registry = {

@@ -124,7 +124,6 @@
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
     ".github/tests/test_workflow_open_pr_selection.py": "3812f0eaf60ff7ff164c65a32a72251ef246d0947c5838d3fea449b1dec94148",
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
-    ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
@@ -8072,38 +8071,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_wrapper_fixture_collection.py:test_importing_dependencies_does_not_inherit_their_autouse_fixtures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_wrapper_runner_environment.py",
-      "scope": "exercise",
-      "signature": "e23f2d7cc8c8967d1d5f51fbb630bfec9bebabf253446ccaff4b830bb07a2a88",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load the owned wrapper CLI module by exact repository-relative script path; module name is not __main__, so guarded main does not execute during import. Exact owned Python module import executes definitions and stdlib/helper imports, not a product package initializer or CLI main. Actual runner main runs after fake subprocess, synthetic registry and InlinePool installation; real tempfile/report filesystem operations remain. No actual child pytest/native tool/process or worker-thread launch from this test path. Synthetic collection/environment and cleanup contract only; no hosted CI/native acceptance or arbitrary import-safety claim."
-    },
-    {
-      "path": ".github/tests/test_wrapper_runner_environment.py",
-      "scope": "test_control_scrubbing_keeps_family_environment_and_failure_cleanup",
-      "signature": "f9a598292b9c5882cbffcffd0a04e7a2dde4f91f31a501e2ad50c9fa0f6662a5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Exercise native-lane scheduling with synthetic rc13; require family/caller env retained, pytest controls removed, rc propagated and temporary private directories reclaimed. Exact owned Python module import executes definitions and stdlib/helper imports, not a product package initializer or CLI main. Actual runner main runs after fake subprocess, synthetic registry and InlinePool installation; real tempfile/report filesystem operations remain. No actual child pytest/native tool/process or worker-thread launch from this test path. Synthetic collection/environment and cleanup contract only; no hosted CI/native acceptance or arbitrary import-safety claim."
-    },
-    {
-      "path": ".github/tests/test_wrapper_runner_environment.py",
-      "scope": "test_inherited_options_cannot_remove_a_registered_contract",
-      "signature": "1d85c4706d765a1d73ae70cb1a02a6b8e7c3f6afa2eb8230aed48a9df5cd1e6c",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Exercise registered contracts with inherited --deselect; require all expanded and remaining case identities, removed PYTEST_ADDOPTS, and unchanged caller mapping. Exact owned Python module import executes definitions and stdlib/helper imports, not a product package initializer or CLI main. Actual runner main runs after fake subprocess, synthetic registry and InlinePool installation; real tempfile/report filesystem operations remain. No actual child pytest/native tool/process or worker-thread launch from this test path. Synthetic collection/environment and cleanup contract only; no hosted CI/native acceptance or arbitrary import-safety claim."
-    },
-    {
-      "path": ".github/tests/test_wrapper_runner_environment.py",
-      "scope": "test_inherited_plugin_cannot_change_registered_collection",
-      "signature": "1d85c4706d765a1d73ae70cb1a02a6b8e7c3f6afa2eb8230aed48a9df5cd1e6c",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Exercise registered contracts with inherited plugin name; require seven synthetic cases including third selector, removed PYTEST_PLUGINS, and unchanged caller mapping. Exact owned Python module import executes definitions and stdlib/helper imports, not a product package initializer or CLI main. Actual runner main runs after fake subprocess, synthetic registry and InlinePool installation; real tempfile/report filesystem operations remain. No actual child pytest/native tool/process or worker-thread launch from this test path. Synthetic collection/environment and cleanup contract only; no hosted CI/native acceptance or arbitrary import-safety claim."
     },
     {
       "path": ".github/tests/test_wrapper_runner_fresh_process.py",
