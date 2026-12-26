@@ -89,7 +89,7 @@
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_nightly_marker_selection.py": "e0e9e10a1541fcba16b767bf607100ffb02328420c1a53f4622aff3bd3071264",
-    ".github/tests/test_nightly_semgrep_routing.py": "e0b151e0e9581b4d460508ace3654a68a76068190981fd6b70c4ecd8137054f0",
+    ".github/tests/test_nightly_semgrep_routing.py": "988022f2d80f491ed17799d7a7e47490491b9a79192ae2bd874c3d9f9bd988a7",
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
@@ -6465,22 +6465,6 @@
     },
     {
       "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "_jobs",
-      "signature": "9cde3efd119bed20566b5d18eaa59997c34483ad8bd8e58b4dc0d5d20e0e99d6",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:_jobs: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_crash_job_requires_real_native_coverage",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_crash_job_requires_real_native_coverage: delegates through reviewed helper(s) _jobs; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
       "scope": "test_crash_job_requires_real_native_coverage",
       "signature": "6cb755305d47f54b8d6b69aec8b5d7fd75532a89f0c23a57879ac0ab21e59497",
       "count": 1,
@@ -6489,43 +6473,11 @@
     },
     {
       "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_crash_job_runs_contained_fixtures_and_normal_sandbox_contracts",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_crash_job_runs_contained_fixtures_and_normal_sandbox_contracts: delegates through reviewed helper(s) _jobs; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_dedicated_job_rejects_empty_or_skipped_results",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_dedicated_job_rejects_empty_or_skipped_results: delegates through reviewed helper(s) _jobs; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
       "scope": "test_dedicated_job_rejects_empty_or_skipped_results",
       "signature": "6cb755305d47f54b8d6b69aec8b5d7fd75532a89f0c23a57879ac0ab21e59497",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_dedicated_job_rejects_empty_or_skipped_results: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_engine_cases_are_excluded_from_both_broad_lanes_and_retry",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_engine_cases_are_excluded_from_both_broad_lanes_and_retry: delegates through reviewed helper(s) _jobs; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_job_routing",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_job_routing: delegates through reviewed helper(s) _jobs; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_npm_license_reference.py",
@@ -53294,62 +53246,6 @@
       "count": 3,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_shell_syntax_contract_does_not_depend_on_step_population: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_additional_broad_commands_still_require_exclusions",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_additional_broad_commands_still_require_exclusions: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_additional_broad_commands_still_require_exclusions",
-      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_additional_broad_commands_still_require_exclusions: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_extra_retry_cannot_fall_back_to_running_everything",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_extra_retry_cannot_fall_back_to_running_everything: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_extra_retry_cannot_fall_back_to_running_everything",
-      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_extra_retry_cannot_fall_back_to_running_everything: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_routing_guard_requires_first_pass_and_failed_only_retry",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guard_requires_first_pass_and_failed_only_retry: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_routing_guard_requires_first_pass_and_failed_only_retry",
-      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guard_requires_first_pass_and_failed_only_retry: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
-    },
-    {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
-      "scope": "test_routing_guards_accept_additional_safe_commands",
-      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guards_accept_additional_safe_commands: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
     },
     {
       "path": ".github/tests/test_project_setup_source_scope.py",

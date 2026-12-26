@@ -1,7 +1,6 @@
 """Nightly routing keeps focused suites and native crash coverage explicit."""
 
 import ast
-import importlib.util
 from pathlib import Path
 import re
 import shlex
@@ -13,15 +12,24 @@ import pytest
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/nightly.yml"
 
+_original_sys_path = sys.path
+try:
+    sys.path = [str(_WORKFLOW.parents[1] / "scripts"), *_original_sys_path]
+    import check_workflow_pipefail as parser
+
+    _expected_parser = (_WORKFLOW.parents[1] / "scripts/check_workflow_pipefail.py").resolve()
+    if parser.__file__ is None or Path(parser.__file__).resolve() != _expected_parser:
+        raise ImportError("check_workflow_pipefail resolved outside the repository")
+    if (parser.__spec__ is None or parser.__spec__.origin is None
+            or Path(parser.__spec__.origin).resolve() != _expected_parser):
+        raise ImportError("check_workflow_pipefail has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
+
 
 def _jobs():
     """Read the repo's block-style workflow using its stdlib step parser."""
     text = _WORKFLOW.read_text()
-    script = _WORKFLOW.parents[1] / "scripts/check_workflow_pipefail.py"
-    spec = importlib.util.spec_from_file_location("nightly_workflow_steps", script)
-    assert spec is not None and spec.loader is not None
-    parser = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(parser)
     jobs = {}
     current = None
     for line in text.split("\njobs:\n", 1)[1].splitlines():
