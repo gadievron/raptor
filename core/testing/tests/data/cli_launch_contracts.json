@@ -803,7 +803,7 @@
     "core/testing/tests/test_frida_log_path_adoption_ownership.py": "2001cfd7755ee9498a551f45675f1f808319ea133371178c3f186eb8aa649469",
     "core/testing/tests/test_gateway_setup_ownership.py": "2ec484d50dadffe20298574144f756a9ab2764569f7d3053e8ce4a4a2c163437",
     "core/testing/tests/test_git_hermeticity.py": "5bc6019e66d4056c97096446f69a02092d88783c69ad393f0dc676d1c8e20bd6",
-    "core/testing/tests/test_gitrepo_git_absence.py": "8662365cc3fa513a3892840190812aeb8851f0b8298a319517fbc2f4b8418960",
+    "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
     "core/testing/tests/test_high_fd_fixture_cleanup.py": "e62c1ac0e968f91e944d50894185289eb25406a3b709fecdc1fffa6411f523e1",
     "core/testing/tests/test_host_interface_fixture_scope.py": "6d05450ef62f1ba9bf4ae16934fd6f9b6f382cd48c54bb9981617e8fddb95e12",
@@ -32932,7 +32932,7 @@
     {
       "path": "core/testing/tests/test_gitrepo_git_absence.py",
       "scope": "test_init_scratch_repo_skips_without_git",
-      "signature": "92e9b8f55565dece008f549a9d3ff13273d4358dbd631069afeb96764b70b43b",
+      "signature": "7c09f9471cb836c4121c4dd87f1127b71711d941d962bcf0761585a720c513a1",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/testing/tests/test_gitrepo_git_absence.py:test_init_scratch_repo_skips_without_git: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
