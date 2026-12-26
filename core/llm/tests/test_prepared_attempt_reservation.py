@@ -1067,10 +1067,10 @@ def test_actual_structured_hook_governor_preserves_exact_stop_without_wire_or_st
     raised = []
     acquisitions = []
 
-    def observe_acquisition(quote, identity, hold):
+    def observe_acquisition(quote, identity, hold, *, attempt_validity=None):
         acquisitions.append(identity["attempt_id"])
         try:
-            return original(quote, identity, hold)
+            return original(quote, identity, hold, attempt_validity=attempt_validity)
         except LLMGovernorExceededError as error:
             raised.append(error)
             raise
