@@ -124,7 +124,7 @@ def _find_function_in_checklist(
     return None
 
 
-def find_function_line(
+def _find_function_line(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,
@@ -136,7 +136,7 @@ def find_function_line(
     return 0
 
 
-def find_function_lines(
+def _find_function_lines(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,

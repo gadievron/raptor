@@ -7,8 +7,8 @@ from pathlib import Path
 from core.audit._util import (
     extract_context_map_set,
     _find_function_in_checklist,
-    find_function_line,
-    find_function_lines,
+    _find_function_line,
+    _find_function_lines,
     is_valid_identifier,
     safe_join,
     safe_joern_name_lenient,
@@ -87,10 +87,10 @@ class TestFindFunctionLine:
         cl = {"files": [
             {"path": "a.c", "items": [{"name": "f", "line_start": 42}]},
         ]}
-        assert find_function_line(cl, "a.c", "f") == 42
+        assert _find_function_line(cl, "a.c", "f") == 42
 
     def test_not_found(self):
-        assert find_function_line({"files": []}, "a.c", "f") == 0
+        assert _find_function_line({"files": []}, "a.c", "f") == 0
 
 
 class TestFindFunctionLines:
@@ -100,10 +100,10 @@ class TestFindFunctionLines:
                 {"name": "f", "line_start": 10, "line_end": 20},
             ]},
         ]}
-        assert find_function_lines(cl, "a.c", "f") == (10, 20)
+        assert _find_function_lines(cl, "a.c", "f") == (10, 20)
 
     def test_not_found(self):
-        assert find_function_lines({"files": []}, "a.c", "f") == (0, 0)
+        assert _find_function_lines({"files": []}, "a.c", "f") == (0, 0)
 
 
 class TestExtractContextMapSet:

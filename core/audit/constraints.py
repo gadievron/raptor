@@ -25,7 +25,7 @@ from typing import Any
 
 from core.json import load_json, save_json
 
-from ._util import find_function_lines, safe_join
+from ._util import _find_function_lines, safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +198,7 @@ def refresh_constraint_statuses(
             refreshed.append(c_copy)
             continue
 
-        line_start, line_end = find_function_lines(
+        line_start, line_end = _find_function_lines(
             checklist, c.file, c.function,
         )
         if not (line_start and line_end):
