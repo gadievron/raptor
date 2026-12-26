@@ -122,6 +122,7 @@ def test_normal_immediate_dispatch_preserves_intake_identity(tmp_path, monkeypat
         assert events[0]["producer_bindings"][0]["source_identity"]["sha256"] == binding.source_identity.sha256
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_partial_statement_retains_lineage_without_inventing_producer_scope(tmp_path):
     from core.audit.check_trace import record_claim_observations
 
@@ -139,6 +140,7 @@ def test_partial_statement_retains_lineage_without_inventing_producer_scope(tmp_
                                     if k in {"file", "function", "line_start"}}
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_oversized_lineage_is_explicitly_unavailable(tmp_path):
     from core.audit.check_trace import record_claim_observations
 
