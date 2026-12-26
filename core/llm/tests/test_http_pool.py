@@ -892,16 +892,16 @@ class TestNegotiatedProtocolTelemetry:
 
     def test_note_normalizes_h1_h2(self):
         assert http_pool.last_http_version() is None
-        http_pool.note_http_version("HTTP/2")
+        http_pool._note_http_version("HTTP/2")
         assert http_pool.last_http_version() == "h2"
-        http_pool.note_http_version("HTTP/1.1")
+        http_pool._note_http_version("HTTP/1.1")
         assert http_pool.last_http_version() == "h1"
         assert http_pool.protocol_counts() == {"h2": 1, "h1": 1}
 
     def test_unknown_version_kept_lowercased(self):
-        http_pool.note_http_version("HTTP/3")
+        http_pool._note_http_version("HTTP/3")
         assert http_pool.last_http_version() == "http/3"
-        http_pool.note_http_version("")
+        http_pool._note_http_version("")
         assert http_pool.last_http_version() == "unknown"
 
     def test_sdk_client_installs_response_hook(self):
@@ -940,7 +940,7 @@ class TestNegotiatedProtocolTelemetry:
         from core.llm.client import _transport_http_version
 
         assert _transport_http_version() is None
-        http_pool.note_http_version("HTTP/2")
+        http_pool._note_http_version("HTTP/2")
         assert _transport_http_version() == "h2"
 
 

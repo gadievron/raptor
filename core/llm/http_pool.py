@@ -226,7 +226,7 @@ def _normalize_http_version(raw: str) -> str:
     return v.lower() or "unknown"
 
 
-def note_http_version(raw: str) -> None:
+def _note_http_version(raw: str) -> None:
     """Record one response's negotiated protocol (normalized h1/h2)."""
     global _last_http_version
     v = _normalize_http_version(raw)
@@ -251,7 +251,7 @@ def protocol_counts() -> dict[str, int]:
 
 def _response_hook(response: httpx.Response) -> None:
     try:
-        note_http_version(response.http_version)
+        _note_http_version(response.http_version)
     except Exception:  # noqa: BLE001 — observability must never break a call
         logger.debug("http_version note failed", exc_info=True)
 
@@ -1351,7 +1351,6 @@ __all__ = [
     "forwarding_client",
     "http2_enabled",
     "last_http_version",
-    "note_http_version",
     "pool_limits",
     "protocol_counts",
     "response_event_hooks",
