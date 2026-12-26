@@ -581,28 +581,28 @@ class TestGenerateSampleConfig:
     """Test sample config generation."""
 
     def test_includes_all_default_providers(self):
-        from core.llm.detection import generate_sample_config
-        sample = generate_sample_config()
+        from core.llm.detection import _generate_sample_config
+        sample = _generate_sample_config()
         for provider in PROVIDER_DEFAULT_MODELS:
             assert f'"provider": "{provider}"' in sample
 
     def test_uses_default_model_names(self):
-        from core.llm.detection import generate_sample_config
-        sample = generate_sample_config()
+        from core.llm.detection import _generate_sample_config
+        sample = _generate_sample_config()
         for model in PROVIDER_DEFAULT_MODELS.values():
             assert f'"model": "{model}"' in sample
 
     def test_no_api_key_in_json_body(self):
-        from core.llm.detection import generate_sample_config
-        sample = generate_sample_config()
+        from core.llm.detection import _generate_sample_config
+        sample = _generate_sample_config()
         lines = [line for line in sample.splitlines() if not line.strip().startswith("//")]
         data = json.loads("\n".join(lines))
         for model in data["models"]:
             assert "api_key" not in model
 
     def test_includes_commented_key_example(self):
-        from core.llm.detection import generate_sample_config
-        sample = generate_sample_config()
+        from core.llm.detection import _generate_sample_config
+        sample = _generate_sample_config()
         assert "// " in sample
         assert "api_key" in sample
 

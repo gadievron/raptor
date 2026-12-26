@@ -575,7 +575,7 @@ def _check_litellm_migration() -> None:
             return
 
         # Manual migration guidance
-        sample = generate_sample_config()
+        sample = _generate_sample_config()
         sample_indented = "\n".join("    " + line for line in sample.splitlines())
         print(
             "\n  [raptor] LiteLLM is no longer used. Your config needs migrating.\n"
@@ -599,7 +599,7 @@ def _check_litellm_migration() -> None:
         )
 
 
-def generate_sample_config() -> str:
+def _generate_sample_config() -> str:
     """Generate a sample models.json config from current defaults.
 
     Uses PROVIDER_DEFAULT_MODELS so the example stays in sync with
