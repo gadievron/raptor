@@ -284,6 +284,11 @@ def _realpath_or_none(path: str | None) -> str | None:
     only — feeding it /var/folders/... when the actual filesystem
     location is /private/var/folders/... silently fails to match
     (spike result, see scripts/macos_sandbox_spike3.py)."""
+    from ._pathpin import PythonRuntimeAlias
+    if isinstance(path, PythonRuntimeAlias):
+        fd = path.open_source()
+        os.close(fd)
+        return path.source
     if not path:
         return None
     return os.path.realpath(path)

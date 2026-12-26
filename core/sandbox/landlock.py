@@ -118,6 +118,8 @@ class _NetPortAttr(ctypes.Structure):
         ("port", ctypes.c_uint64),
     ]
 
+from ._pathpin import PythonRuntimeAlias
+
 
 def _write_mask_for_abi(abi: int) -> int:
     """The full ABI-gated write mask (see the REMOVE_* rationale at the
@@ -662,6 +664,13 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
     """
     resolved_paths: list = []
     for grant_number, path in enumerate(paths, start=1):
+        if isinstance(path, PythonRuntimeAlias):
+            if kind != "readable":
+                raise OSError(errno.EINVAL, 'inferred Python runtime bindings are read-only')
+            fd = path.open_source()
+            os.close(fd)
+            resolved_paths.append(path)
+            continue
         requested = os.path.normpath(os.path.abspath(path))
         if is_per_process_procfs(requested):
             # Per-reader procfs magic links (/proc/self/*,
@@ -743,13 +752,40 @@ def _open_grant_pinned(canonical: str) -> tuple:
     ``open_pinned``, all bound at module import long before any fork —
     no imports, no locks.
     """
-    fd = open_pinned(canonical)
+    fd = (canonical.open_source() if isinstance(canonical, PythonRuntimeAlias)
+          else open_pinned(canonical))
     try:
         is_dir = stat.S_ISDIR(os.fstat(fd).st_mode)
     except OSError:
         os.close(fd)
         raise
     return fd, is_dir
+
+
+def _open_original_runtime_grant(canonical, snapshot, *, open_grant,
+                                 retire_grant, close, read_or_exec, write):
+    """Retain original exclusions AND inferred runtime identity checks.
+
+    Original checked opens require a canonical string and own their failure
+    retirement. Only a successfully returned descriptor becomes ours; failed
+    identity checks retire it through the same original failure transport.
+    """
+    binding = canonical if isinstance(canonical, PythonRuntimeAlias) else None
+    result = open_grant(binding.source if binding is not None else canonical,
+                        snapshot, read_or_exec=read_or_exec, write=write,
+                        _defer_failure=True)
+    if binding is not None:
+        try:
+            if write:
+                raise OSError(errno.EINVAL, 'inferred Python runtime bindings are read-only')
+            info = os.fstat(result[0])
+            if (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) != (
+                    binding.device, binding.inode, binding.kind):
+                raise OSError(errno.ESTALE, 'approved Python runtime source changed')
+        except BaseException as error:
+            retire_grant(result[0], error, close=close)
+            raise
+    return result
 
 
 class LandlockInstallError(RuntimeError):
@@ -1031,9 +1067,10 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
     def _open_grant(canonical, *, read_or_exec, write):
         if _original_snapshot is None:
             return _plain_open_grant(canonical)
-        return _original_open(
-            canonical, _original_snapshot, read_or_exec=read_or_exec,
-            write=write, _defer_failure=True)
+        return _open_original_runtime_grant(
+            canonical, _original_snapshot, open_grant=_original_open,
+            retire_grant=_original_retire, close=_os_close,
+            read_or_exec=read_or_exec, write=write)
 
     _resolved_writable = _resolve_grant_paths(paths, "writable")
     _resolved_readable = _resolve_grant_paths(read_paths, "readable")
@@ -1325,6 +1362,10 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
                             _original_retire(
                                 path_fd, _original_anchor_primary, close=_os_close)
                 except (OSError, ValueError):
+                    if isinstance(path, PythonRuntimeAlias):
+                        # An inferred source is required identity evidence,
+                        # not an optional host-specific baseline directory.
+                        raise
                     # Read path may not exist on all hosts (e.g.
                     # /sbin on usrmerge systems) — non-fatal.
                     _os_write(2, b"sandbox: Landlock readable path "

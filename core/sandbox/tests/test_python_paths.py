@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from core.sandbox._pathpin import PythonRuntimeAlias, _HAVE_O_PATH
+
+
+def _pathnames(paths):
+    return [p.alias if isinstance(p, PythonRuntimeAlias) else p for p in paths]
+
 import pytest
 
 from core.sandbox.python_paths import python_runtime_tool_paths, _under_system_prefix
@@ -97,13 +103,13 @@ class TestPythonRuntimeToolPaths:
             runtime.prefix = runtime.exec_prefix = str(venv_bin.parent)
             runtime.base_prefix = runtime.base_exec_prefix = str(base)
             runtime.executable = str(executable)
-            paths = python_runtime_tool_paths()
+            paths = _pathnames(python_runtime_tool_paths())
             unrelated = home / "runtimes/unrelated"
             unrelated.mkdir()
             runtime.base_prefix = runtime.base_exec_prefix = str(unrelated)
-            unrelated_paths = python_runtime_tool_paths()
+            unrelated_paths = _pathnames(python_runtime_tool_paths())
         assert str(base) in paths
-        assert str(alias) in paths
+        assert str(alias if _HAVE_O_PATH else base) in paths
         assert str(alias) not in unrelated_paths
         assert str(home) not in paths
 
@@ -126,8 +132,8 @@ class TestPythonRuntimeToolPaths:
             runtime.prefix = runtime.exec_prefix = str(venv_bin.parent)
             runtime.base_prefix = runtime.base_exec_prefix = str(base)
             runtime.executable = str(executable)
-            paths = python_runtime_tool_paths()
-        assert str(alias) in paths
+            paths = _pathnames(python_runtime_tool_paths())
+        assert str(alias if _HAVE_O_PATH else base) in paths
 
     def test_exec_prefix_differs_from_prefix(self, tmp_path):
         """Debian multiarch: exec_prefix != prefix — both must appear."""
@@ -393,9 +399,9 @@ def test_selected_python_grants_version_alias(tmp_path, monkeypatch, nested):
         selected = launcher
 
     monkeypatch.setenv("HOME", str(home))
-    paths = python_tool_paths(str(selected))
-    assert str(alias / "bin") in paths
-    assert str(alias / "lib/python3.14") in paths
+    paths = _pathnames(python_tool_paths(str(selected)))
+    assert str((alias if _HAVE_O_PATH else runtime) / "bin") in paths
+    assert str((alias if _HAVE_O_PATH else runtime) / "lib/python3.14") in paths
     assert str(runtime / "bin") in paths
     assert str(home) not in paths
 
@@ -418,7 +424,7 @@ def test_selected_python_does_not_grant_private_intermediate_directory(tmp_path,
     selected.symlink_to(alternate_bin / "python3")
 
     monkeypatch.setenv("HOME", str(home))
-    paths = python_tool_paths(str(selected))
+    paths = _pathnames(python_tool_paths(str(selected)))
     assert str(alternate_bin / "python3") not in paths
     assert str(alternate_bin) not in paths
     assert str(private) not in paths
@@ -443,9 +449,9 @@ def test_selected_python_keeps_runtime_alias_without_private_intermediate(tmp_pa
     selected.symlink_to(private_bin / "python3")
 
     monkeypatch.setenv("HOME", str(home))
-    paths = python_tool_paths(str(selected))
-    assert str(alias / "bin") in paths
-    assert str(alias / "lib/python3.14") in paths
+    paths = _pathnames(python_tool_paths(str(selected)))
+    assert str((alias if _HAVE_O_PATH else runtime) / "bin") in paths
+    assert str((alias if _HAVE_O_PATH else runtime) / "lib/python3.14") in paths
     assert str(private_bin) not in paths
     assert str(private_bin / "python3") not in paths
     assert str(private_bin / "secret") not in paths

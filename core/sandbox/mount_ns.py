@@ -50,6 +50,7 @@ skipped — the per-ns mount already serves them.
 """
 
 import ctypes
+import errno
 from errno import EACCES as _EACCES
 import os
 import re
@@ -61,6 +62,7 @@ from typing import TYPE_CHECKING, Optional
 
 from ._fork_safe_warn import warn_post_fork
 from ._pathpin import canonical_bind_path, is_per_process_procfs
+from ._pathpin import PythonRuntimeAlias, python_runtime_aliases
 from .preexec import _install_jitter
 
 # See core/sandbox/context.py (_BRANDED_TMP_RE) — same shape.
@@ -416,7 +418,8 @@ def _bind_pinned_source(source: str, inside: str, flags: int,
     from ._pathpin import open_pinned
 
     try:
-        src_fd = open_pinned(os.path.realpath(source))
+        src_fd = (source.open_source() if isinstance(source, PythonRuntimeAlias)
+                  else open_pinned(os.path.realpath(source)))
     except OSError as walk_exc:
         if pinned_fd is None:
             raise
@@ -1681,6 +1684,10 @@ def setup_mount_ns(target: str | None, output: str | None,
     _masked_paths_resolved: tuple = tuple(dict.fromkeys(
         os.path.realpath(m) for m in _masked_paths))
 
+    extra_ro_paths = tuple(extra_ro_paths or ())
+    runtime_aliases = python_runtime_aliases(extra_ro_paths)
+    if any(isinstance(path, PythonRuntimeAlias) for path in (extra_rw_paths or ())):
+        raise OSError(errno.EINVAL, 'inferred Python runtime bindings are read-only')
     _extra_entries: list[tuple[str, int | None, bool, bool, bool]] = []
     _seen_extra_ro: set = set()
     # Read-write extras first: a path arriving through BOTH lists gets
@@ -1701,7 +1708,9 @@ def setup_mount_ns(target: str | None, output: str | None,
         # entry ("//tmp") would evade the shadow check outright and
         # bind HOST /tmp over the fresh per-ns tmpfs, or miss the
         # ancestor classification and re-shadow the rw output.
-        path = _canonical_bind_path(path)
+        path = _canonical_bind_path(path.alias if isinstance(path, PythonRuntimeAlias) else path)
+        if _extra_rw and path in runtime_aliases:
+            raise OSError(errno.EINVAL, 'inferred Python runtime aliases cannot be writable binds')
         # Duplicate entries (the same path arriving via both
         # readable_paths and tool_paths, or repeated caller
         # entries) would hit the O_CREAT|O_EXCL stub open twice —
@@ -1795,7 +1804,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                 except OSError:
                     _dest = None
             if _dest is None:
-                _dest = os.path.realpath(path)
+                _dest = os.path.realpath(runtime_aliases.get(path, path))
             if any(_dest == m or _dest.startswith(m + "/")
                    for m in _masked_paths_resolved):
                 try:
@@ -1843,7 +1852,9 @@ def setup_mount_ns(target: str | None, output: str | None,
         # except clause stays fork-safe + allocation-bounded.
         _step = b"setup"
         try:
-            if rootfs:
+            if rootfs or path in runtime_aliases:
+                # An inferred alias is a synthetic destination, never a host
+                # symlink to follow beneath an already-bound ancestor.
                 _refuse_image_symlink_components(root, path)
             if _extra_is_dir:
                 _step = b"makedirs"
@@ -1889,7 +1900,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                 os.close(fd)
             _step = b"bind"
             try:
-                _bind_pinned_source(path, inside, MS_BIND,
+                _bind_pinned_source(runtime_aliases.get(path, path), inside, MS_BIND,
                                     pinned_fd=_extra_fd)
             except OSError as bind_exc:
                 # EINVAL: a NON-recursive bind of a tree containing
@@ -1916,7 +1927,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                 if protected_key_view or bind_exc.errno != _EINVAL or not (rw_submounts_ok
                                                      or _extra_rw):
                     raise
-                _bind_pinned_source(path, inside, MS_BIND | MS_REC,
+                _bind_pinned_source(runtime_aliases.get(path, path), inside, MS_BIND | MS_REC,
                                     pinned_fd=_extra_fd)
                 try:
                     _path_b = path.encode("utf-8", errors="replace")

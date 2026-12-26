@@ -54,7 +54,7 @@ from . import tiers as _tiers
 from ._env_quarantine import ENV_RESTORE_KEY as _ENV_RESTORE_KEY
 from ._fake_home import open_home as _open_fake_home
 from ._fake_home import prepare_home as _prepare_fake_home
-from ._pathpin import canonical_bind_path
+from ._pathpin import canonical_bind_path, PythonRuntimeAlias
 from . import seccomp as _seccomp
 from . import state
 from ._capture import (
@@ -1286,7 +1286,14 @@ def _cmd_visible_in_mount_tree(cmd, target, output, extra_paths) -> bool:
         for d in (extra_paths or []):
             if not d:
                 continue
-            d_abs = canon(d)
+            if isinstance(d, PythonRuntimeAlias):
+                # Bindings expose the approved source at this lexical
+                # destination. Visibility is not permission: source identity
+                # is still required by the pin and mount consumers.
+                d_abs = (canonical_bind_path(d.alias)
+                         if canon is os.path.abspath else d.source)
+            else:
+                d_abs = canon(d)
             if abs_path == d_abs or abs_path.startswith(d_abs + "/"):
                 return True
         return False
@@ -1506,6 +1513,8 @@ def _split_wsl_ambient_mnt_reads(
             kept.append(p)
             continue
         spellings = {canonical_bind_path(p), os.path.realpath(p)}
+        if isinstance(p, PythonRuntimeAlias):
+            spellings.add(canonical_bind_path(p.alias))
         under_mnt = any(_under(s, _WSL_AUTOMOUNT_ROOT)
                         for s in spellings)
         if not under_mnt:

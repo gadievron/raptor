@@ -1279,8 +1279,11 @@ def _pin_one_source(key: str) -> int:
     paths keep the realpath-immediately-before-walk contract
     (``core.sandbox._pathpin`` module docstring).
     """
-    from ._pathpin import open_pinned
+    from ._pathpin import open_pinned, PythonRuntimeAlias
     from .work_dir import verified_subdir_identity
+
+    if isinstance(key, PythonRuntimeAlias):
+        return key.open_source()
 
     identity = verified_subdir_identity(key)
     if identity is None:
@@ -1357,6 +1360,8 @@ def _pin_bind_sources(
     child-side after ``setup_mount_ns`` returns; every returned fd is
     closed here on failure, so no fd leaks when this raises.
     """
+    readable_paths = tuple(readable_paths or ())
+    aliases = _pathpin.python_runtime_aliases(readable_paths)
     fds: dict[str, int] = {}
     try:
         # writable_extra_paths (out-of-view writable grants carried
@@ -1368,13 +1373,16 @@ def _pin_bind_sources(
             if not req:
                 continue
             key = _canonical_bind_path(req)
+            if isinstance(req, _pathpin.PythonRuntimeAlias) or key in aliases:
+                raise OSError(errno.EINVAL, "automatic Python runtime bindings cannot be writable sources")
             if key in fds:
                 continue
             fds[key] = _pin_one_source(key)
         for extra in (readable_paths or ()):
             if not extra:
                 continue
-            key = _canonical_bind_path(extra)
+            key = (_canonical_bind_path(extra.alias)
+                   if isinstance(extra, _pathpin.PythonRuntimeAlias) else _canonical_bind_path(extra))
             if key in fds:
                 continue
             if _is_per_process_procfs(key):
@@ -1385,9 +1393,9 @@ def _pin_bind_sources(
                 # other process's walk can reproduce. Nothing to pin.
                 continue
             try:
-                fds[key] = _pin_one_source(key)
+                fds[key] = _pin_one_source(aliases.get(key, key))
             except OSError as _pin_exc:
-                if _pin_exc.errno == _PIN_TAMPER_ERRNO:
+                if key in aliases or _pin_exc.errno == _PIN_TAMPER_ERRNO:
                     # A registered work-subdir identity mismatch is a
                     # tamper signal, never a skippable "path absent on
                     # this host" shape — fail the spawn closed.
