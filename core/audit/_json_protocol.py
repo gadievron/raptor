@@ -19,13 +19,13 @@ def _check_tree(value):
         if depth > 32 or count > 100000:
             raise ValueError('JSON tree exceeds complexity budget')
         kind = type(node)
-        if node is None or kind in (bool, int):
+        if node is None or kind is bool or kind is int:
             continue
         if kind is float and math.isfinite(node):
             continue
         if kind is str and len(node) <= MAX_REQUEST_BYTES:
             continue
-        if kind in (list, tuple):
+        if kind is list or kind is tuple:
             if len(node) > 100000:
                 raise ValueError('JSON array exceeds budget')
             pending.extend((item, depth + 1) for item in node)
