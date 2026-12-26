@@ -109,7 +109,7 @@ def _single_statement(node):
     return node
 
 
-def bind_loop_access(source, hypothesis, *, language, integer_abi=None):
+def _bind_loop_access(source, hypothesis, *, language, integer_abi=None):
     """Build a closed loop-progression obligation without guessing wrap behavior."""
     abi = resolve_integer_abi(integer_abi)
     claim = parse_array_access_claim(hypothesis, access_kind="write")
@@ -415,7 +415,7 @@ def check_loop_bounds(source, hypothesis, *, language, integer_abi=None):
     if not has_array_write_goal(hypothesis):
         return {"loop_bounds_status": "unavailable", "violation": None,
                 "reason": "closed array write objective required"}
-    access = bind_loop_access(source, hypothesis, language=language, integer_abi=integer_abi)
+    access = _bind_loop_access(source, hypothesis, language=language, integer_abi=integer_abi)
     details = {"loop_bounds_status": "unavailable", "reason": access.reason, "violation": None}
     if access.status != "bound":
         return details

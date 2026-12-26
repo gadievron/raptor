@@ -1,6 +1,6 @@
 """Loop source witnesses must retain defined preceding store conversions."""
 import pytest
-from core.audit.loop_bounds import bind_loop_access, check_loop_bounds
+from core.audit.loop_bounds import _bind_loop_access, check_loop_bounds
 
 CLAIM = "Potential out-of-bounds write at `a[i]`."
 
@@ -49,5 +49,5 @@ def test_out_of_range_Cpp_store_is_not_reclassified_by_C_signal_policy():
 
 
 def test_nonliteral_store_refusal_is_preserved():
-    access = bind_loop_access(source("int", "i"), CLAIM, language="c", integer_abi="lp64")
+    access = _bind_loop_access(source("int", "i"), CLAIM, language="c", integer_abi="lp64")
     assert access.status == "unavailable"
