@@ -197,6 +197,7 @@ def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
                 phase = "version"
             else:
                 phase = "canary"
+                assert Path.cwd() == Path(args[1]).parent
                 assert args[0] == "--sp-file" and args[-1] == "--no-show-diff"
                 assert 'print("COCCIRESULT:canary")' in Path(args[1]).read_text()
                 assert Path(args[2]).read_text() == 'int main(void)\n{\n    chroot("/jail");\n    return 0;\n}\n'

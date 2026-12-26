@@ -752,6 +752,7 @@ jobs:
             'print("COCCIRESULT:canary")' \
             > "$build_root/canary.cocci"
           printf 'int main(void)\n{\n    chroot("/jail");\n    return 0;\n}\n' > "$build_root/canary.c"
+          cd "$build_root"
           "$build_root/install/bin/spatch" --version
           "$build_root/install/bin/spatch" --sp-file "$build_root/canary.cocci" "$build_root/canary.c" --no-show-diff \
             | grep -qx 'COCCIRESULT:canary'
