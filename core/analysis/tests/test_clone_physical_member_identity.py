@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from core.analysis import clone_index, peer_groups
-from core.analysis.clone_index import build_clone_index
+from core.analysis.clone_index import _build_clone_index
 from core.analysis.peer_groups import resolve_peer_groups
 from core.inventory import extractors
 from core.inventory.extractors import PythonExtractor
@@ -61,7 +61,7 @@ def _source():
 
 def _original_inputs():
     source, headers = _source()
-    index = build_clone_index({"sample.py": source}, seed=b"physical-clone-v1")
+    index = _build_clone_index({"sample.py": source}, seed=b"physical-clone-v1")
     assert index is not None, "original retained Python frontend required"
     expected = {("sample.py", "run", headers[1]),
                 ("sample.py", "run", headers[2]),

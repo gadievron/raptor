@@ -25,7 +25,7 @@ from core.analysis.clone_index import (  # noqa: E402
     CLONE_INDEX_VERSION,
     GROUP_TYPE_CLONE_FAMILY,
     MAX_VERIFY_PAIRS,
-    build_clone_index,
+    _build_clone_index,
     load_or_build_clone_index,
     source_fingerprint,
 )
@@ -72,7 +72,7 @@ class TestBuild:
             _clone_fn("copy_a") + _clone_fn("copy_b")
             + _clone_fn("copy_c") + _unrelated_fn("triangle")
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert len(index.families) == 1
         members = {
@@ -90,7 +90,7 @@ class TestBuild:
             _clone_fn("copy_a") + _clone_fn("copy_b")
             + _clone_fn("copy_naked", guard=False)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         members = {
             m["function"] for m in index.families[0]["members"]
@@ -102,7 +102,7 @@ class TestBuild:
         sources = {"a.c": (
             _clone_fn("copy_a") + _unrelated_fn("triangle")
         )}
-        assert build_clone_index(sources, seed=b"t") is None
+        assert _build_clone_index(sources, seed=b"t") is None
 
     @requires_ts("c")
     def test_deterministic_given_seed(self):
@@ -110,8 +110,8 @@ class TestBuild:
             _clone_fn("copy_a") + _clone_fn("copy_b")
             + _clone_fn("copy_c")
         )}
-        i1 = build_clone_index(sources, seed=b"fixed")
-        i2 = build_clone_index(sources, seed=b"fixed")
+        i1 = _build_clone_index(sources, seed=b"fixed")
+        i2 = _build_clone_index(sources, seed=b"fixed")
         assert i1 is not None and i2 is not None
         assert i1.to_dict()["families"] == i2.to_dict()["families"]
 
@@ -128,7 +128,7 @@ class TestCostRails:
         sources = {"flood.c": "".join(
             _clone_fn(f"copy_{i:03d}") for i in range(n)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert index.stats["bucket_cap_events"] > 0
         assert index.caps_hit is True
@@ -145,7 +145,7 @@ class TestCostRails:
         sources = {"flood.c": "".join(
             _clone_fn(f"copy_{i:03d}") for i in range(n)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert index.stats["verified_pairs"] <= MAX_VERIFY_PAIRS
         assert index.caps_hit is True
@@ -166,7 +166,7 @@ class TestRailPins:
         sources = {"a.c": "".join(
             _clone_fn(f"copy_{i}") for i in range(4)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert index.stats["functions"] <= 3
         assert index.caps_hit is True
@@ -180,7 +180,7 @@ class TestRailPins:
             _clone_fn("alpha_a") + _clone_fn("alpha_b")
             + _unrelated_fn("beta_a") + _unrelated_fn("beta_b")
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert len(index.families) == 1
         assert index.stats["eligible_families"] == 2
@@ -194,7 +194,7 @@ class TestRailPins:
         sources = {"a.c": "".join(
             _clone_fn(f"copy_{i}") for i in range(4)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert len(index.families[0]["members"]) == 2
         assert index.caps_hit is True
@@ -255,7 +255,7 @@ class TestDerivedCaps:
         sources = {"a.c": "".join(
             _clone_fn(f"copy_{i}") for i in range(4)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert index.stats["functions"] == 4
         assert index.stats["function_cap"] > 3
@@ -274,7 +274,7 @@ class TestDerivedCaps:
         sources = {"a.c": "".join(
             _clone_fn(f"copy_{i}") for i in range(4)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert index.stats["functions"] <= 3
         assert index.stats["function_cap"] == 3
@@ -292,7 +292,7 @@ class TestDerivedCaps:
             _clone_fn("alpha_a") + _clone_fn("alpha_b")
             + _unrelated_fn("beta_a") + _unrelated_fn("beta_b")
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         assert len(index.families) == 2
         assert index.stats["family_cap"] == 4
@@ -301,7 +301,7 @@ class TestDerivedCaps:
     @requires_ts("c")
     def test_stats_record_derived_caps(self):
         sources = {"a.c": _clone_fn("a") + _clone_fn("b")}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None
         from core.analysis import clone_index as ci
 
@@ -340,7 +340,7 @@ class TestTargetedEviction:
         )
         hits = 0
         for i in range(20):
-            index = build_clone_index(
+            index = _build_clone_index(
                 sources, seed=f"evict-{i}".encode(),
             )
             assert index is not None
@@ -464,7 +464,7 @@ class TestResolverLayer:
             _clone_fn("copy_a") + _clone_fn("copy_b")
             + _clone_fn("copy_c")
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         functions = [
             {"name": name, "file": path, "line": line}
             for path, name, line, _body in function_spans(sources)
@@ -510,7 +510,7 @@ class TestResolverLayer:
         sources = {"flood.c": "".join(
             _clone_fn(f"copy_{i:03d}") for i in range(n)
         )}
-        index = build_clone_index(sources, seed=b"t")
+        index = _build_clone_index(sources, seed=b"t")
         assert index is not None and index.caps_hit
         functions = [
             {"name": name, "file": path, "line": line}
