@@ -16,6 +16,13 @@ generated harnesses.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+    from collections.abc import Sequence
+
+
 import os
 import re
 import subprocess
@@ -297,7 +304,7 @@ class LibFuzzerRunner:
                     output=str(self.output_dir),
                     restrict_reads=True,
                     readable_paths=self._readable_paths(),
-                    tool_paths=self._sandbox_tool_paths() or None,
+                    tool_paths=list(self._sandbox_tool_paths()) or None,
                     stdout=stdout_fp,
                     stderr=stderr_fp,
                     timeout=self.max_total_time + max(30, self.timeout_seconds + 5),
@@ -379,7 +386,7 @@ class LibFuzzerRunner:
         env.setdefault("UBSAN_OPTIONS", "abort_on_error=1:symbolize=1:print_stacktrace=1")
         return env
 
-    def _sandbox_tool_paths(self) -> list[str]:
+    def _sandbox_tool_paths(self) -> Sequence[str | PythonRuntimeAlias]:
         """Extra sandbox read-allowed tool roots. Subclass seam: a
         native harness needs none; interpreter-driven engines add
         their runtime directories."""

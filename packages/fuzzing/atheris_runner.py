@@ -60,7 +60,11 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+
 
 from core.atomic_fs import write_new_text
 from core.logging import get_logger
@@ -249,7 +253,7 @@ class AtherisRunner(LibFuzzerRunner):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         return env
 
-    def _sandbox_tool_paths(self) -> list[str]:
+    def _sandbox_tool_paths(self) -> list[str | PythonRuntimeAlias]:
         # Inspect the selected interpreter without executing it. A custom
         # venv may be rooted in HOME; never grant that entire prefix.
         from core.sandbox.python_paths import python_tool_paths

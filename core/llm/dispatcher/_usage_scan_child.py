@@ -69,6 +69,12 @@ ready frame; post-startup failures surface to the parent as this
 process's exit.
 """
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+
+
 import json
 import os
 import resource
@@ -180,7 +186,7 @@ def _apply_rlimits() -> "list[str]":
     return failures
 
 
-def _readable_code_paths() -> "list[str]":
+def _readable_code_paths() -> "list[str | PythonRuntimeAlias]":
     """The trees this worker legitimately reads: its own code, nothing else.
 
     The RAPTOR tree is located from THIS module's on-disk position —

@@ -51,6 +51,7 @@ from ._types import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
     from collections.abc import Callable, Sequence
 
 logger = logging.getLogger(__name__)
@@ -1570,7 +1571,7 @@ def _is_cargo_home(path: str) -> bool:
     )
 
 
-def _toolchain_read_paths(binary: str | None) -> list[str]:
+def _toolchain_read_paths(binary: str | None) -> Sequence[str | PythonRuntimeAlias]:
     """Read-allowance roots for a toolchain binary under restrict_reads.
 
     Every witness step runs with ``restrict_reads=True`` — on
@@ -1615,7 +1616,7 @@ def _toolchain_read_paths(binary: str | None) -> list[str]:
     return paths
 
 
-def _sandbox_exec_path(binary: str, granted: Sequence[str]) -> str:
+def _sandbox_exec_path(binary: str, granted: Sequence[str | PythonRuntimeAlias]) -> str:
     """Invocation path for *binary* that resolves inside the sandbox view.
 
     The mount-namespace backend resolves argv[0] LITERALLY inside the
