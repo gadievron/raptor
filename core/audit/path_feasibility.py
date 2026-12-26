@@ -29,6 +29,8 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from .sweep import SweepResult
+
 from core.smt_solver._validation import require_bool
 from core.smt_solver.call_arguments import non_code_spans
 
@@ -291,6 +293,69 @@ def extract_conditions_from_annotation(
     return conditions
 
 
+def _feasibility_from_sweep(
+    result: SweepResult, condition_snapshot: list[PathCondition],
+) -> FeasibilityResult:
+    """Format stored sweep-result data without invoking container overrides."""
+    # The sweep's outcome is about claim admission; these explicit
+    # details answer only the mathematical question about our inputs.
+    errors = list.copy(result.errors)
+    raw_details = result.details
+    details = dict(dict.items(raw_details)) if raw_details is not None else {}
+    raw_output = result.raw_output
+    if isinstance(raw_output, str):
+        raw_output = str.__str__(raw_output)
+    outcome = str.__str__(result.outcome)
+    if errors:
+        return FeasibilityResult(
+            conditions=condition_snapshot,
+            reasoning=raw_output or "SMT path-condition query failed",
+            error="; ".join(errors),
+        )
+    if details.get("smt_available") is False:
+        return FeasibilityResult(
+            conditions=condition_snapshot, reasoning="SMT solver unavailable",
+        )
+    unknown = details.get("unknown")
+    if isinstance(unknown, list):
+        unknown = list.copy(unknown)
+    unknown_reasons = details.get("unknown_reasons")
+    if isinstance(unknown_reasons, list):
+        unknown_reasons = list.copy(unknown_reasons)
+    partial = bool(unknown or unknown_reasons)
+    scope = details.get("oracle_scope")
+    if isinstance(scope, str):
+        scope = str.__str__(scope)
+    if scope == "supplied-predicates":
+        feasible = details.get("feasible")
+        return FeasibilityResult(
+            feasible=feasible if isinstance(feasible, bool) and not (feasible and partial) else None,
+            conditions=condition_snapshot,
+            reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
+                       if feasible is True and partial else raw_output or "predicate feasibility observation"),
+        )
+    if outcome == "confirmed":
+        return FeasibilityResult(
+            feasible=None if partial else True,
+            conditions=condition_snapshot,
+            reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
+                       if partial else raw_output or "conditions are satisfiable"),
+        )
+    if outcome == "refuted":
+        return FeasibilityResult(
+            feasible=False,
+            conditions=condition_snapshot,
+            reasoning=raw_output or "conditions are unsatisfiable",
+        )
+    return FeasibilityResult(
+        feasible=None,
+        conditions=condition_snapshot,
+        reasoning=raw_output or "inconclusive",
+        error="; ".join(errors) if errors else "",
+    )
+
+
+
 def _condition_transport_payload(condition: PathCondition) -> str | dict[str, Any]:
     """Snapshot stored characters for the exact-type JSON boundary.
 
@@ -339,47 +404,7 @@ def check_path_feasibility(
             smt_args=smt_args,
         )
 
-        # The sweep's outcome is about claim admission; these explicit
-        # details answer only the mathematical question about our inputs.
-        details = result.details or {}
-        if result.errors:
-            return FeasibilityResult(
-                conditions=condition_snapshot,
-                reasoning=result.raw_output or "SMT path-condition query failed",
-                error="; ".join(result.errors),
-            )
-        if details.get("smt_available") is False:
-            return FeasibilityResult(
-                conditions=condition_snapshot, reasoning="SMT solver unavailable",
-            )
-        partial = bool(details.get("unknown") or details.get("unknown_reasons"))
-        if details.get("oracle_scope") == "supplied-predicates":
-            feasible = details.get("feasible")
-            return FeasibilityResult(
-                feasible=feasible if isinstance(feasible, bool) and not (feasible and partial) else None,
-                conditions=condition_snapshot,
-                reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
-                           if feasible is True and partial else result.raw_output or "predicate feasibility observation"),
-            )
-        if result.outcome == "confirmed":
-            return FeasibilityResult(
-                feasible=None if partial else True,
-                conditions=condition_snapshot,
-                reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
-                           if partial else result.raw_output or "conditions are satisfiable"),
-            )
-        if result.outcome == "refuted":
-            return FeasibilityResult(
-                feasible=False,
-                conditions=condition_snapshot,
-                reasoning=result.raw_output or "conditions are unsatisfiable",
-            )
-        return FeasibilityResult(
-            feasible=None,
-            conditions=condition_snapshot,
-            reasoning=result.raw_output or "inconclusive",
-            error="; ".join(result.errors) if result.errors else "",
-        )
+        return _feasibility_from_sweep(result, condition_snapshot)
 
     except Exception as exc:
         try:
