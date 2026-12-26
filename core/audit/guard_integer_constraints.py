@@ -24,7 +24,10 @@ def integer_conjunction(text, constants=None):
     Leading-zero literals, suffixes, casts and arithmetic decline rather
     than guessing source semantics. Empty input is unmodeled too.
     """
-    if not isinstance(text, str) or len(text) > _MAX_CHARS:
+    if not isinstance(text, str):
+        return None
+    text = str.__str__(text)
+    if len(text) > _MAX_CHARS:
         return None
     constants = {} if constants is None else constants
     tokens = []
@@ -47,10 +50,14 @@ def integer_conjunction(text, constants=None):
             raise ValueError
         token = tokens[position]
         position += 1
-        if re.fullmatch(_IDENT, token) and token not in {"and", "or", "not"} and token in constants:
-            token = constants[token]
-            if not isinstance(token, str) or len(token) > _MAX_CHARS or re.fullmatch(_INTEGER, token) is None:
-                raise ValueError
+        if re.fullmatch(_IDENT, token) and token not in {"and", "or", "not"}:
+            present = dict.__contains__(constants, token) if isinstance(constants, dict) else token in constants
+            if present:
+                token = dict.__getitem__(constants, token) if isinstance(constants, dict) else constants[token]
+                if isinstance(token, str):
+                    token = str.__str__(token)
+                if not isinstance(token, str) or len(token) > _MAX_CHARS or re.fullmatch(_INTEGER, token) is None:
+                    raise ValueError
         if not isinstance(token, str):
             raise ValueError
         if re.fullmatch(_INTEGER, token):

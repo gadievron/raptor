@@ -457,6 +457,7 @@ def _boolean_structure_tractable(text: str) -> bool:
     satisfiable).  Per the safety contract, callers must treat
     non-tractable guards as inconclusive — never as UNSAT proofs.
     """
+    text = str.__str__(text)
     if "||" in text or "?" in text:
         return False
     if _LOGICAL_NOT_RE.search(text):
@@ -512,7 +513,7 @@ def _constraints_for_guard(
         "excluded", "negated_guard",
     ):
         return raw
-    if len(raw) > 1 or "&&" in guard.text or _SMT_AND_WORD_RE.search(guard.text):
+    if len(raw) > 1 or str.__contains__(guard.text, "&&") or _SMT_AND_WORD_RE.search(guard.text):
         # Negation of a conjunction is a disjunction — not
         # representable as a constraint list.  This also covers the
         # partially-extracted case (``flag && a < 10`` extracts one
