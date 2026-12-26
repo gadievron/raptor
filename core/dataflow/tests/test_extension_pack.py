@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 
@@ -14,15 +15,38 @@ from core.dataflow.extension_pack import (
     ACCEPTED_PROVENANCE,
     ModelRow,
     SUPPORTED_LANGUAGES,
-    rows_from_candidate_validators,
+    _rows_from_candidate_validators,
     rows_from_taint_specs,
     write_extension_pack,
 )
 from core.evidence import EvidenceTier
 
 
-def _row(**kw) -> ModelRow:
-    base = dict(
+class _RowDefaults(TypedDict):
+    role: str
+    provenance: str
+    name: str
+    access_input: str
+    model_kind: str
+
+
+class _RowOverrides(TypedDict, total=False):
+    role: str
+    provenance: str
+    confidence: float
+    namespace: str
+    type_name: str
+    name: str
+    path: str
+    subtypes: bool
+    signature: str
+    access_input: str
+    access_output: str
+    model_kind: str
+
+
+def _row(**kw: Unpack[_RowOverrides]) -> ModelRow:
+    base: _RowDefaults = dict(
         role="sink",
         provenance="study",
         name="do_exec",
@@ -329,7 +353,7 @@ class TestRowsFromCandidateValidators:
         return CandidateValidator(**base)
 
     def test_cpp_barrier_row(self, tmp_path: Path):
-        conv = rows_from_candidate_validators(
+        conv = _rows_from_candidate_validators(
             [self._candidate()], language="cpp",
         )
         assert len(conv.rows) == 1
@@ -342,11 +366,11 @@ class TestRowsFromCandidateValidators:
         assert result.counts == {"barrierModel": 1}
 
     def test_unmapped_tag_and_python_rejected(self):
-        conv = rows_from_candidate_validators(
+        conv = _rows_from_candidate_validators(
             [self._candidate(semantics_tag="rate_limit")], language="cpp",
         )
         assert not conv.rows and "no barrier-kind mapping" in conv.rejected[0].reason
-        conv = rows_from_candidate_validators(
+        conv = _rows_from_candidate_validators(
             [self._candidate()], language="python",
         )
         assert not conv.rows and "cpp-only" in conv.rejected[0].reason
