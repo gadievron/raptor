@@ -20,7 +20,9 @@ def test_legacy_record_edit_refuses_without_mutation(tmp_path, monkeypatch, caps
     namespace = {"Path": Path, "sys": sys}
     exec(compile(code, str(source), "exec"), namespace)
 
-    legacy = tmp_path / "coverage-record.json"
+    artifact_dir = tmp_path / "legacy-artifacts"
+    artifact_dir.mkdir()
+    legacy = artifact_dir / "coverage-record.json"
     original = b'[{"tool":"understand","functions_analysed":[]}]'
     legacy.write_bytes(original)
     record = ModuleType("core.coverage.record")
@@ -36,8 +38,8 @@ def test_legacy_record_edit_refuses_without_mutation(tmp_path, monkeypatch, caps
         scoped.setitem(sys.modules, "core.coverage.record", record)
         scoped.setitem(sys.modules, "core.coverage.store", store)
         with pytest.raises(SystemExit) as stopped:
-            namespace[operation](["a.c:f1"], tmp_path, map_grade=True)
+            namespace[operation](["a.c:f1"], artifact_dir, map_grade=True)
     assert stopped.value.code == 1
     assert "cannot edit legacy list-shaped coverage records" in capsys.readouterr().err
     assert legacy.read_bytes() == original
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["coverage-record.json"]
+    assert sorted(path.name for path in artifact_dir.iterdir()) == ["coverage-record.json"]
