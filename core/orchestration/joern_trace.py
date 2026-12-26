@@ -56,7 +56,7 @@ def _last_call_name(text: Any) -> str | None:
     return names[-1] if names else None
 
 
-def extract_source_sink(trace: dict[str, Any]) -> tuple[str | None, str | None]:
+def _extract_source_sink(trace: dict[str, Any]) -> tuple[str | None, str | None]:
     """Best-effort (source_method, sink_call) extraction from a trace.
 
     Source: ``meta.entry_point`` when it is a plain function name.
@@ -123,7 +123,7 @@ def enrich_trace_with_joern(
 
     Mutates and returns *trace*.
     """
-    extracted_source, extracted_sink = extract_source_sink(trace)
+    extracted_source, extracted_sink = _extract_source_sink(trace)
     source_method = source_method or extracted_source
     sink_call = sink_call or extracted_sink
 
