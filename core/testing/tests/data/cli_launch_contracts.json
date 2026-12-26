@@ -690,7 +690,7 @@
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
-    "core/startup/tests/test_session_title.py": "b05db32e6f42a0764b0382d260d7e8f26c7ce4bf07e22b2baf9b79b884fd82f3",
+    "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
     "core/symbolic/tests/conftest.py": "92c8ec2ba36928b0dabf2bb1808b1cfcd1fcc85850c1fb2a7aef4ff96f276c9b",
     "core/symbolic/tests/test_availability.py": "6fcbd4156bcb41d619b8e3d0d5e2d904e96bc66d8f3083466ca84c8ec3457210",
     "core/symbolic/tests/test_constraints.py": "e22ddd48773f41937f554736cd204c9db2ab649ba7410a8371ee7adb72e542fe",
