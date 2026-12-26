@@ -362,6 +362,35 @@ def contains_script_block(rule_text: str) -> bool:
     return ambiguous or bool(_SCRIPT_BLOCK_RE.search(view))
 
 
+def _spatch_tool_paths(spatch: str | None) -> list[str]:
+    """Keep the executable and its identified installed support readable.
+
+    The native-host installer uses a bin executable with a sibling
+    lib/coccinelle tree. Only that canonical tree is added; neither the
+    installation prefix nor an environment-selected directory is admitted.
+    Missing, incomplete or externally redirected support retains the original
+    executable-only paths and the tool's normal failure behavior.
+    """
+    if spatch is None:
+        return []
+    executable_dir = Path(spatch).resolve().parent
+    paths = [str(executable_dir)]
+    support = executable_dir.parent / "lib" / "coccinelle"
+    try:
+        resolved = support.resolve(strict=True)
+        if resolved != support or not resolved.is_dir():
+            return paths
+        for name in ("standard.h", "standard.iso", "python/coccilib/__init__.py"):
+            resource = resolved / name
+            if (not resource.is_file()
+                    or not resource.resolve(strict=True).is_relative_to(resolved)):
+                return paths
+    except (OSError, RuntimeError):
+        return paths
+    paths.append(str(resolved))
+    return paths
+
+
 def _sandboxed_run(cmd, **kwargs):
     """Default subprocess runner: spatch inside core.sandbox with
     network blocked.
@@ -370,8 +399,8 @@ def _sandboxed_run(cmd, **kwargs):
     embedded scripting (trusted in-repo rules, or the harness we
     inject), so the process gets no network and the standard sandbox
     filesystem posture. ``tool_paths`` exposes the spatch install dir
-    so mount-ns mode keeps the binary visible when it is not under
-    /usr/bin — caller-supplied ``tool_paths`` extras (include dirs
+    and identified sibling support tree so mount-ns mode keeps installed
+    resources visible outside /usr/bin — caller-supplied ``tool_paths`` extras (include dirs
     that must stay visible inside the mount view) are merged in.
     The invocation sites pass ``target=``/``output=`` so filesystem
     confinement actually engages; without them run() is a bare-run
@@ -384,7 +413,7 @@ def _sandboxed_run(cmd, **kwargs):
     from core.sandbox import run as sandbox_run
 
     sp = _spatch_path()
-    tool_paths = [str(Path(sp).resolve().parent)] if sp else []
+    tool_paths = _spatch_tool_paths(sp)
     for extra in kwargs.pop("tool_paths", None) or []:
         if str(extra) not in tool_paths:
             tool_paths.append(str(extra))
