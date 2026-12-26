@@ -195,7 +195,7 @@ def _extract_conditions_from_hypothesis(
     # word run retries every suffix — quadratic. A mid-word keyword
     # ('elif' read as 'if') was a false token, not a condition.
     if_patterns = re.finditer(
-        r'\b(?:if|when|where|provided that|assuming)\s*(\(\s*)?'
+        r'\b(?:if|when|where|provided that|assuming)\b\s*(\(\s*)?'
         r'([a-zA-Z_]\w*\s*(?:<=|>=|==|!=|<|>)\s*'
         r'(?:0x[0-9a-fA-F]+|[a-zA-Z_]\w*|\d+))'
         # A parenthesized atom must reach its closing delimiter. Otherwise
