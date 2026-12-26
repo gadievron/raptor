@@ -1305,51 +1305,57 @@ class TestExecuteWitness:
         assert "unsupported" in r.match_detail
 
     def test_real_execution_confirms(self, tmp_path, real_execution_sandbox):
-        mod = tmp_path / "pkg" / "demo.py"
+        target = tmp_path / "target"
+        target.mkdir()
+        mod = target / "pkg" / "demo.py"
         mod.parent.mkdir(parents=True)
         mod.write_text(textwrap.dedent("""\
             def divide(a, b):
                 return a / b
         """), encoding="utf-8")
-        (tmp_path / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+        (target / "pkg" / "__init__.py").write_text("", encoding="utf-8")
         spec = DarkWitnessSpec(
             finding_key="f1", file="pkg/demo.py",
             function="divide", module_path="pkg.demo",
             args=[1, 0],
             expected_exception="ZeroDivisionError",
         )
-        r = execute_witness(spec, tmp_path)
+        r = execute_witness(spec, target)
         assert r.verdict == "confirmed"
 
     def test_real_execution_refutes(self, tmp_path, real_execution_sandbox):
-        mod = tmp_path / "pkg" / "demo.py"
+        target = tmp_path / "target"
+        target.mkdir()
+        mod = target / "pkg" / "demo.py"
         mod.parent.mkdir(parents=True)
         mod.write_text(textwrap.dedent("""\
             def add(a, b):
                 return a + b
         """), encoding="utf-8")
-        (tmp_path / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+        (target / "pkg" / "__init__.py").write_text("", encoding="utf-8")
         spec = DarkWitnessSpec(
             finding_key="f1", file="pkg/demo.py",
             function="add", module_path="pkg.demo",
             args=[1, 2],
             expected_return=99,
         )
-        r = execute_witness(spec, tmp_path)
+        r = execute_witness(spec, target)
         assert r.verdict == "refuted"
         assert "3" in r.actual_return
 
     def test_language_auto_detected(self, tmp_path, real_execution_sandbox):
-        mod = tmp_path / "lib" / "calc.py"
+        target = tmp_path / "target"
+        target.mkdir()
+        mod = target / "lib" / "calc.py"
         mod.parent.mkdir(parents=True)
         mod.write_text("def double(x): return x * 2\n", encoding="utf-8")
-        (tmp_path / "lib" / "__init__.py").write_text("", encoding="utf-8")
+        (target / "lib" / "__init__.py").write_text("", encoding="utf-8")
         spec = DarkWitnessSpec(
             finding_key="f1", file="lib/calc.py",
             function="double", module_path="lib.calc",
             args=[5], expected_return=10,
         )
-        r = execute_witness(spec, tmp_path)
+        r = execute_witness(spec, target)
         assert r.verdict == "confirmed"
         assert r.language == "python"
 
@@ -6959,6 +6965,8 @@ class TestConfirmReceiptProvenance:
         return oc
 
     def test_confirm_preserves_prior_tool_receipt(self, tmp_path):
+        target = tmp_path / "target"
+        target.mkdir()
         import json as _json
 
         from core.audit.orchestrator import (
@@ -6966,8 +6974,8 @@ class TestConfirmReceiptProvenance:
             OrchestratorResult,
             _run_dark_verification,
         )
-        config = OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path)
-        oc = self._outcome(tmp_path)
+        config = OrchestratorConfig(target_path=target, out_dir=tmp_path)
+        oc = self._outcome(target)
         result = OrchestratorResult()
         result.outcomes = [oc]
         result.dormant = 1
