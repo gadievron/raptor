@@ -2,13 +2,13 @@
 
 import pytest
 
-from core.audit._util import is_valid_identifier
+from core.audit._util import _is_valid_identifier
 
 
 @pytest.mark.parametrize("name", ["a", "A0", "_", "_private", "parse_header"])
 def test_valid_identifier_rejects_an_appended_terminal_lf(name):
-    assert is_valid_identifier(name) is True
-    assert is_valid_identifier(name + "\n") is False
+    assert _is_valid_identifier(name) is True
+    assert _is_valid_identifier(name + "\n") is False
 
 
 @pytest.mark.parametrize("name", [
@@ -16,4 +16,4 @@ def test_valid_identifier_rejects_an_appended_terminal_lf(name):
     "a\nb", "a\r\n", "a\n\n", "\na", "a\r", "a\0", "a\t",
 ])
 def test_other_non_identifiers_remain_rejected(name):
-    assert is_valid_identifier(name) is False
+    assert _is_valid_identifier(name) is False

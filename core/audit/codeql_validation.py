@@ -34,7 +34,7 @@ from typing import Any
 from core.sarif.parser import load_sarif
 from core.source.lines import split_lines
 
-from ._util import is_valid_identifier
+from ._util import _is_valid_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +79,7 @@ def _validate_identifier(name: str, label: str) -> None:
     if isinstance(name, str) and str.endswith(name, "\n"):
         msg = f"{label} must be a valid identifier (got {name!r})"
         raise ValueError(msg)
-    if not is_valid_identifier(name) and not _CPP_IDENT_RE.fullmatch(name):
+    if not _is_valid_identifier(name) and not _CPP_IDENT_RE.fullmatch(name):
         msg = f"{label} must be a valid identifier (got {name!r})"
         raise ValueError(msg)
 

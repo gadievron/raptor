@@ -864,10 +864,10 @@ def _try_joern_dominance_resolve(
     if constraint.direction not in ("callers", "both"):
         return None
 
-    from ._util import is_valid_identifier
+    from ._util import _is_valid_identifier
     ident = constraint.target or ""
     sink = constraint.function or ""
-    if not is_valid_identifier(ident) or not is_valid_identifier(sink):
+    if not _is_valid_identifier(ident) or not _is_valid_identifier(sink):
         return None
 
     line = _find_function_line(checklist, constraint.file, constraint.function)

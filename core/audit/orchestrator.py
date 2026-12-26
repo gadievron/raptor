@@ -62,7 +62,7 @@ from packages.checker_synthesis.library import RuleLibrary
 
 from . import _SIGTERM_LIFECYCLE
 from ._util import _extract_context_map_set
-from ._util import is_valid_identifier as _jv_is_valid_identifier
+from ._util import _is_valid_identifier as _jv_is_valid_identifier
 from .claim_verification import ClaimVerification, supported_claims, unverified_critique
 from .dark_verify._admission import SANITIZER_RECEIPT, witness_can_confirm
 from .dark_verify._dispatch import automatic_witness_skip_reason, witness_requests_defect_oracle

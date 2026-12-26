@@ -41,7 +41,7 @@ from typing import Any, TYPE_CHECKING, cast
 from core.json import load_json
 from core.paths import strip_file_uri
 
-from ._util import is_valid_identifier, _safe_join
+from ._util import _is_valid_identifier, _safe_join
 from .run_memo import BoundedMemo
 from .smt_evidence import is_diagnostic_smt_rule, scope_smt_observation as _scope_smt_observation
 from .substrate import (
@@ -4816,7 +4816,7 @@ def run_consistency_check(
     Returns:
         SweepResult with matches being the inconsistent call sites.
     """
-    if not is_valid_identifier(function_name):
+    if not _is_valid_identifier(function_name):
         return SweepResult(
             tool="coccinelle_consistency",
             file_path="<codebase>",
@@ -4962,7 +4962,7 @@ def run_joern_sweep(
     if escape:
         return escape
 
-    if not is_valid_identifier(function_name):
+    if not _is_valid_identifier(function_name):
         return SweepResult(
             tool="joern",
             file_path=file_path,

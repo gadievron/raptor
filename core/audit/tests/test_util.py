@@ -9,7 +9,7 @@ from core.audit._util import (
     _find_function_in_checklist,
     _find_function_line,
     _find_function_lines,
-    is_valid_identifier,
+    _is_valid_identifier,
     _safe_join,
     _safe_joern_name_lenient,
 )
@@ -37,22 +37,22 @@ class TestSafeJoin:
 
 class TestIsValidIdentifier:
     def test_normal_name(self):
-        assert is_valid_identifier("parse_header")
+        assert _is_valid_identifier("parse_header")
 
     def test_underscore_start(self):
-        assert is_valid_identifier("_private")
+        assert _is_valid_identifier("_private")
 
     def test_digit_start(self):
-        assert not is_valid_identifier("3bad")
+        assert not _is_valid_identifier("3bad")
 
     def test_injection(self):
-        assert not is_valid_identifier("foo; rm -rf /")
+        assert not _is_valid_identifier("foo; rm -rf /")
 
     def test_empty(self):
-        assert not is_valid_identifier("")
+        assert not _is_valid_identifier("")
 
     def test_dotted(self):
-        assert not is_valid_identifier("module.func")
+        assert not _is_valid_identifier("module.func")
 
 
 class TestFindFunctionInChecklist:

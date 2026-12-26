@@ -43,7 +43,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.analysis._joern_lines import strip_ansi
 
-from ._util import is_valid_identifier
+from ._util import _is_valid_identifier
 from .sweep import SweepResult, _check_path_containment
 
 if TYPE_CHECKING:
@@ -370,7 +370,7 @@ def _iris_sanitizer_names(out_dir: Path | None) -> tuple[str, ...]:
         if item.get("role") not in ("sanitiser", "sanitizer"):
             continue
         fn = item.get("function")
-        if isinstance(fn, str) and is_valid_identifier(fn):
+        if isinstance(fn, str) and _is_valid_identifier(fn):
             found.add(fn)
     names = tuple(sorted(found))
     with _IRIS_SANITIZER_MEMO_LOCK:
@@ -516,7 +516,7 @@ def _plausible_identifier(name: str | None) -> str | None:
         return None
     if name.lower() in _STOP_WORDS:
         return None
-    if not is_valid_identifier(name):
+    if not _is_valid_identifier(name):
         return None
     return name
 
@@ -1101,7 +1101,7 @@ def _validate_common(
         escape.rule_id = tool_stamp
         return escape
 
-    if not is_valid_identifier(function_name):
+    if not _is_valid_identifier(function_name):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid function name: {function_name!r}",
@@ -1172,7 +1172,7 @@ def run_guard_dominance_check(
     )
     if pre:
         return pre
-    if not is_valid_identifier(identifier):
+    if not _is_valid_identifier(identifier):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid identifier: {identifier!r}",
@@ -1356,7 +1356,7 @@ def run_flow_reachability_check(
     )
     if pre:
         return pre
-    if not is_valid_identifier(source_id):
+    if not _is_valid_identifier(source_id):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid source_id: {source_id!r}",
