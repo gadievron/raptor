@@ -565,7 +565,7 @@ def _sdk_usage_reported(usage: Any, input_field: str, output_field: str) -> bool
         return False
 
 
-def extract_resolved_model(raw: Any) -> str | None:
+def _extract_resolved_model(raw: Any) -> str | None:
     """Best-effort: the concrete model id from a provider SDK response object.
 
     Providers are configured with floating aliases ("gemini-2.5-pro"); the SDK
@@ -2020,7 +2020,7 @@ class OpenAICompatibleProvider(LLMProvider):
                 thinking_tokens=thinking_tokens,
                 duration=duration,
                 cache_read_tokens=cache_read_tokens,
-                resolved_model=extract_resolved_model(response),
+                resolved_model=_extract_resolved_model(response),
                 usage_reported=_sdk_usage_reported(response.usage, "prompt_tokens", "completion_tokens"),
             )
 
@@ -2127,7 +2127,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     cache_read_tokens=cache_read_tokens,
-                    resolved_model=extract_resolved_model(completion),
+                    resolved_model=_extract_resolved_model(completion),
                     usage_reported=_sdk_usage_reported(completion.usage, "prompt_tokens", "completion_tokens"),
                 )
 
@@ -3298,7 +3298,7 @@ class AnthropicProvider(LLMProvider):
                 duration=duration,
                 cache_read_tokens=cache_read_tokens,
                 cache_write_tokens=cache_write_tokens,
-                resolved_model=extract_resolved_model(response),
+                resolved_model=_extract_resolved_model(response),
                 usage_reported=_sdk_usage_reported(response.usage, "input_tokens", "output_tokens"),
             )
 
@@ -3507,7 +3507,7 @@ class AnthropicProvider(LLMProvider):
                     output_tokens=output_tokens,
                     cache_read_tokens=cache_read_tokens,
                     cache_write_tokens=cache_write_tokens,
-                    resolved_model=extract_resolved_model(completion),
+                    resolved_model=_extract_resolved_model(completion),
                     usage_reported=_sdk_usage_reported(completion.usage, "input_tokens", "output_tokens"),
                 )
 
@@ -4507,7 +4507,7 @@ class GeminiProvider(LLMProvider):
                 tokens_used=tokens_used,
                 cost=cost,
                 finish_reason=finish_reason,
-                resolved_model=extract_resolved_model(response),
+                resolved_model=_extract_resolved_model(response),
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 thinking_tokens=thinking_tokens,
@@ -4647,7 +4647,7 @@ class GeminiProvider(LLMProvider):
                 duration=duration,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
-                resolved_model=extract_resolved_model(response),
+                resolved_model=_extract_resolved_model(response),
             )
 
         except (json.JSONDecodeError, ValueError, KeyError) as e:
