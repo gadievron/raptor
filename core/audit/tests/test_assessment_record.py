@@ -31,47 +31,49 @@ def archive_case(tmp_path, monkeypatch):
     from core.config import RaptorConfig
     monkeypatch.setattr(RaptorConfig, "LOG_DIR", tmp_path / "private-process-logs")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    opened = []
+    from core.testing.key_metadata import _owned_test_key_metadata
+    with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+        opened = []
 
-    def make(*, mutate_response=None):
-        root = tmp_path / ("source-" + str(len(opened)))
-        root.mkdir()
-        case = _source_study_case(root)
-        _, config, _, runtime, _, _, initial_calls, _ = case
-        opened.append(runtime)
-        _consume_source_case(case)
-        reservation, = runtime.ready_continuations(admission=lambda: True, required_calls=1)
-        ctx = {"file": "owned.c", "function": "f", "line_start": 2, "line_end": 2,
-               "source": (root / "owned.c").read_text().splitlines()[1], "language": "c"}
-        assert runtime.enrich_context(ctx, reservation)
-        calls = []
+        def make(*, mutate_response=None):
+            root = tmp_path / ("source-" + str(len(opened)))
+            root.mkdir()
+            case = _source_study_case(root)
+            _, config, _, runtime, _, _, initial_calls, _ = case
+            opened.append(runtime)
+            _consume_source_case(case)
+            reservation, = runtime.ready_continuations(admission=lambda: True, required_calls=1)
+            ctx = {"file": "owned.c", "function": "f", "line_start": 2, "line_end": 2,
+                   "source": (root / "owned.c").read_text().splitlines()[1], "language": "c"}
+            assert runtime.enrich_context(ctx, reservation)
+            calls = []
 
-        class Client:
-            _attempt_admission_protocol = 1
-            _call_cost_history = None
+            class Client:
+                _attempt_admission_protocol = 1
+                _call_cost_history = None
 
-            def generate_structured(self, prompt, schema, **kwargs):
-                assert kwargs.pop("accounting_attempt_admission")() is True
-                assert "The target type carries length" in prompt
-                calls.append(prompt)
-                payload = {"status": "suspicious", "body": BODY,
-                           "hypothesis": "An independently unresolved source concern",
-                           "hypotheses": [], "cwe": "CWE-190"}
-                if mutate_response is not None:
-                    mutate_response(payload)
-                return StructuredResponse(result=payload, raw="", cost=0, model="scripted-history")
+                def generate_structured(self, prompt, schema, **kwargs):
+                    assert kwargs.pop("accounting_attempt_admission")() is True
+                    assert "The target type carries length" in prompt
+                    calls.append(prompt)
+                    payload = {"status": "suspicious", "body": BODY,
+                               "hypothesis": "An independently unresolved source concern",
+                               "hypotheses": [], "cwe": "CWE-190"}
+                    if mutate_response is not None:
+                        mutate_response(payload)
+                    return StructuredResponse(result=payload, raw="", cost=0, model="scripted-history")
 
-        outcome = runtime.wrap_review(make_review_fn(Client(), escalate_clean=False))(ctx, config)
-        outcome.line = ctx["line_start"]  # The actual orchestrator stamps the selected gap here.
-        assert len(calls) == 1 and initial_calls == ["audit", "study"]
-        assert not outcome.claim_refutations
-        return SimpleNamespace(root=root, out=config.out_dir, config=config, runtime=runtime,
-                               reservation=reservation, ctx=ctx, outcome=outcome, calls=calls)
-    try:
-        yield make
-    finally:
-        for runtime in opened:
-            runtime.close("historical-archive-control-finished")
+            outcome = runtime.wrap_review(make_review_fn(Client(), escalate_clean=False))(ctx, config)
+            outcome.line = ctx["line_start"]  # The actual orchestrator stamps the selected gap here.
+            assert len(calls) == 1 and initial_calls == ["audit", "study"]
+            assert not outcome.claim_refutations
+            return SimpleNamespace(root=root, out=config.out_dir, config=config, runtime=runtime,
+                                   reservation=reservation, ctx=ctx, outcome=outcome, calls=calls)
+        try:
+            yield make
+        finally:
+            for runtime in opened:
+                runtime.close("historical-archive-control-finished")
 
 
 def intake_and_publish(case, monkeypatch, *, outcome=None):
