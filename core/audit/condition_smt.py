@@ -358,9 +358,9 @@ class SmtSufficiencyResult:
             d["concrete_values"] = dict(dict.items(self.concrete_values))
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
-        if self.error:
+        if str.__len__(self.error):
             d["error"] = self.error
-        if self.oracle:
+        if str.__len__(self.oracle):
             d["oracle"] = self.oracle
         return d
 
@@ -396,7 +396,7 @@ class SignedMismatchResult:
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"mismatch": self.mismatch, "reasoning": self.reasoning}
-        if self.variable:
+        if str.__len__(self.variable):
             d["variable"] = self.variable
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
@@ -3021,9 +3021,9 @@ class AuthBypassResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.early_return_line:
+        if int.__bool__(self.early_return_line):
             d["early_return_line"] = self.early_return_line
-        if self.guard_text:
+        if str.__len__(self.guard_text):
             d["guard_text"] = self.guard_text
         if list.__len__(self.bypassed_checks):
             d["bypassed_checks"] = list.copy(self.bypassed_checks)
@@ -3328,11 +3328,11 @@ class LockDisciplineResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.lock_type:
+        if str.__len__(self.lock_type):
             d["lock_type"] = self.lock_type
-        if self.acquire_line:
+        if int.__bool__(self.acquire_line):
             d["acquire_line"] = self.acquire_line
-        if self.return_line:
+        if int.__bool__(self.return_line):
             d["return_line"] = self.return_line
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
@@ -3862,13 +3862,13 @@ class ResourceLeakResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.alloc_var:
+        if str.__len__(self.alloc_var):
             d["alloc_var"] = self.alloc_var
-        if self.alloc_func:
+        if str.__len__(self.alloc_func):
             d["alloc_func"] = self.alloc_func
-        if self.alloc_line:
+        if int.__bool__(self.alloc_line):
             d["alloc_line"] = self.alloc_line
-        if self.return_line:
+        if int.__bool__(self.return_line):
             d["return_line"] = self.return_line
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
@@ -4304,13 +4304,13 @@ class NullPropagationResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.var_name:
+        if str.__len__(self.var_name):
             d["var_name"] = self.var_name
-        if self.source_func:
+        if str.__len__(self.source_func):
             d["source_func"] = self.source_func
-        if self.assign_line:
+        if int.__bool__(self.assign_line):
             d["assign_line"] = self.assign_line
-        if self.deref_line:
+        if int.__bool__(self.deref_line):
             d["deref_line"] = self.deref_line
         return d
 
@@ -4578,15 +4578,15 @@ class IntegerNarrowingResult:
             "narrowing_found": self.narrowing_found,
             "reasoning": self.reasoning,
         }
-        if self.source_type:
+        if str.__len__(self.source_type):
             d["source_type"] = self.source_type
-        if self.dest_type:
+        if str.__len__(self.dest_type):
             d["dest_type"] = self.dest_type
-        if self.source_width:
+        if int.__bool__(self.source_width):
             d["source_width"] = self.source_width
-        if self.dest_width:
+        if int.__bool__(self.dest_width):
             d["dest_width"] = self.dest_width
-        if self.assign_line:
+        if int.__bool__(self.assign_line):
             d["assign_line"] = self.assign_line
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
@@ -6155,15 +6155,15 @@ class EarlyReleaseResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.lock_type:
+        if str.__len__(self.lock_type):
             d["lock_type"] = self.lock_type
-        if self.acquire_line:
+        if int.__bool__(self.acquire_line):
             d["acquire_line"] = self.acquire_line
-        if self.release_line:
+        if int.__bool__(self.release_line):
             d["release_line"] = self.release_line
-        if self.use_line:
+        if int.__bool__(self.use_line):
             d["use_line"] = self.use_line
-        if self.variable:
+        if str.__len__(self.variable):
             d["variable"] = self.variable
         return d
 
@@ -6582,17 +6582,17 @@ class LockDomainResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.field:
+        if str.__len__(self.field):
             d["field"] = self.field
-        if self.lock1:
+        if str.__len__(self.lock1):
             d["lock1"] = self.lock1
             d["lock1_line"] = self.lock1_line
-        if self.lock2:
+        if str.__len__(self.lock2):
             d["lock2"] = self.lock2
             d["lock2_line"] = self.lock2_line
-        if self.access1_line:
+        if int.__bool__(self.access1_line):
             d["access1_line"] = self.access1_line
-        if self.access2_line:
+        if int.__bool__(self.access2_line):
             d["access2_line"] = self.access2_line
         return d
 
@@ -7614,7 +7614,7 @@ class HypothesisDisproofResult:
             d["disproved"] = self.disproved
         if self.witness is not None and dict.__len__(self.witness):
             d["witness"] = dict(dict.items(self.witness))
-        if self.error:
+        if str.__len__(self.error):
             d["error"] = self.error
         return d
 
