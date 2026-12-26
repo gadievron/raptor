@@ -89,7 +89,6 @@
     ".github/tests/test_nightly_marker_selection.py": "e0e9e10a1541fcba16b767bf607100ffb02328420c1a53f4622aff3bd3071264",
     ".github/tests/test_nightly_semgrep_routing.py": "988022f2d80f491ed17799d7a7e47490491b9a79192ae2bd874c3d9f9bd988a7",
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
-    ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_red_green_glyph_census.py": "447413e7641b01347863a8f79088c62675ca680349b00ea3df76da53f7042d7c",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
@@ -6478,14 +6477,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_npm_license_reference.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_prune_windows_helpers.py",
-      "scope": "",
-      "signature": "b419b04c41ac1934ff6e7295914ecda74ffd87643ff8483cb1e50f40b8b50665",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_prune_windows_helpers.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_red_green_glyph_census.py",
