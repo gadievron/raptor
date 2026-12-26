@@ -331,7 +331,7 @@
     "core/dataflow/ghsa_harvester.py::main::unsanitised_llm_value::parent": {
       "note": "dev-time script (subsystem scripts/ dir), operator-run over self-produced data; sanitise + register on next functional touch"
     },
-    "core/dataflow/parser_pack_harvest.py::main::unsanitised_llm_value::dumps_pack": {
+    "core/dataflow/parser_pack_harvest.py::main::unsanitised_llm_value::_dumps_pack": {
       "note": "dev-time script (subsystem scripts/ dir), operator-run over self-produced data; sanitise + register on next functional touch"
     },
     "core/dataflow/run_corpus.py::main::unsanitised_llm_value::output": {

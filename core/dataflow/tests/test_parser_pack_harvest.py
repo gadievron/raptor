@@ -19,7 +19,7 @@ from core.dataflow.parser_pack_harvest import (
     PROVENANCE_CVE_FIX,
     PROVENANCE_LEGACY,
     HarvestSource,
-    dumps_pack,
+    _dumps_pack,
     _extract_fix_functions,
     harvest,
     _harvest_diff_dir,
@@ -375,8 +375,8 @@ def test_merge_output_deterministic():
         _result("zlib", {"inflateInit2": {"CVE-2099-2"}}),
         _result("expat", {"XML_GetBuffer": {"CVE-2099-1"}}),
     ]
-    a = dumps_pack(_merge_results(pack, results))
-    b = dumps_pack(_merge_results(pack, list(reversed(results))))
+    a = _dumps_pack(_merge_results(pack, results))
+    b = _dumps_pack(_merge_results(pack, list(reversed(results))))
     assert a == b
 
 

@@ -442,7 +442,7 @@ def _pack_write_lock(path: Path):
         yield
 
 
-def dumps_pack(pack: dict) -> str:
+def _dumps_pack(pack: dict) -> str:
     return dumps_artifact(pack, indent=1, sort_keys=True) + "\n"
 
 
@@ -455,7 +455,7 @@ def _write_pack(pack: dict, path: Path) -> None:
     provenance, so the fsync-before-rename discipline is earned here.
     """
     from core.atomic_fs import write_text_atomically
-    write_text_atomically(path, dumps_pack(pack))
+    write_text_atomically(path, _dumps_pack(pack))
 
 
 # =====================================================================
@@ -570,7 +570,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         if args.dry_run:
-            print(dumps_pack(merged), end="")
+            print(_dumps_pack(merged), end="")
             return 0
         _write_pack(merged, args.pack)
     print(f"wrote {args.pack}", file=sys.stderr)
