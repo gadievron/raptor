@@ -182,6 +182,8 @@ def test_native_rebuild_keeps_method_extras_active_env_and_failure_status(tmp_pa
     import textwrap
 
     rebuild = next(lines for lines in _steps() if lines[0].startswith('Rebuild venv ('))
+    link_mode = _field(rebuild, 'UV_LINK_MODE', indent=8)
+    assert link_mode == 'copy'
     start = rebuild.index('      run: |')
     script = textwrap.dedent('\n'.join(rebuild[start + 1:]))
     tools = tmp_path / 'tools with spaces'
@@ -192,7 +194,7 @@ def test_native_rebuild_keeps_method_extras_active_env_and_failure_status(tmp_pa
 import json, os, pathlib, shlex, sys
 args = sys.argv[1:]
 with pathlib.Path(os.environ['UV_RECORD']).open('a') as record:
-    record.write(json.dumps({{'args': args, 'active': os.environ.get('VIRTUAL_ENV')}}) + '\\n')
+    record.write(json.dumps({{'args': args, 'active': os.environ.get('VIRTUAL_ENV'), 'link_mode': os.environ.get('UV_LINK_MODE')}}) + '\\n')
 if args[0] == 'venv':
     target = pathlib.Path(args[-1])
     (target / 'bin').mkdir(parents=True)
@@ -211,7 +213,8 @@ else:
     record = tmp_path / 'uv-record.jsonl'
     env = dict(os.environ, PATH=str(tools) + ':/usr/bin:/bin', VENV_PATH=str(venv),
                VENV_CACHE_INSTALL_METHOD=method, UV_EXPORT_EXTRA_ARGS=extras,
-               UV_RECORD=str(record), INSTALL_EXIT=str(status))
+               UV_RECORD=str(record), INSTALL_EXIT=str(status), UV_LINK_MODE='hardlink')
+    env['UV_LINK_MODE'] = link_mode
     env.pop('VIRTUAL_ENV', None)
     result = subprocess.run(
         ['/bin/bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
@@ -220,8 +223,9 @@ else:
     assert result.returncode == status, result.stdout + result.stderr
     calls = [json.loads(line) for line in record.read_text().splitlines()]
     assert calls[0] == {'args': ['venv', '--clear', '--python', str(tools / 'python3'), str(venv)],
-                        'active': None}
+                        'active': None, 'link_mode': 'copy'}
     assert all(call['active'] == str(venv) for call in calls[1:])
+    assert all(call['link_mode'] == 'copy' for call in calls)
     if method == 'sync':
         assert [call['args'] for call in calls[1:]] == [
             ['sync', '--locked', '--active', *expected_extras],

@@ -118,6 +118,8 @@ runs:
       env:
         UV_EXPORT_EXTRA_ARGS: ${{ inputs.uv-export-extra-args }}
         VENV_CACHE_INSTALL_METHOD: ${{ inputs.install-method }}
+        # Keep installed payloads independent of cached wheel files.
+        UV_LINK_MODE: copy
       run: |
         uv venv --clear --python "$(command -v python3)" "$VENV_PATH"
         source "$VENV_PATH/bin/activate"
