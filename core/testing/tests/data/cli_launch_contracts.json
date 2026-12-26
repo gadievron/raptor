@@ -96,7 +96,6 @@
     ".github/tests/test_redos_scan_membership_reuse.py": "17ff537b438a805487dd243539684572279b806b118e12148fa92cf6b11ec6fd",
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_npm_notices.py": "aa8691b8020acc5ab3187ec9eb2c82b38f4289523c0240e4b1160682d229f393",
-    ".github/tests/test_refresh_python_notices.py": "718dcbc40ce96423ed8188077162ac897fccb64f3ad14f11553b706395c2b1cb",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
@@ -6778,14 +6777,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_refresh_npm_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_refresh_python_notices.py",
-      "scope": "",
-      "signature": "5a40bcddf7e14621867857fdd6a60a738cd27730a7314f15b1de0e26fc3f3af3",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_refresh_python_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_refresh_source_streaks.py",
