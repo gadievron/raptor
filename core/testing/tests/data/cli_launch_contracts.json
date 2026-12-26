@@ -328,7 +328,7 @@
     "core/coverage/tests/test_migrate_journal_script.py": "5f3c69ec3212ea2e82ee9f6ea9532f0adc99e326b01f43e0846da74980c62fa2",
     "core/coverage/tests/test_reader_budgets.py": "327c5d91df2a372cc5b4bafd731f04319f01f932c3b07fd72ad61f25cfcb231f",
     "core/coverage/tests/test_reader_fd_discipline.py": "37a7a631f39156f3fd6ca7277b466c0a4f1710f0c09af95e594c36994c5544a3",
-    "core/coverage/tests/test_record_subdir_policy.py": "8e30e88c855b2cc3c789dbe6d59c73a78d205afb41df2814fc1a8999cc5a23aa",
+    "core/coverage/tests/test_record_subdir_policy.py": "d33f676882df690ac19ba9ed4e4ba4c3f4bc7a31a47708b7e0b024019ad95ccf",
     "core/coverage/tests/test_review_cli_project_dir.py": "7e9eab014bd097a75e343001fd7a4775d80c4181efa9b5a7557ed564525bb47e",
     "core/coverage/tests/test_run_attribution.py": "7de28c618b4901f115e881680a505a6f12f8276ac93decda953aba7edefa4dc1",
     "core/coverage/tests/test_rust_inventory_workflow.py": "0517d148bbe76ad784b99fffac0178b297b8c1244f35c59cc1e6c6259b298823",
