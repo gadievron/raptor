@@ -285,7 +285,7 @@
     "core/audit/tests/test_source_view.py": "69271e9954b33e8d8aaaf3935e27244f6ccc049f0fcc1523ed6097da94866c80",
     "core/audit/tests/test_stale_writer_keys.py": "a034609168dc54a17424a5ad1530c0d72055c6002cbdd86d9bf403b876420c9a",
     "core/audit/tests/test_stop_join_backstop.py": "f2c575bb4c1474278f3803844ecaab43afb427b460584eab48580a6f82beaaba",
-    "core/audit/tests/test_study_consumer_multilang.py": "a2a6d16d0c1aff8e4e283b6a706a7a3f21cfffd1c4533de60ad37178ad005005",
+    "core/audit/tests/test_study_consumer_multilang.py": "330207d11b0a17fe711af1afa2bd87932b7fb8642c62649c5f89b217af8aa928",
     "core/audit/tests/test_sweep_binary_decompilation.py": "e32f2db75037f1582a4888082e3c6a60904c8257c1e93f591c4f18e8dc99a2d3",
     "core/audit/tests/test_sweep_capability_note.py": "988df128bbc2c87ff5d8f2c689cfec4dabfdbbefbf4f181947204c034ce2a7b3",
     "core/audit/tests/test_sweep_checkpoint.py": "501159232e42f1d5fb0a88bb9edc21aa5def93a248f8a0bb086eb2a972a4b806",

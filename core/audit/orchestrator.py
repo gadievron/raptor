@@ -40,7 +40,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, NoReturn, TYPE_CHECKING, cast
+from typing import Any, Callable, NoReturn, Protocol, TYPE_CHECKING, cast
 
 from core.detectors.setup import AnalysisSetup
 from core.analysis.reach_audit import bind_joern_context, submit_with_joern
@@ -17990,6 +17990,13 @@ class StudyRequest:
     priority: str = "normal"
     resolution: str = "identifier"
     context: str = ""
+
+    if TYPE_CHECKING:
+        def __init__(
+            self, question: object, source_file: object, source_function: object,
+            priority: object = "normal", resolution: object = "identifier",
+            context: object = "",
+        ) -> None: ...
 
     def __post_init__(self) -> None:
         # Enqueue sites feed LLM review output straight into these
@@ -36126,10 +36133,14 @@ def _resolve_gate_demoted(
             )
 
 
+class _BlockContextConfig(Protocol):
+    target_path: Path
+
+
 def _try_block_level_context(
     gap: dict[str, Any],
     ctx: dict[str, Any],
-    config: OrchestratorConfig,
+    config: _BlockContextConfig,
     evidence_index: dict[str, EvidenceRecord] | None = None,
 ) -> str | None:
     """Build block-level analysis context if the function qualifies.

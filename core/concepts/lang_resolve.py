@@ -121,7 +121,7 @@ def language_for_path(
     return lang if (lang in STUDY_LANGUAGES or include_c and lang in ("c", "cpp")) else None
 
 
-def is_study_supported_path(path: str | Path | None) -> bool:
+def _is_study_supported_path(path: str | Path | None) -> bool:
     """True when the study loop has ANY resolver for *path* (C/C++ or
     one of :data:`STUDY_LANGUAGES`). None and other non-path-like
     values are unsupported, same contract as
