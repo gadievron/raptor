@@ -155,7 +155,7 @@ def load_sources(path: Path) -> list[HarvestSource]:
 # =====================================================================
 
 
-def extract_fix_functions(diff_text: str) -> set[str]:
+def _extract_fix_functions(diff_text: str) -> set[str]:
     """Enclosing-function names from a unified diff's hunk headers,
     restricted to C-family files."""
     names: set[str] = set()
@@ -214,7 +214,7 @@ def _validate_max_commits(max_commits: int) -> None:
         raise ValueError("max_commits must be a non-negative integer")
 
 
-def harvest_git_repo(
+def _harvest_git_repo(
     source: HarvestSource,
     *,
     max_commits: int = 2000,
@@ -279,7 +279,7 @@ def harvest_git_repo(
             continue
         result.commits_walked += 1
         for name in _filter_api_names(
-            extract_fix_functions(diff.stdout), patterns,
+            _extract_fix_functions(diff.stdout), patterns,
         ):
             result.add(name, cves)
     return result
@@ -290,7 +290,7 @@ def harvest_git_repo(
 # =====================================================================
 
 
-def harvest_diff_dir(source: HarvestSource) -> HarvestResult:
+def _harvest_diff_dir(source: HarvestSource) -> HarvestResult:
     """Extract parser-API functions from recorded fix diffs.
 
     CVE ids come from the diff filename or a ``<stem>.json`` sidecar
@@ -323,7 +323,7 @@ def harvest_diff_dir(source: HarvestSource) -> HarvestResult:
             continue
         result.commits_walked += 1
         for name in _filter_api_names(
-            extract_fix_functions(diff_text), patterns,
+            _extract_fix_functions(diff_text), patterns,
         ):
             result.add(name, cves)
     return result
@@ -337,12 +337,12 @@ def harvest(
 ) -> HarvestResult:
     """Dispatch to the repo or diff-dir harvester for one source."""
     if source.repo_dir:
-        return harvest_git_repo(
+        return _harvest_git_repo(
             source, max_commits=max_commits,
             allow_promisor_fetch=allow_promisor_fetch,
         )
     if source.diff_dir:
-        return harvest_diff_dir(source)
+        return _harvest_diff_dir(source)
     result = HarvestResult(library=source.library)
     result.errors.append("source has neither repo_dir nor diff_dir")
     return result
@@ -372,7 +372,7 @@ def load_pack(path: Path) -> dict:
     return raw
 
 
-def merge_results(pack: dict, results: list[HarvestResult]) -> dict:
+def _merge_results(pack: dict, results: list[HarvestResult]) -> dict:
     """Merge harvest results into a pack — additive only.
 
     Existing entries are never removed (regenerate-for-shrinkage is
@@ -421,7 +421,7 @@ def merge_results(pack: dict, results: list[HarvestResult]) -> dict:
 
 
 @contextmanager
-def pack_write_lock(path: Path):
+def _pack_write_lock(path: Path):
     """Exclusive cross-process lock over the pack's read-merge-write
     cycle.
 
@@ -446,7 +446,7 @@ def dumps_pack(pack: dict) -> str:
     return dumps_artifact(pack, indent=1, sort_keys=True) + "\n"
 
 
-def write_pack(pack: dict, path: Path) -> None:
+def _write_pack(pack: dict, path: Path) -> None:
     """Atomic + durable write via the shared primitive.
 
     The pack is a merge-in-place store (additive-only history built
@@ -553,10 +553,10 @@ def main(argv: list[str] | None = None) -> int:
         for err in result.errors[:5]:
             print(f"    ! {err}", file=sys.stderr)
 
-    with pack_write_lock(args.pack):
+    with _pack_write_lock(args.pack):
         pack = load_pack(args.pack)
         before = {e["name"] for e in pack["entries"]}
-        merged = merge_results(pack, results)
+        merged = _merge_results(pack, results)
         after = {e["name"] for e in merged["entries"]}
         corroborated = sum(
             1 for e in merged["entries"]
@@ -572,7 +572,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print(dumps_pack(merged), end="")
             return 0
-        write_pack(merged, args.pack)
+        _write_pack(merged, args.pack)
     print(f"wrote {args.pack}", file=sys.stderr)
     return 0
 

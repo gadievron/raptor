@@ -16,7 +16,7 @@ def test_invalid_limit_refused_before_git(monkeypatch, limit):
     monkeypatch.setattr(harvest, "_run_git", recorded_git)
     source = harvest.HarvestSource("owned", ("owned_.*",), repo_dir="owned-inert-clone")
     with pytest.raises(ValueError, match="max_commits"):
-        harvest.harvest_git_repo(source, max_commits=limit)
+        harvest._harvest_git_repo(source, max_commits=limit)
     assert calls == []
 
 
@@ -25,7 +25,7 @@ def test_zero_limit_skips_git(monkeypatch):
         pytest.fail("zero budget must not invoke Git")
     monkeypatch.setattr(harvest, "_run_git", forbidden_git)
     source = harvest.HarvestSource("owned", ("owned_.*",), repo_dir="owned-inert-clone")
-    result = harvest.harvest_git_repo(source, max_commits=0)
+    result = harvest._harvest_git_repo(source, max_commits=0)
     assert result.library == "owned"
     assert result.commits_walked == 0
     assert result.names == {}
@@ -39,7 +39,7 @@ def test_positive_limit_forwarded_unchanged(monkeypatch):
         return subprocess.CompletedProcess(argv, 0, "", "")
     monkeypatch.setattr(harvest, "_run_git", recorded_git)
     source = harvest.HarvestSource("owned", ("owned_.*",), repo_dir="owned-inert-clone")
-    result = harvest.harvest_git_repo(source, max_commits=2)
+    result = harvest._harvest_git_repo(source, max_commits=2)
     assert len(calls) == 1
     assert "--max-count=2" in calls[0]
     assert result.commits_walked == 0
