@@ -71,7 +71,7 @@ from .languages import (
 )
 from .module_load_abort import detect_module_load_abort
 from .script_handler import (
-    reconcile_interstitial_items,
+    _reconcile_interstitial_items,
     stamp_script_handler_items,
 )
 from .translation_view import detect_macro_call_targets, preprocess_view
@@ -1998,7 +1998,7 @@ def _process_single_file(
                 # like the fresh-parse hasher below.
                 items_list = old_entry.get('items')
                 if isinstance(items_list, list):
-                    healed = reconcile_interstitial_items(
+                    healed = _reconcile_interstitial_items(
                         items_list, language, content, path=rel_path,  # type: ignore[arg-type]
                     )
                     if healed:

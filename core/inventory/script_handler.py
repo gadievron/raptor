@@ -696,7 +696,7 @@ def stamp_script_handler_items(
     This function heals the stamp FIELD only — the slice is taken at
     the recorded ``line_start``/``line_end``, coordinates that live in
     the same writable directory, so the reuse path reconciles
-    interstitial geometry first (:func:`reconcile_interstitial_items`,
+    interstitial geometry first (:func:`_reconcile_interstitial_items`,
     whose docstring states the boundary of what THAT heal covers);
     without the reconciliation a shifted span makes this function
     classify the wrong bytes.
@@ -742,7 +742,7 @@ def _span_key(line_start: Any, line_end: Any) -> tuple[int, int]:
     return (start, end)
 
 
-def reconcile_interstitial_items(
+def _reconcile_interstitial_items(
     items: list[dict[str, Any]],
     language: str,
     content: str,
