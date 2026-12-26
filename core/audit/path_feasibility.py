@@ -189,6 +189,8 @@ def _extract_conditions_from_hypothesis(
     These remain tentative predicates, not source reachability evidence.
     """
 
+    hypothesis = str.__str__(hypothesis)
+
     # Gated optional paren — the naive ``\(?\s*`` pair was
     # quadratic on a keyword followed by a whitespace run.
     # \b pins each attempt to a word start: unanchored, a hostile
