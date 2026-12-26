@@ -19,7 +19,7 @@ def header(**changes):
 
 
 def inspect(data, size=512):
-    return module.inspect_header(data, size, max_artifact_bytes=4096, max_inodes=16, max_ids=16)
+    return module._inspect_header(data, size, max_artifact_bytes=4096, max_inodes=16, max_ids=16)
 
 
 def test_synthetic_envelope_never_grants_filesystem_authority():
@@ -107,12 +107,12 @@ def test_owned_probe_insufficient_read_budget_never_publishes(backing_case, budg
 
 def test_owned_probe_expiry_after_parse_withholds_result_and_retires(backing_case, monkeypatch):
     owner, reference, kernel, clock, _ = backing_case()
-    original = module.inspect_header
+    original = module._inspect_header
     def expire(*args, **kwargs):
         value = original(*args, **kwargs)
         clock[0] = 30
         return value
-    monkeypatch.setattr(module, 'inspect_header', expire)
+    monkeypatch.setattr(module, '_inspect_header', expire)
     assert isinstance(module.probe_owned_header(owner, reference, max_artifact_bytes=512,
         max_inodes=16, max_ids=16), module.EnvelopeRefusal)
     assert owner._read_bytes_remaining == 0 and not owner._entries
@@ -236,7 +236,7 @@ def test_high_root_reference_bits_are_refused_without_large_allocation():
     declared_bytes = (1 << 32) + 512
     data = header(root_inode=1 << 48, used=declared_bytes,
                   directory_table=(1 << 32) + 200, id_table=(1 << 32) + 400)
-    value = module.inspect_header(data, declared_bytes,
+    value = module._inspect_header(data, declared_bytes,
         max_artifact_bytes=declared_bytes, max_inodes=16, max_ids=16)
     assert type(value) is module.EnvelopeRefusal
     assert value.reason == 'unsupported root inode reference bits'
