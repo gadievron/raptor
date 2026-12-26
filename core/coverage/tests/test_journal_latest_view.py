@@ -206,6 +206,7 @@ class TestDifferentialEquivalence:
 
 
 class TestIncrementalMaintenance:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_extension_folds_without_recollapse(
         self, tmp_path: Path, collapse_counter: dict[str, int],
     ) -> None:
@@ -232,6 +233,7 @@ class TestIncrementalMaintenance:
         )
         _assert_equivalent(latest_entries(run), _scratch_collapse(run))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_roll_during_extension_still_folds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         collapse_counter: dict[str, int],
@@ -254,6 +256,7 @@ class TestIncrementalMaintenance:
         )
         _assert_equivalent(view, _scratch_collapse(run))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_identity_serve_reuses_the_view(
         self, tmp_path: Path, collapse_counter: dict[str, int],
     ) -> None:
@@ -348,6 +351,7 @@ class TestGuardsFailToRecollapse:
 
 
 class TestFreshAndInvalidation:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_fresh_never_serves_the_memoized_view(
         self, tmp_path: Path,
     ) -> None:
@@ -513,6 +517,7 @@ class TestSingleEntry:
         assert latest_entry(tmp_path, entry.key) is entry
         assert reads == [entry.key]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_fresh_lookup_bypasses_cached_winner(self, tmp_path):
         append_entry(tmp_path, _entry("fn0"))
         _age_all(tmp_path)
