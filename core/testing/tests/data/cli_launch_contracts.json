@@ -331,7 +331,7 @@
     "core/coverage/tests/test_record_subdir_policy.py": "d33f676882df690ac19ba9ed4e4ba4c3f4bc7a31a47708b7e0b024019ad95ccf",
     "core/coverage/tests/test_review_cli_project_dir.py": "7e9eab014bd097a75e343001fd7a4775d80c4181efa9b5a7557ed564525bb47e",
     "core/coverage/tests/test_run_attribution.py": "7de28c618b4901f115e881680a505a6f12f8276ac93decda953aba7edefa4dc1",
-    "core/coverage/tests/test_rust_inventory_workflow.py": "0517d148bbe76ad784b99fffac0178b297b8c1244f35c59cc1e6c6259b298823",
+    "core/coverage/tests/test_rust_inventory_workflow.py": "7eae5fd9d66c38b4880b8a31a094782bf94759af9402c6f744a49501092d8bb9",
     "core/coverage/tests/test_scanner_overlay_views.py": "79ee7d57bcbd72a3db7a407d26f09dd884b53b3567aa1579d37137d8180cb7c0",
     "core/coverage/tests/test_scoped_declaration_workflow.py": "1be012c1b11cfb284de1b5fe7f2df8e2e19dbcd649f5e1c5803b99f867b1d212",
     "core/coverage/tests/test_store.py": "b065e31c6754395eb273ee97aac4d7f5455f1a9014bd79f5d001eff5a9eb2225",
