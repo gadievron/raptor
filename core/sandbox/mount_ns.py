@@ -1272,7 +1272,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                    src_fds: dict[str, int] | None = None,
                    protected_read_paths: Iterable[str] | None = None,
                    fresh_netns: bool = False,
-                   protected_key_view: bool = False) -> None:
+                   protected_key_view: bool = False,
+                   persona_source_stamps: dict[str, tuple[int, ...]] | None = None) -> None:
     """Establish pivot_root'd tmpfs sandbox root.
 
     `fresh_netns`: the caller unshared a NEW network namespace for
@@ -2225,7 +2226,8 @@ def setup_mount_ns(target: str | None, output: str | None,
     # mechanism as the system-dir bind-mounts in step 4.
     if persona is not None:
         from .fingerprint import apply_overlay
-        apply_overlay(persona, root_prefix=root)
+        apply_overlay(persona, root_prefix=root, source_fds=src_fds,
+                      source_stamps=persona_source_stamps)
 
     # 8d. Caller-supplied etc_overlay. ``etc_overlay`` is a dict mapping
     # the in-sandbox target path (e.g. ``/etc/sudoers``) to the host

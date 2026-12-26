@@ -2989,7 +2989,12 @@ def run_sandboxed(
         if not readable_paths:
             raise SandboxSetupError("live keys require explicit read grants")
         if persona is not None:
-            raise SandboxSetupError("live keys cannot use unverified persona overlays")
+            from .fingerprint import Persona as _OriginalPersona
+            if type(persona) is not _OriginalPersona:
+                raise SandboxSetupError("live keys cannot use unverified persona overlays")
+            # Type is not authority: the original parent-resource path below
+            # must validate and retain every actual generated source before
+            # any fork. No raw caller path map reaches protected binding.
         if etc_overlay:
             # An overlay can mount a key below an otherwise unrelated grant.
             # Until its original source FDs are admitted, do not infer safety
@@ -3433,6 +3438,8 @@ def run_sandboxed(
     # cleaned up. Each successful transfer (dup/close/finished read)
     # pops from this set.
     _parent_fds: set = set()
+    _persona_pin_fds: set[int] = set()
+    _persona_source_stamps: dict[str, tuple[int, ...]] | None = None
 
     def _close_parent_fd(fd: int) -> None:
         if fd not in _parent_fds:
@@ -3682,6 +3689,37 @@ def run_sandboxed(
                 from ._protected_paths import require_key_mount_source_exclusion
                 require_key_mount_source_exclusion(
                     _bind_src_fds.values(), _key_launch_exclusions)
+
+        if persona is not None and _key_launch_exclusions:
+            # Original parent ownership is established at every open, before
+            # another operation can fail. Exact generated mappings and actual
+            # source descriptors are mandatory, not a caller-declared waiver.
+            from .fingerprint import _prepare_key_persona_sources
+
+            def adopt_persona_source(descriptor: int) -> None:
+                try:
+                    _parent_fds.add(descriptor)
+                except BaseException as error:
+                    def close_unadopted() -> None:
+                        try:
+                            os.close(descriptor)
+                        except BaseException as close_error:
+                            _native_retirement_faults.append(close_error)
+                            raise
+                    _retire_parent_resources(close_unadopted, primary_error=error)
+                    raise
+
+            persona, persona_pins, _persona_source_stamps = (
+                _prepare_key_persona_sources(
+                    persona, _key_launch_exclusions, adopt_persona_source))
+            _persona_pin_fds = set(persona_pins.values())
+            if _bind_src_fds is None:
+                raise SandboxSetupError("protected persona requires original mount-source pins")
+            # The fixed generated files belong to a separate private root.
+            # A duplicate key would otherwise discard an existing owned pin.
+            if persona_pins.keys() & _bind_src_fds.keys():
+                raise SandboxSetupError("protected persona source aliases an existing bind source")
+            _bind_src_fds.update(persona_pins)
 
         # All-or-nothing persona: without the mount-ns overlay step the
         # file half (/proc/cpuinfo, /etc/os-release, ...) never applies
@@ -4504,15 +4542,18 @@ def run_sandboxed(
                         if _native_retirement_child_sock is not None:
                             _native_retirement_child_sock.close()
                         os.close(_fwd_death_w)
-                        os.close(status_w)
                         # Bind-source pins belong to the mount-setup
                         # path (step 9), not the relay — drop this
                         # process's copies so it doesn't hold the
                         # pinned inodes alive for the whole run.
                         if _bind_src_fds:
                             for _pin_fd in _bind_src_fds.values():
-                                with contextlib.suppress(OSError):
+                                if _pin_fd in _persona_pin_fds:
                                     os.close(_pin_fd)
+                                else:
+                                    with contextlib.suppress(OSError):
+                                        os.close(_pin_fd)
+                        os.close(status_w)
                         # The relay owns only its death-pipe read end;
                         # sockets are opened by the forwarder itself.
                         _close_fds_except((_fwd_death_r,))
@@ -4563,6 +4604,7 @@ def run_sandboxed(
                                    rootfs=rootfs,
                                    require_target_ro=_require_target_ro,
                                    src_fds=_bind_src_fds,
+                                   persona_source_stamps=_persona_source_stamps,
                                    protected_read_paths=_protected_reads,
                                    fresh_netns=bool(
                                        ns_flags & CLONE_NEWNET),
@@ -4607,8 +4649,11 @@ def run_sandboxed(
                 # shouldn't have to carry them.
                 if _bind_src_fds:
                     for _pin_fd in _bind_src_fds.values():
-                        with contextlib.suppress(OSError):
+                        if _pin_fd in _persona_pin_fds:
                             os.close(_pin_fd)
+                        else:
+                            with contextlib.suppress(OSError):
+                                os.close(_pin_fd)
 
             # Step 9.5 (fingerprint sanitisation): pin sched_setaffinity
             # to a mask of size persona.cpu_count. The persona's
@@ -4799,9 +4844,20 @@ def run_sandboxed(
                         if not _pt.startswith("/proc/"):
                             continue
                         try:
-                            _persona_proc_pins.append(
-                                (_pt, os.open(_pt, os.O_PATH)))
+                            _persona_proc_fd = os.open(_pt, os.O_PATH | os.O_CLOEXEC)
+                            _persona_proc_pins.append((_pt, _persona_proc_fd))
+                            if _persona_source_stamps is not None:
+                                from .fingerprint import _source_stamp
+                                if (_source_stamp(os.fstat(_persona_proc_fd))
+                                        != _persona_source_stamps.get(_pt)):
+                                    _write_setup_status(
+                                        status_w, b"P", "protected persona re-overlay identity changed")
+                                    os._exit(126)
                         except OSError:
+                            if _persona_source_stamps is not None:
+                                _write_setup_status(
+                                    status_w, b"P", "protected persona re-overlay pin is unavailable")
+                                os._exit(126)
                             if not persona.strict:
                                 warn_post_fork(
                                     b"sandbox: persona re-overlay pin "
@@ -4862,10 +4918,18 @@ def run_sandboxed(
                                     b"_spawn: persona re-overlay bind "
                                     b"failed; a /proc identity file "
                                     b"reads host-real\n")
+                            if _persona_source_stamps is not None and _rb == 0:
+                                if not os.statvfs(_pt).f_flag & os.ST_RDONLY:
+                                    _write_setup_status(
+                                        status_w, b"M", "protected persona re-overlay is not read-only")
+                                    os._exit(126)
                             try:
                                 os.close(_pfd)
                             except OSError:
-                                pass
+                                if _persona_source_stamps is not None:
+                                    _write_setup_status(
+                                        status_w, b"M", "protected persona re-overlay retirement failed")
+                                    os._exit(126)
                         _persona_proc_pins = []
                 if _persona_proc_pins:
                     # Fresh mount not taken (failure path) — the old
@@ -5415,8 +5479,11 @@ def run_sandboxed(
         # the whole run on this side. Close now.
         if _bind_src_fds:
             for _pin_fd in _bind_src_fds.values():
-                with contextlib.suppress(OSError):
+                if _pin_fd in _persona_pin_fds:
                     _close_parent_fd(_pin_fd)
+                else:
+                    with contextlib.suppress(OSError):
+                        _close_parent_fd(_pin_fd)
         if _native_retirement_child_sock is not None:
             _native_retirement_child_sock.close()
             _native_retirement_child_sock = None
