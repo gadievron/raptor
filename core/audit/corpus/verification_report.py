@@ -148,7 +148,7 @@ def _summarize_rows(rows):
     }
 
 
-def build_run_report(rows: list[dict], meta: dict | None = None) -> dict:
+def _build_run_report(rows: list[dict], meta: dict | None = None) -> dict:
     """Preserve raw-status metrics and separate analysis regimes.
 
     Row counts and observation counts are different units. A row with
@@ -235,7 +235,7 @@ def main(argv=None) -> int:
         runs = []
         for path in args.results:
             rows, meta = _read_run(path)
-            report = build_run_report(rows, meta)
+            report = _build_run_report(rows, meta)
             runs.append({"source": str(path), **report})
             _print_report(path, report)
         print("Verification counts describe recorded observations, not proven defects; missing snapshots are unknown.")

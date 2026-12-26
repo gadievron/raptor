@@ -36,7 +36,7 @@ def test_availability_partition_preserves_scores_and_conflicting_outcomes():
     ]
     original = deepcopy(rows)
     aggregate, _, _ = compute_metrics(rows)
-    cohort = report.build_run_report(rows)["cohorts"][0]
+    cohort = report._build_run_report(rows)["cohorts"][0]
     assert cohort["metrics"]["matrix"] == asdict(aggregate)
     assert cohort["metrics"]["precision"] == aggregate.precision
     assert cohort["metrics"]["recall"] == aggregate.recall
@@ -55,17 +55,17 @@ def test_availability_partition_preserves_scores_and_conflicting_outcomes():
 def test_models_modes_profiles_and_kinds_do_not_mix():
     rows = [_row(), _row(model="other-model"), _row(mode="quality"),
             _row(profile="deployed"), _row(label_kind="synthetic_mutant")]
-    result = report.build_run_report(rows, {"profile": "cold", "label_kind": "real"})
+    result = report._build_run_report(rows, {"profile": "cold", "label_kind": "real"})
     assert len(result["cohorts"]) == 5
     assert all(c["rows"] == 1 for c in result["cohorts"])
     assert {c["context"]["label_kind"] for c in result["cohorts"]} == {"real", "synthetic_mutant"}
-    unknown = report.build_run_report([_row()])["cohorts"][0]["context"]
+    unknown = report._build_run_report([_row()])["cohorts"][0]["context"]
     assert unknown["profile"] == unknown["label_kind"] == "unknown"
 
 
 def test_raw_truth_and_explicit_mode_expectations_remain_separate():
     row = _row(evidence_tool="smt:check-fixture", expected_mode_results={"security": "clean"})
-    cohort = report.build_run_report([row])["cohorts"][0]
+    cohort = report._build_run_report([row])["cohorts"][0]
     assert cohort["metrics"]["matrix"]["tp"] == 1
     assert cohort["availability_by_cell"]["tp"]["missing"] == 1
     assert cohort["mode_expectations"] == {"checked": 1, "mismatches": 1, "details": [{
@@ -83,7 +83,7 @@ def test_mode_details_preserve_secondary_actuals_and_skip_unexercised_or_error_r
         _row(actual="error", expected_mode_results={"security": "finding"}),
     ]
     original = deepcopy(rows)
-    cohorts = report.build_run_report(rows)["cohorts"]
+    cohorts = report._build_run_report(rows)["cohorts"]
     quality = next(c for c in cohorts if c["context"]["mode"] == "quality")
     assert quality["mode_expectations"] == {"checked": 4, "mismatches": 2, "details": [
         {"function_id": "b.c:g", "mode": "quality", "expected": "finding", "actual": "clean"},
@@ -101,7 +101,7 @@ def test_label_support_counts_unreviewed_truth_without_changing_recall():
         _row(actual="error", expected_mode_results={"security": "finding"}),
         _row("clean", "clean"),
     ]
-    cohort = report.build_run_report(rows)["cohorts"][0]
+    cohort = report._build_run_report(rows)["cohorts"][0]
     assert cohort["label_support"] == {
         "raw": {"positive": 2, "negative": 1},
         "unreviewed": {"positive": 1, "negative": 0},
@@ -115,7 +115,7 @@ def test_label_support_counts_unreviewed_truth_without_changing_recall():
 def test_single_polarity_classes_expose_measurement_limits():
     rows = [_row("clean", "suspicious", bug_class="lifecycle"),
             _row(bug_class="consistency", expected_mode_results={"security": "clean"})]
-    classes = report.build_run_report(rows)["cohorts"][0]["by_class"]
+    classes = report._build_run_report(rows)["cohorts"][0]["by_class"]
     lifecycle = classes["lifecycle"]
     assert lifecycle["label_support"]["raw"] == {"positive": 0, "negative": 1}
     assert lifecycle["label_support"]["limits"] == ["no_positive_labels"]
@@ -130,19 +130,19 @@ def test_single_polarity_classes_expose_measurement_limits():
 def test_file_mode_metadata_does_not_invent_explicit_row_expectations():
     row = _row(expected_mode_results={"security": "finding"})
     row.pop("mode")
-    cohort = report.build_run_report([row], {"mode": "security"})["cohorts"][0]
+    cohort = report._build_run_report([row], {"mode": "security"})["cohorts"][0]
     assert cohort["context"]["mode"] == "security"
     assert cohort["label_support"]["explicit_current_mode"] == {"positive": 0, "negative": 0, "unspecified": 1}
 
 
 def test_resources_are_recorded_at_run_level_without_estimating_missing_totals():
-    result = report.build_run_report([_row(), _row(model="other")], {
+    result = report._build_run_report([_row(), _row(model="other")], {
         "total_spend_usd": 4.5, "wall_s": 120, "llm_s": 40, "cost_usd": 1.2,
     })
     assert result["recorded_run_resources"] == {"total_spend_usd": 4.5, "wall_s": 120, "llm_s": 40}
     assert all("recorded_run_resources" not in c for c in result["cohorts"])
-    assert report.build_run_report([], {"cost_usd": 1.2})["recorded_run_resources"]["total_spend_usd"] is None
-    invalid = report.build_run_report([], {"total_spend_usd": float("nan"), "wall_s": True, "llm_s": -1})
+    assert report._build_run_report([], {"cost_usd": 1.2})["recorded_run_resources"]["total_spend_usd"] is None
+    invalid = report._build_run_report([], {"total_spend_usd": float("nan"), "wall_s": True, "llm_s": -1})
     assert all(v is None for v in invalid["recorded_run_resources"].values())
 
 
@@ -150,7 +150,7 @@ def test_resources_are_recorded_at_run_level_without_estimating_missing_totals()
 def test_invalid_snapshot_counts_are_unknown_without_changing_verdict_metrics(bad):
     snapshot = _snapshot(("confirmed",))
     snapshot["observations"]["matching_final_claim"]["records"] = bad
-    cohort = report.build_run_report([_row(verification=snapshot)])["cohorts"][0]
+    cohort = report._build_run_report([_row(verification=snapshot)])["cohorts"][0]
     assert cohort["availability_by_cell"]["tp"]["malformed"] == 1
     assert cohort["metrics"]["matrix"]["tp"] == 1
     assert cohort["matching_observations"]["tp"]["records"] == 0
@@ -159,7 +159,7 @@ def test_invalid_snapshot_counts_are_unknown_without_changing_verdict_metrics(ba
 def test_inconsistent_tool_totals_are_not_credited():
     snapshot = _snapshot(("confirmed",))
     snapshot["observations"]["matching_final_claim"]["by_tool"]["fixture"]["confirmed"] = 99
-    cohort = report.build_run_report([_row(verification=snapshot)])["cohorts"][0]
+    cohort = report._build_run_report([_row(verification=snapshot)])["cohorts"][0]
     assert cohort["availability_by_cell"]["tp"]["malformed"] == 1
 
 
