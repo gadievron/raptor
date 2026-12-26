@@ -235,7 +235,7 @@
     "core/audit/tests/test_initial_publication_failure.py": "5bbd8f17ce85fd9f0e1db26790de99da39a89b09fd0feff6816201f7a4df3e03",
     "core/audit/tests/test_integer_abi_binary.py": "353ff91abd311477d8670caac707f2537cca084b54cb67849293217ed044dfef",
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
-    "core/audit/tests/test_journal.py": "d1c4c21aa6d0eae894f25f9573ce30c864fc79236e58f9327a7d6feab240549b",
+    "core/audit/tests/test_journal.py": "ab4b212ba3f182cf0ebc8b59776fa3f9e2844b1494412f41abab56370eb271c6",
     "core/audit/tests/test_knowledge_finalization_console.py": "be7ec269d483c40da1ac1f38481333704749b32ce7909b1813851b392ee2b4c5",
     "core/audit/tests/test_knowledge_reporting.py": "f73f39148afb99c6bfa88fd69d91732dbe3a44c324fa4773366513456533bdf8",
     "core/audit/tests/test_legacy_smt_query_contracts.py": "815e9ac4aee146e80fb3d02e1c5d4acfa67c075145ced5dc6a84dd90e0e1d3a8",
