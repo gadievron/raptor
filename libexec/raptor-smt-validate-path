@@ -217,6 +217,9 @@ def main() -> int:
     )
     args = p.parse_args()
 
+    if args.from_trace == "":
+        return _err("--from-trace requires a non-empty ID")
+
     # Mutually-exclusive input modes
     modes = sum([bool(args.from_trace), bool(args.stdin), bool(args.conditions)])
     if modes > 1:
