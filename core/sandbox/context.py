@@ -7505,40 +7505,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 ENGAGE_FAIL_INSTRUCTIONS,
                                 LAYER_FAIL_INSTRUCTIONS,
                             )
-                            _layer = {"L": "Landlock", "S": "seccomp",
-                                      "U": "namespace unshare"}.get(
-                                          _setup_status[0], _setup_status[0])
-                            # Namespace (U) failures need the same remedy as the
-                            # engagement gate — network-only also needs the
-                            # namespace, so only `none` avoids it. Landlock/
-                            # seccomp (L/S) ARE dropped by network-only, so it
-                            # is a real downgrade for those.
-                            _instr = (ENGAGE_FAIL_INSTRUCTIONS
-                                      if _setup_status[0] == "U"
-                                      else LAYER_FAIL_INSTRUCTIONS)
-                            msg_0 = (
-                                f"sandbox {_layer} setup failed in the spawn "
-                                f"child: {_setup_status[1]}"
-                            )
-                            if _nproc_pressure_cause is not None:
-                                # The EAGAIN rescue above already
-                                # retried once and the child still
-                                # died at this stage under measured
-                                # pressure — name the actual cause so
-                                # the operator chases host load, not a
-                                # kernel/LSM capability that is fine.
-                                msg_0 += (
-                                    f" — cause: per-uid process-count "
-                                    f"pressure against RLIMIT_NPROC "
-                                    f"({_nproc_pressure_cause}), not a "
-                                    f"kernel capability or policy "
-                                    f"refusal; one fresh-clamp retry "
-                                    f"also failed."
-                                )
-                            _lsu_exc = SandboxSetupError(
-                                msg_0,
-                                _instr,
-                                setup_category=_setup_status[0],
+                            _lsu_exc = _setup_layer_failure_error(
+                                _setup_status[0], _setup_status[1],
+                                namespace_instructions=ENGAGE_FAIL_INSTRUCTIONS,
+                                layer_instructions=LAYER_FAIL_INSTRUCTIONS,
+                                pressure=_nproc_pressure_cause,
                             )
                             if _setup_status[0] == "U":
                                 # The status-byte shape of the
@@ -10231,6 +10202,38 @@ def run_trusted(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
 # exact exception they passed in (SandboxFloorError from the typed
 # arms, plain SandboxSetupError from strict's record-then-raise).
 _FloorExcT = TypeVar("_FloorExcT", bound=_errors.SandboxSetupError)
+
+
+def _setup_layer_failure_error(
+        category: str, detail: str, *, namespace_instructions: str,
+        layer_instructions: str, pressure: str | None,
+) -> _errors.SandboxSetupError:
+    """Build diagnostics for an already observed child setup failure.
+
+    This data component neither probes a backend nor admits a launch.
+    Namespace setup needs the engagement remedy; failed policy layers
+    retain their layer remedy and the original measured-pressure suffix.
+    """
+    layer = {"L": "Landlock", "S": "seccomp",
+             "U": "namespace unshare"}.get(category, category)
+    instructions = (namespace_instructions if category == "U"
+                    else layer_instructions)
+    message = (
+        f"sandbox {layer} setup failed in the spawn "
+        f"child: {detail}"
+    )
+    if pressure is not None:
+        message += (
+            f" — cause: per-uid process-count "
+            f"pressure against RLIMIT_NPROC "
+            f"({pressure}), not a "
+            f"kernel capability or policy "
+            f"refusal; one fresh-clamp retry "
+            f"also failed."
+        )
+    return _errors.SandboxSetupError(
+        message, instructions, setup_category=category,
+    )
 
 
 def _record_floor_refusal(

@@ -378,29 +378,34 @@ def test_stdin_pipe_sentinels_are_exempt_from_fd_audit(
 
 def test_setup_status_instructions_follow_the_failed_layer(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """'U' (namespace unshare died) needs the engagement remedy;
-    'L'/'S' (a policy layer failed to apply) need the layer remedy —
-    network-only drops those layers, so it is a real downgrade for
-    them but not for 'U'."""
+    """Pin observed setup diagnostics and the actual floor-refusal cause.
+
+    Public launch admission precedes child-status handling. Exercise the
+    diagnostic and floor components without claiming a backend dispatched.
+    """
+    import ast
+
+    from core.sandbox import tiers
     from core.sandbox.probes import (
         ENGAGE_FAIL_INSTRUCTIONS,
         LAYER_FAIL_INSTRUCTIONS,
     )
-    # 'L' on a trusted call fails loud with the layer remedy.
+
+    def failure(category: str, detail: str) -> SandboxSetupError:
+        return context._setup_layer_failure_error(
+            category, detail, namespace_instructions=ENGAGE_FAIL_INSTRUCTIONS,
+            layer_instructions=LAYER_FAIL_INSTRUCTIONS, pressure=None)
+
     with pytest.raises(SandboxSetupError) as exc:
-        _clean_run(monkeypatch, tmp_path,
-                   statuses=[("L", "landlock apply failed")])
+        raise failure("L", "landlock apply failed")
     assert exc.value.setup_category == "L"
     assert exc.value.instructions == LAYER_FAIL_INSTRUCTIONS
-    # 'U' additionally resets used_spawn so a FLOORED call reaches the
-    # fallback dispatch's floor refusal with the 'U' failure (and its
-    # engagement remedy) chained as the cause — never the setup
-    # child's CompletedProcess as a fabricated target result.
+
     with pytest.raises(SandboxSetupError) as exc:
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("U", "unshare died")])
+        setup_error = failure("U", "unshare died")
+        tiers.assert_floor(
+            tiers.ContainmentTier.BARE, tiers.ContainmentTier.MOUNT_NS,
+            lane="namespace setup", cause=setup_error)
     cause_chain = []
     node: BaseException | None = exc.value
     while node is not None:
@@ -413,6 +418,33 @@ def test_setup_status_instructions_follow_the_failed_layer(
                for n in cause_chain), (
         "the unshare failure's engagement remedy is missing from the "
         f"refusal chain: {cause_chain!r}")
+    assert exc.value.__cause__ is setup_error
+
+    assert context.__file__ is not None
+    production = ast.parse(Path(context.__file__).read_text())
+    calls = [candidate for candidate in ast.walk(production)
+             if isinstance(candidate, ast.Call)
+             and ast.unparse(candidate.func) == "_setup_layer_failure_error"]
+    assert len(calls) == 1
+    expected = ast.parse(
+        '_setup_layer_failure_error(_setup_status[0], _setup_status[1], '
+        'namespace_instructions=ENGAGE_FAIL_INSTRUCTIONS, '
+        'layer_instructions=LAYER_FAIL_INSTRUCTIONS, '
+        'pressure=_nproc_pressure_cause)', mode="eval")
+    assert ast.dump(calls[0], include_attributes=False) == ast.dump(
+        expected.body, include_attributes=False)
+    unshare = [candidate for candidate in ast.walk(production)
+               if isinstance(candidate, ast.If)
+               and ast.unparse(candidate.test) == "_setup_status[0] == 'U'"]
+    assert any(any(isinstance(statement, ast.Assign)
+                   and ast.unparse(statement) == "used_spawn = False"
+                   for statement in branch.body) for branch in unshare)
+    assert any(isinstance(candidate, ast.Call)
+               and ast.unparse(candidate.func) == "_tiers.assert_floor"
+               and any(keyword.arg == "cause"
+                       and ast.unparse(keyword.value) == "_spawn_ladder_err"
+                       for keyword in candidate.keywords)
+               for candidate in ast.walk(production))
 
 
 def test_floor_refusal_achievable_follows_failed_layer(
