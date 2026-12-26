@@ -178,7 +178,7 @@ def test_unverified_java_translation_cannot_supply_array_positions(initializer):
     tree = cfg_builder._get_parser().parse(source.encode("utf-8"))
     reads = [node for node in _walk(tree.root_node) if node.type == "array_access"]
     assert len(reads) == 1
-    resolver = tables.make_array_resolver(index, lambda _node, _resolve, _depth: folder.REFUSE)
+    resolver = tables._make_array_resolver(index, lambda _node, _resolve, _depth: folder.REFUSE)
     assert resolver(reads[0], lambda _name, _depth: folder.REFUSE, 0) is folder.REFUSE
     assert resolver.hits == 0
 

@@ -277,7 +277,10 @@ class ArrayTableIndex:
         # (b) the base of an array_access READ
         if parent.type == _ARRAY_ACCESS and self._spans_match(
                 parent.child_by_field_name("array"), ident):  # type: ignore[arg-type]
-            declarator = table_declarators.get(ident.text.decode())
+            ident_text = ident.text
+            if ident_text is None:
+                return False
+            declarator = table_declarators.get(ident_text.decode())
             if declarator is None or not _local_table_read_owned(ident, declarator):
                 return False
             # Parentheses preserve an array element's variable identity.
@@ -304,7 +307,7 @@ class ArrayTableIndex:
 _MAX_NESTING = 8
 
 
-def make_array_resolver(table_index: ArrayTableIndex, fold):
+def _make_array_resolver(table_index: ArrayTableIndex, fold):
     """Array-access hook for the constant folder.
 
     ``fold(node, resolve_name, depth)`` is the folder's own recursion
@@ -370,7 +373,7 @@ def build_table_resolver(source_text: str,
     def _fold_hooked(node, resolve_name, _depth: int) -> Any:
         return fold_expr(node, resolve_name, box.get("r"))
 
-    resolver = make_array_resolver(index, _fold_hooked)
+    resolver = _make_array_resolver(index, _fold_hooked)
     box["r"] = resolver
     return resolver
 
@@ -426,4 +429,4 @@ def finite_constant_value_set(
 
 
 __all__ = ["ArrayTableIndex", "build_table_resolver",
-           "finite_constant_value_set", "make_array_resolver"]
+           "finite_constant_value_set"]
