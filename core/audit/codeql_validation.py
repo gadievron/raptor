@@ -97,7 +97,7 @@ def _codeql_base_name(name: str) -> str:
     return name.rsplit("::", 1)[-1].split("<", 1)[0]
 
 
-def generate_taint_query(claim: DataflowClaim, *, language: str = "cpp") -> str:
+def _generate_taint_query(claim: DataflowClaim, *, language: str = "cpp") -> str:
     """Generate a targeted CodeQL taint-tracking query for a claim.
 
     Produces a minimal QL query that checks whether data flows from
@@ -194,7 +194,7 @@ def validate_dataflow_claim(
         )
 
     try:
-        query_text = generate_taint_query(claim)
+        query_text = _generate_taint_query(claim)
     except ValueError as exc:
         return ValidationResult(
             claim=claim,

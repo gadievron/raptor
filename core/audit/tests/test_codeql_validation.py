@@ -19,7 +19,7 @@ from core.audit.codeql_validation import (
     _sarif_result_paths,
     _smt_prune_sarif_matches,
     extract_claims_from_review,
-    generate_taint_query,
+    _generate_taint_query,
     validate_dataflow_claim,
 )
 
@@ -35,12 +35,12 @@ def _claim(src_fn="read_input", sink_fn="system"):
 
 class TestGenerateTaintQuery:
     def test_contains_source_and_sink(self):
-        query = generate_taint_query(_claim("read_input", "system"))
+        query = _generate_taint_query(_claim("read_input", "system"))
         assert 'getName() = "read_input"' in query
         assert 'getName() = "system"' in query
 
     def test_is_valid_ql_structure(self):
-        query = generate_taint_query(_claim())
+        query = _generate_taint_query(_claim())
         assert "@kind path-problem" in query
         assert "DataFlow::ConfigSig" in query
         assert "isSource" in query
@@ -52,34 +52,34 @@ class TestGenerateTaintQuery:
         # to compile ("could not resolve module DataFlow::PathGraph",
         # reproduced with codeql query compile) and the channel was
         # dead.  The flow module's own PathGraph is the modern shape.
-        query = generate_taint_query(_claim())
+        query = _generate_taint_query(_claim())
         assert "semmle.code.cpp.dataflow.new.TaintTracking" in query
         assert "import AuditHypothesisFlow::PathGraph" in query
         assert "import DataFlow::PathGraph" not in query
         assert "@problem.severity" in query
 
     def test_handles_valid_identifiers(self):
-        query = generate_taint_query(_claim("foo_bar", "baz_qux"))
+        query = _generate_taint_query(_claim("foo_bar", "baz_qux"))
         assert "foo_bar" in query
         assert "baz_qux" in query
 
     def test_rejects_injection_in_source(self):
         try:
-            generate_taint_query(_claim('foo" or 1=1', "bar"))
+            _generate_taint_query(_claim('foo" or 1=1', "bar"))
             assert False, "should raise ValueError"
         except ValueError as exc:
             assert "identifier" in str(exc)
 
     def test_rejects_empty_function_name(self):
         try:
-            generate_taint_query(_claim("", "bar"))
+            _generate_taint_query(_claim("", "bar"))
             assert False, "should raise ValueError"
         except ValueError as exc:
             assert "non-empty" in str(exc)
 
     def test_unsupported_language(self):
         try:
-            generate_taint_query(_claim(), language="python")
+            _generate_taint_query(_claim(), language="python")
             assert False, "should raise ValueError"
         except ValueError as exc:
             assert "unsupported" in str(exc)
@@ -147,7 +147,7 @@ class TestValidateDataflowClaim:
         db = tmp_path / "db"
         db.mkdir()
 
-        sarif_data = {
+        sarif_data: dict[str, object] = {
             "runs": [{"results": [
                 {"codeFlows": [{"threadFlows": []}]},
             ]}],
@@ -1402,14 +1402,14 @@ class TestCppNameNormalisation:
     def test_query_interpolates_base_names(self):
         from core.audit.codeql_validation import (
             DataflowClaim,
-            generate_taint_query,
+            _generate_taint_query,
         )
 
         claim = DataflowClaim(
             source_file="a.cpp", source_function="ns::get_input",
             sink_file="b.cpp", sink_function="util::copy_bytes<char>",
         )
-        q = generate_taint_query(claim)
+        q = _generate_taint_query(claim)
         assert '"get_input"' in q
         assert '"copy_bytes"' in q
         assert "ns::" not in q.split("@id")[1]
