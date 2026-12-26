@@ -1,6 +1,6 @@
 """Rust release notices retain source scope and reject incomplete evidence."""
 import hashlib
-import importlib.util
+import sys
 import io
 import json
 from pathlib import Path
@@ -9,9 +9,19 @@ import tarfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('rust_notice_inventory', ROOT / '.devcontainer/rust_notice_inventory.py')
-tool = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(tool)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".devcontainer"), *_original_sys_path]
+    import rust_notice_inventory as tool
+
+    _expected_tool = (ROOT / ".devcontainer/rust_notice_inventory.py").resolve()
+    if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_tool:
+        raise ImportError("rust_notice_inventory resolved outside the repository")
+    if (tool.__spec__ is None or tool.__spec__.origin is None
+            or Path(tool.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("rust_notice_inventory has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def fixture(change='none', version='1.88.0'):

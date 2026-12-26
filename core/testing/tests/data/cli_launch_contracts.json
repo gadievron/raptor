@@ -49,7 +49,6 @@
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
-    ".github/scripts/tests/test_render_pr_body_block.py": "a2e7a9a3cfffc392ec8d19bfa8b48fcd290bab1e7503d3cff7649c599df6c9c8",
     ".github/scripts/tests/test_repo_invariant_scope.py": "a50f8d25c591c3e0554244e7647750f586b4fa65dc434e020340b15d02d56475",
     ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
@@ -100,7 +99,6 @@
     ".github/tests/test_libexec_marker_coverage.py": "ad44acd5bfa47bafeaaf63fef799a1db038d7cb71b2830fff516cee5e30ca9e4",
     ".github/tests/test_macos_workflow_scope.py": "cfd4a5d2b3b51779984b79b8483ef40a404f7518c87986239ab2b74b4097de89",
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
-    ".github/tests/test_native_build_inventory.py": "0f26c2c34877fcd6814c3024c9dc9ad3b3eda4f4bbc75acf476d32b703b8c74e",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_nightly_marker_selection.py": "bf7dbf167b2ac68773fb1e208b4cf4a7f099c37d16987b9a9f605c308c765ae7",
     ".github/tests/test_nightly_semgrep_routing.py": "e0b151e0e9581b4d460508ace3654a68a76068190981fd6b70c4ecd8137054f0",
@@ -124,7 +122,6 @@
     ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
-    ".github/tests/test_rust_notice_inventory.py": "c8e77957fba59dfbaecda10fa1f12b10a3e99948702ca10e87b40b485257c7b6",
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
     ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
     ".github/tests/test_sca_gate_file_shapes.py": "8dd69e82ce9626f86e501b3d8a8c1cd1b92f3d820bc5c95f452757bd79d8ff71",
@@ -3507,14 +3504,6 @@
       "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:test_real_workflow_retries_only_failed_cases_and_preserves_global_failures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_render_pr_body_block.py",
-      "scope": "mod",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_render_pr_body_block.py:mod: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
-    },
-    {
       "path": ".github/scripts/tests/test_repo_invariant_scope.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
@@ -6547,14 +6536,6 @@
       "purpose": ".github/tests/test_mode_help_prog_names.py:test_top_level_help_names_the_mode_argument: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_native_build_inventory.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_native_build_inventory.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
       "path": ".github/tests/test_nightly_apt_window.py",
       "scope": "_run",
       "signature": "210c66e0bf08389b70f5dca784c15315377b22b6ab52139bcc6d066965a85547",
@@ -7537,14 +7518,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_review_partition_closure.py:test_shed_directory_fails: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_rust_notice_inventory.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_rust_notice_inventory.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
