@@ -176,8 +176,8 @@ class TestPinnedSourceVerification:
     pin."""
 
     def test_sources_md_parses_and_pins_are_full_shape(self):
-        from core.dataflow.corpus_sources import load_pinned_sources
-        sources = {s.name: s for s in load_pinned_sources()}
+        from core.dataflow.corpus_sources import _load_pinned_sources
+        sources = {s.name: s for s in _load_pinned_sources()}
         assert "OWASP Benchmark Java" in sources
         owasp = sources["OWASP Benchmark Java"]
         assert len(owasp.pinned_sha) == 40
@@ -190,12 +190,12 @@ class TestPinnedSourceVerification:
         """owasp_manifest duplicates the sha with a 'must match
         SOURCES.md' comment and no gate kept them equal — this is the
         gate."""
-        from core.dataflow.corpus_sources import load_pinned_sources
+        from core.dataflow.corpus_sources import _load_pinned_sources
         from core.recall.owasp_manifest import (
             OWASP_DEFAULT_CLONE,
             OWASP_PINNED_SHA,
         )
-        owasp = {s.name: s for s in load_pinned_sources()}[
+        owasp = {s.name: s for s in _load_pinned_sources()}[
             "OWASP Benchmark Java"]
         assert OWASP_PINNED_SHA == owasp.pinned_sha
         assert OWASP_DEFAULT_CLONE.rstrip("/") == owasp.local_path
