@@ -19,7 +19,7 @@ import pytest
 from core.audit.edge_review import (
     EDGE_STRATEGY,
     _build_edge_prompt,
-    compute_edge_gaps,
+    _compute_edge_gaps,
     _edge_callee_id,
     edge_source_hash,
     run_edge_pass,
@@ -127,7 +127,7 @@ class TestEdgeIdentity:
 
 class TestEdgeGaps:
     def _gaps(self, target, run_dir):
-        return compute_edge_gaps(
+        return _compute_edge_gaps(
             _OBLIGATIONS, out_dir=run_dir, project_dir=None,
             target_path=target, checklist=_checklist(target),
         )
@@ -179,7 +179,7 @@ class TestEdgeFoldProvenance:
     provenance token verifies may suppress re-review)."""
 
     def _gaps(self, target, run_dir):
-        return compute_edge_gaps(
+        return _compute_edge_gaps(
             _OBLIGATIONS, out_dir=run_dir, project_dir=None,
             target_path=target, checklist=_checklist(target),
         )

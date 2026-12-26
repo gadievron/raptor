@@ -226,7 +226,7 @@ def reviewed_edge_keys(
     return reviewed
 
 
-def compute_edge_gaps(
+def _compute_edge_gaps(
     obligations: dict[str, Any],
     *,
     out_dir: Path | None,
@@ -471,7 +471,7 @@ def run_edge_pass(
     except Exception:  # noqa: BLE001 — store discovery is best-effort
         project_dir = None
 
-    gaps = compute_edge_gaps(
+    gaps = _compute_edge_gaps(
         obligations,
         out_dir=Path(config.out_dir),
         project_dir=project_dir,
