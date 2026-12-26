@@ -175,7 +175,7 @@
     "core/audit/tests/test_corpus_fetch_git_safety.py": "f6d35d4549a366e7d00bf2f99b9c23042f7c9f3946d5d5fc293a80d2f3ffe582",
     "core/audit/tests/test_cwe_dispatch_encoding.py": "adce91a4b7c5caaca2680468a316c5ae49798c9248733781d4d57c550b011b7f",
     "core/audit/tests/test_cwe_dispatch_php.py": "39dd611ad736a9d7554037d1057e7133eff144eeac17bed3c4fdf6c794e777ba",
-    "core/audit/tests/test_dark_verify.py": "17c6ea78e746503a636c93e33dc49cb3acb533ee1efd784c6b7259169559e226",
+    "core/audit/tests/test_dark_verify.py": "69c6ee000aaaf990442dfa2c3fe4b4f32e6ab41267489cb9f8399f6878bf3589",
     "core/audit/tests/test_dark_verify_parallel.py": "1aa3ff2d36af32c04591717c0924f90ef196f3bc4f1a8597e091104ccbab0b96",
     "core/audit/tests/test_differential_orchestration.py": "373222b561f10eafd26203693a9ae62237b0bd4a12eccf34b237c567e6945cce",
     "core/audit/tests/test_disasm_xcheck.py": "8207d1f2a18281269d4bd4d08dfd1dd510158090be2c35cf6d95d6ba1369560f",

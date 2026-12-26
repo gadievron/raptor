@@ -4502,15 +4502,9 @@ class TestArgExpressionAllowlist:
 
 
 def _witness_spec(**overrides) -> DarkWitnessSpec:
-    base = dict(
-        finding_key="src/a.py:f",
-        file="src/a.py",
-        function="f",
-        language="python",
-        module_path="a",
-    )
-    base.update(overrides)
-    return DarkWitnessSpec(**base)
+    from dataclasses import replace
+    base = DarkWitnessSpec(finding_key='src/a.py:f', file='src/a.py', function='f', language='python', module_path='a')
+    return replace(base, **overrides)
 
 
 class TestRunScriptWitnessRestrictsReads:
