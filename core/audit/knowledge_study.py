@@ -900,7 +900,8 @@ def _retain_full_source_unknown(runtime,lease,primary,*,only_if_consumed=False):
     if only_if_consumed:
         try:
             with runtime._lock:
-                original=None if runtime._study_jobs is None else runtime._study_jobs._leases.get(lease.lease_id)
+                ledger=runtime._dispatch_ledger(lease)
+                original=None if ledger is None else ledger._leases.get(lease.lease_id)
                 consumed=(original is not None and original.token is lease and original.counted_admissions>0)
             if not consumed:
                 return
