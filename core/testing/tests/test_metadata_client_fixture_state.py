@@ -19,7 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = [
-    ("packages/cve_diff/tests/unit/infra/test_github_client.py", "_isolate", "github", 9),
+    ("packages/cve_diff/tests/unit/infra/test_github_client.py", "_isolate", "github", 8),
     ("packages/cve_diff/tests/unit/infra/conftest.py", "_isolated_api_events", "events", 2),
     ("packages/cve_diff/tests/unit/agent/test_forge_hosts.py", "_isolated_forge_client", "forge", 1),
     ("packages/cve_env/tests/unit/test_arch.py", "_isolated_host_arch", "arch", 2),
@@ -352,7 +352,7 @@ def test_metadata_fixture_restores_partial_setup(case, fail_at, tmp_path):
 @pytest.mark.parametrize("mode", ["normal", "close", "first-write-fault", "last-write-fault"])
 def test_github_fixture_restores_exact_token_presence(original, mode, tmp_path):
     namespace, owner, patch_type, _, restored, cleanup = _prepare(CASES[0], tmp_path,
-        1 if mode == "first-write-fault" else 9 if mode == "last-write-fault" else None)
+        1 if mode == "first-write-fault" else CASES[0][3] if mode == "last-write-fault" else None)
     generator = None
     try:
         with pytest.MonkeyPatch.context() as environment:
