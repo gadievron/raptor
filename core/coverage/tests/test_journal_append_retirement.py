@@ -14,58 +14,61 @@ from core.testing.module_views import module_function_view
 @pytest.fixture
 def append_probe(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    run = tmp_path / "run"
-    run.mkdir()
-    state = {"opened": [], "unlocked": [], "closed": [], "writes": 0,
-             "primary": None, "unlock_error": None, "close_error": None, "run": run}
+    from core.testing.key_metadata import _owned_test_key_metadata
 
-    live = set()
+    with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+        run = tmp_path / "run"
+        run.mkdir()
+        state = {"opened": [], "unlocked": [], "closed": [], "writes": 0,
+                 "primary": None, "unlock_error": None, "close_error": None, "run": run}
 
-    def native_open(*args, **kwargs):
-        fd = os.open(*args, **kwargs)
-        live.add(fd)
-        state["opened"].append(fd)
-        return fd
+        live = set()
 
-    def native_write(fd, data):
-        written = os.write(fd, data)
-        assert written == len(data)
-        state["writes"] += 1
-        if state["primary"] is not None:
-            raise state["primary"]
-        return written
+        def native_open(*args, **kwargs):
+            fd = os.open(*args, **kwargs)
+            live.add(fd)
+            state["opened"].append(fd)
+            return fd
 
-    def native_flock(fd, operation):
-        fcntl.flock(fd, operation)
-        if operation == fcntl.LOCK_UN:
-            state["unlocked"].append(fd)
-            if state["unlock_error"] is not None:
-                raise state["unlock_error"]
+        def native_write(fd, data):
+            written = os.write(fd, data)
+            assert written == len(data)
+            state["writes"] += 1
+            if state["primary"] is not None:
+                raise state["primary"]
+            return written
 
-    def native_close(fd):
-        live.discard(fd)
-        os.close(fd)
-        state["closed"].append(fd)
-        if state["close_error"] is not None:
-            raise state["close_error"]
+        def native_flock(fd, operation):
+            fcntl.flock(fd, operation)
+            if operation == fcntl.LOCK_UN:
+                state["unlocked"].append(fd)
+                if state["unlock_error"] is not None:
+                    raise state["unlock_error"]
 
-    view = module_function_view(journal, bindings={
-        "os": SimpleNamespace(**{**vars(os), "open": native_open,
-                                  "write": native_write, "close": native_close}),
-        "fcntl": SimpleNamespace(**{**vars(fcntl), "flock": native_flock}),
-    })
-    state["append"] = lambda: view.append_entry(run, _entry(1))
-    try:
-        yield state
-    finally:
-        for fd in list(live):
-            try:
-                os.fstat(fd)
-            except OSError as exc:
-                assert exc.errno == errno.EBADF
-            else:
-                os.close(fd)
-                live.discard(fd)
+        def native_close(fd):
+            live.discard(fd)
+            os.close(fd)
+            state["closed"].append(fd)
+            if state["close_error"] is not None:
+                raise state["close_error"]
+
+        view = module_function_view(journal, bindings={
+            "os": SimpleNamespace(**{**vars(os), "open": native_open,
+                                      "write": native_write, "close": native_close}),
+            "fcntl": SimpleNamespace(**{**vars(fcntl), "flock": native_flock}),
+        })
+        state["append"] = lambda: view.append_entry(run, _entry(1))
+        try:
+            yield state
+        finally:
+            for fd in list(live):
+                try:
+                    os.fstat(fd)
+                except OSError as exc:
+                    assert exc.errno == errno.EBADF
+                else:
+                    os.close(fd)
+                    live.discard(fd)
 
 
 def assert_retired(state):
