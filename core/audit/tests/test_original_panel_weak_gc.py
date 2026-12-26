@@ -84,3 +84,6 @@ def test_actual_original_SC_weak_gc_never_waits_for_panel_lock(sdk_clients,tmp_p
     assert len(panel._FACTORY_WEAK_PENDING)<=8192
     assert len(panel._BOOTSTRAP_WEAK_PENDING)<=8192
     assert fresh_client.state['requests']==[]
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

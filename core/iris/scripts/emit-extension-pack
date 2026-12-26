@@ -60,7 +60,9 @@ from core.json import dumps_display, load_json  # noqa: E402
 _MAX_CANDIDATES_BYTES = 64 * 1024 * 1024
 
 from core.dataflow.extension_pack import (  # noqa: E402
-    rows_from_candidate_validators,
+    ModelRow,
+    RejectedRow,
+    _rows_from_candidate_validators,
     rows_from_taint_specs,
     write_extension_pack,
 )
@@ -88,8 +90,8 @@ def main() -> int:
     if not args.specs and not args.candidates:
         parser.error("at least one of --specs / --candidates is required")
 
-    rows = []
-    rejected = []
+    rows: list[ModelRow] = []
+    rejected: list[RejectedRow] = []
     if args.specs:
         from core.iris.specs import specs_from_json
         try:
@@ -125,7 +127,7 @@ def main() -> int:
         except (OSError, ValueError) as e:
             print(f"error: cannot read --candidates: {e}", file=sys.stderr)
             return 2
-        conv = rows_from_candidate_validators(
+        conv = _rows_from_candidate_validators(
             candidates, language=args.language,
             min_confidence=args.min_confidence,
         )

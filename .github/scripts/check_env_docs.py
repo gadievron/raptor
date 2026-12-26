@@ -71,10 +71,9 @@ Classification heuristics (first match wins)
    the operator may set. New knobs land here by default, so an
    undocumented one fails the scan (fail-closed toward documentation).
 
-CI semantics (baseline pattern, cf. ``check_miswiring.py``):
+CI semantics:
   * an ``operator``-class variable absent from ``docs/environment.md``
-    FAILS unless keyed in ``env_docs_baseline.json`` (target: empty —
-    document, don't baseline; every entry needs a ``note``);
+    FAILS; document it rather than maintain a repository exception catalogue;
   * a variable documented in ``docs/environment.md`` that no longer
     exists in the inventory FAILS (stale docs);
   * undocumented ``internal`` / ``external-standard`` / ``test-only``
@@ -85,6 +84,9 @@ Usage:
     python3 .github/scripts/check_env_docs.py --root <tree>
     python3 .github/scripts/check_env_docs.py --json out.json
     python3 .github/scripts/check_env_docs.py --list [class]
+
+Explicit ``--baseline <path>`` remains available for deliberate external
+compatibility. Repository CI does not supply or implicitly load one.
 
 Exit codes: 0 clean (warnings only), 1 findings, 2 usage error.
 """
@@ -99,6 +101,7 @@ import re
 import sys
 import unicodedata
 from collections import defaultdict, deque
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 # Container Python helpers are installed as runtime programs in published images.
@@ -320,14 +323,14 @@ class Inventory:
 _ModuleFacts = tuple[set[str], set[str], set[str], dict[str, str]]
 
 
-def _statement_tree(tree: ast.Module):
+def _statement_tree(tree: ast.Module) -> Iterator[ast.AST]:
     """Breadth-first statement branches, including non-statement containers.
 
     Import, Assign and AnnAssign nodes cannot occur below expressions. Keep
     wrappers such as except handlers and match cases, and the breadth-first
     order, without traversing expression trees for declaration-only queries.
     """
-    pending = deque([tree])
+    pending: deque[ast.AST] = deque([tree])
     while pending:
         node = pending.popleft()
         yield node
@@ -380,7 +383,7 @@ class _PyScanner(ast.NodeVisitor):
     """Collects os.environ / os.getenv accesses and child-env writes."""
 
     def __init__(self, rel: str, inv: Inventory, tree: ast.Module,
-                 global_consts: dict[str, str],
+                 global_consts: Mapping[str, str | None],
                  module_facts: _ModuleFacts | None = None) -> None:
         self.rel = rel
         self.inv = inv
@@ -388,7 +391,7 @@ class _PyScanner(ast.NodeVisitor):
          self.consts) = (_collect_module_facts(tree)
                          if module_facts is None else module_facts)
         self.global_consts = global_consts
-        self._visitor_methods = {}
+        self._visitor_methods: dict[type[ast.AST], Callable[[_PyScanner, ast.AST], object]] = {}
 
     def visit(self, node: ast.AST):
         # Resolve NodeVisitor's method name once per node type and file,
@@ -397,10 +400,11 @@ class _PyScanner(ast.NodeVisitor):
         node_type = type(node)
         visitor = self._visitor_methods.get(node_type)
         if visitor is None:
-            visitor = getattr(
+            resolved: Callable[[_PyScanner, ast.AST], object] = getattr(
                 type(self), "visit_" + node_type.__name__, type(self).generic_visit,
             )
-            self._visitor_methods[node_type] = visitor
+            self._visitor_methods[node_type] = resolved
+            visitor = resolved
         return visitor(self, node)
 
     def visit_Name(self, node: ast.Name) -> None:
@@ -802,10 +806,11 @@ def scan_tree(root: Path) -> Inventory:
             # conservative prefilter, never the source passed to the parser.
             if "_ENV" in spelling:
                 try:
-                    parsed = ast.parse(source)
+                    parsed_tree = ast.parse(source)
+                    parsed = parsed_tree
                 except SyntaxError:
                     continue
-                facts = _collect_module_facts(parsed)
+                facts = _collect_module_facts(parsed_tree)
             py.append((rel, parsed, facts))
         elif kind == "bash":
             _scan_bash(p, rel, inv)
@@ -993,9 +998,7 @@ def documented_vars(root: Path, inventory: Inventory | None = None) -> tuple[set
     return names, prefixes, mentioned
 
 
-# --- baseline ----------------------------------------------------------------
-
-DEFAULT_BASELINE = Path(__file__).resolve().parent / "env_docs_baseline.json"
+# --- explicit external baseline compatibility --------------------------------
 
 
 def load_baseline(path: Path) -> dict:
@@ -1012,7 +1015,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", type=Path,
                     default=Path(__file__).resolve().parents[2])
-    ap.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    ap.add_argument("--baseline", type=Path,
+                    help="explicit custom exceptions for external use; repository CI uses none")
     ap.add_argument("--json", type=Path, help="dump inventory as JSON")
     ap.add_argument("--list", nargs="?", const="all", metavar="CLASS",
                     help="print the inventory (optionally one class)")
@@ -1052,7 +1056,7 @@ def main() -> int:
         return 0
 
     doc_names, doc_prefixes, mentioned = documented_vars(args.root, inv)
-    baseline = load_baseline(args.baseline)
+    baseline = load_baseline(args.baseline) if args.baseline is not None else {}
 
     def is_documented(name: str) -> bool:
         return name in doc_names or any(
@@ -1122,12 +1126,11 @@ def main() -> int:
         print(
             f"[env-docs] {len(failures)} finding(s). Operator-facing "
             f"variables must be documented in {DOC_PATH}; stale doc "
-            "entries must be removed. Deliberate exceptions go in "
-            f"{args.baseline.name} with a note.",
+            "entries must be removed.",
         )
         return 1
 
-    counts = defaultdict(int)
+    counts: defaultdict[str, int] = defaultdict(int)
     for cls in classes.values():
         counts[cls] += 1
     summary = ", ".join(

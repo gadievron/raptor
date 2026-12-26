@@ -100,7 +100,7 @@ def function_key(rel_path: str, func_name: str) -> str:
     return f"{rel_path}:{func_name}"
 
 
-def bare_function_name(key: str) -> str:
+def _bare_function_name(key: str) -> str:
     """Bare function name of a :func:`function_key` (or already-bare) key.
 
     ``rsplit`` from the right: relative paths may themselves contain
@@ -276,8 +276,17 @@ def _extract_params(fn_node) -> list[str]:
     for c in decl.children:  # type: ignore[union-attr]
         if c.type == _PARAMETER_LIST:
             for pc in c.children:
-                if pc.type == _PARAMETER_DECLARATION:
-                    name = _param_name(pc)
+                if pc.type in (_PARAMETER_DECLARATION, "optional_parameter_declaration"):
+                    if pc.type == "optional_parameter_declaration":
+                        # The default expression is not the declared name.
+                        # Admit only the direct scalar-name shape here; other
+                        # declarators still hold their positional slot below.
+                        declarator = pc.child_by_field_name("declarator")
+                        name = (declarator.text.decode("utf-8", errors="replace")
+                                if declarator is not None
+                                and declarator.type == _IDENTIFIER else None)
+                    else:
+                        name = _param_name(pc)
                     if name:
                         params.append(name)
                     elif pc.text != b"void":
@@ -586,7 +595,7 @@ def compute_transitive_taint(
     hop_view: dict[str, CTaintApprox] = {}
     ambiguous: set[str] = set()
     for key, approx in per_function.items():
-        bare = bare_function_name(key)
+        bare = _bare_function_name(key)
         existing = hop_view.get(bare)
         if existing is not None and existing is not approx:
             ambiguous.add(bare)
@@ -613,7 +622,7 @@ def compute_transitive_taint(
                     arg_idx,
                     hop_view,
                     extra_edges,
-                    visited=frozenset({bare_function_name(func_name)}),
+                    visited=frozenset({_bare_function_name(func_name)}),
                     hops_so_far=[func_name],
                     max_depth=max_depth,
                     out_paths=paths,

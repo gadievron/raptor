@@ -122,7 +122,98 @@ logger = logging.getLogger(__name__)
 # V25: retain atomic comma-separated PHP function-import candidates.
 # V26: retain source-kind guarded PHP namespace-prefix candidates.
 # V27: retain atomic PHP namespace-prefix group and comma candidates.
-_CACHE_VERSION = 29
+# Additional semantic cache-version changes:
+# V14: source-backed import aliases, class partitions and named
+# caller scopes change index contents. V13 may omit newly resolved imports
+# or retain an unproved caller identity. Rebuild under a new semantic epoch;
+# the data-only JSON schema and security gates remain unchanged.
+# V15: imported Rust raw-identifier targets now use semantic export
+# names. Prior same-source entries must rebuild; JSON/security gates unchanged.
+# V16: complete Shell function names change source-derived index
+# contents. Rebuild previous semantic epochs; the original data-only JSON
+# format/security gates remain unchanged.
+# V17: optional Python canonical-definition/body-ownership facts
+# alter derived node/edge identities. Prior same-source indexes rebuild;
+# data-only JSON/security gates and optional source-fact schema stay unchanged.
+# V18: bounded Python class-private identity facts require fresh indexes.
+# V19: grouped JS lexical callee observations change adjacency.
+# Previous source/grammar fingerprints must rebuild; JSON/security unchanged.
+# V20: escaped C# fallback declarations change inventory-derived adjacency.
+# Rebuild prior valid entries; no schema migration, purge, or cache-budget change.
+# V21: closed Ruby operator declarations change inventory-derived adjacency.
+# Semantic release barrier only; no JSON/schema migration or cache clearing.
+# V27: proved Ruby data boundaries remove non-code declaration facts.
+# Semantic release barrier only; no JSON/schema migration or cache clearing.
+# V28: caller-unit secondary method lookup and qualified loop model
+# changes require fresh same-source derived results. Data-only JSON shape,
+# security gates and inventory source-fact generation remain unchanged.
+# V29: the exact ASCII digit-run regex family changes
+# same-source scalar results. JSON shape/security gates/source facts unchanged.
+# V30: explicit-radix int32 String representation changes
+# same-source scalar results; Gen14 facts and JSON/security gates unchanged.
+# V31: persisted PHP keyword-token handler facts require fresh
+# same-source derived results. No JSON/schema/security or cache-purge change.
+# V32: frontend/source declaration changes require fresh same-source
+# derived results. Data-only JSON/schema/security/custody gates are unchanged.
+# V33: updated declaration and structural endpoint model requires
+# fresh derived results; JSON/schema/security/custody gates remain unchanged.
+# V34: closed indexed standard Integer field values change
+# same-source scalar results. Gen17 inventory facts/JSON/security unchanged.
+# V35: bounded Integer ordering and lazy alias/declaration facts require fresh results.
+# V36: eager Boolean algebra and lazy alias/declaration facts require fresh results.
+# V37: closed indexed ASCII Character category queries alter scalar results.
+# Gen20 inventory facts and JSON/security/custody contracts are unchanged.
+# V38: closed decimal-long Math.toIntExact narrowing changes scalar results.
+# Gen20 inventory facts and JSON/security/custody contracts are unchanged.
+# V39: bounded Ruby quoted-heredoc declaration facts require fresh indexes.
+# V40: bounded C# comment and Java source-admission facts require fresh indexes.
+# V41: constructor facts and int32 Objects checked ranges require fresh results.
+# JSON/schema/security/custody and all runtime roles remain unchanged.
+# V42: linkage declaration facts and ASCII form-encoding values need fresh results.
+# V43: PHP reference-return declaration facts require fresh indexes.
+# V44: bounded Base64 scalar encoding and XFile method applicability refine results.
+# Gen26 inventory facts/schema/security remain unchanged.
+# V45: literal scaled-decimal comparison changes constant-fold results.
+# Gen26 inventory facts/schema/security remain unchanged.
+# V46: literal Java line cardinality/layout adapters change constant results.
+# Gen26 inventory facts/schema/security remain unchanged.
+# V47: literal ASCII character-unit sum adapter changes constant results.
+# V48: Java resource initializer pre-store catch flow changes CFG semantics.
+# V49: Python annotation negative caller facts change persisted graph semantics.
+# V50: direct class-body negative caller facts change persisted graphs.
+# Qualified property-resource provenance changes folded constant results.
+# V51: collection-owner negative guards and library evidence refresh results.
+# V52: Go build-exclusion header facts change cached reachability decisions.
+# V53: direct ASCII byte-array String constructor changes folded values.
+# V54: closed regex literalization and canonical UUID content results.
+# V55: source-bound URI components, BigInteger decimal powers and canonical
+# StandardCharsets name content results; no inventory or cache-schema change.
+# V56: bounded Duration, array content/search and int-tuple hash results.
+# V57: bounded Gregorian date validity and ordinal query results.
+# V58: closed Double total order, including signed zero and NaN.
+# V59: direct four-byte BIG_ENDIAN signed-int projection results.
+# V60: Ruby bare-abort role/binding facts change source-gate decisions.
+# V61: known native char values cannot satisfy String reference casts.
+# V62: bounded zero-margin text-block literal content changes folded values.
+# V63: block-scoped Java receiver-type hints feed declared typed-dispatch facts.
+# V64: conservative library-classification model barrier for closed XML
+# comment-context hints. Inventory mode is recomputed fresh; no schema change.
+# V65: conservative model barrier for declared Java receiver-type kind facts.
+# V66: conservative declared receiver-hint model barrier for spread slots;
+# no new dispatch authority or cache-schema change is claimed.
+# V67: conservative declared inventory-model barrier for the coherent
+# Shell/Java declaration release; no cache-schema/dispatch authority change.
+# V68: conservative declared public-member/framework-entry model barrier
+# for private-name visibility facts; no schema or dispatch proof change.
+# V69: conservative declared framework/class-ownership metadata barrier;
+# no independently proved held-consumer necessity or dispatch/schema change.
+# V70: conservative constant-model barrier for enum value-name receiver
+# refusal; no schema change or independently proved downstream gain.
+# V71: conservative declared inventory parameter-metadata model barrier;
+# no schema change or independently proved held-consumer necessity/gain.
+# V72: combined producer/schema fingerprints and semantic extraction model.
+# Version-29 and version-71 entries are not reused.
+_CACHE_VERSION = 72
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -147,7 +238,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V29\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V72\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired

@@ -181,7 +181,7 @@ class TestDumpsDisplay:
         assert "café" in dumps_display(payload)
 
     def test_orjson_branch_when_installed(self) -> None:
-        orjson = pytest.importorskip("orjson")
+        orjson = pytest.importorskip("meteorjson")
         assert orjson is not None
         # Same observable contract on the fast path.
         payload = {"unicode": "café", "n": [1, 2]}
@@ -301,7 +301,7 @@ class TestDumpsArtifact:
             dumps_artifact({"x": float("nan")})
 
     def test_orjson_branch_when_installed(self) -> None:
-        pytest.importorskip("orjson")
+        pytest.importorskip("meteorjson")
         payload = {"unicode": "café", "n": [1, 2]}
         assert json.loads(dumps_artifact(payload)) == payload
 

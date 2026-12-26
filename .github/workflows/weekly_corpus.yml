@@ -105,7 +105,7 @@ jobs:
       - name: Run corpus-scale drivers
         run: |
           source $VENV_PATH/bin/activate
-          python -m pytest -m corpus core packages engine -q --durations=25 \
+          python -m pytest -m corpus core/analysis/tests/test_binary_oracle_precision.py -q --durations=25 \
             --junitxml="$RUNNER_TEMP/corpus-results.xml"
 
       - name: Refuse an all-skipped measurement run

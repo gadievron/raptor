@@ -69,7 +69,7 @@ class FindingRef:
     editable: bool = True     # False for analysis-report sources
 
 
-def iter_findings(run_dir: Path) -> Iterator[FindingRef]:
+def _iter_findings(run_dir: Path) -> Iterator[FindingRef]:
     """Yield a :class:`FindingRef` for every finding record in
     ``run_dir``'s findings artifacts (editable) and analysis reports
     (read-only). Best-effort per file: malformed or oversize
@@ -123,7 +123,7 @@ def resolve_finding(
     all_ids: list[str] = []
     seen_ids: set[str] = set()
     for run_dir in run_dirs:
-        for ref in iter_findings(run_dir):
+        for ref in _iter_findings(run_dir):
             if ref.finding_id == wanted:
                 exact.append(ref)
             elif wanted and ref.finding_id.startswith(wanted):
@@ -408,7 +408,6 @@ __all__ = [
     "FindingRef",
     "finding_coords",
     "finding_rule_id",
-    "iter_findings",
     "resolve_finding",
     "set_manual_override",
 ]

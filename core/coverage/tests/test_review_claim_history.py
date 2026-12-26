@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import fields
+from dataclasses import fields, replace
 import json
 from pathlib import Path
+
+import pytest
 
 from core.coverage import journal_mac
 from core.coverage.journal import (
@@ -36,17 +38,17 @@ def _history() -> dict:
 
 
 def _entry(**overrides) -> ReviewJournalEntry:
-    values = dict(
+    entry = ReviewJournalEntry(
         ts=now_iso(), run_id="run", file="src/a.c", function="f",
         verdict="clean", source_hash="owned-source", line_start=3,
         line_end=8, model="owned-model", review_claims=_history(),
         body="Prior review reasoning. " * 100,
         hypotheses=[{"mechanism": "offset exceeds allocation"}],
     )
-    values.update(overrides)
-    return ReviewJournalEntry(**values)
+    return replace(entry, **overrides)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_claim_history_round_trips_in_authenticated_journal(tmp_path: Path) -> None:
     expected = _history()
     append_entry(tmp_path, _entry(review_claims=deepcopy(expected)))
@@ -59,6 +61,7 @@ def test_claim_history_round_trips_in_authenticated_journal(tmp_path: Path) -> N
     assert loaded.to_dict()["review_claims"] == expected
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_nested_claim_history_tampering_invalidates_mac(tmp_path: Path) -> None:
     append_entry(tmp_path, _entry())
     path = tmp_path / JOURNAL_FILENAME
@@ -67,10 +70,12 @@ def test_nested_claim_history_tampering_invalidates_mac(tmp_path: Path) -> None:
     path.write_text(json.dumps(row) + "\n")
 
     (loaded,) = load_entries(tmp_path)
+    assert loaded.review_claims is not None
     assert loaded.review_claims["claims"][0]["hypothesis"]["mechanism"] == "changed statement"
     assert journal_mac.entry_provenance(loaded) == journal_mac.ROW_TAMPERED
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_rows_without_claim_history_remain_verified(tmp_path: Path) -> None:
     append_entry(tmp_path, _entry(review_claims=None))
     raw = json.loads((tmp_path / JOURNAL_FILENAME).read_text())
@@ -82,6 +87,7 @@ def test_rows_without_claim_history_remain_verified(tmp_path: Path) -> None:
     assert journal_mac.entry_provenance(loaded) == journal_mac.ROW_VERIFIED
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_claim_history_stays_inline_when_clean_journal_is_slimmed(tmp_path: Path) -> None:
     append_entry(tmp_path, _entry())
     result = compact_journal(tmp_path, slim_clean=True)
@@ -96,6 +102,7 @@ def test_claim_history_stays_inline_when_clean_journal_is_slimmed(tmp_path: Path
     assert journal_mac.entry_provenance(loaded) == journal_mac.ROW_VERIFIED
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_index_merge_retains_authenticated_inline_claim_history(tmp_path: Path) -> None:
     project = tmp_path / "project"
     run = project / "run"
@@ -107,6 +114,7 @@ def test_index_merge_retains_authenticated_inline_claim_history(tmp_path: Path) 
     assert loaded.review_claims == _history()
     assert loaded.body == ""
     assert loaded.hypotheses == []
+    assert loaded.body_offload is not None
     assert loaded.body_offload["sidecar"] == ""
     assert journal_mac.entry_provenance(loaded) == journal_mac.ROW_VERIFIED
     assert loaded.evidence_tools == []

@@ -62,7 +62,7 @@ def test_generated_reader_stream_precedence(tmp_path, monkeypatch, body_kind, cl
         checked.append(text)
         return []
 
-    monkeypatch.setattr(source, "check_zero_length_loop_entry", check)
+    monkeypatch.setattr(source, "_check_zero_length_loop_entry", check)
     checklist = {"files": [{"language": "asm-generated", "path": "owned-source",
                             "perlasm": {"generated_path": str(path)}}]}
     observed = None
@@ -102,7 +102,7 @@ def test_non_artifact_records_do_not_open_or_check(monkeypatch, case):
         raise AssertionError("non-artifact reached file/checker seam")
 
     monkeypatch.setattr(source, "open_regular", forbidden)
-    monkeypatch.setattr(source, "check_zero_length_loop_entry", forbidden)
+    monkeypatch.setattr(source, "_check_zero_length_loop_entry", forbidden)
     checklist = None if case == "none" else {"files": [{
         "language": "other" if case == "other-language" else "asm-generated",
         "perlasm": {},

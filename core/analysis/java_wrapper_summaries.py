@@ -508,7 +508,7 @@ def _summarize_class(
     return summaries
 
 
-def derive_wrapper_summaries(
+def _derive_wrapper_summaries(
     source_text: str,
     line_hint: tuple[int, int],
     cwe: str,
@@ -708,7 +708,7 @@ def synthetic_wrapper_bindings_java(
     binding: wrapper association cannot discharge source premises.
     Empty frozenset on any failure — best-effort, the
     intra-procedural verdict stands."""
-    summaries, _decisions = derive_wrapper_summaries(
+    summaries, _decisions = _derive_wrapper_summaries(
         source_text, line_hint, cwe, language)
     if not summaries:
         return frozenset()
@@ -1125,7 +1125,7 @@ def _summarize_class_conduits(
     return out
 
 
-def derive_conduit_summaries(
+def _derive_conduit_summaries(
     source_text: str,
     line_hint: tuple[int, int],
 ) -> tuple[dict[tuple[str, str, int], ConduitSummary], list[str]]:
@@ -1264,7 +1264,7 @@ def conduit_call_map(
 ) -> dict[tuple[int, int], tuple[ConduitSummary, tuple[str | None, ...]]]:
     """(lineno, col) → (summary, arg identifiers) for every resolvable
     conduit call in the file. Empty dict on any failure."""
-    summaries, _decisions = derive_conduit_summaries(source_text, line_hint)
+    summaries, _decisions = _derive_conduit_summaries(source_text, line_hint)
     if not summaries:
         return {}
     return _index_conduit_calls(source_text, summaries)
@@ -1333,8 +1333,6 @@ __all__ = [
     "ConduitSummary",
     "WrapperSummary",
     "conduit_call_map",
-    "derive_conduit_summaries",
-    "derive_wrapper_summaries",
     "make_conduit_fold_resolver",
     "synthetic_wrapper_bindings_java",
 ]

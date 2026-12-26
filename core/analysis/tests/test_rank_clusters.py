@@ -6,7 +6,7 @@ import pytest
 
 from core.analysis.rank_clusters import (
     rank_clusters,
-    weight_functions,
+    _weight_functions,
 )
 
 
@@ -15,7 +15,7 @@ def _chain(functions, rank, iterations=1):
 
 
 def test_weight_is_best_rank_and_max_iterations_across_chains():
-    weights = weight_functions([
+    weights = _weight_functions([
         _chain(["a", "b"], rank=4, iterations=2),
         _chain(["a"], rank=2, iterations=1),
         _chain(["b", "c"], rank=8, iterations=5),
@@ -31,7 +31,7 @@ def test_weight_is_best_rank_and_max_iterations_across_chains():
 
 
 def test_malformed_chains_are_skipped():
-    weights = weight_functions([
+    weights = _weight_functions([
         "not a dict",
         {"functions": ["x"]},  # no rank
         {"functions": ["x"], "rank": 0},  # invalid rank
@@ -105,11 +105,11 @@ def test_flat_weight_blob_is_skipped_not_ranked_first():
 
 
 def test_string_functions_field_is_skipped():
-    assert weight_functions([{"functions": "abc", "rank": 1}]) == {}
+    assert _weight_functions([{"functions": "abc", "rank": 1}]) == {}
 
 
 def test_null_iterations_defaults_to_one():
-    weights = weight_functions(
+    weights = _weight_functions(
         [{"functions": ["x"], "rank": 2, "iterations": None}],
     )
     assert weights["x"].weight == pytest.approx(0.5)

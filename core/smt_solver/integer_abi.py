@@ -91,7 +91,7 @@ def resolve_integer_abi(value: IntegerABIInput) -> IntegerABI | None:
         return INTEGER_ABIS.get(name)
     if isinstance(value, dict):
         try:
-            return IntegerABI(**value)
+            return IntegerABI(**dict(dict.items(value)))
         except (TypeError, ValueError):
             return None
     return None

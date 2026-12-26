@@ -182,6 +182,7 @@ def _detect_javascript(language: str, content: str) -> list[DeadRange]:
     # Native views need coordinates only after a complete range is found.
     # Keep adapter preparation in its original order.
     offsets = None if type(stripped) is str else _newline_offsets(stripped)
+    row_bounds: dict[int, tuple[int, int]] = {}
     for m in _JS_DEAD_IF.finditer(stripped):
         brace_pos = m.end() - 1
         close = _match_brace(stripped, brace_pos)
@@ -189,8 +190,28 @@ def _detect_javascript(language: str, content: str) -> list[DeadRange]:
             continue
         if offsets is None:
             offsets = _newline_offsets(stripped)
-        ranges.append((_line_at(offsets, m.start()),
-                       _line_at(offsets, close)))
+        start_line = _line_at(offsets, m.start())
+        end_line = _line_at(offsets, close)
+        # Consumers have line_start, not declaration columns. A boundary
+        # row containing code outside this guard cannot identify which
+        # declaration belongs to its body; keep only wholly owned rows.
+        for row in (start_line, end_line):
+            if row not in row_bounds:
+                first = offsets[row - 2] + 1 if row > 1 else 0
+                last = offsets[row - 1] if row <= len(offsets) else len(stripped)
+                # Scan each relevant physical row at most once, even
+                # when a single row contains thousands of guards.
+                while first < last and stripped[first] in " \t\r\f\v":
+                    first += 1
+                while last > first and stripped[last - 1] in " \t\r\f\v":
+                    last -= 1
+                row_bounds[row] = (first, last)
+        if row_bounds[start_line][0] < m.start():
+            start_line += 1
+        if row_bounds[end_line][1] > close + 1:
+            end_line -= 1
+        if start_line <= end_line:
+            ranges.append((start_line, end_line))
     return ranges
 
 

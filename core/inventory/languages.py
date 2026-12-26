@@ -137,7 +137,8 @@ def _parse_shebang(head: bytes) -> str | None:
     """Map a ``#!`` head to an inventory language, or None."""
     if not head.startswith(b'#!'):
         return None
-    line = head[2:].split(b'\n', 1)[0].decode('latin-1').strip()
+    raw_line = head[2:].split(b'\n', 1)[0].decode('latin-1')
+    line = raw_line.strip()
     tokens = line.split()
     if not tokens:
         return None
@@ -145,10 +146,40 @@ def _parse_shebang(head: bytes) -> str | None:
     # `#!/usr/bin/env python3` — the interpreter is env's first
     # non-flag argument (`env -S python3` included).
     if interp == 'env':
-        interp = next(
-            (Path(t).name for t in tokens[1:] if not t.startswith('-')),
-            '',
-        )
+        if (len(tokens) > 2 and tokens[1] == '-S'
+                and '=' in tokens[2]):
+            # GNU env -S can put literal assignments before its command.
+            # This closed subset does not implement env quoting/expansion or
+            # option parsing, and assignment values are never command names.
+            # A bounded file probe may end in the middle of a command token.
+            # Without an LF this new branch has no authentic EOF proof.
+            if b'\n' not in head:
+                return None
+            if (len(tokens) > 32
+                    or any(ch in raw_line for ch in "\"'\\$#")
+                    or any(ord(ch) not in (9, 13) and not 32 <= ord(ch) <= 126
+                           for ch in raw_line)):
+                return None
+            remaining = tokens[2:]
+            while remaining and '=' in remaining[0]:
+                if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./:@%+,-]*',
+                                remaining[0]) is None:
+                    return None
+                remaining = remaining[1:]
+            if not remaining or remaining[0].startswith('-'):
+                return None
+            interp = Path(remaining[0]).name
+        else:
+            # Preserve the legacy non-assignment interpreter-name hint.
+            interp = ''
+            for token in tokens[1:]:
+                # A standalone unset option consumes the next token as a
+                # variable name, not as the interpreter. No env parser here.
+                if token in ('-u', '--unset'):
+                    return None
+                if not token.startswith('-'):
+                    interp = Path(token).name
+                    break
     base = _SHEBANG_INTERPRETERS.get(interp.rstrip('0123456789.'))
     if base is not None and base not in LANGUAGE_MAP.values():
         return None
@@ -314,6 +345,73 @@ _INC_C_RE = re.compile(
 )
 
 
+# Same bounded ordinary signature arm as _INC_C_RE, separated only to
+# demand stronger NEW override evidence than a preprocessor directive.
+_INC_C_FUNCTION_RE = re.compile(
+    r'(?m)^[^\S\n]*+(?:[\w*][\w* \t]*\w|(?<=[ \t])\w)\s*+\([^;{)]*+\)\s*+\{'
+)
+
+
+def _inc_c_evidence_masks_asm(head: str) -> bool:
+    """Closed C comment/literal subset, only for competing .inc signals.
+
+    The shared masker has no completeness result. Prove a tiny no-escape,
+    closed-token subset first; uncertainty preserves the legacy ASM route.
+    No C++ raw strings, translation-phase splices/trigraphs or native lexer.
+    """
+    if ("\\" in head or "??" in head or 'R"' in head
+            or "\r" in head.replace("\r\n", "")
+            or any(ord(char) not in (9, 10, 11, 12, 13) and not 32 <= ord(char) <= 126
+                   for char in head)):
+        return False
+    i = 0
+    while i < len(head):
+        if head.startswith("//", i):
+            stop = head.find("\n", i + 2)
+            if stop < 0:
+                break  # A line comment may end at authentic EOF.
+            i = stop + 1
+        elif head.startswith("/*", i):
+            stop = head.find("*/", i + 2)
+            if stop < 0 or "/*" in head[i + 2:stop]:
+                return False
+            i = stop + 2
+        elif head[i] in "\"'":
+            stop = head.find(head[i], i + 1)
+            if stop < 0 or "\n" in head[i + 1:stop] or "\r" in head[i + 1:stop]:
+                return False
+            i = stop + 1
+        else:
+            i += 1
+    from core.source.strip import blank_c_noncode
+
+    masked = blank_c_noncode(head)
+    if _INC_ASM_RE.search(masked) or re.search(r"(?m)^[ \t]*[.%]", masked):
+        return False  # Active/unknown assembler directives or macro contexts.
+    # One brace pass binds a complete file-scope function-shaped body. This
+    # is bounded lexical evidence, not a C/C++/assembler grammar verdict.
+    stack: list[int] = []
+    closed = {}
+    depths = {}
+    for pos, char in enumerate(masked):
+        if char == "{":
+            depths[pos] = len(stack)
+            stack.append(pos)
+        elif char == "}":
+            if not stack:
+                return False
+            closed[stack.pop()] = pos
+    if stack:
+        return False
+    # Masked prefixes must not manufacture a new line-leading C token.
+    # A raw ordinary function signature (not merely #define) must survive
+    # at exact offsets, open at file scope, and have a matching closing brace.
+    return any(match.group(0) == masked[match.start():match.end()]
+               and depths.get(match.end() - 1) == 0
+               and match.end() - 1 in closed
+               for match in _INC_C_FUNCTION_RE.finditer(head))
+
+
 def refine_language(language: str | None, filepath: str,
                     content: str) -> str | None:
     """Refine an extension-detected language using file content.
@@ -348,6 +446,16 @@ def refine_language(language: str | None, filepath: str,
             code = code_probe_view(head)
             if code is not None:
                 head = code
+            else:
+                # Preserve native-available probe refusals. Only the exact
+                # runtime-unavailable state admits the old bounded lexical
+                # proof; a missing grammar alone never enables this branch.
+                from . import extractors
+                if (extractors._TS_AVAILABLE is False
+                        and len(content) <= 16 * 1024
+                        and _INC_ASM_RE.search(head) and _INC_C_RE.search(head)
+                        and _inc_c_evidence_masks_asm(head)):
+                    return 'c'
         if _INC_ASM_RE.search(head):
             return 'asm'
         if _INC_C_RE.search(head):

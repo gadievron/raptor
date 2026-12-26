@@ -16,6 +16,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from core.audit.orchestrator import (
     OrchestratorConfig,
     _annotations_dir,
@@ -554,10 +556,22 @@ class TestGroupBudgetFormula:
         import core.audit.corpus.run_corpus as run_corpus
         import core.audit.pipeline as pipeline
 
-        captured = []
+        captured: list[AuditPipelineOpts] = []
+
+        class OptionsCaptured(BaseException):
+            """Stop this options-only check before run lifecycle admission."""
+
+        def capture_options(**kwargs):
+            # Use the real constructor, then stop before signing, SDK setup or
+            # dispatch. This test checks budget formation, not run authority.
+            captured.append(AuditPipelineOpts(**kwargs))
+            raise OptionsCaptured
+
+        monkeypatch.setattr(pipeline, "AuditPipelineOpts", capture_options)
+        dispatched = []
         monkeypatch.setattr(
             pipeline, "run_audit_pipeline",
-            lambda opts, **kw: captured.append(opts),
+            lambda opts, **kw: dispatched.append(opts),
         )
         monkeypatch.setattr(
             run_corpus, "_build_checklist", lambda t, o: True,
@@ -579,9 +593,12 @@ class TestGroupBudgetFormula:
             )
             for i in range(3)
         ]
-        run_corpus._run_audit_on_target(
-            src, labels, out_dir=tmp_path / "out", mode="security",
-        )
+        with pytest.raises(OptionsCaptured):
+            run_corpus._run_audit_on_target(
+                src, labels, out_dir=tmp_path / "out", mode="security",
+            )
+        assert not dispatched
+        assert len(captured) == 1
         opts = captured[0]
         assert opts.max_cost_usd == run_corpus._group_max_cost(3)
         assert opts.review_reserve_fraction == (

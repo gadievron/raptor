@@ -63,6 +63,17 @@ def test_final_report_keeps_answered_but_unconsumed_information_visible(tmp_path
     assert "knowledge_processing" not in legacy
 
 
+def test_large_valid_knowledge_artifact_remains_reportable(tmp_path):
+    path, payload = _captured(tmp_path)
+    payload["requests"][0]["padding"] = "x" * (8 * 1024 * 1024)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert path.stat().st_size > 8 * 1024 * 1024
+
+    processing = generate_report(tmp_path)["knowledge_processing"]
+    assert processing["requests"] == 3
+    assert processing["delivered_requests"] == 1
+
+
 def test_new_answer_to_previously_delivered_request_remains_pending(tmp_path):
     path, payload = _captured(tmp_path)
     # A completed pass consumed an earlier answer for this same request.

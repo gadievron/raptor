@@ -2546,7 +2546,7 @@ def _match_pass_cwe(
 
 
 
-def invariant_violations_for_hypothesis(
+def _invariant_violations_for_hypothesis(
     out_dir: Path,
     hypothesis: str,
     *,
@@ -2610,7 +2610,7 @@ def invariant_violations_for_hypothesis(
     return results
 
 
-def invariants_contradicting_finding(
+def _invariants_contradicting_finding(
     out_dir: Path,
     hypothesis: str,
     preconditions: list[dict[str, Any]],
@@ -2622,7 +2622,7 @@ def invariants_contradicting_finding(
     Checks the hypothesis text and each precondition's assumption text
     against all invariants. Returns matching invariants (deduplicated).
     """
-    matches = invariant_violations_for_hypothesis(
+    matches = _invariant_violations_for_hypothesis(
         out_dir, hypothesis, finding_cwe=finding_cwe,
     )
     seen_ids = {m["invariant_id"] for m in matches}
@@ -2631,7 +2631,7 @@ def invariants_contradicting_finding(
         assumption = pre.get("assumption", "")
         if not assumption:
             continue
-        pre_matches = invariant_violations_for_hypothesis(
+        pre_matches = _invariant_violations_for_hypothesis(
             out_dir, assumption, finding_cwe=finding_cwe,
         )
         for m in pre_matches:

@@ -81,6 +81,7 @@ def _standalone_run(tmp_path: Path) -> Path:
 
 
 class TestMarkJournalRunAttribution:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_relative_run_dir_stamps_resolved_run_id(
             self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         mod = summary_cli_support._load_cli_module()
@@ -91,6 +92,7 @@ class TestMarkJournalRunAttribution:
 
         assert [e.run_id for e in load_entries(run, fresh=True)] == ["run1"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_neutralise_rows_stamp_resolved_run_id(
             self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         mod = summary_cli_support._load_cli_module()
@@ -104,6 +106,7 @@ class TestMarkJournalRunAttribution:
         assert sorted(e.verdict for e in entries) == ["clean", "error"]
         assert {e.run_id for e in entries} == {"run1"}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_absolute_run_dir_stamp_is_the_basename(
             self, tmp_path: Path) -> None:
         # Differential pin for the project shape (checklist at the

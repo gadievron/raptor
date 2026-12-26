@@ -227,8 +227,11 @@ class StartRunGateTest(RunContentionBase):
 
     def test_wait_queues_until_holder_finishes(self):
         sibling = self._write_sibling()
+        polled = threading.Event()
 
         def _finish():
+            if not polled.wait(5):
+                raise AssertionError("owned gate never entered its polling wait")
             meta = json.loads(
                 (sibling / RUN_METADATA_FILE).read_text(encoding="utf-8"))
             meta["status"] = "completed"
@@ -237,7 +240,12 @@ class StartRunGateTest(RunContentionBase):
         from core.testing.threads import retiring_threads
 
         timer = threading.Timer(0.5, _finish)
-        with retiring_threads([timer], release=timer.cancel, timeout=5):
+
+        def _release():
+            polled.set()
+            timer.cancel()
+
+        with retiring_threads([timer], release=_release, timeout=5):
             timer.start()
             out = self.project_out / "agentic_20260102_000000"
             view = module_function_view(metadata, bindings={
@@ -245,7 +253,7 @@ class StartRunGateTest(RunContentionBase):
             })
             with (
                 scoped_function_imports(view, ("_owned_gate",), {"time": time}) as imports,
-                patch.object(imports.time, "sleep"),  # collapse only the gate's poll
+                patch.object(imports.time, "sleep", side_effect=lambda seconds: polled.set()),  # collapse only the gate's poll
                 patch.object(metadata, "_project_run_gate", contextmanager(view._owned_gate)),
                 # Git availability is incidental to this contention test.
                 patch("core.run.provenance._git", return_value=None),

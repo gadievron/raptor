@@ -41,9 +41,9 @@ from typing import Any, TYPE_CHECKING
 
 from ._util import (
     SAFE_COCCI_RULE_RE,
-    find_function_line,
-    find_function_lines,
-    safe_join,
+    _find_function_line,
+    _find_function_lines,
+    _safe_join,
 )
 from core.source import read_text_capped
 
@@ -203,7 +203,7 @@ def score_caller(
             candidate.reasons.append("no_entry_path")
 
     if target_path and constraint.kind == "parameter":
-        source_file = safe_join(target_path, caller_file)
+        source_file = _safe_join(target_path, caller_file)
         if source_file and source_file.exists():
             try:
                 st = source_file.stat()
@@ -279,7 +279,7 @@ def _scope_to_function(
     end = len(lines)
 
     if checklist:
-        ls, le = find_function_lines(checklist, caller_file, function_name)
+        ls, le = _find_function_lines(checklist, caller_file, function_name)
         if ls > 0:
             start = max(ls - 1, 0)
             end = le if le > ls else end
@@ -864,13 +864,13 @@ def _try_joern_dominance_resolve(
     if constraint.direction not in ("callers", "both"):
         return None
 
-    from ._util import is_valid_identifier
+    from ._util import _is_valid_identifier
     ident = constraint.target or ""
     sink = constraint.function or ""
-    if not is_valid_identifier(ident) or not is_valid_identifier(sink):
+    if not _is_valid_identifier(ident) or not _is_valid_identifier(sink):
         return None
 
-    line = find_function_line(checklist, constraint.file, constraint.function)
+    line = _find_function_line(checklist, constraint.file, constraint.function)
     callers = get_callers(
         constraint.file, constraint.function, line, config.inventory,
     ) or []
@@ -962,7 +962,7 @@ def propagate_one_hop(
     # function name has neither source occurrence nor build correspondence,
     # so it cannot refute this constraint or bypass the propagation ceiling.
     if current_depth >= config.max_depth:
-        line = find_function_line(
+        line = _find_function_line(
             checklist, constraint.file, constraint.function,
         )
         ceiling_callers = get_callers(
@@ -1017,7 +1017,7 @@ def propagate_one_hop(
         _tick_tier(tier_counters, "coccinelle", coccinelle_result)
         return coccinelle_result
 
-    line = find_function_line(
+    line = _find_function_line(
         checklist, constraint.file, constraint.function,
     )
     raw_callers = get_callers(

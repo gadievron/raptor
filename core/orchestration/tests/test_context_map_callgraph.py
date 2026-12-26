@@ -14,6 +14,22 @@ from core.orchestration.context_map_callgraph import (
 )
 
 
+@pytest.fixture
+def _owned_forward_key_metadata(tmp_path, _isolated_mac_keys):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data"):
+        yield
+
+
+@pytest.fixture
+def _owned_graph_key_metadata(tmp_path, _hermetic_ambient_state):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg"):
+        yield
+
+
 def _project(tmp_path: Path, files: dict) -> Path:
     for rel, contents in files.items():
         p = tmp_path / rel
@@ -27,6 +43,7 @@ def _project(tmp_path: Path, files: dict) -> Path:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_simple_entry_point(tmp_path):
     """Entry point reaches an internal function and an external
     dep — both surface in the forward_reachable field."""
@@ -65,6 +82,7 @@ def test_enrich_simple_entry_point(tmp_path):
     assert fr["truncated"] is False
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_skips_entry_without_file_or_line(tmp_path):
     target = _project(tmp_path, {"src/v.py": "def f(): pass\n"})
     cmap = {
@@ -81,6 +99,7 @@ def test_enrich_skips_entry_without_file_or_line(tmp_path):
         assert "forward_reachable" not in ep
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_skips_unresolvable_host(tmp_path):
     """File not in the inventory → no host → skip silently."""
     target = _project(tmp_path, {"src/real.py": "def f(): pass\n"})
@@ -94,6 +113,7 @@ def test_enrich_skips_unresolvable_host(tmp_path):
     assert "forward_reachable" not in cmap["entry_points"][0]
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_handles_module_level_lines(tmp_path):
     """Line outside any function (module scope) → no host → skip."""
     target = _project(tmp_path, {
@@ -117,6 +137,7 @@ def test_enrich_handles_module_level_lines(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_caps_internal_names(tmp_path):
     """When internal_count exceeds max_names_per_list, the names
     list is capped but the count reflects the full closure."""
@@ -144,6 +165,7 @@ def test_enrich_caps_internal_names(tmp_path):
     assert len(fr["internal_names"]) == 5
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_truncates_at_max_depth(tmp_path):
     """A deep chain hits max_depth → truncated flag set."""
     # f0 → f1 → f2 → f3 → ... → f9
@@ -168,6 +190,7 @@ def test_enrich_truncates_at_max_depth(tmp_path):
     assert fr["truncated"] is True
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_idempotent(tmp_path):
     """Running twice produces the same enrichment — second run
     overwrites with fresh data."""
@@ -205,6 +228,7 @@ def test_enrich_handles_empty_entry_points(tmp_path):
     ) == 0
 
 
+@pytest.mark.usefixtures("_owned_forward_key_metadata")
 def test_enrich_handles_non_dict_entries(tmp_path):
     target = _project(tmp_path, {"src/v.py": "def f(): pass\n"})
     cmap = {
@@ -381,6 +405,7 @@ class TestStoreRouting:
         )
         return cm, n, store
 
+    @pytest.mark.usefixtures("_owned_graph_key_metadata")
     def test_full_set_routed_while_map_stays_capped(
             self, tmp_path, monkeypatch):
         from core.understand_graph.queries import (
@@ -398,6 +423,7 @@ class TestStoreRouting:
         assert lane["complete"] is True
         assert len(lane["edges"]) == 20
 
+    @pytest.mark.usefixtures("_owned_graph_key_metadata")
     def test_cap_warning_names_the_store(
             self, tmp_path, monkeypatch, caplog):
         import logging
@@ -469,6 +495,7 @@ class TestStoreRouting:
         assert not (tmp_path / "g.sqlite").exists()
 
 
+@pytest.mark.usefixtures("_owned_graph_key_metadata")
 class TestChecklistFrameTrust:
     """Checklist-relayed edges may only mint VERIFIED mechanical store
     rows when the checklist's own frame authenticated. The checklist

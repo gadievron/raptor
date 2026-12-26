@@ -30,6 +30,7 @@ def case(tmp_path):
     return orch.OrchestratorConfig(target_path=target, out_dir=out), outcome, h
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_premise_requires_review_without_queueing_source_study(tmp_path):
     config, outcome, h = case(tmp_path)
     original_prefix = outcome.body

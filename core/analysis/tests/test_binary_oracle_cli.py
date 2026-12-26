@@ -152,6 +152,9 @@ class TestGitTrackedProvenanceGate:
 
     def _git_init(self, tmp_path: Path) -> Path:
         import subprocess
+        # Admit repository data without the case's protected configuration.
+        tmp_path = tmp_path / "repo"
+        tmp_path.mkdir()
         if not shutil.which("git"):
             pytest.skip("git not available")
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -162,7 +165,7 @@ class TestGitTrackedProvenanceGate:
         return tmp_path
 
     def test_untracked_binary_passes_filter(self, tmp_path):
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         # Untracked file under build/.
         build = tmp_path / "build"
         build.mkdir()
@@ -176,7 +179,7 @@ class TestGitTrackedProvenanceGate:
 
     def test_tracked_binary_dropped(self, tmp_path):
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         # Commit a binary into the repo tree.
         binary = tmp_path / "prebuilt"
         binary.write_bytes(b"\x7fELF")
@@ -193,7 +196,7 @@ class TestGitTrackedProvenanceGate:
 
     def test_mixed_set_splits_correctly(self, tmp_path):
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         committed = tmp_path / "prebuilt"
         committed.write_bytes(b"\x7fELF")
         subprocess.run(["git", "add", "prebuilt"], cwd=tmp_path, check=True)
@@ -218,7 +221,7 @@ class TestGitTrackedProvenanceGate:
         match') for such paths and let an attacker-committed
         submodule ELF pass the provenance filter as locally built."""
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         (tmp_path / "vendor").mkdir()
         # Manufacture the gitlink directly — same index entry a real
         # ``git submodule add`` produces; the commit object need not
@@ -246,7 +249,7 @@ class TestGitTrackedProvenanceGate:
         """``vendorx/bin`` is not under a ``vendor`` gitlink — the
         prefix match must not swallow same-prefix sibling dirs."""
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         (tmp_path / "vendor").mkdir()
         subprocess.run(
             ["git", "update-index", "--add", "--cacheinfo",
@@ -331,12 +334,13 @@ class TestProvenanceGateSandboxed:
         # Strict read-only posture rides on the argv.
         assert any("protocol.allow=never" in part for part in sb["cmd"])
         assert sb["block_network"] is True
+        assert sb["restrict_reads"] is True
         assert sb["target"] == str(tmp_path)
         assert sb["output"]
         assert sb["env"]["LC_ALL"] == "C"
         assert sb["env_caller_filtered"] is True
 
-    def test_sandbox_refusal_is_conservative(self, tmp_path, monkeypatch):
+    def test_sandbox_refusal_is_conservative(self, tmp_path, monkeypatch, caplog):
         """Refusal (BaseException by design) maps to the same
         all-candidates-unverified split as not-a-repo — never a bare
         run, never an abort."""
@@ -351,8 +355,10 @@ class TestProvenanceGateSandboxed:
         binary = tmp_path / "build-out"
         binary.write_bytes(b"\x7fELF")
 
+        refusal = SandboxSetupError("floor refused")
+
         def refusing_run(cmd, **kwargs):
-            raise SandboxSetupError("floor refused")
+            raise refusal
 
         monkeypatch.setattr(sbx_context, "run", refusing_run)
         locally_built, repo_committed = _filter_locally_built(
@@ -360,6 +366,44 @@ class TestProvenanceGateSandboxed:
         )
         assert locally_built == []
         assert repo_committed == [binary]
+        [record] = [r for r in caplog.records if r.name == "core.analysis.binary_oracle_cli"]
+        assert record.levelname == "WARNING"
+        assert "sandbox refused Git provenance inspection" in record.getMessage()
+        assert record.exc_info is not None and record.exc_info[1] is refusal
+
+    @pytest.mark.parametrize("failure", ["timeout", "git-error"])
+    def test_failed_inspection_reports_reason_without_granting_provenance(
+        self, tmp_path, monkeypatch, caplog, failure,
+    ):
+        import subprocess
+
+        import core.sandbox.context as sbx_context
+
+        binary = tmp_path / "build-out"
+        binary.write_bytes(b"\x7fELF")
+        timeout = subprocess.TimeoutExpired(["git", "ls-files"], 30)
+
+        def failed_run(cmd, **kwargs):
+            if failure == "timeout":
+                raise timeout
+            return subprocess.CompletedProcess(
+                cmd, 128, stdout=b"", stderr=b"fatal: unavailable\x1b[31m\n" + b"x" * 4096,
+            )
+
+        monkeypatch.setattr(shutil, "which", lambda *a, **k: "/usr/bin/git")
+        monkeypatch.setattr(sbx_context, "run", failed_run)
+        locally_built, repo_committed = _filter_locally_built(tmp_path, [binary])
+        assert locally_built == [] and repo_committed == [binary]
+        [record] = [r for r in caplog.records if r.name == "core.analysis.binary_oracle_cli"]
+        assert record.levelname == "WARNING"
+        if failure == "timeout":
+            assert "timed out" in record.getMessage()
+            assert record.exc_info is not None and record.exc_info[1] is timeout
+        else:
+            message = record.getMessage()
+            assert "exited 128" in message and "fatal: unavailable" in message
+            assert "\x1b" not in message and "\n" not in message
+            assert len(message) < 2300
 
 
 class TestAutodetectIntegratesGate:
@@ -370,6 +414,8 @@ class TestAutodetectIntegratesGate:
     def test_autodetect_drops_repo_committed(
         self, mock_detect, tmp_path, caplog,
     ):
+        tmp_path = tmp_path / "repo"
+        tmp_path.mkdir()
         # Set up: git repo with a tracked binary + an untracked one.
         import subprocess
         if not shutil.which("git"):

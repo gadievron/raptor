@@ -25,7 +25,7 @@ from typing import Any
 
 from core.json import load_json, save_json
 
-from ._util import find_function_lines, safe_join
+from ._util import _find_function_lines, _safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +173,7 @@ def refresh_constraint_statuses(
         return constraints
 
     try:
-        from core.annotations.storage import compute_function_hash
+        from core.staleness import Span, check_spans
     except ImportError:
         return constraints
 
@@ -187,7 +187,7 @@ def refresh_constraint_statuses(
             refreshed.append(c)
             continue
 
-        source_file = safe_join(target_path, c.file)
+        source_file = _safe_join(target_path, c.file)
         if source_file is None:
             refreshed.append(c)
             continue
@@ -198,17 +198,19 @@ def refresh_constraint_statuses(
             refreshed.append(c_copy)
             continue
 
-        line_start, line_end = find_function_lines(
+        line_start, line_end = _find_function_lines(
             checklist, c.file, c.function,
         )
         if not (line_start and line_end):
             refreshed.append(c)
             continue
 
-        current_hash = compute_function_hash(
-            source_file, line_start, line_end,
-        )
-        if current_hash and current_hash != c.source_hash:
+        current = check_spans(
+            source_file, [Span(line_start, line_end, c.source_hash)], root=target_path,
+        )[0]
+        # A readable file shortened past this span is confirmed modification,
+        # even though its current hash is empty. Unknown/capped reads are not.
+        if current.status in ("modified", "deleted"):
             c_copy = Constraint.from_dict(c.to_dict())
             c_copy.status = "stale"
             refreshed.append(c_copy)

@@ -152,7 +152,11 @@ class TestDetectFixture:
             v = detect_fixture(
                 file_path="tests/conftest.py",
                 function="setup_user",
-                inventory={"files": [{"path": "src/x.py"}]},
+                inventory={"files": [{"path": "src/x.py"}, {
+                    "path": "tests/conftest.py",
+                    "items": [{"kind": "function", "name": "setup_user",
+                               "line_start": 1, "line_end": 2}],
+                }]},
                 qualified_name="tests.conftest.setup_user",
             )
         assert v.likely_test_harness == "true"

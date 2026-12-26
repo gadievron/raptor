@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pytest
+
 from core.coverage.record import (
     READS_MANIFEST,
     build_from_cocci,
@@ -747,6 +749,7 @@ class TestBuildFromJournal(unittest.TestCase):
             ))
         return run_dir
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_emits_function_marks_only(self):
         # The record's tool label is review-grade (llm/analysed), and the
         # importer marks files_examined WHOLE-FILE under the record's tool.

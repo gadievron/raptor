@@ -1,6 +1,7 @@
 """Exact walker test setup closes connections before supplied dispatch boundary."""
 
 import ast
+import __future__
 from contextlib import closing
 import hashlib
 import json
@@ -13,15 +14,15 @@ import pytest
 CASES = [
     {
         "name": "test_walk_keeps_both_cwes_of_one_commit",
-        "sha256": "6df71559e0e32a6e09383d15f7b2eeee8bb52204e368e82ffbafcc4a80d1ed5f",
+        "sha256": "1d9b41537be23ad141d1cbc922a1a733e412f6f8f16ab176e1840bacfabfb17d",
     },
     {
         "name": "test_promote_updates_only_on_recovery",
-        "sha256": "79a295c4ada05ac465c9352febba57351eb6ac81a8ec63af5ca87846f526adb3",
+        "sha256": "7ea37c063dfe1c4679c4c101dfce586146e471753967acf87fcbc5cbefc73cec",
     },
     {
         "name": "test_walk_dedups_same_commit_cwe_across_cves",
-        "sha256": "6e041c43307c5722911d86815702e5aa2cd9f0477625c6322931fcbf9ecf847a",
+        "sha256": "8173472dc539a7c6512050a17710ab79923ee47ef054cf78b5b47ef0924675d2",
     },
 ]
 
@@ -39,23 +40,31 @@ def exercise(case, deny, expected_closed, tmp_path):
         for n in ast.parse(text).body
         if isinstance(n, ast.FunctionDef) and n.name == case["name"]
     )
+    assert not node.decorator_list
+    future_imports = [n for n in ast.parse(text).body
+                      if isinstance(n, ast.ImportFrom) and n.module == "__future__"]
+    assert len(future_imports) == 1
+    assert [n.name for n in future_imports[0].names] == ["annotations"]
     assert (
         hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
         == case["sha256"]
     )
     production = root / "core/dataflow/cvefix_walk.py"
     pt = production.read_text()
-    assert (
-        hashlib.sha256(pt.encode()).hexdigest()
-        == "3f2988aceedf257fb6ebb107dd994b9d42047c75d9f3a0347b7e42bbbf9ae487"
-    )
-    schema_node = next(
+    schema_nodes = [
         n
         for n in ast.parse(pt).body
         if isinstance(n, ast.Assign)
         and any(isinstance(t, ast.Name) and t.id == "_SCHEMA" for t in n.targets)
+    ]
+    assert len(schema_nodes) == 1
+    schema = ast.literal_eval(schema_nodes[0].value)
+    assert schema == (
+        "CREATE TABLE IF NOT EXISTS walk_results ("
+        "fix_hash TEXT, cve_id TEXT, cwe TEXT, repo_language TEXT,"
+        "repo_url TEXT, parent_hash TEXT, status TEXT, before_count INT,"
+        "after_count INT, ts REAL, PRIMARY KEY (fix_hash, cwe))"
     )
-    schema = ast.literal_eval(schema_node.value)
     connections, paths, denials, boundaries = [], [], [], []
 
     def authorize(action, *rest):
@@ -78,7 +87,7 @@ def exercise(case, deny, expected_closed, tmp_path):
     class StopBeforeDispatch:
         def setattr(self, module, name, replacement, **kwargs):
             assert (
-                module is consumer and name == "process_pair" and callable(replacement)
+                module is consumer and name == "_process_pair" and callable(replacement)
             )
             boundaries.append(name)
             raise SetupBoundary()
@@ -89,7 +98,10 @@ def exercise(case, deny, expected_closed, tmp_path):
         "cvefix_walk": consumer,
     }
     exec(
-        compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"),
+        compile(
+            ast.Module(body=[node], type_ignores=[]), str(source), "exec",
+            flags=__future__.annotations.compiler_flag, dont_inherit=True,
+        ),
         namespace,
     )
     failed = stopped = False

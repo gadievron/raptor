@@ -445,7 +445,7 @@ def _extract_proposal(
     return None
 
 
-def synthesize_one(
+def _synthesize_one(
     pair: CveFixPair, *, work_dir: Path, proposer, status: str = "ok",
     codeql_bin: str = DEFAULT_CODEQL_BIN, search_path: str | None = None,
     # Higher than the walker's 240s/180s defaults: the synth bridge does
@@ -627,7 +627,7 @@ def _aggregate(syn: sqlite3.Connection) -> tuple[CorpusSynthReport, dict]:
     return report, dict(errors)
 
 
-def synthesize_from_results(
+def _synthesize_from_results(
     results_db: Path, *,
     synth_db: Path,
     work_dir: Path,
@@ -686,7 +686,7 @@ def synthesize_from_results(
                 break
             pair = CveFixPair(cve_id, cwe, repo_url, lang, fix_hash, parent_hash)
             try:
-                status, fid, backend, barrier_q, detail = synthesize_one(
+                status, fid, backend, barrier_q, detail = _synthesize_one(
                     # synthesize_one owns a unique, fully reclaimed child
                     # directory even for callers outside this batch loop.
                     pair, work_dir=work_dir,
@@ -750,7 +750,7 @@ def main(argv=None) -> None:
     ap.add_argument("--newest-first", action="store_true",
                     help="process recent CVEs first (modern code) instead of the oldest tail")
     a = ap.parse_args(argv)
-    report = synthesize_from_results(
+    report = _synthesize_from_results(
         a.results, synth_db=a.synth_db, work_dir=a.work_dir, codeql_bin=a.codeql_bin,
         search_path=a.search_path, model=a.model,
         tier1b_model=a.llm_extract_model,

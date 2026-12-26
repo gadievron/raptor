@@ -593,8 +593,18 @@ def main() -> None:
     details = dict(changed_files=changes, reasons=explanations, selection=matrix['include'])
     print(json.dumps(details, indent=2))
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(summary, 'a') as output:
-            output.write('## Sandbox wrapper selection\n\n<pre>' + escape(json.dumps(details, indent=2)) + '</pre>\n')
+        report = None
+        try:
+            report = open(summary, 'a')
+            report.write('## Sandbox wrapper selection\n\n<pre>' + escape(json.dumps(details, indent=2)) + '</pre>\n')
+        except OSError:
+            pass  # Required selection outputs and stdout already carry the decision.
+        finally:
+            if report is not None:
+                try:
+                    report.close()
+                except OSError:
+                    pass  # Closing diagnostics must not replace a protected write stop.
 
 
 if __name__ == '__main__':

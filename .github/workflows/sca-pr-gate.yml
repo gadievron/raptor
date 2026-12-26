@@ -163,6 +163,7 @@ jobs:
         run: bin/raptor-sca . --out /tmp/sca-pr --no-image-scanning
 
       - name: Scan PR base tree
+        id: base_scan
         # The merge result's first parent is the exact base tree it includes.
         # Fetching a moving branch here compares different snapshots when the
         # base advances in the queue, and hardcoding main breaks other bases.

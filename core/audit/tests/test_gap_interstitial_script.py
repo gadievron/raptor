@@ -16,6 +16,7 @@ declarations-and-braces glue has nothing to review).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
@@ -26,7 +27,7 @@ from core.audit.gaps import (
     compute_gaps,
 )
 from core.inventory.script_handler import (
-    php_interstitial_is_handler as _php_interstitial_is_handler,
+    _php_interstitial_is_handler as _php_interstitial_is_handler,
 )
 
 _PHP_HANDLER = """\
@@ -303,8 +304,14 @@ class TestPhpHandlerContentGate:
         )
 
 
+class _PriorityBase(TypedDict):
+    file_coverage: set[str]
+    reachable_sinks: list[str] | None
+    sloc: int
+
+
 class TestPriorityDirections:
-    _BASE = {
+    _BASE: _PriorityBase = {
         "file_coverage": set(),
         "reachable_sinks": None,
         "sloc": 40,

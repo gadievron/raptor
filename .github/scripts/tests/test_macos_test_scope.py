@@ -1,6 +1,6 @@
 """Linux scope computation must skip only provably unused macOS test work."""
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,9 +10,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'macos_test_scope.py'
 
 @pytest.fixture(scope='module')
 def scope():
-    spec = importlib.util.spec_from_file_location('macos_scope', SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous_path = sys.path
+    try:
+        sys.path = [str(SCRIPT.parent), *previous_path]
+        import macos_test_scope as module
+    finally:
+        sys.path = previous_path
+    origin = getattr(module, '__file__', None)
+    spec = getattr(module, '__spec__', None)
+    if (not isinstance(origin, str) or spec is None
+            or not isinstance(spec.origin, str)
+            or Path(origin).resolve() != SCRIPT.resolve()
+            or Path(spec.origin).resolve() != SCRIPT.resolve()):
+        raise ImportError('macos_test_scope was loaded from a foreign source')
     return module
 
 
@@ -110,6 +120,33 @@ def test_empty_selection_and_cli_outputs(scope, tmp_path, monkeypatch):
     monkeypatch.setenv('GITHUB_OUTPUT', str(output))
     scope.main()
     assert output.read_text() == 'run=false\nfiles=\nnative_audit=false\n'
+
+
+@pytest.mark.parametrize('selector', [
+    'core/sandbox/tests/test_models_config_protection.py',
+    'core/sandbox/tests/test_models_config_protection.py::test_native_seatbelt_denies_config_through_broad_read_grant',
+])
+def test_native_integration_file_and_node_activate_explicit_macos_phase(scope, tmp_path, selector):
+    path = tmp_path / selector.partition('::')[0]
+    path.parent.mkdir(parents=True)
+    path.write_text('def test_owned(): pass')
+    assert scope.selection(tmp_path, [selector]) == {
+        'run': True, 'files': [selector], 'native_audit': True,
+    }
+    shared = tmp_path / 'test_shared.py'
+    shared.write_text('def test_owned(): pass')
+    assert scope.selection(tmp_path, [shared.name])['native_audit'] is False
+
+
+def test_explicit_macos_phase_includes_linux_skipped_seatbelt_integration_cases():
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / '.github/workflows/tests.yml').read_text()
+    step = workflow.split('      - name: Run native audit checks (macOS slow)\n', 1)[1]
+    step = step.split('      - name:', 1)[0]
+    assert '-m "(slow or integration) and darwin_native"' in step
+    assert 'core/sandbox/tests/test_macos_spawn.py -v' in step
+    assert ('core/sandbox/tests/test_models_config_protection.py::'
+            'test_native_seatbelt_denies_config_through_broad_read_grant') in step
 
 
 @pytest.mark.parametrize('mutation', ['linux.clear()', 'linux[0] = other', 'alias = linux\nalias.clear()'],

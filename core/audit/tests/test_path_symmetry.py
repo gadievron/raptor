@@ -10,7 +10,7 @@ from core.audit.path_symmetry import (
     REASON_ASYMMETRY_BY_CONTRACT,
     REASON_PAIRING_UNRESOLVED,
     detect_path_symmetry_deviations,
-    verb_pair_vocabulary,
+    _verb_pair_vocabulary,
 )
 from core.testing import requires_ts
 
@@ -159,7 +159,7 @@ class TestContractsAndVocabulary:
         )
 
     def test_learned_verb_pairs_extend_the_seed(self):
-        vocab = verb_pair_vocabulary({
+        vocab = _verb_pair_vocabulary({
             "paired_operations": [
                 {"acquire": "fetch_row", "release": "stash_row",
                  "kind": "transform"},
@@ -169,7 +169,7 @@ class TestContractsAndVocabulary:
         assert ("get", "set") in vocab
 
     def test_suffix_verb_pairs_resolve_too(self):
-        vocab = verb_pair_vocabulary({
+        vocab = _verb_pair_vocabulary({
             "paired_operations": [
                 {"acquire": "dev_open", "release": "dev_close",
                  "kind": "alloc_free"},
@@ -183,7 +183,7 @@ class TestContractsAndVocabulary:
             for i in range(100)
         ]
         entries.append({"acquire": "GET$_x", "release": "put_x"})
-        vocab = verb_pair_vocabulary({"paired_operations": entries})
+        vocab = _verb_pair_vocabulary({"paired_operations": entries})
         from core.audit.path_symmetry import MAX_VERB_PAIRS
         assert len(vocab) <= MAX_VERB_PAIRS
         assert all(

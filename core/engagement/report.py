@@ -711,7 +711,7 @@ def _degradation_cell(reasons: list[dict[str, Any]]) -> str:
     return label
 
 
-def build_engagement_document(report: dict[str, Any], *, run_id: str = "", artifacts=None):
+def _build_engagement_document(report: dict[str, Any], *, run_id: str = "", artifacts=None):
     """Pure portable presentation of already assessed engagement evidence."""
     from core.reporting.document import Block, Inline, ReportContext, ReportDocument, json_value
     from core.reporting.summary import build_operator_summary
@@ -825,7 +825,7 @@ def build_engagement_document(report: dict[str, Any], *, run_id: str = "", artif
 def render_markdown(report: dict[str, Any]) -> str:
     """Compatibility renderer over the portable engagement document."""
     from core.reporting.renderers import render_document
-    return render_document(build_engagement_document(report)[1]).content.decode("utf-8")
+    return render_document(_build_engagement_document(report)[1]).content.decode("utf-8")
 
 
 # ── Terminal summary (bounded, escaped) ──────────────────────────────
@@ -881,7 +881,7 @@ def write_report(
     with artifact_lock(json_path, subject="engagement report"):
         save_json(json_path, report)
         try:
-            context, document = build_engagement_document(report, run_id=out.name, artifacts=artifacts)
+            context, document = _build_engagement_document(report, run_id=out.name, artifacts=artifacts)
         except (ValueError, TypeError, OSError) as exc:
             reporting = capture_failure_summary("engagement", out.name, str(report.get("target_root") or ""), out,
                                                  cause=exc, artifacts=artifacts, stem="engagement-report")
@@ -901,7 +901,6 @@ __all__ = [
     "REPORT_MD_FILENAME",
     "REPORT_SCHEMA",
     "build_report",
-    "build_engagement_document",
     "render_markdown",
     "render_summary_lines",
     "write_report",

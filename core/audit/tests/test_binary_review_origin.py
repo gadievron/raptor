@@ -15,7 +15,7 @@ from packages.ghidra.model import REDatabase, REFunction
 
 
 @pytest.fixture
-def binary_inputs(tmp_path):
+def binary_inputs(tmp_path, _owned_audit_key_metadata):
     target = tmp_path / "owned.bin"
     target.write_bytes(b"owned module bytes, not an executable")
     runtime = AuditKnowledgeRuntime(target, StudyQueue(), deadline=float("inf"), window=0)

@@ -19,7 +19,7 @@ from core.audit.tests.codeql_catalogue import codeql_chain_catalogue as codeql_c
 
 from core.audit.api_boundary import (
     api_boundary_applicable,
-    extract_contract,
+    _extract_contract,
     is_caller_conditional_hypothesis,
     is_caller_contract_hypothesis,
     is_single_call_hypothesis,
@@ -61,7 +61,7 @@ class TestContractExtraction:
     PARAMS = ("host", "port", "family")
 
     def test_null_parameter_contract(self):
-        c = extract_contract(
+        c = _extract_contract(
             "a NULL host with AF_UNIX reaches the unchecked branch; "
             "callers must never pass NULL host",
             self.PARAMS,
@@ -70,7 +70,7 @@ class TestContractExtraction:
         assert c.param == "host" and c.param_index == 0
 
     def test_negative_parameter_contract(self):
-        c = extract_contract(
+        c = _extract_contract(
             "negative port bypasses the size check in callers",
             self.PARAMS,
         )
@@ -78,7 +78,7 @@ class TestContractExtraction:
         assert c.param == "port" and c.param_index == 1
 
     def test_external_environment_contract(self):
-        c = extract_contract(
+        c = _extract_contract(
             "the kernel may truncate the notification; callers must "
             "handle short reads",
             self.PARAMS,
@@ -86,7 +86,7 @@ class TestContractExtraction:
         assert c is not None and c.kind == "external"
 
     def test_unbindable_contract_is_none(self):
-        assert extract_contract("callers must be careful", self.PARAMS) is None
+        assert _extract_contract("callers must be careful", self.PARAMS) is None
 
 
 class TestParamParsing:
@@ -455,19 +455,19 @@ class TestCallerConditionalDispatch:
 
 class TestSingleCallContractExtraction:
     def test_binds_to_named_parameter(self):
-        c = extract_contract(HYP_SINGLE_CALL, ["b"])
+        c = _extract_contract(HYP_SINGLE_CALL, ["b"])
         assert c is not None and c.kind == "single_call"
         assert c.param == "b" and c.param_index == 0
 
     def test_binds_to_sole_parameter_when_unnamed(self):
-        c = extract_contract(
+        c = _extract_contract(
             "crashes if called twice on the same context", ["ctx"],
         )
         assert c is not None and c.kind == "single_call"
         assert c.param == "ctx"
 
     def test_multi_param_unnamed_declines_to_bind(self):
-        assert extract_contract(
+        assert _extract_contract(
             "crashes if called twice", ["a", "b"],
         ) is None
 

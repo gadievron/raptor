@@ -33,7 +33,8 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from collections.abc import Buffer
+from typing import TYPE_CHECKING, SupportsFloat, SupportsIndex, cast
 
 if TYPE_CHECKING:
     from packages.openant.config import OpenAntConfig
@@ -428,7 +429,7 @@ def main() -> int:
             total = len(findings) if findings is not None else None
             selected = _report_selection(findings, args.max_findings) if findings is not None else None
             notes = []
-            if selected is not None and len(selected) < total:
+            if selected is not None and total is not None and len(selected) < total:
                 notes.append(f"Report truncated: showing the top {len(selected)} of {total} findings by severity; full findings remain in openant_findings.json")
             if scan.get("recovered_checkpoint_verdicts"):
                 notes.append("Recovered checkpoint verdicts are hint-tier observations, separate from the scanner findings.")
@@ -560,7 +561,7 @@ def _main_body(parser: argparse.ArgumentParser, args: argparse.Namespace,
     # grows a CC dispatch path, gate it on this verdict — the
     # structural pin in .github/tests/test_openant_cc_advisory_pin.py
     # fails first.
-    cc_blocked = check_repo_claude_trust(repo_path)
+    cc_blocked = check_repo_claude_trust(str(repo_path))
     if cc_blocked:
         logger.warning(
             "cc-trust verdict is blocking for this repo — advisory "
@@ -898,11 +899,12 @@ def _main_body(parser: argparse.ArgumentParser, args: argparse.Namespace,
         # build-output reconstructs pipeline_output.json over both);
         # the cost block above is THIS run's spend only, so the
         # combined figure is stated explicitly.
+        combined_cost_usd = round(
+            resume_prior.prior_cost_usd + cost["total_usd"], 5)
         final_report["resume"] = {
             "resumed_from": str(resume_prior.run_dir),
             "prior_cost_usd": resume_prior.prior_cost_usd,
-            "combined_cost_usd": round(
-                resume_prior.prior_cost_usd + cost["total_usd"], 5),
+            "combined_cost_usd": combined_cost_usd,
             "prior_remaining": resume_prior.remaining["reasons"],
             "validation_warnings": resume_prior.warnings,
         }
@@ -929,7 +931,7 @@ def _main_body(parser: argparse.ArgumentParser, args: argparse.Namespace,
     print(f"  Cost:      ${cost['total_usd']:.4f}")
     if resume_prior is not None:
         print(f"  Resumed:   {resume_prior.run_dir}")
-        print(f"  Combined:  ${final_report['resume']['combined_cost_usd']:.4f}"
+        print(f"  Combined:  ${combined_cost_usd:.4f}"
               f" (prior ${resume_prior.prior_cost_usd:.4f} + this run)")
     print(f"  Output:    {out_dir}")
     print(f"  Report:    {report_path}")
@@ -983,7 +985,7 @@ def _bounded_usd(value: object, *, source: str) -> float:
     plausibility ceiling clamps to it.
     """
     try:
-        v = float(value or 0.0)
+        v = float(cast(str | Buffer | SupportsFloat | SupportsIndex, value or 0.0))
     except (TypeError, ValueError, OverflowError):
         return 0.0
     if not math.isfinite(v):
@@ -1229,7 +1231,7 @@ def _write_markdown_report(
     if not findings:
         lines.append("No findings after suppression.")
     else:
-        by_level = {"error": [], "warning": [], "note": []}
+        by_level: dict[str, list[dict]] = {"error": [], "warning": [], "note": []}
         for f in findings:
             lvl = f.get("level", "note")
             by_level.setdefault(lvl, []).append(f)

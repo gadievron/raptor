@@ -18,7 +18,7 @@ from core.run.finding_status import (
     SKIPPED_TOOL_ABSENT,
     derive_status,
     get_status,
-    is_actionable,
+    _is_actionable,
     is_errored,
     is_skipped,
     is_terminal,
@@ -169,14 +169,14 @@ class TestGetStatus:
 
 
 class TestPredicates:
-    """is_actionable / needs_review / is_skipped / is_errored
+    """_is_actionable / needs_review / is_skipped / is_errored
     surface the four orthogonal questions consumers actually ask."""
 
     def test_is_actionable_only_analysed(self):
-        assert is_actionable({"status": ANALYSED}) is True
-        assert is_actionable({"status": ANALYSIS_INCONSISTENT}) is False
-        assert is_actionable({"status": SKIPPED_OVER_BUDGET}) is False
-        assert is_actionable({"status": ERROR}) is False
+        assert _is_actionable({"status": ANALYSED}) is True
+        assert _is_actionable({"status": ANALYSIS_INCONSISTENT}) is False
+        assert _is_actionable({"status": SKIPPED_OVER_BUDGET}) is False
+        assert _is_actionable({"status": ERROR}) is False
 
     def test_needs_review_only_analysis_inconsistent(self):
         assert needs_review({"status": ANALYSIS_INCONSISTENT}) is True
@@ -217,7 +217,7 @@ class TestPredicatesWithDerivedStatus:
     def test_actionable_from_legacy_shape(self):
         # Legacy finding (no status field, just is_true_positive).
         finding = {"is_true_positive": True, "is_exploitable": False}
-        assert is_actionable(finding) is True
+        assert _is_actionable(finding) is True
 
     def test_needs_review_from_legacy_contradictory_shape(self):
         finding = {

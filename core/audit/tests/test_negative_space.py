@@ -13,7 +13,7 @@ from core.audit.negative_space import (
     check_side_channels,
     check_signal_safety,
     check_ub_patterns,
-    detect_framework,
+    _detect_framework,
     discover_conventions,
     format_negative_space_prose,
 )
@@ -21,42 +21,42 @@ from core.audit.negative_space import (
 
 class TestDetectFramework:
     def test_no_source(self):
-        assert detect_framework([{"name": "f"}]) == ""
+        assert _detect_framework([{"name": "f"}]) == ""
 
     def test_django(self):
         gaps = [
             {"name": "v1", "source": "from django.views import View"},
             {"name": "v2", "source": "from django.http import HttpResponse"},
         ]
-        assert detect_framework(gaps) == "django"
+        assert _detect_framework(gaps) == "django"
 
     def test_flask(self):
         gaps = [
             {"name": "v1", "source": "from flask import Flask"},
             {"name": "v2", "source": "from flask import request"},
         ]
-        assert detect_framework(gaps) == "flask"
+        assert _detect_framework(gaps) == "flask"
 
     def test_express(self):
         gaps = [
             {"name": "v1", "source": "const express = require('express')"},
             {"name": "v2", "source": "const app = require('express')()"},
         ]
-        assert detect_framework(gaps) == "express"
+        assert _detect_framework(gaps) == "express"
 
     def test_spring(self):
         gaps = [
             {"name": "v1", "source": "import org.springframework.web.bind.annotation.RestController;"},
             {"name": "v2", "source": "@SpringBootApplication"},
         ]
-        assert detect_framework(gaps) == "spring"
+        assert _detect_framework(gaps) == "spring"
 
     def test_go(self):
         gaps = [
             {"name": "v1", "source": 'import "net/http"'},
             {"name": "v2", "source": "http.Handle(\"/api\", handler)"},
         ]
-        assert detect_framework(gaps) == "go"
+        assert _detect_framework(gaps) == "go"
 
     def test_go_handler_func_signal(self):
         """The matcher is substring-based; the old regex-shaped entry
@@ -69,19 +69,19 @@ class TestDetectFramework:
              "source": "func serve(w http.ResponseWriter, "
                        "r *http.Request) {}"},
         ]
-        assert detect_framework(gaps) == "go"
+        assert _detect_framework(gaps) == "go"
 
     def test_no_framework(self):
         gaps = [
             {"name": "f", "source": "int main() { return 0; }"},
         ]
-        assert detect_framework(gaps) == ""
+        assert _detect_framework(gaps) == ""
 
     def test_single_signal_not_enough(self):
         gaps = [
             {"name": "f", "source": "from flask import request"},
         ]
-        assert detect_framework(gaps) == ""
+        assert _detect_framework(gaps) == ""
 
 
 class TestDiscoverConventions:
@@ -869,7 +869,7 @@ class TestDeadGapExclusion:
             {"name": "b", "source": "from django.http import HttpResponse"},
             {"name": "c", "source": "from django.db import models", "dead": True},
         ]
-        fw = detect_framework(gaps)
+        fw = _detect_framework(gaps)
         assert fw == "django"
 
     def test_detect_framework_dead_only_no_framework(self):
@@ -877,7 +877,7 @@ class TestDeadGapExclusion:
             {"name": "a", "source": "from django.views import View", "dead": True},
             {"name": "b", "source": "from django.http import HttpResponse", "dead": True},
         ]
-        fw = detect_framework(gaps)
+        fw = _detect_framework(gaps)
         assert fw == ""
 
 

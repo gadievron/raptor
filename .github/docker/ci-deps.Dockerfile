@@ -130,6 +130,10 @@ RUN set -eux; \
         | grep -qx 'COCCIRESULT:canary'; \
     rm -f /tmp/canary.cocci /tmp/canary.c
 
+# Image-owned candidate; ci_safe_temp still validates actual runtime resources.
+WORKDIR /home/raptor-ci-temp
+ENV RAPTOR_CI_TEMP_PARENT=/home/raptor-ci-temp
+
 WORKDIR /opt/raptor-ci
 
 # uv for lockfile-driven installs (the image path in _tier.yml also

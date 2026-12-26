@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 
 from core.dataflow.adapters.codeql import from_sarif_result
-from core.dataflow.finding_diff import diff_sarif_data
+from core.dataflow.finding_diff import _diff_sarif_data
 
 
 def test_codeql_refuses_scalar_path_containers():
@@ -30,7 +30,7 @@ def test_codeql_refuses_scalar_path_containers():
             with pytest.raises(ValueError, match=field):
                 from_sarif_result(bad)
             with pytest.raises(ValueError, match=field):
-                diff_sarif_data(document(valid), document(bad))
+                _diff_sarif_data(document(valid), document(bad))
     assert from_sarif_result(valid) is not None
     for empty in (None, [], ()):
         assert from_sarif_result({"codeFlows": empty}) is None

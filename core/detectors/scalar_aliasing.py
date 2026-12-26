@@ -264,7 +264,7 @@ class _Function:
         return self.proofs
 
 
-def scalar_access_proofs(ast: Any, source: bytes) -> list[dict[str, Any]]:
+def _scalar_access_proofs(ast: Any, source: bytes) -> list[dict[str, Any]]:
     """Return narrow language-level access proofs, never a clean verdict."""
     if len(source) > _MAX_SOURCE_BYTES or not isinstance(ast, dict):
         raise _Unsupported("source/AST cap")
@@ -332,7 +332,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
     """Preprocess once with GCC, parse once with Clang; neither runs target code."""
     from core.audit.preprocessor_view import expand_translation_unit
     from core.audit.compiler_sweep import _l2_file_scan
-    from core.audit._util import safe_join
+    from core.audit._util import _safe_join
     from core.audit.source_view import sanitized_view
 
     result = AliasingResult()
@@ -363,7 +363,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
                 raise _Unsupported("source provenance cap")
             remaining = _MAX_SOURCE_BYTES
             for name in view.source_files:
-                original = safe_join(target, name)
+                original = _safe_join(target, name)
                 raw = read_text_capped(original, max_chars=min(remaining, 256 * 1024)) if original else None
                 if raw is None or raw[1]:
                     raise _Unsupported("source provenance unavailable")
@@ -396,7 +396,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
                 capture_error = None
             if proc.returncode != 0 or len(payload) > _MAX_AST_BYTES:
                 raise _Unsupported("Clang AST failed or exceeded its output cap")
-            proofs = scalar_access_proofs(json.loads(payload), source)
+            proofs = _scalar_access_proofs(json.loads(payload), source)
             candidate_points = {(c["file"], c["line"]) for c in candidates}
             for proof in proofs:
                 origin = view.origin_of(proof["line"])

@@ -110,7 +110,7 @@ def _descriptor_entry(
     out: list[dict[str, Any]] = []
     for p in platforms:
         os_name, arch = p.split("/")
-        entry = {
+        entry: dict[str, dict[str, dict[str, str] | str]] = {
             "Descriptor": {
                 "platform": {"os": os_name, "architecture": arch},
             }
@@ -844,6 +844,6 @@ def test_off_allowlist_authority_never_probed(monkeypatch) -> None:
     # authority never was.
     assert probed, "expected allowlisted candidates to be probed"
     assert all(
-        rg.registry_authority(ref) in rg.DEFAULT_REGISTRY_ALLOWLIST
+        rg._registry_authority(ref) in rg.DEFAULT_REGISTRY_ALLOWLIST
         for ref in probed
     ), probed

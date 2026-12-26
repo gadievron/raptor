@@ -17,6 +17,7 @@ level, e.g. ``read_build_id``).
 from __future__ import annotations
 
 
+import os
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ from core.analysis.binary_oracle import (
     read_build_id,
 )
 
+from core.testing.key_metadata import _owned_test_key_metadata
 from core.testing.module_bindings import patch_module_attribute
 
 _GC_SECTIONS = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
@@ -363,13 +365,14 @@ def test_enrich_is_idempotent(built_demo: Path) -> None:
 def test_enrich_does_not_crash_on_metadata_none(built_demo: Path) -> None:
     """Inventory item with ``metadata: None`` (vs missing) — ``setdefault``
     would return None and the next assignment crash. Initialise explicitly."""
-    inv = {"files": [{"path": "x.c", "language": "c", "items": [
+    inv: dict[str, object] = {"files": [{"path": "x.c", "language": "c", "items": [
         {"name": "live_called", "kind": "function", "line_start": 1,
          "metadata": None},
         {"name": "dead_static_unused", "kind": "function", "line_start": 2,
          "metadata": "not even a dict"},
     ]}]}
     enrich_inventory_with_binary_oracle(inv, built_demo)
+    assert isinstance(inv["files"], list)
     items = inv["files"][0]["items"]
     assert isinstance(items[0]["metadata"], dict)
     assert items[0]["metadata"]["binary_oracle"]["classification"] == "symbol_present"
@@ -778,12 +781,13 @@ def test_build_inventory_no_enrich_when_unset(tmp_path: Path) -> None:
     """Default behaviour: ``RaptorConfig.BINARY_ORACLE_PATHS`` empty → no
     ``binary_oracle`` key, no overhead. Existing inventory callers
     unchanged."""
-    from core.config import RaptorConfig
-    from core.inventory.builder import build_inventory
-    assert RaptorConfig.BINARY_ORACLE_PATHS == ()
-    (tmp_path / "x.c").write_text("int f(int x){return x;}\n")
-    inv = build_inventory(str(tmp_path), str(tmp_path / "out"))
-    assert "binary_oracle" not in inv
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        from core.config import RaptorConfig
+        from core.inventory.builder import build_inventory
+        assert RaptorConfig.BINARY_ORACLE_PATHS == ()
+        (tmp_path / "x.c").write_text("int f(int x){return x;}\n")
+        inv = build_inventory(str(tmp_path), str(tmp_path / "out"))
+        assert "binary_oracle" not in inv
 
 
 def test_build_inventory_swallows_enrichment_errors(
@@ -791,16 +795,17 @@ def test_build_inventory_swallows_enrichment_errors(
 ) -> None:
     """A bad binary path (or any enrichment failure) must NOT crash
     inventory building — best-effort, warning-only."""
-    from core.config import RaptorConfig
-    from core.inventory.builder import build_inventory
-    (tmp_path / "x.c").write_text("int f(int x){return x;}\n")
-    monkeypatch.setattr(RaptorConfig, "BINARY_ORACLE_PATHS",
-                        (str(tmp_path / "no_such_binary"),))
-    inv = build_inventory(str(tmp_path), str(tmp_path / "out"))
-    assert isinstance(inv.get("files"), list)
-    bo = inv.get("binary_oracle")
-    if bo:
-        assert bo["counts"].get("classified", 0) == 0
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        from core.config import RaptorConfig
+        from core.inventory.builder import build_inventory
+        (tmp_path / "x.c").write_text("int f(int x){return x;}\n")
+        monkeypatch.setattr(RaptorConfig, "BINARY_ORACLE_PATHS",
+                            (str(tmp_path / "no_such_binary"),))
+        inv = build_inventory(str(tmp_path), str(tmp_path / "out"))
+        assert isinstance(inv.get("files"), list)
+        bo = inv.get("binary_oracle")
+        if bo:
+            assert bo["counts"].get("classified", 0) == 0
 
 
 @pytest.mark.slow
@@ -826,7 +831,7 @@ def test_enrich_combines_multi_binary_verdicts_with_alive_in_any_wins(
     _sp.run(["gcc", "-O2", "-g", "-o", str(bin_a), str(src_a)], check=True)
     _sp.run(["gcc", "-O2", "-g", "-o", str(bin_b), str(src_b)], check=True)
 
-    inv = {"files": [
+    inv: dict[str, object] = {"files": [
         {"path": "shared.c", "language": "c", "items": [
             {"name": "foo", "kind": "function", "line_start": 1},
             {"name": "bar", "kind": "function", "line_start": 2},
@@ -834,6 +839,7 @@ def test_enrich_combines_multi_binary_verdicts_with_alive_in_any_wins(
         ]},
     ]}
     counts = enrich_inventory_with_binary_oracle(inv, (bin_a, bin_b))
+    assert isinstance(inv["files"], list)
     items = {it["name"]: it for it in inv["files"][0]["items"]}
 
     # foo is in binA only → combined = alive (symbol_present)
@@ -847,6 +853,7 @@ def test_enrich_combines_multi_binary_verdicts_with_alive_in_any_wins(
     dead_bo = items["dead"]["metadata"]["binary_oracle"]
     assert dead_bo["classification"] == "absent", dead_bo
     # Both binaries are recorded at the top level
+    assert isinstance(inv["binary_oracle"], dict)
     assert len(inv["binary_oracle"]["binaries"]) == 2
     assert counts["classified"] == 3
 
@@ -973,7 +980,7 @@ def test_enrich_drops_unrelated_binary_below_source_coverage_floor(
     # the test covers both the ratio AND the floor).
     items = [{"name": f"alpha_{i}", "kind": "function",
               "line_start": i + 1} for i in range(10)]
-    inv = {"files": [{"path": "real.c", "language": "c",
+    inv: dict[str, object] = {"files": [{"path": "real.c", "language": "c",
                       "items": items}]}
 
     counts = enrich_inventory_with_binary_oracle(inv, (_planted_unrelated_binary,))
@@ -985,6 +992,7 @@ def test_enrich_drops_unrelated_binary_below_source_coverage_floor(
     assert counts["classified"] == 0, (
         "expected planted binary to be dropped by source-coverage floor "
         "before any inventory items were annotated")
+    assert isinstance(inv["files"], list)
     for it in inv["files"][0]["items"]:
         assert "binary_oracle" not in (it.get("metadata") or {}), (
             f"item {it['name']} was annotated despite the planted binary "

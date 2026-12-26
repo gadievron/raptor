@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -32,9 +32,10 @@ def test_expression_accesses_survive_leaf_pruning(det, tmp_path, source):
 
 @pytest.fixture(scope="module")
 def det():
-    spec = importlib.util.spec_from_file_location("check_env_docs", _SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import check_env_docs as mod
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_env_docs belongs to a different checkout")
     return mod
 
 
@@ -711,3 +712,21 @@ def test_name_filter_retains_all_child_environment_name_families(det, tmp_path, 
     assert [occ.to_dict() for occ in inventory.vars['RAPTOR_RETAINED']] == [
         {'file': 'core/consumer.py', 'line': 1, 'kind': 'child-write'},
     ]
+
+
+@pytest.mark.parametrize("mode", ["undocumented", "documented", "stale-doc"])
+def test_default_cli_does_not_consult_an_implicit_exception_file(det, tmp_path, monkeypatch, capsys, mode):
+    import sys
+
+    variable = "RAPTOR_OWNED_DEFAULT"
+    code = "import os\nx = os.environ.get('RAPTOR_OWNED_DEFAULT')\n" if mode != "stale-doc" else "import os\n"
+    docs = "# Environment\n" if mode == "undocumented" else "### `RAPTOR_OWNED_DEFAULT`\n\nAn owned knob.\n"
+    root = _tree(tmp_path, {"core/owned.py": code, "docs/environment.md": docs})
+    catalogue = tmp_path / "legacy-default.json"
+    catalogue.write_text('{"RAPTOR_OWNED_DEFAULT": {"note": "owned obsolete exception"}}')
+    monkeypatch.setattr(det, "DEFAULT_BASELINE", catalogue, raising=False)
+    monkeypatch.setattr(sys, "argv", ["check_env_docs.py", "--root", str(root)])
+    assert det.main() == (0 if mode == "documented" else 1)
+    output = capsys.readouterr().out
+    if mode != "documented":
+        assert variable in output

@@ -853,6 +853,7 @@ def repo(tmp_path):
     return r
 
 
+@pytest.mark.usefixtures("_owned_codeql_writer_metadata")
 class TestBuildModeCacheContract:
     """A cached DB's build mode is part of the serve contract: an
     explicit traced request is never silently served a buildless
@@ -1073,6 +1074,7 @@ class TestBuildModeCacheContract:
         assert verdict("ruby", None) == db_manager._SIBLING_EVICT
 
 
+@pytest.mark.usefixtures("_owned_codeql_writer_metadata")
 class TestServePurgesAnalyzeWritableState:
     """A cache serve must clear the analyze-writable regions the
     content digest deliberately leaves uncovered (results/, log/,

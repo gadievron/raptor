@@ -12,7 +12,9 @@ a plain dict would let an external caller mutate `PROFILES["full"]
 sandbox() invocation in the process.
 """
 
+from collections.abc import Mapping
 import types
+from typing import Literal, TypedDict
 
 FRIDA_PROFILE = "frida"
 
@@ -201,3 +203,83 @@ _SANDBOX_KWARGS = frozenset({
     # __exit__ block drain) read it from context state.
     "events_output",
 })
+
+
+def _validate_inner_run_kwargs(
+    kwargs: Mapping[str, object], sandbox_kwargs: frozenset[str],
+) -> None:
+    """Validate argument names without preparing or authorizing execution."""
+    misused = sandbox_kwargs & kwargs.keys()
+    if misused:
+        msg_0 = (
+            f"sandbox().run() does not accept sandbox kwargs "
+            f"{sorted(misused)} — isolation is fixed by the enclosing "
+            f"sandbox() context. Open a new sandbox(...) block to change it."
+        )
+        raise TypeError(msg_0)
+
+
+def _degraded_udp_filter_policy(
+        seccomp_profile: object, seccomp_available: bool, *,
+        strict_required: bool = False) -> bool:
+    """Resolve existing UDP-filter configuration from observed facts.
+
+    The result configures a filter; it supplies no backend, custody, floor
+    or execution authority. Strict aggregation retains its original deferred
+    refusal, while ordinary fallback requires the original UDP layer.
+    """
+    if strict_required:
+        return (bool(seccomp_profile) and seccomp_profile != "none"
+                and seccomp_available)
+    if (not seccomp_profile or seccomp_profile == "none"
+            or not seccomp_available):
+        from .errors import SandboxSetupError
+        raise SandboxSetupError(
+            "Sandbox: network namespace unavailable; Landlock only "
+            "restricts TCP, and the required seccomp UDP/DNS block "
+            "cannot engage \N{em dash} refusing network-blocked execution.",
+            "Enable network namespaces, or select a seccomp-enabled "
+            "profile with working libseccomp. "
+            "degraded_net_deny=False explicitly accepts open egress "
+            "on this fallback; a containment-floor waiver does not "
+            "waive the required UDP/DNS filter.",
+        )
+    return bool(seccomp_profile) and seccomp_profile != "none"
+
+
+def _fallback_udp_block(
+        seccomp_block_udp: bool, demoted_net_deny: bool) -> bool:
+    """Carry either existing UDP-denial source into rebuilt filters."""
+    return seccomp_block_udp or demoted_net_deny
+
+
+def _degraded_network_fallback_mode(
+        platform: str, *, landlock_net_capable: bool,
+        allowed_tcp_ports_present: bool, demoted: bool = False,
+) -> Literal["deny-all", "allowlist", "unavailable"]:
+    """Classify existing fallback policy from already observed scalar facts.
+
+    Construction can retain a supplied TCP allowlist. Runtime demotion cannot
+    claim the deny-all fallback for that allowlist. The mode configures policy
+    only; it is not evidence of a backend, confinement, or execution authority.
+    """
+    if platform == "darwin" or not landlock_net_capable:
+        return "unavailable"
+    if allowed_tcp_ports_present:
+        return "unavailable" if demoted else "allowlist"
+    return "deny-all"
+
+
+class _AuditFallbackNetworkOptions(TypedDict):
+    block_udp: bool
+    audit_mode: Literal[True]
+
+
+def _audit_fallback_network_options(
+        seccomp_block_udp: bool, demoted_net_deny: bool,
+) -> _AuditFallbackNetworkOptions:
+    """Build the existing audit-filter request, never an engagement receipt."""
+    return {
+        "block_udp": _fallback_udp_block(seccomp_block_udp, demoted_net_deny),
+        "audit_mode": True,
+    }

@@ -126,7 +126,7 @@ class TestOwnerOnlyFileHandler:
         assert _group_other_bits(log_path) == 0
 
     def test_not_mistaken_for_console_handler(self, tmp_path):
-        # ``set_console_log_level`` mutates console handlers only; the
+        # ``_set_console_log_level`` mutates console handlers only; the
         # audit handler must stay out of that set.
         handler = core_logging._OwnerOnlyFileHandler(
             str(tmp_path / "audit.jsonl"), delay=True,
@@ -205,6 +205,7 @@ class TestRaptorLoggerWiring:
             owned.setattr(core_logging.RaptorLogger, "_instance", None)
             owned.setattr(core_logging.RaptorLogger, "_initialized", False)
             owned.setattr(logger, "handlers", [])
+            owned.setattr(logger, "propagate", logger.propagate)
             try:
                 raptor = core_logging.RaptorLogger()
                 handlers = self._file_handlers()

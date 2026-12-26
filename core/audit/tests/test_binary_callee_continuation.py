@@ -17,6 +17,7 @@ from core.audit import orchestrator as orch
 from core.audit.binary_context import load_redb_binding
 from core.audit.journal import load_entries
 from core.audit.knowledge_runtime import AuditKnowledgeRuntime
+from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.llm_review import make_review_fn
 from core.audit.record import load_verified_audit_log
 from core.audit.tests.test_binary_subjects_sdk import _assert_attempt_joins, _review_origin, _user_prompt
@@ -203,9 +204,19 @@ def test_recorded_binary_callee_assessment_requeues_owned_caller(tmp_path, monke
                 return acknowledgement
 
             monkeypatch.setattr(collector_module, "append_journal_for_outcome", replace_after_append)
-        orch._callee_contract_requeue(result, config, capture_review, checklist=checklist,
-            context_map=None, fuzz_coverage=None, evidence_index={}, start_time=time.monotonic(),
-            knowledge_runtime=runtime)
+        if case == "changed_callee":
+            # The paid call invalidates the shared parsed REDB projection.
+            # Protected admission refusal must escape without publishing it.
+            with pytest.raises(KnowledgeCallRefused) as refused:
+                orch._callee_contract_requeue(result, config, capture_review, checklist=checklist,
+                    context_map=None, fuzz_coverage=None, evidence_index={}, start_time=time.monotonic(),
+                    knowledge_runtime=runtime)
+            assert type(refused.value) is KnowledgeCallRefused
+            assert refused.value.reason == "binary_view_changed_or_unavailable"
+        else:
+            orch._callee_contract_requeue(result, config, capture_review, checklist=checklist,
+                context_map=None, fuzz_coverage=None, evidence_index={}, start_time=time.monotonic(),
+                knowledge_runtime=runtime)
 
         if case == "graph_disabled":
             assert not caller.review_result.get("relies_on")

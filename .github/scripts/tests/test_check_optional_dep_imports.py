@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -44,11 +45,10 @@ dev = [
 
 @pytest.fixture(scope="module")
 def det():
-    spec = importlib.util.spec_from_file_location(
-        "check_optional_dep_imports", _SCRIPT,
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import check_optional_dep_imports as mod
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_optional_dep_imports belongs to a different checkout")
     return mod
 
 
@@ -408,6 +408,43 @@ def test_discovery_preserves_file_links_without_following_directory_links(det, t
     (root / "core/linked_tests").symlink_to(root / "outside", target_is_directory=True)
     findings, _ = det.scan(root)
     assert findings == {"core/test_link.py::anthropic": 1}
+
+
+@pytest.mark.parametrize("catalogued", [False, True])
+def test_main_refuses_unguarded_import_even_if_catalogued(det, tmp_path, monkeypatch, capsys, catalogued):
+    import json
+    import sys
+
+    root = _tree(tmp_path, {"core/tests/test_owned.py": "import botocore.session\n"})
+    catalogue = tmp_path / "exceptions.json"
+    catalogue.write_text(json.dumps({"findings": ["core/tests/test_owned.py::botocore"] if catalogued else []}))
+    monkeypatch.setattr(det, "BASELINE_PATH", catalogue, raising=False)
+    monkeypatch.setattr(sys, "argv", [str(_SCRIPT), "--root", str(root)])
+    assert det.main() == 1
+    assert "core/tests/test_owned.py:1:" in capsys.readouterr().err
+
+
+def test_removed_import_baseline_writer_refuses_without_writing(det, tmp_path, monkeypatch):
+    import sys
+
+    root = _tree(tmp_path, {})
+    catalogue = tmp_path / "exceptions.json"
+    catalogue.write_text("owned unchanged sentinel")
+    monkeypatch.setattr(det, "BASELINE_PATH", catalogue, raising=False)
+    monkeypatch.setattr(sys, "argv", [str(_SCRIPT), "--root", str(root), "--write-baseline"])
+    with pytest.raises(SystemExit) as caught:
+        det.main()
+    assert caught.value.code == 2
+    assert catalogue.read_text() == "owned unchanged sentinel"
+
+
+def test_main_keeps_guarded_imports_clean_without_catalogue(det, tmp_path, monkeypatch):
+    import sys
+
+    root = _tree(tmp_path, {"core/tests/test_owned.py": "try:\n    import botocore.session\nexcept ImportError:\n    pass\n"})
+    monkeypatch.setattr(det, "BASELINE_PATH", tmp_path / "absent.json", raising=False)
+    monkeypatch.setattr(sys, "argv", [str(_SCRIPT), "--root", str(root)])
+    assert det.main() == 0
 
 
 def test_unparseable_test_file_fails_closed(det, tmp_path):

@@ -66,11 +66,11 @@ def test_primary_append_policy_survives_close_error(
     primary = primary_type('owned append failure')
     state.update(primary=primary, secondary=close_type('owned close failure'))
     if primary_type is OSError:
-        assert forecast.append_calibration(target, entry) is None
+        assert forecast._append_calibration(target, entry) is None
         assert "calibration append failed" in caplog.text
     else:
         with pytest.raises(primary_type) as caught:
-            forecast.append_calibration(target, entry)
+            forecast._append_calibration(target, entry)
         assert caught.value is primary
         assert "calibration append failed" not in caplog.text
 
@@ -81,17 +81,17 @@ def test_fresh_close_policy_is_unchanged(owned_calibration, close_type, caplog):
     secondary = close_type('fresh close failure')
     state['secondary'] = secondary
     if close_type is OSError:
-        assert forecast.append_calibration(target, entry) is None
+        assert forecast._append_calibration(target, entry) is None
         assert 'calibration append failed' in caplog.text
     else:
         with pytest.raises(close_type) as caught:
-            forecast.append_calibration(target, entry)
+            forecast._append_calibration(target, entry)
         assert caught.value is secondary
         assert 'calibration append failed' not in caplog.text
 
 
 def test_successful_append_flushes_and_syncs_owned_file(owned_calibration):
     target, entry, state = owned_calibration
-    assert forecast.append_calibration(target, entry) is None
+    assert forecast._append_calibration(target, entry) is None
     assert state['fsyncs'] == state['closes'] == 1
     assert all(stream.closed for stream in state['streams'])

@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from core.json.jsonc import load_jsonc, strip_jsonc_comments
+from core.json.jsonc import load_jsonc, _strip_jsonc_comments
 
 
 def test_url_in_string_value_not_mangled():
@@ -23,10 +23,10 @@ def test_block_comment_and_trailing_comma():
 
 
 def test_comment_markers_inside_strings_preserved():
-    assert strip_jsonc_comments('"a/*b*/c"') == '"a/*b*/c"'
-    assert strip_jsonc_comments('"x // y"') == '"x // y"'
+    assert _strip_jsonc_comments('"a/*b*/c"') == '"a/*b*/c"'
+    assert _strip_jsonc_comments('"x // y"') == '"x // y"'
     # Escaped quote inside a string must not end the string early.
-    assert strip_jsonc_comments('"he said \\"hi//\\" ok"') == \
+    assert _strip_jsonc_comments('"he said \\"hi//\\" ok"') == \
         '"he said \\"hi//\\" ok"'
 
 

@@ -23,15 +23,15 @@ from core.audit.forecast import (
     REVIEW_BAND,
     SUPPORT_BAND,
     SUPPORT_FRAC,
-    actual_phase_split,
-    append_calibration,
-    calibration_entry,
+    _actual_phase_split,
+    _append_calibration,
+    _calibration_entry,
     filter_priors_to_checklist,
     forecast_audit_cost,
     format_calibration_line,
     format_forecast_lines,
     gap_slocs,
-    load_forecast,
+    _load_forecast,
     predicted_suspicious_density,
     record_run_calibration,
     save_forecast,
@@ -379,7 +379,7 @@ class TestGapSlocs:
 
 class TestActualPhaseSplit:
     def test_three_phase_collapse(self):
-        actual = actual_phase_split(_breakdown())
+        actual = _actual_phase_split(_breakdown())
         assert actual["review_usd"] == 10.0
         assert actual["deepen_usd"] == 8.0          # re_review + refinement
         assert actual["deepen_calls"] == 18
@@ -387,16 +387,16 @@ class TestActualPhaseSplit:
         assert actual["total_spend_usd"] == 19.0
 
     def test_total_prefers_authoritative_ledger(self):
-        actual = actual_phase_split(_breakdown(total=25.5))
+        actual = _actual_phase_split(_breakdown(total=25.5))
         assert actual["total_spend_usd"] == 25.5
 
     def test_hostile_shapes(self):
-        assert actual_phase_split({})["total_spend_usd"] == 0.0
-        assert actual_phase_split(
+        assert _actual_phase_split({})["total_spend_usd"] == 0.0
+        assert _actual_phase_split(
             {"phases": "junk", "totals": []})["review_usd"] == 0.0
         junk = {"phases": {"review": "junk",
                            "re_review": {"cost_usd": "x", "calls": None}}}
-        actual = actual_phase_split(junk)
+        actual = _actual_phase_split(junk)
         assert actual["review_usd"] == 0.0
         assert actual["deepen_usd"] == 0.0
 
@@ -409,7 +409,7 @@ class TestCalibration:
     def test_entry_within_band(self):
         fc = self._fc()
         bd = _breakdown(total=fc["usd_central"])
-        entry = calibration_entry(fc, bd, run_id="run-1")
+        entry = _calibration_entry(fc, bd, run_id="run-1")
         assert entry["within_band"] is True
         assert entry["run_id"] == "run-1"
         assert entry["predicted"]["estimator"] == fc["estimator"]
@@ -420,15 +420,15 @@ class TestCalibration:
     def test_entry_outside_band(self):
         fc = self._fc()
         bd = _breakdown(total=fc["usd_high"] * 10)
-        entry = calibration_entry(fc, bd, run_id="run-2")
+        entry = _calibration_entry(fc, bd, run_id="run-2")
         assert entry["within_band"] is False
         assert entry["central_error_ratio"] > 1
 
     def test_append_is_one_json_line(self, tmp_path: Path):
         path = tmp_path / CALIBRATION_FILENAME
-        entry = calibration_entry(self._fc(), _breakdown(), run_id="r")
-        append_calibration(path, entry)
-        append_calibration(path, entry)
+        entry = _calibration_entry(self._fc(), _breakdown(), run_id="r")
+        _append_calibration(path, entry)
+        _append_calibration(path, entry)
         lines = path.read_text().splitlines()
         assert len(lines) == 2
         assert json.loads(lines[0])["run_id"] == "r"
@@ -439,7 +439,7 @@ class TestCalibration:
         monkeypatch.setattr(mod, "_MAX_CALIBRATION_BYTES", 10)
         path = tmp_path / CALIBRATION_FILENAME
         path.write_text("x" * 100)
-        append_calibration(path, {"a": 1})
+        _append_calibration(path, {"a": 1})
         assert path.read_text() == "x" * 100
 
 
@@ -524,7 +524,7 @@ class TestPersistence:
     def test_save_load_round_trip(self, tmp_path: Path):
         fc = _forecast(_gaps([("a.c", "f1")]), None)
         save_forecast(tmp_path, fc)
-        loaded = load_forecast(tmp_path)
+        loaded = _load_forecast(tmp_path)
         assert loaded is not None
         assert loaded["outcome"] == "pre_run"
         assert loaded["usd_central"] == fc["usd_central"]
@@ -532,12 +532,14 @@ class TestPersistence:
     def test_forecast_only_marker(self, tmp_path: Path):
         save_forecast(tmp_path, _forecast(_gaps([("a.c", "f")]), None),
                       forecast_only=True)
-        assert load_forecast(tmp_path)["outcome"] == "forecast_only"
+        loaded = _load_forecast(tmp_path)
+        assert loaded is not None
+        assert loaded["outcome"] == "forecast_only"
 
     def test_load_missing_and_corrupt(self, tmp_path: Path):
-        assert load_forecast(tmp_path) is None
+        assert _load_forecast(tmp_path) is None
         (tmp_path / FORECAST_FILENAME).write_text("[1, 2]")
-        assert load_forecast(tmp_path) is None
+        assert _load_forecast(tmp_path) is None
 
 
 # -------------------------------------------------------------- output
@@ -563,19 +565,19 @@ class TestFormatting:
 
     def test_calibration_line(self):
         fc = _forecast(_gaps([("a.c", "f")] * 5), None)
-        entry = calibration_entry(
+        entry = _calibration_entry(
             fc, _breakdown(total=fc["usd_central"]), run_id="r")
         line = format_calibration_line(entry)
         assert "Forecast vs actual" in line
         assert "within band" in line
-        entry_out = calibration_entry(
+        entry_out = _calibration_entry(
             fc, _breakdown(total=fc["usd_high"] * 10), run_id="r")
         assert "OUTSIDE band" in format_calibration_line(entry_out)
 
     def test_calibration_line_exact_when_valid(self):
         """Direction 1: a well-formed entry renders exact figures."""
         fc = _forecast(_gaps([("a.c", "f")] * 5), None)
-        entry = calibration_entry(
+        entry = _calibration_entry(
             fc, _breakdown(total=fc["usd_central"]), run_id="r")
         line = format_calibration_line(entry)
         assert f"${fc['usd_low']:.2f}-${fc['usd_high']:.2f}" in line

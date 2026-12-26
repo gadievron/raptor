@@ -71,7 +71,9 @@ from core.concepts.study_failure import (  # noqa: E402
 from core.json import load_json, save_json  # noqa: E402
 
 if TYPE_CHECKING:
-    from packages.ghidra.model import REDatabase
+    from collections.abc import Callable
+
+    from packages.ghidra.model import REDatabase, REFunction
 
 #: Read ceiling shared with the other RE-database readers AND the
 #: write-side guard below — bound to the ONE core constant
@@ -88,6 +90,7 @@ from core.json.utils import (  # noqa: E402
 #: audit's tree-wide decomp sweep clamps against the identical
 #: constants); the literals below exist only for the import-failure
 #: fallback, mirroring the grading-table fallback above.
+_clamp_shared: Callable[[object], str] | None
 try:
     from core.concepts.model import (
         CONFIDENCE_GRADES,
@@ -306,18 +309,18 @@ def _decompile_batch(
     """
     want = []
     queued: set[int] = set()
-    known: dict = {}
+    known: dict[str, REFunction] = {}
     ambiguous: set = set()
     junk = re.compile(r"[^A-Za-z0-9_.$@:<>~*&,()\[\]+-]")
-    for f in db.functions:
+    for indexed in db.functions:
         # reading-list names come from study items, whose names are
         # charset-SANITIZED — index both forms or a function with a
         # junk-charactered raw name can never be enrich-decompiled
-        for key in {f.name, junk.sub("_", str(f.name))[:200]}:
-            if key in known and known[key] is not f:
+        for key in {indexed.name, junk.sub("_", str(indexed.name))[:200]}:
+            if key in known and known[key] is not indexed:
                 ambiguous.add(key)
             else:
-                known[key] = f
+                known[key] = indexed
     skipped_ambiguous = 0
     for n in names:
         f = known.get(n)

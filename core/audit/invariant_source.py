@@ -370,6 +370,13 @@ def source_mutations(source, variables=None):
             continue
         op = text(node.child_by_field_name("operator"))
         right = node.child_by_field_name("right")
+        if right is not None and any(
+            item.type == "update_expression" for item in descendants(right)
+        ):
+            effects.append(
+                record(node, reason="assignment RHS update requires effect ordering")
+            )
+            continue
         guards, reason = guard_frame(node)
         sites.append(
             record(node, var=name, op=op, rhs=expr(right), guards=guards, reason=reason)

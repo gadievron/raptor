@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import json
+import logging
 
 import pytest
 
@@ -21,7 +22,7 @@ from core.env.store import (
     list_recorded_specs,
     RUN_SPEC_FILENAME,
     SpecStore,
-    load_run_spec,
+    _load_run_spec,
     save_run_spec,
 )
 
@@ -54,6 +55,7 @@ def test_roundtrip_through_json() -> None:
     again = EnvironmentSpec.from_json(spec.to_json())
     assert again == spec
     assert again.spec_version == SPEC_VERSION
+    assert again.build.toolchain is not None
     assert again.build.toolchain.cflags == ("-O2", "-g")
     assert again.run.env_dict() == {"REDIS_ARGS": "--save ''"}
 
@@ -81,8 +83,8 @@ def test_run_spec_roundtrip_on_disk(tmp_path) -> None:
     path = save_run_spec(spec, tmp_path)
     assert path.name == RUN_SPEC_FILENAME
     assert json.loads(path.read_text())["name"] == "redis-7.0"
-    assert load_run_spec(tmp_path) == spec
-    assert load_run_spec(tmp_path / "empty") is None
+    assert _load_run_spec(tmp_path) == spec
+    assert _load_run_spec(tmp_path / "empty") is None
 
 
 def test_library_store_slugs_and_lists(tmp_path) -> None:
@@ -140,7 +142,7 @@ def test_run_env_malformed_entries_fail_loudly_at_parse() -> None:
             RunSpec.from_dict({"env": bad})
 
 
-class _RecordingHandler(__import__("logging").Handler):
+class _RecordingHandler(logging.Handler):
     def __init__(self):
         super().__init__()
         self.records = []

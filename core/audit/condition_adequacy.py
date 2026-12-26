@@ -530,7 +530,7 @@ class SinkAsymmetry:
         }
 
 
-def compare_sink_guards(guards: list[SinkGuard]) -> list[SinkAsymmetry]:
+def _compare_sink_guards(guards: list[SinkGuard]) -> list[SinkAsymmetry]:
     """Find asymmetries between calls to the same sink within one function.
 
     When the same sink API is called multiple times in a function, and
@@ -615,5 +615,5 @@ def assess_file_guards(
         assess_guard_adequacy(sg.sink_api, sg.guards)
         for sg in guards
     ]
-    asymmetries = compare_sink_guards(guards)
+    asymmetries = _compare_sink_guards(guards)
     return adequacy_results, asymmetries

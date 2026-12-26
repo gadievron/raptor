@@ -355,3 +355,21 @@ class TestMergeByteCeiling:
         with pytest.raises(IndexWriteOverBudget) as exc:
             journal_mod._write_index(path, entries, budget=64)
         assert exc.value.size > 64
+
+
+def test_tokenless_merge_does_not_probe_signing_material(tmp_path, monkeypatch):
+    from core.coverage import journal_mac
+
+    def unexpected_key_probe():
+        raise AssertionError("tokenless merge requested signing material")
+
+    monkeypatch.setattr(journal_mac, "key_usable", unexpected_key_probe)
+    project = tmp_path / "project"
+    project.mkdir()
+    run = _write_claim_run(project, "run1", [_claim_row(0, body_bytes=10)])
+    assert merge_into_index(project, run) == 1
+    assert merge_into_index(project, run) == 0
+    rows = list(load_index_full(project).values())
+    assert len(rows) == 1
+    assert rows[0].function == "gfn0"
+    assert not rows[0].to_dict().get(journal_mac.TOKEN_KEY)

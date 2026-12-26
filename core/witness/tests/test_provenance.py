@@ -18,6 +18,535 @@ from core.testing.module_bindings import patch_module_attribute
 import core.security.mac_key as _os_fault_consumer
 
 
+@pytest.fixture
+def _owned_prefix_witness_metadata(_isolated_key, _isolated_witness_mac_key, monkeypatch, tmp_path, request):
+    import os
+    import sys
+
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before inherited mutexes/context state.
+    owner_identity = mac_key._parent_owner_state()
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as route
+    from core.startup import _journal_initial_origin as origin
+    from core.coverage import journal_mac
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._retirement_exception import exception_state
+
+    eligible = (('TestMintVerify', 'test_round_trip'), ('TestMintVerify', 'test_field_tamper_fails'), ('TestMintVerify', 'test_kind_domain_separation'), ('TestMintVerify', 'test_key_file_is_private'), ('TestStampAndVerifyRecords', 'test_witness_execution_round_trip'), ('TestStampAndVerifyRecords', 'test_witness_execution_run_binding'), ('TestStampAndVerifyRecords', 'test_witness_execution_verdict_flip_fails'), ('TestStampAndVerifyRecords', 'test_witness_execution_finding_swap_fails'), ('TestStampAndVerifyRecords', 'test_feasibility_round_trip'), ('TestStampAndVerifyRecords', 'test_feasibility_content_tamper_fails'), ('TestStampAndVerifyRecords', 'test_feasibility_help_tamper_fails'), ('TestRulingConfirmationStamp', 'test_round_trip'), ('TestRulingConfirmationStamp', 'test_run_binding'), ('TestRulingConfirmationStamp', 'test_status_tamper_fails'), ('TestRulingConfirmationStamp', 'test_reason_tamper_fails'), ('TestRulingConfirmationStamp', 'test_finding_swap_fails'), ('TestRulingConfirmationStamp', 'test_cwe_tamper_fails'), ('TestHarvestEntryStamp', 'test_round_trip'), ('TestHarvestEntryStamp', 'test_run_binding'), ('TestHarvestEntryStamp', 'test_harvest_id_swap_fails'), ('TestHarvestEntryStamp', 'test_record_sha_tamper_fails'), ('TestHarvestEntryStamp', 'test_mutable_audit_fields_stay_unbound'), ('TestSanitiseFindingsEvidence', 'test_stamped_record_survives'), ('TestSanitiseFindingsEvidence', 'test_marker_grafted_onto_other_verdict_stripped'), ('TestSanitiseFindingsEvidence', 'test_stamped_feasibility_survives'), ('TestPlainConfirmedClamp', 'test_receipted_confirmed_ruling_supports_validated_beside_it'), ('TestPlainConfirmedClamp', 'test_receipted_confirmed_survives_all_channels'), ('TestPlainConfirmedClamp', 'test_receipt_from_other_run_does_not_support'), ('TestPlainConfirmedClamp', 'test_receipt_on_non_confirm_ruling_does_not_support'), ('TestPlainConfirmedClamp', 'test_verified_confirming_witness_supports'), ('TestPlainConfirmedClamp', 'test_non_confirming_witness_does_not_support'), ('TestRulingConfirmationStamp', 'test_vuln_type_tamper_fails'), ('TestUnconditionalBooleanClamp', 'test_verified_exploitable_verdict_keeps_boolean'), ('TestUnconditionalBooleanClamp', 'test_verified_likely_verdict_keeps_boolean'), ('TestUnconditionalBooleanClamp', 'test_boolean_beside_verified_non_exploitable_verdict_demoted'), ('TestTruePositiveBooleanClamp', 'test_receipted_confirmed_ruling_supports'), ('TestTruePositiveBooleanClamp', 'test_verified_confirming_witness_supports'), ('TestTruePositiveBooleanClamp', 'test_verified_exploitable_feasibility_supports'), ('TestTruePositiveBooleanClamp', 'test_receipt_from_other_run_does_not_support'), ('TestTierStatusClamp', 'test_tier_claim_beside_mismatched_verified_verdict_clamped'), ('TestTierStatusClamp', 'test_matching_tier_claim_survives_each_family'), ('TestTierStatusClamp', 'test_supported_case_variant_canonicalised'), ('TestTierStatusClamp', 'test_receipted_exploitable_ruling_survives'), ('TestTierStatusClamp', 'test_ruling_receipt_from_other_run_does_not_support'), ('TestTierStatusClamp', 'test_matching_verified_tier_supports_ruling_channel'), ('TestVersionedRunBinding', 'test_new_records_carry_run_nonce_grade'), ('TestVersionedRunBinding', 'test_same_basename_directory_does_not_verify'), ('TestVersionedRunBinding', 'test_marker_strip_does_not_demote_to_basename'), ('TestVersionedRunBinding', 'test_legacy_record_verifies_at_basename_grade'), ('TestVersionedRunBinding', 'test_moved_run_keeps_verifying'), ('TestVersionedRunBinding', 'test_missing_run_dir_falls_back_to_v1_binding'), ('TestVersionedRunBinding', 'test_feasibility_versioned_binding'), ('TestVersionedRunBinding', 'test_malformed_binding_file_never_replaced'), ('TestWitnessManifestMAC', 'test_stamp_verify_round_trip'), ('TestWitnessManifestMAC', 'test_any_content_tamper_fails'), (None, 'test_scoped_smt_cache_stamp_binds_profile'), ('TestKeyCreationRace', 'test_race_loser_retries_through_empty_read'), ('TestKeyCreationRace', 'test_persistent_wrong_length_warns_after_retries'))
+    assert (request.node.cls.__name__ if request.node.cls is not None else None, request.node.originalname) in eligible
+    if request.node.cls is None:
+        assert request.node.originalname == "test_scoped_smt_cache_stamp_binds_profile"
+        assert request.node.callspec.id in ("path-profile", "record-profile", "scope")
+    environment = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG"))
+    data_home = tmp_path / "xdg"
+    expected_key_path = data_home / "raptor" / "witness-mac.key"
+    assert data_home.is_absolute() and environment[1] == str(data_home)
+    assert prov._key_path() == expected_key_path
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        assert tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG")) == environment
+        assert prov._key_path() == expected_key_path
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert route._PREPARATION.get() is None and route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+        assert journal_mac._JOURNAL_MATERIAL.get() is None
+        assert journal_mac._EXISTING_VERIFICATION.get() is None
+
+    mac_key._normal_denial_process()
+    assert mac_key._parent_owner_identity_matches(owner_identity)
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry and not descriptors._ACTIVE
+    # Allocate no key or metadata eagerly; preserve original producer lock order.
+    def retire_owned():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        with mac_key._NORMAL_DENIAL_LOCK:
+            require_clean_phase()
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            scope = mac_key._NORMAL_METADATA_SCOPE
+            if scope is None:
+                assert not registry and not descriptors._ACTIVE
+            else:
+                assert type(scope) is descriptors._ProcessMetadataScope
+                assert scope.pid == owner_identity[0] and scope.thread == owner_identity[1]
+                assert scope.task is owner_identity[2]
+                scope.require_cleanup_owner()
+                scope.require_active()
+                assert descriptors._ACTIVE == {scope}
+                owned = tuple(registry.items())
+                assert len(owned) <= 1
+                if owned:
+                    expected = mac_key._retained_fd_identity(
+                        os.stat(expected_key_path, follow_symlinks=False))
+                    assert owned[0][0] == expected
+                tokens = []
+                for identity, owner in owned:
+                    assert type(owner) is mac_key._NormalKeyDenialRecord
+                    assert owner.identity == identity
+                    owner.require_current()
+                    for record in owner.records:
+                        token = record["child_token"]
+                        assert token.scope is scope
+                        tokens.append(token)
+                assert len(tokens) == len(scope.records)
+                assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                faults = []
+                for _, owner in owned:
+                    try:
+                        faults.extend(mac_key._retire_key_fd_records(owner.records))
+                    except BaseException as error:
+                        faults.append(error)
+                try:
+                    faults.extend(scope.retire())
+                except BaseException as error:
+                    faults.append(error)
+                if faults:
+                    selected = next((error for error in faults
+                                     if not isinstance(error, Exception)
+                                     or isinstance(error, LLMBudgetExceededError)), faults[0])
+                    error, trace = exception_state(selected)
+                    raise BaseException.with_traceback(error, trace)
+                assert scope.closed and scope not in descriptors._ACTIVE
+                assert all(token.state == "closed" for token in tokens)
+                for identity, owner in owned:
+                    assert registry[identity] is owner
+                    del registry[identity]
+                mac_key._NORMAL_METADATA_SCOPE = None
+
+    primary = cleanup = None
+    try:
+        yield
+    except BaseException as error:
+        primary = error
+    try:
+        retire_owned()
+    except BaseException as error:
+        cleanup = error
+    def protected(error):
+        return error is not None and (not isinstance(error, Exception)
+                                     or isinstance(error, LLMBudgetExceededError))
+    selected = (primary if protected(primary) else cleanup if protected(cleanup)
+                else primary if primary is not None else cleanup)
+    if selected is not None:
+        error, trace = exception_state(selected)
+        raise BaseException.with_traceback(error, trace)
+
+@pytest.fixture
+def _owned_permission_witness_metadata(_isolated_key, _isolated_witness_mac_key, monkeypatch, tmp_path, request):
+    import os
+    import sys
+    import stat
+
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before inherited mutexes/context state.
+    owner_identity = mac_key._parent_owner_state()
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as route
+    from core.startup import _journal_initial_origin as origin
+    from core.coverage import journal_mac
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._retirement_exception import exception_state
+
+    assert (request.node.cls.__name__, request.node.originalname) == (
+        "TestMintVerify", "test_group_readable_key_refused")
+    captured_euid = os.geteuid()
+    environment = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG"))
+    data_home = tmp_path / "xdg"
+    expected_key_path = data_home / "raptor" / "witness-mac.key"
+    assert data_home.is_absolute() and environment[1] == str(data_home)
+    assert prov._key_path() == expected_key_path
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        assert tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG")) == environment
+        assert prov._key_path() == expected_key_path
+        assert os.geteuid() == captured_euid
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert route._PREPARATION.get() is None and route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+        assert journal_mac._JOURNAL_MATERIAL.get() is None
+        assert journal_mac._EXISTING_VERIFICATION.get() is None
+
+    mac_key._normal_denial_process()
+    assert mac_key._parent_owner_identity_matches(owner_identity)
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry and not descriptors._ACTIVE
+    # Allocate no key or metadata eagerly; preserve original producer lock order.
+    def retire_owned():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        with mac_key._NORMAL_DENIAL_LOCK:
+            require_clean_phase()
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            scope = mac_key._NORMAL_METADATA_SCOPE
+            assert type(scope) is descriptors._ProcessMetadataScope
+            assert scope.pid == owner_identity[0] and scope.thread == owner_identity[1]
+            assert scope.task is owner_identity[2]
+            scope.require_cleanup_owner()
+            scope.require_active()
+            assert descriptors._ACTIVE == {scope}
+            assert len(registry) == 1
+            ((identity, owner),) = tuple(registry.items())
+            assert type(owner) is mac_key._NormalKeyDenialRecord
+            assert owner.identity == identity
+            records = owner.records
+            scope_records = scope.records
+            assert type(records) is list and records
+            assert type(scope_records) is list
+            tokens = []
+            for record in records:
+                assert record["attempted"] is False and record["unknown"] is False
+                assert record["provisional_error"] is None
+                assert record["identity"] is not None
+                assert mac_key._retained_fd_identity(os.fstat(record["fd"])) == record["identity"]
+                token = record["child_token"]
+                assert type(token) is descriptors._Descriptor
+                assert token.scope is scope and token.fd == record["fd"]
+                assert token.state == "open" and token.adopted is True
+                assert token.close_attempted is False
+                tokens.append(token)
+            assert len({id(token) for token in tokens}) == len(tokens)
+            assert len(tokens) == len(scope_records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope_records}
+            # Expected-endstate mechanical retirement ONLY: no key use and no
+            # caught/ignored require_current failure for this intentional0644.
+            key_info = os.fstat(owner.key_fd)
+            name_info = os.stat(expected_key_path, follow_symlinks=False)
+            for info in (key_info, name_info):
+                assert mac_key._retained_fd_identity(info) == identity
+                assert stat.S_ISREG(info.st_mode)
+                assert stat.S_IMODE(info.st_mode) == 0o644
+                assert info.st_uid == captured_euid and info.st_nlink == 1
+                assert info.st_size == 32
+            root_info = os.stat("/", follow_symlinks=False)
+            assert mac_key._retained_fd_identity(root_info) == records[0]["identity"]
+            assert owner.links
+            for parent, name, fd, linked_identity in owner.links:
+                assert mac_key._retained_fd_identity(os.fstat(fd)) == linked_identity
+                assert mac_key._retained_fd_identity(
+                    os.stat(name, dir_fd=parent, follow_symlinks=False)) == linked_identity
+            parent, name, fd, linked_identity = owner.links[-1]
+            assert parent == owner.parent_fd and name == expected_key_path.name
+            assert fd == owner.key_fd and linked_identity == identity
+            parent_info = os.fstat(owner.parent_fd)
+            assert stat.S_ISDIR(parent_info.st_mode)
+            assert parent_info.st_uid == captured_euid
+            assert stat.S_IMODE(parent_info.st_mode) & 0o077 == 0
+            assert owner.records is records and scope.records is scope_records
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            owned = ((identity, owner),)
+            faults = []
+            for _, owner in owned:
+                try:
+                    faults.extend(mac_key._retire_key_fd_records(owner.records))
+                except BaseException as error:
+                    faults.append(error)
+            try:
+                faults.extend(scope.retire())
+            except BaseException as error:
+                faults.append(error)
+            if faults:
+                selected = next((error for error in faults
+                                 if not isinstance(error, Exception)
+                                 or isinstance(error, LLMBudgetExceededError)), faults[0])
+                error, trace = exception_state(selected)
+                raise BaseException.with_traceback(error, trace)
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            assert descriptors._UNCERTAIN is False
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert owner.records is records and scope.records is scope_records
+            assert registry[identity] is owner
+            del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+    primary = cleanup = None
+    try:
+        yield
+    except BaseException as error:
+        primary = error
+    try:
+        retire_owned()
+    except BaseException as error:
+        cleanup = error
+    def protected(error):
+        return error is not None and (not isinstance(error, Exception)
+                                     or isinstance(error, LLMBudgetExceededError))
+    selected = (primary if protected(primary) else cleanup if protected(cleanup)
+                else primary if primary is not None else cleanup)
+    if selected is not None:
+        error, trace = exception_state(selected)
+        raise BaseException.with_traceback(error, trace)
+
+@pytest.fixture
+def _owned_foreign_witness_metadata(_isolated_key, _isolated_witness_mac_key, monkeypatch, tmp_path, request):
+    import os
+    import sys
+
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before inherited mutexes/context state.
+    owner_identity = mac_key._parent_owner_state()
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as route
+    from core.startup import _journal_initial_origin as origin
+    from core.coverage import journal_mac
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._retirement_exception import exception_state
+
+    assert (request.node.cls.__name__, request.node.originalname) == (
+        "TestWitnessManifestMAC", "test_foreign_key_token_fails")
+    captured_euid = os.geteuid()
+    environment = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG"))
+    data_home = tmp_path / "xdg"
+    expected_key_path = data_home / "raptor" / "witness-mac.key"
+    assert data_home.is_absolute() and environment[1] == str(data_home)
+    assert prov._key_path() == expected_key_path
+
+    def require_clean_phase(*, final=False):
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        expected_environment = (environment[0], str(tmp_path / "this-xdg"), environment[2]) if final else environment
+        assert tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG")) == expected_environment
+        expected_path = tmp_path / "this-xdg" / "raptor" / "witness-mac.key" if final else expected_key_path
+        assert prov._key_path() == expected_path
+        assert os.geteuid() == captured_euid
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert route._PREPARATION.get() is None and route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+        assert journal_mac._JOURNAL_MATERIAL.get() is None
+        assert journal_mac._EXISTING_VERIFICATION.get() is None
+
+    mac_key._normal_denial_process()
+    assert mac_key._parent_owner_identity_matches(owner_identity)
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry and not descriptors._ACTIVE
+    # Allocate no key or metadata eagerly; preserve original producer lock order.
+    def retire_owned():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        with mac_key._NORMAL_DENIAL_LOCK:
+            require_clean_phase(final=True)
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            scope = mac_key._NORMAL_METADATA_SCOPE
+            assert type(scope) is descriptors._ProcessMetadataScope
+            assert scope.pid == owner_identity[0] and scope.thread == owner_identity[1]
+            assert scope.task is owner_identity[2]
+            scope.require_cleanup_owner()
+            scope.require_active()
+            assert descriptors._ACTIVE == {scope}
+            paths = (tmp_path / "other-xdg" / "raptor" / "witness-mac.key",
+                     tmp_path / "this-xdg" / "raptor" / "witness-mac.key")
+            import stat
+            expected = {}
+            for path in paths:
+                info = os.stat(path, follow_symlinks=False)
+                assert stat.S_ISREG(info.st_mode) and info.st_uid == captured_euid
+                assert info.st_nlink == 1 and info.st_size == 32
+                assert stat.S_IMODE(info.st_mode) & 0o077 == 0
+                identity = mac_key._retained_fd_identity(info)
+                assert identity not in expected
+                expected[identity] = path
+            assert set(registry) == set(expected)
+            owned = tuple(registry.items())
+            tokens = []
+            for identity, owner in owned:
+                assert type(owner) is mac_key._NormalKeyDenialRecord
+                assert owner.identity == identity
+                owner.require_current()
+                parent, name, fd, linked_identity = owner.links[-1]
+                assert parent == owner.parent_fd and fd == owner.key_fd
+                assert name == expected[identity].name and linked_identity == identity
+                assert mac_key._retained_fd_identity(os.stat(expected[identity], follow_symlinks=False)) == identity
+                for record in owner.records:
+                    assert record["attempted"] is False and record["unknown"] is False
+                    assert record["provisional_error"] is None
+                    token = record["child_token"]
+                    assert token.scope is scope and token.fd == record["fd"]
+                    assert token.state == "open" and token.adopted is True
+                    assert token.close_attempted is False
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert len({id(token) for token in tokens}) == len(tokens)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                try:
+                    faults.extend(mac_key._retire_key_fd_records(owner.records))
+                except BaseException as error:
+                    faults.append(error)
+            try:
+                faults.extend(scope.retire())
+            except BaseException as error:
+                faults.append(error)
+            if faults:
+                selected = next((error for error in faults
+                                 if not isinstance(error, Exception)
+                                 or isinstance(error, LLMBudgetExceededError)), faults[0])
+                error, trace = exception_state(selected)
+                raise BaseException.with_traceback(error, trace)
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+    primary = cleanup = None
+    try:
+        yield
+    except BaseException as error:
+        primary = error
+    try:
+        retire_owned()
+    except BaseException as error:
+        cleanup = error
+    def protected(error):
+        return error is not None and (not isinstance(error, Exception)
+                                     or isinstance(error, LLMBudgetExceededError))
+    selected = (primary if protected(primary) else cleanup if protected(cleanup)
+                else primary if primary is not None else cleanup)
+    if selected is not None:
+        error, trace = exception_state(selected)
+        raise BaseException.with_traceback(error, trace)
+
+@pytest.fixture
+def _owned_raw_key_metadata(_isolated_key, _isolated_witness_mac_key, monkeypatch, tmp_path, request):
+    """Own only these explicit cache tests' clean synthetic-key metadata."""
+    import os
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    # These dependencies keep inherited egress and XDG/patch setup outside
+    # this interval, so retirement precedes their existing undo operations.
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before any inherited NORMAL mutex.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+
+    name = request.node.originalname
+    eligible = ('test_chunked_key_read_loads_full_key', 'test_truncated_key_file_reads_exact_length')
+    assert type(name) is str and name in eligible
+    expected_key_path = tmp_path / "witness-mac.key"
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None
+        assert native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Never close or discard a launch, uncertain effect or foreign scope.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+
+
 @pytest.fixture(autouse=True)
 def _isolated_key(tmp_path, monkeypatch):
     """Every test gets its own key under a private XDG_DATA_HOME."""
@@ -32,17 +561,20 @@ def _finding(**kw):
 
 
 class TestMintVerify:
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_round_trip(self, tmp_path):
         fields = {"kind": "witness-execution", "run": "r1", "verdict": "confirmed"}
         token = prov.mint(fields)
         assert token
         assert prov.verify(fields, token)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_field_tamper_fails(self, tmp_path):
         fields = {"kind": "witness-execution", "run": "r1", "verdict": "refuted"}
         token = prov.mint(fields)
         assert not prov.verify({**fields, "verdict": "confirmed"}, token)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_kind_domain_separation(self, tmp_path):
         base = {"run": "r1", "verdict": "confirmed"}
         t1 = prov.mint({**base, "kind": "witness-execution"})
@@ -56,12 +588,14 @@ class TestMintVerify:
         assert not prov.verify({"kind": "x"}, None)
         assert not prov.verify({"kind": "x"}, "")
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_key_file_is_private(self, tmp_path):
         prov.mint({"kind": "witness-execution"})
         key = tmp_path / "xdg" / "raptor" / "witness-mac.key"
         assert key.is_file()
         assert (key.stat().st_mode & 0o077) == 0
 
+    @pytest.mark.usefixtures("_owned_permission_witness_metadata")
     def test_group_readable_key_refused(self, tmp_path):
         prov.mint({"kind": "witness-execution"})
         key = tmp_path / "xdg" / "raptor" / "witness-mac.key"
@@ -72,6 +606,7 @@ class TestMintVerify:
 
 
 class TestStampAndVerifyRecords:
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_witness_execution_round_trip(self, tmp_path):
         f = _finding()
         record = {"verdict": "confirmed", "match_detail": "ok"}
@@ -80,6 +615,7 @@ class TestStampAndVerifyRecords:
         assert record[prov.PROVENANCE_KEY]
         assert prov.verify_witness_execution(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_witness_execution_run_binding(self, tmp_path):
         f = _finding()
         record = {"verdict": "confirmed"}
@@ -89,6 +625,7 @@ class TestStampAndVerifyRecords:
         # Replay into another run directory fails.
         assert not prov.verify_witness_execution(f, tmp_path / "run-b")
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_witness_execution_verdict_flip_fails(self, tmp_path):
         f = _finding()
         record = {"verdict": "refuted"}
@@ -97,6 +634,7 @@ class TestStampAndVerifyRecords:
         record["verdict"] = "confirmed"
         assert not prov.verify_witness_execution(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_witness_execution_finding_swap_fails(self, tmp_path):
         f = _finding()
         record = {"verdict": "confirmed"}
@@ -107,6 +645,7 @@ class TestStampAndVerifyRecords:
         other["witness_execution"] = dict(record)
         assert not prov.verify_witness_execution(other, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_feasibility_round_trip(self, tmp_path):
         f = _finding()
         feas = {"status": "analyzed", "verdict": "exploitable",
@@ -117,6 +656,7 @@ class TestStampAndVerifyRecords:
         feas["verdict"] = "likely_exploitable"
         assert not prov.verify_feasibility(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_feasibility_content_tamper_fails(self, tmp_path):
         # chain_breaks / what_would_help drive the finalize verdict
         # derivation downstream, so the stamp binds them through
@@ -132,6 +672,7 @@ class TestStampAndVerifyRecords:
         feas["chain_breaks"].append("ASLR enabled")
         assert not prov.verify_feasibility(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_feasibility_help_tamper_fails(self, tmp_path):
         f = _finding()
         feas = {"status": "pending", "chain_breaks": [],
@@ -154,6 +695,7 @@ class TestRulingConfirmationStamp:
     accepted a plain-"confirmed" ruling (Stage D merge / sanity pass /
     witness upgrade) — status, reason, finding coordinates and run."""
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_round_trip(self, tmp_path):
         f = _finding()
         ruling = {"status": "confirmed", "reason": "sanity check passed"}
@@ -162,6 +704,7 @@ class TestRulingConfirmationStamp:
         assert ruling[prov.PROVENANCE_KEY]
         assert prov.verify_ruling_confirmation(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_run_binding(self, tmp_path):
         f = _finding()
         ruling = {"status": "confirmed", "reason": "r"}
@@ -171,6 +714,7 @@ class TestRulingConfirmationStamp:
         # Replay into another run directory fails.
         assert not prov.verify_ruling_confirmation(f, tmp_path / "run-b")
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_status_tamper_fails(self, tmp_path):
         f = _finding()
         ruling = {"status": "confirmed", "reason": "r"}
@@ -179,6 +723,7 @@ class TestRulingConfirmationStamp:
         ruling["status"] = "exploitable"
         assert not prov.verify_ruling_confirmation(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_reason_tamper_fails(self, tmp_path):
         f = _finding()
         ruling = {"status": "confirmed", "reason": "dead branch proven"}
@@ -187,6 +732,7 @@ class TestRulingConfirmationStamp:
         ruling["reason"] = "attacker-chosen justification"
         assert not prov.verify_ruling_confirmation(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_finding_swap_fails(self, tmp_path):
         f = _finding()
         ruling = {"status": "confirmed", "reason": "r"}
@@ -197,6 +743,7 @@ class TestRulingConfirmationStamp:
         other["ruling"] = dict(ruling)
         assert not prov.verify_ruling_confirmation(other, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_vuln_type_tamper_fails(self, tmp_path):
         # vuln_type classifies WHAT was confirmed and reaches report
         # prose and SARIF rows — a post-stamp re-label must demote,
@@ -209,6 +756,7 @@ class TestRulingConfirmationStamp:
         f["vuln_type"] = "remote code execution"
         assert not prov.verify_ruling_confirmation(f, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_cwe_tamper_fails(self, tmp_path):
         # cwe classifies the confirmation the same way vuln_type does
         # and rides the same surviving Confirmed into reports, SARIF
@@ -235,28 +783,33 @@ class TestHarvestEntryStamp:
         base.update(kw)
         return base
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_round_trip(self, tmp_path):
         entry = self._entry()
         prov.stamp_harvest_entry(entry, "hid-1", tmp_path)
         assert prov.verify_harvest_entry(entry, "hid-1", tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_run_binding(self, tmp_path):
         entry = self._entry()
         prov.stamp_harvest_entry(entry, "hid-1", tmp_path / "run-a")
         assert not prov.verify_harvest_entry(entry, "hid-1",
                                              tmp_path / "run-b")
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_harvest_id_swap_fails(self, tmp_path):
         entry = self._entry()
         prov.stamp_harvest_entry(entry, "hid-1", tmp_path)
         assert not prov.verify_harvest_entry(entry, "hid-2", tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_record_sha_tamper_fails(self, tmp_path):
         entry = self._entry()
         prov.stamp_harvest_entry(entry, "hid-1", tmp_path)
         entry["record_sha256"] = "b" * 64
         assert not prov.verify_harvest_entry(entry, "hid-1", tmp_path)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_mutable_audit_fields_stay_unbound(self, tmp_path):
         # last_seen_at / label pointers are audit metadata without
         # verdict authority — updating them must not demote the entry.
@@ -306,6 +859,7 @@ class TestSanitiseFindingsEvidence:
         assert stats["witness_stripped"] == 1
         assert f["ruling"]["status"] == "confirmed_unverified"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_stamped_record_survives(self, tmp_path):
         f = _finding(status="confirmed")
         record = {"verdict": "confirmed"}
@@ -318,6 +872,7 @@ class TestSanitiseFindingsEvidence:
         assert f["witness_execution"]["verdict"] == "confirmed"
         assert f["ruling"]["status"] == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_marker_grafted_onto_other_verdict_stripped(self, tmp_path):
         # Verified refuted record + a hand-added confirmed marker.
         f = _finding(status="confirmed")
@@ -346,6 +901,7 @@ class TestSanitiseFindingsEvidence:
         assert f["final_status"] == "confirmed_unverified"
         assert f["is_exploitable"] is False
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_stamped_feasibility_survives(self, tmp_path):
         f = _finding(final_status="exploitable")
         feas = {"status": "analyzed", "verdict": "exploitable",
@@ -453,6 +1009,7 @@ class TestPlainConfirmedClamp:
         assert f["ruling"]["status"] == "confirmed_unverified"
         assert stats["confirmation_demoted"] == 1
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipted_confirmed_ruling_supports_validated_beside_it(
             self, tmp_path):
         # The trusted act stamped a confirm-direction ruling; the
@@ -467,6 +1024,7 @@ class TestPlainConfirmedClamp:
         assert f["status"] == "validated"
         assert f["ruling"]["status"] == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipted_confirmed_survives_all_channels(self, tmp_path):
         f = _finding(status="confirmed", final_status="confirmed")
         ruling = {"status": "confirmed", "reason": "Stage D affirmed"}
@@ -478,6 +1036,7 @@ class TestPlainConfirmedClamp:
         assert f["final_status"] == "confirmed"
         assert f["ruling"]["status"] == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipt_from_other_run_does_not_support(self, tmp_path):
         f = _finding(status="confirmed")
         ruling = {"status": "confirmed", "reason": "r"}
@@ -489,6 +1048,7 @@ class TestPlainConfirmedClamp:
         assert f["status"] == "confirmed_unverified"
         assert f["ruling"]["status"] == "confirmed_unverified"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipt_on_non_confirm_ruling_does_not_support(self, tmp_path):
         # A verified receipt proves its OWN stamped status was accepted
         # at a trusted act. If that status is not confirm-direction, the
@@ -504,6 +1064,7 @@ class TestPlainConfirmedClamp:
         # The stamped non-confirm ruling itself is untouched.
         assert f["ruling"]["status"] == "needs_witness"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_verified_confirming_witness_supports(self, tmp_path):
         f = _finding(status="confirmed")
         record = {"verdict": "confirmed"}
@@ -513,6 +1074,7 @@ class TestPlainConfirmedClamp:
         assert stats["confirmation_demoted"] == 0
         assert f["status"] == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_non_confirming_witness_does_not_support(self, tmp_path):
         # A verified witness record with a non-confirmed verdict is not
         # support for a plain-"confirmed" claim.
@@ -573,6 +1135,7 @@ class TestUnconditionalBooleanClamp:
         assert f["is_exploitable"] is False
         assert stats["exploitable_demoted"] == 1
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_verified_exploitable_verdict_keeps_boolean(self, tmp_path):
         f = _finding(final_status="exploitable", is_exploitable=True)
         feas = {"status": "analyzed", "verdict": "exploitable",
@@ -584,6 +1147,7 @@ class TestUnconditionalBooleanClamp:
         assert stats["exploitable_demoted"] == 0
         assert f["final_status"] == "exploitable"
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_verified_likely_verdict_keeps_boolean(self, tmp_path):
         # "likely" is the raw analyzer spelling of likely_exploitable;
         # both legitimately derive is_exploitable=True in Stage F.
@@ -596,6 +1160,7 @@ class TestUnconditionalBooleanClamp:
         assert f["is_exploitable"] is True
         assert stats["exploitable_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_boolean_beside_verified_non_exploitable_verdict_demoted(self, tmp_path):
         # A genuine stamped record whose verdict is NOT in the
         # exploitable family cannot support the boolean either — here
@@ -661,6 +1226,7 @@ class TestTruePositiveBooleanClamp:
         prov.sanitise_findings_evidence({"findings": [f]}, tmp_path)
         assert "is_true_positive" not in f
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipted_confirmed_ruling_supports(self, tmp_path):
         f = _finding(is_true_positive=True)
         ruling = {"status": "confirmed", "reason": "Stage D affirmed"}
@@ -670,6 +1236,7 @@ class TestTruePositiveBooleanClamp:
         assert f["is_true_positive"] is True
         assert stats["true_positive_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_verified_confirming_witness_supports(self, tmp_path):
         f = _finding(is_true_positive=True)
         record = {"verdict": "confirmed"}
@@ -679,6 +1246,7 @@ class TestTruePositiveBooleanClamp:
         assert f["is_true_positive"] is True
         assert stats["true_positive_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_verified_exploitable_feasibility_supports(self, tmp_path):
         # A verified exploitable-family verdict is strictly stronger
         # than the triage boolean; demoting beside it would quarantine
@@ -692,6 +1260,7 @@ class TestTruePositiveBooleanClamp:
         assert f["is_true_positive"] is True
         assert stats["true_positive_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipt_from_other_run_does_not_support(self, tmp_path):
         f = _finding(is_true_positive=True)
         ruling = {"status": "confirmed", "reason": "r"}
@@ -735,6 +1304,7 @@ class TestTierStatusClamp:
         assert f["status"] == "confirmed_unverified"
         assert stats["final_status_demoted"] == 1
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_tier_claim_beside_mismatched_verified_verdict_clamped(self, tmp_path):
         # The stamped record is genuine — but its verdict ("unlikely",
         # mapping to confirmed_blocked) cannot support an "exploitable"
@@ -752,6 +1322,7 @@ class TestTierStatusClamp:
         assert f["feasibility"]["verdict"] == "unlikely"
         assert stats["feasibility_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_matching_tier_claim_survives_each_family(self, tmp_path):
         for verdict, tier in (
             ("exploitable", "exploitable"),
@@ -770,6 +1341,7 @@ class TestTierStatusClamp:
             assert f["final_status"] == tier, verdict
             assert stats["final_status_demoted"] == 0, verdict
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_supported_case_variant_canonicalised(self, tmp_path):
         # Even a SUPPORTED claim has its spelling canonicalised: the
         # sanitised output feeds the display fallback, which must never
@@ -794,6 +1366,7 @@ class TestTierStatusClamp:
         assert f["ruling"]["status"] == "confirmed_unverified"
         assert stats["final_status_demoted"] == 1
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_receipted_exploitable_ruling_survives(self, tmp_path):
         # The witness upgrade legitimately stamps an exploitable-tier
         # ruling (Stage D already reached the stronger tier); the
@@ -806,6 +1379,7 @@ class TestTierStatusClamp:
         assert f["ruling"]["status"] == "exploitable"
         assert stats["final_status_demoted"] == 0
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_ruling_receipt_from_other_run_does_not_support(self, tmp_path):
         f = _finding()
         ruling = {"status": "exploitable", "reason": "r"}
@@ -816,6 +1390,7 @@ class TestTierStatusClamp:
         assert f["ruling"]["status"] == "confirmed_unverified"
         assert stats["final_status_demoted"] == 1
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_matching_verified_tier_supports_ruling_channel(self, tmp_path):
         # A verified analyzed feasibility record whose own verdict maps
         # to the claimed tier supports the ruling channel too.
@@ -850,6 +1425,7 @@ class TestVersionedRunBinding:
     verify interchangeably; legacy records keep verifying at the
     basename grade; moved runs keep verifying."""
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_new_records_carry_run_nonce_grade(self, tmp_path):
         run = tmp_path / "run-a"
         run.mkdir()
@@ -864,6 +1440,7 @@ class TestVersionedRunBinding:
         )
         assert prov.verify_witness_execution(f, run)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_same_basename_directory_does_not_verify(self, tmp_path):
         run_a = tmp_path / "site-a" / "run-x"
         run_b = tmp_path / "site-b" / "run-x"
@@ -879,6 +1456,7 @@ class TestVersionedRunBinding:
         assert not prov.verify_witness_execution(f, run_b)
         assert prov.verify_witness_execution_graded(f, run_b) is None
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_marker_strip_does_not_demote_to_basename(self, tmp_path):
         run = tmp_path / "run-a"
         run.mkdir()
@@ -890,6 +1468,7 @@ class TestVersionedRunBinding:
         # A v2 token never verifies against the v1 field set.
         assert not prov.verify_witness_execution(f, run)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_legacy_record_verifies_at_basename_grade(self, tmp_path):
         run = tmp_path / "run-a"
         run.mkdir()
@@ -905,6 +1484,7 @@ class TestVersionedRunBinding:
         )
         assert prov.verify_witness_execution(f, run)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_moved_run_keeps_verifying(self, tmp_path):
         import shutil as _shutil
 
@@ -922,6 +1502,7 @@ class TestVersionedRunBinding:
             prov.GRADE_RUN_NONCE
         )
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_missing_run_dir_falls_back_to_v1_binding(self, tmp_path):
         run = tmp_path / "does-not-exist"
         f = _finding()
@@ -933,6 +1514,7 @@ class TestVersionedRunBinding:
             prov.GRADE_BASENAME
         )
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_feasibility_versioned_binding(self, tmp_path):
         run = tmp_path / "run-a"
         run.mkdir()
@@ -949,6 +1531,7 @@ class TestVersionedRunBinding:
         other.mkdir(parents=True)
         assert not prov.verify_feasibility(f, other)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_malformed_binding_file_never_replaced(self, tmp_path):
         run = tmp_path / "run-a"
         run.mkdir()
@@ -971,6 +1554,7 @@ class TestVersionedRunBinding:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_raw_key_metadata")
 def test_chunked_key_read_loads_full_key(tmp_path, monkeypatch) -> None:
     """os.read may legally return fewer bytes than requested; chunked
     delivery must not land a healthy key in the wrong-length refusal
@@ -984,6 +1568,7 @@ def test_chunked_key_read_loads_full_key(tmp_path, monkeypatch) -> None:
     assert prov._read_existing_key(key_file) == data
 
 
+@pytest.mark.usefixtures("_owned_raw_key_metadata")
 def test_truncated_key_file_reads_exact_length(tmp_path, monkeypatch) -> None:
     # Two-direction guard: the loop reads to EOF, never pads — a torn
     # 10-byte key still fails the caller's length check (fail-closed).
@@ -1011,12 +1596,14 @@ class TestWitnessManifestMAC:
             "timestamp": "2026-01-01T00:00:00+00:00",
         }
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_stamp_verify_round_trip(self, tmp_path):
         manifest = self._manifest()
         prov.stamp_witness_manifest(manifest)
         assert manifest.get(prov.PROVENANCE_KEY)
         assert prov.verify_witness_manifest(manifest)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_any_content_tamper_fails(self, tmp_path):
         # Whole-record coverage: rewriting ANY field under a surviving
         # token must fail — including the threat-naming finding_id.
@@ -1031,6 +1618,7 @@ class TestWitnessManifestMAC:
         # without a token demote, never error.
         assert not prov.verify_witness_manifest(self._manifest())
 
+    @pytest.mark.usefixtures("_owned_foreign_witness_metadata")
     def test_foreign_key_token_fails(self, tmp_path, monkeypatch):
         # A record minted under ANOTHER install's key (or a guessed
         # token) must not verify here.
@@ -1039,6 +1627,61 @@ class TestWitnessManifestMAC:
         prov.stamp_witness_manifest(manifest)
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "this-xdg"))
         assert not prov.verify_witness_manifest(manifest)
+
+
+def _write_owned_witness_race_state(path, content, *, create, expected=None):
+    """One actual private synthetic winner inode, never a reader receipt."""
+    import stat
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._retirement_exception import exception_state
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    parent = os.stat(path.parent, follow_symlinks=False)
+    assert stat.S_ISDIR(parent.st_mode) and parent.st_uid == os.geteuid()
+    assert stat.S_IMODE(parent.st_mode) & 0o077 == 0
+    flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC
+    if create:
+        assert expected is None
+        flags |= os.O_CREAT | os.O_EXCL
+    else:
+        assert expected is not None
+    fd = os.open(path, flags, 0o600)
+    primary = cleanup = None
+    identity = None
+    try:
+        info = os.fstat(fd)
+        identity = mac_key._retained_fd_identity(info)
+        assert stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+        assert stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == 1
+        assert info.st_size == 0
+        if not create:
+            assert identity == expected
+        assert mac_key._retained_fd_identity(os.stat(path, follow_symlinks=False)) == identity
+        offset = 0
+        while offset < len(content):
+            written = os.write(fd, content[offset:])
+            assert written > 0
+            offset += written
+        after = os.fstat(fd)
+        assert mac_key._retained_fd_identity(after) == identity
+        assert after.st_size == len(content)
+        assert stat.S_IMODE(after.st_mode) == 0o600 and after.st_nlink == 1
+        assert after.st_uid == os.geteuid()
+        assert mac_key._retained_fd_identity(os.stat(path, follow_symlinks=False)) == identity
+    except BaseException as error:
+        primary = error
+    try:
+        os.close(fd)
+    except BaseException as error:
+        cleanup = error
+    def protected(error):
+        return error is not None and (not isinstance(error, Exception)
+                                     or isinstance(error, LLMBudgetExceededError))
+    selected = (primary if protected(primary) else cleanup if protected(cleanup)
+                else primary if primary is not None else cleanup)
+    if selected is not None:
+        error, trace = exception_state(selected)
+        raise BaseException.with_traceback(error, trace)
+    return identity
 
 
 class TestKeyCreationRace:
@@ -1056,17 +1699,10 @@ class TestKeyCreationRace:
 
     @pytest.fixture()
     def lose_creation_race(self, monkeypatch):
-        """Make the key-create os.open lose the O_EXCL race."""
-        real_open = os.open
-
-        def fake_open(path, flags, mode=0o777):
-            if flags & os.O_EXCL:
-                raise FileExistsError(path)
-            return real_open(path, flags, mode)
-
-        patch_module_attribute(monkeypatch, _os_fault_consumer, "os", "open", fake_open)
+        """Keep bounded polls immediate; callbacks create actual race winners."""
         patch_module_attribute(monkeypatch, mac_key, "time", "sleep", lambda s: None)
 
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_race_loser_retries_through_empty_read(
             self, monkeypatch, race_warn_calls, lose_creation_race):
         """Between the winner's O_EXCL create and its write the key
@@ -1076,26 +1712,67 @@ class TestKeyCreationRace:
         evidence records unstamped (demoted to LLM-tier, re-derived)
         and flagged the operator's healthy key as suspect."""
         full_key = b"k" * 32
-        reads = iter([None, b"", full_key])
-        monkeypatch.setattr(
-            prov, "_read_existing_key", lambda path: next(reads),
-        )
+        reads = itertools.count()
+        original_reader = prov._read_existing_key
+        supplied_paths = []
+        winner = {}
+
+        def actual_race_reader(path):
+            index = next(reads)
+            if supplied_paths:
+                assert path is supplied_paths[0]
+            else:
+                supplied_paths.append(path)
+            assert path == prov._key_path()
+            if index == 2:
+                assert _write_owned_witness_race_state(
+                    path, full_key, create=False, expected=winner["identity"]) == winner["identity"]
+            result = original_reader(path)
+            if index == 0:
+                assert result is None
+                winner["identity"] = _write_owned_witness_race_state(path, b"", create=True)
+            elif index == 1:
+                assert result == b""
+            return result  # Exact original result object, including original None.
+
+        monkeypatch.setattr(prov, "_read_existing_key", actual_race_reader)
 
         assert prov._load_or_create_key() == full_key
         assert race_warn_calls == []
+        assert next(reads) >= 3
 
+
+    @pytest.mark.usefixtures("_owned_prefix_witness_metadata")
     def test_persistent_wrong_length_warns_after_retries(
             self, monkeypatch, race_warn_calls, lose_creation_race):
         """A key file that STAYS short is genuinely suspect: the loop
         runs out of retries, warns once, and refuses (None)."""
-        reads = itertools.chain([None], itertools.repeat(b"short"))
-        monkeypatch.setattr(
-            prov, "_read_existing_key", lambda path: next(reads),
-        )
+        reads = itertools.count()
+        original_reader = prov._read_existing_key
+        supplied_paths = []
+
+        def actual_short_reader(path):
+            index = next(reads)
+            if supplied_paths:
+                assert path is supplied_paths[0]
+            else:
+                supplied_paths.append(path)
+            assert path == prov._key_path()
+            result = original_reader(path)
+            if index == 0:
+                assert result is None
+                _write_owned_witness_race_state(path, b"short", create=True)
+            else:
+                assert result == b"short"
+            return result  # Never substitute fabricated bytes or copy this result.
+
+        monkeypatch.setattr(prov, "_read_existing_key", actual_short_reader)
 
         assert prov._load_or_create_key() is None
         assert len(race_warn_calls) == 1
         assert "wrong length" in race_warn_calls[0][1]
+        assert next(reads) >= 2
+
 
 
 class TestBindingNonceRead:
@@ -1130,6 +1807,7 @@ class TestBindingNonceRead:
 
 
 @pytest.mark.parametrize("mutation", ["path-profile", "record-profile", "scope"])
+@pytest.mark.usefixtures("_owned_prefix_witness_metadata")
 def test_scoped_smt_cache_stamp_binds_profile(tmp_path, mutation):
     path = {"finding_id": "F1", "path_conditions": ["x < 0"], "path_profile": "uint8"}
     record = {"feasible": False, "conditions_hash": prov.smt_conditions_hash(["x < 0"]),

@@ -10,7 +10,7 @@ import pytest
 from core.dataflow.finding_diff import (
     FindingDiff,
     _sarif_finding_ids,
-    diff_sarif_data,
+    _diff_sarif_data,
     diff_sarif_files,
 )
 
@@ -67,7 +67,7 @@ def _sarif_doc(*results: dict) -> dict:
 
 
 def test_both_empty_yields_empty_diff():
-    d = diff_sarif_data(_sarif_doc(), _sarif_doc())
+    d = _diff_sarif_data(_sarif_doc(), _sarif_doc())
     assert d.suppressed_ids == ()
     assert d.still_flagged_ids == ()
     assert d.new_ids == ()
@@ -77,17 +77,17 @@ def test_both_empty_yields_empty_diff():
 
 
 def test_missing_runs_key_handled():
-    d = diff_sarif_data({}, {})
+    d = _diff_sarif_data({}, {})
     assert d.baseline_count == 0
 
 
 def test_null_runs_refused():
     with pytest.raises(ValueError, match="runs must be an array"):
-        diff_sarif_data({"runs": None}, {"runs": None})
+        _diff_sarif_data({"runs": None}, {"runs": None})
 
 
 def test_runs_with_no_results_key_handled():
-    d = diff_sarif_data({"runs": [{}]}, {"runs": [{}]})
+    d = _diff_sarif_data({"runs": [{}]}, {"runs": [{}]})
     assert d.baseline_count == 0
 
 
@@ -99,7 +99,7 @@ def test_runs_with_no_results_key_handled():
 def test_finding_in_baseline_not_in_augmented_is_suppressed():
     baseline = _sarif_doc(_sarif_result())
     augmented = _sarif_doc()
-    d = diff_sarif_data(baseline, augmented)
+    d = _diff_sarif_data(baseline, augmented)
     assert len(d.suppressed_ids) == 1
     assert d.still_flagged_ids == ()
     assert d.new_ids == ()
@@ -110,7 +110,7 @@ def test_finding_in_baseline_not_in_augmented_is_suppressed():
 
 def test_finding_in_both_is_still_flagged():
     r = _sarif_result()
-    d = diff_sarif_data(_sarif_doc(r), _sarif_doc(r))
+    d = _diff_sarif_data(_sarif_doc(r), _sarif_doc(r))
     assert d.suppressed_ids == ()
     assert len(d.still_flagged_ids) == 1
     assert d.suppression_rate == 0.0
@@ -121,7 +121,7 @@ def test_finding_only_in_augmented_is_new():
     happen — sanitizer models should suppress, not introduce. Track
     it as a regression signal."""
     augmented = _sarif_doc(_sarif_result())
-    d = diff_sarif_data(_sarif_doc(), augmented)
+    d = _diff_sarif_data(_sarif_doc(), augmented)
     assert d.suppressed_ids == ()
     assert d.still_flagged_ids == ()
     assert len(d.new_ids) == 1
@@ -140,7 +140,7 @@ def test_partial_suppression_yields_correct_rate():
     ]
     baseline = _sarif_doc(*findings)
     augmented = _sarif_doc(findings[0])  # only first survives augmented run
-    d = diff_sarif_data(baseline, augmented)
+    d = _diff_sarif_data(baseline, augmented)
     assert d.baseline_count == 3
     assert d.augmented_count == 1
     assert len(d.suppressed_ids) == 2
@@ -153,7 +153,7 @@ def test_different_findings_with_same_source_but_different_sink():
     different finding_ids — they're separate paths."""
     a = _sarif_result(sink_line=5)
     b = _sarif_result(sink_line=10)
-    d = diff_sarif_data(_sarif_doc(a, b), _sarif_doc(a))
+    d = _diff_sarif_data(_sarif_doc(a, b), _sarif_doc(a))
     assert len(d.suppressed_ids) == 1
     assert len(d.still_flagged_ids) == 1
 
@@ -165,7 +165,7 @@ def test_different_rule_ids_count_as_different_findings():
     flag on the same code."""
     a = _sarif_result(rule_id="py/sql-injection")
     b = _sarif_result(rule_id="py/command-injection")
-    d = diff_sarif_data(_sarif_doc(a, b), _sarif_doc(b))
+    d = _diff_sarif_data(_sarif_doc(a, b), _sarif_doc(b))
     assert len(d.suppressed_ids) == 1
     assert len(d.still_flagged_ids) == 1
 
@@ -175,7 +175,7 @@ def test_duplicate_results_in_same_sarif_collapse_to_one_id():
     code-flow variant). Set-based identity collapses them."""
     r = _sarif_result()
     baseline = _sarif_doc(r, r, r)
-    d = diff_sarif_data(baseline, _sarif_doc())
+    d = _diff_sarif_data(baseline, _sarif_doc())
     assert d.baseline_count == 1
     assert len(d.suppressed_ids) == 1
 
@@ -192,7 +192,7 @@ def test_non_dataflow_results_excluded_from_diff():
     non_dataflow = {"ruleId": "py/something", "message": {"text": "alert"}}
     baseline = _sarif_doc(non_dataflow, _sarif_result())
     augmented = _sarif_doc(_sarif_result())
-    d = diff_sarif_data(baseline, augmented)
+    d = _diff_sarif_data(baseline, augmented)
     # Only the dataflow result counts.
     assert d.baseline_count == 1
     assert d.augmented_count == 1
@@ -211,7 +211,7 @@ def test_malformed_dataflow_result_refuses_diff():
         ]}]}],
     }
     with pytest.raises(ValueError):
-        diff_sarif_data(_sarif_doc(bad), _sarif_doc())
+        _diff_sarif_data(_sarif_doc(bad), _sarif_doc())
 
 
 # ---------------------------------------------------------------------
@@ -256,7 +256,7 @@ def test_diff_ids_are_sorted_for_determinism():
     findings = [
         _sarif_result(source_uri=u) for u in ("z.py", "a.py", "m.py")
     ]
-    d = diff_sarif_data(_sarif_doc(*findings), _sarif_doc())
+    d = _diff_sarif_data(_sarif_doc(*findings), _sarif_doc())
     assert list(d.suppressed_ids) == sorted(d.suppressed_ids)
 
 

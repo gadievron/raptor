@@ -35,8 +35,86 @@ from core.coverage.journal import (
 
 
 @pytest.fixture(autouse=True)
-def _isolated_key(tmp_path, monkeypatch):
+def _isolated_key(tmp_path, monkeypatch, request):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    if request.cls not in (TestMutationMatrix, TestRawFormRung, TestMergeUpgrade):
+        yield
+        return
+    import os
+    import sys
+
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Refuse inherited mutexes before imports/use.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+
+    expected_key_path = tmp_path / "xdg" / "raptor" / "journal-mac.key"
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None
+        assert native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Dirty, launched or foreign state is never repaired by this fixture.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
 
 
 def _entry(**kw) -> ReviewJournalEntry:

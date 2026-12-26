@@ -19,7 +19,25 @@ import os
 import sys
 from pathlib import Path
 
+from ._pathpin import PythonRuntimeAlias, _HAVE_O_PATH
+
 _SYSTEM_PREFIXES = ("/usr/", "/lib/", "/lib64/", "/etc/", "/bin/", "/sbin/")
+
+
+def _symlink_targets(path: Path) -> list[Path]:
+    """Return bounded lexical targets of an interpreter symlink chain."""
+    targets: list[Path] = []
+    seen: set[Path] = set()
+    for _ in range(8):
+        if not path.is_symlink():
+            return targets
+        if path in seen:
+            return []
+        seen.add(path)
+        link = Path(os.readlink(path))
+        path = Path(os.path.abspath(link if link.is_absolute() else path.parent / link))
+        targets.append(path)
+    return []
 
 
 def _home_roots() -> tuple[Path, ...]:
@@ -33,7 +51,7 @@ def _home_roots() -> tuple[Path, ...]:
     return tuple(dict.fromkeys(homes))
 
 
-def python_runtime_tool_paths() -> list[str]:
+def python_runtime_tool_paths() -> list[str | PythonRuntimeAlias]:
     """Return Python runtime roots needed as sandbox read-allowed paths.
 
     Inspects the running interpreter's ``sys.prefix``, ``sys.base_prefix``,
@@ -59,7 +77,10 @@ def python_runtime_tool_paths() -> list[str]:
     A HOME-rooted prefix is narrowed to bin, versioned Python libraries
     and the exact pyvenv.cfg file. Never grant HOME or its ancestors.
 
-    Returns a deduplicated list of absolute runtime paths, stable order.
+    Returns ordinary absolute paths plus Linux-only PythonRuntimeAlias
+    bindings for inferred lexical destinations. Bindings keep an approved
+    source pin; str/fspath coercion exposes only that canonical source.
+    Other backends use their existing canonical grants without alias mounts.
     """
     candidates: list[str] = []
 
@@ -93,7 +114,7 @@ def python_runtime_tool_paths() -> list[str]:
                 'lib64/' + library_name, 'pyvenv.cfg'))
         else:
             narrow_candidates.append(raw)
-    paths: list[str] = []
+    paths: list[str | PythonRuntimeAlias] = []
     for raw in narrow_candidates:
         resolved = os.path.realpath(raw)
         if not os.path.isabs(resolved):
@@ -107,6 +128,25 @@ def python_runtime_tool_paths() -> list[str]:
             continue
         if resolved not in paths:
             paths.append(resolved)
+
+    # A venv interpreter can use an alias for its runtime prefix. Python
+    # resolves its stdlib from that alias, so grant it only when it names
+    # the already-granted base prefix.
+    if isinstance(exe, str) and os.path.isabs(exe) and os.path.islink(exe):
+        targets = _symlink_targets(Path(exe))
+        base = getattr(sys, 'base_prefix', None)
+        for target in targets:
+            alias = target.parent.parent
+            if (target.parent.name == 'bin' and alias.is_symlink()
+                    and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
+                    and os.path.realpath(base) in paths
+                    and not any(alias == home or alias in home.parents for home in homes)
+                    and not _under_system_prefix(str(alias))
+                    and str(alias) not in paths):
+                if _HAVE_O_PATH:
+                    binding = PythonRuntimeAlias.capture(alias, os.path.realpath(base))
+                    if binding not in paths:
+                        paths.append(binding)
 
     return paths
 
@@ -146,12 +186,14 @@ def _shell_python_interpreter(preamble: bytes, closing: bytes) -> Path | None:
     return Path(interpreter)
 
 
-def python_tool_paths(executable: str) -> list[str]:
+def python_tool_paths(executable: str) -> list[str | PythonRuntimeAlias]:
     """Declare an operator-selected tool's runtime without executing it.
 
     Unlike running-interpreter prefix discovery, this keeps a HOME-rooted
     virtualenv narrow: bin/, lib/pythonX.Y/ and pyvenv.cfg, never HOME itself.
     Unknown launcher layouts still require explicit caller tool paths.
+    Newly inferred Linux alias destinations carry PythonRuntimeAlias source
+    pins rather than mutable path strings. Other paths retain their contract.
     """
     import re
     import shlex
@@ -162,14 +204,29 @@ def python_tool_paths(executable: str) -> list[str]:
     if not os.path.isabs(selected):
         return []
     script = Path(selected)
-    paths: list[str] = []
+    paths: list[str | PythonRuntimeAlias] = []
     homes = _home_roots()
 
-    def add(path: Path) -> None:
+    def add(path: Path, *, runtime_source: Path | None = None) -> None:
         resolved = path.resolve()
         # Check both spellings before adding either: binding a library
         # symlink to HOME would expose HOME through the library alias.
         if any(resolved == home or resolved in home.parents for home in homes):
+            return
+        if runtime_source is not None and path != runtime_source:
+            if not _HAVE_O_PATH or _under_system_prefix(str(path)):
+                # Baseline mounts already preserve system aliases. Seatbelt
+                # uses the canonical host filesystem and does not
+                # need a synthetic alias mount. Keep only the approved source.
+                value = str(runtime_source.resolve())
+                if value not in paths and not _under_system_prefix(value):
+                    paths.append(value)
+                return
+            binding = PythonRuntimeAlias.capture(path, runtime_source.resolve())
+            if binding not in paths:
+                paths.append(binding)
+            if str(resolved) not in paths and not _under_system_prefix(str(resolved)):
+                paths.append(str(resolved))
             return
         for candidate in (path, resolved):
             value = str(candidate)
@@ -212,15 +269,32 @@ def python_tool_paths(executable: str) -> list[str]:
                         interpreter = candidate
     if interpreter is None or not interpreter.is_absolute() or not interpreter.is_file():
         return paths
-    for binary in (interpreter, interpreter.resolve()):
-        add(binary.parent)
+    add(interpreter.parent)
+    resolved_binary = interpreter.resolve()
+    add(resolved_binary.parent)
+    targets = _symlink_targets(interpreter)
+    resolved_bin = resolved_binary.parent
+    alias_prefixes: list[Path] = []
+    for target in targets:
+        # Only the selected bin and resolved runtime bin are automatic grants.
+        # Other launcher directories need an explicit operator tool path.
+        if target.parent.resolve() == resolved_bin:
+            add(target.parent, runtime_source=resolved_bin)
+        prefix = target.parent.parent
+        if target.parent.name == 'bin' and prefix.is_symlink() and prefix.resolve() == resolved_bin.parent:
+            alias_prefixes.append(prefix)
     version = next((match.group(1) for name in (interpreter.name, interpreter.resolve().name)
                     if (match := re.fullmatch(r'python(\d+\.\d+)(?:\.\d+)*', name))), None)
-    for prefix in dict.fromkeys((interpreter.parent.parent, interpreter.resolve().parent.parent)):
+    for prefix in dict.fromkeys((interpreter.parent.parent, resolved_bin.parent, *alias_prefixes)):
+        def add_prefix_path(path: Path) -> None:
+            source = (resolved_bin.parent / path.relative_to(prefix)
+                      if prefix in alias_prefixes else None)
+            add(path, runtime_source=source)
+
         configuration = prefix / 'pyvenv.cfg'
         prefix_version = version
         if configuration.is_file():
-            add(configuration)
+            add_prefix_path(configuration)
             if prefix_version is None:
                 # venv --copies leaves python/python3 as regular files,
                 # so resolving the binary cannot reveal its version.
@@ -236,7 +310,9 @@ def python_tool_paths(executable: str) -> list[str]:
                             break
         if prefix_version:
             for library in ('lib', 'lib64'):
-                add(prefix / library / ('python' + prefix_version))
+                library_path = prefix / library / ('python' + prefix_version)
+                if library_path.exists():
+                    add_prefix_path(library_path)
                 # The ELF loader needs the shared runtime beside the stdlib.
                 # Without it a hosted interpreter can silently fall back to a
                 # different system libpython with the same SONAME. Keep these
@@ -246,5 +322,5 @@ def python_tool_paths(executable: str) -> list[str]:
                                  f'libpython{prefix_version}.dylib'):
                     shared = prefix / library / filename
                     if shared.is_file():
-                        add(shared)
+                        add_prefix_path(shared)
     return paths

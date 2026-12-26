@@ -167,7 +167,7 @@ class TestExplicitUseClearsMarker:
             "core.project.project.PROJECTS_DIR", mgr.projects_dir,
         )
         monkeypatch.setattr(
-            "core.project.sessions.record_session", lambda *_a: None,
+            "core.project.sessions._record_session", lambda *_a: None,
         )
         monkeypatch.setattr(
             "core.project.sessions.awareness_lines",

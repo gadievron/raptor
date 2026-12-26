@@ -905,7 +905,7 @@ def _extract_prototypes_regex(
         r"(\w+)\s*\([^)]{0,4096}\)\s*;",
         re.MULTILINE,
     )
-    results = []
+    results: list[dict] = []
     seen = set()
     for m in proto_re.finditer(source):
         name = m.group(1)
@@ -1114,9 +1114,9 @@ def _build_type_reference_index(
     for type_name, fn_names in index.items():
         classified: list[tuple[str, str]] = []
         for fn_name in sorted(fn_names):
-            fn = fn_by_name.get(fn_name)
-            if fn:
-                usage = _classify_type_usage(fn, type_name, lang)
+            definition = fn_by_name.get(fn_name)
+            if definition:
+                usage = _classify_type_usage(definition, type_name, lang)
             else:
                 usage = "passthru"
             classified.append((fn_name, usage))
@@ -1798,8 +1798,8 @@ def _build_study_items(
         name = f["name"]
         if name not in doc_by_name and f.get("doc_comment"):
             doc_by_name[name] = f["doc_comment"]
-        prev = best_by_name.get(name)
-        if prev is None or f.get("body"):
+        previous_definition = best_by_name.get(name)
+        if previous_definition is None or f.get("body"):
             best_by_name[name] = f
 
     for f in best_by_name.values():
@@ -1890,7 +1890,7 @@ def _build_study_items(
 def _reinject_referenced_types(
     items: list[StudyItem],
     pre_filter_index: dict[str, StudyItem],
-    infra_types: set[str],
+    infra_types: set[str] | frozenset[str],
 ) -> list[StudyItem]:
     """Re-include struct definitions referenced by surviving items.
 
@@ -3119,7 +3119,7 @@ def _redb_mechanical_items(
     return merged
 
 
-def main() -> None:
+def main() -> int | None:
     ap = argparse.ArgumentParser(
         prog="raptor-study-prep",
         description="Phase 1 mechanical prep for /understand --study.",
@@ -3796,8 +3796,8 @@ def main() -> None:
                     tier0_headers.add(it.file)
 
             fn_declared_in: dict[str, set[str]] = {}
-            for p in all_prototypes:
-                fn_declared_in.setdefault(p["name"], set()).add(p["file"])
+            for prototype in all_prototypes:
+                fn_declared_in.setdefault(prototype["name"], set()).add(prototype["file"])
             for f in all_functions:
                 if f.get("file", "").endswith(tuple(_HEADER_EXTENSIONS)):
                     fn_declared_in.setdefault(f["name"], set()).add(f["file"])
@@ -3814,19 +3814,19 @@ def main() -> None:
         # Functions that return the target type — factories/accessors,
         # part of the API regardless of which header declares them.
         returns_type: set[str] = set()
-        for p in all_declared:
-            rt = p.get("return_type", "")
+        for declaration in all_declared:
+            rt = declaration.get("return_type", "")
             if rt:
                 rt_bare = re.sub(r"^(?:struct|union|enum)\s+", "", rt.lower())
                 if rt_bare in ident_exact:
-                    returns_type.add(p["name"])
+                    returns_type.add(declaration["name"])
 
         # Parameter dominance: functions where the target type is >=50%
         # of params (or appears >=2 times).  Works for lifecycle types
         # (cred, inode, dentry) — the type dominates the signature.
         param_dominant: set[str] = set()
-        for p in all_declared:
-            pts = p.get("param_types", [])
+        for declaration in all_declared:
+            pts = declaration.get("param_types", [])
             if not pts:
                 continue
             hits = sum(
@@ -3834,7 +3834,7 @@ def main() -> None:
                 if re.sub(r"^(?:struct|union|enum)\s+", "", pt.lower()) in ident_exact
             )
             if hits >= 2 or (hits and hits / len(pts) >= 0.5):
-                param_dominant.add(p["name"])
+                param_dominant.add(declaration["name"])
 
         # Body-mention: functions whose body references the target type.
         # Catches consumers that access the type through casts/dereferences
@@ -4165,6 +4165,8 @@ def main() -> None:
               f"({len(discovered_patterns)} patterns)", file=sys.stderr)
 
         _promote_to_project_concepts(patterns_path, output_dir)
+
+    return None
 
 
 def _subsystem_of(filepath: str) -> str:

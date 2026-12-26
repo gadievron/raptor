@@ -26,6 +26,9 @@ def test_streaming_save_matches_stdlib_artifact_format(tmp_path, monkeypatch, so
 def test_late_invalid_number_does_not_replace_existing_json(tmp_path):
     from core.json import save_json
 
+    # Keep the artifact directory distinct from shared test-fixture resources.
+    tmp_path = tmp_path / "artifact"
+    tmp_path.mkdir()
     path = tmp_path / "streamed.json"
     path.write_text('{"original":true}\n')
     data = {"rows": [{"id": index} for index in range(10000)], "invalid": float("nan")}

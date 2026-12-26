@@ -5,9 +5,13 @@ degrade is a skip, never an error."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from os import PathLike
 from pathlib import Path
 
 import pytest
+
+from core.testing.key_metadata import _owned_test_key_metadata
 
 from packages.binary_analysis.graph_store import (
     BinaryGraphStore,
@@ -26,6 +30,15 @@ def _key_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_graph_store_key_metadata(
+    _key_in_tmp: None, tmp_path: Path,
+) -> Iterator[None]:
+    """Retire the case's provenance metadata after its writers close."""
+    with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+        yield
+
+
 def _closed_store(db_path: Path, sha: str = "feed5678" * 8) -> None:
     store = BinaryGraphStore(db_path)
     try:
@@ -37,6 +50,7 @@ def _closed_store(db_path: Path, sha: str = "feed5678" * 8) -> None:
         store.close()
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_writer_close_stamps_and_verifies(tmp_path: Path):
     db = tmp_path / "graph" / "binary-graph.sqlite"
     _closed_store(db)
@@ -44,6 +58,7 @@ def test_writer_close_stamps_and_verifies(tmp_path: Path):
     assert verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_graph_connection_exit_restamps(tmp_path: Path):
     # The mutate-then-close cycle: a later legitimate write through
     # graph_connection re-stamps over the NEW content.
@@ -57,6 +72,7 @@ def test_graph_connection_exit_restamps(tmp_path: Path):
     assert verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_tampered_db_bytes_fail(tmp_path: Path):
     db = tmp_path / "graph.sqlite"
     _closed_store(db)
@@ -69,6 +85,7 @@ def test_tampered_db_bytes_fail(tmp_path: Path):
     assert not verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_legacy_store_without_sidecar_fails(tmp_path: Path):
     db = tmp_path / "graph.sqlite"
     _closed_store(db)
@@ -76,6 +93,7 @@ def test_legacy_store_without_sidecar_fails(tmp_path: Path):
     assert not verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_tampered_sidecar_token_fails(tmp_path: Path):
     import json
     db = tmp_path / "graph.sqlite"
@@ -87,6 +105,7 @@ def test_tampered_sidecar_token_fails(tmp_path: Path):
     assert not verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_replayed_sidecar_from_another_store_fails(tmp_path: Path):
     # A valid sidecar copied next to a DIFFERENT (planted) db binds
     # the wrong content hash.
@@ -99,6 +118,7 @@ def test_replayed_sidecar_from_another_store_fails(tmp_path: Path):
     assert not verify_graph_store(db_b)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_pending_journal_blocks_verify_and_stamp(tmp_path: Path):
     # A non-empty -wal sibling changes the store's EFFECTIVE content
     # without changing the db hash: neither verify nor a fresh stamp
@@ -117,6 +137,7 @@ def test_pending_journal_blocks_verify_and_stamp(tmp_path: Path):
     assert verify_graph_store(db)
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_sidecar_write_failure_warns_with_demotion_and_remedy(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
@@ -136,10 +157,17 @@ def test_sidecar_write_failure_warns_with_demotion_and_remedy(
 
     real_save = json_utils.save_json
 
-    def _failing_save(path: Path, *args: object, **kwargs: object):
+    def _failing_save(
+        path: str | Path, data: object, mode: int | None = None, *,
+        sort_keys: bool = False, stream: bool = False,
+        _descriptor_scope: object | None = None,
+    ) -> None:
         if str(path).endswith(".provenance.json"):
             raise OSError(28, "No space left on device")
-        return real_save(path, *args, **kwargs)
+        return real_save(
+            path, data, mode, sort_keys=sort_keys, stream=stream,
+            _descriptor_scope=_descriptor_scope,
+        )
 
     monkeypatch.setattr(json_utils, "save_json", _failing_save)
     with caplog.at_level(
@@ -175,6 +203,7 @@ def _snapshot_edge_names(
     ]
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_verified_snapshot_serves_stamped_edges(tmp_path: Path):
     db = tmp_path / "graph.sqlite"
     _closed_store(db)
@@ -184,6 +213,7 @@ def test_verified_snapshot_serves_stamped_edges(tmp_path: Path):
         assert snapshot.summary()["latest_snapshot"]["binary_path"] == "/bin/test"
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_swap_after_verify_is_not_served(tmp_path: Path):
     """The finding's repro: verify passes on the legitimate store, the
     run-dir writer then swaps in an attacker db (the legit sidecar
@@ -210,6 +240,7 @@ def test_swap_after_verify_is_not_served(tmp_path: Path):
         assert snapshot is None
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_snapshot_reads_survive_source_swap(tmp_path: Path):
     """Once the snapshot is open, every query reads the private copy:
     rewriting or deleting the source mid-consumption changes nothing —
@@ -224,6 +255,7 @@ def test_snapshot_reads_survive_source_swap(tmp_path: Path):
         assert _snapshot_edge_names(snapshot) == [("func_a", "func_b")]
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_planted_wal_is_ignored_not_folded(tmp_path: Path):
     """A -wal planted next to a hash-matching db can only be foreign
     (stamping refuses pending journals, so the stamped bytes were
@@ -243,6 +275,7 @@ def test_planted_wal_is_ignored_not_folded(tmp_path: Path):
     assert wal.read_bytes() == b"planted frames"
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_unstamped_and_tampered_stores_yield_none(tmp_path: Path):
     db = tmp_path / "graph.sqlite"
     _closed_store(db)
@@ -259,6 +292,7 @@ def test_unstamped_and_tampered_stores_yield_none(tmp_path: Path):
         assert snapshot is None
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_oversize_store_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
@@ -271,6 +305,7 @@ def test_oversize_store_is_refused(
         assert snapshot is None
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_symlinked_db_is_refused(tmp_path: Path):
     db = tmp_path / "graph.sqlite"
     _closed_store(db)
@@ -283,6 +318,7 @@ def test_symlinked_db_is_refused(tmp_path: Path):
         assert snapshot is None
 
 
+@pytest.mark.usefixtures("_owned_graph_store_key_metadata")
 def test_snapshot_scratch_dir_is_removed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
@@ -293,8 +329,11 @@ def test_snapshot_scratch_dir_is_removed(
     created: list[str] = []
     real_mkdtemp = tempfile.mkdtemp
 
-    def _recording_mkdtemp(*args: object, **kwargs: object) -> str:
-        path = real_mkdtemp(*args, **kwargs)  # type: ignore[arg-type]
+    def _recording_mkdtemp(
+        suffix: str | None = None, prefix: str | None = None,
+        dir: str | PathLike[str] | None = None,
+    ) -> str:
+        path = real_mkdtemp(suffix=suffix, prefix=prefix, dir=dir)
         created.append(path)
         return path
 

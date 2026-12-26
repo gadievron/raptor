@@ -7,6 +7,8 @@ provenance from resumed runs is surfaced.
 
 from __future__ import annotations
 
+import pytest
+
 import json
 from pathlib import Path
 
@@ -477,3 +479,6 @@ class TestValidatePostpassSkipSurfaced:
         assert "IMPORTANT" not in followup
         assert "curl" not in report["summary"]
         assert str(out / "findings-graded.json") in followup
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

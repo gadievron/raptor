@@ -29,14 +29,17 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from .sweep import SweepResult
+
 from core.smt_solver._validation import require_bool
+from core.smt_solver.call_arguments import non_code_spans
 
 logger = logging.getLogger(__name__)
 _PREDICATE_JOIN_RE = re.compile(r"(?:and|or)\b", re.IGNORECASE)
 
 
 def _require_condition_text(text: Any) -> str:
-    if not isinstance(text, str) or not text.strip():
+    if not isinstance(text, str) or not str.strip(text):
         raise ValueError("path-condition text must be a non-empty string")
     return text
 
@@ -73,20 +76,20 @@ def _trace_conditions(raw: Any, source: str) -> list[PathCondition]:
     if not isinstance(raw, list):
         raise ValueError("path_conditions must be a string or a list")
     conditions = []
-    for value in raw:
+    for value in list.__iter__(raw):
         if isinstance(value, str):
             conditions.append(PathCondition(_require_condition_text(value), source=source))
         elif isinstance(value, dict):
             conditions.append(PathCondition(
-                _require_condition_text(value.get("text")),
-                negated=value.get("negated", False), source=source,
+                _require_condition_text(dict.get(value, "text")),
+                negated=dict.get(value, "negated", False), source=source,
             ))
         else:
             raise ValueError("each path condition must be a string or a text record")
     return conditions
 
 
-def extract_conditions_from_flow_trace(
+def _extract_conditions_from_flow_trace(
     trace: dict[str, Any],
 ) -> list[PathCondition]:
     """Extract branch conditions from a flow trace's steps.
@@ -104,21 +107,25 @@ def extract_conditions_from_flow_trace(
         raise ValueError("flow trace must be a dictionary")
     conditions = []
 
-    raw_steps = trace.get("steps", trace.get("hops", []))
+    raw_steps = dict.get(trace, "steps", dict.get(trace, "hops", []))
     if not isinstance(raw_steps, list):
         # LLM-authored traces can carry ``steps: null`` or scalar
         # shapes; degrade to no steps rather than raising.
         raw_steps = []
-    for step in raw_steps:
+    for step in list.__iter__(raw_steps):
         if not isinstance(step, dict):
             # LLM-authored traces can carry malformed steps.
             continue
+        source = dict.get(step, "definition", dict.get(step, "file", ""))
+        if isinstance(source, str):
+            source = source if str.__len__(source) else ""
+        else:
+            source = source or ""
         conditions.extend(_trace_conditions(
-            step.get("path_conditions", []),
-            step.get("definition", step.get("file", "")) or "",
+            dict.get(step, "path_conditions", []), source,
         ))
 
-    conditions.extend(_trace_conditions(trace.get("path_conditions", []), "trace"))
+    conditions.extend(_trace_conditions(dict.get(trace, "path_conditions", []), "trace"))
 
     return conditions
 
@@ -167,7 +174,7 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
     return _PREDICATE_JOIN_RE.match(text, right) is None
 
 
-def extract_conditions_from_hypothesis(
+def _extract_conditions_from_hypothesis(
     hypothesis: str,
 ) -> list[PathCondition]:
     """Best-effort extraction of branch conditions from LLM hypothesis text.
@@ -225,6 +232,41 @@ def extract_conditions_from_hypothesis(
     return conditions
 
 
+def _annotation_condition_parts(text: str) -> list[str]:
+    """Split metadata separators without changing a condition's contents.
+
+    Incomplete literals or groups remain one complete record for downstream
+    handling rather than contributing a shortened collection of predicates.
+    """
+    spans = iter(non_code_spans(text))
+    opaque = next(spans, None)
+    closing = {"(": ")", "[": "]", "{": "}"}
+    stack: list[str] = []
+    parts: list[str] = []
+    start = index = 0
+    while index < len(text):
+        if opaque is not None and index == opaque.start:
+            if not opaque.closed:
+                return [text]
+            index = opaque.end
+            opaque = next(spans, None)
+            continue
+        char = text[index]
+        if char in closing:
+            stack.append(closing[char])
+        elif char in ")]}":
+            if not stack or stack.pop() != char:
+                return [text]
+        elif char == ";" and not stack:
+            parts.append(text[start:index])
+            start = index + 1
+        index += 1
+    if stack:
+        return [text]
+    parts.append(text[start:])
+    return parts
+
+
 def extract_conditions_from_annotation(
     annotation_metadata: dict[str, str],
     annotation_body: str = "",
@@ -232,45 +274,128 @@ def extract_conditions_from_annotation(
     """Extract conditions from annotation metadata and body."""
     conditions = []
 
-    cond_str = annotation_metadata.get("path_conditions", "")
+    cond_str = dict.get(annotation_metadata, "path_conditions", "")
+    if isinstance(cond_str, str):
+        cond_str = str.__str__(cond_str)
     if cond_str:
-        for part in cond_str.split(";"):
+        for part in _annotation_condition_parts(cond_str):
             part = part.strip()
             if part:
                 conditions.append(PathCondition(
                     text=part, source="annotation",
                 ))
 
+    if isinstance(annotation_body, str):
+        annotation_body = str.__str__(annotation_body)
     if annotation_body:
-        conditions.extend(extract_conditions_from_hypothesis(annotation_body))
+        conditions.extend(_extract_conditions_from_hypothesis(annotation_body))
 
     return conditions
+
+
+def _feasibility_from_sweep(
+    result: SweepResult, condition_snapshot: list[PathCondition],
+) -> FeasibilityResult:
+    """Format stored sweep-result data without invoking container overrides."""
+    # The sweep's outcome is about claim admission; these explicit
+    # details answer only the mathematical question about our inputs.
+    errors = list.copy(result.errors)
+    raw_details = result.details
+    details = dict(dict.items(raw_details)) if raw_details is not None else {}
+    raw_output = result.raw_output
+    if isinstance(raw_output, str):
+        raw_output = str.__str__(raw_output)
+    outcome = str.__str__(result.outcome)
+    if errors:
+        return FeasibilityResult(
+            conditions=condition_snapshot,
+            reasoning=raw_output or "SMT path-condition query failed",
+            error="; ".join(errors),
+        )
+    if details.get("smt_available") is False:
+        return FeasibilityResult(
+            conditions=condition_snapshot, reasoning="SMT solver unavailable",
+        )
+    unknown = details.get("unknown")
+    if isinstance(unknown, list):
+        unknown = list.copy(unknown)
+    unknown_reasons = details.get("unknown_reasons")
+    if isinstance(unknown_reasons, list):
+        unknown_reasons = list.copy(unknown_reasons)
+    partial = bool(unknown or unknown_reasons)
+    scope = details.get("oracle_scope")
+    if isinstance(scope, str):
+        scope = str.__str__(scope)
+    if scope == "supplied-predicates":
+        feasible = details.get("feasible")
+        return FeasibilityResult(
+            feasible=feasible if isinstance(feasible, bool) and not (feasible and partial) else None,
+            conditions=condition_snapshot,
+            reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
+                       if feasible is True and partial else raw_output or "predicate feasibility observation"),
+        )
+    if outcome == "confirmed":
+        return FeasibilityResult(
+            feasible=None if partial else True,
+            conditions=condition_snapshot,
+            reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
+                       if partial else raw_output or "conditions are satisfiable"),
+        )
+    if outcome == "refuted":
+        return FeasibilityResult(
+            feasible=False,
+            conditions=condition_snapshot,
+            reasoning=raw_output or "conditions are unsatisfiable",
+        )
+    return FeasibilityResult(
+        feasible=None,
+        conditions=condition_snapshot,
+        reasoning=raw_output or "inconclusive",
+        error="; ".join(errors) if errors else "",
+    )
+
+
+
+def _condition_transport_payload(condition: PathCondition) -> str | dict[str, Any]:
+    """Snapshot stored characters for the exact-type JSON boundary.
+
+    Keep the public condition conversion and the original condition object
+    unchanged. Its validation still runs before payload normalization.
+    """
+    payload = condition.to_smt_condition()
+    if isinstance(payload, str):
+        return str.__str__(payload)
+    record = dict(dict.items(payload))
+    record["text"] = str.__str__(record["text"])
+    return record
 
 
 def check_path_feasibility(
     conditions: Sequence[PathCondition],
     *,
-    profile: dict[str, Any] | None = None,
+    profile: str | None = None,
 ) -> FeasibilityResult:
     """Check whether a set of path conditions are jointly satisfiable.
 
     Delegates to the validate-path SMT verb via run_smt_sweep.
     Returns a FeasibilityResult with the solver's verdict.
     """
-    if not conditions:
-        return FeasibilityResult(
-            feasible=None,
-            reasoning="no conditions to check",
-        )
-
+    condition_snapshot: list[PathCondition] = []
     try:
-        smt_conditions = [c.to_smt_condition() for c in conditions]
+        condition_snapshot = list(conditions)
+        conditions = condition_snapshot
+        if not conditions:
+            return FeasibilityResult(
+                feasible=None,
+                reasoning="no conditions to check",
+            )
+        smt_conditions = [_condition_transport_payload(c) for c in conditions]
 
         from .sweep import run_smt_sweep
 
         smt_args: dict[str, Any] = {"conditions": smt_conditions}
-        if profile:
-            smt_args["profile"] = profile
+        if profile is not None:
+            smt_args["profile"] = str.__str__(profile)
 
         result = run_smt_sweep(
             file_path="(path-check)",
@@ -279,65 +404,29 @@ def check_path_feasibility(
             smt_args=smt_args,
         )
 
-        # The sweep's outcome is about claim admission; these explicit
-        # details answer only the mathematical question about our inputs.
-        details = result.details or {}
-        if result.errors:
-            return FeasibilityResult(
-                conditions=list(conditions),
-                reasoning=result.raw_output or "SMT path-condition query failed",
-                error="; ".join(result.errors),
-            )
-        if details.get("smt_available") is False:
-            return FeasibilityResult(
-                conditions=list(conditions), reasoning="SMT solver unavailable",
-            )
-        partial = bool(details.get("unknown") or details.get("unknown_reasons"))
-        if details.get("oracle_scope") == "supplied-predicates":
-            feasible = details.get("feasible")
-            return FeasibilityResult(
-                feasible=feasible if isinstance(feasible, bool) and not (feasible and partial) else None,
-                conditions=list(conditions),
-                reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
-                           if feasible is True and partial else result.raw_output or "predicate feasibility observation"),
-            )
-        if result.outcome == "confirmed":
-            return FeasibilityResult(
-                feasible=None if partial else True,
-                conditions=list(conditions),
-                reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
-                           if partial else result.raw_output or "conditions are satisfiable"),
-            )
-        if result.outcome == "refuted":
-            return FeasibilityResult(
-                feasible=False,
-                conditions=list(conditions),
-                reasoning=result.raw_output or "conditions are unsatisfiable",
-            )
-        return FeasibilityResult(
-            feasible=None,
-            conditions=list(conditions),
-            reasoning=result.raw_output or "inconclusive",
-            error="; ".join(result.errors) if result.errors else "",
-        )
+        return _feasibility_from_sweep(result, condition_snapshot)
 
     except Exception as exc:
+        try:
+            detail = str(exc)
+        except Exception:
+            detail = "exception detail unavailable"
         return FeasibilityResult(
             feasible=None,
-            conditions=list(conditions),
-            reasoning="path-condition query incomplete: " + str(exc),
-            error=str(exc),
+            conditions=condition_snapshot,
+            reasoning="path-condition query incomplete: " + detail,
+            error=detail,
         )
 
 
 def check_flow_trace_feasibility(
     trace: dict[str, Any],
     *,
-    profile: dict[str, Any] | None = None,
+    profile: str | None = None,
 ) -> FeasibilityResult:
     """Check feasibility of a single flow trace's path conditions."""
     try:
-        conditions = extract_conditions_from_flow_trace(trace)
+        conditions = _extract_conditions_from_flow_trace(trace)
     except (ValueError, TypeError) as exc:
         return FeasibilityResult(
             feasible=None, reasoning="invalid path-condition metadata", error=str(exc),

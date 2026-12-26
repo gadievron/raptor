@@ -60,14 +60,14 @@ def _finding_text(finding: dict[str, Any]) -> str:
     return " ".join(parts)
 
 
-def finding_is_confirmed(finding: dict[str, Any]) -> bool:
+def _finding_is_confirmed(finding: dict[str, Any]) -> bool:
     status = str(
         finding.get("status") or finding.get("verdict") or "",
     ).lower()
     return status in _CONFIRMED_STATUSES
 
 
-def finding_is_token_premised(
+def _finding_is_token_premised(
     finding: dict[str, Any], token_map: dict[str, Any],
 ) -> bool:
     """Whether *finding* rests on the learned token-check premise.
@@ -126,9 +126,9 @@ def sweep_seeds_for_finding(
     ``entries`` list, and ``derived_from_target`` records that claim
     and disproof embed target-derived names.
     """
-    if not finding_is_confirmed(finding):
+    if not _finding_is_confirmed(finding):
         return []
-    if not finding_is_token_premised(finding, token_map):
+    if not _finding_is_token_premised(finding, token_map):
         return []
 
     checks = ", ".join(

@@ -11,7 +11,7 @@ import pytest
 from core.dataflow.corpus_metrics import (
     Metrics,
     PIVOT_GATE_THRESHOLD,
-    check_pivot_gate,
+    _check_pivot_gate,
     compute,
     main,
     render,
@@ -121,21 +121,21 @@ def test_compute_collects_fp_categories(tmp_path: Path):
 
 def test_check_pivot_gate_passes_above_threshold():
     m = Metrics(fp_categories=Counter({FP_MISSING_SANITIZER_MODEL: 3, FP_DEAD_CODE: 1}))
-    ok, msg = check_pivot_gate(m)
+    ok, msg = _check_pivot_gate(m)
     assert ok
     assert "75.0%" in msg or "75%" in msg
 
 
 def test_check_pivot_gate_fails_below_threshold():
     m = Metrics(fp_categories=Counter({FP_MISSING_SANITIZER_MODEL: 0, FP_DEAD_CODE: 10}))
-    ok, msg = check_pivot_gate(m)
+    ok, msg = _check_pivot_gate(m)
     assert not ok
     assert "BELOW" in msg
 
 
 def test_check_pivot_gate_undefined_when_no_fps():
     m = Metrics()
-    ok, msg = check_pivot_gate(m)
+    ok, msg = _check_pivot_gate(m)
     assert not ok
     assert "no FPs" in msg
 
@@ -144,7 +144,7 @@ def test_check_pivot_gate_at_exact_threshold():
     msm = int(PIVOT_GATE_THRESHOLD * 10)  # 1
     other = 10 - msm  # 9
     m = Metrics(fp_categories=Counter({FP_MISSING_SANITIZER_MODEL: msm, FP_DEAD_CODE: other}))
-    ok, _ = check_pivot_gate(m)
+    ok, _ = _check_pivot_gate(m)
     assert ok
 
 

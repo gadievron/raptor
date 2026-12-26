@@ -915,7 +915,103 @@ class TestStatusWriteback:
 
 # ── per-artifact checklist slots ─────────────────────────────────────
 
+@pytest.fixture
+def _owned_direct_slot_frame_metadata(_isolated_frame_key, monkeypatch, tmp_path):
+    """Retire only healthy metadata from the six direct frame roundtrips."""
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    import os
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before further imports or mutex use.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as private_store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+    from core.inventory import checklist_frame_mac
+
+    pid, thread, task = os.getpid(), descriptors.threading.get_ident(), descriptors._task()
+    environment = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME"))
+    assert environment[1] == str(tmp_path / "xdg-data")
+    expected_key_path = tmp_path / "xdg-data" / "raptor" / "checklist-frame-mac.key"
+    assert checklist_frame_mac._key_path() == expected_key_path
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert os.getpid() == pid
+        assert descriptors.threading.get_ident() == thread and descriptors._task() is task
+        assert tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME")) == environment
+        assert private_store._STORE is None and private_store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None and native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None and descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry and not descriptors._ACTIVE
+    # Original write/read operations create their metadata scope lazily.
+    try:
+        yield
+    finally:
+        mac_key._normal_denial_process()
+        assert os.getpid() == pid
+        assert descriptors.threading.get_ident() == thread and descriptors._task() is task
+        with mac_key._NORMAL_DENIAL_LOCK:
+            require_clean_phase()
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            scope = mac_key._NORMAL_METADATA_SCOPE
+            if scope is None:
+                assert not registry and not descriptors._ACTIVE
+            else:
+                assert type(scope) is descriptors._ProcessMetadataScope
+                assert scope.pid == pid and scope.thread == thread and scope.task is task
+                scope.require_cleanup_owner()
+                scope.require_active()
+                assert descriptors._ACTIVE == {scope}
+                owned = tuple(registry.items())
+                assert len(owned) <= 1
+                if owned:
+                    expected = mac_key._retained_fd_identity(
+                        os.stat(expected_key_path, follow_symlinks=False))
+                    assert owned[0][0] == expected
+                tokens = []
+                for identity, owner in owned:
+                    assert type(owner) is mac_key._NormalKeyDenialRecord
+                    assert owner.identity == identity
+                    owner.require_current()
+                    for record in owner.records:
+                        token = record["child_token"]
+                        assert token.scope is scope
+                        tokens.append(token)
+                assert len(tokens) == len(scope.records)
+                assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                faults = []
+                for _, owner in owned:
+                    faults.extend(mac_key._retire_key_fd_records(owner.records))
+                faults.extend(scope.retire())
+                assert not faults, "owned metadata retirement failed; worker must exit"
+                assert scope.closed and scope not in descriptors._ACTIVE
+                assert all(token.state == "closed" for token in tokens)
+                for identity, owner in owned:
+                    assert registry[identity] is owner
+                    del registry[identity]
+                mac_key._NORMAL_METADATA_SCOPE = None
+
+
 class TestChecklistSlots:
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_roundtrip_stamps_identity(self, tmp_path):
         out = tmp_path / "out"
         out.mkdir()
@@ -935,6 +1031,7 @@ class TestChecklistSlots:
         assert list_artifact_checklists(out) == [
             "sha256-abcdef0123456789"]
 
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_same_stem_different_artifacts_do_not_collide(self, tmp_path):
         out = tmp_path / "out"
         out.mkdir()
@@ -967,6 +1064,7 @@ class TestChecklistSlots:
     # ── frame authentication on the slot (key isolation + warn-once
     #    resets come from this suite's autouse conftest fixture) ──────
 
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_write_mints_verified_frame_reader_pops_token(
             self, tmp_path):
         from core.inventory import checklist_frame_mac as cm
@@ -984,6 +1082,7 @@ class TestChecklistSlots:
         assert loaded["total_items"] == 3
         assert cm.FRAME_TOKEN_KEY not in loaded
 
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_tampered_slot_refused(self, tmp_path, caplog):
         """An in-place edit under a kept token reads as absent — the
         safe degrade direction for a coverage denominator — with a
@@ -1022,6 +1121,7 @@ class TestChecklistSlots:
             and rec.levelname == "WARNING"
             for rec in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_cross_slot_copy_lands_relocated(
             self, tmp_path, caplog):
         """A frame minted for a sibling slot must not verify here:
@@ -1041,6 +1141,7 @@ class TestChecklistSlots:
         assert loaded["total_items"] == 4
         assert "minted for a different slot" in caplog.text
 
+    @pytest.mark.usefixtures("_owned_direct_slot_frame_metadata")
     def test_stale_input_token_never_reserialised(
             self, tmp_path):
         """A token riding in on the input document is replaced by a

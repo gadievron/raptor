@@ -60,7 +60,7 @@ from core.json import load_json
 from core.sarif.parser import ArtifactUriResolver, ResultRuleResolver, _result_rule_id, _thread_flow_location, get_result_rule, get_run_execution_diagnostics, rule_default_level
 from core.run.scratch import scratch_dir
 
-from ._util import safe_join
+from ._util import _safe_join
 from .run_memo import BoundedMemo
 from .sweep import SweepResult
 from core.security.env_sanitisation import safe_subprocess_env
@@ -1650,7 +1650,7 @@ _STOP_WORDS = frozenset({
 })
 
 
-def extract_hypothesis_identifiers(
+def _extract_hypothesis_identifiers(
     hypothesis: str,
     source_text: str,
     function_name: str = "",
@@ -1975,7 +1975,7 @@ def run_compiler_analyzer_sweep(
             f"no compiler diagnostic mapping for {cwe or '<no CWE>'}",
         )
 
-    full_path = safe_join(target_path, file_path)
+    full_path = _safe_join(target_path, file_path)
     if full_path is None:
         return _error(
             file_path, function_name, f"path escapes target: {file_path}",
@@ -2164,7 +2164,7 @@ def run_compiler_analyzer_sweep(
     got_src = read_text_capped(full_path)
     source_text = "" if got_src is None else got_src[0]
     source_lines = source_text.split("\n")  # line-model: read_text_capped universal-newline read above
-    identifiers = extract_hypothesis_identifiers(
+    identifiers = _extract_hypothesis_identifiers(
         hypothesis, source_text, function_name,
     )
     details["hypothesis_identifiers"] = identifiers

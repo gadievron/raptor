@@ -7,7 +7,9 @@ and produces ConditionEdge records for every conditional branch.
 
 from __future__ import annotations
 
+import ast
 import re
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -79,6 +81,40 @@ def extract_references(text: str) -> frozenset[str]:
         "sizeof", "typeof", "void", "int", "char", "long", "unsigned",
         "signed", "short", "double", "float", "const", "struct",
     })
+    # Literal and comment text is not a variable reference. Python CFG
+    # producers retain exact condition fragments, including multiline
+    # fragments whose surrounding parentheses are outside the AST span.
+    # Other expressions keep the existing cross-language heuristic.
+    if any(mark in text for mark in ("'", '"', "#")):
+        try:
+            # Parsing target text must not echo source-bearing diagnostics.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                expression = ast.parse("(" + text + "\n)", mode="eval")
+        except (SyntaxError, ValueError, RecursionError):
+            pass
+        else:
+            nodes = list(ast.walk(expression))
+            # Keep the existing dotted-token + root shape, without adding
+            # intermediate attributes that were never separate tokens.
+            intermediate = {
+                id(node.value) for node in nodes
+                if isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Attribute)
+            }
+            expression_refs: set[str] = set()
+            for node in nodes:
+                if isinstance(node, ast.Name) and node.id not in keywords:
+                    expression_refs.add(node.id)
+                elif isinstance(node, ast.Attribute) and id(node) not in intermediate:
+                    parts = []
+                    attribute_base: ast.expr = node
+                    while isinstance(attribute_base, ast.Attribute):
+                        parts.append(attribute_base.attr)
+                        attribute_base = attribute_base.value
+                    if isinstance(attribute_base, ast.Name):
+                        expression_refs.add(".".join([attribute_base.id, *reversed(parts)]))
+            return frozenset(expression_refs)
     refs: set[str] = set()
     for m in _IDENT_RE.finditer(text):
         name = m.group(1)

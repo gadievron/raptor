@@ -1,0 +1,30 @@
+name: Prepare private Linux test temporary directories
+description: Validate a local owned parent and publish separate startup and pytest temp roots.
+runs:
+  using: composite
+  steps:
+    - name: Admit private temporary directories
+      shell: bash
+      run: |
+        set -euo pipefail
+        parent="$(
+          python3 -I -S -B - <<'PY_PARENT'
+        import os
+        import pwd
+        
+        if "RAPTOR_CI_TEMP_PARENT" in os.environ:
+            parent = os.environ["RAPTOR_CI_TEMP_PARENT"]
+        else:
+            try:
+                parent = pwd.getpwuid(os.geteuid()).pw_dir
+            except (KeyError, OSError):
+                raise SystemExit("no account temporary-parent locator for the effective UID")
+        if (not isinstance(parent, str) or not parent or not parent.startswith("/")
+                or parent.startswith("//") or "\r" in parent or "\n" in parent or "\0" in parent
+                or any(part in (".", "..") for part in parent.split("/"))
+                or parent == "/run" or parent.startswith("/run/")):
+            raise SystemExit("temporary-parent locator must be an unambiguous absolute non-/run path")
+        print(parent)
+        PY_PARENT
+        )"
+        python3 -I -S -B "$GITHUB_ACTION_PATH/../../scripts/ci_safe_temp.py" --env-file "$GITHUB_ENV" --parent "$parent"

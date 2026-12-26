@@ -227,7 +227,7 @@ def snapshot_stats() -> dict:
         return _STATS.as_dict()
 
 
-def sink_classes_for_rule(rule_id: str, cwe: str | None = None) -> frozenset:
+def _sink_classes_for_rule(rule_id: str, cwe: str | None = None) -> frozenset:
     """Map a scanner rule id (and optional explicit CWE) to the
     smt_barrier sink classes it concerns. Empty frozenset = the
     prescreen does not apply (no danger model)."""
@@ -419,7 +419,7 @@ def prescreen_finding(
     return non-refuting results. Checking every path's charset exclusion
     does not establish the sink interpretation needed for source refutation.
     """
-    sink_classes = sink_classes_for_rule(rule_id, cwe)
+    sink_classes = _sink_classes_for_rule(rule_id, cwe)
     if not sink_classes or not paths:
         return None
     # The charset (guard) proof needs z3's string theory; the

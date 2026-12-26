@@ -4,7 +4,9 @@ import base64
 import json
 import csv
 import hashlib
-import importlib.util
+import importlib
+import sys
+from unittest.mock import patch as _import_path_patch
 import io
 from pathlib import Path
 import struct
@@ -18,9 +20,14 @@ from core.testing.module_bindings import patch_module_attribute
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("prune_windows_helpers", ROOT / ".devcontainer/prune-windows-helpers.py")
-PRUNE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PRUNE)
+_expected_tool = (ROOT / '.devcontainer/prune-windows-helpers.py').resolve()
+with _import_path_patch.object(sys, 'path', [str(_expected_tool.parent), *sys.path]):
+    PRUNE = importlib.import_module('prune-windows-helpers')
+if PRUNE.__file__ is None or Path(PRUNE.__file__).resolve() != _expected_tool:
+    raise ImportError('Windows packaging helper belongs to a different checkout')
+if (PRUNE.__spec__ is None or PRUNE.__spec__.origin is None
+        or Path(PRUNE.__spec__.origin).resolve() != _expected_tool):
+    raise ImportError('Windows packaging helper has a foreign import origin')
 
 
 @pytest.fixture(autouse=True)
@@ -277,3 +284,27 @@ def test_wheel_inspection_scratch_is_contained_and_cleaned(tmp_path, monkeypatch
     PRUNE.wheel_helpers(path)
     assert parents
     assert not list(path.parent.glob("wheel-pe-*"))
+
+
+@pytest.mark.parametrize("missing", ["end_lineno", "end_col_offset"])
+def test_incomplete_bundle_checksum_location_refuses_without_mutation(tmp_path, monkeypatch, missing):
+    path, manifest, cache, record, _ = virtualenv_bundle(tmp_path)
+    binding = PRUNE.bundle_checksum(path)
+    assert binding is not None
+    before = {target: target.read_bytes() for target in (path, manifest, cache, record)}
+    original_parse = ast.parse
+
+    def without_end_position(*args, **kwargs):
+        tree = original_parse(*args, **kwargs)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant):
+                setattr(node, missing, None)
+        return tree
+
+    with monkeypatch.context() as scoped:
+        patch_module_attribute(scoped, PRUNE, "ast", "parse", without_end_position)
+        assert ast.parse is original_parse
+        with pytest.raises(ValueError, match="virtualenv bundle checksum location is incomplete"):
+            PRUNE.refresh_bundle_checksum(path, binding)
+    assert ast.parse is original_parse
+    assert {target: target.read_bytes() for target in before} == before

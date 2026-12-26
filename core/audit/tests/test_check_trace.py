@@ -14,6 +14,9 @@ from core.audit.refutation_source import SourceIdentity
 from core.audit.sweep import SweepResult
 from core.audit.verification_results import ToolChainResult
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/check_trace/observations.json").read_text())
 
 

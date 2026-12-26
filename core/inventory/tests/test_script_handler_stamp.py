@@ -20,7 +20,7 @@ import pytest
 from core.inventory.builder import build_inventory
 from core.inventory.script_handler import (
     SCRIPT_HANDLER_FIELD,
-    interstitial_is_handler,
+    _interstitial_is_handler,
     script_handler_stamp,
     stamp_script_handler_items,
 )
@@ -235,12 +235,12 @@ class TestStampHelpers:
         assert SCRIPT_HANDLER_FIELD not in items[0]
 
     def test_classifier_dispatch(self):
-        assert interstitial_is_handler("php", "$x = $_GET['q'];\n") is True
-        assert interstitial_is_handler(
+        assert _interstitial_is_handler("php", "$x = $_GET['q'];\n") is True
+        assert _interstitial_is_handler(
             "php", "include_once('lib/a.php');\n") is False
         # Non-script languages never classify as handler.
-        assert interstitial_is_handler("c", "$x = $_GET['q'];\n") is False
-        assert interstitial_is_handler("", "$x = 1;\n") is False
+        assert _interstitial_is_handler("c", "$x = $_GET['q'];\n") is False
+        assert _interstitial_is_handler("", "$x = 1;\n") is False
 
     def test_bool_line_numbers_are_not_spans(self):
         # JSON true/false decode as Python bools; a forged
@@ -473,7 +473,7 @@ class TestSpanReconciliation:
         import logging
 
         from core.inventory.script_handler import (
-            reconcile_interstitial_items,
+            _reconcile_interstitial_items,
         )
         items = [
             {"kind": "function", "name": "f",
@@ -486,7 +486,7 @@ class TestSpanReconciliation:
                    "  return $v;\n}\n$c = $_POST['cmd'];\nsystem($c);\n")
         with caplog.at_level(
                 logging.WARNING, logger="core.inventory.script_handler"):
-            changed = reconcile_interstitial_items(
+            changed = _reconcile_interstitial_items(
                 items, "php", content, path="lib/thing.php")
         assert changed is True
         # The warning names the record (escaped path), so an operator
@@ -507,7 +507,7 @@ class TestSpanReconciliation:
 
     def test_reconcile_keeps_matching_geometry_untouched(self):
         from core.inventory.script_handler import (
-            reconcile_interstitial_items,
+            _reconcile_interstitial_items,
         )
         items = [
             {"kind": "function", "name": "f",
@@ -522,7 +522,7 @@ class TestSpanReconciliation:
         snapshot = [dict(it) for it in items]
         content = ("<?php\ninclude 'a.php';\nfunction f($v) {\n"
                    "  return $v;\n}\n$c = $_POST['cmd'];\nsystem($c);\n")
-        assert reconcile_interstitial_items(items, "php", content) is False
+        assert _reconcile_interstitial_items(items, "php", content) is False
         assert items == snapshot
 
     def test_non_script_plant_gets_no_hash_minted(self, tmp_path):
@@ -557,10 +557,10 @@ class TestSpanReconciliation:
 
     def test_reconcile_is_a_no_op_outside_script_languages(self):
         from core.inventory.script_handler import (
-            reconcile_interstitial_items,
+            _reconcile_interstitial_items,
         )
         items = [{"kind": "interstitial", "name": "interstitial:9-9",
                   "line_start": 9, "line_end": 9}]
         snapshot = [dict(it) for it in items]
-        assert reconcile_interstitial_items(items, "c", "int x;\n") is False
+        assert _reconcile_interstitial_items(items, "c", "int x;\n") is False
         assert items == snapshot

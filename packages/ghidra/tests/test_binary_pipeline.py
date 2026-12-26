@@ -7,11 +7,23 @@ bookmarks_bridge, SCA binary_imports.
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.ghidra.model import (
     REDatabase,
     REFunction,
     REXref,
 )
+
+
+@pytest.fixture
+def _owned_pipeline_key_metadata(_isolated_home_state, tmp_path):
+    """Retire healthy signing metadata after the original final HOME/XDG pin."""
+    import os
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield
 
 
 def _make_db(functions=None, xrefs=None, types=None, comments=None,
@@ -383,6 +395,7 @@ class TestBookmarksBridge:
         assert len(surface["sources"]) == 1
         assert surface["sources"][0]["entry"] == "target_func"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_write_checklist(self, tmp_path):
         from packages.ghidra.bookmarks_bridge import (
             write_checklist_from_bookmarks,
@@ -408,6 +421,7 @@ class TestBookmarksBridge:
         cve_item = next(i for i in items if i["name"] == "f1")
         assert cve_item["cve"] == "CVE-2024-5678"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_dedup_by_function(self, tmp_path):
         from packages.ghidra.bookmarks_bridge import (
             write_checklist_from_bookmarks,
@@ -525,6 +539,7 @@ class TestBookmarkFindingImport:
         assert f["severity"] == "High"
         assert f["source"] == "ghidra-bookmark"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_attack_surface_and_checklist_written(self, tmp_path):
         from packages.ghidra.bookmarks_bridge import (
             write_attack_surface_from_bookmarks,
@@ -556,6 +571,7 @@ class TestBookmarkFindingImport:
         assert cve_item["cve"] == "CVE-2024-1111"
         assert cve_item["priority"] == "high"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_multiple_bookmarks_same_function_deduped(self, tmp_path):
         from packages.ghidra.bookmarks_bridge import (
             write_checklist_from_bookmarks,
@@ -620,6 +636,7 @@ class TestChecklistMergeRobustness:
             ],
         )
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_existing_entry_without_items_merges(self, tmp_path):
         """A hand-edited checklist file entry may lack "items" — the
         merge must add to it, not raise KeyError out of the bridge."""
@@ -638,6 +655,7 @@ class TestChecklistMergeRobustness:
         (fe,) = cl["files"]
         assert [i["name"] for i in fe["items"]] == ["merge_target"]
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_existing_entry_with_items_extends(self, tmp_path):
         from core.inventory.binary_builder import binary_path_key
         from packages.ghidra.bookmarks_bridge import (

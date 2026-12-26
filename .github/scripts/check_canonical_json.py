@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical-JSON byte-form guardrail (daily CI scan).
+"""Canonical-JSON byte-form guardrail (CI source scan).
 
 Self-contained, stdlib-only. Freezes the repo's canonical-serialisation
 sites: the ``json.dumps`` calls whose exact bytes feed an HMAC, a
@@ -149,7 +149,7 @@ def _callee_parts(node: ast.expr) -> tuple[str, ...]:
 
 
 def _is_json_dumps(call: ast.Call, json_aliases: set[str],
-                   bare_dumps: set[str] = frozenset()) -> bool:
+                   bare_dumps: set[str] | frozenset[str] = frozenset()) -> bool:
     parts = _callee_parts(call.func)
     if len(parts) == 2 and parts[0] in json_aliases \
             and parts[1] in ("dumps", "dump"):
@@ -354,7 +354,7 @@ class _FunctionScanner(CensusVisitor):
 
 
 def scan_tree(root: Path) -> list[dict]:
-    findings = []
+    findings: list[dict[str, str | int]] = []
     for path in iter_python_files(root):
         rel = str(path.relative_to(root))
         try:

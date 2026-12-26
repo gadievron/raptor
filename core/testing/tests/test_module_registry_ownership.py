@@ -140,7 +140,7 @@ def test_native_fixture_restores_borrowed_alias(case, state, marker, outcome, tm
     hook.foreign = foreign
     hook.failure = RuntimeError('native import failed') if outcome == 'error' else KeyboardInterrupt('native import interrupted')
     monkeypatch.setitem(sys.modules, hook.__name__, hook)
-    script = tmp_path / ('test_redos_idiom_census.py' if name == 'census' else 'helper.py')
+    script = tmp_path / ('test_redos_idiom_census.py' if name == 'census' else 'contact_gate.py' if alias == 'contact_gate' else 'helper.py')
     script.write_text(_script(hook.__name__, outcome))
     namespace = dict(__name__='owned_fixture', __file__=str(tmp_path/'test_native.py'),
                      _SCRIPT=script, importlib=importlib, Path=Path, sys=sys, os=os,

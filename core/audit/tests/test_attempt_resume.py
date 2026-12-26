@@ -319,3 +319,6 @@ def test_completed_usage_stays_separate_from_another_active_hold(setup_run, monk
     assert observed[0][2] is False
     assert client.reported_spend_usd == pytest.approx(inner_cost + outer_cost)
     assert resolve_prior_spend(setup_run)[0] == pytest.approx(inner_cost + outer_cost)
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

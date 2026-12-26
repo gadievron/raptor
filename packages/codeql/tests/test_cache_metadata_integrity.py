@@ -27,11 +27,14 @@ REPO_HASH = "a" * 64
 
 
 @pytest.fixture
-def manager(tmp_path):
-    mgr = object.__new__(DatabaseManager)
-    mgr.db_root = tmp_path / "cache"
-    mgr.db_root.mkdir()
-    return mgr
+def manager(tmp_path, _isolated_cache_mac_key):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        mgr = object.__new__(DatabaseManager)
+        mgr.db_root = tmp_path / "cache"
+        mgr.db_root.mkdir()
+        yield mgr
 
 
 def _metadata(manager, repo: Path, language: str = "python") -> DatabaseMetadata:

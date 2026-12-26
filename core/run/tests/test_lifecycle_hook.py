@@ -577,7 +577,7 @@ class TestProjectDirScan(unittest.TestCase):
                        return_value=SESSION_PID), \
                  patch("core.run.metadata._pid_alive",
                        return_value=False):
-                sessions.record_session("myapp", pid=SESSION_PID)
+                sessions._record_session("myapp", pid=SESSION_PID)
                 sessions.ledger_record_start(run, pid=SESSION_PID)
                 with patch.object(sys, "argv", ["hook", "stop"]):
                     _hook_mod.main()

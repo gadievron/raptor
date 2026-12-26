@@ -18,7 +18,7 @@ from core.llm.ranking import (
     _batch_ids,
     _parse_ranked_ids,
     _values_stable,
-    find_inflection,
+    _find_inflection,
     rank_items,
 )
 
@@ -144,7 +144,12 @@ def _items(values):
 
 
 def _ranked_values(result: RankingResult):
-    return [int(_VALUE_RE.search(r.item).group(1)) for r in result.ranked]
+    values: list[int] = []
+    for r in result.ranked:
+        match = _VALUE_RE.search(r.item)
+        assert match is not None
+        values.append(int(match.group(1)))
+    return values
 
 
 # ---------------------------------------------------------------------------
@@ -152,9 +157,9 @@ def _ranked_values(result: RankingResult):
 # ---------------------------------------------------------------------------
 
 def test_find_inflection_rejects_short_and_flat():
-    assert find_inflection([]) == -1
-    assert find_inflection([1.0, 2.0, 3.0]) == -1
-    assert find_inflection([2.0] * 20) == -1
+    assert _find_inflection([]) == -1
+    assert _find_inflection([1.0, 2.0, 3.0]) == -1
+    assert _find_inflection([2.0] * 20) == -1
 
 
 def test_find_inflection_locates_knee():
@@ -162,7 +167,7 @@ def test_find_inflection_locates_knee():
     # of maximum curvature must sit near the transition, not in the
     # head or deep in the tail.
     scores = [1.0, 1.2, 1.4] + [8.0 + i * 0.05 for i in range(27)]
-    knee = find_inflection(scores)
+    knee = _find_inflection(scores)
     assert 1 <= knee <= 8
 
 

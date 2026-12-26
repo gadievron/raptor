@@ -4,7 +4,7 @@ from __future__ import annotations
 from core.orchestration.context_map_imports import (
     _resolve_relative_import,
     enrich_context_map_imports,
-    extract_imports_from_checklist,
+    _extract_imports_from_checklist,
 )
 
 
@@ -96,14 +96,14 @@ class TestResolveRelativeImport:
 
 class TestExtractImports:
     def test_empty_checklist(self):
-        assert extract_imports_from_checklist({}) == []
+        assert _extract_imports_from_checklist({}) == []
 
     def test_no_files(self):
-        assert extract_imports_from_checklist({"files": []}) == []
+        assert _extract_imports_from_checklist({"files": []}) == []
 
     def test_single_file_single_import(self):
         cl = _checklist(_file("src/auth.py", {"bcrypt": "bcrypt"}))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert result == [{"module": "bcrypt", "file": "src/auth.py"}]
 
     def test_qualified_import(self):
@@ -111,7 +111,7 @@ class TestExtractImports:
             "Flask": "flask.Flask",
             "jsonify": "flask.jsonify",
         }))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 2
         modules = {r["module"] for r in result}
         assert modules == {"flask.Flask", "flask.jsonify"}
@@ -121,7 +121,7 @@ class TestExtractImports:
             _file("src/a.py", {"os": "os"}),
             _file("src/b.py", {"sys": "sys"}),
         )
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 2
         assert result[0]["file"] == "src/a.py"
         assert result[1]["file"] == "src/b.py"
@@ -131,7 +131,7 @@ class TestExtractImports:
             _file("src/a.py", {"requests": "requests"}),
             _file("src/b.py", {"requests": "requests"}),
         )
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 2
 
     def test_excluded_files_skipped(self):
@@ -139,24 +139,24 @@ class TestExtractImports:
             _file("src/a.py", {"os": "os"}),
             _file("vendor/lib.py", {"x": "x"}, excluded=True),
         )
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 1
         assert result[0]["file"] == "src/a.py"
 
     def test_no_call_graph(self):
         cl = _checklist({"path": "src/a.py"})
-        assert extract_imports_from_checklist(cl) == []
+        assert _extract_imports_from_checklist(cl) == []
 
     def test_empty_imports(self):
         cl = _checklist(_file("src/a.py", {}))
-        assert extract_imports_from_checklist(cl) == []
+        assert _extract_imports_from_checklist(cl) == []
 
     def test_dedup_same_module_same_file(self):
         cl = _checklist(_file("src/a.py", {
             "r": "requests",
             "requests": "requests",
         }))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 1
 
     def test_sorted_output(self):
@@ -164,13 +164,13 @@ class TestExtractImports:
             _file("src/z.py", {"b": "b_mod"}),
             _file("src/a.py", {"a": "a_mod"}),
         )
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert result[0]["file"] == "src/a.py"
         assert result[1]["file"] == "src/z.py"
 
     def test_empty_module_skipped(self):
         cl = _checklist(_file("src/a.py", {"x": ""}))
-        assert extract_imports_from_checklist(cl) == []
+        assert _extract_imports_from_checklist(cl) == []
 
     # ── relative imports ──
 
@@ -179,7 +179,7 @@ class TestExtractImports:
             "src/auth/views.py",
             relative_imports=[[1, "models", "User", None]],
         ))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 1
         assert result[0] == {
             "module": "auth.models.User", "file": "src/auth/views.py",
@@ -191,7 +191,7 @@ class TestExtractImports:
             imports={"bcrypt": "bcrypt"},
             relative_imports=[[1, "models", "User", None]],
         ))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 2
         modules = {r["module"] for r in result}
         assert modules == {"bcrypt", "auth.models.User"}
@@ -202,7 +202,7 @@ class TestExtractImports:
             imports={"User": "auth.models.User"},
             relative_imports=[[1, "models", "User", None]],
         ))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 1
 
     def test_relative_import_malformed_skipped(self):
@@ -215,7 +215,7 @@ class TestExtractImports:
                 [0, "x", "y", None],           # level 0
             ],
         ))
-        result = extract_imports_from_checklist(cl)
+        result = _extract_imports_from_checklist(cl)
         assert len(result) == 1
 
     def test_relative_import_unresolvable_skipped(self):
@@ -223,7 +223,7 @@ class TestExtractImports:
             "mod.py",
             relative_imports=[[3, "", "x", None]],
         ))
-        assert extract_imports_from_checklist(cl) == []
+        assert _extract_imports_from_checklist(cl) == []
 
 
 # ── enrich_context_map_imports ────────────────────────────────────

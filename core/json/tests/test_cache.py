@@ -271,6 +271,14 @@ def test_concurrent_threads_same_key_no_torn_writes(tmp_path: Path) -> None:
 
     cache = JsonCache(root=tmp_path)
     barrier = _threading.Barrier(8)
+    stop = _threading.Event()
+    signal_stop, is_stopped, abort = stop.set, stop.is_set, barrier.abort
+    
+    def release():
+        try:
+            signal_stop()
+        finally:
+            abort()
 
     def writer(i: int) -> None:
         try:
@@ -278,11 +286,13 @@ def test_concurrent_threads_same_key_no_torn_writes(tmp_path: Path) -> None:
         except _threading.BrokenBarrierError:
             return
         for _ in range(50):
+            if is_stopped():
+                return
             cache.put("hot-key", {"writer": i, "n": _}, ttl_seconds=60)
 
     threads = [_threading.Thread(target=writer, args=(i,))
                for i in range(8)]
-    with retiring_threads(threads, release=barrier.abort, timeout=5):
+    with retiring_threads(threads, release=release, timeout=5):
         for t in threads:
             t.start()
         for t in threads:
@@ -293,6 +303,7 @@ def test_concurrent_threads_same_key_no_torn_writes(tmp_path: Path) -> None:
     got = cache.get("hot-key", ttl_seconds=60)
     assert got is not None, "concurrent writers produced an unparseable file"
     assert "writer" in got and 0 <= got["writer"] < 8
+
 
 
 def test_non_json_serialisable_value_does_not_leak_tempfile(tmp_path: Path) -> None:

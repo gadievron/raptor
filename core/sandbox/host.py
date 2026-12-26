@@ -69,7 +69,11 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+
 
 from core.atomic_fs import rmtree_hardened
 from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
@@ -290,7 +294,7 @@ class SandboxHost:
             out_r, out_w = os.pipe()    # rpc_out: daemon writes → parent reads
             setup_fds.extend((out_r, out_w))
 
-            readable = list(readable_paths or [])
+            readable: list[str | PythonRuntimeAlias] = list(readable_paths or [])
             readable.append(str(daemon))
             from core.sandbox.python_paths import python_runtime_tool_paths
             readable.extend(python_runtime_tool_paths())
@@ -783,7 +787,7 @@ def one_shot_call(
     output_dir, owned_output = _resolve_output(target_path, output)
     failure = None
     try:
-        readable = list(readable_paths or [])
+        readable: list[str | PythonRuntimeAlias] = list(readable_paths or [])
         readable.append(str(daemon))
         from core.sandbox.python_paths import python_runtime_tool_paths
         readable.extend(python_runtime_tool_paths())

@@ -1,7 +1,9 @@
 """Offline tests for version-scoped container notice additions."""
 import contextlib
 import hashlib
-import importlib.util
+import importlib
+import sys
+from unittest.mock import patch as _import_path
 import io
 import json
 from pathlib import Path
@@ -10,15 +12,20 @@ import unittest
 
 
 HERE = Path(__file__).resolve().parents[2] / ".devcontainer"
-SPEC = importlib.util.spec_from_file_location("install_npm_notices", HERE / "install-npm-notices.py")
-INSTALLER = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(INSTALLER)
+_expected_helper = (HERE / "install-npm-notices.py").resolve()
+with _import_path.object(sys, "path", [str(HERE), *sys.path]):
+    INSTALLER = importlib.import_module("install-npm-notices")
+if INSTALLER.__file__ is None or Path(INSTALLER.__file__).resolve() != _expected_helper:
+    raise ImportError("npm notice helper belongs to a different checkout")
+if (INSTALLER.__spec__ is None or INSTALLER.__spec__.origin is None
+        or Path(INSTALLER.__spec__.origin).resolve() != _expected_helper):
+    raise ImportError("npm notice helper has a foreign import origin")
 
 
 class NoticeTests(unittest.TestCase):
     EVIDENCE = HERE / "npm-notices"
     EXPECTED_COUNT = 4
-    UNRESOLVED = None
+    UNRESOLVED: str | None = None
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

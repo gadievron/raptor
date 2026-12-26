@@ -44,6 +44,12 @@ construction.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+
+
 import logging
 import os
 import shutil
@@ -479,7 +485,7 @@ def _binary_readable_paths(claude_bin: str | None = None) -> list[str]:
 
 def readable_paths_for_cc_dispatch(
     claude_bin: str | None = None,
-) -> list[str]:
+) -> list[str | PythonRuntimeAlias]:
     """Return the Landlock readable-paths set for a cc_dispatch
     invocation.
 
@@ -510,13 +516,13 @@ def readable_paths_for_cc_dispatch(
     """
     from core.sandbox.python_paths import python_runtime_tool_paths
 
-    floor = (
-        _default_readable_paths()
-        + _binary_readable_paths(claude_bin)
-        + python_runtime_tool_paths()
-    )
+    floor: list[str | PythonRuntimeAlias] = [
+        *_default_readable_paths(),
+        *_binary_readable_paths(claude_bin),
+        *python_runtime_tool_paths(),
+    ]
     calibrated = _calibrated_readable_paths(claude_bin) or []
-    return list(dict.fromkeys(floor + calibrated))
+    return list(dict.fromkeys([*floor, *calibrated]))
 
 
 def _reset_calibrate_cache_for_tests() -> None:

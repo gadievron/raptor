@@ -1,9 +1,8 @@
-"""Optional nightly timing downloads only serve multi-batch selections."""
+"""Optional timing downloads only serve multi-batch selections."""
 
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import textwrap
@@ -13,19 +12,49 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _SOURCE
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_SOURCE.__file__ is None
+            or Path(_SOURCE.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
+            or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
+
+
 @pytest.mark.parametrize("selection", [
     "empty", "single", "multiple", "large", "missing", "malformed", "object",
 ])
 def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selection):
-    workflow = (ROOT / ".github/workflows/tests.yml").read_text()
-    assert "python_matrix: ${{ steps.balance.outputs.python_matrix || steps.scope.outputs.python_matrix }}" in workflow
-    step = workflow.split("      - id: durations\n", 1)[1].split("\n      - ", 1)[0]
-    assert "if: steps.scope.outputs.python == 'true'" in step
-    assert "continue-on-error: true" in step
-    assert "SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}" in step
-    run = re.search(r"(?m)^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", step)
-    assert run, step
-    command = textwrap.dedent(run.group(1))
+    workflow = _SOURCE.load_mapping((ROOT / ".github/workflows/tests.yml").read_text())
+    job = workflow['jobs']['changes']
+    assert job['outputs']['python_matrix'] == (
+        "${{ steps.durations.outcome == 'success' && steps.durations.outputs.python_matrix || steps.scope.outputs.python_matrix }}"
+    )
+    steps = job['steps']
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    owners = [step for step in steps if step.get('id') == 'durations']
+    assert len(owners) == 1, 'unique duration step required'
+    step = owners[0]
+    assert step.get('if') == "steps.scope.outputs.python == 'true'"
+    assert step.get('continue-on-error') == 'true'
+    source_env = step.get('env', {})
+    assert isinstance(source_env, dict)
+    assert source_env.get('GH_TOKEN') == '${{ github.token }}'
+    assert source_env.get('REPO') == '${{ github.repository }}'
+    assert source_env.get('SELECTED_MATRIX_FILE') == '${{ steps.scope.outputs.python_matrix_file }}'
+    assert 'SELECTED_MATRIX' not in source_env
+    assert step.get('run') == (
+        'timeout --signal=TERM --kill-after=5 60 python3 .github/scripts/ci_test_timings.py'
+    )
+    # The source guard checks timeout wiring; the fixture exercises the helper.
+    command = "python3 .github/scripts/ci_test_timings.py"
     matrix = tmp_path / "selected.json"
     selected = [{"batch": 1, "files": "core/testing/tests/test_llm_tripwire.py"}]
     if selection in {"multiple", "large"}:
@@ -36,6 +65,10 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
         matrix.write_text("{" if selection == "malformed" else json.dumps(
             [] if selection == "empty" else {} if selection == "object" else selected))
     original = matrix.read_bytes() if matrix.exists() else None
+    if selection == "large":
+        # Exercise the real workflow call above Linux's per-env-value limit,
+        # rather than maintaining a second test of embedded workflow Python.
+        assert matrix.stat().st_size > 131072
     tools = tmp_path / "bin"
     tools.mkdir()
     gh = tools / "gh"
@@ -45,12 +78,12 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
         with Path(os.environ["API_CALLS"]).open("a") as output:
             output.write(json.dumps(sys.argv[1:]) + "\\n")
         if sys.argv[1] == "api":
-            print("123")
+            print(json.dumps({"workflow_runs": [{"id": 123}]}))
         else:
             assert sys.argv[1:4] == ["run", "download", "123"]
             directory = Path(sys.argv[sys.argv.index("--dir") + 1])
             (directory / "results.xml").write_text(
-                '<testsuite><testcase classname="core.testing.tests.test_llm_tripwire" '
+                '<testsuite><testcase classname="core.testing.tests.test_llm_hosts_tripwire" '
                 'name="test_owned" time="2.5" /></testsuite>')
     '''))
     gh.chmod(0o700)
@@ -60,6 +93,7 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
                API_CALLS=str(calls), GITHUB_OUTPUT=str(output),
                SELECTED_MATRIX_FILE=str(matrix), RUNNER_TEMP=str(tmp_path),
                REPO="owned/repo", GH_TOKEN="owned-test-token")
+    env.pop("SELECTED_MATRIX", None)
     result = subprocess.run(["bash", "-c", command], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -68,10 +102,15 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
         requests = [json.loads(line) for line in calls.read_text().splitlines()]
         assert len(requests) == 2
         assert requests[0][0] == "api"
+        assert "tests.yml/runs?branch=main&status=success&event=push" in requests[0][-1]
         assert requests[1][:3] == ["run", "download", "123"]
         durations = tmp_path / "test_durations.json"
-        assert output.read_text() == f"path={durations}\n"
-        assert json.loads(durations.read_text())["core/testing/tests/test_llm_tripwire.py"] == 2.5
+        placed = json.loads(output.read_text().removeprefix("python_matrix="))
+        assert sorted(name for row in placed for name in row["files"].split()) == sorted(
+            name for row in selected for name in row["files"].split())
+        assert all(row["files"] for row in placed)
+        assert "duration-aware LPT" in result.stdout
+        assert json.loads(durations.read_text())["core/testing/tests/test_llm_hosts_tripwire.py"] == 2.5
     else:
         assert not calls.exists()
         assert not output.exists()

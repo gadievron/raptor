@@ -2,7 +2,7 @@
 import pytest
 
 from core.inventory.call_graph import (
-    CallSite, FileCallGraph, estimate_call_graph_bytes, extract_call_graph_python,
+    CallSite, FileCallGraph, _estimate_call_graph_bytes, extract_call_graph_python,
 )
 from core.inventory import python_function_aliases as aliases
 
@@ -97,7 +97,7 @@ def test_alias_roundtrip_is_optional_bounded_and_type_checked():
         assert serialized["unresolved_parse_incomplete"] is True
         assert not serialized.get("unresolved_call_observations")
         assert FileCallGraph.from_dict(serialized).unresolved_parse_incomplete
-        assert estimate_call_graph_bytes(FileCallGraph(function_aliases=malformed)) > 1_000_000
+        assert _estimate_call_graph_bytes(FileCallGraph(function_aliases=malformed)) > 1_000_000
     legacy = FileCallGraph.from_dict(FileCallGraph().to_dict())
     assert not legacy.unresolved_parse_incomplete and legacy.function_aliases == {}
     exact = FileCallGraph(function_aliases={f"A{i}": "leaf" for i in range(128)})
@@ -107,7 +107,7 @@ def test_alias_roundtrip_is_optional_bounded_and_type_checked():
 def test_candidate_map_charges_non_ascii_names_in_payload_estimate():
     plain = FileCallGraph()
     named = FileCallGraph(function_aliases={"Ä" * 200: "é" * 200})
-    assert estimate_call_graph_bytes(named) > estimate_call_graph_bytes(plain) + 800
+    assert _estimate_call_graph_bytes(named) > _estimate_call_graph_bytes(plain) + 800
 
 
 def test_new_alias_field_does_not_shift_existing_positional_graph_arguments():
@@ -128,7 +128,7 @@ def test_new_alias_field_does_not_shift_existing_positional_graph_arguments():
 def test_invalid_retained_alias_payload_saturates_budget_instead_of_hiding_resident_data(payload):
     graph = FileCallGraph(function_aliases=payload)
     resident_characters = sum(len(key) + len(value) for key, value in payload.items())
-    assert estimate_call_graph_bytes(graph) > resident_characters + 1_000_000
+    assert _estimate_call_graph_bytes(graph) > resident_characters + 1_000_000
     serialized = graph.to_dict()
     assert "function_aliases" not in serialized
     assert serialized["unresolved_parse_incomplete"] is True

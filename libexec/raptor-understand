@@ -281,11 +281,11 @@ def _resolve_models(model_names: list[str]):
 
     configured = get_configured_models()
     by_name: dict[str, dict] = {}
-    for entry in configured:
-        if isinstance(entry, dict):
-            mn = entry.get("model")
+    for configured_entry in configured:
+        if isinstance(configured_entry, dict):
+            mn = configured_entry.get("model")
             if mn:
-                by_name[mn] = entry
+                by_name[mn] = configured_entry
 
     resolved = []
     missing = []
@@ -500,7 +500,8 @@ def _hunt_pattern_with_seeds(pattern: str,
             for s in sink_items[:3]
         )
         try:
-            loc = f"{s_file}:{int(seed.get('line'))}"
+            seed_line_value = seed.get('line')
+            loc = s_file if seed_line_value is None else f"{s_file}:{int(seed_line_value)}"
         except (TypeError, ValueError):
             loc = s_file
         try:

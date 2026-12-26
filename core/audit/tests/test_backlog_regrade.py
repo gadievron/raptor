@@ -30,7 +30,7 @@ from core.audit.backlog_drain import (
     BACKLOG_FILENAME,
     BacklogError,
     RegradeReport,
-    load_backlog,
+    _load_backlog,
     rank,
     regrade,
 )
@@ -166,7 +166,7 @@ class TestRegradeMove:
         # Unknown keys survive the rewrite.
         assert after["future_key"] == before["future_key"]
         # Listed identity count unchanged.
-        _art, rows, malformed = load_backlog(run_dir)
+        _art, rows, malformed = _load_backlog(run_dir)
         assert malformed == []
         assert len(rows) == 4
 

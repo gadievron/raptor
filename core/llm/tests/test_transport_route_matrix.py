@@ -47,13 +47,109 @@ def _hermetic_resolution(monkeypatch, tmp_path):
             ):
                 monkeypatch.delenv(var, raising=False)
             empty = tmp_path / "models.json"
+            empty.touch(mode=0o600, exist_ok=False)
             empty.write_text(json.dumps({"models": []}))
             monkeypatch.setenv("RAPTOR_CONFIG", str(empty))
             monkeypatch.setenv(
                 "RAPTOR_CC_PROBE_CACHE", str(tmp_path / "cc-probe.json"),
             )
             monkeypatch.setattr(cfg, "_get_available_ollama_models", lambda: [])
-            yield imports
+            import os
+            import sys
+
+            if sys.platform != "linux":
+                yield imports
+                return
+            from core.security import mac_key
+            mac_key._normal_denial_process()  # Refuse inherited mutexes before imports/use.
+            from core.security import _journal_child_descriptors as descriptors
+            from core.security import _private_key_store as store
+            from core.security import _journal_native_route as native_route
+            from core.startup import _journal_initial_origin as origin
+
+            expected_config_paths = (tmp_path / "models.json", tmp_path / "models-direct.json")
+
+            def require_clean_phase():
+                mac_key._normal_denial_process()
+                assert store._STORE is None and store._FAILURE is False
+                assert origin._CURRENT.get() is None
+                assert native_route._PREPARATION.get() is None
+                assert native_route._ROUTE.get() is None
+                assert mac_key._NORMAL_DENIAL_ACTIVE is None
+                assert mac_key._NORMAL_DENIAL_FAILURE is False
+                assert mac_key._NORMAL_DENIAL_SEALED is False
+                assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+                assert mac_key._NORMAL_DENIAL_PREPARING is False
+                assert mac_key._NORMAL_DENIAL_CALLBACK is None
+                assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+                assert mac_key._NORMAL_PARENT_DATA.get() is None
+                assert not mac_key._RETAINED_KEYS
+                assert descriptors.active_scope() is None
+                assert descriptors._UNCERTAIN is False
+
+            fixture_pid = os.getpid()
+            fixture_thread = descriptors.threading.get_ident()
+            fixture_task = descriptors._task()
+            with mac_key._NORMAL_DENIAL_LOCK:
+                require_clean_phase()
+                assert mac_key._NORMAL_METADATA_SCOPE is None
+                registry = mac_key._NORMAL_DENIAL_RECORDS
+                assert type(registry) is dict and not registry
+                assert not descriptors._ACTIVE
+            # Original body operations create their own metadata owner lazily. Neither
+            # NORMAL nor the non-reentrant model lock is held across this yield.
+            try:
+                yield imports
+            finally:
+                mac_key._normal_denial_process()  # Before a possibly inherited mutex.
+                assert os.getpid() == fixture_pid
+                assert descriptors.threading.get_ident() == fixture_thread
+                assert descriptors._task() is fixture_task
+                with mac_key._NORMAL_DENIAL_LOCK:
+                    require_clean_phase()
+                    assert mac_key._NORMAL_DENIAL_RECORDS is registry
+                    scope = mac_key._NORMAL_METADATA_SCOPE
+                    if scope is None:
+                        assert not registry and not descriptors._ACTIVE
+                    else:
+                        assert type(scope) is descriptors._ProcessMetadataScope
+                        assert scope.pid == fixture_pid and scope.thread == fixture_thread
+                        assert scope.task is fixture_task
+                        scope.require_cleanup_owner()
+                        scope.require_active()
+                        assert descriptors._ACTIVE == {scope}
+                        owned = tuple(registry.items())
+                        assert len(owned) <= 2
+                        expected = set()
+                        for path in expected_config_paths:
+                            try:
+                                info = os.stat(path, follow_symlinks=False)
+                            except FileNotFoundError:
+                                continue
+                            expected.add(mac_key._retained_fd_identity(info))
+                        assert {identity for identity, _owner in owned} <= expected
+                        tokens = []
+                        for identity, owner in owned:
+                            assert type(owner) is mac_key._NormalKeyDenialRecord
+                            assert owner.identity == identity
+                            owner.require_current()
+                            for record in owner.records:
+                                token = record["child_token"]
+                                assert token.scope is scope
+                                tokens.append(token)
+                        assert len(tokens) == len(scope.records)
+                        assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                        faults = []
+                        for _, owner in owned:
+                            faults.extend(mac_key._retire_key_fd_records(owner.records))
+                        faults.extend(scope.retire())
+                        assert not faults, "owned metadata retirement failed; worker must exit"
+                        assert scope.closed and scope not in descriptors._ACTIVE
+                        assert all(token.state == "closed" for token in tokens)
+                        for identity, owner in owned:
+                            assert registry[identity] is owner
+                            del registry[identity]
+                        mac_key._NORMAL_METADATA_SCOPE = None
         finally:
             monkeypatch.undo()
 

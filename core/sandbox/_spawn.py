@@ -93,6 +93,7 @@ from ._tracer_launch import prepare_tracer_launch
 from ._pathpin import canonical_bind_path as _canonical_bind_path
 from ._pathpin import is_per_process_procfs as _is_per_process_procfs
 from ._fd_sweep import close_fds_except as _close_fds_except
+from ._fd_sweep import require_plain_data_descriptor as _require_plain_data_descriptor
 from ._fork_safe_warn import warn_post_fork
 from ._unix_scope import UnixScopeSupervisor as _UnixScopeSupervisor
 from .landlock import _make_landlock_preexec
@@ -828,6 +829,37 @@ def _map_own_ids_unprivileged(child_pid: int, inside_id: int) -> None:
         os.close(proc_fd)
 
 
+
+def _require_key_mapping_identity() -> None:
+    """Protected launches admit only the caller's unprivileged single IDs.
+
+    This is numeric identity validation, not account/NSS discovery. Protected
+    profiles cannot require mutable supplementary groups: the kernel own-ID
+    path denies setgroups. Existing supplementary groups are not claimed to
+    have been erased by this check or by the namespace mapping.
+    """
+    from .errors import SandboxSetupError
+
+    uid, gid = os.getuid(), os.getgid()
+    if uid == 0 or uid != os.geteuid() or gid != os.getegid():
+        raise SandboxSetupError(
+            "protected keys require non-root matching real/effective mapping identities")
+
+
+def _map_key_ids_unprivileged(child_pid: int, inside_id: int) -> None:
+    """Never discover/run a privileged helper for protected-key mapping.
+
+    A failed or partial map is terminal; no helper fallback can retry it.
+    Namespace ID 1000 is the existing protected-key child identity.
+    """
+    from .errors import SandboxSetupError
+
+    _require_key_mapping_identity()
+    if inside_id != 1000:
+        raise SandboxSetupError("protected-key namespace identity is unsupported")
+    _map_own_ids_unprivileged(child_pid, inside_id)
+
+
 def _mirror_signal_exit(
     signum: int, prctl: Callable[[int, int, int, int, int], int] | None,
 ) -> NoReturn:
@@ -889,6 +921,13 @@ def _set_rlimits(limits: dict, status_fd: "int | None" = None) -> None:
             warn_post_fork(b"sandbox: _set_rlimits RLIMIT_AS setrlimit failed -- memory cap not applied\n")
     if file_mb > 0:
         try:
+            # An inherited protective cap may be stricter than our default.
+            # Never raise either inherited limit, even if this process has
+            # enough privilege to do so. Finite zero is a real cap.
+            inherited_soft, inherited_hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+            for inherited in (inherited_soft, inherited_hard):
+                if inherited != resource.RLIM_INFINITY:
+                    file_bytes = min(file_bytes, inherited)
             resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
         except (ValueError, OSError):
             warn_post_fork(b"sandbox: _set_rlimits RLIMIT_FSIZE setrlimit failed -- file-size cap not applied\n")
@@ -1240,8 +1279,11 @@ def _pin_one_source(key: str) -> int:
     paths keep the realpath-immediately-before-walk contract
     (``core.sandbox._pathpin`` module docstring).
     """
-    from ._pathpin import open_pinned
+    from ._pathpin import open_pinned, PythonRuntimeAlias
     from .work_dir import verified_subdir_identity
+
+    if isinstance(key, PythonRuntimeAlias):
+        return key.open_source()
 
     identity = verified_subdir_identity(key)
     if identity is None:
@@ -1318,6 +1360,8 @@ def _pin_bind_sources(
     child-side after ``setup_mount_ns`` returns; every returned fd is
     closed here on failure, so no fd leaks when this raises.
     """
+    readable_paths = tuple(readable_paths or ())
+    aliases = _pathpin.python_runtime_aliases(readable_paths)
     fds: dict[str, int] = {}
     try:
         # writable_extra_paths (out-of-view writable grants carried
@@ -1329,13 +1373,16 @@ def _pin_bind_sources(
             if not req:
                 continue
             key = _canonical_bind_path(req)
+            if isinstance(req, _pathpin.PythonRuntimeAlias) or key in aliases:
+                raise OSError(errno.EINVAL, "automatic Python runtime bindings cannot be writable sources")
             if key in fds:
                 continue
             fds[key] = _pin_one_source(key)
         for extra in (readable_paths or ()):
             if not extra:
                 continue
-            key = _canonical_bind_path(extra)
+            key = (_canonical_bind_path(extra.alias)
+                   if isinstance(extra, _pathpin.PythonRuntimeAlias) else _canonical_bind_path(extra))
             if key in fds:
                 continue
             if _is_per_process_procfs(key):
@@ -1346,9 +1393,9 @@ def _pin_bind_sources(
                 # other process's walk can reproduce. Nothing to pin.
                 continue
             try:
-                fds[key] = _pin_one_source(key)
+                fds[key] = _pin_one_source(aliases.get(key, key))
             except OSError as _pin_exc:
-                if _pin_exc.errno == _PIN_TAMPER_ERRNO:
+                if key in aliases or _pin_exc.errno == _PIN_TAMPER_ERRNO:
                     # A registered work-subdir identity mismatch is a
                     # tamper signal, never a skippable "path absent on
                     # this host" shape — fail the spawn closed.
@@ -1752,6 +1799,124 @@ def _conclude_attestation(attest_w: int, foreign: bool) -> None:
         os.close(attest_w)
 
 
+# Hold the builtin C traceback getter before any transport can fail. Foreign
+# exception metadata is not consulted until every owned retirement was tried.
+_NATIVE_RETIREMENT_TRACEBACK = BaseException.__dict__["__traceback__"].__get__
+
+
+def _finish_native_retirement_transport(primary, faults, terminal_type, *, unavailable=False):
+    def protected(error):
+        return (error is not None and
+                (not isinstance(error, Exception)
+                 or (terminal_type is not None and isinstance(error, terminal_type))))
+
+    selected = primary
+    for error in faults:
+        if selected is None or (protected(error) and not protected(selected)):
+            selected = error
+    if selected is not None:
+        if unavailable and not protected(selected):
+            return selected  # Negative transport outcome, never permission.
+        trace = _NATIVE_RETIREMENT_TRACEBACK(selected, BaseException)
+        raise BaseException.with_traceback(selected, trace)
+    return None
+
+
+def _send_native_init_retirement_fd(sock, terminal_type=None, *, death_ready=True):
+    """Export genuine PID1's handle, or report optional proof unavailable.
+
+    R then C orders successful parent attachment before any target fork.
+    Ordinary proof faults preserve the original guarded execution; protected
+    faults propagate only after this helper retires its own descriptors.
+    """
+    primary = None
+    faults = []
+    fd = None
+    sent = False
+    try:
+        sock.settimeout(15.0)
+        if os.getpid() != 1 or not death_ready:
+            raise OSError("native init lifetime proof is unavailable")
+        fd = os.pidfd_open(os.getpid(), 0)
+        rights = array.array("i", [fd])
+        if sock.sendmsg([b"N1"], [(_socket_mod.SOL_SOCKET,
+                                  _socket_mod.SCM_RIGHTS, rights)]) != 2:
+            raise OSError("native init lifetime handle was not transferred")
+        sent = True
+    except BaseException as error:
+        primary = error
+    if fd is not None:
+        owned_fd, fd = fd, None
+        try:
+            os.close(owned_fd)
+        except BaseException as error:
+            faults.append(error)
+    # No protected error is selected until both owned FD and channel closes
+    # have been attempted. Ordinary failure sends U1 instead of claiming C.
+    try:
+        if primary is not None or faults:
+            sock.send(b"U1")
+        elif sent:
+            if sock.recv(2) != b"R":
+                raise OSError("native init lifetime attachment is unavailable")
+            if sock.send(b"C") != 1:
+                raise OSError("native init lifetime confirmation is unavailable")
+    except BaseException as error:
+        faults.append(error)
+    control_close_failed = False
+    try:
+        sock.close()
+    except BaseException as error:
+        control_close_failed = True
+        faults.append(error)
+    # C establishes protocol ordering, not successful final local retirement.
+    # An actual owned-channel close fault must reach the original child setup
+    # failure path; it cannot be ignored as optional acquisition unavailable.
+    return _finish_native_retirement_transport(
+        primary, faults, terminal_type, unavailable=not control_close_failed)
+
+
+def _receive_native_init_retirement_fd(sock, owner, terminal_type=None):
+    """Attach one private-channel FD; ordinary unavailable is negative DATA."""
+    received = []
+    primary = None
+    faults = []
+    try:
+        sock.settimeout(15.0)
+        rights = array.array("i")
+        msg, ancillary, flags, _address = sock.recvmsg(
+            8, _socket_mod.CMSG_SPACE(rights.itemsize),
+            getattr(_socket_mod, "MSG_CMSG_CLOEXEC", 0))
+        for level, kind, data in ancillary:
+            if level == _socket_mod.SOL_SOCKET and kind == _socket_mod.SCM_RIGHTS:
+                values = array.array("i")
+                values.frombytes(data[:len(data) - len(data) % values.itemsize])
+                received.extend(values)
+        if (msg != b"N1" or flags & (_socket_mod.MSG_TRUNC | _socket_mod.MSG_CTRUNC)
+                or len(received) != 1):
+            raise OSError("native init lifetime channel is unavailable")
+        fd = received[0]
+        os.set_inheritable(fd, False)
+        owner.attach_namespace_init_fd(fd)  # owns FD ONLY after successful return
+        received.clear()
+        if sock.send(b"R") != 1 or sock.recv(2) != b"C":
+            raise OSError("native init lifetime confirmation is unavailable")
+    except BaseException as error:
+        primary = error
+    while received:
+        fd = received.pop()
+        try:
+            os.close(fd)
+        except BaseException as error:
+            faults.append(error)
+    try:
+        sock.close()
+    except BaseException as error:
+        faults.append(error)
+    return _finish_native_retirement_transport(
+        primary, faults, terminal_type, unavailable=True)
+
+
 def _pid1_split_for_waiter(
     wstat_w: int | None = None, attest_w: int | None = None
 ) -> None:
@@ -1920,8 +2085,20 @@ _POST_EXIT_DRAIN_SECONDS = 0.5
 _P_READY_DEADLINE_S = 15.0
 
 
-def _prepare_exec_fds(pass_fds, status_w):
+def _prepare_exec_fds(pass_fds, status_w, key_exclusions=(), *, original_owner_check=None):
     """Preserve only audited caller capabilities and the CLOEXEC status pipe."""
+    if key_exclusions or original_owner_check is not None:
+        # Final installed streams, including backend-created duplicates.
+        # This runs after all dup2 plumbing and before exec's positive marker.
+        # The identities were captured by original parent custody before fork.
+        for descriptor in (0, 1, 2, *pass_fds):
+            info = os.fstat(descriptor)
+            if (info.st_dev, info.st_ino, info.st_mode & 0o170000) in key_exclusions:
+                raise OSError(13, "exec descriptor exposes protected key custody")
+            if original_owner_check is not None:
+                original_owner_check(descriptor)
+            if key_exclusions:
+                _require_plain_data_descriptor(descriptor)
     if status_w in pass_fds:
         raise ValueError("caller descriptors overlap the sandbox status pipe")
     _close_fds_except({status_w, *pass_fds})
@@ -1965,6 +2142,637 @@ def _prepare_execution_handoff(owner, cmd, env, cwd, *, strict_env):
         return None
 
 
+def _make_key_exec_capability_drop(libc):
+    """Prepare real Linux capability calls in the parent, never after fork."""
+    from .errors import SandboxSetupError
+    if libc is None:
+        raise SandboxSetupError("key-protected exec capability support is unavailable")
+    import ctypes
+
+    class Header(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int32)]
+
+    class Data(ctypes.Structure):
+        _fields_ = [("effective", ctypes.c_uint32),
+                    ("permitted", ctypes.c_uint32),
+                    ("inheritable", ctypes.c_uint32)]
+
+    try:
+        capset, capget, prctl = libc.capset, libc.capget, libc.prctl
+        signature = [ctypes.POINTER(Header), ctypes.POINTER(Data)]
+        capset.argtypes = capget.argtypes = signature
+        capset.restype = capget.restype = ctypes.c_int
+    except (AttributeError, TypeError) as error:
+        raise SandboxSetupError("key-protected exec capability API is unavailable") from error
+    byref, get_errno = ctypes.byref, ctypes.get_errno
+    values = Data * 2
+
+    def install():
+        # Landlock must already have installed the irreversible exec privilege
+        # floor. No syscall result or prepared-policy label substitutes for it.
+        if prctl(39, 0, 0, 0, 0) != 1:  # PR_GET_NO_NEW_PRIVS
+            raise OSError(errno.EPERM, "key-protected exec needs no-new-privileges")
+        header = Header(0x20080522, 0)  # Linux capability ABI v3, this thread.
+        empty = values()
+        if capset(byref(header), empty) != 0:
+            raise OSError(get_errno(), "key-protected exec capability drop failed")
+        if prctl(47, 4, 0, 0, 0) != 0:  # PR_CAP_AMBIENT_CLEAR_ALL
+            raise OSError(get_errno(), "key-protected exec ambient clear failed")
+        observed = values()
+        if (capget(byref(header), observed) != 0 or header.version != 0x20080522
+                or any(item.effective or item.permitted or item.inheritable for item in observed)):
+            raise OSError(errno.EPERM, "key-protected exec capability state is uncertain")
+    return install
+
+
+from core.security._journal_native_route import (
+    bind_original_linux_native_body as _guard_original_key_launch,
+    enter_original_linux_native_body as _enter_original_linux_native_body,
+)
+
+
+def _prepare_native_cwd(cwd: str | None, *, rootfs: str | None) -> str | None:
+    """Keep image cwd in its image view; resolve only non-image relative cwd."""
+    if rootfs is None and cwd is not None:
+        _cwd_path = os.fsdecode(cwd)
+        if _cwd_path and not os.path.isabs(_cwd_path):
+            cwd = os.path.join(os.getcwd(), _cwd_path)
+
+    return cwd
+
+
+def _validate_native_pass_fds(pass_fds: Sequence[int]) -> tuple[int, ...]:
+    """Validate supplied descriptors before the launcher allocates its pipes."""
+    pass_fds = tuple(sorted(set(pass_fds)))
+    for descriptor in pass_fds:
+        if not isinstance(descriptor, int) or descriptor < 0:
+            raise ValueError("pass_fds must contain nonnegative descriptors")
+        os.fstat(descriptor)
+    return pass_fds
+
+
+class _NativeUnixScopeHandoffUnavailable(RuntimeError):
+    """Negative handoff outcome, never native retirement authority."""
+
+
+def _retire_scope_after_setup(retire, setup_status, record_failure):
+    try:
+        return retire()
+    except _NativeUnixScopeHandoffUnavailable as error:
+        # Only the original status pipe's explicit setup refusal can retain
+        # its result over this synthetic absent-handoff outcome. Unknown
+        # execution, real receiver/worker faults and excess owners still raise.
+        if (type(error) is not _NativeUnixScopeHandoffUnavailable
+                or type(setup_status) is not tuple or len(setup_status) != 2
+                or setup_status[0] not in ("M", "L", "S", "U", "X", "P", "F", "C")):
+            raise
+        record_failure(error)
+
+
+class _NativeUnixScopeRegistry(list):
+    """Retain the actual receiver and supervisors until their cleanup finishes."""
+
+    def __init__(self):
+        super().__init__()
+        self._lock = threading.Lock()
+        self._stopping = False
+        self._faults: list[BaseException] = []
+        self.receiver: threading.Thread | None = None
+        self.receiver_ready = threading.Event()
+
+    def record_failure(self, error: BaseException) -> None:
+        with self._lock:
+            self._faults.append(error)
+
+    def append(self, supervisor) -> None:
+        with self._lock:
+            super().append(supervisor)
+            stopping = self._stopping
+        self.receiver_ready.set()
+        # A late handoff belongs to this registry as well. Closing before
+        # serve_forever prevents a receiver-registration race with retirement.
+        if stopping:
+            supervisor.close()
+
+    def retire(self, parent_socket, child_socket, terminal_type) -> None:
+        deadline = time.monotonic() + _CHILD_CLEANUP_TIMEOUT_S
+        faults: list[BaseException] = []
+
+        def attempt(callback):
+            try:
+                callback()
+            except BaseException as error:
+                faults.append(error)
+
+        # The target can exit before the receiver gets scheduled. Let its
+        # already-sent handoff register before stopping, under this same
+        # cleanup deadline. This event describes a local owner, not a proof.
+        receiver = self.receiver
+        if receiver is not None and receiver.ident is not None:
+            attempt(lambda: self.receiver_ready.wait(
+                max(0.0, deadline - time.monotonic())))
+        with self._lock:
+            self._stopping = True
+            supervisors = tuple(self)
+        # Wake recvmsg before waiting for its actual owning thread. Endpoint
+        # close is attempted even when shutdown or a supervisor close fails.
+        if parent_socket is not None:
+            def shutdown():
+                try:
+                    parent_socket.shutdown(_socket_mod.SHUT_RDWR)
+                except OSError as error:
+                    if error.errno not in (errno.EBADF, errno.ENOTCONN):
+                        raise
+            attempt(shutdown)
+        for supervisor in supervisors:
+            attempt(supervisor.close)
+        for endpoint in (parent_socket, child_socket):
+            if endpoint is not None:
+                attempt(endpoint.close)
+        receiver = self.receiver
+        if receiver is not None:
+            if receiver.ident is not None:
+                attempt(lambda: receiver.join(max(0.0, deadline - time.monotonic())))
+                if receiver.is_alive():
+                    faults.append(TimeoutError("unix-scope receiver did not retire"))
+            else:
+                faults.append(RuntimeError("unix-scope receiver did not start"))
+        # Joining seals registration. A late constructor closed by append is
+        # included here, and every supervisor must retire its own workers.
+        with self._lock:
+            supervisors = tuple(self)
+        for supervisor in supervisors:
+            attempt(lambda supervisor=supervisor: supervisor.retire_native(deadline))
+        if parent_socket is not None and len(supervisors) != 1:
+            error_type = (_NativeUnixScopeHandoffUnavailable if not supervisors
+                          else RuntimeError)
+            faults.append(error_type("unix-scope receiver handoff is incomplete"))
+        with self._lock:
+            self._faults.extend(faults)
+            faults = list(self._faults)
+        _finish_native_retirement_transport(None, faults, terminal_type)
+
+
+def _retire_parent_scope_endpoints(supervisors, parent_socket, child_socket, close_socket) -> None:
+    """Retire supplied scope endpoints without acquiring execution authority."""
+    callbacks = [supervisor.close for supervisor in supervisors]
+    if parent_socket is not None:
+        def shutdown_scope_socket():
+            with contextlib.suppress(OSError):
+                parent_socket.shutdown(_socket_mod.SHUT_RDWR)
+        callbacks.extend((shutdown_scope_socket,
+                          lambda: close_socket(parent_socket)))
+    if child_socket is not None:
+        callbacks.append(lambda: close_socket(child_socket))
+    _retire_parent_resources(*callbacks, primary_error=None)
+
+
+def _collect_parent_result(
+    *,
+    SandboxSetupError: type[BaseException],
+    cmd: Sequence[str],
+    child_pid: int,
+    timeout: float | None,
+    text: bool,
+    pidns_attest: bool,
+    _capture_any: bool,
+    _capture_stdout: bool,
+    _capture_stderr: bool,
+    _capture_cap: int,
+    out_r,
+    err_r,
+    status_r: int,
+    att_r: int | None,
+    death_w: int,
+    tracer_pid: int | None,
+    _exec_pid_delivered: bool,
+    _execution_handoff,
+    _parent_fds: set[int],
+    _root_dir: str,
+    _native_retirement_owner,
+    _native_retirement_faults: list[BaseException],
+    _close_parent_fd,
+    retire_scope_endpoints,
+    _retire_audit_config,
+    _retire_evidence,
+    _close_leftover,
+    _fail_native_retirement,
+) -> subprocess.CompletedProcess:
+    """Collect an already-started child and retire only supplied parent owners.
+
+    This component does not enter native execution, establish key custody, or
+    authorize retirement. The guarded launcher supplies its actual owners.
+    """
+    # Step 15: collect output and wait. Everything from here down runs
+    # under a try/finally so a TimeoutExpired (or any other unexpected
+    # exception) still cleans up the mkdtemp stub — otherwise every
+    # sandboxed command that exceeds `timeout` would leak a
+    # .raptor-sbx-* dir under /tmp.
+    stdout_buf = b"" if _capture_any else None
+    stderr_buf = b"" if _capture_any else None
+    _truncated = {1: False, 2: False}
+
+    def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
+        """Timeout carrying the capture owner's truncation facts.
+
+        Consumers triaging the partial output off the exception get
+        the same out-of-band clip flags as a success result — clipped
+        data must never present as complete (the in-band marker is
+        display-only and target-forgeable).
+        """
+        exc = subprocess.TimeoutExpired(
+            list(cmd), timeout,  # type: ignore[arg-type]
+            output=stdout_buf if _capture_stdout else None,
+            stderr=stderr_buf if _capture_stderr else None,
+        )
+        _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
+        return exc
+
+    # Raw wait-status once the capture loop's exit poll reaps the
+    # child (None = not yet reaped there).
+    child_status = None
+    wait_origin = "not-observed"
+    # time.monotonic() for deadline math — see _reap_tracer() above for the
+    # NTP/wall-clock-jump rationale; same hazard applies here.
+    # `is not None`, NOT truthiness: timeout=0 means "zero budget
+    # remaining — immediate deadline", while a falsy check turned it
+    # into NO deadline (unbounded run) exactly when the caller asked
+    # for none at all.
+    deadline = (time.monotonic() + timeout) if timeout is not None else None
+    # Exec-status verdict — populated in the finally so the pipe is read and
+    # status_r reclaimed on EVERY exit path (success, timeout, exception).
+    setup_status = None
+    status_observation = None
+    # Attestation channel bytes, drained in the finally alongside the
+    # status pipe (att_r is reclaimed on every exit path).
+    _attest_data = b""
+    collection_error: BaseException | None = None
+    try:
+        if _capture_any:
+            fds = [out_r, err_r]
+            # Exit/drain decoupling: waiting for plain pipe EOF couples
+            # this run's return to every retained sibling write-end
+            # copy (see _POST_EXIT_DRAIN_SECONDS). Reap-poll the child
+            # inside the loop; once it has exited, drain what is
+            # readable for a BOUNDED window and stop — and never call
+            # an exited-0 target a timeout.
+            #
+            # List-accumulate + join, not `bytes +=`: CPython bytes
+            # has no in-place resize, so each append near the capture
+            # cap costs a full-buffer memcpy — quadratic in total,
+            # and the byte PACING is attacker-chosen (fill fast to
+            # near-cap, then dribble 1-byte writes; each wakes
+            # select() and forced tens of milliseconds of
+            # trusted-parent copy work, total bounded only by
+            # cap²/chunk). Same idiom as the audit lane's
+            # _drain_pipes_until_eof. `_materialize` folds the
+            # pending chunks into stdout_buf/stderr_buf at every loop
+            # exit (including the in-loop TimeoutExpired raises and
+            # the finally, so no path observes a stale buffer).
+            stdout_chunks: list[bytes] = []
+            stderr_chunks: list[bytes] = []
+            out_len = err_len = 0
+
+            def _materialize() -> None:
+                nonlocal stdout_buf, stderr_buf
+                if stdout_chunks:
+                    stdout_buf += b"".join(stdout_chunks)  # type: ignore[operator]
+                    stdout_chunks.clear()
+                if stderr_chunks:
+                    stderr_buf += b"".join(stderr_chunks)  # type: ignore[operator]
+                    stderr_chunks.clear()
+
+            drain_deadline = None
+            _capture_error: BaseException | None = None
+            try:
+                while fds:
+                    if child_status is None:
+                        try:
+                            pid_, st = os.waitpid(child_pid, os.WNOHANG)
+                        except ChildProcessError:
+                            wait_origin = "capture-poll-echild"
+                            # Already reaped elsewhere — status lost;
+                            # same SIGKILL synthesis as the wait below.
+                            logger.warning(
+                                "waitpid: child %d already reaped "
+                                "(ECHILD); exit status unknown",
+                                child_pid,
+                            )
+                            child_status = 9
+                        else:
+                            if pid_ != 0:
+                                wait_origin = "capture-poll-waitpid"
+                                child_status = st
+                        if child_status is not None:
+                            drain_deadline = (
+                                time.monotonic() + _POST_EXIT_DRAIN_SECONDS
+                            )
+                    now = time.monotonic()
+                    remaining = ((deadline - now)
+                                 if deadline is not None else None)
+                    if remaining is not None and remaining <= 0:
+                        if child_status is not None:
+                            # The target already exited — the deadline
+                            # expiring during the post-exit drain must
+                            # not misfire TimeoutExpired.
+                            break
+                        # Death-pipe EOF BEFORE killing the
+                        # intermediate — see _teardown_target: a
+                        # setsid()'d target escapes the killpg sweep
+                        # and only the (still-alive) watcher can
+                        # reach it by pid.
+                        _teardown_target(child_pid, death_w, _parent_fds)
+                        _materialize()
+                        # In-band markers on this early exit too — the
+                        # post-loop append below is skipped by the
+                        # raise, and a clipped stream must carry the
+                        # same display annotation on every path.
+                        if _truncated[1]:
+                            stdout_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stdout capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        if _truncated[2]:
+                            stderr_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stderr capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        raise _timeout_with_capture_facts()
+                    waits = []
+                    if remaining is not None:
+                        waits.append(remaining)
+                    if drain_deadline is not None:
+                        drain_left = drain_deadline - now
+                        if drain_left <= 0:
+                            break
+                        waits.append(drain_left)
+                    else:
+                        # Reap-poll cadence while the child is alive
+                        # (same order as the waitpid poll loop below).
+                        waits.append(0.05)
+                    _capture_ready_fds = _readable_fds(fds, min(waits))
+                    for _capture_fd in _capture_ready_fds:
+                        chunk = os.read(_capture_fd, 65536)
+                        if not chunk:
+                            _close_parent_fd(_capture_fd)
+                            fds.remove(_capture_fd)
+                        elif _capture_fd == out_r:
+                            out_len, discarded = _append_capture_chunk(
+                                stdout_chunks, out_len, chunk, _capture_cap,
+                            )
+                            _truncated[1] |= discarded
+                        else:
+                            err_len, discarded = _append_capture_chunk(
+                                stderr_chunks, err_len, chunk, _capture_cap,
+                            )
+                            _truncated[2] |= discarded
+                _materialize()
+                if _truncated[1]:
+                    stdout_buf += (  # type: ignore[operator]
+                        b"\n[sandbox: stdout capture truncated "
+                        b"at %d bytes]\n" % _capture_cap
+                    )
+                if _truncated[2]:
+                    stderr_buf += (  # type: ignore[operator]
+                        b"\n[sandbox: stderr capture truncated "
+                        b"at %d bytes]\n" % _capture_cap
+                    )
+            except BaseException as error:
+                _capture_error = error
+                raise
+            finally:
+                def close_capture_fd(fd: int) -> None:
+                    with contextlib.suppress(OSError):
+                        _close_parent_fd(fd)
+
+                # Fold retained data and retire every remaining owner without
+                # replacing the capture failure with a cleanup interruption.
+                _retire_parent_resources(
+                    _materialize,
+                    *(lambda fd=fd: close_capture_fd(fd) for fd in tuple(fds)),
+                    primary_error=_capture_error,
+                )
+
+        try:
+            # waitpid with a remaining timeout window. `is not None`,
+            # not truthiness — a deadline that already computed to a
+            # falsy float is not a thing, but keep the check shape
+            # identical to the deadline construction above (timeout=0
+            # must reach the bounded branch).
+            if child_status is not None:
+                # Already reaped by the capture loop's exit poll.
+                status = child_status
+            elif deadline is not None:
+                while True:
+                    pid_, status = os.waitpid(child_pid, os.WNOHANG)
+                    if pid_ != 0:
+                        wait_origin = "final-poll-waitpid"
+                        break
+                    if time.monotonic() > deadline:
+                        # Death-pipe EOF first — same setsid-escape
+                        # rationale as the capture_output branch above.
+                        _teardown_target(child_pid, death_w, _parent_fds)
+                        raise _timeout_with_capture_facts()
+                    time.sleep(0.01)
+            else:
+                _, status = os.waitpid(child_pid, 0)
+                wait_origin = "final-blocking-waitpid"
+        except ChildProcessError:
+            wait_origin = "final-wait-echild"
+            # Child already reaped (ECHILD) — real exit status lost.
+            # Synthesise SIGKILL (raw wait-status 9) so downstream
+            # returncode is -9, not 0 (false success).
+            logger.warning("waitpid: child %d already reaped (ECHILD); "
+                           "exit status unknown", child_pid)
+            status = 9
+    except BaseException as error:
+        collection_error = error
+        _fail_native_retirement(error)
+        raise
+    finally:
+        def retire_status():
+            nonlocal setup_status, status_observation
+            try:
+                observations = []
+            except Exception:
+                observations = None
+            setup_status = _drain_status_pipe(
+                status_r, _parent_fds, _observation=observations,
+            )
+            status_observation = observations[0] if observations else None
+
+        def retire_attestation():
+            nonlocal _attest_data
+            if att_r is None:
+                return
+            # Non-blocking bounded drain, never an EOF wait: a sibling
+            # fork's inherited copy of att_w (or a target's /proc/1/fd
+            # re-open) could pin the write side open indefinitely. By
+            # this point the setup child has been reaped — the in-ns
+            # init exited before it — so the verdict byte, if any, is
+            # already buffered. The 64KiB+slack cap exceeds the pipe's
+            # default capacity: everything buffered is collected, so a
+            # flood-then-verdict stream can't be clipped back down to a
+            # lone clean byte.
+            chunks: list[bytes] = []
+            total = 0
+            try:
+                os.set_blocking(att_r, False)
+                while total <= 65536 + 4096:
+                    try:
+                        chunk = os.read(att_r, 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+            except OSError:
+                # Unreadable channel — leave whatever was collected;
+                # anything but exactly b"A" decodes fail-closed.
+                pass
+            finally:
+                _close_parent_fd(att_r)
+            _attest_data = b"".join(chunks)
+
+        def record_absent_scope(error):
+            nonlocal _native_retirement_owner
+            # This path retains a negative result rather than re-raising its
+            # synthetic transport error. Real owner-recording faults must
+            # therefore propagate directly, including protected exceptions.
+            if _native_retirement_owner is not None:
+                _native_retirement_owner.fail_native_cleanup(error)
+                # The actual owner consumed its negative native record. Drop
+                # only this collector reference: never retire it twice or
+                # attempt completion after a reported setup refusal.
+                _native_retirement_owner = None
+
+        callbacks = [retire_status, retire_attestation,
+                     lambda: _close_parent_fd(death_w),
+                     lambda: _retire_scope_after_setup(
+                         retire_scope_endpoints, setup_status, record_absent_scope)]
+        if tracer_pid is not None:
+            callbacks.append(lambda: _reap_tracer(tracer_pid))
+        # The tracer must finish before evidence verification. Every remaining
+        # owner still retires if status, supervisor or tracer cleanup fails.
+        callbacks.extend((_retire_audit_config, _retire_evidence, _close_leftover,
+                          lambda: _cleanup_stub(_root_dir)))
+        try:
+            _retire_parent_resources(*callbacks, primary_error=collection_error)
+        except BaseException as error:
+            _fail_native_retirement(error)
+            raise
+
+    if os.WIFEXITED(status):
+        returncode = os.WEXITSTATUS(status)
+    elif os.WIFSIGNALED(status):
+        returncode = -os.WTERMSIG(status)
+    else:
+        returncode = -1
+
+    # setup_status was drained from the exec-status pipe in the finally above
+    # (on every exit path). A failure category (M/L/S/U/X/P/F/C) ⇒ the child
+    # reported a setup failure; None ⇒ the 'G' exec confirmation arrived and
+    # the target actually execed, so the returncode/output are a genuine
+    # result; '!' ⇒ EOF with NO confirmation — the child died mid-setup
+    # without reaching any reporting site (SIGKILL/OOM), and the wait status
+    # below belongs to the setup child, not the target. Unspoofable:
+    # status_w is close-on-exec, gone before the target runs.
+    #
+    # Caller-initiated-kill exemption: once the live grandchild pid was
+    # DELIVERED to an exec_pid_callback, the documented contract is that
+    # the callback may terminate the child at any point ("SIGKILL is
+    # fine; the normal reap flow handles the rest") — and the delivery
+    # deliberately happens while setup may still be in flight ("the
+    # callback may be invoked slightly before the target's execve
+    # completes"). A SIGNAL death with no exec confirmation after that
+    # delivery is therefore the caller's own kill exercising its
+    # documented channel, not an involuntary external death: keep the
+    # caller-visible CompletedProcess contract (rc=-N, the pre-'G'
+    # behaviour) instead of the '!' refusal. Keyed on the delivery flag
+    # — parent-owned state — never on timing. Residual (documented): a
+    # genuinely external SIGKILL landing in that window on a
+    # callback-bearing run is indistinguishable from the caller's kill
+    # and reads as one; scoped to runs that opted into the observation
+    # hook, whose callers own termination for the run by contract. A
+    # pre-exec death by NORMAL exit (rc >= 0) stays '!' even with the
+    # flag: nothing exits cleanly between fork and exec without writing
+    # a byte, so that shape is never the callback's kill.
+    caller_kill_exemption_applied = False
+    if (setup_status is not None and setup_status[0] == "!"
+            and _exec_pid_delivered and returncode < 0):
+        caller_kill_exemption_applied = True
+        setup_status = None
+    stdout_out = stderr_out = None
+    if _capture_stdout:
+        stdout_out = stdout_buf.decode("utf-8", errors="replace") if text else stdout_buf  # type: ignore[union-attr]
+        if isinstance(stdout_out, str):
+            stdout_out = stdout_out.replace("\r\n", "\n").replace("\r", "\n")
+    if _capture_stderr:
+        stderr_out = stderr_buf.decode("utf-8", errors="replace") if text else stderr_buf  # type: ignore[union-attr]
+        if isinstance(stderr_out, str):
+            stderr_out = stderr_out.replace("\r\n", "\n").replace("\r", "\n")
+
+    cp = subprocess.CompletedProcess(
+        args=list(cmd),
+        returncode=returncode,
+        stdout=stdout_out,
+        stderr=stderr_out,
+    )
+    # Authoritative setup-failure signal for context.py's decision table
+    # (degrade on M/X, fail loud on L/S/U). None ⇒ target execed.
+    cp._setup_status = setup_status  # type: ignore[attr-defined]
+    try:
+        if _execution_handoff is not None:
+            cp._execution_input_handoff = _execution_handoff  # type: ignore[attr-defined]
+        # Descriptive parent observations only; no attempt or target-context seal.
+        cp._setup_status_observation = status_observation  # type: ignore[attr-defined]
+        cp._wait_origin = wait_origin  # type: ignore[attr-defined]
+        cp._exec_pid_delivered = _exec_pid_delivered  # type: ignore[attr-defined]
+        cp._caller_kill_exemption_applied = caller_kill_exemption_applied  # type: ignore[attr-defined]
+    except Exception:
+        # No private result receipt can be issued without its owned handoff.
+        with contextlib.suppress(Exception):
+            delattr(cp, "_execution_input_handoff")
+    if not text and _capture_any:
+        # The parent can decode the retained prefix using its selected codec
+        # before formatting loss, without interpreting target-printed markers.
+        cp._capture_encoding_limits = (_capture_cap, _truncated[1], _truncated[2])  # type: ignore[attr-defined]
+    if _capture_any:
+        # Out-of-band transport fact for trusted consumers: the appended
+        # in-band marker is display-only — target output can imitate its
+        # final-line shape (e.g. an ELF symbol name echoed by nm), so no
+        # decision may be parsed from the data stream.
+        _record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])
+    if pidns_attest:
+        # Recorded even when the pipe never existed (skip_pid_ns lane):
+        # the empty stream decodes to unattested, so consumers refuse
+        # rather than mistake lane selection for a clean namespace.
+        _record_pidns_attestation(cp, _decode_attestation(_attest_data))
+    if _native_retirement_owner is not None:
+        if ("echild" in wait_origin or _native_retirement_faults
+                or setup_status is not None or caller_kill_exemption_applied
+                or status_observation is None
+                or status_observation[0] is not None
+                or status_observation[1] != "read-eof"
+                or status_observation[3] is not True
+                or wait_origin not in ("capture-poll-waitpid", "final-poll-waitpid",
+                                       "final-blocking-waitpid")):
+            _native_retirement_owner.fail_native_cleanup(
+                SandboxSetupError("native original cleanup could not be certified"))
+        else:
+            # The original owner independently requires its retained init
+            # pidfd POLLIN and exact epoch identity. This call alone is not
+            # authority, nor is the CompletedProcess returned below.
+            try:
+                _native_retirement_owner.complete_native_cleanup()
+            except BaseException as error:
+                _fail_native_retirement(error)
+                raise
+    return cp
+
+
+@_guard_original_key_launch
 def run_sandboxed(
     cmd: Sequence[str],
     *,
@@ -2115,13 +2923,106 @@ def run_sandboxed(
     and refer to the same resources until this synchronous call returns;
     callers must not close/replace them concurrently with setup or exec.
     """
+    _enter_original_linux_native_body()
+    # Parent-only preparation: original metadata/material participants retire
+    # before endpoint conversion or native parent resources. This is negative
+    # observed-owner data; route entry above grants no readable paths.
+    from core.security._journal_grant_exclusions import (
+        prepare_original_grant_policy, prepare_original_fd_checker,
+        normalize_original_stdio,
+    )
+    _original_grant_policy = prepare_original_grant_policy()
+    _original_owner_fd_check = (
+        prepare_original_fd_checker(_original_grant_policy)
+        if _original_grant_policy is not None else None)
     # Resolve from the trusted parent's setup before child env/HOME changes.
     # Read-unrestricted helpers retain access to configuration as before.
+    from core.security.mac_key import (
+        ExistingKeyRefused, existing_key_launch_exclusions,
+        _normal_native_retirement_owner,
+    )
+    from .errors import SandboxSetupError
+    # Original current dispatch only; this private lookup accepts no caller
+    # authority and performs no child-side metadata access.
+    _native_retirement_owner = _normal_native_retirement_owner()
+    _native_retirement_terminal_type = None
+    if _native_retirement_owner is not None:
+        # Original known protected class, captured in the parent before fork.
+        from core.llm.budget_errors import LLMBudgetExceededError
+        _native_retirement_terminal_type = LLMBudgetExceededError
+    _native_retirement_faults = []
+    _native_retirement_parent_sock = _native_retirement_child_sock = None
+
+    def _fail_native_retirement(error):
+        if _native_retirement_owner is not None:
+            _retire_parent_resources(
+                lambda: _native_retirement_owner.fail_native_cleanup(error),
+                primary_error=error)
+
+    def _disable_native_retirement(error):
+        nonlocal _native_retirement_owner
+        record, _native_retirement_owner = _native_retirement_owner, None
+        faults = []
+        if record is not None:
+            try:
+                record.fail_native_cleanup(error)
+            except BaseException as fault:
+                faults.append(fault)
+        # Ordinary unavailable changes certification only. Protected failures
+        # still reach the original parent cleanup/exception path.
+        _finish_native_retirement_transport(
+            error, faults, _native_retirement_terminal_type, unavailable=True)
+
+    if _native_retirement_owner is not None and skip_pid_ns:
+        _disable_native_retirement(
+            RuntimeError("private PID namespace retirement is unavailable"))
+    try:
+        _key_launch_exclusions = existing_key_launch_exclusions()
+    except (ExistingKeyRefused, OSError) as error:
+        raise SandboxSetupError("live key exec custody is unavailable") from error
+    if _key_launch_exclusions and (not restrict_reads or not landlock_required):
+        raise SandboxSetupError("live keys require enforced read-restricted Landlock")
+    if _key_launch_exclusions:
+        _require_key_mapping_identity()
+        if not _pathpin._HAVE_O_PATH:
+            raise SandboxSetupError("live keys require pinned filesystem objects")
+        if skip_pid_ns:
+            raise SandboxSetupError("live keys require an isolated process view")
+        if rootfs is not None:
+            raise SandboxSetupError("protected-key rootfs range mappings are unsupported")
+        if skip_mount_ns or not (target or output or rootfs):
+            # Landlock alone cannot deny chmod/chown/xattr on host objects.
+            # Do not let a child weaken key metadata for another process.
+            raise SandboxSetupError("live keys require a private filesystem view")
+        if not readable_paths:
+            raise SandboxSetupError("live keys require explicit read grants")
+        if persona is not None:
+            from .fingerprint import Persona as _OriginalPersona
+            if type(persona) is not _OriginalPersona:
+                raise SandboxSetupError("live keys cannot use unverified persona overlays")
+            # Type is not authority: the original parent-resource path below
+            # must validate and retain every actual generated source before
+            # any fork. No raw caller path map reaches protected binding.
+        if etc_overlay:
+            # An overlay can mount a key below an otherwise unrelated grant.
+            # Until its original source FDs are admitted, do not infer safety
+            # from the destination directory's identity or caller declaration.
+            raise SandboxSetupError("live keys cannot use unverified mount overlays")
+        # A caller's /proc compatibility downgrade cannot expose the parent
+        # process's credentials or memory while original key custody is live.
+        # The existing F setup-status path refuses if fresh procfs cannot engage.
+        require_fresh_procfs = True
+        from ._protected_paths import key_protected_exec_environment
+        env = key_protected_exec_environment(env)
+        strict_env = True  # Explicit caller mappings cannot waive credential filtering.
+
     _protected_reads: tuple[str, ...] = ()
     if restrict_reads:
         from ._protected_paths import models_config_read_paths
 
         _protected_reads = models_config_read_paths()
+        if _key_launch_exclusions and not _protected_reads:
+            raise SandboxSetupError("protected credential configuration path is unavailable")
         if skip_mount_ns and _protected_reads:
             logger.info(
                 "Sandbox: models config read protection is read-allowlist-only; "
@@ -2139,10 +3040,7 @@ def run_sandboxed(
     # Non-image cwd follows subprocess semantics, relative to this caller.
     # The later pivot changes cwd to /; retain the original base first.
     # Empty cwd remains an error, and image cwd belongs to the image view.
-    if rootfs is None and cwd is not None:
-        _cwd_path = os.fsdecode(cwd)
-        if _cwd_path and not os.path.isabs(_cwd_path):
-            cwd = os.path.join(os.getcwd(), _cwd_path)
+    cwd = _prepare_native_cwd(cwd, rootfs=rootfs)
 
     try:
         _execution_handoff = _prepare_execution_handoff(
@@ -2165,11 +3063,7 @@ def run_sandboxed(
         _job_control_sealer = job_controller.control_sealer
     # Validate before allocating internal pipes: an invalid caller fd must
     # not accidentally become a valid setup/status descriptor later.
-    pass_fds = tuple(sorted(set(pass_fds)))
-    for descriptor in pass_fds:
-        if not isinstance(descriptor, int) or descriptor < 0:
-            raise ValueError("pass_fds must contain nonnegative descriptors")
-        os.fstat(descriptor)
+    pass_fds = _validate_native_pass_fds(pass_fds)
     if seccomp_profile == "chromium" and os.getuid() == 0:
         raise ValueError("Chromium profile requires a non-root operator")
     if seccomp_profile == "chromium" and (
@@ -2195,6 +3089,19 @@ def run_sandboxed(
     _capture_stdout = bool(capture_output or stdout == subprocess.PIPE)
     _capture_stderr = bool(capture_output or stderr == subprocess.PIPE)
     _capture_any = _capture_stdout or _capture_stderr
+    if _original_owner_fd_check is not None:
+        stdin = normalize_original_stdio(
+            stdin, sentinels=(subprocess.PIPE, subprocess.DEVNULL),
+            inherited=None, check=_original_owner_fd_check)
+        if not _capture_stdout:
+            stdout = normalize_original_stdio(
+                stdout, sentinels=(subprocess.PIPE, subprocess.DEVNULL),
+                inherited=1, check=_original_owner_fd_check)
+        if not _capture_stderr:
+            stderr = normalize_original_stdio(
+                stderr, sentinels=(subprocess.PIPE, subprocess.DEVNULL, subprocess.STDOUT),
+                inherited=2, check=_original_owner_fd_check)
+        pass_fds = tuple(_original_owner_fd_check(fd) for fd in pass_fds)
 
     # Sandbox root directory. Created by the parent via tempfile.mkdtemp
     # so the path is random-suffixed (mode 0700) — a same-UID attacker
@@ -2369,9 +3276,11 @@ def run_sandboxed(
             # If the context.py list ever changes, this list MUST be
             # updated AND test_audit_system_ro_matches_context (in
             # test_audit_filter.py) verifies the parity.
+            # Pseudo-filesystems are not unconditional restricted reads.
+            # Any permitted proc/sys view arrives through readable_paths.
             _system_ro = (
                 "/usr", "/lib", "/lib64", "/bin", "/sbin",
-                "/etc", "/proc", "/sys",
+                "/etc",
             )
             # Write-intent allowlist: writable_paths + /tmp + output.
             # Read-intent allowlist: writable_paths + /tmp + output +
@@ -2537,21 +3446,35 @@ def run_sandboxed(
     # cleaned up. Each successful transfer (dup/close/finished read)
     # pops from this set.
     _parent_fds: set = set()
+    _persona_pin_fds: set[int] = set()
+    _persona_source_stamps: dict[str, tuple[int, ...]] | None = None
 
     def _close_parent_fd(fd: int) -> None:
         if fd not in _parent_fds:
             return
         # Consume ownership before a close can release the number and raise.
         _parent_fds.discard(fd)
-        if not close_death_w(fd):
-            os.close(fd)
+        try:
+            if not close_death_w(fd):
+                os.close(fd)
+        except BaseException as error:
+            if _native_retirement_owner is not None:
+                _native_retirement_faults.append(error)
+            raise
+
+    def _close_native_retirement_channels():
+        nonlocal _native_retirement_parent_sock, _native_retirement_child_sock
+        sockets = (_native_retirement_parent_sock, _native_retirement_child_sock)
+        _native_retirement_parent_sock = _native_retirement_child_sock = None
+        _retire_parent_resources(*(sock.close for sock in sockets if sock is not None))
 
     def _close_leftover() -> None:
         def close_one(fd):
             with contextlib.suppress(OSError):
                 _close_parent_fd(fd)
-        _retire_parent_resources(*(lambda fd=fd: close_one(fd)
-                                   for fd in tuple(_parent_fds)))
+        _retire_parent_resources(
+            *(lambda fd=fd: close_one(fd) for fd in tuple(_parent_fds)),
+            _close_native_retirement_channels)
 
     def _close_scope_socket(sock) -> None:
         with contextlib.suppress(OSError):
@@ -2770,6 +3693,41 @@ def run_sandboxed(
                     "directory), then re-run.",
                 ) from _pin_exc
             _parent_fds.update(_bind_src_fds.values())
+            if _key_launch_exclusions:
+                from ._protected_paths import require_key_mount_source_exclusion
+                require_key_mount_source_exclusion(
+                    _bind_src_fds.values(), _key_launch_exclusions)
+
+        if persona is not None and _key_launch_exclusions:
+            # Original parent ownership is established at every open, before
+            # another operation can fail. Exact generated mappings and actual
+            # source descriptors are mandatory, not a caller-declared waiver.
+            from .fingerprint import _prepare_key_persona_sources
+
+            def adopt_persona_source(descriptor: int) -> None:
+                try:
+                    _parent_fds.add(descriptor)
+                except BaseException as error:
+                    def close_unadopted() -> None:
+                        try:
+                            os.close(descriptor)
+                        except BaseException as close_error:
+                            _native_retirement_faults.append(close_error)
+                            raise
+                    _retire_parent_resources(close_unadopted, primary_error=error)
+                    raise
+
+            persona, persona_pins, _persona_source_stamps = (
+                _prepare_key_persona_sources(
+                    persona, _key_launch_exclusions, adopt_persona_source))
+            _persona_pin_fds = set(persona_pins.values())
+            if _bind_src_fds is None:
+                raise SandboxSetupError("protected persona requires original mount-source pins")
+            # The fixed generated files belong to a separate private root.
+            # A duplicate key would otherwise discard an existing owned pin.
+            if persona_pins.keys() & _bind_src_fds.keys():
+                raise SandboxSetupError("protected persona source aliases an existing bind source")
+            _bind_src_fds.update(persona_pins)
 
         # All-or-nothing persona: without the mount-ns overlay step the
         # file half (/proc/cpuinfo, /etc/os-release, ...) never applies
@@ -2817,7 +3775,7 @@ def run_sandboxed(
         # twin of this gate already includes it.
         if (not _landlock_absent_tolerated
                 and (writable_paths or allowed_tcp_ports
-                     or (readable_paths and restrict_reads))):
+                     or restrict_reads)):
             # Mount-tree spawns use the precomputed grant plan
             # (host-custom TMPDIR dropped, bind-target grants
             # anchored, out-of-view roots carried as rw binds);
@@ -2902,9 +3860,7 @@ def run_sandboxed(
             # The setup-report at the bottom of this function already
             # reported read_allowlist only when restrict_reads — the
             # enforcement now matches it.
-            _ll_readable = (list(readable_paths)
-                            if (readable_paths and restrict_reads)
-                            else None)
+            _ll_readable = (list(readable_paths or ()) if restrict_reads else None)
             if (_ll_readable
                     and (target or output or rootfs)
                     and not skip_mount_ns):
@@ -2927,6 +3883,8 @@ def run_sandboxed(
                 # fork-safe option, and here it made a Landlock install
                 # failure indistinguishable from a target exiting 126.
                 fail_raise=True,
+                _key_exclusions=_key_launch_exclusions,
+                _original_grant_policy=_original_grant_policy,
             )
         # AF_UNIX is safe to allow exactly when this child gets the
         # mount-ns (fresh tmpfs masks /run's pathname sockets; the rest
@@ -2994,33 +3952,42 @@ def run_sandboxed(
                         "multiprocessing forkserver will not work "
                         "inside the sandbox on this host)."
                     )
-        seccomp_fn = _make_seccomp_preexec(
-            seccomp_profile, block_udp=seccomp_block_udp,
-            audit_mode=_audit_engaged,
-            observe_mode=bool(observe_mode) and _audit_engaged,
-            allow_unix_sockets=_allow_unix,
-            unix_scope_export_sock=_unix_scope_child_sock,
-            # This filter installs in the GRANDCHILD, after every
-            # namespace the sandbox itself needs already exists — an
-            # install point where denying namespace creation to the
-            # target costs nothing and closes the nested-userns
-            # kernel attack surface. The subprocess lanes carry the
-            # same rules unconditionally in their preexec (nothing
-            # they exec legitimately unshares since the unshare-CLI
-            # bootstrap lane was deleted).
-            block_ns_creation=True,
-            # Fileless-exec deny, keyed on the restrict_reads posture
-            # exactly like the plain-subprocess preexec (context.py)
-            # and Landlock's EXECUTE handling: memfd_create + execveat
-            # AT_EMPTY_PATH are refused for restricted-reads children.
-            # A memfd's SB_NOUSER inode is exempt from every Landlock
-            # rule, so this seccomp deny is the ONLY layer standing
-            # between an untrusted payload and an anonymous in-memory
-            # process image on this lane too. (The frida profile keeps
-            # memfd_create — consented instrumentation; see
-            # _make_seccomp_preexec's carve-out.)
-            deny_fd_exec=bool(restrict_reads),
-        ) if seccomp_profile else None
+        # This is original parent custody, not child env/profile authority.
+        _require_key_metadata = (
+            _original_grant_policy is not None or bool(_key_launch_exclusions))
+        from contextlib import nullcontext
+        from core.security._journal_refusal import original_journal_protection_check
+        _metadata_check = (original_journal_protection_check()
+                           if _require_key_metadata else nullcontext())
+        with _metadata_check:
+            seccomp_fn = _make_seccomp_preexec(
+                seccomp_profile, block_udp=seccomp_block_udp,
+                audit_mode=_audit_engaged,
+                observe_mode=bool(observe_mode) and _audit_engaged,
+                allow_unix_sockets=_allow_unix,
+                unix_scope_export_sock=_unix_scope_child_sock,
+                # This filter installs in the GRANDCHILD, after every
+                # namespace the sandbox itself needs already exists — an
+                # install point where denying namespace creation to the
+                # target costs nothing and closes the nested-userns
+                # kernel attack surface. The subprocess lanes carry the
+                # same rules unconditionally in their preexec (nothing
+                # they exec legitimately unshares since the unshare-CLI
+                # bootstrap lane was deleted).
+                block_ns_creation=True,
+                # Fileless-exec deny, keyed on the restrict_reads posture
+                # exactly like the plain-subprocess preexec (context.py)
+                # and Landlock's EXECUTE handling: memfd_create + execveat
+                # AT_EMPTY_PATH are refused for restricted-reads children.
+                # A memfd's SB_NOUSER inode is exempt from every Landlock
+                # rule, so this seccomp deny is the ONLY layer standing
+                # between an untrusted payload and an anonymous in-memory
+                # process image on this lane too. (The frida profile keeps
+                # memfd_create — consented instrumentation; see
+                # _make_seccomp_preexec's carve-out.)
+                deny_fd_exec=bool(restrict_reads),
+                deny_metadata_mutation=_require_key_metadata,
+            )
 
         # Tracer-ready pipe: the tracer subprocess writes a byte once
         # PTRACE_SEIZE + SETOPTIONS have succeeded; main parent reads it
@@ -3162,7 +4129,11 @@ def run_sandboxed(
         # mount-failure stderr warning on the accepted-degrade lane
         # is new signal or the known static host condition already
         # logged once + stamped per run.
+        # A mandatory fresh-procfs launch consumes the actual child's mount
+        # result below and refuses failure. Its optional compatibility probe
+        # cannot authorize anything; do not spawn that extra parent process.
         _proc_mount_expected_unavailable = (
+            False if require_fresh_procfs else
             _pidns_proc_mount_expectation(skip_pid_ns))
 
         # libc handle resolved PRE-FORK and shared with both forked
@@ -3180,10 +4151,14 @@ def run_sandboxed(
             import ctypes as _pf_ctypes
             import ctypes.util as _pf_ctypes_util
             _parent_libc = _pf_ctypes.CDLL(
-                _pf_ctypes_util.find_library("c") or "libc.so.6",
+                None if _key_launch_exclusions else
+                (_pf_ctypes_util.find_library("c") or "libc.so.6"),
                 use_errno=True,
             )
             _parent_prctl = _parent_libc.prctl
+        _key_exec_capability_drop = (
+            _make_key_exec_capability_drop(_parent_libc)
+            if _key_launch_exclusions else None)
 
         # Persona lane: step 8.5's set_uts lazily resolves
         # fingerprint's own libc binding on first use, which without
@@ -3212,10 +4187,24 @@ def run_sandboxed(
         # uses one nonzero namespace identity mapped to the SAME host caller.
         # Namespace ownership still grants setup capabilities before exec;
         # exec of the non-root Node image drops those capabilities normally.
-        _mapped_id = 1000 if seccomp_profile == "chromium" else 0
+        _mapped_id = 1000 if (seccomp_profile == "chromium" or _key_launch_exclusions) else 0
+        if _native_retirement_owner is not None:
+            # Audit and proxy owners still lack a complete retirement join.
+            # The UNIX owner below retains its receiver and every worker.
+            if (_audit_engaged or _proxy_forwarder_fn is not None
+                    or not hasattr(os, "pidfd_open")):
+                _disable_native_retirement(RuntimeError(
+                    "native terminal certification is unavailable for this owner set"))
+            else:
+                try:
+                    _native_retirement_parent_sock, _native_retirement_child_sock = (
+                        _socket_mod.socketpair(_socket_mod.AF_UNIX, _socket_mod.SOCK_SEQPACKET))
+                except BaseException as error:
+                    _disable_native_retirement(error)
         with _DEATH_W_LOCK:
             child_pid = os.fork()
-    except BaseException:
+    except BaseException as error:
+        _fail_native_retirement(error)
         sockets = [sock for sock in (locals().get("_unix_scope_parent_sock"),
                                      locals().get("_unix_scope_child_sock"))
                    if sock is not None]
@@ -3228,6 +4217,8 @@ def run_sandboxed(
         raise
     if child_pid == 0:
         # ================ CHILD ================
+        if _native_retirement_parent_sock is not None:
+            _native_retirement_parent_sock.close()
         # Close the ends of the pipes we don't use.
         os.close(p_ready_r)
         os.close(p_go_w)
@@ -3556,16 +4547,21 @@ def run_sandboxed(
                     _forwarder_death_w = _fwd_death_w
                     _forwarder_pid = os.fork()
                     if _forwarder_pid == 0:
+                        if _native_retirement_child_sock is not None:
+                            _native_retirement_child_sock.close()
                         os.close(_fwd_death_w)
-                        os.close(status_w)
                         # Bind-source pins belong to the mount-setup
                         # path (step 9), not the relay — drop this
                         # process's copies so it doesn't hold the
                         # pinned inodes alive for the whole run.
                         if _bind_src_fds:
                             for _pin_fd in _bind_src_fds.values():
-                                with contextlib.suppress(OSError):
+                                if _pin_fd in _persona_pin_fds:
                                     os.close(_pin_fd)
+                                else:
+                                    with contextlib.suppress(OSError):
+                                        os.close(_pin_fd)
+                        os.close(status_w)
                         # The relay owns only its death-pipe read end;
                         # sockets are opened by the forwarder itself.
                         _close_fds_except((_fwd_death_r,))
@@ -3573,19 +4569,9 @@ def run_sandboxed(
                         # here; the fd number may have been reused by
                         # the death pipe allocated above.
                         #
-                        # Detach into a PRIVATE COPY of the current
-                        # (pre-pivot) mount tree. Fork order alone does
-                        # not protect the forwarder's filesystem view:
-                        # it shares the mount NAMESPACE entered at Step
-                        # 3, so the target child's pivot_root at Step 9
-                        # would swap the tree under it — the unix
-                        # socket path then reads through the per-
-                        # sandbox tmpfs and the relay dies with ENOENT
-                        # (observed with output=/tmp). unshare(NEWNS)
-                        # here snapshots the host view; capabilities
-                        # are still intact (no exec has happened).
-                        with contextlib.suppress(OSError):
-                            os.unshare(CLONE_NEWNS)
+                        # Keep this relay in the pre-pivot mount namespace.
+                        # The setup parent detaches synchronously below before
+                        # it can change that tree; child scheduling is irrelevant.
                         # Broad by design: forked forwarder child must
                         # reach os._exit(0) on ANY failure — letting an
                         # exception propagate would run the parent's
@@ -3597,6 +4583,14 @@ def run_sandboxed(
                             )
                         os._exit(0)
                     os.close(_fwd_death_r)
+                    # Fork does not order the relay's Python execution before
+                    # our pivot. Detach THIS setup path synchronously instead:
+                    # the relay keeps the original host view even if it runs
+                    # only after setup_mount_ns has completed here. Failure
+                    # must take the existing typed setup-error path, not pivot
+                    # in the namespace still shared with the relay.
+                    if (target or output or rootfs) and not skip_mount_ns:
+                        os.unshare(CLONE_NEWNS)
 
             # Step 9: mount-ns pivot_root if target/output supplied.
             # readable_paths from the caller also get bind-mounted at
@@ -3618,9 +4612,12 @@ def run_sandboxed(
                                    rootfs=rootfs,
                                    require_target_ro=_require_target_ro,
                                    src_fds=_bind_src_fds,
+                                   persona_source_stamps=_persona_source_stamps,
                                    protected_read_paths=_protected_reads,
                                    fresh_netns=bool(
-                                       ns_flags & CLONE_NEWNET))
+                                       ns_flags & CLONE_NEWNET),
+                                   **({"protected_key_view": True}
+                                      if _key_launch_exclusions else {}))
                     if _job_control_sealer is not None:
                         _status_step = b'C'
                         _job_control_sealer()
@@ -3660,8 +4657,11 @@ def run_sandboxed(
                 # shouldn't have to carry them.
                 if _bind_src_fds:
                     for _pin_fd in _bind_src_fds.values():
-                        with contextlib.suppress(OSError):
+                        if _pin_fd in _persona_pin_fds:
                             os.close(_pin_fd)
+                        else:
+                            with contextlib.suppress(OSError):
+                                os.close(_pin_fd)
 
             # Step 9.5 (fingerprint sanitisation): pin sched_setaffinity
             # to a mask of size persona.cpu_count. The persona's
@@ -3780,11 +4780,13 @@ def run_sandboxed(
                 # could not load libc) takes the same warn path the
                 # old in-child load failure did.
                 _libc = _parent_libc
+                _native_init_death_ready = False
                 try:
                     if _libc is None:
                         msg = "libc unavailable (pre-fork resolution)"
                         raise OSError(msg)
-                    _libc.prctl(1, int(signal.SIGKILL), 0, 0, 0)
+                    _native_init_death_ready = (
+                        _libc.prctl(1, int(signal.SIGKILL), 0, 0, 0) == 0)
                 except Exception:  # noqa: BLE001
                     warn_post_fork(
                         b"_spawn: grandchild PR_SET_PDEATHSIG failed; "
@@ -3792,6 +4794,14 @@ def run_sandboxed(
                         b"leave the target running\n"
                     )
                     _libc = None
+                if _native_retirement_child_sock is not None:
+                    # Original guards still decide whether execution proceeds.
+                    # Only a complete R/C exchange can support terminal facts.
+                    _retirement_sock, _native_retirement_child_sock = (
+                        _native_retirement_child_sock, None)
+                    _send_native_init_retirement_fd(
+                        _retirement_sock, _native_retirement_terminal_type,
+                        death_ready=_native_init_death_ready)
                 # Step 11: fresh /proc.
                 # /proc was bind-mounted from HOST in setup_mount_ns
                 # (step 6) before the pid-ns existed, so it exposes
@@ -3842,9 +4852,20 @@ def run_sandboxed(
                         if not _pt.startswith("/proc/"):
                             continue
                         try:
-                            _persona_proc_pins.append(
-                                (_pt, os.open(_pt, os.O_PATH)))
+                            _persona_proc_fd = os.open(_pt, os.O_PATH | os.O_CLOEXEC)
+                            _persona_proc_pins.append((_pt, _persona_proc_fd))
+                            if _persona_source_stamps is not None:
+                                from .fingerprint import _source_stamp
+                                if (_source_stamp(os.fstat(_persona_proc_fd))
+                                        != _persona_source_stamps.get(_pt)):
+                                    _write_setup_status(
+                                        status_w, b"P", "protected persona re-overlay identity changed")
+                                    os._exit(126)
                         except OSError:
+                            if _persona_source_stamps is not None:
+                                _write_setup_status(
+                                    status_w, b"P", "protected persona re-overlay pin is unavailable")
+                                os._exit(126)
                             if not persona.strict:
                                 warn_post_fork(
                                     b"sandbox: persona re-overlay pin "
@@ -3905,10 +4926,18 @@ def run_sandboxed(
                                     b"_spawn: persona re-overlay bind "
                                     b"failed; a /proc identity file "
                                     b"reads host-real\n")
+                            if _persona_source_stamps is not None and _rb == 0:
+                                if not os.statvfs(_pt).f_flag & os.ST_RDONLY:
+                                    _write_setup_status(
+                                        status_w, b"M", "protected persona re-overlay is not read-only")
+                                    os._exit(126)
                             try:
                                 os.close(_pfd)
                             except OSError:
-                                pass
+                                if _persona_source_stamps is not None:
+                                    _write_setup_status(
+                                        status_w, b"M", "protected persona re-overlay retirement failed")
+                                    os._exit(126)
                         _persona_proc_pins = []
                 if _persona_proc_pins:
                     # Fresh mount not taken (failure path) — the old
@@ -3982,8 +5011,8 @@ def run_sandboxed(
                 # wstat channel and the refusal-biased attestation stay
                 # non-forgeable even with /proc/1/fd reachable.
                 if _libc is None or _libc.prctl(4, 0, 0, 0, 0) != 0:
-                    if seccomp_profile == "chromium":
-                        _write_setup_status(status_w, b"X", "Chromium init dumpability protection failed")
+                    if seccomp_profile == "chromium" or _key_launch_exclusions:
+                        _write_setup_status(status_w, b"X", "Required init dumpability protection failed")
                         os._exit(126)
                     warn_post_fork(
                         b"_spawn: init dumpability clear failed; "
@@ -4017,6 +5046,9 @@ def run_sandboxed(
                     _pid1_split_for_waiter(
                         _tgt_wstat_w if _tgt_wstat_w >= 0 else None,
                         attest_w=att_w)
+                if _key_exec_capability_drop is not None:
+                    _status_step = b"L"
+                    _key_exec_capability_drop()
                 if _exec_payload is not None:
                     exec_env = _exec_payload[1]
                 elif env is not None:
@@ -4055,7 +5087,13 @@ def run_sandboxed(
                                            (nproc_limit, nproc_limit))
                     except (ValueError, OSError):
                         warn_post_fork(b"sandbox: _spawn grandchild RLIMIT_NPROC setrlimit failed -- fork-bomb bound not applied\n")
-                _prepare_exec_fds(pass_fds, status_w)
+                if _key_launch_exclusions or _original_owner_fd_check is not None:
+                    _status_step = b"P"
+                    _prepare_exec_fds(
+                        pass_fds, status_w, _key_launch_exclusions,
+                        original_owner_check=_original_owner_fd_check)
+                else:
+                    _prepare_exec_fds(pass_fds, status_w)
                 # POSITIVE exec confirmation, the last write before
                 # execvpe: status_w is CLOEXEC, so a successful exec
                 # leaves exactly 'G' + EOF on the pipe. Without it,
@@ -4098,6 +5136,9 @@ def run_sandboxed(
                     os._exit(126)
                 os._exit(125)  # unreachable
             else:
+                if _native_retirement_child_sock is not None:
+                    _native_retirement_child_sock.close()
+                    _native_retirement_child_sock = None
                 # Drop our copy of the waiter's wait-status write end
                 # NOW: the post-reap read below must see EOF once the
                 # waiter (sole remaining writer) exits, and a held
@@ -4271,20 +5312,21 @@ def run_sandboxed(
     # the handshake below is never blocked; the thread exits on EOF
     # (child died before the export) or when the run's finally closes
     # the supervisor.
-    _unix_scope_supervisor: list = []
+    _unix_scope_supervisor: list = (
+        _NativeUnixScopeRegistry() if _native_retirement_owner is not None else [])
     tracer_pid: int | None = None
 
     def retire_scope_endpoints():
-        callbacks = [supervisor.close for supervisor in _unix_scope_supervisor]
-        if _unix_scope_parent_sock is not None:
-            def shutdown_scope_socket():
-                with contextlib.suppress(OSError):
-                    _unix_scope_parent_sock.shutdown(_socket_mod.SHUT_RDWR)
-            callbacks.extend((shutdown_scope_socket,
-                              lambda: _close_scope_socket(_unix_scope_parent_sock)))
-        if _unix_scope_child_sock is not None:
-            callbacks.append(lambda: _close_scope_socket(_unix_scope_child_sock))
-        _retire_parent_resources(*callbacks, primary_error=None)
+        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+            try:
+                return _unix_scope_supervisor.retire(
+                    _unix_scope_parent_sock, _unix_scope_child_sock,
+                    _native_retirement_terminal_type)
+            except BaseException as error:
+                _native_retirement_faults.append(error)
+                raise
+        return _retire_parent_scope_endpoints(
+            _unix_scope_supervisor, _unix_scope_parent_sock, _unix_scope_child_sock, _close_scope_socket)
 
     try:
         # The setup child cannot fork a payload until the parent go signal.
@@ -4317,7 +5359,9 @@ def run_sandboxed(
                         flags = getattr(_socket_mod2, "MSG_CMSG_CLOEXEC", 0)
                         msg, ancdata, _fl, _ad = sp.recvmsg(
                             64, _socket_mod2.CMSG_SPACE(fds.itemsize), flags)
-                    except (OSError, TimeoutError):
+                    except (OSError, TimeoutError) as error:
+                        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                            _unix_scope_supervisor.record_failure(error)
                         return
                     for _lvl, _typ, _data in ancdata:
                         if (_lvl == _socket_mod2.SOL_SOCKET
@@ -4383,25 +5427,52 @@ def run_sandboxed(
                         private_tmpfs_devs=_tmpfs_devs)
                     _unix_scope_supervisor.append(sup)
                     sup.serve_forever()
-                except Exception:  # noqa: BLE001 — supervisor thread must never propagate
+                except Exception as error:  # noqa: BLE001 — supervisor thread must never propagate
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        _unix_scope_supervisor.record_failure(error)
                     logger.debug("unix-scope receiver failed", exc_info=True)
+                except BaseException as error:
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        _unix_scope_supervisor.record_failure(error)
+                    raise
                 finally:
                     # Constructor success acknowledges ownership. Until then
                     # every installed right belongs to this receiver, including
                     # after validation/CLOEXEC failures. Later registration or
                     # service failures still retire the constructed supervisor.
                     def close_received(fd):
-                        with contextlib.suppress(OSError):
+                        if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
                             os.close(fd)
+                        else:
+                            with contextlib.suppress(OSError):
+                                os.close(fd)
                     callbacks: list[Callable[[], object]] = (
                         [sup.close] if sup is not None else
                         [partial(close_received, fd) for fd in fds])
-                    callbacks.append(lambda: _close_scope_socket(sp))
-                    _retire_parent_resources(*callbacks)
+                    if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                        callbacks.append(sp.close)
+                        cleanup_faults = []
+                        try:
+                            for callback in callbacks:
+                                try:
+                                    callback()
+                                except BaseException as error:
+                                    cleanup_faults.append(error)
+                                    _unix_scope_supervisor.record_failure(error)
+                        finally:
+                            _unix_scope_supervisor.receiver_ready.set()
+                        _finish_native_retirement_transport(
+                            None, cleanup_faults, _native_retirement_terminal_type)
+                    else:
+                        callbacks.append(lambda: _close_scope_socket(sp))
+                        _retire_parent_resources(*callbacks)
 
-            threading.Thread(target=_unix_scope_receiver,
-                             name=f"unix-scope-recv-{child_pid}",
-                             daemon=True).start()
+            _scope_receiver = threading.Thread(target=_unix_scope_receiver,
+                                               name=f"unix-scope-recv-{child_pid}",
+                                               daemon=True)
+            if isinstance(_unix_scope_supervisor, _NativeUnixScopeRegistry):
+                _unix_scope_supervisor.receiver = _scope_receiver
+            _scope_receiver.start()
         if child_pid_callback is not None:
             try:
                 child_pid_callback(child_pid)
@@ -4416,8 +5487,14 @@ def run_sandboxed(
         # the whole run on this side. Close now.
         if _bind_src_fds:
             for _pin_fd in _bind_src_fds.values():
-                with contextlib.suppress(OSError):
+                if _pin_fd in _persona_pin_fds:
                     _close_parent_fd(_pin_fd)
+                else:
+                    with contextlib.suppress(OSError):
+                        _close_parent_fd(_pin_fd)
+        if _native_retirement_child_sock is not None:
+            _native_retirement_child_sock.close()
+            _native_retirement_child_sock = None
         # Close the ends the child owns — parent doesn't write to them.
         _close_parent_fd(p_ready_w)
         _close_parent_fd(p_go_r)
@@ -4554,90 +5631,100 @@ def run_sandboxed(
         else:
             _close_parent_fd(p_ready_r)
 
-        # Step 6: newuidmap / newgidmap.
-        # Prefer raptor-gidmap-allow when available — it writes gid_map
-        # WITHOUT denying setgroups, so targets that call setgroups(2)
-        # during init can start.  Falls back to newgidmap silently.
-        host_uid = os.getuid()
-        host_gid = os.getgid()
-        # Trusted-dirs resolution only: these setuid helpers execute
-        # in the UNSANDBOXED parent, before any containment exists —
-        # the one place a PATH-planted stub would run with the
-        # operator's full ambient authority. Mirrors the module's own
-        # _resolve_sandbox_binary doctrine (see probes.py).
-        newuidmap = _find_sandbox_binary("newuidmap")
-        gidmap_allow = _gidmap_allow_available()
-        newgidmap = gidmap_allow or _find_sandbox_binary("newgidmap")
-        if not newuidmap or not newgidmap:
-            _kill_and_reap(child_pid)
-            msg = (
-                "newuidmap/newgidmap required for mount-ns sandbox — install "
-                "the uidmap package"
-            )
-            raise FileNotFoundError(msg)
-        uid_lines = [str(_mapped_id), str(host_uid), "1"]
-        gid_lines = [str(_mapped_id), str(host_gid), "1"]
-        gidmap_binary = newgidmap
-        if rootfs is not None:
-            # Rootfs mode wants a RANGE map: container-image entrypoints
-            # chown to and setuid/initgroups as non-root uids (www-data,
-            # postgres, uid 101, ...). A single-id map makes those fail
-            # with EINVAL/EPERM. Map ns-ids 1..N onto the operator's
-            # /etc/subuid+/etc/subgid allotment; ns-root stays mapped to
-            # the caller so rootfs files created by ns-root remain
-            # owned (and cleanable) by the operator on the host side.
+        # Protected-key launches use only the kernel own-ID path. No
+        # setuid helper, capability probe or subordinate-account lookup is
+        # admitted here. Ordinary/rootfs helper semantics remain below.
+        if _key_launch_exclusions:
             try:
-                import pwd
-                _user = pwd.getpwuid(host_uid).pw_name
-            except (KeyError, OSError):
-                _user = str(host_uid)
-            _urange = _subid_range("/etc/subuid", _user, str(host_uid))
-            _grange = _subid_range("/etc/subgid", _user, str(host_gid))
-            # raptor-gidmap-allow accepts EXACTLY one triple by
-            # contract; a range map must go through plain newgidmap
-            # (setuid — no setgroups-deny involved, so setgroups to
-            # mapped gids keeps working).
-            _plain_newgidmap = _find_sandbox_binary("newgidmap")
-            if _urange and _grange and _plain_newgidmap:
-                _ucount = max(1, min(_urange[1], 65535))
-                _gcount = max(1, min(_grange[1], 65535))
-                uid_lines += ["1", str(_urange[0]), str(_ucount)]
-                gid_lines += ["1", str(_grange[0]), str(_gcount)]
-                gidmap_binary = _plain_newgidmap
-            else:
-                logger.warning(
-                    "rootfs sandbox: no usable /etc/subuid+/etc/subgid "
-                    "allotment (or plain newgidmap missing) — running "
-                    "with the single-id map; image entrypoints that "
-                    "chown/setuid to other uids will fail (EINVAL)"
+                _map_key_ids_unprivileged(child_pid, _mapped_id)
+            except BaseException:
+                _retire_parent_resources(lambda: _kill_and_reap(child_pid))
+                raise
+        else:
+            # Step 6: newuidmap / newgidmap.
+            # Prefer raptor-gidmap-allow when available — it writes gid_map
+            # WITHOUT denying setgroups, so targets that call setgroups(2)
+            # during init can start.  Falls back to newgidmap silently.
+            host_uid = os.getuid()
+            host_gid = os.getgid()
+            # Trusted-dirs resolution only: these setuid helpers execute
+            # in the UNSANDBOXED parent, before any containment exists —
+            # the one place a PATH-planted stub would run with the
+            # operator's full ambient authority. Mirrors the module's own
+            # _resolve_sandbox_binary doctrine (see probes.py).
+            newuidmap = _find_sandbox_binary("newuidmap")
+            gidmap_allow = _gidmap_allow_available()
+            newgidmap = gidmap_allow or _find_sandbox_binary("newgidmap")
+            if not newuidmap or not newgidmap:
+                _kill_and_reap(child_pid)
+                msg = (
+                    "newuidmap/newgidmap required for mount-ns sandbox — install "
+                    "the uidmap package"
                 )
-        try:
-            _own_ids_mapped = False
+                raise FileNotFoundError(msg)
+            uid_lines = [str(_mapped_id), str(host_uid), "1"]
+            gid_lines = [str(_mapped_id), str(host_gid), "1"]
+            gidmap_binary = newgidmap
+            if rootfs is not None:
+                # Rootfs mode wants a RANGE map: container-image entrypoints
+                # chown to and setuid/initgroups as non-root uids (www-data,
+                # postgres, uid 101, ...). A single-id map makes those fail
+                # with EINVAL/EPERM. Map ns-ids 1..N onto the operator's
+                # /etc/subuid+/etc/subgid allotment; ns-root stays mapped to
+                # the caller so rootfs files created by ns-root remain
+                # owned (and cleanable) by the operator on the host side.
+                try:
+                    import pwd
+                    _user = pwd.getpwuid(host_uid).pw_name
+                except (KeyError, OSError):
+                    _user = str(host_uid)
+                _urange = _subid_range("/etc/subuid", _user, str(host_uid))
+                _grange = _subid_range("/etc/subgid", _user, str(host_gid))
+                # raptor-gidmap-allow accepts EXACTLY one triple by
+                # contract; a range map must go through plain newgidmap
+                # (setuid — no setgroups-deny involved, so setgroups to
+                # mapped gids keeps working).
+                _plain_newgidmap = _find_sandbox_binary("newgidmap")
+                if _urange and _grange and _plain_newgidmap:
+                    _ucount = max(1, min(_urange[1], 65535))
+                    _gcount = max(1, min(_grange[1], 65535))
+                    uid_lines += ["1", str(_urange[0]), str(_ucount)]
+                    gid_lines += ["1", str(_grange[0]), str(_gcount)]
+                    gidmap_binary = _plain_newgidmap
+                else:
+                    logger.warning(
+                        "rootfs sandbox: no usable /etc/subuid+/etc/subgid "
+                        "allotment (or plain newgidmap missing) — running "
+                        "with the single-id map; image entrypoints that "
+                        "chown/setuid to other uids will fail (EINVAL)"
+                    )
             try:
-                _run_newuidmap(child_pid, newuidmap, uid_lines)
-            except RuntimeError:
-                # Setuid helpers can lose authority under an outer container.
-                # Plain newgidmap already denies setgroups. Preserve the custom
-                # allow-helper and rootfs/range-map contracts by refusing this
-                # alternative for those callers.
-                if host_uid == 0 or rootfs is not None or gidmap_allow is not None:
-                    raise
-                _map_own_ids_unprivileged(child_pid, _mapped_id)
-                _own_ids_mapped = True
-                logger.info("Sandbox: setuid UID mapping unavailable; mapped only the caller's own IDs without privilege")
-            # Argument contract with raptor-gidmap-allow (see the header
-            # comment in helpers/raptor-gidmap-allow.c): exactly ONE
-            # strictly-numeric triple mapping gid 0 inside the namespace
-            # to the invoker's own gid, on a namespace the invoker just
-            # created. The helper refuses foreign gids, namespaces owned
-            # by other uids, and non-numeric or oversized mappings
-            # (exit 3) — which is why the rootfs range map above swaps
-            # to plain newgidmap.
-            if not _own_ids_mapped:
-                _run_newuidmap(child_pid, gidmap_binary, gid_lines)
-        except Exception:
-            _kill_and_reap(child_pid)
-            raise
+                _own_ids_mapped = False
+                try:
+                    _run_newuidmap(child_pid, newuidmap, uid_lines)
+                except RuntimeError:
+                    # Setuid helpers can lose authority under an outer container.
+                    # Plain newgidmap already denies setgroups. Preserve the custom
+                    # allow-helper and rootfs/range-map contracts by refusing this
+                    # alternative for those callers.
+                    if host_uid == 0 or rootfs is not None or gidmap_allow is not None:
+                        raise
+                    _map_own_ids_unprivileged(child_pid, _mapped_id)
+                    _own_ids_mapped = True
+                    logger.info("Sandbox: setuid UID mapping unavailable; mapped only the caller's own IDs without privilege")
+                # Argument contract with raptor-gidmap-allow (see the header
+                # comment in helpers/raptor-gidmap-allow.c): exactly ONE
+                # strictly-numeric triple mapping gid 0 inside the namespace
+                # to the invoker's own gid, on a namespace the invoker just
+                # created. The helper refuses foreign gids, namespaces owned
+                # by other uids, and non-numeric or oversized mappings
+                # (exit 3) — which is why the rootfs range map above swaps
+                # to plain newgidmap.
+                if not _own_ids_mapped:
+                    _run_newuidmap(child_pid, gidmap_binary, gid_lines)
+            except Exception:
+                _kill_and_reap(child_pid)
+                raise
 
         # Step 7.5 (audit mode): fork the tracer subprocess and wait
         # for it to signal "attached and ready" before unblocking the
@@ -4886,6 +5973,15 @@ def run_sandboxed(
         else:
             _close_parent_fd(p_go_w)
 
+        if _native_retirement_parent_sock is not None:
+            _retirement_sock, _native_retirement_parent_sock = (
+                _native_retirement_parent_sock, None)
+            _retirement_error = _receive_native_init_retirement_fd(
+                _retirement_sock, _native_retirement_owner,
+                _native_retirement_terminal_type)
+            if _retirement_error is not None:
+                _disable_native_retirement(_retirement_error)
+
         # Step 8.9: deliver the live grandchild pid to the caller.
         # Blocks (bounded) until the intermediate has forked the
         # grandchild and written its pid — i.e. after mount/Landlock/
@@ -4923,7 +6019,8 @@ def run_sandboxed(
                         "exec_pid_callback raised; continuing with the "
                         "sandboxed run", exc_info=True,
                     )
-    except BaseException:
+    except BaseException as error:
+        _fail_native_retirement(error)
         def retire_setup_target():
             if child_pid > 0:
                 try:
@@ -4945,372 +6042,33 @@ def run_sandboxed(
         )
         raise
 
-    # Step 15: collect output and wait. Everything from here down runs
-    # under a try/finally so a TimeoutExpired (or any other unexpected
-    # exception) still cleans up the mkdtemp stub — otherwise every
-    # sandboxed command that exceeds `timeout` would leak a
-    # .raptor-sbx-* dir under /tmp.
-    stdout_buf = b"" if _capture_any else None
-    stderr_buf = b"" if _capture_any else None
-    _truncated = {1: False, 2: False}
-
-    def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
-        """Timeout carrying the capture owner's truncation facts.
-
-        Consumers triaging the partial output off the exception get
-        the same out-of-band clip flags as a success result — clipped
-        data must never present as complete (the in-band marker is
-        display-only and target-forgeable).
-        """
-        exc = subprocess.TimeoutExpired(
-            list(cmd), timeout,  # type: ignore[arg-type]
-            output=stdout_buf if _capture_stdout else None,
-            stderr=stderr_buf if _capture_stderr else None,
-        )
-        _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
-        return exc
-
-    # Raw wait-status once the capture loop's exit poll reaps the
-    # child (None = not yet reaped there).
-    child_status = None
-    wait_origin = "not-observed"
-    # time.monotonic() for deadline math — see _reap_tracer() above for the
-    # NTP/wall-clock-jump rationale; same hazard applies here.
-    # `is not None`, NOT truthiness: timeout=0 means "zero budget
-    # remaining — immediate deadline", while a falsy check turned it
-    # into NO deadline (unbounded run) exactly when the caller asked
-    # for none at all.
-    deadline = (time.monotonic() + timeout) if timeout is not None else None
-    # Exec-status verdict — populated in the finally so the pipe is read and
-    # status_r reclaimed on EVERY exit path (success, timeout, exception).
-    setup_status = None
-    status_observation = None
-    # Attestation channel bytes, drained in the finally alongside the
-    # status pipe (att_r is reclaimed on every exit path).
-    _attest_data = b""
-    collection_error: BaseException | None = None
-    try:
-        if _capture_any:
-            fds = [out_r, err_r]
-            # Exit/drain decoupling: waiting for plain pipe EOF couples
-            # this run's return to every retained sibling write-end
-            # copy (see _POST_EXIT_DRAIN_SECONDS). Reap-poll the child
-            # inside the loop; once it has exited, drain what is
-            # readable for a BOUNDED window and stop — and never call
-            # an exited-0 target a timeout.
-            #
-            # List-accumulate + join, not `bytes +=`: CPython bytes
-            # has no in-place resize, so each append near the capture
-            # cap costs a full-buffer memcpy — quadratic in total,
-            # and the byte PACING is attacker-chosen (fill fast to
-            # near-cap, then dribble 1-byte writes; each wakes
-            # select() and forced tens of milliseconds of
-            # trusted-parent copy work, total bounded only by
-            # cap²/chunk). Same idiom as the audit lane's
-            # _drain_pipes_until_eof. `_materialize` folds the
-            # pending chunks into stdout_buf/stderr_buf at every loop
-            # exit (including the in-loop TimeoutExpired raises and
-            # the finally, so no path observes a stale buffer).
-            stdout_chunks: list[bytes] = []
-            stderr_chunks: list[bytes] = []
-            out_len = err_len = 0
-
-            def _materialize() -> None:
-                nonlocal stdout_buf, stderr_buf
-                if stdout_chunks:
-                    stdout_buf += b"".join(stdout_chunks)  # type: ignore[operator]
-                    stdout_chunks.clear()
-                if stderr_chunks:
-                    stderr_buf += b"".join(stderr_chunks)  # type: ignore[operator]
-                    stderr_chunks.clear()
-
-            drain_deadline = None
-            _capture_error: BaseException | None = None
-            try:
-                while fds:
-                    if child_status is None:
-                        try:
-                            pid_, st = os.waitpid(child_pid, os.WNOHANG)
-                        except ChildProcessError:
-                            wait_origin = "capture-poll-echild"
-                            # Already reaped elsewhere — status lost;
-                            # same SIGKILL synthesis as the wait below.
-                            logger.warning(
-                                "waitpid: child %d already reaped "
-                                "(ECHILD); exit status unknown",
-                                child_pid,
-                            )
-                            child_status = 9
-                        else:
-                            if pid_ != 0:
-                                wait_origin = "capture-poll-waitpid"
-                                child_status = st
-                        if child_status is not None:
-                            drain_deadline = (
-                                time.monotonic() + _POST_EXIT_DRAIN_SECONDS
-                            )
-                    now = time.monotonic()
-                    remaining = ((deadline - now)
-                                 if deadline is not None else None)
-                    if remaining is not None and remaining <= 0:
-                        if child_status is not None:
-                            # The target already exited — the deadline
-                            # expiring during the post-exit drain must
-                            # not misfire TimeoutExpired.
-                            break
-                        # Death-pipe EOF BEFORE killing the
-                        # intermediate — see _teardown_target: a
-                        # setsid()'d target escapes the killpg sweep
-                        # and only the (still-alive) watcher can
-                        # reach it by pid.
-                        _teardown_target(child_pid, death_w, _parent_fds)
-                        _materialize()
-                        # In-band markers on this early exit too — the
-                        # post-loop append below is skipped by the
-                        # raise, and a clipped stream must carry the
-                        # same display annotation on every path.
-                        if _truncated[1]:
-                            stdout_buf += (  # type: ignore[operator]
-                                b"\n[sandbox: stdout capture truncated "
-                                b"at %d bytes]\n" % _capture_cap
-                            )
-                        if _truncated[2]:
-                            stderr_buf += (  # type: ignore[operator]
-                                b"\n[sandbox: stderr capture truncated "
-                                b"at %d bytes]\n" % _capture_cap
-                            )
-                        raise _timeout_with_capture_facts()
-                    waits = []
-                    if remaining is not None:
-                        waits.append(remaining)
-                    if drain_deadline is not None:
-                        drain_left = drain_deadline - now
-                        if drain_left <= 0:
-                            break
-                        waits.append(drain_left)
-                    else:
-                        # Reap-poll cadence while the child is alive
-                        # (same order as the waitpid poll loop below).
-                        waits.append(0.05)
-                    _capture_ready_fds = _readable_fds(fds, min(waits))
-                    for _capture_fd in _capture_ready_fds:
-                        chunk = os.read(_capture_fd, 65536)
-                        if not chunk:
-                            _close_parent_fd(_capture_fd)
-                            fds.remove(_capture_fd)
-                        elif _capture_fd == out_r:
-                            out_len, discarded = _append_capture_chunk(
-                                stdout_chunks, out_len, chunk, _capture_cap,
-                            )
-                            _truncated[1] |= discarded
-                        else:
-                            err_len, discarded = _append_capture_chunk(
-                                stderr_chunks, err_len, chunk, _capture_cap,
-                            )
-                            _truncated[2] |= discarded
-                _materialize()
-                if _truncated[1]:
-                    stdout_buf += (  # type: ignore[operator]
-                        b"\n[sandbox: stdout capture truncated "
-                        b"at %d bytes]\n" % _capture_cap
-                    )
-                if _truncated[2]:
-                    stderr_buf += (  # type: ignore[operator]
-                        b"\n[sandbox: stderr capture truncated "
-                        b"at %d bytes]\n" % _capture_cap
-                    )
-            except BaseException as error:
-                _capture_error = error
-                raise
-            finally:
-                def close_capture_fd(fd: int) -> None:
-                    with contextlib.suppress(OSError):
-                        _close_parent_fd(fd)
-
-                # Fold retained data and retire every remaining owner without
-                # replacing the capture failure with a cleanup interruption.
-                _retire_parent_resources(
-                    _materialize,
-                    *(lambda fd=fd: close_capture_fd(fd) for fd in tuple(fds)),
-                    primary_error=_capture_error,
-                )
-
-        try:
-            # waitpid with a remaining timeout window. `is not None`,
-            # not truthiness — a deadline that already computed to a
-            # falsy float is not a thing, but keep the check shape
-            # identical to the deadline construction above (timeout=0
-            # must reach the bounded branch).
-            if child_status is not None:
-                # Already reaped by the capture loop's exit poll.
-                status = child_status
-            elif deadline is not None:
-                while True:
-                    pid_, status = os.waitpid(child_pid, os.WNOHANG)
-                    if pid_ != 0:
-                        wait_origin = "final-poll-waitpid"
-                        break
-                    if time.monotonic() > deadline:
-                        # Death-pipe EOF first — same setsid-escape
-                        # rationale as the capture_output branch above.
-                        _teardown_target(child_pid, death_w, _parent_fds)
-                        raise _timeout_with_capture_facts()
-                    time.sleep(0.01)
-            else:
-                _, status = os.waitpid(child_pid, 0)
-                wait_origin = "final-blocking-waitpid"
-        except ChildProcessError:
-            wait_origin = "final-wait-echild"
-            # Child already reaped (ECHILD) — real exit status lost.
-            # Synthesise SIGKILL (raw wait-status 9) so downstream
-            # returncode is -9, not 0 (false success).
-            logger.warning("waitpid: child %d already reaped (ECHILD); "
-                           "exit status unknown", child_pid)
-            status = 9
-    except BaseException as error:
-        collection_error = error
-        raise
-    finally:
-        def retire_status():
-            nonlocal setup_status, status_observation
-            try:
-                observations = []
-            except Exception:
-                observations = None
-            setup_status = _drain_status_pipe(
-                status_r, _parent_fds, _observation=observations,
-            )
-            status_observation = observations[0] if observations else None
-
-        def retire_attestation():
-            nonlocal _attest_data
-            if att_r is None:
-                return
-            # Non-blocking bounded drain, never an EOF wait: a sibling
-            # fork's inherited copy of att_w (or a target's /proc/1/fd
-            # re-open) could pin the write side open indefinitely. By
-            # this point the setup child has been reaped — the in-ns
-            # init exited before it — so the verdict byte, if any, is
-            # already buffered. The 64KiB+slack cap exceeds the pipe's
-            # default capacity: everything buffered is collected, so a
-            # flood-then-verdict stream can't be clipped back down to a
-            # lone clean byte.
-            chunks: list[bytes] = []
-            total = 0
-            try:
-                os.set_blocking(att_r, False)
-                while total <= 65536 + 4096:
-                    try:
-                        chunk = os.read(att_r, 65536)
-                    except BlockingIOError:
-                        break
-                    if not chunk:
-                        break
-                    chunks.append(chunk)
-                    total += len(chunk)
-            except OSError:
-                # Unreadable channel — leave whatever was collected;
-                # anything but exactly b"A" decodes fail-closed.
-                pass
-            finally:
-                _close_parent_fd(att_r)
-            _attest_data = b"".join(chunks)
-
-        callbacks = [retire_status, retire_attestation,
-                     lambda: _close_parent_fd(death_w),
-                     retire_scope_endpoints]
-        if tracer_pid is not None:
-            callbacks.append(lambda: _reap_tracer(tracer_pid))
-        # The tracer must finish before evidence verification. Every remaining
-        # owner still retires if status, supervisor or tracer cleanup fails.
-        callbacks.extend((_retire_audit_config, _retire_evidence, _close_leftover,
-                          lambda: _cleanup_stub(_root_dir)))
-        _retire_parent_resources(*callbacks, primary_error=collection_error)
-
-    if os.WIFEXITED(status):
-        returncode = os.WEXITSTATUS(status)
-    elif os.WIFSIGNALED(status):
-        returncode = -os.WTERMSIG(status)
-    else:
-        returncode = -1
-
-    # setup_status was drained from the exec-status pipe in the finally above
-    # (on every exit path). A failure category (M/L/S/U/X/P/F/C) ⇒ the child
-    # reported a setup failure; None ⇒ the 'G' exec confirmation arrived and
-    # the target actually execed, so the returncode/output are a genuine
-    # result; '!' ⇒ EOF with NO confirmation — the child died mid-setup
-    # without reaching any reporting site (SIGKILL/OOM), and the wait status
-    # below belongs to the setup child, not the target. Unspoofable:
-    # status_w is close-on-exec, gone before the target runs.
-    #
-    # Caller-initiated-kill exemption: once the live grandchild pid was
-    # DELIVERED to an exec_pid_callback, the documented contract is that
-    # the callback may terminate the child at any point ("SIGKILL is
-    # fine; the normal reap flow handles the rest") — and the delivery
-    # deliberately happens while setup may still be in flight ("the
-    # callback may be invoked slightly before the target's execve
-    # completes"). A SIGNAL death with no exec confirmation after that
-    # delivery is therefore the caller's own kill exercising its
-    # documented channel, not an involuntary external death: keep the
-    # caller-visible CompletedProcess contract (rc=-N, the pre-'G'
-    # behaviour) instead of the '!' refusal. Keyed on the delivery flag
-    # — parent-owned state — never on timing. Residual (documented): a
-    # genuinely external SIGKILL landing in that window on a
-    # callback-bearing run is indistinguishable from the caller's kill
-    # and reads as one; scoped to runs that opted into the observation
-    # hook, whose callers own termination for the run by contract. A
-    # pre-exec death by NORMAL exit (rc >= 0) stays '!' even with the
-    # flag: nothing exits cleanly between fork and exec without writing
-    # a byte, so that shape is never the callback's kill.
-    caller_kill_exemption_applied = False
-    if (setup_status is not None and setup_status[0] == "!"
-            and _exec_pid_delivered and returncode < 0):
-        caller_kill_exemption_applied = True
-        setup_status = None
-    stdout_out = stderr_out = None
-    if _capture_stdout:
-        stdout_out = stdout_buf.decode("utf-8", errors="replace") if text else stdout_buf  # type: ignore[union-attr]
-        if isinstance(stdout_out, str):
-            stdout_out = stdout_out.replace("\r\n", "\n").replace("\r", "\n")
-    if _capture_stderr:
-        stderr_out = stderr_buf.decode("utf-8", errors="replace") if text else stderr_buf  # type: ignore[union-attr]
-        if isinstance(stderr_out, str):
-            stderr_out = stderr_out.replace("\r\n", "\n").replace("\r", "\n")
-
-    cp = subprocess.CompletedProcess(
-        args=list(cmd),
-        returncode=returncode,
-        stdout=stdout_out,
-        stderr=stderr_out,
+    return _collect_parent_result(
+        SandboxSetupError=SandboxSetupError,
+        cmd=cmd,
+        child_pid=child_pid,
+        timeout=timeout,
+        text=text,
+        pidns_attest=pidns_attest,
+        _capture_any=_capture_any,
+        _capture_stdout=_capture_stdout,
+        _capture_stderr=_capture_stderr,
+        _capture_cap=_capture_cap,
+        out_r=out_r,
+        err_r=err_r,
+        status_r=status_r,
+        att_r=att_r,
+        death_w=death_w,
+        tracer_pid=tracer_pid,
+        _exec_pid_delivered=_exec_pid_delivered,
+        _execution_handoff=_execution_handoff,
+        _parent_fds=_parent_fds,
+        _root_dir=_root_dir,
+        _native_retirement_owner=_native_retirement_owner,
+        _native_retirement_faults=_native_retirement_faults,
+        _close_parent_fd=_close_parent_fd,
+        retire_scope_endpoints=retire_scope_endpoints,
+        _retire_audit_config=_retire_audit_config,
+        _retire_evidence=_retire_evidence,
+        _close_leftover=_close_leftover,
+        _fail_native_retirement=_fail_native_retirement,
     )
-    # Authoritative setup-failure signal for context.py's decision table
-    # (degrade on M/X, fail loud on L/S/U). None ⇒ target execed.
-    cp._setup_status = setup_status  # type: ignore[attr-defined]
-    try:
-        if _execution_handoff is not None:
-            cp._execution_input_handoff = _execution_handoff  # type: ignore[attr-defined]
-        # Descriptive parent observations only; no attempt or target-context seal.
-        cp._setup_status_observation = status_observation  # type: ignore[attr-defined]
-        cp._wait_origin = wait_origin  # type: ignore[attr-defined]
-        cp._exec_pid_delivered = _exec_pid_delivered  # type: ignore[attr-defined]
-        cp._caller_kill_exemption_applied = caller_kill_exemption_applied  # type: ignore[attr-defined]
-    except Exception:
-        # No private result receipt can be issued without its owned handoff.
-        with contextlib.suppress(Exception):
-            delattr(cp, "_execution_input_handoff")
-    if not text and _capture_any:
-        # The parent can decode the retained prefix using its selected codec
-        # before formatting loss, without interpreting target-printed markers.
-        cp._capture_encoding_limits = (_capture_cap, _truncated[1], _truncated[2])  # type: ignore[attr-defined]
-    if _capture_any:
-        # Out-of-band transport fact for trusted consumers: the appended
-        # in-band marker is display-only — target output can imitate its
-        # final-line shape (e.g. an ELF symbol name echoed by nm), so no
-        # decision may be parsed from the data stream.
-        _record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])
-    if pidns_attest:
-        # Recorded even when the pipe never existed (skip_pid_ns lane):
-        # the empty stream decodes to unattested, so consumers refuse
-        # rather than mistake lane selection for a clean namespace.
-        _record_pidns_attestation(cp, _decode_attestation(_attest_data))
-    return cp

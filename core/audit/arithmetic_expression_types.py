@@ -49,6 +49,8 @@ def expression_kind(model, node, depth=0):
         left, right = (_unwrap(node.child_by_field_name(field)) for field in ('left', 'right'))
         a, b = (expression_kind(model, item, depth + 1) for item in (left, right))
         operator = model.text(node.child_by_field_name('operator'))
+        if model.language == 'cpp' and operator == 'bitand':
+            operator = '&'
         if a is not None and b is not None:
             a, b = promoted(a), promoted(b)
             if operator in _COMPARISONS:

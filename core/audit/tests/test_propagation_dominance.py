@@ -47,7 +47,7 @@ def _config(server=_SENTINEL_SERVER, target=Path("/t")):
 
 
 def _patch(monkeypatch, outcomes):
-    """Stub get_callers + find_function_line + the dominance query.
+    """Stub get_callers + _find_function_line + the dominance query.
 
     ``outcomes`` maps caller function name → SweepResult outcome.
     """
@@ -57,7 +57,7 @@ def _patch(monkeypatch, outcomes):
             (f"src/{name}.c", name, 10) for name in outcomes
         ],
     )
-    monkeypatch.setattr(prop, "find_function_line", lambda *a, **kw: 5)
+    monkeypatch.setattr(prop, "_find_function_line", lambda *a, **kw: 5)
 
     calls = []
 
@@ -145,7 +145,7 @@ class TestDominanceResolve:
             prop, "get_callers",
             lambda *a, **kw: [("src/a.c", "caller_a", 10)],
         )
-        monkeypatch.setattr(prop, "find_function_line", lambda *a, **kw: 5)
+        monkeypatch.setattr(prop, "_find_function_line", lambda *a, **kw: 5)
 
         def boom(**kwargs):
             raise RuntimeError("server died")

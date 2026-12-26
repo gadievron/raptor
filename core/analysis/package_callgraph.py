@@ -112,6 +112,10 @@ from pathlib import Path
 from typing import Any
 
 from core.json import load_json, save_json
+from core.inventory.call_graph import (
+    _SCOPED_IMPORT_CALL_CAP, _normalise_receiver_parameter,
+    _normalise_scoped_import_channel, _scoped_import_rows_match,
+)
 
 SCHEMA_VERSION = 1
 
@@ -595,10 +599,17 @@ class _DefRecord:
     end_line: int | None
     node: CallGraphNode
     nested_in_function: bool = False
+    strict_span: bool = False
     # Line span of the IMMEDIATE enclosing function when nested —
     # the only region where this def is a candidate runtime binding
     # for a bare-name call. None for non-nested defs.
     enclosing_span: tuple[int, int] | None = None
+
+    @property
+    def _strict_end_line(self) -> int:
+        """The end of a span already proved complete by fact collection."""
+        assert self.strict_span and self.end_line is not None
+        return self.end_line
 
 
 @dataclass
@@ -618,6 +629,18 @@ class _FileFacts:
     # (line, chain, caller, receiver_class) per static-name call site.
     calls: list[tuple[int, list[str], str | None, str | None]] = field(
         default_factory=list)
+    call_indices: list[int] = field(default_factory=list)
+    receiver_unbound_calls: set[int] = field(default_factory=set)
+    receiver_parameters: dict[int, str] = field(default_factory=dict)
+    scoped_import_calls: dict[int, dict] = field(default_factory=dict)
+    scoped_import_loss: bool = False
+    # New nearest-lexical narrowing needs an explicit class-free producer
+    # observation; missing/malformed or nonempty class facts do not prove it.
+    class_scopes_absent: bool = False
+    # Authentic source body observations, admitted only with complete def bijection.
+    python_owned_sites: set[tuple[str, int, tuple[str, ...]]] = field(default_factory=set)
+    python_fn_defs: dict[str, list[_DefRecord]] = field(default_factory=dict)
+    python_private_defs: dict[str, _DefRecord] = field(default_factory=dict)
     # (def line, decorator chains) per decorated def.
     decorators: list[tuple[int, list[list[str]]]] = field(
         default_factory=list)
@@ -667,6 +690,8 @@ class _Assembler:
         #   tables_q:    dotted → (file_path, table_name)
         #   modules_q:   dotted → file_path
         self.functions_q: dict[str, tuple[CallGraphNode, ...]] = {}
+        self.python_functions_q: dict[str, tuple[CallGraphNode, ...]] = {}
+        self.python_mangled_nodes: set[str] = set()
         self.classes_q: dict[str, tuple[str, str]] = {}
         self.tables_q: dict[str, tuple[str, str]] = {}
         self.modules_q: dict[str, str] = {}
@@ -782,7 +807,9 @@ def _resolve_relative_target(
     Returns the dotted target for ``name``, or None when the import
     ascends past the tree root."""
     ascend = level - 1
-    if ascend > len(package_parts):
+    # Relative imports require an existing package and cannot ascend beyond
+    # its top component. Dropping every component would guess a root module.
+    if not package_parts or ascend >= len(package_parts):
         return None
     parts = package_parts[: len(package_parts) - ascend] if ascend > 0 \
         else package_parts
@@ -806,6 +833,9 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         kind="module", file_path=path, name=MODULE_NODE_NAME,
         module=module, line=0,
     )
+    from core.inventory.call_graph import _normalise_python_definitions, _normalise_python_private_methods
+    canonical_defs = (_normalise_python_definitions(cg.get("python_definitions"))
+                      if record.get("language") == "python" else None)
     facts = _FileFacts(
         path=path, module=module, is_init=is_init,
         module_node=module_node,
@@ -846,11 +876,39 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         rec = _DefRecord(
             bare_name=bare, class_name=cls, line=line,
             end_line=end_line, node=node,
+            strict_span=(type(item.get("line_start")) is int
+                         and type(item.get("line_end")) is int
+                         and 0 < item["line_start"] <= item["line_end"] < 2 ** 31),
         )
         facts.defs.append(rec)
         facts.defs_by_bare.setdefault(bare, []).append(rec)
         asm.by_bare_name.setdefault(bare, []).append(node)
         asm.bump("defs")
+
+    # Optional source-authored canonical names, only for a complete exact inventory
+    # match. Legacy/malformed/capped observations never trigger blind normalization.
+    canonical_aliases = {}
+    if canonical_defs is not None and len(canonical_defs) == len(facts.defs):
+        matched = []
+        for row in canonical_defs:
+            matches = [rec for rec in facts.defs
+                       if rec.class_name is None and rec.strict_span
+                       and (rec.bare_name, rec.line, rec.end_line)
+                       == (row["raw"], row["line"], row["end"])]
+            if len(matches) != 1:
+                break
+            matched.append((row["name"], matches[0]))
+        else:
+            if len({id(rec) for _, rec in matched}) == len(facts.defs):
+                canonical_aliases = dict(matched)
+                for row in canonical_defs:
+                    rec = canonical_aliases[row["name"]]
+                    for site in row["calls"]:
+                        facts.python_owned_sites.add((rec.node.node_id, site["line"],
+                                                      tuple(site["chain"])))
+    for name, rec in canonical_aliases.items():
+        if name != rec.bare_name and name not in facts.defs_by_bare:
+            facts.python_fn_defs[name] = [rec]
 
     # Nested-in-function sweep (iterative interval stack): a def
     # contained in another DEF's line range is not importable from
@@ -873,22 +931,65 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         if rec.class_name is None:
             facts.fn_defs.setdefault(rec.bare_name, []).append(rec)
 
-    # Classes: method table + raw bases, from the call-graph facts
-    # (nested classes stay resolvable same-file but are not exported).
+    # Only explicit module-level class observations bind module names.
+    # Raw nested class names omit their owner; never export those names or
+    # borrow their methods into a same-bare top-level class. Missing legacy
+    # scope facts cannot prove module visibility either.
     classes_raw = cg.get("classes")
+    facts.class_scopes_absent = isinstance(classes_raw, list) and not classes_raw
+    module_class_names: set[str] = set()
     for cdef in classes_raw if isinstance(classes_raw, list) else []:
         if not isinstance(cdef, dict):
             continue
-        cname = str(cdef.get("name") or "")
-        if not cname:
+        cname = cdef.get("name")
+        if not isinstance(cname, str) or not cname:
             continue
+        if cdef.get("nested") is True:
+            continue
+        # A later empty or incomplete class can replace an earlier class.
+        # Unknown scope is not proof that a same-bare row was safely nested.
+        if cname in module_class_names:
+            facts.classes.pop(cname, None)
+            continue
+        module_class_names.add(cname)
+        rows = cdef.get("methods")
+        if cdef.get("nested") is not False or not isinstance(rows, list):
+            continue
+        if any(not (isinstance(row, (list, tuple)) and len(row) == 2
+                    and isinstance(row[0], str) and row[0]
+                    and type(row[1]) is int and row[1] > 0) for row in rows):
+            continue
+        method_sites = {(row[0], row[1]) for row in rows}
         methods: dict[str, list[_DefRecord]] = {}
         for rec in facts.defs:
-            if rec.class_name == cname:
+            if (rec.class_name == cname
+                    and (rec.bare_name, rec.line) in method_sites):
                 methods.setdefault(rec.bare_name, []).append(rec)
         facts.classes[cname] = (
             methods, tuple(asm.str_list(cdef.get("bases"))),
         )
+
+    # Distinct source-authored mangled aliases: exact class observation plus
+    # raw inventory method/span. Never insert into legacy method/MRO tables.
+    private_rows = (_normalise_python_private_methods(cg.get("python_private_methods"))
+                    if record.get("language") == "python" else None)
+    for row in private_rows or ():
+        if classes_raw is None:
+            raise TypeError("'NoneType' object is not iterable")
+        owners = [owner for owner in classes_raw if isinstance(owner, dict)
+                  and owner.get("name") == row["class"]
+                  and owner.get("line") == row["class_line"]
+                  and owner.get("nested") is False]
+        entry = facts.classes.get(row["class"])
+        if len(owners) != 1 or entry is None or entry[1]:
+            continue
+        private_matches: list[_DefRecord] | tuple[_DefRecord, ...] = entry[0].get(
+            row["raw"], ())
+        if (len(private_matches) != 1 or not private_matches[0].strict_span
+                or (private_matches[0].line, private_matches[0].end_line) != (row["line"], row["end"])):
+            continue
+        facts.python_private_defs[row["class"] + "." + row["name"]] = private_matches[0]
+        asm.python_mangled_nodes.add(private_matches[0].node.node_id)
 
     # Import table: absolute entries as written; relative quads
     # resolved against this file's package (the package IS the
@@ -982,17 +1083,47 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             facts.dispatch_tables[str(tname)] = clean
 
     calls_raw = cg.get("calls")
-    for call in calls_raw if isinstance(calls_raw, list) else []:
+    named_count = 0
+    for call_index, call in enumerate(calls_raw if isinstance(calls_raw, list) else []):
         if not isinstance(call, dict):
             continue
         chain = asm.str_list(call.get("chain"))
         if not chain:
             continue
+        if call.get("receiver_unbound", False) is not False:
+            facts.receiver_unbound_calls.add(call_index)
+        if "receiver_parameter" in call:
+            named_count += 1
+            if named_count <= _SCOPED_IMPORT_CALL_CAP:
+                facts.receiver_unbound_calls.add(call_index)  # Pending until a matched row proves it.
+            else:
+                facts.scoped_import_loss = True
+        facts.call_indices.append(call_index)
         facts.calls.append((
             asm.as_int(call.get("line")), chain,
             asm.opt_str(call.get("caller")),
             asm.opt_str(call.get("receiver_class")),
         ))
+
+    scoped, _receipt, loss = _normalise_scoped_import_channel(cg)
+    facts.scoped_import_loss |= loss
+    facts.scoped_import_loss |= not _scoped_import_rows_match(scoped, calls_raw)
+    facts.scoped_import_calls = {site["call_index"]: site for site in scoped}
+    if not facts.scoped_import_loss:
+        for site in scoped:
+            if site["import_target"] != "":
+                continue
+            assert calls_raw is not None
+            raw = calls_raw[site["call_index"]]
+            parameter = _normalise_receiver_parameter(
+                raw.get("receiver_parameter"), raw.get("chain"),
+                raw.get("receiver_class"), raw.get("caller"), raw.get("line"))
+            if parameter is not None and raw.get("receiver_unbound", False) is False:
+                facts.receiver_parameters[site["call_index"]] = parameter
+                facts.receiver_unbound_calls.discard(site["call_index"])
+    if facts.scoped_import_loss:
+        asm.bump("malformed_facts")
+        asm.mark_cap("scoped_import_facts")
 
     deco_raw = cg.get("decorated_functions")
     for deco_fn in deco_raw if isinstance(deco_raw, list) else []:
@@ -1049,10 +1180,27 @@ def _register_exports(asm: _Assembler) -> None:
             for rec in facts.defs:
                 if rec.nested_in_function:
                     continue
+                if rec.class_name is not None:
+                    owner = facts.classes.get(rec.class_name)
+                    if (owner is None
+                            or rec not in owner[0].get(rec.bare_name, ())):
+                        continue
                 q = _qual(alias, rec.node.name)
                 existing = asm.functions_q.get(q, ())
                 if rec.node not in existing:
                     asm.functions_q[q] = existing + (rec.node,)
+            for name, rec in facts.python_private_defs.items():
+                q = _qual(alias, name)
+                existing = asm.python_functions_q.get(q, ())
+                if rec.node not in existing:
+                    asm.python_functions_q[q] = existing + (rec.node,)
+            for name, records in facts.python_fn_defs.items():
+                for rec in records:
+                    if name != rec.bare_name and not rec.nested_in_function:
+                        q = _qual(alias, name)
+                        existing = asm.python_functions_q.get(q, ())
+                        if rec.node not in existing:
+                            asm.python_functions_q[q] = existing + (rec.node,)
             for cname, (_methods, _bases) in facts.classes.items():
                 if "." in cname:
                     continue
@@ -1181,10 +1329,14 @@ def _constructor_nodes(
 
 
 def _resolve_dotted(
-    asm: _Assembler, dotted: str,
+    asm: _Assembler, dotted: str, *, python_owned: bool = False,
 ) -> _Resolution:
     """Bind a fully-dotted name against the package tables."""
     fn_nodes = asm.functions_q.get(dotted)
+    if python_owned and fn_nodes and any(node.node_id in asm.python_mangled_nodes for node in fn_nodes):
+        return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
+    if not fn_nodes and python_owned:
+        fn_nodes = asm.python_functions_q.get(dotted)
     if fn_nodes:
         any_method = any(n.class_name for n in fn_nodes)
         tier = (TIER_RESOLVED_STATIC if len(fn_nodes) == 1
@@ -1203,6 +1355,26 @@ def _resolve_dotted(
             )
         return _Resolution(outcome="unresolved",
                            reason=REASON_CONSTRUCTOR_NO_INIT)
+    # Imported class-qualified calls use the same bounded base walk as
+    # same-file ``Derived.method()``. A qualified function-table hit above
+    # still wins for an explicit override; inherited definitions carry the
+    # existing convention tier rather than a guessed exact receiver route.
+    class_dotted, separator, method = dotted.rpartition(".")
+    owner = asm.classes_q.get(class_dotted) if separator else None
+    if owner is not None:
+        fpath, cname = owner
+        cfacts = asm.facts_by_path.get(fpath)
+        if cfacts is not None:
+            nodes, inherited = _find_method(asm, cfacts, cname, method)
+            if (python_owned and any(node.node_id in asm.python_mangled_nodes for node in nodes)):
+                return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
+            if nodes:
+                return _Resolution(
+                    outcome="edges", nodes=nodes,
+                    tier=(TIER_RESOLVED_CONVENTION
+                          if inherited or len(nodes) > 1 else TIER_RESOLVED_STATIC),
+                    kind=KIND_METHOD_CALL,
+                )
     if dotted.split(".", 1)[0] in asm.roots:
         # In-package prefix but nothing bound — a dynamic module
         # attribute, generated code, or a name the inventory missed.
@@ -1213,7 +1385,7 @@ def _resolve_dotted(
 def _resolve_chain(
     asm: _Assembler, facts: _FileFacts,
     chain: list[str], receiver_class: str | None,
-    caller_class: str | None, line: int = 0,
+    caller_class: str | None, line: int = 0, *, python_owned: bool = False,
 ) -> _Resolution:
     """Bind one call chain in ``facts``'s namespace at call ``line``
     (0 = no position — e.g. a dispatch-table value reference, where
@@ -1254,12 +1426,37 @@ def _resolve_chain(
         # unmodelled — a wrong pick only misdirects an origination
         # edge, never a verdict.)
         candidates = facts.fn_defs.get(root)
+        if not candidates and python_owned:
+            candidates = facts.python_fn_defs.get(root)
         if candidates:
             in_scope_nested = [
                 r for r in candidates
                 if r.enclosing_span is not None
                 and r.enclosing_span[0] <= line <= r.enclosing_span[1]
             ]
+            # A nearer lexical function scope hides an outer namesake. Only
+            # narrow direct body sites with complete strict ranges: physical
+            # header/deferred/nested sites and malformed artifact spans keep
+            # the existing conservative fan-out rather than gaining exactness.
+            if (in_scope_nested and facts.class_scopes_absent
+                    and all(r.strict_span for r in facts.defs)):
+                spans = {r.enclosing_span for r in in_scope_nested
+                         if r.enclosing_span is not None}
+                nearest = min(spans, key=lambda span: (span[1] - span[0], span))
+                owners = [r for r in facts.defs
+                          if (r.line, r.end_line) == nearest]
+                containing = [r for r in facts.defs
+                              if r.line <= line <= r._strict_end_line]
+                width = min(r._strict_end_line - r.line for r in containing)
+                direct = [r for r in containing
+                          if r._strict_end_line - r.line == width]
+                nearest_defs = [r for r in in_scope_nested
+                                if r.enclosing_span == nearest]
+                if (len(owners) == 1 and direct == owners
+                        and all(start <= nearest[0] and nearest[1] <= end
+                                for start, end in spans)
+                        and all(r._strict_end_line < line for r in nearest_defs)):
+                    in_scope_nested = nearest_defs
             visible = in_scope_nested or [
                 r for r in candidates if not r.nested_in_function
             ]
@@ -1272,7 +1469,7 @@ def _resolve_chain(
                     kind=KIND_CALL,
                 )
         if root in facts.import_table:
-            return _resolve_dotted(asm, facts.import_table[root])
+            return _resolve_dotted(asm, facts.import_table[root], python_owned=python_owned)
         if root in facts.classes:
             ctor = _constructor_nodes(asm, (facts.path, root))
             if ctor:
@@ -1289,7 +1486,7 @@ def _resolve_chain(
     # Dotted chain. Root bound by an import → join and bind.
     if root in facts.import_table:
         dotted = ".".join([facts.import_table[root], *chain[1:]])
-        return _resolve_dotted(asm, dotted)
+        return _resolve_dotted(asm, dotted, python_owned=python_owned)
 
     # Class-qualified static-style call: Class.m(instance).
     if root in facts.classes and len(chain) == 2:
@@ -1323,6 +1520,7 @@ def _resolve_chain(
 
 def _caller_node(
     facts: _FileFacts, caller_name: str | None, line: int,
+    chain: list[str] | None = None,
 ) -> tuple[CallGraphNode, str | None]:
     """Attribute a call site to its enclosing function node. Returns
     (node, class_name_of_caller). Module-level → the module node.
@@ -1333,6 +1531,9 @@ def _caller_node(
     if not caller_name:
         return facts.module_node, None
     candidates = facts.defs_by_bare.get(caller_name)
+    if not candidates and chain is not None:
+        candidates = [rec for rec in facts.python_fn_defs.get(caller_name, ())
+                      if (rec.node.node_id, line, tuple(chain)) in facts.python_owned_sites]
     if not candidates:
         return facts.module_node, None
     containing = [
@@ -1421,21 +1622,95 @@ class _EdgeSink:
             self.unresolved(facts, line, caller, chain, res.reason)
 
 
+def _resolve_named_receiver(
+    asm: _Assembler, facts: _FileFacts, parameter: str | None,
+    chain: list[str], receiver_class: str | None, caller: CallGraphNode,
+    caller_class: str | None, caller_name: str | None, line: int,
+) -> _Resolution:
+    """Consume only a matched fresh parameter fact, at convention tier."""
+    if (parameter is None or len(chain) != 2 or parameter != chain[0]
+            or receiver_class is None or caller_class != receiver_class
+            or caller is None or caller.kind != "function" or caller_name is None):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    records = facts.defs_by_bare.get(caller_name, ())
+    if not records or any(not record.strict_span for record in records):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    containing = [record for record in records
+                  if record.line <= line <= record._strict_end_line]
+    if (len(containing) != 1 or containing[0].nested_in_function
+            or containing[0].node.node_id != caller.node_id
+            or containing[0].class_name != receiver_class):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    nodes, inherited = _find_method(asm, facts, receiver_class, chain[1])
+    if (len(nodes) != 1 or inherited or nodes[0].class_name != receiver_class
+            or nodes[0].file_path != facts.path):
+        return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
+    return _Resolution(outcome="edges", nodes=nodes,
+                       tier=TIER_RESOLVED_CONVENTION, kind=KIND_METHOD_CALL)
+
+
+def _resolve_imported_function_copy(
+    asm: _Assembler, facts: _FileFacts, target: str,
+    caller: CallGraphNode, caller_name: str | None, line: int,
+) -> _Resolution:
+    """Private v2 copy facts admit only unique source functions at proven callers."""
+    unknown = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
+    if not caller_name or caller is None or caller.kind != "function":
+        return unknown
+    records = facts.defs_by_bare.get(caller_name, ())
+    if not records or any(not record.strict_span for record in records):
+        return unknown
+    containing = [record for record in records
+                  if record.line <= line <= record._strict_end_line]
+    if len(containing) != 1 or containing[0].node.node_id != caller.node_id:
+        return unknown
+    nodes = asm.functions_q.get(target, ())
+    if (len(nodes) != 1 or nodes[0].class_name is not None
+            or target in asm.classes_q or target in asm.modules_q):
+        return unknown
+    return _Resolution(outcome="edges", nodes=tuple(nodes), tier=TIER_RESOLVED_STATIC,
+                       kind=KIND_CALL)
+
+
 def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
                      sink: _EdgeSink) -> None:
     """Phase 4 per file: resolve every sanitised call site."""
     sink.new_file()
 
     # Static-name call sites.
-    for line, chain, caller_name, receiver_class in facts.calls:
-        caller, caller_class = _caller_node(facts, caller_name, line)
+    for position, (line, chain, caller_name, receiver_class) in enumerate(facts.calls):
+        caller, caller_class = _caller_node(facts, caller_name, line, chain)
+        python_owned = (caller.node_id, line, tuple(chain)) in facts.python_owned_sites
         asm.bump("calls_total")
-        res = _resolve_chain(
-            asm, facts, chain,
-            receiver_class=receiver_class,
-            caller_class=caller_class,
-            line=line,
-        )
+        scoped = facts.scoped_import_calls.get(facts.call_indices[position])
+        if facts.call_indices[position] in facts.receiver_unbound_calls:
+            res = _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+        elif facts.scoped_import_loss:
+            res = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
+        elif receiver_class is not None and chain[0] not in ("self", "cls"):
+            res = _resolve_named_receiver(
+                asm, facts, facts.receiver_parameters.get(facts.call_indices[position]),
+                chain, receiver_class, caller, caller_class, caller_name, line)
+        elif scoped is not None:
+            target = scoped["import_target"]
+            if target.startswith("."):
+                level = len(target) - len(target.lstrip("."))
+                relative_module, _sep, name = target[level:].rpartition(".")
+                package_parts = facts.module.split(".") if facts.module else []
+                if not facts.is_init and package_parts:
+                    package_parts = package_parts[:-1]
+                target = _resolve_relative_target(package_parts, level, relative_module, name) or ""
+            if scoped.get("binding_kind") == "function_copy":
+                res = _resolve_imported_function_copy(
+                    asm, facts, target, caller, caller_name, line)
+            else:
+                res = (_resolve_dotted(asm, target, python_owned=python_owned) if target else
+                       _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME))
+        else:
+            res = _resolve_chain(
+                asm, facts, chain, receiver_class=receiver_class,
+                caller_class=caller_class, line=line, python_owned=python_owned,
+            )
         sink.emit(facts, line, caller, tuple(chain), res)
         # A plain alias call remains its original unresolved/static site above.
         # Add only an independent candidate observation; these facts

@@ -406,7 +406,7 @@ def test_volatile_banner_escapes_caller_dir(monkeypatch, capsys):
         run_output, "_resolve_active_project", lambda: None)
     monkeypatch.setenv("RAPTOR_CALLER_DIR", f"/tmp/evil{HOSTILE}")
     monkeypatch.setattr(
-        run_output, "volatile_target_reason", lambda t: "does not exist")
+        run_output, "_volatile_target_reason", lambda t: "does not exist")
     assert run_output.resolve_default_target() is None
     err = capsys.readouterr().err
     assert "REFUSING default target" in err

@@ -24,7 +24,7 @@ from core.source.gated import read_text_gated
 logger = logging.getLogger(__name__)
 
 
-def widen_trace(
+def _widen_trace(
     trace: dict[str, Any],
     target_path: Path,
     *,
@@ -263,7 +263,7 @@ def widen_dir(
         if trace.get("widening") is not None:
             continue
 
-        candidates = widen_trace(trace, target_path, checklist=checklist)
+        candidates = _widen_trace(trace, target_path, checklist=checklist)
         if trace.get("widening") is not None:
             trace_path.write_text(json.dumps(trace, indent=2) + "\n")
         total += len(candidates)

@@ -8,9 +8,9 @@ from core.audit.corpus.attribution import (
     SignalIndex,
     annotate_results,
     attribute_row,
-    build_signal_index,
-    mechanism_matches,
-    normalise_expected,
+    _build_signal_index,
+    _mechanism_matches,
+    _normalise_expected,
     observed_mechanisms,
 )
 
@@ -47,40 +47,40 @@ def _write_run_dir(tmp_path, *, audit_log=(), journal=(), mechanical=None):
 
 class TestNormalise:
     def test_expected_aliases(self):
-        assert normalise_expected("anti_self_refute") == "anti_self_refutation"
+        assert _normalise_expected("anti_self_refute") == "anti_self_refutation"
         assert (
-            normalise_expected("refutation:input_bound_t0")
+            _normalise_expected("refutation:input_bound_t0")
             == "refutation:known_return_type"
         )
-        assert normalise_expected(" Concept_Compiler ") == "concept_compiler"
+        assert _normalise_expected(" Concept_Compiler ") == "concept_compiler"
 
     def test_empty(self):
-        assert normalise_expected("") == ""
-        assert normalise_expected(None) == ""
+        assert _normalise_expected("") == ""
+        assert _normalise_expected(None) == ""
 
 
 class TestMechanismMatches:
     def test_exact_token(self):
-        assert mechanism_matches(
+        assert _mechanism_matches(
             "refutation:known_return_type",
             {"refutation:known_return_type"},
         )
 
     def test_bare_channel_matches_subtool(self):
-        assert mechanism_matches("smt", {"smt:check-early-release", "smt"})
-        assert mechanism_matches(
+        assert _mechanism_matches("smt", {"smt:check-early-release", "smt"})
+        assert _mechanism_matches(
             "dispatch_table", {"dispatch_table:pkt_output"},
         )
 
     def test_specific_subtool_never_matches_on_channel_alone(self):
         # "some SMT check fired" is not evidence for "this SMT check fired"
-        assert not mechanism_matches("smt:check-overflow", {"smt"})
-        assert not mechanism_matches(
+        assert not _mechanism_matches("smt:check-overflow", {"smt"})
+        assert not _mechanism_matches(
             "smt:check-overflow", {"smt:check-early-release"},
         )
 
     def test_no_expected(self):
-        assert not mechanism_matches("", {"smt"})
+        assert not _mechanism_matches("", {"smt"})
 
 
 class TestObservedMechanisms:
@@ -129,7 +129,7 @@ class TestBuildSignalIndex:
              "key": "src/store/log.c:record_from_disk:120",
              "applied": True},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.gates["src/store/log.c:record_from_disk"] == {
             "contract",
         }
@@ -139,7 +139,7 @@ class TestBuildSignalIndex:
             {"action": "refutation_gate", "gate": "contract",
              "key": "a.c:f:1", "applied": False},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:f" not in index.gates
 
     def test_review_and_sweep_evidence_tools(self, tmp_path):
@@ -150,7 +150,7 @@ class TestBuildSignalIndex:
              "status": "suspicious",
              "evidence_tool": "smt:check-early-release"},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.tools["a.c:f"] == {"smt:check-early-release"}
 
     def test_journal_evidence_tools(self, tmp_path):
@@ -158,7 +158,7 @@ class TestBuildSignalIndex:
             {"file": "a.c", "function": "f", "verdict": "suspicious",
              "evidence_tools": ["cross_function", "joern"]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.tools["a.c:f"] == {"cross_function", "joern"}
 
     def test_journal_study_receipts(self, tmp_path):
@@ -170,7 +170,7 @@ class TestBuildSignalIndex:
                   "verified": True},
              ]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.tools["a.c:f"] == {"study", "study:callee"}
 
     def test_study_receipt_without_tier_yields_bare_channel(self, tmp_path):
@@ -178,7 +178,7 @@ class TestBuildSignalIndex:
             {"file": "a.c", "function": "f", "verdict": "clean",
              "study_receipts": [{"question": "q", "sha256": "ab"}]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.tools["a.c:f"] == {"study"}
 
     def test_malformed_study_receipts_skipped(self, tmp_path):
@@ -186,14 +186,14 @@ class TestBuildSignalIndex:
             {"file": "a.c", "function": "f", "verdict": "clean",
              "study_receipts": ["not-a-dict", 7]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:f" not in index.tools
 
     def test_mechanical_detectors(self, tmp_path):
         run = _write_run_dir(tmp_path, mechanical={
             "a.c:f": [{"detector": "callback_lifetime_cross", "line": 5}],
         })
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.detectors["a.c:f"] == {"callback_lifetime_cross"}
 
     def test_audit_log_shard_siblings_harvested(self, tmp_path):
@@ -209,7 +209,7 @@ class TestBuildSignalIndex:
             {"action": "sweep_promotion", "key": "a.c:g:9",
              "status": "suspicious", "evidence_tool": "smt:check-x"},
         ) + "\n")
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.gates["a.c:f"] == {"contract"}
         assert index.tools["a.c:g"] == {"smt:check-x"}
 
@@ -223,7 +223,7 @@ class TestBuildSignalIndex:
             {"action": "sweep_promotion", "key": "a.c:g:9",
              "status": "suspicious", "evidence_tool": "smt:check-x"},
         ) + "\n")
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:g" not in index.tools
 
     def test_malformed_lines_skipped(self, tmp_path):
@@ -231,12 +231,12 @@ class TestBuildSignalIndex:
         d.mkdir(parents=True)
         (d / ".audit-log.jsonl").write_text("not json\n{\n")
         (d / "review-journal.jsonl").write_text("]]]\n")
-        index = build_signal_index([tmp_path / "run"])
+        index = _build_signal_index([tmp_path / "run"])
         assert index.tools == {}
         assert index.gates == {}
 
     def test_missing_dir_ignored(self, tmp_path):
-        index = build_signal_index([tmp_path / "nope"])
+        index = _build_signal_index([tmp_path / "nope"])
         assert index.tools == {}
 
 
@@ -247,7 +247,7 @@ class TestAttributeRow:
              "key": "lex/lexer.go:readNumber:381",
              "applied": True},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         row = _row("lex/lexer.go:readNumber", "clean", "clean",
                    mechanism="refutation:known_return_type")
         attr = attribute_row(row, index)
@@ -266,7 +266,7 @@ class TestAttributeRow:
                   "verified": True},
              ]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         row = _row("a.c:f", "clean", "clean", mechanism="study")
         attr = attribute_row(row, index)
         assert attr["attribution"] == "attributed"
@@ -280,7 +280,7 @@ class TestAttributeRow:
                  {"question": "q", "tier": "callee", "sha256": "ab"},
              ]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         matched = _row("a.c:f", "clean", "clean", mechanism="study:callee")
         assert attribute_row(matched, index)["attribution"] == "attributed"
         other = _row("a.c:f", "clean", "clean", mechanism="study:concept")
@@ -363,7 +363,7 @@ class TestHostileRunArtifacts:
             {"file": "a.c", "function": "g",
              "evidence_tools": ["joern"]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:f" not in index.tools
         assert index.tools["a.c:g"] == {"joern"}
 
@@ -373,7 +373,7 @@ class TestHostileRunArtifacts:
         run = _write_run_dir(tmp_path, journal=[
             {"file": "a.c", "function": "f", "evidence_tools": "abc"},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:f" not in index.tools
 
     def test_non_str_evidence_tool_elements_skipped(self, tmp_path):
@@ -381,14 +381,14 @@ class TestHostileRunArtifacts:
             {"file": "a.c", "function": "f",
              "evidence_tools": [{"tool": "joern"}, 7, "smt"]},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.tools["a.c:f"] == {"smt"}
 
     def test_non_list_study_receipts_skipped(self, tmp_path):
         run = _write_run_dir(tmp_path, journal=[
             {"file": "a.c", "function": "f", "study_receipts": 5},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "a.c:f" not in index.tools
 
     def test_non_str_audit_log_key_skipped(self, tmp_path):
@@ -397,7 +397,7 @@ class TestHostileRunArtifacts:
             {"action": "refutation_gate", "key": "a.c:f:3",
              "gate": "contract"},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.gates == {"a.c:f": {"contract"}}
 
     def test_unhashable_gate_token_dropped_at_add(self, tmp_path):
@@ -407,7 +407,7 @@ class TestHostileRunArtifacts:
             {"action": "refutation_gate", "key": "a.c:f",
              "gate": {"g": 1}},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert index.gates == {}
 
     def test_add_chokepoint_gates_key_and_token_types(self):

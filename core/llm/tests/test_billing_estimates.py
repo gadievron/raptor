@@ -23,17 +23,17 @@ def private_auth(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("provider", ["claudecode", "claudecode-resumable", "ollama"])
 def test_subscription_and_local_routes_do_not_have_dollar_estimates(provider):
-    assert not billing.model_uses_metered_api(ModelConfig(provider, "owned-model"))
+    assert not billing._model_uses_metered_api(ModelConfig(provider, "owned-model"))
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "openai", "gemini", "mistral"])
 @pytest.mark.parametrize("key", [None, "test-api-key"])
 def test_api_estimate_requires_configured_authentication(provider, key):
-    assert billing.model_uses_metered_api(ModelConfig(provider, "owned-model", api_key=key)) == bool(key)
+    assert billing._model_uses_metered_api(ModelConfig(provider, "owned-model", api_key=key)) == bool(key)
 
 
 def test_unknown_route_does_not_claim_zero_or_estimated_dollars():
-    assert not billing.model_uses_metered_api(None)
+    assert not billing._model_uses_metered_api(None)
 
 
 @pytest.mark.parametrize("signal", ["profile", "bearer", "sigv4"])
@@ -43,25 +43,25 @@ def test_bedrock_can_be_metered_without_a_local_api_key(monkeypatch, signal):
         monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "test-bearer")
     elif signal == "sigv4":
         monkeypatch.setattr(config, "bedrock_sigv4_intent", lambda: True)
-    assert billing.model_uses_metered_api(model)
+    assert billing._model_uses_metered_api(model)
 
 
 def test_broker_held_credentials_keep_metered_estimates(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "model_broker", lambda provider: "owned-broker")
     monkeypatch.setenv("RAPTOR_LLM_SOCKET", str(tmp_path / "never-connected.sock"))
-    assert billing.model_uses_metered_api(ModelConfig("openai", "owned-model"))
+    assert billing._model_uses_metered_api(ModelConfig("openai", "owned-model"))
 
 
 @pytest.mark.parametrize("signal", ["ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE"])
 def test_cloud_or_api_backed_cli_remains_metered(monkeypatch, signal):
     monkeypatch.setenv(signal, "test-value")
-    assert billing.model_uses_metered_api(ModelConfig("claudecode", "owned-model"))
+    assert billing._model_uses_metered_api(ModelConfig("claudecode", "owned-model"))
 
 
 def test_subscription_oauth_is_not_mistaken_for_an_api_key(monkeypatch):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-subscription-token")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-opaque-token")
-    assert not billing.model_uses_metered_api(ModelConfig("claudecode", "owned-model"))
+    assert not billing._model_uses_metered_api(ModelConfig("claudecode", "owned-model"))
 
 
 @pytest.mark.parametrize("routes,expected", [

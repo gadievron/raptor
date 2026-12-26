@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO_ROOT / "libexec" / "raptor-audit"
 
@@ -96,6 +98,7 @@ def test_integer_truncation_errors_without_decompilation(tmp_path, capsys):
     assert "no decompilation available" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_heap_copy_sweeps_available_decompilation(tmp_path, capsys):
     # Two-direction: with a decompilation present the sweep runs and
     # logs a receipt as before.

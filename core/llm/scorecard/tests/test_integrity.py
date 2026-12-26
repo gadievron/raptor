@@ -44,6 +44,93 @@ _NOW_ISO = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 _NOW_MONTH = _NOW_ISO[:7]
 
 
+@pytest.fixture
+def _owned_integrity_metadata(_isolated_scorecard_key, monkeypatch, tmp_path, request):
+    """Retire only this explicit test's clean synthetic-key metadata."""
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    # These dependencies keep inherited egress and XDG/patch setup outside
+    # this interval, so retirement precedes their existing undo operations.
+    mac_key._normal_denial_process()  # Before any inherited NORMAL mutex.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.startup import _journal_initial_origin as origin
+
+    name = request.node.originalname
+    eligible = ('test_adopt_from_quarantine_file', 'test_adopt_migrates_v1_content', 'test_adopt_restamps_pre_mac_history', 'test_chunked_key_read_loads_full_key', 'test_forged_counts_do_not_short_circuit', 'test_forged_force_short_circuit_pin_not_honoured', 'test_honest_write_read_roundtrip_verifies_and_trusts', 'test_key_file_created_private', 'test_operator_pin_honoured_when_stamped', 'test_read_only_paths_do_not_mutate_the_file', 'test_repeated_quarantines_preserve_each_other', 'test_stamped_then_tampered_content_discarded', 'test_truncated_key_file_reads_exact_length', 'test_unverified_content_never_restamped_by_write')
+    assert type(name) is str and name in eligible
+    assert os.environ.get("XDG_DATA_HOME") == str(tmp_path / "xdg-data")
+    if name in ("test_chunked_key_read_loads_full_key", "test_truncated_key_file_reads_exact_length"):
+        expected_key_path = tmp_path / "scorecard-mac.key"
+    elif name == "test_key_file_created_private":
+        # The original body switches XDG before creating its key.
+        expected_key_path = tmp_path / "xdg" / "raptor" / "scorecard-mac.key"
+    else:
+        expected_key_path = tmp_path / "xdg-data" / "raptor" / "scorecard-mac.key"
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Never close or discard a launch, uncertain effect or foreign scope.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+            # Generation, flags and permanent atfork registration remain intact.
+
+
 def _forged_cells(n_correct: int = 100000) -> dict:
     """The PoC shape: fabricated cheap_short_circuit history that
     would trivially pass the Wilson gate. Timestamps are CURRENT so
@@ -95,6 +182,7 @@ def _forged_pin() -> dict:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_forged_counts_do_not_short_circuit(tmp_path):
     path = tmp_path / "sc.json"
     path.write_text(json.dumps(_forged_cells()), encoding="utf-8")
@@ -102,6 +190,7 @@ def test_forged_counts_do_not_short_circuit(tmp_path):
     assert sc.should_short_circuit("x:y", "m") == Policy.LEARNING
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_forged_force_short_circuit_pin_not_honoured(tmp_path):
     path = tmp_path / "sc.json"
     path.write_text(json.dumps(_forged_pin()), encoding="utf-8")
@@ -109,6 +198,7 @@ def test_forged_force_short_circuit_pin_not_honoured(tmp_path):
     assert sc.should_short_circuit("x:y", "m") == Policy.LEARNING
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_stamped_then_tampered_content_discarded(tmp_path):
     # A validly-stamped file whose cells are edited afterwards must
     # fail verification — the token covers the whole document.
@@ -135,6 +225,7 @@ def _quarantines(path):
     return found
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_unverified_content_never_restamped_by_write(tmp_path):
     # The laundering path: plant a forged file, then let an honest
     # writer record an event. The forged cells must NOT come back
@@ -157,6 +248,7 @@ def test_unverified_content_never_restamped_by_write(tmp_path):
     assert "m" in saved["models"]                # audit trail kept
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_read_only_paths_do_not_mutate_the_file(tmp_path):
     path = tmp_path / "sc.json"
     forged = json.dumps(_forged_cells())
@@ -172,6 +264,7 @@ def test_read_only_paths_do_not_mutate_the_file(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_honest_write_read_roundtrip_verifies_and_trusts(tmp_path):
     path = tmp_path / "sc.json"
     sc = ModelScorecard(path)
@@ -191,6 +284,7 @@ def test_honest_write_read_roundtrip_verifies_and_trusts(tmp_path):
     assert integrity.verify(on_disk, integrity.extract_token(on_disk))
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_operator_pin_honoured_when_stamped(tmp_path):
     path = tmp_path / "sc.json"
     ModelScorecard(path).set_policy_override(
@@ -255,6 +349,7 @@ def test_key_unusable_pin_clamp_directions(tmp_path, _unusable_key):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_adopt_restamps_pre_mac_history(tmp_path):
     path = tmp_path / "sc.json"
     path.write_text(json.dumps(_forged_cells(1000)), encoding="utf-8")
@@ -267,6 +362,7 @@ def test_adopt_restamps_pre_mac_history(tmp_path):
     assert sc2.should_short_circuit("x:y", "m") == Policy.SHORT_CIRCUIT
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_adopt_from_quarantine_file(tmp_path):
     path = tmp_path / "sc.json"
     path.write_text(json.dumps(_forged_cells(30)), encoding="utf-8")
@@ -279,6 +375,7 @@ def test_adopt_from_quarantine_file(tmp_path):
     assert ModelScorecard(path).get_stat("x:y", "m") is not None
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_adopt_migrates_v1_content(tmp_path):
     path = tmp_path / "sc.json"
     v1 = {
@@ -324,6 +421,7 @@ def test_adopt_nothing_to_adopt(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_key_file_created_private(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     assert integrity.key_usable()
@@ -357,6 +455,7 @@ def test_own_key_never_reuses_other_purpose_keys(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_chunked_key_read_loads_full_key(tmp_path, monkeypatch) -> None:
     """os.read may legally return fewer bytes than requested; chunked
     delivery must not land a healthy key in the wrong-length refusal
@@ -370,6 +469,7 @@ def test_chunked_key_read_loads_full_key(tmp_path, monkeypatch) -> None:
     assert integrity._read_existing_key(key_file) == data
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_truncated_key_file_reads_exact_length(tmp_path, monkeypatch) -> None:
     # Two-direction guard: the loop reads to EOF, never pads — a torn
     # 10-byte key still fails the caller's length check (fail-closed).
@@ -444,6 +544,7 @@ def test_persistent_wrong_length_warns_after_retries(
     assert "wrong length" in _race_warn_calls[0][1]
 
 
+@pytest.mark.usefixtures("_owned_integrity_metadata")
 def test_repeated_quarantines_preserve_each_other(tmp_path, monkeypatch):
     """Repeated tamper-then-rewrite cycles must not clobber earlier
     quarantine evidence — each cycle gets its own timestamped file,

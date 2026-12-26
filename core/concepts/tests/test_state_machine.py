@@ -5,8 +5,8 @@ import json
 import pytest
 
 from core.concepts.audit_bridge import (
-    invariants_contradicting_finding,
-    invariant_violations_for_hypothesis,
+    _invariants_contradicting_finding,
+    _invariant_violations_for_hypothesis,
 )
 from core.concepts.model import (
     Concept,
@@ -20,7 +20,7 @@ from core.concepts.study import (
     _parse_batch_response,
     _parse_state_machines,
     _parse_value_constraints,
-    infer_security_context,
+    _infer_security_context,
 )
 
 
@@ -220,7 +220,7 @@ class TestParseBatchResponseStateMachines:
 
 
 # ------------------------------------------------------------------
-# invariant_violations_for_hypothesis
+# _invariant_violations_for_hypothesis
 # ------------------------------------------------------------------
 
 class TestInvariantViolationsForHypothesis:
@@ -258,7 +258,7 @@ class TestInvariantViolationsForHypothesis:
         return tmp_path
 
     def test_returns_matching_invariants(self, model_with_invariants):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             model_with_invariants,
             "Writing through aliased scatterlist corrupts pages "
             "and pask->private is NULL during child operations",
@@ -266,7 +266,7 @@ class TestInvariantViolationsForHypothesis:
         assert len(results) >= 1
 
     def test_confidence_included_in_results(self, model_with_invariants):
-        results = invariant_violations_for_hypothesis(
+        results = _invariant_violations_for_hypothesis(
             model_with_invariants,
             "Writing through aliased scatterlist corrupts pages",
         )
@@ -274,7 +274,7 @@ class TestInvariantViolationsForHypothesis:
 
 
 # ------------------------------------------------------------------
-# invariants_contradicting_finding
+# _invariants_contradicting_finding
 # ------------------------------------------------------------------
 
 class TestInvariantsContradictingFinding:
@@ -298,7 +298,7 @@ class TestInvariantsContradictingFinding:
         return tmp_path
 
     def test_matches_hypothesis(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "pask->private is NULL during child socket operations "
             "causing a null pointer dereference",
@@ -308,7 +308,7 @@ class TestInvariantsContradictingFinding:
         assert matches[0]["invariant_id"] == "guard_bind_oneshot"
 
     def test_matches_precondition(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "some unrelated hypothesis text",
             [{"assumption": "pask->private is NULL during child operations"}],
@@ -316,7 +316,7 @@ class TestInvariantsContradictingFinding:
         assert len(matches) >= 1
 
     def test_no_match_returns_empty(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "integer overflow in size",
             [{"assumption": "attacker controls buffer size"}],
@@ -324,7 +324,7 @@ class TestInvariantsContradictingFinding:
         assert matches == []
 
     def test_deduplicates_across_hypothesis_and_preconditions(self, model_dir):
-        matches = invariants_contradicting_finding(
+        matches = _invariants_contradicting_finding(
             model_dir,
             "pask->private is NULL during child operations",
             [{"assumption": "pask->private is NULL during child operations"}],
@@ -833,7 +833,7 @@ class TestInvariantEnrichmentRoundTrip:
 class TestInferSecurityContext:
     def test_kernel_detected(self):
         sources = {"af_alg.c": '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n'}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is not None
         assert sc.privilege_level == "kernel"
         assert len(sc.evidence) >= 2
@@ -843,33 +843,33 @@ class TestInferSecurityContext:
             '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n'
             "sock_create(AF_ALG, SOCK_SEQPACKET, 0, &sk);\n"
         )}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.privilege_level == "kernel"
         assert sc.attack_surface == "local_socket"
 
     def test_root_daemon_detected(self):
         sources = {"main.c": "setuid(0);\nbind(fd, &addr, len);\nlisten(fd, 5);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.privilege_level == "root_daemon"
 
     def test_sandbox_detected(self):
         sources = {"main.c": "setuid(0);\nseccomp(SECCOMP_SET_MODE_STRICT);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.isolation == "sandbox"
 
     def test_no_markers_returns_none(self):
         sources = {"hello.c": 'int main() { printf("hello"); return 0; }'}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is None
 
     def test_network_surface_detected(self):
         sources = {"server.c": "setuid(0);\naccept(fd, &addr, &len);\nrecvfrom(fd);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.attack_surface == "network"
 
     def test_single_kernel_marker_not_enough(self):
         sources = {"util.c": "printk(KERN_INFO);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is None or sc.privilege_level != "kernel"
 
     def test_multiple_files_combined(self):
@@ -877,7 +877,7 @@ class TestInferSecurityContext:
             "mod.c": '#include <linux/module.h>\n',
             "sock.c": 'MODULE_LICENSE("GPL");\nAF_ALG\n',
         }
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is not None
         assert sc.privilege_level == "kernel"
         assert sc.attack_surface == "local_socket"

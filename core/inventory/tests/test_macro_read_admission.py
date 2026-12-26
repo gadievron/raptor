@@ -22,7 +22,7 @@ def builder(request, monkeypatch):
     monkeypatch.setattr(mr, "_iter_enum_bodies", lambda text: iter(()))
     monkeypatch.setattr(mr, "_RUST_MACRO_RULES_RE", SimpleNamespace(finditer=capture))
     with isolated_module_state(mr, {"_table_cache": OrderedDict(), "_rust_table_cache": OrderedDict()}):
-        yield SimpleNamespace(build=mr.build_macro_table if request.param == "c" else mr.build_rust_macro_table,
+        yield SimpleNamespace(build=mr._build_macro_table if request.param == "c" else mr._build_rust_macro_table,
                               filename="owned.h" if request.param == "c" else "owned.rs", captures=captures)
 
 

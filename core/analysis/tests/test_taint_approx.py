@@ -19,7 +19,7 @@ from core.analysis.taint_approx import (
     _scan_calls,
     _scan_opaque_assignments,
     _walk_top_level,
-    bare_function_name,
+    _bare_function_name,
     compute_transitive_taint,
     extract_taint_approx_c,
     function_key,
@@ -451,7 +451,7 @@ class TestTransitiveTaintJoinContract:
 
         self._tree(tmp_path)
         per_function = {
-            bare_function_name(k): v
+            _bare_function_name(k): v
             for k, v in _build_taint_approx(tmp_path).items()
         }
         transitive = compute_transitive_taint(per_function)
@@ -521,5 +521,5 @@ class TestTransitiveTaintJoinContract:
     def test_function_key_round_trip(self):
         key = function_key("src/net/parse.c", "handle")
         assert key == "src/net/parse.c:handle"
-        assert bare_function_name(key) == "handle"
-        assert bare_function_name("handle") == "handle"
+        assert _bare_function_name(key) == "handle"
+        assert _bare_function_name("handle") == "handle"

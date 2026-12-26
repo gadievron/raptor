@@ -48,9 +48,10 @@ def selected_targets(registry: dict, selection: dict, platform: str):
     if not isinstance(selection, dict) or selection.get('platform') != platform:
         raise ValueError('selection platform does not match this runner')
     contracts, families = selection.get('contracts'), selection.get('families')
+    if not isinstance(contracts, list) or not isinstance(families, list):
+        raise ValueError('selection targets must be unique string lists')
     for values in (contracts, families):
-        if (not isinstance(values, list) or any(not isinstance(v, str) for v in values)
-                or len(set(values)) != len(values)):
+        if any(not isinstance(v, str) for v in values) or len(set(values)) != len(values):
             raise ValueError('selection targets must be unique string lists')
     eligible_contracts = {selector for row in registry['wrappers']
                           for selector in row.get('contract_platforms', {}).get(platform, row['contracts'])}
@@ -111,13 +112,20 @@ def main():
             parser.error('native selection is empty')
         if selected_families is not None:
             args.family = selected_families
+    replay_contract = 'packages/zkpox/tests/test_reproduce.py::test_replay_uses_run_untrusted_with_hardened_defaults'
+    isolated_contract = False
     runs, unavailable = [], []
     if args.lane == 'contracts':
         selectors = sorted({selector for row in registry['wrappers']
                             for selector in row.get('contract_platforms', {}).get(sys.platform, row['contracts'])})
         if selected_contracts is not None:
             selectors = sorted(selected_contracts)
-        runs.append(('contracts', selectors, None, {}, len(selectors)))
+        if replay_contract in selectors:
+            isolated_contract = True
+            runs.append(('contracts-replay-fresh', [replay_contract], 1, {}, 1))
+            selectors = [selector for selector in selectors if selector != replay_contract]
+        if selectors:
+            runs.append(('contracts', selectors, None, {}, len(selectors)))
     else:
         known = {family['id'] for family in registry['native']}
         if set(args.family) - known:
@@ -149,9 +157,10 @@ def main():
     results = []
     deadline = time.monotonic() + (600 if args.lane == 'contracts' else 1200)
     stopped = threading.Event()
+    contract_pids: set[int] = set()
 
     def run_group(group):
-        if stopped.is_set():
+        if stopped.is_set() and not isolated_contract:
             return None
         name, selectors, expected, overrides, minimum = group
         # A fresh HOME for every group, never account-state copies.
@@ -171,21 +180,51 @@ def main():
                        '-o', 'addopts=', '-o', 'cache_dir='+str(root/'cache'),
                        '--basetemp='+str(root/'pytest'), '--junitxml='+str(xml),
                        '-q', '-ra', '--tb=short', '--durations=15']
+            if name == 'contracts-replay-fresh':
+                command.extend(['-n', '0'])
+            child_pid = None
             xml.unlink(missing_ok=True)
             print('Running', name, flush=True)
             try:
                 with (report/(name+'.log')).open('w') as log:
-                    code = subprocess.run(command, cwd=ROOT, env=env, stdout=log,
-                                          stderr=subprocess.STDOUT,
-                                          timeout=max(1, min(600, deadline-time.monotonic()))).returncode
+                    timeout = max(1, min(600, deadline-time.monotonic()))
+                    if isolated_contract:
+                        with subprocess.Popen(command, cwd=ROOT, env=env, stdout=log,
+                                              stderr=subprocess.STDOUT) as child:
+                            child_pid = child.pid
+                            (report/(name+'.pid')).write_text(str(child_pid)+'\n')
+                            try:
+                                code = child.wait(timeout=timeout)
+                            except subprocess.TimeoutExpired:
+                                child.kill()
+                                child.wait()
+                                raise
+                    else:
+                        code = subprocess.run(command, cwd=ROOT, env=env, stdout=log,
+                                              stderr=subprocess.STDOUT,
+                                              timeout=timeout).returncode
             except subprocess.TimeoutExpired:
                 code = 124
             if code:
                 stopped.set()
             problems = check_report(xml, expected=expected, minimum=minimum)
+            if isolated_contract:
+                if child_pid is None or child_pid <= 0 or child_pid == os.getpid() or child_pid in contract_pids:
+                    problems.append('contract child PID is missing, invalid or reused')
+                else:
+                    contract_pids.add(child_pid)
+                if name == 'contracts-replay-fresh' and not problems:
+                    case = next(ET.parse(xml).iter('testcase'))
+                    module, test = replay_contract.split('::')
+                    if (case.get('classname') != module.removesuffix('.py').replace('/', '.')
+                            or case.get('name') != test):
+                        problems.append('fresh report does not match the selected replay contract')
             if problems:
                 stopped.set()
-            return dict(family=name, returncode=code, coverage_errors=problems)
+            result = dict(family=name, returncode=code, coverage_errors=problems)
+            if isolated_contract:
+                result['pid'] = child_pid
+            return result
 
     def guarded_group(group):
         try:
@@ -201,7 +240,7 @@ def main():
     if args.lane == 'native' and sys.platform == 'linux' and args.jobs == 2:
         # Start the long browser family early; retain registry order in reports.
         execution_runs = sorted(runs, key=lambda group: group[0] != 'playwright-browser')
-    with ThreadPoolExecutor(max_workers=min(args.jobs, len(runs))) as pool:
+    with ThreadPoolExecutor(max_workers=1 if isolated_contract else min(args.jobs, len(runs))) as pool:
         futures = [pool.submit(guarded_group, group) for group in execution_runs]
         for future in as_completed(futures):
             result = future.result()

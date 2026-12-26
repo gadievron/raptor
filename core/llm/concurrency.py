@@ -197,7 +197,7 @@ def derive_max_workers(model: str) -> int:
     ``"default"`` is resolved to the actual primary model inside
     ``rpm_for`` so callers need not resolve it themselves.
     """
-    override = read_tuning_max_llm_workers()
+    override = _read_tuning_max_llm_workers()
     if override is not None:
         cap = max(1, min(override, MAX_WORKERS_CAP))
         # Local-only clamp: a stale max_llm_workers from a cloud run
@@ -267,7 +267,7 @@ def derive_cc_max_workers() -> int:
     ``tuning.json`` wins (clamped to [1, 32]), otherwise the claudecode
     worker cap (``RAPTOR_CC_MAX_WORKERS`` / ``CC_MAX_WORKERS_DEFAULT``).
     """
-    override = read_tuning_max_llm_workers()
+    override = _read_tuning_max_llm_workers()
     if override is not None:
         return max(1, min(override, MAX_WORKERS_CAP))
     return _claudecode_worker_cap()
@@ -385,7 +385,7 @@ def read_tuning_llm_account_posture() -> str:
     return "shared"
 
 
-def read_tuning_max_llm_workers() -> int | None:
+def _read_tuning_max_llm_workers() -> int | None:
     """Read ``max_llm_workers`` from tuning.json.  Returns None for
     ``"auto"`` or when the key is absent/unparseable."""
     val = _read_tuning().get("max_llm_workers", "auto")
@@ -652,7 +652,7 @@ class LLMSiblingObservation:
         self.commands = tuple(commands)
 
 
-def observe_llm_sibling_runs(
+def _observe_llm_sibling_runs(
         self_run_dir: str | Path | None = None) -> LLMSiblingObservation:
     """Count LIVE LLM-consuming runs on this box via the session run
     ledger (``~/.local/share/raptor/sessions.d/<pid>.run`` — the one
@@ -715,7 +715,7 @@ def observe_llm_sibling_runs(
                                  commands=tuple(commands))
 
 
-def format_llm_sibling_banner(obs: LLMSiblingObservation, posture: str,
+def _format_llm_sibling_banner(obs: LLMSiblingObservation, posture: str,
                               workers: int) -> str:
     """One startup banner line naming what the ledger observation saw
     and which auto ceiling this run holds. Counted command names are
@@ -759,8 +759,8 @@ def emit_llm_sibling_banner(posture: str, workers: int,
     """
     target = log or logger
     try:
-        target.info("%s", format_llm_sibling_banner(
-            observe_llm_sibling_runs(self_run_dir=self_run_dir),
+        target.info("%s", _format_llm_sibling_banner(
+            _observe_llm_sibling_runs(self_run_dir=self_run_dir),
             posture, workers))
     except Exception:  # noqa: BLE001 — banner must never break startup
         target.debug("llm sibling banner suppressed", exc_info=True)

@@ -46,19 +46,51 @@ from .budget_errors import (
 
 _client_log = _logging.getLogger(__name__)
 
-try:
-    import openai as _openai_module
-    _OPENAI_AVAILABLE = True
-except ImportError as _e:
-    _client_log.debug("openai SDK probe failed (client.py): %s", _e)
-    _OPENAI_AVAILABLE = False
+_CLIENT_SDK_IMPORTS = {
+    "_OPENAI_AVAILABLE": ("openai", "_openai_module"),
+    "_ANTHROPIC_AVAILABLE": ("anthropic", "_anthropic_module"),
+}
+_CLIENT_SDK_LOCK = threading.RLock()
 
-try:
-    import anthropic as _anthropic_module
-    _ANTHROPIC_AVAILABLE = True
-except ImportError as _e:
-    _client_log.debug("anthropic SDK probe failed (client.py): %s", _e)
-    _ANTHROPIC_AVAILABLE = False
+
+def _client_sdk_for_use(name):
+    module_name, binding = _CLIENT_SDK_IMPORTS[name]
+    with _CLIENT_SDK_LOCK:
+        if binding not in globals():
+            import importlib
+            globals()[binding] = importlib.import_module(module_name)
+        return globals()[binding]
+
+
+def _client_sdk_available(name):
+    with _CLIENT_SDK_LOCK:
+        if name in globals():
+            value = globals()[name]
+            if value:
+                _client_sdk_for_use(name)
+            return value
+        try:
+            _client_sdk_for_use(name)
+        except ImportError as error:
+            _client_log.debug("%s SDK probe failed (client.py): %s", _CLIENT_SDK_IMPORTS[name][0], error)
+            value = False
+        else:
+            value = True
+        globals()[name] = value
+        return value
+
+
+def __getattr__(name):
+    if name in _CLIENT_SDK_IMPORTS:
+        return _client_sdk_available(name)
+    for flag, (_, binding) in _CLIENT_SDK_IMPORTS.items():
+        if name == binding and _client_sdk_available(flag):
+            return _client_sdk_for_use(flag)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_CLIENT_SDK_IMPORTS))
 
 logger = get_logger()
 
@@ -331,15 +363,15 @@ def is_auth_refusal(exc: BaseException) -> bool:
     for e in _exception_chain(exc):
         if isinstance(e, (SchemaUnknownFieldError, json.JSONDecodeError)):
             return False
-        if _OPENAI_AVAILABLE:
+        if _client_sdk_available("_OPENAI_AVAILABLE"):
             try:
-                if isinstance(e, _openai_module.AuthenticationError):
+                if isinstance(e, _client_sdk_for_use("_OPENAI_AVAILABLE").AuthenticationError):
                     return True
             except AttributeError:
                 pass
-        if _ANTHROPIC_AVAILABLE:
+        if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
             try:
-                if isinstance(e, _anthropic_module.AuthenticationError):
+                if isinstance(e, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").AuthenticationError):
                     return True
             except AttributeError:
                 pass
@@ -771,11 +803,11 @@ def _instructor_typed_causes(error: Exception) -> tuple[Exception, ...] | None:
 
     causal_types = (OSError, subprocess.TimeoutExpired, httpx.HTTPError,
                     LLMBudgetExceededError, LLMCallAdmissionRefused)  # type: tuple[type[Exception], ...]
-    if _OPENAI_AVAILABLE:
-        causal_types += (_openai_module.APIError,
-                         _openai_module.ContentFilterFinishReasonError)
-    if _ANTHROPIC_AVAILABLE:
-        causal_types += (_anthropic_module.APIError,)
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
+        causal_types += (_client_sdk_for_use("_OPENAI_AVAILABLE").APIError,
+                         _client_sdk_for_use("_OPENAI_AVAILABLE").ContentFilterFinishReasonError)
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
+        causal_types += (_client_sdk_for_use("_ANTHROPIC_AVAILABLE").APIError,)
     return tuple(item for item in _exception_chain(error)
                  if item is not error and isinstance(item, causal_types))
 
@@ -801,16 +833,16 @@ def _is_auth_error(error: Exception) -> bool:
     if causes is not None:
         return any(_is_auth_error(cause) for cause in causes)
 
-    if _OPENAI_AVAILABLE:
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
         try:
-            if isinstance(error, _openai_module.AuthenticationError):
+            if isinstance(error, _client_sdk_for_use("_OPENAI_AVAILABLE").AuthenticationError):
                 return True
         except AttributeError:
             pass
 
-    if _ANTHROPIC_AVAILABLE:
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
         try:
-            if isinstance(error, _anthropic_module.AuthenticationError):
+            if isinstance(error, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").AuthenticationError):
                 return True
         except AttributeError:
             pass
@@ -838,16 +870,16 @@ def _is_quota_error(error: Exception) -> bool:
             return False
         return any(_is_quota_error(cause) for cause in causes)
 
-    if _OPENAI_AVAILABLE:
+    if _client_sdk_available("_OPENAI_AVAILABLE"):
         try:
-            if isinstance(error, _openai_module.RateLimitError):
+            if isinstance(error, _client_sdk_for_use("_OPENAI_AVAILABLE").RateLimitError):
                 return True
         except AttributeError:
             pass
 
-    if _ANTHROPIC_AVAILABLE:
+    if _client_sdk_available("_ANTHROPIC_AVAILABLE"):
         try:
-            if isinstance(error, _anthropic_module.RateLimitError):
+            if isinstance(error, _client_sdk_for_use("_ANTHROPIC_AVAILABLE").RateLimitError):
                 return True
         except AttributeError:
             pass
@@ -1822,6 +1854,7 @@ class LLMClient:
         # _ensure_cost_ceiling. Guarded by _stats_lock.
         self._cost_ceiling_checked = False
         self._stats_lock = threading.RLock()
+        self._prepared_budget_capacity = threading.Condition(self._stats_lock)
         # Per-cache-key locks. Two threads issuing the same cache key
         # serialise on its lock so only one calls the provider; the
         # second observes the first's freshly-written cache entry on
@@ -2885,6 +2918,18 @@ class LLMClient:
             return max(total + active + pending, provider)
         return max(total, provider) + pending
 
+    def _prepared_settled_spend_locked(self) -> float:
+        """Reported spend plus unknown usage holds, excluding active quotes."""
+        pending = sum(
+            row["reservation_usd"]
+            for row in getattr(self, "_pending_usage_reservations", {}).values()
+        )
+        settled = self.reported_spend_usd
+        provider = self.provider_spend_usd
+        if not all(math.isfinite(value) for value in (settled, provider, pending)):
+            return float("inf")
+        return max(settled + pending, provider)
+
     def hold_budget_reserve(self, amount: float) -> float:
         """Hold back ``amount`` of the per-scan cap from ordinary
         dispatch.
@@ -2983,10 +3028,13 @@ class LLMClient:
 
     def _check_budget(self, estimated_cost: float = 0.1) -> bool:
         """Read-only budget check (thread-safe). Returns whether ``estimated_cost``
-        would fit under the cap RIGHT NOW. Does not reserve — concurrent callers
-        may all pass this check and then collectively overshoot the cap as their
-        actual costs land. Use ``_acquire_budget`` for the atomic
-        check-and-reserve required by parallel dispatch."""
+        would fit under the cap RIGHT NOW. A zero-cost check in prepared
+        mode asks only whether settled spend has exhausted the run; the
+        prepared admission path waits for active quotes to settle. Does
+        not reserve — concurrent callers may all pass this check and then
+        collectively overshoot the cap as their actual costs land. Use
+        ``_acquire_budget`` for the atomic check-and-reserve required by
+        parallel dispatch."""
         if getattr(self, "_attempt_recovery_gap", None):
             raise LLMBudgetExceededError("attempt accounting recovery incomplete: "
                                         + str(self._attempt_recovery_gap))
@@ -2994,8 +3042,14 @@ class LLMClient:
             return True
 
         with self._stats_lock:
+            spent = (
+                self._prepared_settled_spend_locked()
+                if (getattr(self, "_prepared_admission_enabled", False)
+                    and estimated_cost == 0.0)
+                else self._effective_spent_locked()
+            )
             if (
-                self._effective_spent_locked() + estimated_cost
+                spent + estimated_cost
                 > self._effective_cap_locked()
             ):
                 self._log_budget_exceeded_locked(estimated_cost)
@@ -3003,19 +3057,31 @@ class LLMClient:
 
         return True
 
-    def is_budget_exhausted(self, estimated_cost: float = 0.1) -> bool:
+    def is_budget_exhausted(self, estimated_cost: float | None = None) -> bool:
         """True when the next call (at ``estimated_cost``) would breach
         the cost cap. Read-only and quiet — unlike :meth:`_check_budget`
         it never logs, so loop drivers can poll it cheaply before doing
-        expensive per-item prep work. Always False when cost tracking
-        is disabled."""
+        expensive per-item prep work. With no estimate, use the historical
+        .10 run-level probe and exclude temporary prepared quotes. Explicit
+        positive estimates are headroom checks and include active quotes;
+        an explicit zero remains a settled-spend probe. Always False when
+        cost tracking is disabled."""
+        run_level = estimated_cost is None or estimated_cost == 0.0
+        if estimated_cost is None:
+            estimated_cost = 0.1
         if getattr(self, "_attempt_recovery_gap", None):
             return True
         if not self.config.enable_cost_tracking:
             return False
         with self._stats_lock:
+            spent = (
+                self._prepared_settled_spend_locked()
+                if (getattr(self, "_prepared_admission_enabled", False)
+                    and run_level)
+                else self._effective_spent_locked()
+            )
             return (
-                self._effective_spent_locked() + estimated_cost
+                spent + estimated_cost
                 > self._effective_cap_locked()
             )
 
@@ -3191,6 +3257,12 @@ class LLMClient:
             row.get("reservation_tokens", 0)
             for row in getattr(self, "_pending_usage_reservations", {}).values())
 
+    def _prepared_settled_tokens_locked(self) -> int:
+        """Consumed tokens plus unknown usage holds, excluding active quotes."""
+        return getattr(self, "_governed_tokens", 0) + sum(
+            row.get("reservation_tokens", 0)
+            for row in getattr(self, "_pending_usage_reservations", {}).values())
+
     def _persist_attempt_admission(self, reservation: float, *, rollback_budget: bool = True,
                                    **identity) -> None:
         store = getattr(self, "_attempt_reservation_store", None)
@@ -3307,6 +3379,9 @@ class LLMClient:
                     self._release_prepared_active(hold)
                 else:
                     next_active.pop(attempt_id, None)
+                    capacity = getattr(self, "_prepared_budget_capacity", None)
+                    if capacity is not None:
+                        capacity.notify_all()
                 self._pending_usage_reservations = next_pending
                 self._settled_pending_usage = next_settled
                 if hold is not None:
@@ -3395,28 +3470,56 @@ class LLMClient:
         with self._stats_lock:
             self._prepared_resource_reservations.pop(hold["identity"]["attempt_id"], None)
             hold["active"] = False
+            capacity = getattr(self, "_prepared_budget_capacity", None)
+            if capacity is not None:
+                capacity.notify_all()
 
-    def _acquire_prepared_budget(self, quote, identity: dict[str, Any], hold: dict[str, Any]) -> None:
+    def _acquire_prepared_budget(self, quote, identity: dict[str, Any], hold: dict[str, Any],
+                                 *, attempt_validity=None) -> None:
         tracking = self.config.enable_cost_tracking
         hold.update(identity=identity, usd=quote.reservation_usd, tokens=quote.reservation_tokens,
                     tracking=tracking, active=False, committed=False)
         resource = {"usd": quote.reservation_usd, "tokens": quote.reservation_tokens, "tracking": tracking}
-        with self._stats_lock:
-            if getattr(self, "_attempt_recovery_gap", None):
-                raise LLMBudgetExceededError("attempt accounting admission is incomplete")
-            maximum = self.config.max_seconds_per_scan
-            if maximum is not None and self._run_start is not None and time.monotonic() - self._run_start >= maximum:
-                raise LLMGovernorExceededError("resource governor: wall-clock limit reached before dispatch")
-            maximum = self.config.max_tokens_per_scan
-            if maximum is not None and self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum:
-                raise LLMGovernorExceededError("resource governor: permitted tokens exceed remaining token limit")
-            if tracking and self._effective_spent_locked() + quote.reservation_usd > self._effective_cap_locked():
-                raise LLMBudgetExceededError("LLM budget exceeded: permitted request cost exceeds remaining budget")
-            attempt_id = identity["attempt_id"]
-            if attempt_id in self._prepared_resource_reservations:
-                raise LLMCallAdmissionRefused("model attempt already has an admission hold")
-            self._prepared_resource_reservations[attempt_id] = resource
-            hold["active"] = True
+        while True:
+            # Task callbacks can acquire owner locks. Never invoke one while
+            # holding the accounting lock, including after a condition wakeup.
+            if attempt_validity is not None and attempt_validity() is not True:
+                raise LLMCallAdmissionRefused("owned model attempt validity refused")
+            # Enforce permanent limits and start the wall clock while waiting,
+            # without spending a call credit for an unadmitted request.
+            self._check_governor(count_call=False)
+            with self._stats_lock:
+                if getattr(self, "_attempt_recovery_gap", None):
+                    raise LLMBudgetExceededError("attempt accounting admission is incomplete")
+                maximum = self.config.max_tokens_per_scan
+                token_blocked = (maximum is not None and
+                    self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum)
+                if token_blocked and (self._prepared_settled_tokens_locked() + quote.reservation_tokens > maximum
+                                      or not self._prepared_resource_reservations):
+                    raise LLMGovernorExceededError("resource governor: permitted tokens exceed remaining token limit")
+                dollar_blocked = (tracking and
+                    self._effective_spent_locked() + quote.reservation_usd > self._effective_cap_locked())
+                if not token_blocked and not dollar_blocked:
+                    attempt_id = identity["attempt_id"]
+                    if attempt_id in self._prepared_resource_reservations:
+                        raise LLMCallAdmissionRefused("model attempt already has an admission hold")
+                    # Count and reserve under the same lock: concurrent ready
+                    # waiters cannot overshoot either the call or resource cap.
+                    self._check_governor()
+                    self._prepared_resource_reservations[attempt_id] = resource
+                    hold["active"] = True
+                    return
+                # Active quotes are temporary. Wait for one to settle before
+                # declaring the whole run out of budget or tokens.
+                if dollar_blocked and (self._prepared_settled_spend_locked() + quote.reservation_usd
+                        > self._effective_cap_locked()
+                        or not self._prepared_resource_reservations):
+                    raise LLMBudgetExceededError(
+                        "LLM budget exceeded: permitted request cost exceeds remaining budget")
+                capacity = getattr(self, "_prepared_budget_capacity", None)
+                if capacity is None:
+                    capacity = self._prepared_budget_capacity = threading.Condition(self._stats_lock)
+                capacity.wait(timeout=0.25)
 
     def _pend_prepared_usage(self, hold: dict[str, Any], *, outcome_event: str = "attempt_failed") -> None:
         identity = hold["identity"]
@@ -3571,9 +3674,12 @@ class LLMClient:
                     raise LLMCallAdmissionRefused("owned model attempt validity refused")
                 if attempt_admission is not None and attempt_admission() is not True:
                     raise LLMCallAdmissionRefused("owned model attempt refused")
-                self._check_governor()
+                # Preserve permanent-governor refusal before quote preparation,
+                # but defer the call debit until capacity admission succeeds.
+                self._check_governor(count_call=False)
                 quote = quote_prepared_request(request, provider, track_cost=self.config.enable_cost_tracking)
-                self._acquire_prepared_budget(quote, identity, hold)
+                self._acquire_prepared_budget(quote, identity, hold,
+                                              attempt_validity=attempt_validity)
                 try:
                     self._persist_attempt_admission(hold["usd"], rollback_budget=False, **identity,
                         reservation_tokens=hold["tokens"], reservation_kind="prepared")
@@ -3707,7 +3813,7 @@ class LLMClient:
             except BaseException:
                 self._attempt_recovery_gap = "prepared_failure_not_reconciled"
 
-    def _check_governor(self) -> None:
+    def _check_governor(self, *, count_call: bool = True) -> None:
         """Enforce the non-dollar resource caps (wall-clock deadline,
         total call count, aggregate tokens) just before a provider call.
 
@@ -3724,7 +3830,9 @@ class LLMClient:
         **Call counting**: every provider *attempt* (including retries
         and fallback-walk attempts) increments the counter, so
         ``max_calls_per_scan`` bounds total provider round-trips, not
-        logical caller-visible calls. The wall-clock deadline is the
+        logical caller-visible calls. Prepared capacity polling uses
+        ``count_call=False``; a credit is consumed only when capacity is
+        available and the attempt is admitted. The wall-clock deadline is the
         first line of defence against runaway retries on a flaky model;
         the call cap catches the rest.
         """
@@ -3761,8 +3869,10 @@ class LLMClient:
                         f"max_seconds_per_scan). Raise it with "
                         f"--max-seconds or LLMConfig(max_seconds_per_scan=…)."
                     )
-            if (max_tokens is not None
-                    and getattr(self, "_governed_tokens", 0) + self._reserved_tokens_locked() >= max_tokens):
+            tokens_in_use = (self._prepared_settled_tokens_locked()
+                             if getattr(self, "_prepared_admission_enabled", False)
+                             else getattr(self, "_governed_tokens", 0) + self._reserved_tokens_locked())
+            if max_tokens is not None and tokens_in_use >= max_tokens:
                 raise LLMGovernorExceededError(
                     f"resource governor: token limit reached "
                     f"({getattr(self, '_governed_tokens', 0)} >= {max_tokens} "
@@ -3775,8 +3885,9 @@ class LLMClient:
                     f"({getattr(self, '_governed_calls', 0)} >= {max_calls} "
                     f"max_calls_per_scan). Raise it with --max-calls."
                 )
-            # Count this call pre-dispatch (gates the NEXT call's cap).
-            self._governed_calls = getattr(self, "_governed_calls", 0) + 1
+            # Count admitted calls, never temporary capacity probes.
+            if count_call:
+                self._governed_calls = getattr(self, "_governed_calls", 0) + 1
 
     def _record_governed_tokens(self, tokens: int) -> None:
         """Add to the aggregate token tally the governor gates on.

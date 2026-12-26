@@ -20,6 +20,9 @@ Declared bounds, documented rather than silently missed:
 * ``is_compose_file`` matches case-insensitively; path globs are
   case-sensitive. An all-caps ``COMPOSE.YML`` reaches the scanner but
   not the gate — accepted, the ecosystem convention is lowercase.
+* Exclusion/re-inclusion semantics are not implemented by this positive-glob
+  matcher. Such filters are refused, including exclusions outside the examples;
+  they must not be silently credited as complete trigger coverage.
 * ``is_gitlab_ci_file`` matches by basename anywhere; the gate keys
   on the conventional root files (``.gitlab-ci.yml`` /
   ``.gitlab-ci.yaml``), so the gitlab examples are root-level.
@@ -27,35 +30,71 @@ Declared bounds, documented rather than silently missed:
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 import re
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
+
+_original_sys_path = sys.path
+try:
+    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (workflow_source.__file__ is None
+            or Path(workflow_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 _WORKFLOW = REPO / ".github" / "workflows" / "sca-pr-gate.yml"
 _SHAPES = REPO / "packages" / "sca" / "file_shapes.py"
 
 
 def _load_file_shapes():
-    # Loaded by file path: the module is stdlib-pure, and going through
-    # the package import would drag packages.sca dependencies into a
-    # pytest-only CI job.
-    spec = importlib.util.spec_from_file_location("_sca_file_shapes",
-                                                  _SHAPES)
-    mod = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(mod)
-    return mod
+    # The package initializers use stdlib only; HTTP backends stay call-local.
+    original_sys_path = sys.path
+    try:
+        sys.path = [str(REPO), *original_sys_path]
+        from packages.sca import file_shapes
+
+        if (file_shapes.__file__ is None
+                or Path(file_shapes.__file__).resolve() != _SHAPES):
+            raise ImportError("file_shapes resolved outside the repository")
+        if (file_shapes.__spec__ is None or file_shapes.__spec__.origin is None
+                or Path(file_shapes.__spec__.origin).resolve() != _SHAPES):
+            raise ImportError("file_shapes has a foreign import origin")
+        return file_shapes
+    finally:
+        sys.path = original_sys_path
 
 
 def _trigger_paths() -> list[str]:
-    text = _WORKFLOW.read_text(encoding="utf-8")
-    block = re.search(
-        r"pull_request:\s*\n\s*paths:\n((?:\s*- '[^']+'\n)+)", text,
+    try:
+        workflow = workflow_source.load_mapping(_WORKFLOW.read_text(encoding="utf-8"))
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    events = workflow.get('on')
+    assert isinstance(events, dict), 'workflow trigger mapping missing'
+    event = events.get('pull_request')
+    assert isinstance(event, dict), 'pull_request trigger mapping missing'
+    patterns = event.get('paths')
+    assert isinstance(patterns, list) and patterns, 'pull_request paths list missing or empty'
+    assert all(isinstance(pattern, str) and pattern for pattern in patterns), 'literal path patterns required'
+    # The existing matcher proves positive coverage only, not ordered
+    # exclusions/re-inclusions. Check every pattern before any positive wins.
+    exclusions = [pattern for pattern in patterns if pattern.startswith('!')]
+    assert not exclusions, (
+        'sca-pr-gate pull_request paths: ordered exclusion coverage is unsupported: '
+        + ', '.join(exclusions)
     )
-    assert block, "sca-pr-gate.yml pull_request paths block not found"
-    return re.findall(r"- '([^']+)'", block.group(1))
+    return patterns
 
 
 def _gh_match(pattern: str, path: str) -> bool:
@@ -147,3 +186,48 @@ def test_triggers_cover_every_scanner_shape() -> None:
         "a PR editing only such a file skips the gate:\n  "
         + "\n  ".join(uncovered)
     )
+
+
+@pytest.mark.parametrize('layout', ['block', 'double-quoted', 'plain-flow', 'shared-alias', 'quoted-keys'])
+def test_trigger_reader_uses_yaml_event_values(tmp_path, monkeypatch, layout):
+    expected = ['core/**', '.github/**']
+    if layout == 'block':
+        text = "on:\n  pull_request:\n    paths:\n      - 'core/**'\n      - '.github/**'\n"
+    elif layout == 'double-quoted':
+        text = 'on:\n  pull_request:\n    paths:\n      - "core/**"\n      - ".github/**"\n'
+    elif layout == 'plain-flow':
+        text = 'on: {pull_request: {paths: [core/**, .github/**]}}\n'
+    elif layout == 'shared-alias':
+        text = "on:\n  push:\n    paths: &inputs ['core/**', '.github/**']\n  pull_request:\n    paths: *inputs\n"
+    else:
+        text = '"on": {"pull_request": {"paths": ["core/**", ".github/**"]}}\n'
+    path = tmp_path / 'workflow.yml'
+    path.write_text(text)
+    monkeypatch.setitem(globals(), '_WORKFLOW', path)
+    assert _trigger_paths() == expected
+
+
+@pytest.mark.parametrize('fault', ['script-decoy', 'excluded-dockerfile', 'excluded-compose', 'empty', 'duplicate-event'])
+def test_trigger_coverage_refuses_false_event_or_unknown_exclusions(tmp_path, monkeypatch, fault):
+    if fault == 'script-decoy':
+        text = ("on: {push: {paths: ['**']}}\njobs:\n  owned:\n    steps:\n"
+                "      - run: |\n          pull_request:\n            paths:\n              - '**'\n")
+    elif fault.startswith('excluded'):
+        pattern = '!svc/Dockerfile' if fault == 'excluded-dockerfile' else '!**/compose.*'
+        text = "on:\n  pull_request:\n    paths:\n      - '**'\n      - '" + pattern + "'\n"
+    elif fault == 'empty':
+        text = 'on: {pull_request: {paths: []}}\n'
+    else:
+        text = "on:\n  pull_request:\n    paths:\n      - '**'\n  pull_request:\n    paths:\n      - 'unrelated/**'\n"
+    path = tmp_path / 'workflow.yml'
+    path.write_text(text)
+    monkeypatch.setitem(globals(), '_WORKFLOW', path)
+    with pytest.raises(AssertionError):
+        test_triggers_cover_every_scanner_shape()
+
+
+def test_broad_literal_trigger_still_covers_independent_shape_examples(tmp_path, monkeypatch):
+    path = tmp_path / 'workflow.yml'
+    path.write_text("on:\n  pull_request:\n    paths:\n      - '**'\n")
+    monkeypatch.setitem(globals(), '_WORKFLOW', path)
+    test_triggers_cover_every_scanner_shape()

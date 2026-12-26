@@ -4,7 +4,7 @@ import pytest
 
 from core.dataflow.finding import Finding, Step
 from core.dataflow.label import GroundTruth
-from core.dataflow.run_corpus import iter_corpus
+from core.dataflow.run_corpus import _iter_corpus
 
 
 def test_label_counterpart_must_be_a_finding_filename(tmp_path):
@@ -16,6 +16,6 @@ def test_label_counterpart_must_be_a_finding_filename(tmp_path):
     extra = tmp_path / "a.label.label.json"
     extra.write_text(label.to_json(), encoding="utf-8")
     with pytest.raises(ValueError, match="orphan.*label"):
-        next(iter(iter_corpus(tmp_path)))
+        next(iter(_iter_corpus(tmp_path)))
     extra.unlink()
-    assert [f.finding_id for f, _ in iter_corpus(tmp_path)] == ["a"]
+    assert [f.finding_id for f, _ in _iter_corpus(tmp_path)] == ["a"]

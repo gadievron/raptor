@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import os
 import socket
 import sys
@@ -15,24 +14,21 @@ import pytest
 
 @pytest.fixture(scope="module")
 def replay_eval():
-    name = "_synthetic_replay_initialization"
-    spec = importlib.util.spec_from_file_location(
-        name, Path(__file__).with_name("replay_eval.py"),
-    )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    absent = object()
-    previous = sys.modules.get(name, absent)
-    with mock.patch.object(sys, "path", sys.path.copy()):
-        sys.modules[name] = module
-        try:
-            spec.loader.exec_module(module)
-            yield module
-        finally:
-            if previous is absent:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = previous
+    """Use the public diagnostic helpers through their normal module identity."""
+    previous_path = sys.path
+    try:
+        sys.path = [str(Path(__file__).resolve().parent), *previous_path]
+        import replay_eval as module
+
+        expected_source = Path(__file__).with_name("replay_eval.py").resolve()
+        if module.__file__ is None or Path(module.__file__).resolve() != expected_source:
+            raise ImportError("replay_eval resolved outside the repository")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != expected_source):
+            raise ImportError("replay_eval has a foreign import origin")
+    finally:
+        sys.path = previous_path
+    return module
 
 
 @pytest.fixture(autouse=True)

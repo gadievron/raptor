@@ -177,8 +177,8 @@ class TestCalibratedDecision:
         assert decision is None
 
     def test_prior_alone_can_decide(self):
-        from core.llm.scorecard.priors import weak_informative_prior
-        priors = {"audit:CWE-190": weak_informative_prior(0.9, 20)}
+        from core.llm.scorecard.priors import _weak_informative_prior
+        priors = {"audit:CWE-190": _weak_informative_prior(0.9, 20)}
         variants = [
             _v("finding", "m1", cwe="CWE-190"),
             _v("clean", "m2"),

@@ -13,9 +13,9 @@ from core.audit import batch_glance
 from core.audit.batch_glance import (
     _classify_batch_error,
     _is_refusal_error,
-    format_batch_prompt,
+    _format_batch_prompt,
     make_batch_review_fn,
-    parse_batch_response,
+    _parse_batch_response,
 )
 
 
@@ -35,19 +35,19 @@ class TestFormatBatchPrompt:
         # untrusted blocks whose origin carries file:function:lines,
         # count/instructions in the system text.
         contexts = [_ctx("a.py", "f1"), _ctx("b.py", "f2")]
-        user, system = format_batch_prompt(contexts)
+        user, system = _format_batch_prompt(contexts)
         assert "a.py:f1" in user
         assert "b.py:f2" in user
         assert "2 functions" in system
 
     def test_includes_count_instruction(self) -> None:
         contexts = [_ctx("a.py", f"f{i}") for i in range(5)]
-        _user, system = format_batch_prompt(contexts)
+        _user, system = _format_batch_prompt(contexts)
         assert "exactly 5 objects" in system
 
     def test_source_travels_in_untrusted_block(self) -> None:
         contexts = [_ctx("a.py", "f1", source="do_thing()")]
-        user, _system = format_batch_prompt(contexts)
+        user, _system = _format_batch_prompt(contexts)
         assert "do_thing()" in user
         assert 'kind="source-code"' in user
 
@@ -56,28 +56,28 @@ class TestParseBatchResponse:
     def test_valid_json_array(self) -> None:
         contexts = [_ctx("a.py", "f1")]
         raw = json.dumps([{"file": "a.py", "function": "f1", "status": "clean", "body": "ok"}])
-        results = parse_batch_response(raw, contexts)
+        results = _parse_batch_response(raw, contexts)
         assert len(results) == 1
         assert results[0]["status"] == "clean"
 
     def test_markdown_fenced(self) -> None:
         contexts = [_ctx("a.py", "f1")]
         raw = '```json\n[{"file": "a.py", "function": "f1", "status": "clean", "body": "ok"}]\n```'
-        results = parse_batch_response(raw, contexts)
+        results = _parse_batch_response(raw, contexts)
         assert len(results) == 1
 
     def test_embedded_array(self) -> None:
         contexts = [_ctx("a.py", "f1")]
         raw = 'Here are the results:\n[{"file": "a.py", "function": "f1", "status": "clean", "body": "ok"}]\nDone.'
-        results = parse_batch_response(raw, contexts)
+        results = _parse_batch_response(raw, contexts)
         assert len(results) == 1
 
     def test_malformed_returns_empty(self) -> None:
-        results = parse_batch_response("not json at all", [_ctx("a.py", "f1")])
+        results = _parse_batch_response("not json at all", [_ctx("a.py", "f1")])
         assert results == []
 
     def test_non_array_returns_empty(self) -> None:
-        results = parse_batch_response('{"status": "clean"}', [_ctx("a.py", "f1")])
+        results = _parse_batch_response('{"status": "clean"}', [_ctx("a.py", "f1")])
         assert results == []
 
 
@@ -392,7 +392,7 @@ class TestSiblingDisambiguation:
 
     def test_prompt_asks_for_line_start_echo(self) -> None:
         contexts = self._sibling_contexts()
-        user, system = format_batch_prompt(contexts)
+        user, system = _format_batch_prompt(contexts)
         assert "line_start" in system
         # The listing distinguishes the siblings by line range.
         assert "a.c:handler:10-30" in user
@@ -405,5 +405,5 @@ class TestSiblingDisambiguation:
             {"file": "a.c", "function": "handler", "line_start": 10,
              "status": "clean", "body": "ok"},
         ])
-        results = parse_batch_response(raw, self._sibling_contexts())
+        results = _parse_batch_response(raw, self._sibling_contexts())
         assert len(results) == 1

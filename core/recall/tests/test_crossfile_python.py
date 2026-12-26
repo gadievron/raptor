@@ -9,15 +9,15 @@ import pytest
 from core.recall.crossfile_python import (
     CrossfileFixtureError,
     SINK_CLASSES,
-    emit_channel_labels,
-    generate_fixtures,
+    _emit_channel_labels,
+    _generate_fixtures,
     main as crossfile_main,
 )
 from core.recall.manifest import parse_manifest
 
 
 def _gen(tmp_path, name="a", **kw):
-    return generate_fixtures(tmp_path / name, seed=kw.pop("seed", 7),
+    return _generate_fixtures(tmp_path / name, seed=kw.pop("seed", 7),
                              cases_per_class=kw.pop("cases", 1), **kw)
 
 
@@ -126,23 +126,23 @@ class TestDeterminism:
 class TestRefusals:
     def test_unknown_class_refused(self, tmp_path):
         with pytest.raises(CrossfileFixtureError, match="unknown"):
-            generate_fixtures(tmp_path / "x", classes=["bogus"])
+            _generate_fixtures(tmp_path / "x", classes=["bogus"])
 
     def test_existing_repo_dir_refused(self, tmp_path):
         (tmp_path / "x" / "repo").mkdir(parents=True)
         with pytest.raises(CrossfileFixtureError, match="create-only"):
-            generate_fixtures(tmp_path / "x")
+            _generate_fixtures(tmp_path / "x")
 
     def test_zero_cases_refused(self, tmp_path):
         with pytest.raises(CrossfileFixtureError, match=">= 1"):
-            generate_fixtures(tmp_path / "x", cases_per_class=0)
+            _generate_fixtures(tmp_path / "x", cases_per_class=0)
 
 
 class TestChannelLabels:
     def test_labels_validate_and_group_by_channel(self, tmp_path):
         _, cases, sha = _gen(tmp_path, classes=["command_injection"])
         labels_dir = tmp_path / "labels"
-        written = emit_channel_labels(
+        written = _emit_channel_labels(
             cases, repo=tmp_path / "a" / "repo", sha=sha, seed=7,
             channel="taint_crossfile", bug_class="variant",
             repo_key="crossfile-python-seed7", labels_dir=labels_dir,
@@ -162,7 +162,7 @@ class TestChannelLabels:
     def test_span_sha_matches_the_pinned_content(self, tmp_path):
         _, cases, sha = _gen(tmp_path, classes=["sql_injection"])
         repo = tmp_path / "a" / "repo"
-        written = emit_channel_labels(
+        written = _emit_channel_labels(
             cases, repo=repo, sha=sha, seed=7, channel="taint_crossfile",
             bug_class="variant", repo_key="k", labels_dir=tmp_path / "l",
             labeled_at="2026-01-01")
@@ -177,7 +177,7 @@ class TestChannelLabels:
         _, cases, sha = _gen(tmp_path, classes=["code_injection"])
         from core.audit.corpus.channels import ChannelCorpusError
         with pytest.raises(ChannelCorpusError, match="channel"):
-            emit_channel_labels(
+            _emit_channel_labels(
                 cases, repo=tmp_path / "a" / "repo", sha=sha, seed=7,
                 channel="Taint-Crossfile", bug_class="variant",
                 repo_key="k", labels_dir=tmp_path / "l")
@@ -185,7 +185,7 @@ class TestChannelLabels:
     def test_invalid_bug_class_refused(self, tmp_path):
         _, cases, sha = _gen(tmp_path, classes=["code_injection"])
         with pytest.raises(ValueError, match="bug_class"):
-            emit_channel_labels(
+            _emit_channel_labels(
                 cases, repo=tmp_path / "a" / "repo", sha=sha, seed=7,
                 channel="taint_crossfile", bug_class="injectionz",
                 repo_key="k", labels_dir=tmp_path / "l")

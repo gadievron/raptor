@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
 
 from core.audit.feedback import (
     _classify_verdict,
@@ -20,6 +23,16 @@ from core.coverage.journal import (
     latest_entries,
     now_iso,
 )
+
+if TYPE_CHECKING:
+    from typing import TypedDict
+
+    class _WitnessRefutationFinding(TypedDict):
+        file: str
+        function: str
+        ruling: dict[str, str]
+        witness_execution: dict[str, str]
+
 
 # ---- helpers ----
 
@@ -258,6 +271,7 @@ class TestExtractFindings:
 # ---- Integration: import_validation_results ----
 
 class TestImportValidationResults:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_downgrade_finding(self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
         ann_dir.mkdir()
@@ -289,6 +303,7 @@ class TestImportValidationResults:
         assert entry.validate_verdict == "disproven"
         assert entry.validate_reason and "test code" in entry.validate_reason
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_upgrade_clean_to_finding(self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
         ann_dir.mkdir()
@@ -318,6 +333,7 @@ class TestImportValidationResults:
         assert entry.prior_review == "clean"
         assert entry.lesson and "missed vulnerability" in entry.lesson
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_report_cannot_upgrade_clean(self, tmp_path: Path):
         """The forged twin of test_upgrade_clean_to_finding: the same
         report shape WITHOUT a trusted-act receipt. The sanitiser
@@ -350,6 +366,7 @@ class TestImportValidationResults:
         assert entry is not None
         assert entry.verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_corroborate_finding(self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
         ann_dir.mkdir()
@@ -402,6 +419,7 @@ class TestImportValidationResults:
         assert result["skipped"] == 1
         assert result["updated"] == 0
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reflexion_writes_corrected_verdict_to_journal(self, tmp_path: Path):
         """Post-migration: Reflexion writes a fresh journal entry
         with the corrected verdict + ``prior_review`` +
@@ -438,6 +456,7 @@ class TestImportValidationResults:
         # coverage-audit.json is NOT written under the new design.
         assert not (audit_out / "coverage-audit.json").exists()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_writes_audit_log(self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
         ann_dir.mkdir()
@@ -467,6 +486,7 @@ class TestImportValidationResults:
         assert entries[0]["action"] == "feedback"
         assert entries[0]["transition"] == "downgraded"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_stage_d_format(self, tmp_path: Path):
         """Accepts Stage-D output with nested ruling structure."""
         ann_dir = tmp_path / "annotations"
@@ -510,6 +530,7 @@ class TestImportValidationResults:
         assert entry.verdict == "clean"
         assert entry.validate_reason and "no security impact" in entry.validate_reason
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_multiple_findings(self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
         ann_dir.mkdir()
@@ -541,6 +562,7 @@ class TestImportValidationResults:
         assert result["corroborated"] == 1
         assert result["updated"] == 3
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_is_true_positive_false_without_ruling(self, tmp_path: Path):
         """is_true_positive=False alone triggers downgrade."""
         ann_dir = tmp_path / "annotations"
@@ -602,9 +624,11 @@ class TestImportValidationResults:
 
         from core.annotations.storage import read_annotation
         ann = read_annotation(ann_dir, "src/vuln.c", "vuln_fn")
+        assert ann is not None
         assert ann.metadata["source"] == "human"
         assert ann.metadata["status"] == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_duplicate_findings_deduplicated(self, tmp_path: Path):
         """Duplicate file+function in report: only last processed."""
         ann_dir = tmp_path / "annotations"
@@ -633,6 +657,7 @@ class TestImportValidationResults:
         # The last ruling is "confirmed" so finding stays finding
         assert result["corroborated"] == 1
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_markdown_injection_sanitized(self, tmp_path: Path):
         """Reason text with ## headings is sanitized."""
         ann_dir = tmp_path / "annotations"
@@ -659,6 +684,7 @@ class TestImportValidationResults:
 
         from core.annotations.storage import read_annotation
         ann = read_annotation(ann_dir, "src/a.c", "fn_a")
+        assert ann is not None
         # The ## heading should be stripped
         assert "## injected_fn" not in ann.body
         # The meta comment should be defanged
@@ -738,6 +764,7 @@ class TestConfirmedBeatsDisproven:
             audit_out_dir=audit_out,
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_confirmed_then_disproven_decoy_keeps_finding(self, tmp_path):
         """A disproven decoy processed after a confirmed finding in
         the same function must not downgrade the journal to clean."""
@@ -756,6 +783,7 @@ class TestConfirmedBeatsDisproven:
         assert _latest_journal_verdict(
             audit_out, "src/a.c", "fn_a") == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_decoy_then_confirmed_keeps_finding(self, tmp_path):
         """Reversed report order: the later confirmed finding must win
         (its journal entry is the most recent)."""
@@ -774,6 +802,7 @@ class TestConfirmedBeatsDisproven:
         assert _latest_journal_verdict(
             audit_out, "src/a.c", "fn_a") == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_mismatched_cwe_does_not_downgrade(self, tmp_path):
         """The journal entry records CWE-787; disproving a CWE-476
         finding in the same function is not evidence against it."""
@@ -789,6 +818,7 @@ class TestConfirmedBeatsDisproven:
         assert _latest_journal_verdict(
             audit_out, "src/a.c", "fn_a") == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_line_outside_span_does_not_downgrade(self, tmp_path):
         audit_out = tmp_path / "audit-out"
         audit_out.mkdir()
@@ -801,6 +831,7 @@ class TestConfirmedBeatsDisproven:
         assert _latest_journal_verdict(
             audit_out, "src/a.c", "fn_a") == "finding"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_matching_cwe_and_line_still_downgrades(self, tmp_path):
         """The guards must not block legitimate Reflexion downgrades."""
         audit_out = tmp_path / "audit-out"
@@ -816,6 +847,7 @@ class TestConfirmedBeatsDisproven:
         assert _latest_journal_verdict(
             audit_out, "src/a.c", "fn_a") == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_without_cwe_or_line_still_downgrades(self, tmp_path):
         """Lenient when there is nothing to compare — historical
         behaviour preserved."""
@@ -887,6 +919,7 @@ class TestValidateFeedbackScorecardProducer:
         )
         return captured
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_confirmed_finding_records_correct_signal(
             self, tmp_path: Path, monkeypatch):
         self._seed(tmp_path, verdict="finding")
@@ -898,6 +931,7 @@ class TestValidateFeedbackScorecardProducer:
         assert rec["prior_verdict"] == "finding"
         assert rec["validate_verdict"] == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_disproven_finding_records_signal(
             self, tmp_path: Path, monkeypatch):
         self._seed(tmp_path, verdict="finding")
@@ -905,6 +939,7 @@ class TestValidateFeedbackScorecardProducer:
         assert len(records) == 1
         assert records[0]["validate_verdict"] == "disproven"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_no_prior_model_records_nothing(
             self, tmp_path: Path, monkeypatch):
         # Journal entry without a model attribution — no cell to train.
@@ -916,6 +951,7 @@ class TestValidateFeedbackScorecardProducer:
         records = self._import(tmp_path, "exploitable", monkeypatch)
         assert records == []
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_decoy_disproval_not_recorded(self, tmp_path: Path,
                                           monkeypatch):
         # /validate disproved a finding whose CWE doesn't match the
@@ -1029,6 +1065,7 @@ class TestProvenanceGatedVeto:
         assert result["skipped"] == 1
         assert result["updated"] == 0
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_fresh_stamp_less_human_does_not_veto(self, tmp_path: Path):
         # The same bytes with a post-stamp-era mtime are the
         # bypass-by-omission laundering shape: no veto —
@@ -1047,6 +1084,7 @@ class TestProvenanceGatedVeto:
         assert result["skipped"] == 0
         assert result["updated"] == 1
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_human_non_tty_does_not_veto(self, tmp_path: Path):
         # source=human with a non-tty stamp is the laundering shape:
         # no veto; the note is demoted to prior-claim duty and the
@@ -1071,6 +1109,7 @@ class TestProvenanceGatedVeto:
             audit_out, "src/vuln.c", "vuln_fn",
         ) == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_agent_annotation_does_not_veto_but_stays_useful(
         self, tmp_path: Path,
     ):
@@ -1093,6 +1132,7 @@ class TestProvenanceGatedVeto:
         assert result["skipped"] == 0
         assert result["downgraded"] == 1
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_journal_entry_beats_machine_annotation(self, tmp_path: Path):
         # When a journal entry exists it stays the prior; the machine
         # annotation neither vetoes nor overrides it.
@@ -1149,6 +1189,7 @@ class TestDowngradeReferee:
         return [json.loads(line) for line in
                 log.read_text().splitlines() if line.strip()]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_witness_refuted_downgrades_tool_evidenced_to_clean(
             self, tmp_path: Path, monkeypatch):
         # A witness_refuted ruling only carries mechanical authority
@@ -1158,7 +1199,7 @@ class TestDowngradeReferee:
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
         from core.witness.provenance import stamp_witness_execution
         ann_dir, audit_out = self._setup(tmp_path, ["semgrep"])
-        finding = {
+        finding: _WitnessRefutationFinding = {
             "file": "src/vuln.c", "function": "vuln_fn",
             "ruling": {"status": "ruled_out",
                        "disqualifier": "witness_refuted",
@@ -1178,11 +1219,13 @@ class TestDowngradeReferee:
         assert result["downgraded_clean"] == 1
         assert result["downgraded_suspicious"] == 0
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "clean"
         events = [e for e in self._audit_log_events(audit_out)
                   if e.get("action") == "feedback"]
         assert events and events[-1].get("referee") == "witness_refuted"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_witness_refutation_is_refused(
             self, tmp_path: Path, monkeypatch):
         # U14-F1 regression: a hand-written witness_refuted ruling
@@ -1204,8 +1247,10 @@ class TestDowngradeReferee:
             audit_out_dir=audit_out)
         assert result["downgraded"] == 0
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry is None or entry.verdict != "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_llm_only_ruling_demotes_tool_evidenced_to_suspicious(
             self, tmp_path: Path):
         ann_dir, audit_out = self._setup(tmp_path, ["joern:flow"])
@@ -1220,6 +1265,7 @@ class TestDowngradeReferee:
         assert result["downgraded_suspicious"] == 1
         assert result["downgraded_clean"] == 0
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
         assert entry.prior_review == "finding"
         assert entry.lesson and "mechanical" in entry.lesson
@@ -1228,6 +1274,7 @@ class TestDowngradeReferee:
         assert events and events[-1].get("referee") == "llm_only_ruling"
         assert events[-1].get("new_status") == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_llm_only_ruling_cleans_llm_tier_finding(self, tmp_path: Path):
         ann_dir, audit_out = self._setup(
             tmp_path, ["llm-claimed:manual review"])
@@ -1239,8 +1286,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_llm_only_ruling_keeps_tool_evidenced_suspicious(
             self, tmp_path: Path):
         ann_dir = tmp_path / "annotations"
@@ -1259,8 +1308,10 @@ class TestDowngradeReferee:
         assert result["downgraded"] == 0
         assert result["corroborated"] == 1
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_missing_disqualifier_is_conservative(self, tmp_path: Path):
         ann_dir, audit_out = self._setup(tmp_path, ["codeql"])
         report = self._report(tmp_path, {
@@ -1270,8 +1321,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_iris_sibling_refutation_cleans(
         self, tmp_path: Path, monkeypatch,
     ):
@@ -1295,8 +1348,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_predicate_only_unsat_cannot_clear_source_finding(
         self, tmp_path: Path, monkeypatch,
     ):
@@ -1310,7 +1365,7 @@ class TestDowngradeReferee:
         paths = []
         for i in range(2):
             conditions = [f"v{i} > 1", f"v{i} < 0"]
-            path = {"finding_id": "F-2", "path_conditions": conditions}
+            path: dict[str, object] = {"finding_id": "F-2", "path_conditions": conditions}
             record = {
                 "feasible": False,
                 "conditions_hash": smt_conditions_hash(conditions),
@@ -1327,8 +1382,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_smt_one_feasible_path_blocks_clean(self, tmp_path: Path):
         ann_dir, audit_out = self._setup(tmp_path, ["semgrep"])
         (tmp_path / "attack-paths.json").write_text(json.dumps([
@@ -1344,8 +1401,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_sanity_failure_with_structural_fact_cleans(
             self, tmp_path: Path):
         # Producer shape: packages.coccinelle.prereqs.evaluate_finding
@@ -1366,8 +1425,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "clean"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_flat_forged_cocci_fact_blocks_clean(self, tmp_path: Path):
         """A bare/flat function_exists=False — a shape no mechanical
         producer emits — must not upgrade a bare LLM disqualifier to
@@ -1386,6 +1447,7 @@ class TestDowngradeReferee:
         assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_abstained_cocci_record_blocks_clean(self, tmp_path: Path):
         """An abstention (null from a partial sweep) is not an
         absence witness."""
@@ -1409,6 +1471,7 @@ class TestDowngradeReferee:
         assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_errored_sweep_end_to_end_blocks_clean(self, tmp_path: Path):
         """End-to-end across the producer boundary: an all-rules-
         errored spatch sweep must not manufacture the accepted
@@ -1451,6 +1514,7 @@ class TestDowngradeReferee:
         assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_bare_sanity_failure_blocks_clean(self, tmp_path: Path):
         ann_dir, audit_out = self._setup(tmp_path, ["semgrep"])
         report = self._report(tmp_path, {
@@ -1461,8 +1525,10 @@ class TestDowngradeReferee:
             validation_report=report, annotations_dir=ann_dir,
             audit_out_dir=audit_out)
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "suspicious"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_human_annotation_veto_still_wins(self, tmp_path: Path):
         # The veto short-circuits before the referee: even a
         # mechanical disqualifier defers to the operator's assertion.
@@ -1483,6 +1549,7 @@ class TestDowngradeReferee:
         assert result["skipped"] == 1
         assert result["updated"] == 0
         entry = _latest_journal_entry(audit_out, "src/vuln.c", "vuln_fn")
+        assert entry is not None
         assert entry.verdict == "finding"
 
 
@@ -1559,6 +1626,7 @@ class TestFeedbackProducerKind:
         assert _latest_journal_entry(
             audit_out, "src/new.c", "never_reviewed") is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_machine_annotation_prior_correction_is_finding_grade(
         self, tmp_path: Path,
     ):
@@ -1596,6 +1664,7 @@ class TestFeedbackProducerKind:
         assert entry.producer == "validate"
         assert not is_function_grade(entry)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_correction_to_audit_review_stays_function_grade(
         self, tmp_path: Path,
     ):

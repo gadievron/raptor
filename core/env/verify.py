@@ -43,7 +43,7 @@ import threading
 import time
 import urllib.parse
 from dataclasses import dataclass, field
-from typing import Any, TYPE_CHECKING
+from typing import Any, Protocol, TYPE_CHECKING
 
 
 if TYPE_CHECKING:
@@ -51,6 +51,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 CheckResult = dict[str, Any]
+
+
+class _ResponseSocket(Protocol):
+    """The socket operations used by bounded response accumulation."""
+
+    def settimeout(self, timeout: float, /) -> None: ...
+
+    def recv(self, size: int, /) -> bytes: ...
 
 #: Check types that signal investment beyond minimum lifecycle probing.
 #: Consumed by the smoke injector here and by callers' verify-quality
@@ -318,7 +326,7 @@ def check_http(
     host_port: int,
     path: str = "/",
     method: str = "GET",
-    expected_status: list[int] | int = 200,
+    expected_status: object = 200,
     timeout_seconds: float = 10.0,
     require_nonempty_body: bool = True,
     content_check: list[str] | None = None,
@@ -556,7 +564,7 @@ def check_http_request(
     field_name: str = "search",
     form_encoded: bool = True,
     headers: dict[str, str] | None = None,
-    expected_status: list[int] | int = 200,
+    expected_status: object = 200,
     expected_response_contains: str = "",
     timeout_seconds: float = 15.0,
     hooks: VerifyHooks = _NO_HOOKS,
@@ -782,7 +790,7 @@ def check_http_request(
 
 
 def _recv_response(
-    sock: socket.socket | ssl.SSLSocket,
+    sock: _ResponseSocket,
     max_bytes: int,
     timeout_seconds: float,
     marker: bytes,
@@ -1457,7 +1465,7 @@ def inject_functional_smoke(
     return new_plan, injected
 
 
-def default_executors(
+def _default_executors(
     handle: RuntimeHandle,
     hooks: VerifyHooks = _NO_HOOKS,
 ) -> dict[str, Callable[..., CheckResult]]:
@@ -1547,7 +1555,7 @@ _MAX_PLAN_STEPS = 64
 
 def verify_plan(
     handle: RuntimeHandle | None = None,
-    plan: list[dict[str, Any]] | None = None,
+    plan: object = None,
     *,
     executors: dict[str, Callable[..., CheckResult]] | None = None,
     endpoint: tuple[str, int] | None = None,
@@ -1561,7 +1569,7 @@ def verify_plan(
 
     ``plan`` is a list of check dicts, each with a ``type`` key and the
     kwargs for that check (LLM synonym keys normalized). Executors come
-    from ``executors`` or :func:`default_executors` over ``handle``
+    from ``executors`` or :func:`_default_executors` over ``handle``
     (one of the two is required). Returns
     ``{"passed", "results", "reason"}``; when the caller supplied a
     ``quality_warning`` hook and it fires on a passing plan, the
@@ -1583,7 +1591,7 @@ def verify_plan(
         if handle is None:
             msg = "verify_plan needs a handle or an executor table"
             raise ValueError(msg)
-        executors = default_executors(handle, hooks)
+        executors = _default_executors(handle, hooks)
     if not isinstance(plan, list):
         return {
             "passed": False,

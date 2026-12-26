@@ -149,6 +149,7 @@ def read_bytes_gated(
     follow_symlinks: bool = True,
     budget_error: type[ValueError] = ReadBudgetExceededError,
     stat_validator: Callable[[os.stat_result], None] | None = None,
+    descriptor_validator: Callable[[int], None] | None = None,
 ) -> bytes:
     """Open-then-fstat gated read of a required file, returning raw
     bytes.
@@ -159,7 +160,9 @@ def read_bytes_gated(
     second read could describe different bytes than the first).
 
     An optional ``stat_validator`` applies caller metadata policy to the
-    same fstat snapshot before any bytes are read.
+    same fstat snapshot before any bytes are read. An optional
+    ``descriptor_validator`` receives the open FD after the size gate and
+    before the first payload read, inside stream retirement ownership.
 
     Both gates check the OPEN fd's inode, not a name that can be
     swapped between calls:
@@ -194,6 +197,8 @@ def read_bytes_gated(
                 f"max_bytes={max_bytes}: {p}"
             )
             raise budget_error(msg)
+        if descriptor_validator is not None:
+            descriptor_validator(fh.fileno())
         if max_bytes is None:
             return fh.read()
         # BufferedReader.read(n) may reserve n bytes even when EOF is far
@@ -229,6 +234,7 @@ def read_text_gated(
     encoding: str = "utf-8-sig",
     budget_error: type[ValueError] = ReadBudgetExceededError,
     stat_validator: Callable[[os.stat_result], None] | None = None,
+    descriptor_validator: Callable[[int], None] | None = None,
 ) -> str:
     """Open-then-fstat gated read of a required text file.
 
@@ -241,10 +247,13 @@ def read_text_gated(
     default ``utf-8-sig`` transparently strips a UTF-8 BOM and is
     byte-identical to ``utf-8`` for BOM-less files.
     """
+    descriptor_options = ({} if descriptor_validator is None else
+                          {"descriptor_validator": descriptor_validator})
     return read_bytes_gated(
         p,
         max_bytes,
         follow_symlinks=follow_symlinks,
         budget_error=budget_error,
         stat_validator=stat_validator,
+        **descriptor_options,
     ).decode(encoding)

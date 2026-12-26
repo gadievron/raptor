@@ -50,14 +50,23 @@ This page is split into:
 | Workflow-pipefail guardrail | In-tree Python detector | Shell steps in `.github/workflows/*.yml` |
 | Run-dir read census | In-tree Python detector | Run-directory artifact reads vs the declared reader surface |
 | Launch-contract closure gate | In-tree Python detector | CLI launch contracts vs the reviewed catalogue (`core/testing/tests/data/cli_launch_contracts.json`) |
-| Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs and `env_docs_baseline.json` |
-| Vocabulary-list guardrail | In-tree Python detector | New large literal function-name lists vs `vocab_baseline.json` |
+| Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs; explicit external baselines remain optional |
 | Canonical-JSON byte-form guardrail | In-tree Python detector | `json.dumps` flows into MAC/hash vs `canonical_json_baseline.json` |
-| Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files vs `optional_dep_imports_baseline.json` |
+| Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files; guarding is required, without a repository exception catalogue |
 | Report-writer closure gate | In-tree Python detector | Unregistered report-writer call sites across tracked Python files and `libexec/`/`bin/` scripts vs `report_writer_closure_baseline.json` |
 | Console-chokepoint closure gate | In-tree Python detector | Console-handler acquisition in runtime source outside `core.logging.configure_cli_logging` |
 | Tracked-file census | In-tree Python detector | Tracked files in the rule-pack subsystems vs each subsystem's declared file shapes |
 | Replay-determinism gate | In-tree Python detector + Pytest | Transcript-seam census vs `transcript_seam_baseline.json`, plus hermetic record/replay suites and the private-case replay lane, on PRs touching prompt/orchestration/classifier-context paths |
+
+### Shared workflows and release owners
+
+These reusable or publication workflows are part of the same documented workflow universe:
+
+| Workflow | Role |
+|---|---|
+| [Reusable tier workflow](../.github/workflows/_tier.yml) | Shared tier image and runner jobs used by the test workflow |
+| [CI dependency image](../.github/workflows/ci-deps-image.yml) | Builds the dependency image consumed by CI jobs |
+| [Release workflow](../.github/workflows/release.yml) | Owns release publication and its image handoff |
 
 ### Gate details and local reproduction
 
@@ -69,7 +78,7 @@ This page is split into:
   ruff check <changed .py files>
   ```
 
-- **Full-tree Python lint audit** — [`lint.yml`](../.github/workflows/lint.yml) on main pushes affecting Ruff inputs, weekly cron and manual runs. The existing metadata job scopes both Ruff jobs before runner allocation. Known non-Python edits skip Ruff; configuration/discovery changes, deletions, indirect inputs and unavailable history retain full-tree coverage. Custom discovery, nested Ruff configuration and unreviewed Ruff releases also retain full linting. PR filenames use a NUL-delimited, bounded argument handoff, including spaces, newlines and leading option/argfile characters. Same rule set as the PR gate.
+- **Full-tree Python lint audit** — [`lint.yml`](../.github/workflows/lint.yml) on main pushes affecting Ruff inputs and manual runs; no duplicate weekly lint cron. The existing metadata job scopes both Ruff jobs before runner allocation. Known non-Python edits skip Ruff; configuration/discovery changes, deletions, indirect inputs and unavailable history retain full-tree coverage. Custom discovery, nested Ruff configuration and unreviewed Ruff releases also retain full linting. PR filenames use a NUL-delimited, bounded argument handoff, including spaces, newlines and leading option/argfile characters. Same rule set as the PR gate.
 
   **Run locally:**
 
@@ -169,7 +178,9 @@ This page is split into:
 
   **Run locally:** run the changed tests with the hazard env toggles from the workflow.
 
-- **Repo-invariant detectors (miswiring, env-docs, vocab-lists, canonical-json, optional-dep-imports, report-writer-closure, console-chokepoint, workflow-pipefail, tracked-file-census, run-dir-reads, launch-contracts)** — [`lint.yml`](../.github/workflows/lint.yml) `repo-invariants` job on PRs, pushes to `main`, and the merge queue; no workflow paths filter. Only env-docs and the ReDoS rider skip steps when complete Git history proves their input families unchanged; unknown history and scheduled/manual runs retain them. Other detectors remain global because documentation references can affect findings. A NEW finding fails the job; deliberate exceptions go in the detector's baseline JSON with a review note (the console-chokepoint and tracked-file-census gates are baseline-less — fix the finding or extend their in-script allowed shapes, with rationale). The whole set also runs in the daily [`miswiring-scan.yml`](../.github/workflows/miswiring-scan.yml) sweep (see below); exact-set parity between the two lists is test-enforced.
+- **Repo-invariant correctness detectors** — [`lint.yml`](../.github/workflows/lint.yml) runs the current miswiring, env-docs, canonical-JSON, optional-dependency, report-writer, console, pipeline, tracked-file, run-directory, launch-contract, export, isolation and reporting checks on PRs, pushes to `main`, and the merge queue, without workflow path filters. Reviewed input-family gates remain conservative on unknown history. The same blocking set is available on demand through [`miswiring-scan.yml`](../.github/workflows/miswiring-scan.yml); it has no duplicate daily sweep. Vocabulary-list findings are advisory manual review hints, not a per-change blocking gate. The manual sweep retains those hints alongside the blocking checks, and exact-set parity is tested after separating the advisory scanner.
+
+  The console-closure gate loads its unchanged standalone detector from the checker installation by file path. `--root` selects scan data, not application packages or a replacement validator. Loading the helper avoids application logging/configuration initialization and leaves the caller’s import path intact; this is source binding, not a sandbox for arbitrary preexisting interpreter state. Tracked-file discovery, detector rules and propagated failures remain unchanged.
 
   **Run locally:** `python3 .github/scripts/check_miswiring.py`, and likewise `check_env_docs.py`, `check_vocab_lists.py`, `check_canonical_json.py`, `check_optional_dep_imports.py`, `check_report_writer_closure.py`, `check_console_chokepoint.py`, `check_workflow_pipefail.py`, `check_tracked_file_census.py`, `check_run_dir_reads.py`, `check_launch_contracts.py` (its reviewed exception list is the launch-contract catalogue `core/testing/tests/data/cli_launch_contracts.json` rather than a baseline JSON next to the script).
 
@@ -177,7 +188,7 @@ This page is split into:
 
   **Run locally:** `python3 .github/scripts/check_transcript_seam.py` and `python3 -m pytest .github/evals`.
 
-- **Per-lane skip budget** — [`check_skip_budget.py`](../.github/scripts/check_skip_budget.py) after the pytest step of the `_tier.yml` tiers and the nightly lanes. Compares the lane's junit skip count against the count recorded in [`skip_budget_baseline.json`](../.github/scripts/skip_budget_baseline.json); a count above the recorded one fails the lane. Lanes without a recorded count report the observed number and pass — record it from a CI run with `--write-baseline` and commit the baseline.
+- **Per-lane skip budget** — [`check_skip_budget.py`](../.github/scripts/check_skip_budget.py) after the pytest step of the `_tier.yml` tiers and the nightly lanes. Compares the lane's junit skip count against the count recorded in [`skip_budget_baseline.json`](../.github/scripts/skip_budget_baseline.json); a count above the recorded one fails the lane. Lanes without a recorded count report the observed number and pass — record it from a CI run with `--write-baseline` and commit the baseline. The CI-script `ci-lint` lane alone uses `--report-only` to validate XML and report skips without creating a baseline chore. The separately owned ReDoS census and every other recorded lane budget keep enforcement.
 
   **Run locally:**
 
@@ -186,6 +197,16 @@ This page is split into:
   ```
 
 - **Nightly integration retries** — a full first pass records every result. Only ordinary test failures with a matching isolated pytest cache qualify for one failed-case retry; collection and session-level failures return immediately. The effective `integration.xml` retains first-pass successes and skips, replacing only failed cases. Missing, extra or skipped retry cases fail validation. Both raw attempts are retained for diagnosis, and skip budgeting uses the complete effective report.
+
+### Shared dependency-manifest scope
+
+The local impact planner uses CI's existing root dependency-manifest predicate,
+rather than a second filename list. A matching change retains all discovered
+test candidates across environments, followed by the existing private-driver
+routing and slow-test exclusion. Fresh and cached graphs use the same
+policy. Nested lookalike filenames do not gain root-manifest status; the legacy
+requirements-directory fast-tier fallback remains. This is a conservative test
+plan, not execution or qualification of the listed native environments.
 
 ### Reviewing invariant findings
 
@@ -199,16 +220,7 @@ by a refactor according to the [developer guidance](developers.md#refactors-and-
   unread artifacts, swallowed errors, and unused configuration. Textual
   references in documentation and command files also count, so a doc line
   can keep a symbol apparently live.
-- **Vocabulary lists** flag new literal identifier lists or regex alternations
-  longer than nine names outside the vocabulary seams. Domain names belong
-  in a data pack (`core/audit/data/vocab_packs/`,
-  `core/function_taxonomy/data/packs/`, or
-  `engine/coccinelle/source_intel/crypto/packs/`), the study-learned domain
-  model, or the central taxonomy. Fixed event, report, and persistence field
-  schemas can trigger the same census. For a reviewed schema exception,
-  record the exact key, kind, count, and producer/consumer rationale in
-  `.github/scripts/vocab_baseline.json`; include the review with the schema
-  change and rerun `python3 .github/scripts/check_vocab_lists.py`.
+- **Vocabulary review hints** report literal identifier collections and regex alternations larger than nine names. Closed schemas and language tables can match the same heuristic, so findings are advisory: review their purpose and use the domain vocabulary/data-pack seams where appropriate. There is no repository vocabulary baseline, refresh chore, or blocking PR finding. The manual source-check workflow and `python3 .github/scripts/check_vocab_lists.py --root <tree>` expose the scanner on demand.
 - **Canonical JSON** protects frozen MAC/hash byte forms. Use
   `core.json.dumps_canonical` for hash lanes and the appropriate display or
   artifact serializer elsewhere. A deliberate byte-form exception requires
@@ -216,6 +228,21 @@ by a refactor according to the [developer guidance](developers.md#refactors-and-
 - **Optional dependencies** need guarded test imports where applicable.
   CI-filter tests must still run their required assertions in the pytest-only
   lane; see [companion checks](developers.md#companion-checks-for-test-changes).
+
+- **Launch contracts and pure helper imports** — use ordinary imports for
+  tests that exercise an existing helper in process. When a local source
+  directory is needed, scope and restore the import path, verify the module's
+  file and import origin, and restore test patches before the next control.
+  This avoids a file-loader record and source fingerprint solely for loading
+  helper definitions. Keep file loaders where a test needs root-specific or
+  independently mutable modules; a shared cached module must preserve that
+  test's semantics before it can replace a private view.
+
+  Check the changed bindings with the launch-contract gate before retiring
+  obsolete loader records. Preserve remaining process-source witnesses,
+  including controls that start real owned children. Archive checksums,
+  dependency-cache identities and canonical runtime hash inputs retain their
+  existing integrity requirements.
 
 #### Deliberate keep-blocks (REVISIT)
 
@@ -259,9 +286,10 @@ baseline entries in the same commit.
 | [`sandbox-matrix.yml`](../.github/workflows/sandbox-matrix.yml) | Full sandbox feature matrix: both runner-shaped images, all five degradation lanes, fresh image builds — the unfiltered backstop behind the PR-time two-lane subset | Weekly (and on demand via dispatch) | `matrix.md` / `matrix.json` / per-lane probe + pytest artefacts |
 | [`ubuntu26-canary.yml`](../.github/workflows/ubuntu26-canary.yml) | Runs the sandbox empirical feature probe and the sandbox fast tier on the explicit `ubuntu-26.04` runner label ahead of the `ubuntu-latest` migration to Ubuntu 26.04 (actions/runner-images#14748, rolling out 2026-10-19 → 2026-11-19). Asserts the ubuntu-24.04 capability baseline (Landlock present, unprivileged userns, mount + fresh procfs in a userns) still holds on the new runner VM's kernel/AppArmor policy — degraded lanes only SKIP in pytest, so the probe-shape assertion is the loud failure. Retire after the migration completes green | Weekly (and on demand via dispatch) | Probe JSON artefacts (stock image + userns-enabled) and workflow logs |
 | [`sandbox-matrix-image.yml`](../.github/workflows/sandbox-matrix-image.yml) | Builds and publishes the u24 matrix image to GHCR (via `run-matrix.sh --build-only`) and prunes versions (untagged digests beyond the newest five; tagged anchors beyond the newest 10). Ownership split: CI publishes and manages VERSIONS; the user-owned package's lifecycle (visibility, deletion) belongs to the repository owner — a post-push check emits a warning (never a failure) if the package is not private, and the one-time private flip is the owner's, in the package settings | On input changes, weekly refresh, dispatch | GHCR tags `:u24` and content tag `:u24-<hash>`; visibility warning in the job log when owner action is needed |
+| [`ci-deps-image.yml`](../.github/workflows/ci-deps-image.yml) | Builds and publishes the CI dependency image consumed by test jobs; the scheduled rebuild refreshes base-image security updates even when dependency inputs are unchanged | Weekly (Wednesday 03:00 UTC), input changes and manual dispatch | GHCR `:main` and `:req-<hash>` tags plus workflow logs; content tags are moving build anchors, not immutable digests |
 | [`tests.yml`](../.github/workflows/tests.yml) (cron) | Full test suite, including tiers excluded from the PR gate | Twice weekly | Workflow logs |
 | [`dockerhub-publish.yml`](../.github/workflows/dockerhub-publish.yml) | Publish the dependency image after its image and confinement checks; pushes compare actual Dockerfile COPY and build inputs against the fingerprint label of the published image; missing labels or registry failures request a build. Audit-only changes use their ordinary test lanes. `latest` is restricted to main, its build commit is pinned, and publication rechecks current main inputs to reject superseded builds; stamped releases keep versioned dispatches | Weekly security refresh, changed image inputs, or manual/release dispatch | Existing immutable-image verification and SBOM artifacts |
-| [`miswiring-scan.yml`](../.github/workflows/miswiring-scan.yml) | Daily belt-and-braces re-run of the full repo-invariant detector set that gates PRs (exact-set parity with lint's `repo-invariants` job is test-enforced) — miswiring [`check_miswiring.py`](../.github/scripts/check_miswiring.py), env-docs [`check_env_docs.py`](../.github/scripts/check_env_docs.py), vocab-lists [`check_vocab_lists.py`](../.github/scripts/check_vocab_lists.py), canonical-json [`check_canonical_json.py`](../.github/scripts/check_canonical_json.py), optional-dep-imports [`check_optional_dep_imports.py`](../.github/scripts/check_optional_dep_imports.py), report-writer closure [`check_report_writer_closure.py`](../.github/scripts/check_report_writer_closure.py), console-chokepoint [`check_console_chokepoint.py`](../.github/scripts/check_console_chokepoint.py), workflow-pipefail [`check_workflow_pipefail.py`](../.github/scripts/check_workflow_pipefail.py), tracked-file census [`check_tracked_file_census.py`](../.github/scripts/check_tracked_file_census.py), run-dir read census [`check_run_dir_reads.py`](../.github/scripts/check_run_dir_reads.py), launch-contract closure [`check_launch_contracts.py`](../.github/scripts/check_launch_contracts.py) — see the PR-gates table; the calm-cadence triage surface for stale-baseline warnings | Daily | Three balanced runner groups retain separate detector steps and continue checking after an individual failure. New findings fail the job; per-detector baselines in `.github/scripts/*_baseline.json` (the console-chokepoint and tracked-file-census gates are baseline-less — fix the finding or extend their in-script allowed shapes) |
+| [`miswiring-scan.yml`](../.github/workflows/miswiring-scan.yml) | On-demand counterpart of the per-change blocking source checks, plus advisory vocabulary review hints | Manual (`workflow_dispatch`) | Separate steps retain failure reporting; all blocking correctness checks keep their verdicts. No duplicate daily source sweep |
 | [`replay-determinism.yml`](../.github/workflows/replay-determinism.yml) | Daily no-path-filter re-run of the replay-determinism gate: transcript-seam census over the whole tree (the backstop for dispatch sites added outside the PR path list) plus the hermetic replay suites and the private-case lane | Daily | New census findings fail the job; baseline in [`transcript_seam_baseline.json`](../.github/scripts/transcript_seam_baseline.json); lane skip counts checked against `skip_budget_baseline.json` |
 | [`corpus-labels.yml`](../.github/workflows/corpus-labels.yml) `pin-lint-sweep` | Fresh-cache pin lint over ALL corpus labels with `--fetch-missing`; catches upstream drift (force-pushed branches, deleted tags) between PRs | Weekly | `pin-lint.log` in workflow artefacts |
 | [`sca-self-bump.yml`](../.github/workflows/sca-self-bump.yml) | Runs RAPTOR SCA against RAPTOR's own dependency surfaces and proposes clean upgrades | Weekly | Auto-PR with `raptor-sca fix --harden` and `raptor-sca bump` output |
@@ -292,6 +320,10 @@ validation. A PR head SHA does not establish equivalence of the checked-out
 merge result or the test selection for a later push. Changed-file scoping
 still limits the work; main pushes and explicit reruns execute the checks
 selected for their event.
+
+- **Reporting-command source census** excludes test directories relative to the scanned checkout, so a parent directory named `tests` does not hide runtime declarations. Existing test filenames, source roots and bounded report-registration evidence stay unchanged. It parses command source without importing it and does not prove runtime dispatch.
+
+- **APT history capture** — Transaction boundaries use LF-delimited Start/End records. CRLF remains accepted and raw field bytes are preserved; embedded CR cannot create a record. [`apt_history_window.py`](../.github/scripts/apt_history_window.py) refuses output paths that alias protected history or snapshot inputs by resolved name or inode, including hardlinks. New outputs and equal-content files on distinct inodes remain supported. Other identity-check errors stop before writing; protected interruptions propagate. This is a pre-write check, not protection against concurrent path replacement.
 
 ## Cache identities and fallback behavior
 

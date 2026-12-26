@@ -11,7 +11,8 @@ collection shape: the ``_tier.yml`` tiers (keyed ``<tier>/image`` and
 provisioning, so their counts are recorded separately), the nightly
 full-collection lanes (``nightly-default``, ``nightly-slow``,
 ``nightly-integration``), and this gate's own home suite
-(``ci-lint``), and the separately owned, zero-skip ReDoS census
+(``ci-lint``, explicitly informational with ``--report-only``), and the
+separately owned, zero-skip ReDoS census
 (``redos-census``). Finer granularity (per test file, per
 matrix batch) was rejected: batch partitions are dynamic per run, so
 their counts are not stable keys.
@@ -24,6 +25,9 @@ line's shape varies with verbosity and plugins.
 
 CI semantics (baseline pattern, cf. ``check_vocab_lists.py``):
 
+* explicit ``--report-only`` — validate XML and report the count without
+  reading/writing a baseline or prompting for one. It cannot be combined
+  with ``--full`` or ``--write-baseline``; default enforcing modes are unchanged.
 * lane recorded, observed count ABOVE the recorded count — fail.
 * lane recorded, observed count below it — with ``--full`` (the lane
   ran its complete collection: nightly lanes, force-full dispatch),
@@ -45,11 +49,13 @@ Usage:
     python3 .github/scripts/check_skip_budget.py \
         --lane <name> --junit-xml <file> [--junit-xml <file> ...] \
         [--full] [--write-baseline] [--baseline <path>]
+    python3 .github/scripts/check_skip_budget.py \
+        --lane ci-lint --junit-xml <file> --report-only
 
 Multiple ``--junit-xml`` files sum (a lane split across attempts or
-batches). Exit codes: 0 clean / warn / unrecorded lane, 1 growth
+batches). Exit codes: 0 clean / warn / unrecorded lane / explicit report, 1 growth
 over the recorded count, 2 usage error — missing or unparseable
-XML, and a PRESENT but unreadable/misshapen baseline (an absent
+XML, and in enforcing modes a PRESENT but unreadable/misshapen baseline (an absent
 baseline is the pre-adoption state; a corrupt one must not fall
 open to "nothing recorded"). A gate that passes on bad input is a
 hole, not a pass.
@@ -188,13 +194,22 @@ def main() -> int:
                          "recorded one")
     ap.add_argument("--write-baseline", action="store_true",
                     help="record the observed count for this lane")
+    ap.add_argument("--report-only", action="store_true",
+                    help="validate/report skips without reading or enforcing a baseline")
     args = ap.parse_args()
+    if args.report_only and (args.full or args.write_baseline):
+        ap.error("--report-only cannot be combined with --full or --write-baseline")
 
     try:
         observed = sum(count_skips(p) for p in args.junit_xml)
     except ValueError as exc:
         print(f"[skip-budget] {exc}", file=sys.stderr)
         return 2
+
+    if args.report_only:
+        print(f"[skip-budget] {args.lane}: {observed} skip(s) "
+              "(report only; no budget enforced).")
+        return 0
 
     if args.write_baseline:
         write_baseline(args.baseline, args.lane, observed)

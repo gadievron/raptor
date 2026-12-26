@@ -1862,6 +1862,7 @@ class TestDefaultRunnerSandboxed:
             result = run_rule(target, rule, env=dict(os.environ))
 
         assert spy.called
+        assert all(call.kwargs["restrict_reads"] is True for call in spy.call_args_list)
         assert result.returncode == 0
 
     def test_run_rules_batched_default_routes_through_sandboxed_run(
@@ -1882,12 +1883,15 @@ class TestDefaultRunnerSandboxed:
             run_rules_batched(target, [r1, r2], env=dict(os.environ))
 
         assert spy.called
+        assert all(call.kwargs["restrict_reads"] is True for call in spy.call_args_list)
 
-    def test_sandboxed_run_blocks_network(self, monkeypatch):
+    def test_sandboxed_run_blocks_network(self, monkeypatch, tmp_path):
         """_sandboxed_run wires core.sandbox.run with
         block_network=True; subprocess-style kwargs pass through."""
         import core.sandbox as sandbox_pkg
 
+        executable, support = _installed_spatch_support(tmp_path)
+        monkeypatch.setattr(runner_mod, "_spatch_path", lambda: str(executable))
         captured = {}
 
         def fake_sandbox_run(cmd, **kwargs):
@@ -1907,6 +1911,10 @@ class TestDefaultRunnerSandboxed:
         assert captured["kwargs"]["caller_label"] == "coccinelle-runner"
         assert captured["kwargs"]["capture_output"] is True
         assert captured["kwargs"]["timeout"] == 5
+        assert captured["kwargs"]["tool_paths"] == [
+            str(executable.parent), str(support),
+        ]
+        assert captured["kwargs"]["env_caller_filtered"] is True
 
     def test_explicit_subprocess_runner_wins(self, tmp_path, monkeypatch):
         rule = tmp_path / "plain.cocci"
@@ -1928,6 +1936,7 @@ class TestDefaultRunnerSandboxed:
             result = run_rule(target, rule, subprocess_runner=stub)
 
         assert stub.called
+        assert all("restrict_reads" not in call.kwargs for call in stub.call_args_list)
         assert result.returncode == 0
 
 class TestSpatchPathRealpath:
@@ -2112,6 +2121,7 @@ class TestDefaultRunnerConfinement:
 
         assert "target" not in seen
         assert "output" not in seen
+        assert "restrict_reads" not in seen
 
 
 class TestBatchNonzeroExitVisibility:
@@ -3922,3 +3932,63 @@ def test_parallel_match_sort_is_deterministic_and_serial_order_untouched():
     assert [(m.file, m.line, m.message) for m in interleave_a] == [
         ('a.c', 1, 'w'), ('a.c', 1, 'x'), ('a.c', 9, 'm'), ('b.c', 2, 'm'),
     ]
+
+
+
+def _installed_spatch_support(tmp_path: Path) -> tuple[Path, Path]:
+    """Owned path inputs only; no executable or native operation is run."""
+    executable = tmp_path / "installation" / "bin" / "spatch"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("owned executable input; never executed\n")
+    support = executable.parent.parent / "lib" / "coccinelle"
+    for name in ("standard.h", "standard.iso", "python/coccilib/__init__.py"):
+        resource = support / name
+        resource.parent.mkdir(parents=True, exist_ok=True)
+        resource.write_text("owned installed support input\n")
+    return executable, support
+
+
+class TestInstalledSpatchSupportPaths:
+    def test_only_exact_installed_support_tree_is_readable(self, tmp_path):
+        executable, support = _installed_spatch_support(tmp_path)
+        assert runner_mod._spatch_tool_paths(str(executable)) == [
+            str(executable.parent), str(support),
+        ]
+
+    @pytest.mark.parametrize("missing", [
+        "standard.h", "standard.iso", "python/coccilib/__init__.py",
+    ])
+    def test_incomplete_support_does_not_expand_paths(self, tmp_path, missing):
+        executable, support = _installed_spatch_support(tmp_path)
+        (support / missing).unlink()
+        assert runner_mod._spatch_tool_paths(str(executable)) == [str(executable.parent)]
+
+    def test_redirected_support_directory_is_not_admitted(self, tmp_path):
+        executable, support = _installed_spatch_support(tmp_path)
+        separate = tmp_path / "separate-data"
+        support.rename(separate)
+        support.symlink_to(separate, target_is_directory=True)
+        assert runner_mod._spatch_tool_paths(str(executable)) == [str(executable.parent)]
+
+    @pytest.mark.parametrize("name", [
+        "standard.h", "standard.iso", "python/coccilib/__init__.py",
+    ])
+    def test_external_resource_symlink_is_not_admitted(self, tmp_path, name):
+        executable, support = _installed_spatch_support(tmp_path)
+        separate = tmp_path / "separate-data"
+        separate.write_text("separate owned input\n")
+        resource = support / name
+        resource.unlink()
+        resource.symlink_to(separate)
+        assert runner_mod._spatch_tool_paths(str(executable)) == [str(executable.parent)]
+
+    def test_executable_symlink_uses_resolved_installation(self, tmp_path):
+        executable, support = _installed_spatch_support(tmp_path)
+        alias = tmp_path / "spatch-alias"
+        alias.symlink_to(executable)
+        assert runner_mod._spatch_tool_paths(str(alias)) == [
+            str(executable.parent), str(support),
+        ]
+
+    def test_absent_executable_keeps_no_tool_paths(self):
+        assert runner_mod._spatch_tool_paths(None) == []

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 
 from core.analysis.reach_witness import (
     STRUCTURALLY_SUPPRESSIBLE_KINDS,
@@ -595,8 +597,8 @@ def test_module_abort_trumps_framework_callable_in_prefilter(tmp_path):
     src.mkdir()
     (src / "api.py").write_text(
         "from flask import Flask, request\n"
-        "app = Flask(__name__)\n"
         "raise ImportError('disabled')\n"
+        "app = Flask(__name__)\n"
         "\n"
         "@app.route('/users')\n"
         "def list_users():\n"
@@ -775,3 +777,26 @@ def test_bare_override_flag_in_sarif_properties_ignored(
         )
     assert result.skipped_reason == "reachability_module_aborts"
     assert "IGNORED" in caplog.text
+
+
+@pytest.fixture(autouse=True)
+def _owned_reachability_key_metadata(_isolated_cache_mac_key, request):
+    """Retain only this source fixture's synthetic checklist metadata."""
+    if (request.node.cls is None and request.node.originalname in (
+        "test_path_to_module_simple",
+        "test_path_to_module_handles_windows_separators",
+        "test_path_to_module_returns_none_without_extension",
+        "test_path_to_module_strips_extension",
+        "test_path_to_module_empty",
+        "test_reachability_failed_build_doesnt_retry",
+        "test_allow_unreachable_empties_earned_set_so_nothing_suppresses",
+    )):
+        yield
+        return
+    import os
+    from pathlib import Path
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home):
+        yield

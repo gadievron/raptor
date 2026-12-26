@@ -19,6 +19,12 @@ Usage (from libexec/raptor-frida)::
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.sandbox._pathpin import PythonRuntimeAlias
+
+
 import os
 import subprocess
 import sys
@@ -134,7 +140,7 @@ def main() -> int:
     # sys.path, where a guessed anchor is most dangerous.
     from core.paths import raptor_dir
     raptor_root = str(raptor_dir())
-    tool_paths = [raptor_root]
+    tool_paths: list[str | PythonRuntimeAlias] = [raptor_root]
     pypath_parts = [raptor_root]
 
     frida_site = _find_frida_site()

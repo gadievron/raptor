@@ -559,6 +559,7 @@ class TestSpecInferenceUnification:
 
 
 class TestUndischargedLeadTelemetry:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_journal_entry_written(self, tmp_path):
         from core.audit.orchestrator import _journal_undischarged_leads
         from core.audit.record import load_audit_log

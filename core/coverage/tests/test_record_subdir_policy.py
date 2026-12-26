@@ -19,6 +19,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from core.coverage.record import load_records
 from core.coverage.tests.summary_cli_support import REPO_ROOT, run_cli
 from core.coverage.store_summary import (
@@ -239,6 +241,7 @@ def test_cc_dispatch_tools_exclude_write_capable_tools():
 # ------------------------------------- audit fold container hardening
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_covered_set_tolerates_hostile_container_shapes():
     # A LIST ``files`` passed the old null screen and crashed the
     # audit fold on .items() — a child-plantable record became a

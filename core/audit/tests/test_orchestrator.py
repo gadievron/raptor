@@ -653,7 +653,10 @@ class TestRunOrchestrator:
         config = _review_contract_config(
             target_path=target, out_dir=out,
         )
-        result = run_orchestrator(config, lambda c, cfg: None)
+        def unused_review(ctx, cfg):
+            pytest.fail("no-checklist path must not invoke review")
+
+        result = run_orchestrator(config, unused_review)
         assert result.terminated_by == "no_checklist"
         assert result.reviewed == 0
 
@@ -3398,6 +3401,7 @@ class TestVerdictFinalizationLatch:
     after the corrective rows and win last-row-wins with a verdict the
     export never saw."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_late_commit_suppressed(self, tmp_path: Path):
         from core.audit.journal import latest_entries
         from core.audit.orchestrator import _commit_outcome
@@ -3587,7 +3591,7 @@ class TestRefutationGateWirePoint:
         # Gate wiring has no study assertions. Avoid a background preparation
         # subprocess for the planted source function.
         monkeypatch.setattr(
-            "core.concepts.lang_resolve.is_study_supported_path", lambda path: False,
+            "core.concepts.lang_resolve._is_study_supported_path", lambda path: False,
         )
         monkeypatch.setattr(
             _orch, "_start_joern_server_raw", lambda *a, **k: None,
@@ -4492,7 +4496,7 @@ class TestIterativeReReview:
         from core.audit.llm_review import make_review_fn
         from core.llm.providers import StructuredResponse
 
-        current = {}
+        current: dict[str, dict[str, object]] = {}
         class Client:
             _attempt_admission_protocol = 1
 
@@ -4523,7 +4527,7 @@ class TestIterativeReReview:
                              "has_callee_context": bool(ctx.get("callee_contract_violation"))})
             return rendered(ctx, config)
 
-        review_fn._knowledge_observed_client_contract = True
+        setattr(review_fn, "_knowledge_observed_client_contract", True)
 
         config = _review_contract_config(
             # hermetic: findings survive to post-loop — without the pin,
@@ -4868,7 +4872,7 @@ class TestDeepenSuspicious:
             contexts_seen.append(dict(ctx))
             return rendered(ctx, config)
 
-        review_fn._knowledge_observed_client_contract = True
+        setattr(review_fn, "_knowledge_observed_client_contract", True)
 
         config = _review_contract_config(
             # hermetic: findings survive to post-loop — without the pin,
@@ -5085,6 +5089,7 @@ class TestMultiPassReview:
         mechanisms = {h["mechanism"] for h in outcome.hypotheses}
         assert "page-cache aliasing" in mechanisms
         assert "integer overflow in outlen" in mechanisms
+        assert outcome.hypotheses is not None
         assert len(outcome.hypotheses) == 2
         page_cache = next(h for h in outcome.hypotheses if h["mechanism"] == "page-cache aliasing")
         assert page_cache["confidence"] == "medium"
@@ -5109,6 +5114,7 @@ class TestMultiPassReview:
                 return responses.pop(0)
         outcome = _multi_pass_review(review, {"file": "a.c", "function": "f", "line_start": 1}, config, passes=2)
         assert not responses and outcome.cost_usd == 0.02
+        assert outcome.hypotheses is not None
         secondary, = outcome.hypotheses
         assert secondary["confidence"] == ("high" if "high" in (first, second) else "medium")
         assert any(h["mechanism"] == "secondary concern" for h in _extract_all_hypotheses(outcome))
@@ -5129,6 +5135,7 @@ class TestMultiPassReview:
             with lock:
                 return responses.pop(0)
         outcome = _multi_pass_review(review, {"file": "a.c", "function": "f", "line_start": 1}, config, passes=2)
+        assert outcome.hypotheses is not None
         assert len(outcome.hypotheses) == 2
         assert {h["assumed_property"] for h in outcome.hypotheses} == {h["assumed_property"] for h in hypotheses}
         outcome.hypotheses[0]["assumed_property"] = "mutated result"
@@ -5507,6 +5514,7 @@ class TestCommitOutcomeJournal:
     ``OrchestratorConfig`` doesn't carry one.
     """
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_writes_journal_entry(self, tmp_path: Path):
         from core.audit.journal import latest_entries
         from core.audit.orchestrator import _commit_outcome
@@ -5541,6 +5549,7 @@ class TestCommitOutcomeJournal:
 class TestSageHypothesisPathway:
     """Test the SAGE hypothesis verdict store/recall pathway through _commit_outcome."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_calls_sage_store(self, tmp_path: Path):
         """_commit_outcome stores hypothesis verdict when source hash present."""
         from unittest.mock import patch as _patch
@@ -5577,6 +5586,7 @@ class TestSageHypothesisPathway:
             assert kw[1]["evidence_tool"] == "semgrep:unbounded-strcpy"
             assert kw[1]["source_hash"] == "abcdef123456"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_without_source_hash(self, tmp_path: Path):
         """_commit_outcome does NOT call sage store when no source hash."""
         from unittest.mock import patch as _patch
@@ -5599,6 +5609,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_error_status(self, tmp_path: Path):
         """_commit_outcome does NOT store verdicts for error outcomes."""
         from unittest.mock import patch as _patch
@@ -5624,6 +5635,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_empty_hypothesis(self, tmp_path: Path):
         """_commit_outcome does NOT store when hypothesis is empty."""
         from unittest.mock import patch as _patch
@@ -5648,6 +5660,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_chain_context_tag(self, tmp_path: Path):
         """Chain-injected gaps tag evidence_tool with chain_context."""
         from unittest.mock import patch as _patch
@@ -5679,6 +5692,7 @@ class TestSageHypothesisPathway:
             kw = mock_store.call_args
             assert kw[1]["evidence_tool"] == "semgrep:rule+chain_context"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_chain_context_tag_no_prior_tool(self, tmp_path: Path):
         """Chain-injected gaps with no evidence_tool get bare chain_context."""
         from unittest.mock import patch as _patch

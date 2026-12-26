@@ -108,7 +108,7 @@ def _template_types(source: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-def scan_source(file_path: str, source: str) -> list[Asn1Mismatch]:
+def _scan_source(file_path: str, source: str) -> list[Asn1Mismatch]:
     """Scan one C translation unit for template/access mismatches."""
     if "ASN1_TYPE_cmp" not in source:
         return []
@@ -162,7 +162,7 @@ def scan_sources(
         if not fp.endswith((".c", ".h")):
             continue
         try:
-            findings.extend(scan_source(fp, text))
+            findings.extend(_scan_source(fp, text))
         except Exception:  # noqa: BLE001 — one file must not sink the phase
             logger.debug("asn1 template scan failed for %s", fp, exc_info=True)
     return findings

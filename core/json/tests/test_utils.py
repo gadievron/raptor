@@ -241,6 +241,14 @@ class TestSaveJson(unittest.TestCase):
         with TemporaryDirectory() as d:
             p = Path(d) / "hot.json"
             barrier = _threading.Barrier(8)
+            stop = _threading.Event()
+            signal_stop, is_stopped, abort = stop.set, stop.is_set, barrier.abort
+            
+            def release():
+                try:
+                    signal_stop()
+                finally:
+                    abort()
             errors: list[BaseException] = []
 
             def writer(i: int) -> None:
@@ -250,13 +258,15 @@ class TestSaveJson(unittest.TestCase):
                     except _threading.BrokenBarrierError:
                         return
                     for n in range(50):
+                        if is_stopped():
+                            return
                         save_json(p, {"writer": i, "n": n})
                 except BaseException as e:
                     errors.append(e)
 
             threads = [_threading.Thread(target=writer, args=(i,))
                        for i in range(8)]
-            with retiring_threads(threads, release=barrier.abort, timeout=5):
+            with retiring_threads(threads, release=release, timeout=5):
                 for t in threads:
                     t.start()
                 for t in threads:
@@ -267,6 +277,7 @@ class TestSaveJson(unittest.TestCase):
             data = json.loads(p.read_text())
             self.assertIn("writer", data)
             self.assertIn(data["writer"], range(8))
+
 
 
 class TestOrjsonBackend(unittest.TestCase):

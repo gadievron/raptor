@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from core.logging import configure_cli_logging, quiet_third_party_loggers
+from core.logging import _quiet_third_party_loggers, configure_cli_logging
 from core.testing.logging_state import isolated_cli_logging, owned_log_handler
 
 
@@ -28,7 +28,7 @@ def test_file_handler_and_levels_restored_on_every_exit(tmp_path, fail):
                 root.setLevel(logging.DEBUG)
                 for existing in original_handlers:
                     existing.setLevel(logging.ERROR)
-                quiet_third_party_loggers()
+                _quiet_third_party_loggers()
                 assert sdk.level == logging.WARNING
                 handler.emit(logging.LogRecord("probe", logging.WARNING, __file__, 0,
                                                "written", (), None))

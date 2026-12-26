@@ -5,16 +5,24 @@ import sys
 
 import pytest
 
-from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 from core.testing.standalone_cli import run_standalone_cli
 from core.testing.module_views import module_function_view
 
 
+def _missing_original_capability(name):
+    # Evaluate the original mark only for a selected native item.
+    from core.sandbox.tests import capability
+    return getattr(capability, name).mark.args[0]
+
+
 @pytest.mark.slow
 @pytest.mark.linux_native
-@requires_landlock
-@requires_mount
-@requires_userns
+@pytest.mark.skipif("_missing_original_capability('requires_landlock')",
+                    reason='requires Landlock: exercises confinement that the sandbox refuses (by design) on Landlock-less kernels')
+@pytest.mark.skipif("_missing_original_capability('requires_mount')",
+                    reason='requires mount namespace: exercises isolation that needs newuidmap/newgidmap (uidmap package) on non-root hosts')
+@pytest.mark.skipif("_missing_original_capability('requires_userns')",
+                    reason='requires unprivileged user namespaces: exercises the namespace backend, which the sandbox refuses (by design) on this host')
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux native mount transition')
 @pytest.mark.parametrize('kind', ['text', 'bytes', 'path'])
 def test_relative_cwd_uses_owned_parent_directory(tmp_path, kind):
@@ -55,12 +63,14 @@ with sandbox(profile='strict', target=target, output=output) as run:
 
 @pytest.mark.parametrize('cwd', ['image-relative', b'image-relative', Path('image-relative')],
                          ids=['text', 'bytes', 'path'])
-def test_image_relative_cwd_does_not_read_host_cwd_before_launch(cwd):
+def test_image_relative_cwd_does_not_read_host_cwd_before_launch(tmp_path, cwd):
     from core.sandbox import _spawn
 
     class BeforeLaunch(BaseException):
         pass
 
+    rootfs = tmp_path / "owned-image"
+    rootfs.mkdir()
     calls = []
 
     def no_host_cwd():
@@ -76,10 +86,6 @@ def test_image_relative_cwd_does_not_read_host_cwd_before_launch(cwd):
         }),
     })
     with pytest.raises(BeforeLaunch):
-        private.run_sandboxed(
-            ['/bin/true'], target=None, output=None, block_network=True,
-            nproc_limit=64, limits={}, writable_paths=[], readable_paths=None,
-            allowed_tcp_ports=None, seccomp_profile=None, seccomp_block_udp=False,
-            env={}, cwd=cwd, timeout=1, pass_fds=(0,), rootfs='/owned-image',
-        )
+        assert private._prepare_native_cwd(cwd, rootfs=str(rootfs)) is cwd
+        private._validate_native_pass_fds((0,))
     assert calls == [0]

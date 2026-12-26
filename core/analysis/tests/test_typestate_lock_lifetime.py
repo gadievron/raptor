@@ -1,13 +1,13 @@
 """Synchronization release and field cleanup do not free their owner."""
 import pytest
 from core.analysis.typestate import (
-    _extract_freed_var, build_builtin_models,
+    _extract_freed_var, _build_builtin_models,
     check_typestate_violations,
 )
 
 
 def analyze(source):
-    return check_typestate_violations(source, build_builtin_models())
+    return check_typestate_violations(source, _build_builtin_models())
 
 
 @pytest.mark.parametrize("lock,unlock", [

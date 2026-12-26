@@ -40,6 +40,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare private Linux test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
+
+
       - name: Enable unprivileged user namespaces
         # Ubuntu 24.04 runners block unprivileged user namespaces via
         # AppArmor by default; the sandbox's mount-ns backend needs them
@@ -104,7 +109,19 @@ jobs:
 
       - name: Shuffled default-tier tests (seed ${{ matrix.iteration }})
         run: |
+          source .github/scripts/shuffled_fast_deselections.sh
           source $VENV_PATH/bin/activate
+          core_key_nodes=(
+            "core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_stable_short_key_warns_after_poll"
+            "core/security/tests/test_mac_key.py::TestFreshWrongLengthKey::test_fresh_empty_key_converges_on_winner"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_persistent_wrong_length_warns_after_retries"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_refused_read_mid_race_refuses"
+            "core/security/tests/test_mac_key.py::TestCreationRace::test_race_loser_retries_through_empty_read"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_existing_usable_key_reads_before_the_directory_gate"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_symlinked_parent_directory_refuses_creation"
+            "core/security/tests/test_mac_key.py::TestKeyDirectoryPosture::test_group_other_read_on_directory_is_tolerated"
+          )
+          status=0
           seed="${{ github.run_id }}-${{ matrix.iteration }}"
           echo "seed=${seed}"
           RAPTOR_RANDOMISE_TESTS="$seed" \
@@ -114,8 +131,1534 @@ jobs:
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             -n auto --dist loadfile --no-loadscope-reorder \
+            "${core_key_nodes[@]/#/--deselect=}" \
+            "${nightly_deselect[@]}" \
             -q --durations=25 --tb=short \
-            --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml"
+            --junitxml="$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml" || status=$?
+          index=0
+          : > "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}.pids.tsv"
+          for node in "${core_key_nodes[@]}"; do
+            index=$((index + 1))
+            RAPTOR_RANDOMISE_TESTS="$seed" \
+            RAPTOR_MAX_SESSION_SECONDS=2400 \
+              python -m pytest -n0 "$node" \
+              -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/core-key-${index}" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -q --durations=25 --tb=short \
+              --junitxml="$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml" &
+            case_pid=$!
+            printf '%s\t%s\n' "$node" "$case_pid" >> "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}.pids.tsv"
+            wait "$case_pid" || status=$?
+          done
+          python - "$RUNNER_TEMP" "${{ matrix.iteration }}" "${core_key_nodes[@]}" <<'PY_CHECK' || status=$?
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          iteration = sys.argv[2]
+          nodes = sys.argv[3:]
+          rows = (root / f"core-key-iter-{iteration}.pids.tsv").read_text().splitlines()
+          if len(rows) != len(nodes):
+              raise SystemExit("ERROR: isolated core-key process evidence is incomplete.")
+          pids = set()
+          for index, (node, row) in enumerate(zip(nodes, rows), 1):
+              fields = row.split("\t")
+              if (len(fields) != 2 or fields[0] != node or not fields[1].isdigit()
+                      or int(fields[1]) <= 0 or fields[1] in pids):
+                  raise SystemExit("ERROR: isolated core-key process identity is invalid.")
+              pids.add(fields[1])
+              try:
+                  cases = list(ET.parse(root / f"core-key-iter-{iteration}-{index}.xml").getroot().iter("testcase"))
+              except (OSError, ET.ParseError):
+                  raise SystemExit("ERROR: isolated core-key report is missing or invalid.")
+              module, owner, name = node.split("::")
+              classname = module.removesuffix(".py").replace("/", ".") + "." + owner
+              if (len(cases) != 1 or cases[0].get("classname") != classname
+                      or cases[0].get("name") != name
+                      or any(cases[0].find(tag) is not None for tag in ("skipped", "failure", "error"))):
+                  raise SystemExit("ERROR: isolated core-key case did not execute successfully.")
+          PY_CHECK
+          exit "$status"
+      - name: Run process-isolated witness reader controls
+        id: witness_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_original_known_witness_key_still_mints_after_monotonic_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_dynamic_opaque_witness_reader_is_not_entered_after_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_dynamic_delegating_witness_reader_remains_used_before_seal"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_unpublished_witness_identity_is_refused_after_seal[new]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_unpublished_witness_identity_is_refused_after_seal[replacement]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_symlink_witness_key_refuses_without_rekey"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[388]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[416]"
+            "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[432]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-witness-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/witness-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-witness-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-witness-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 9
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-witness-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated witness reader results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-witness-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-witness-fresh-*.xml
+            ${{ runner.temp }}/pytest-witness-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated witness writer custody controls
+        id: witness_writer_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/witness/tests/test_provenance_writer_custody.py::test_original_creator_runs_with_genuine_writer_custody"
+            "core/witness/tests/test_provenance_writer_custody.py::test_live_epoch_refuses_before_witness_creator"
+            "core/witness/tests/test_provenance_writer_custody.py::test_actual_registration_fault_refuses_before_witness_creator"
+            "core/witness/tests/test_provenance_writer_custody.py::test_witness_path_drift_refuses_token_return"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-witness-writer-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/witness-writer-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-witness-writer-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-witness-writer-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 4
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-witness-writer-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated witness writer custody results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-witness-writer-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-witness-writer-fresh-*.xml
+            ${{ runner.temp }}/pytest-witness-writer-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated audit verification controls
+        id: dark_verify_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible"
+            "core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped"
+            "core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected"
+            "core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-dark-verify-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/dark-verify-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-dark-verify-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-dark-verify-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 21
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-dark-verify-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated audit verification results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-dark-verify-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-dark-verify-fresh-*.xml
+            ${{ runner.temp }}/pytest-dark-verify-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated models configuration controls
+        id: models_config_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]"
+            "core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-models-config-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/models-config-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-models-config-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-models-config-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-models-config-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated models configuration results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-models-config-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-models-config-fresh-*.xml
+            ${{ runner.temp }}/pytest-models-config-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated metadata capacity controls
+        id: metadata_capacity_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/security/tests/test_process_metadata_live_capacity.py::test_repeated_closed_metadata_does_not_exhaust_process_capacity"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_token_remains_owned_until_successful_original_close_finishes"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_foreign_thread_cannot_reclaim_original_consumer_token"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_lexical_material_scope_keeps_existing_record_history"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[OSError]"
+            "core/security/tests/test_process_metadata_live_capacity.py::test_uncertain_close_is_never_reclaimed_or_reopened[KeyboardInterrupt]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-metadata-capacity-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/metadata-capacity-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-metadata-capacity-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-metadata-capacity-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 6
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-metadata-capacity-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated metadata capacity results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-metadata-capacity-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-metadata-capacity-fresh-*.xml
+            ${{ runner.temp }}/pytest-metadata-capacity-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated witness store controls
+        id: witness_store_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/witness/tests/test_store.py::test_concurrent_same_hash_writes_do_not_race"
+            "core/witness/tests/test_store.py::test_concurrent_distinct_hash_writes_succeed"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-witness-store-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/witness-store-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-witness-store-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-witness-store-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-witness-store-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated witness store results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-witness-store-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-witness-store-fresh-*.xml
+            ${{ runner.temp }}/pytest-witness-store-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated writer FIFO controls
+        id: writer_fifo_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_reader_fd_discipline.py::TestWriterFifoRefusal::test_append_entry_refuses_fifo_journal"
+            "core/coverage/tests/test_reader_fd_discipline.py::TestWriterFifoRefusal::test_append_entry_refuses_fifo_with_reader"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-writer-fifo-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/writer-fifo-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-writer-fifo-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-writer-fifo-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-writer-fifo-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated writer FIFO results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-writer-fifo-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-writer-fifo-fresh-*.xml
+            ${{ runner.temp }}/pytest-writer-fifo-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated resume terminal controls
+        id: resume_terminal_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/run/tests/test_resume_state_provenance.py::TestKeyHandling::test_unusable_key_degrades_to_unstamped"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-resume-terminal-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/resume-terminal-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-resume-terminal-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-resume-terminal-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-resume-terminal-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated resume terminal results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-resume-terminal-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-resume-terminal-fresh-*.xml
+            ${{ runner.temp }}/pytest-resume-terminal-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal index outage controls
+        id: journal_index_outage_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_journal_index_provenance.py::TestVerifyBeforeWrite::test_key_outage_carries_tokens_verbatim"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-index-outage-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-index-outage-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-index-outage-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-index-outage-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-index-outage-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal index outage results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-index-outage-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-index-outage-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-index-outage-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated binary inspection controls
+        id: binary_autodetect_fresh_tests
+        shell: bash
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_hybrid_returns_both_libs_and_exes"
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_library_filters_to_libs_only"
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_application_filters_to_exes_only"
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_returns_libraries_first"
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_caps_results"
+            "core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_skips_dotted_dirs"
+            "core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_dwarf_build_probes_dwarf_and_build_id"
+            "core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_stripped_build_probes_stripped_no_dwarf"
+            "core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_planted_debug_section_does_not_upgrade"
+            "core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_garbage_glued_into_both_debug_sections_does_not_upgrade"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_untracked_binary_passes_filter"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_tracked_binary_dropped"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_mixed_set_splits_correctly"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_committed_binary_dropped"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_prefix_is_path_segment_aware"
+            "core/analysis/tests/test_binary_oracle_cli.py::TestAutodetectIntegratesGate::test_autodetect_drops_repo_committed"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-binary-autodetect-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/binary-autodetect-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-binary-autodetect-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-binary-autodetect-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 16
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-binary-autodetect-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("failure", "error")), selector
+              skipped = case.find("skipped")
+              if skipped is not None:
+                  message = skipped.get("message", "")
+                  if module == "core/analysis/tests/test_binary_oracle_autodetect.py":
+                      allowed = message == "gcc/readelf not available"
+                  elif module == "core/analysis/tests/test_binary_provenance.py":
+                      allowed = message in ("no C compiler (cc/gcc) on this runner", "no readelf on this runner")
+                      allowed |= message.startswith("fixture compile failed: ") and len(message) <= len("fixture compile failed: ") + 200
+                      if name == "test_stripped_build_probes_stripped_no_dwarf":
+                          allowed |= message == "no strip on this runner"
+                      if name in ("test_planted_debug_section_does_not_upgrade", "test_garbage_glued_into_both_debug_sections_does_not_upgrade"):
+                          allowed |= message == "no strip/objcopy on this runner"
+                  else:
+                      allowed = message == "git not available"
+                  assert allowed, selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated binary inspection results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-binary-autodetect-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-binary-autodetect-fresh-*.xml
+            ${{ runner.temp }}/pytest-binary-autodetect-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated structured cache thread controls
+        id: structured_cache_thread_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/llm/tests/test_structured_response_cache.py::test_concurrent_same_key_dedupes_to_one_provider_call"
+            "core/llm/tests/test_structured_response_cache.py::test_concurrent_distinct_keys_run_in_parallel"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-structured-cache-thread-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/structured-cache-thread-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-structured-cache-thread-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-structured-cache-thread-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-structured-cache-thread-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated structured cache thread results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-structured-cache-thread-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-structured-cache-thread-fresh-*.xml
+            ${{ runner.temp }}/pytest-structured-cache-thread-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal checkpoint controls
+        id: journal_checkpoint_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_journal_checkpoint.py::TestForeignAppenderAcrossCheckpoint::test_appender_blocked_across_swap_lands_in_live_journal"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-checkpoint-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-checkpoint-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-checkpoint-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-checkpoint-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-checkpoint-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal checkpoint results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-checkpoint-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-checkpoint-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-checkpoint-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal slim controls
+        id: journal_slim_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-slim-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-slim-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-slim-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-slim-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-slim-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal slim results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-slim-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-slim-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-slim-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal append controls
+        id: journal_append_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_threaded_large_appends_never_interleave"
+            "core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_cross_process_large_appends_never_interleave"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_positive_control"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-append-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-append-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-append-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-append-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 39
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-append-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal append results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-append-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-append-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-append-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated key metadata fixture controls
+        id: key_metadata_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fd_outlives_material"
+            "core/security/tests/test_key_metadata_enrollment.py::test_first_fstat_fault_retires_allocator_positive"
+            "core/security/tests/test_key_metadata_enrollment.py::test_consumed_fd_registered_before_read"
+            "core/security/tests/test_key_metadata_enrollment.py::test_creator_registered_before_write"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installation_cannot_replace_material_scope"
+            "core/security/tests/test_key_metadata_enrollment.py::test_retained_actual_fd_checked_before_pread"
+            "core/security/tests/test_key_metadata_enrollment.py::test_sealed_unknown_retained_fd_never_read"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[key]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[parent]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_actual_epoch_refuses_forwarded_key_capability[duplicate]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_retained_consistency_check_inside_original_epoch"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_epoch_distinguishes_unrelated_borrowed_data"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_strict_reader_reuses_known_object_after_sealing"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_strict_malformed_key_does_not_attempt_creation"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[RuntimeError]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_installer_initialization_fault_remains_sticky[KeyboardInterrupt]"
+            "core/security/tests/test_key_metadata_enrollment.py::test_original_metadata_fixture_refuses_prior_sticky_failure"
+            "core/security/tests/test_first_launch_current_config.py::test_unread_existing_current_config_enters_first_actual_epoch_without_payload"
+            "core/security/tests/test_first_launch_current_config.py::test_genuinely_absent_unowned_config_needs_no_metadata_allocator"
+            "core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[permission]"
+            "core/security/tests/test_first_launch_current_config.py::test_nonabsence_stat_fault_is_not_optional_absence[non-enoent-file-not-found]"
+            "core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[420]"
+            "core/security/tests/test_first_launch_current_config.py::test_existing_unsafe_unread_config_refuses_first_epoch[432]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_two_actual_consumers_retain_A_after_active_path_switches_to_B"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-detection]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[budget-auth]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-detection]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_registration_terminal_precedes_payload_and_preserves_identity[journal-auth]"
+            "core/security/tests/test_consumed_models_config_custody.py::test_keyless_loose_config_keeps_read_result_but_cannot_claim_registration"
+            "core/security/tests/test_consumed_models_config_custody.py::test_generic_jsonc_consumption_does_not_enroll_models_objects"
+            "core/security/tests/test_private_key_store.py::test_unread_inventory_pins_actual_objects_without_content_reads"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[public]"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[hardlink]"
+            "core/security/tests/test_private_key_store.py::test_unsafe_unread_leaf_refuses_without_reading[symlink]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[add]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[remove]"
+            "core/security/tests/test_private_key_store.py::test_observed_membership_mutation_refuses[replace]"
+            "core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[2]"
+            "core/security/tests/test_private_key_store.py::test_streaming_entry_budget_boundary[3]"
+            "core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[1]"
+            "core/security/tests/test_private_key_store.py::test_directory_budget_charged_before_second_directory_open[2]"
+            "core/security/tests/test_private_key_store.py::test_private_leaf_mode_drift_refuses_without_a_directory_change"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-key-metadata-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/key-metadata-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-key-metadata-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-key-metadata-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors)
+          assert len(selectors) == 42
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-key-metadata-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated key metadata fixture results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-key-metadata-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-key-metadata-fresh-*.xml
+            ${{ runner.temp }}/pytest-key-metadata-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated direct loader controls
+        id: direct_loader_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_refuses_world_readable_keyed"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_group_readable_also_refuses"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_env_loads_with_warning"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_override_requires_exact_one"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_keyless_loose_only_warns"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_direct_loader_symlink_to_loose_target_refuses"
+            "core/llm/tests/test_direct_loader_perm_gate.py::test_compose_hole_closed_both_loaders_refuse"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-direct-loader-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/direct-loader-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-direct-loader-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-direct-loader-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 7
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-direct-loader-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated direct loader results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-direct-loader-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-direct-loader-fresh-*.xml
+            ${{ runner.temp }}/pytest-direct-loader-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated frame preparation controls
+        id: frame_preparation_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_creates_original_owned_metadata_after_normal_entry"
+            "core/inventory/tests/test_frame_key_preparation.py::test_existing_original_default_reader_keeps_frame_roundtrip"
+            "core/inventory/tests/test_frame_key_preparation.py::test_opaque_reader_override_cannot_claim_original_participation"
+            "core/inventory/tests/test_frame_key_preparation.py::test_symlink_key_is_refused_without_replacement"
+            "core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[other-readable]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[group-readable]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_permissive_existing_key_is_refused_without_replacement[group-writable]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[sealed]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[failure]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[pending]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[preparing]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_on_one_way_phase_fault[callback]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_before_creator_in_actual_active_epoch"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_refuses_xdg_drift_after_actual_creator"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_rejects_replaced_actual_owner_after_creator"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_rechecks_actual_owner_mode_after_creator"
+            "core/inventory/tests/test_frame_key_preparation.py::test_original_loader_refuses_new_identity_after_one_way_seal"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[budget]"
+            "core/inventory/tests/test_frame_key_preparation.py::test_preparation_preserves_original_creator_terminal[interrupt]"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-frame-preparation-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/frame-preparation-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-frame-preparation-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-frame-preparation-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 19
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-frame-preparation-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated frame preparation results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-frame-preparation-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-frame-preparation-fresh-*.xml
+            ${{ runner.temp }}/pytest-frame-preparation-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated orchestration metadata ownership controls
+        id: orchestration_owner_fresh_tests
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-orchestration-owner-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/orchestration-owner-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-orchestration-owner-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-orchestration-owner-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 3
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-orchestration-owner-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".")
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated orchestration metadata ownership results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-orchestration-owner-fresh-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-*.xml
+            ${{ runner.temp }}/pytest-orchestration-owner-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated detector controls
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selectors=(
+            "core/audit/tests/test_detector_cache.py::TestPerFilePartialInvalidation::test_only_the_changed_file_recomputes"
+            "core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-detector-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-detector-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-detector-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, cls, method = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-detector-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = module.removesuffix(".py").replace("/", ".") + "." + cls
+              assert (case.get("classname"), case.get("name")) == (classname, method)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            rc=1
+          fi
+          exit "$rc"
+
+      - name: Run pristine entry cohort
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          modules=(
+            "core/security/tests/test_original_journal_execution_entry_controls.py"
+            "core/security/tests/test_original_policy_wiring.py"
+          )
+          rc=0
+          RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+          RAPTOR_MAX_TEST_SECONDS=10 \
+          RAPTOR_MAX_SESSION_SECONDS=300 \
+            python -m pytest -p core.testing.llm_tripwire \
+            --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/pristine-entry" \
+            --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+            -n 0 "${modules[@]}" \
+            --junitxml="$RUNNER_TEMP/pytest-pristine-entry.xml" &
+          pid=$!
+          printf '%s\n' "$pid" > "$RUNNER_TEMP/pytest-pristine-entry-pid.txt"
+          wait "$pid" || rc=$?
+          if ! python - "$RUNNER_TEMP" "${modules[@]}" <<'PYCODE'
+          from pathlib import Path
+          import collections
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          modules = sys.argv[2:]
+          expected = {module.removesuffix(".py").replace("/", "."): count
+                      for module, count in zip(modules, (6, 9), strict=True)}
+          pids = (root / "pytest-pristine-entry-pid.txt").read_text().splitlines()
+          assert len(pids) == 1 and pids[0].isdecimal() and int(pids[0]) > 0
+          key_pids = root / "pytest-key-fresh-pids.txt"
+          if key_pids.exists():
+              assert pids[0] not in key_pids.read_text().splitlines()
+          for key_pids in root.glob("core-key-iter-*.pids.tsv"):
+              assert all(row.split("\t")[-1] != pids[0] for row in key_pids.read_text().splitlines())
+          report = ET.parse(root / "pytest-pristine-entry.xml").getroot()
+          assert not any(node.tag in {"skipped", "failure", "error"} for node in report.iter())
+          cases = list(report.iter("testcase"))
+          assert len(cases) == sum(expected.values()) == 15
+          seen = set()
+          observed = collections.Counter()
+          for case in cases:
+              classname, name = case.get("classname"), case.get("name")
+              assert isinstance(classname, str) and isinstance(name, str) and name
+              owners = [module for module in expected
+                        if classname == module or classname.startswith(module + ".")]
+              assert len(owners) == 1 and (classname, name) not in seen
+              seen.add((classname, name))
+              observed[owners[0]] += 1
+          assert observed == expected
+          PYCODE
+          then
+            rc=1
+          fi
+          exit "$rc"
+
+      - name: Run isolated original-route controls
+        id: native_route_controls
+        if: ${{ !cancelled() }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          echo "selected=true" >> "$GITHUB_OUTPUT"
+          modules=("core/security/tests/test_original_native_route_controls.py")
+          rc=0
+          RAPTOR_RANDOMISE_TESTS="${{ github.run_id }}-${{ matrix.iteration }}" \
+          RAPTOR_MAX_TEST_SECONDS=10 \
+          RAPTOR_MAX_SESSION_SECONDS=300 \
+            python -m pytest -p core.testing.llm_tripwire \
+            --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/native-route-controls" \
+            --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+            -n 0 "${modules[@]}" \
+            --junitxml="$RUNNER_TEMP/pytest-native-route-controls.xml" &
+          pid=$!
+          printf '%s\n' "$pid" > "$RUNNER_TEMP/pytest-native-route-controls-pid.txt"
+          wait "$pid" || rc=$?
+          if ! python - "$RUNNER_TEMP" "${modules[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          modules = sys.argv[2:]
+          assert modules == ['core/security/tests/test_original_native_route_controls.py']
+          expected = set([('core.security.tests.test_original_native_route_controls', 'test_alias_globals_do_not_consume_binding_and_incomplete_selection_refuses'), ('core.security.tests.test_original_native_route_controls', 'test_unowned_captured_native_reference_keeps_original_input_path'), ('core.security.tests.test_original_native_route_controls', 'test_original_origin_predicate_fault_is_terminal_before_inputs[ordinary]'), ('core.security.tests.test_original_native_route_controls', 'test_original_origin_predicate_fault_is_terminal_before_inputs[budget]'), ('core.security.tests.test_original_native_route_controls', 'test_original_origin_predicate_fault_is_terminal_before_inputs[interrupt]'), ('core.security.tests.test_original_native_route_controls', 'test_error_selection_never_truth_tests_original_exception[none]'), ('core.security.tests.test_original_native_route_controls', 'test_error_selection_never_truth_tests_original_exception[ordinary]'), ('core.security.tests.test_original_native_route_controls', 'test_error_selection_never_truth_tests_original_exception[budget]'), ('core.security.tests.test_original_native_route_controls', 'test_error_selection_never_truth_tests_original_exception[interrupt]'), ('core.security.tests.test_original_native_route_controls', 'test_error_selection_preserves_protected_primary_and_first_cleanup')])
+          pids = (root / "pytest-native-route-controls-pid.txt").read_text().splitlines()
+          assert len(pids) == 1 and pids[0].isdecimal() and int(pids[0]) > 0
+          key_pids = root / "pytest-key-fresh-pids.txt"
+          if key_pids.exists():
+              assert pids[0] not in key_pids.read_text().splitlines()
+          for key_pids in root.glob("core-key-iter-*.pids.tsv"):
+              assert all(row.split("\t")[-1] != pids[0] for row in key_pids.read_text().splitlines())
+          previous = root / "pytest-pristine-entry-pid.txt"
+          if previous.exists():
+              assert pids[0] not in previous.read_text().splitlines()
+          report = ET.parse(root / "pytest-native-route-controls.xml").getroot()
+          assert not any(node.tag in {"skipped", "failure", "error"} for node in report.iter())
+          cases = list(report.iter("testcase"))
+          seen = [(case.get("classname"), case.get("name")) for case in cases]
+          assert len(cases) == len(set(seen)) == len(expected) == 10
+          assert set(seen) == expected
+          PYCODE
+          then
+            rc=1
+          fi
+          exit "$rc"
+
+      - name: Upload isolated original-route control results
+        if: ${{ always() && steps.native_route_controls.outputs.selected == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pytest-native-route-controls-${{ matrix.iteration }}
+          path: |
+            ${{ runner.temp }}/pytest-native-route-controls.xml
+            ${{ runner.temp }}/pytest-native-route-controls-pid.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Stop LLM hostname tripwire and check connections
         if: always()
@@ -123,16 +1666,76 @@ jobs:
           sudo "$PWD/$VENV_PATH/bin/python" "$PWD/core/testing/llm_hosts_tripwire.py" stop \
             --directory "$RUNNER_TEMP/llm-hosts"
 
-      # The full default-tier collection in one invocation — the
-      # authoritative skip census for the default markers (the PR
-      # tiers dispatch dynamic subsets, so their per-batch counts are
-      # not stable keys). Every iteration checks: the collection is
-      # identical across seeds, so the counts must be too.
+      # The bulk and isolated reports together cover the full default
+      # tier. Keep all reports in the authoritative skip census for
+      # the default markers; the collection is identical across seeds.
       - name: Check default-tier skip count against its recorded budget
         run: |
+          junit_args=(--junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml")
+          for index in {1..8}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
+          done
+          for index in {0..8}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-fresh-${index}.xml")
+          done
+          for index in {0..2}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-${index}.xml")
+          done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-models-config-fresh-${index}.xml")
+          done
+          for index in {0..5}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-metadata-capacity-fresh-${index}.xml")
+          done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-store-fresh-${index}.xml")
+          done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-writer-fifo-fresh-${index}.xml")
+          done
+          for index in {0..0}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-resume-terminal-fresh-${index}.xml")
+          done
+          for index in {0..0}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-index-outage-fresh-${index}.xml")
+          done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-structured-cache-thread-fresh-${index}.xml")
+          done
+          for index in {0..15}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-binary-autodetect-fresh-${index}.xml")
+          done
+          for index in {0..0}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-checkpoint-fresh-${index}.xml")
+          done
+          for index in {0..0}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-slim-fresh-${index}.xml")
+          done
+          for index in {0..38}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-append-fresh-${index}.xml")
+          done
+          for index in {0..41}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-key-metadata-fresh-${index}.xml")
+          done
+          for index in {0..6}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-direct-loader-fresh-${index}.xml")
+          done
+          for index in {0..18}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-frame-preparation-fresh-${index}.xml")
+          done
+          for index in {0..20}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-dark-verify-fresh-${index}.xml")
+          done
+          for index in {0..3}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-writer-fresh-${index}.xml")
+          done
+          for index in {0..1}; do
+            junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-detector-fresh-${index}.xml")
+          done
+          junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-pristine-entry.xml")
+          junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-native-route-controls.xml")
           python3 .github/scripts/check_skip_budget.py \
-            --lane nightly-default --full \
-            --junit-xml "$RUNNER_TEMP/fast-iter-${{ matrix.iteration }}.xml"
+            --lane nightly-default --full "${junit_args[@]}"
 
       - name: Upload test results
         if: always()
@@ -141,6 +1744,12 @@ jobs:
           name: nightly-shuffled-fast-iter-${{ matrix.iteration }}
           path: |
             ${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml
+            ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}-*.xml
+            ${{ runner.temp }}/core-key-iter-${{ matrix.iteration }}.pids.tsv
+            ${{ runner.temp }}/pytest-detector-fresh-*.xml
+            ${{ runner.temp }}/pytest-detector-fresh-pids.txt
+            ${{ runner.temp }}/pytest-pristine-entry.xml
+            ${{ runner.temp }}/pytest-pristine-entry-pid.txt
             ${{ runner.temp }}/llm-tripwire/**/*.jsonl
             ${{ runner.temp }}/llm-hosts/*.jsonl
             ${{ runner.temp }}/llm-hosts/endpoints.json

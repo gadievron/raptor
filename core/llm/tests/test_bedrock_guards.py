@@ -26,7 +26,7 @@ class TestBedrockWorkerCap:
         monkeypatch.delenv("RAPTOR_BEDROCK_MAX_WORKERS", raising=False)
         import core.llm.concurrency as conc
         monkeypatch.setattr(
-            conc, "read_tuning_max_llm_workers", lambda: None,
+            conc, "_read_tuning_max_llm_workers", lambda: None,
         )
 
     def _bedrock_primary(self, monkeypatch, model="anthropic.claude-sonnet-5"):

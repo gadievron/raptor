@@ -266,6 +266,21 @@ def _remember_depth(depth_cache: list, depth: int) -> None:
     del depth_cache[_MAX_DEPTH_CACHE:]
 
 
+def _uri_origin_is_local(uri: str) -> bool:
+    """Admit local origins without decoding or rebasing the path itself."""
+    if uri.startswith("//"):
+        return len(uri) == 2 or uri[2] in "/?#"
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*):", uri)
+    if scheme is None or re.match(r"^[A-Za-z]:/(?!/)", uri):
+        return True  # Preserve the existing Windows drive-prefix spelling.
+    if scheme.group(1).lower() != "file":
+        return False
+    remainder = uri[scheme.end():]
+    return not remainder.startswith("//") or re.match(
+        r"//(?:localhost)?(?:[/?#]|$)", remainder, re.IGNORECASE | re.ASCII,
+    ) is not None
+
+
 def _resolve_uri(
     uri: str,
     source_root: Path,
@@ -323,13 +338,33 @@ def _resolve_uri(
             failed_memo.add(uri)
         return None
 
+    # Per-import memos above contain only earlier admitted successes/failures.
+    # Preserve their O(1) fast paths; never erase a new URI's foreign origin
+    # through scanner-prefix rebasing. Path decoding and budgets are unchanged.
+    if not _uri_origin_is_local(uri):
+        return _fail()  # type: ignore[func-returns-value]
+
+    # Query/fragment components are not source filename text. Their local
+    # resource semantics are unknown here; encoded %3F/%23 remain path bytes.
+    if "?" in uri or "#" in uri:
+        return _fail()  # type: ignore[func-returns-value]
+
     def _ok(resolved: str) -> str:
         if (resolved_memo is not None
                 and len(resolved_memo) < _MAX_RESOLVED_URI_MEMO):
             resolved_memo[uri] = resolved
         return resolved
 
-    clean = unquote(_strip_file_scheme(uri))
+    try:
+        clean = unquote(_strip_file_scheme(uri), errors="strict")
+    except UnicodeDecodeError:
+        # Never replace malformed URI bytes with U+FFFD: that can select a
+        # different local filename and attach unrelated source evidence.
+        return _fail()  # type: ignore[func-returns-value]
+    # Path.parts discards a final separator. Preserve the URI's directory
+    # identity instead of borrowing a regular file or a basename substitute.
+    if clean.endswith("/"):
+        return _fail()  # type: ignore[func-returns-value]
     if clean.startswith("/"):
         clean = clean.lstrip("/")
 
@@ -905,14 +940,20 @@ def findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
     """
     conflicting_rules, conflicting_cwes = _finding_catalog_conflicts(findings)
 
-    runs_by_tool: dict[tuple[str, str | None], list] = {}
-    rules_by_tool: dict[tuple[str, str | None], dict[str, dict]] = {}
+    runs_by_tool: dict[tuple[str, str | None, str | None], list] = {}
+    rules_by_tool: dict[tuple[str, str | None, str | None], dict[str, dict]] = {}
 
     for f in findings:
         tool = f.get("tool") or "external"
         rule_id = f.get("rule_id") or "unknown"
         scope = _scope_fingerprint(f.get("rule_scope"))
-        group = (tool, scope if (tool, rule_id) in conflicting_rules else None)
+        # A run declares one column unit for every result. Flow coordinates
+        # do not carry the same primary-only unit proof, so retain their policy.
+        column_kind = f.get("columnKind")
+        frame = ("unicodeCodePoints"
+                 if type(column_kind) is str and column_kind == "unicodeCodePoints"
+                 and not f.get("has_dataflow") else None)
+        group = (tool, scope if (tool, rule_id) in conflicting_rules else None, frame)
         runs_by_tool.setdefault(group, [])
         rules_by_tool.setdefault(group, {})
 
@@ -969,9 +1010,10 @@ def findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
 
     return emit.document(
         [
-            emit.run(
-                group[0], list(rules_by_tool[group].values()), results,
-            )
+            {
+                **emit.run(group[0], list(rules_by_tool[group].values()), results),
+                **({"columnKind": group[2]} if group[2] is not None else {}),
+            }
             for group, results in runs_by_tool.items()
         ],
         schema_uri=emit.SCHEMA_URI_SCHEMASTORE,

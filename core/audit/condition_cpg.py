@@ -28,7 +28,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.analysis._joern_lines import strip_ansi
 
-from ._util import safe_joern_name_lenient as _safe_name
+from ._util import _safe_joern_name_lenient as _safe_name
 
 
 if TYPE_CHECKING:

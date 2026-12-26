@@ -112,19 +112,19 @@ _EDGE_SYSTEM_PROMPT = (
 )
 
 
-def edge_callee_id(callee_file: str, callee: str) -> str:
+def _edge_callee_id(callee_file: str, callee: str) -> str:
     """Canonical ``edge_callee`` value ("callee_file:callee",
     file component percent-encoded like every journal key)."""
     return f"{encode_key_file(callee_file)}:{callee}"
 
 
-def edge_key(rec: dict[str, Any]) -> str:
+def _edge_key(rec: dict[str, Any]) -> str:
     """The journal ``entry.key`` an obligation's review will carry."""
     base = make_function_key(rec["caller_file"], rec["caller"])
-    return f"{base}->{edge_callee_id(rec['callee_file'], rec['callee'])}"
+    return f"{base}->{_edge_callee_id(rec['callee_file'], rec['callee'])}"
 
 
-def edge_source_hash(
+def _edge_source_hash(
     target_path: Path,
     caller_file: str,
     caller_span: tuple[int, int],
@@ -158,7 +158,7 @@ def _span_of(spans: dict[str, list], file: str, name: str) -> tuple | None:
     return None
 
 
-def reviewed_edge_keys(
+def _reviewed_edge_keys(
     out_dir: Path | None,
     project_dir: Path | None,
     *,
@@ -212,7 +212,7 @@ def reviewed_edge_keys(
             caller_span = _span_of(spans, entry.file, entry.function)
             callee_span = _span_of(spans, cfile, cname)
             if caller_span and callee_span:
-                current = edge_source_hash(
+                current = _edge_source_hash(
                     Path(target_path), entry.file, caller_span,
                     cfile, callee_span,
                 )
@@ -226,7 +226,7 @@ def reviewed_edge_keys(
     return reviewed
 
 
-def compute_edge_gaps(
+def _compute_edge_gaps(
     obligations: dict[str, Any],
     *,
     out_dir: Path | None,
@@ -236,12 +236,12 @@ def compute_edge_gaps(
 ) -> list[dict[str, Any]]:
     """Unreviewed tier-1 obligations, deterministic order."""
     spans = item_spans(checklist)
-    reviewed = reviewed_edge_keys(
+    reviewed = _reviewed_edge_keys(
         out_dir, project_dir, target_path=target_path, spans=spans,
     )
     gaps = [
         rec for rec in obligations.get("tier1", [])
-        if edge_key(rec) not in reviewed
+        if _edge_key(rec) not in reviewed
     ]
     gaps.sort(key=lambda r: (
         r.get("caller_file") or "", r.get("caller") or "",
@@ -258,9 +258,9 @@ def _read_span(
     # data. Confine the join: an absolute path would discard
     # target_path and ``..`` would escape it — either way arbitrary
     # host file lines would be quoted into the contract-audit prompt.
-    from ._util import safe_join
+    from ._util import _safe_join
     from core.source import read_text_capped
-    p = safe_join(Path(target_path), file)
+    p = _safe_join(Path(target_path), file)
     if p is None:
         return "(source not available)"
     # Capped like every migrated core/audit sibling: the whole file
@@ -328,7 +328,7 @@ def _edge_knowledge_block(
         return ""
 
 
-def build_edge_prompt(
+def _build_edge_prompt(
     rec: dict[str, Any],
     caller_src: str,
     callee_src: str,
@@ -471,7 +471,7 @@ def run_edge_pass(
     except Exception:  # noqa: BLE001 — store discovery is best-effort
         project_dir = None
 
-    gaps = compute_edge_gaps(
+    gaps = _compute_edge_gaps(
         obligations,
         out_dir=Path(config.out_dir),
         project_dir=project_dir,
@@ -588,7 +588,7 @@ def run_edge_pass(
                 Path(config.target_path), rec["caller_file"], caller_span)
             callee_src = _read_span(
                 Path(config.target_path), rec["callee_file"], callee_span)
-            prompt = build_edge_prompt(
+            prompt = _build_edge_prompt(
                 rec, caller_src, callee_src,
                 knowledge=_edge_knowledge_block(
                     getattr(config, "out_dir", None), rec,
@@ -617,7 +617,7 @@ def run_edge_pass(
                 result = defang_model_fields(drop_pipeline_owned(result))
             except Exception:  # noqa: BLE001 — one edge failing must not kill the pass
                 logger.warning(
-                    "edge review failed for %s", edge_key(rec), exc_info=True,
+                    "edge review failed for %s", _edge_key(rec), exc_info=True,
                 )
                 return {"errors": 1}
         finally:
@@ -661,7 +661,7 @@ def run_edge_pass(
             "line_end": caller_span[1],
             "strategies": [EDGE_STRATEGY],
             "qualified_name": f"{rec['caller']}->{rec['callee']}",
-            "edge_callee": edge_callee_id(rec["callee_file"], rec["callee"]),
+            "edge_callee": _edge_callee_id(rec["callee_file"], rec["callee"]),
             "edge_callee_file": rec["callee_file"],
             "edge_callee_name": rec["callee"],
             "edge_callee_span": list(callee_span),
@@ -670,7 +670,7 @@ def run_edge_pass(
             commit_fn(config, outcome, gap)
         except Exception:  # noqa: BLE001
             logger.warning("edge outcome commit failed for %s",
-                           edge_key(rec), exc_info=True)
+                           _edge_key(rec), exc_info=True)
             delta["errors"] = 1
             return delta
         delta["reviewed"] = 1

@@ -80,7 +80,7 @@ def test_active_run_dir_resolution(tmp_path, monkeypatch):
 
 
 def test_persist_gap_records_shape_checked(tmp_path):
-    good = gaps.build_gap_record(
+    good = gaps._build_gap_record(
         file_path="w.js", reason="parser budget exceeded",
         tool="inventory",
     )

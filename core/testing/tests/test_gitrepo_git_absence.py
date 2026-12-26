@@ -19,10 +19,12 @@ def test_init_scratch_repo_skips_without_git(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _hide_git(monkeypatch)
+    scratch_root = tmp_path / "scratch-input"
+    scratch_root.mkdir()
     with pytest.raises(pytest.skip.Exception):
-        gitrepo.init_scratch_repo(tmp_path)
+        gitrepo.init_scratch_repo(scratch_root)
     # No half-built fixture repo left behind by the refusal.
-    assert list(tmp_path.iterdir()) == []
+    assert list(scratch_root.iterdir()) == []
 
 
 def test_git_run_skips_without_git(

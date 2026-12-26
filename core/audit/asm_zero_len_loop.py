@@ -289,7 +289,7 @@ def _next_insn(records: list[dict], i: int, hi: int) -> dict | None:
     return None
 
 
-def check_zero_length_loop_entry(asm_text: str) -> list[dict]:
+def _check_zero_length_loop_entry(asm_text: str) -> list[dict]:
     """Detect zero-length loop entry in AArch64 assembly text.
 
     Returns detection-grade finding dicts (see module docstring for
@@ -391,7 +391,7 @@ def _describe(f: dict) -> str:
     return "; ".join(parts)
 
 
-def asm_findings_to_mechanical(
+def _asm_findings_to_mechanical(
     findings: list[dict], *, file_path: str, provenance: str = "",
 ) -> list[dict]:
     """Convert to the mechanical-detector finding shape
@@ -447,14 +447,14 @@ def scan_inventory_asm(checklist: dict | None) -> list[dict]:
                 gen_path, exc,
             )
             continue
-        findings = check_zero_length_loop_entry(text)
+        findings = _check_zero_length_loop_entry(text)
         if not findings:
             continue
         provenance = (
             f"generated from {meta.get('generator', '?')} "
             f"flavour={meta.get('flavour', '?')}"
         )
-        results.extend(asm_findings_to_mechanical(
+        results.extend(_asm_findings_to_mechanical(
             findings, file_path=frec.get("path", gen_path),
             provenance=provenance,
         ))

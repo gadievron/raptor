@@ -13,12 +13,12 @@ from core.audit.consistency_stats import (
     KIND_MIN_TOKENS,
     KIND_RATIO,
     RUN_CONFIG_FLOORS_KEY,
-    default_floors,
+    _default_floors,
     floor_overrides_from_run_config,
-    floors_registry,
-    floors_table,
+    _floors_registry,
+    _floors_table,
     lead_strength_score,
-    lead_stratum,
+    _lead_stratum,
     resolve_floors,
     stratified_lead_sort_key,
 )
@@ -132,16 +132,16 @@ class TestStratifiedSortKey:
         assert sorted([b, a], key=stratified_lead_sort_key)[0] is a
 
     def test_stratum_helper(self):
-        assert lead_stratum(self._lead()) == \
+        assert _lead_stratum(self._lead()) == \
             ("return-check", "same_callee")
-        assert lead_stratum({}) == ("", "")
+        assert _lead_stratum({}) == ("", "")
 
 
 class TestFloorsRegistry:
     def test_keys_unique_and_well_formed(self):
-        keys = [s.key for s in floors_registry()]
+        keys = [s.key for s in _floors_registry()]
         assert len(keys) == len(set(keys))
-        for s in floors_registry():
+        for s in _floors_registry():
             assert s.key == f"{s.dimension}.{s.name}"
             assert s.kind in _VALID_KINDS
             assert s.consumer
@@ -199,11 +199,11 @@ class TestFloorsRegistry:
                 clone.FIX_ANCHOR_SIMILARITY,
             "clone-drift.min_clone_tokens": clone.MIN_CLONE_TOKENS,
         }
-        actual = {s.key: s.default for s in floors_registry()}
+        actual = {s.key: s.default for s in _floors_registry()}
         assert actual == expected
 
     def test_kind_contracts_hold_for_every_default(self):
-        for s in floors_registry():
+        for s in _floors_registry():
             if s.kind == KIND_RATIO:
                 assert 0.0 < float(s.default) <= 1.0, s.key
             else:
@@ -212,9 +212,9 @@ class TestFloorsRegistry:
                 assert s.default >= 1, s.key
 
     def test_table_enumerates_every_spec(self):
-        table = floors_table()
+        table = _floors_table()
         assert {row["key"] for row in table} == \
-            {s.key for s in floors_registry()}
+            {s.key for s in _floors_registry()}
         for row in table:
             assert set(row) == {
                 "key", "dimension", "name", "default", "kind",
@@ -278,7 +278,7 @@ class TestDetectorBindingDriftFence:
 
         from core.audit import consistency_dimensions as cd
 
-        defaults = {s.key: s.default for s in floors_registry()}
+        defaults = {s.key: s.default for s in _floors_registry()}
         for fn_name, param, key in self._BINDINGS:
             if ":" in fn_name:
                 mod_name, fn_name = fn_name.split(":", 1)
@@ -301,12 +301,12 @@ class TestResolveFloors:
     def test_defaults(self):
         floors = resolve_floors(None)
         assert floors.overridden() == {}
-        for s in floors_registry():
+        for s in _floors_registry():
             assert floors.value(s.key) == s.default
 
     def test_default_floors_shared_instance(self):
-        assert default_floors() is default_floors()
-        assert default_floors().overridden() == {}
+        assert _default_floors() is _default_floors()
+        assert _default_floors().overridden() == {}
 
     def test_override_applies(self):
         floors = resolve_floors(
@@ -318,7 +318,7 @@ class TestResolveFloors:
         }
         # Everything else stays at default.
         assert floors.value("return-check.verdict_majority_ratio") == \
-            default_floors().value("return-check.verdict_majority_ratio")
+            _default_floors().value("return-check.verdict_majority_ratio")
 
     def test_unknown_key_refused(self):
         with pytest.raises(ValueError, match="unknown consistency floor"):
@@ -350,7 +350,7 @@ class TestResolveFloors:
 
     def test_unregistered_key_lookup_raises(self):
         with pytest.raises(KeyError):
-            default_floors().value("no-such.threshold")
+            _default_floors().value("no-such.threshold")
 
 
 class TestRunConfigChannel:

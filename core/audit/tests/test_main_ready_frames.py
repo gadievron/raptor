@@ -5,6 +5,7 @@ import json
 import pytest
 
 from core.audit import orchestrator as orch
+from core.audit import ready_review_context
 from core.audit.knowledge_runtime import AuditKnowledgeRuntime
 from core.audit.llm_review import make_review_fn
 from core.llm.providers import StructuredResponse
@@ -78,6 +79,21 @@ def test_ready_context_cache_reuses_only_unchanged_payload_and_copies_for_dispat
     assert second is first and assemblies == ["caller"]
     assert second.context()["source"].startswith("int caller")
     assert "sentinel" not in second.context()["callee_contract_violation"]
+
+
+def test_ready_context_indexes_callees_once_per_snapshot(owned, monkeypatch):
+    _, _, _, result, _, collect, _ = owned
+    built = []
+    original = ready_review_context.index_callee_outcomes
+
+    def track(outcomes):
+        built.append(outcomes)
+        return original(outcomes)
+
+    monkeypatch.setattr(ready_review_context, "index_callee_outcomes", track)
+    assert ("caller.c", "caller", 1) in collect()
+    assert len(built) == 1
+    assert built[0] == tuple(result.outcomes)
 
 
 def test_in_place_advisory_change_invalidates_preparation_cache(owned):

@@ -68,7 +68,10 @@ import os
 import threading
 import re
 import sys
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
+import stat
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -311,7 +314,7 @@ class Persona:
     uname() output. Bind-mounting /etc/hostname alone wouldn't change
     what gethostname() returns.
     """
-    files: dict[str, str]
+    files: Mapping[str, str]
     cpu_count: int
     hostname: str = _HOSTNAME
     domainname: str = _DOMAINNAME
@@ -320,6 +323,153 @@ class Persona:
     # setup FAILURE (raise → mount-ns 'M' status) instead of skipping.
     # Riding on the persona keeps the whole spawn plumbing unchanged.
     strict: bool = False
+
+
+_PERSONA_SOURCE_LAYOUT = (
+    ('/proc/cpuinfo', 'cpuinfo'),
+    ('/proc/version', 'version'),
+    ('/proc/cmdline', 'cmdline'),
+    ('/etc/os-release', 'os-release'),
+    ('/proc/sys/kernel/random/boot_id', 'boot_id'),
+    ('/etc/machine-id', 'machine-id'),
+    ('/etc/hostname', 'hostname'),
+    ('/sys/devices/system/cpu/online', 'cpu_online'),
+    ('/sys/devices/system/cpu/possible', 'cpu_possible'),
+    ('/proc/stat', 'stat'),
+    ('/proc/uptime', 'uptime'),
+    ('/proc/interrupts', 'interrupts'),
+    ('/proc/softirqs', 'softirqs'),
+    ('/proc/schedstat', 'schedstat'),
+    ('/sys/devices/system/node/node0/cpulist', 'node0/cpulist'),
+    ('/sys/devices/system/node/node0/cpumap', 'node0/cpumap'),
+    ('/etc/passwd', 'passwd'),
+    ('/etc/group', 'group'),
+    ('/proc/loadavg', 'loadavg'),
+    ('/proc/meminfo', 'meminfo'),
+    ('/sys/class/dmi/id/sys_vendor', 'dmi/sys_vendor'),
+    ('/sys/class/dmi/id/product_name', 'dmi/product_name'),
+    ('/sys/class/dmi/id/product_family', 'dmi/product_family'),
+    ('/sys/class/dmi/id/product_version', 'dmi/product_version'),
+    ('/sys/class/dmi/id/bios_vendor', 'dmi/bios_vendor'),
+    ('/sys/class/dmi/id/bios_version', 'dmi/bios_version'),
+    ('/sys/class/dmi/id/bios_date', 'dmi/bios_date'),
+    ('/sys/class/dmi/id/bios_release', 'dmi/bios_release'),
+    ('/sys/class/dmi/id/board_vendor', 'dmi/board_vendor'),
+    ('/sys/class/dmi/id/board_name', 'dmi/board_name'),
+    ('/sys/class/dmi/id/board_version', 'dmi/board_version'),
+    ('/sys/class/dmi/id/chassis_vendor', 'dmi/chassis_vendor'),
+    ('/sys/class/dmi/id/chassis_type', 'dmi/chassis_type'),
+    ('/sys/class/dmi/id/chassis_version', 'dmi/chassis_version'),
+    ('/sys/class/dmi/id/board_asset_tag', 'dmi/board_asset_tag'),
+    ('/sys/class/dmi/id/chassis_asset_tag', 'dmi/chassis_asset_tag'),
+    ('/sys/class/dmi/id/product_sku', 'dmi/product_sku'),
+    ('/sys/class/dmi/id/modalias', 'dmi/modalias'),
+    ('/sys/class/dmi/id/uevent', 'dmi/uevent'),
+)
+
+def _source_stamp(info: os.stat_result) -> tuple[int, ...]:
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _prepare_key_persona_sources(
+    persona: Persona,
+    identities: frozenset[tuple[int, int, int]],
+    adopt: Callable[[int], None],
+) -> tuple[Persona, dict[str, int], dict[str, tuple[int, ...]]]:
+    """Snapshot generated mappings and retain their actual source identities.
+
+    This grants no caller-declared capability. Every descriptor is checked
+    against the original exclusions and source filesystem policy. The
+    caller owns each successful open immediately, including validation
+    failures, using the original parent-resource retirement path.
+    No source payload is read here.
+    """
+    from ._pathpin import open_pinned
+    from ._protected_paths import require_key_mount_source_exclusion
+    from .errors import SandboxSetupError
+
+    if not identities:
+        raise SandboxSetupError("protected persona requires current key exclusions")
+    if (type(persona) is not Persona or type(persona.cpu_count) is not int
+            or persona.cpu_count < 1 or type(persona.strict) is not bool
+            or persona.hostname != _HOSTNAME or persona.domainname != _DOMAINNAME):
+        raise SandboxSetupError("protected persona metadata is unsupported")
+    if type(persona.files) not in (dict, MappingProxyType):
+        raise SandboxSetupError("protected persona source map is unsupported")
+    entries = dict(persona.files)
+    if any(type(target) is not str or type(source) is not str
+           for target, source in entries.items()):
+        raise SandboxSetupError("protected persona source paths must be strings")
+    layout = dict(_PERSONA_SOURCE_LAYOUT)
+    if entries.keys() != layout.keys():
+        raise SandboxSetupError("protected persona source layout is unsupported")
+    source = entries["/proc/cpuinfo"]
+    if type(source) is not str or not os.path.isabs(source):
+        raise SandboxSetupError("protected persona requires its original absolute source root")
+    root = os.path.dirname(source)
+    if root != os.path.realpath(root):
+        raise SandboxSetupError("protected persona source root is not canonical")
+    expected = {target: os.path.join(root, relative)
+                for target, relative in _PERSONA_SOURCE_LAYOUT}
+    if entries != expected:
+        raise SandboxSetupError("protected persona sources do not share the generated layout")
+
+    root_fd = open_pinned(root)
+    adopt(root_fd)
+    root_info = os.fstat(root_fd)
+    if (not stat.S_ISDIR(root_info.st_mode) or root_info.st_uid != os.geteuid()
+            or root_info.st_mode & 0o077):
+        raise SandboxSetupError("protected persona requires a private owned source root")
+    require_key_mount_source_exclusion((root_fd,), identities)
+    pins = {root: root_fd}
+    directory_fds = {"": root_fd}
+    flags = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
+    for relative in ("dmi", "node0"):
+        descriptor = os.open(relative, flags | os.O_DIRECTORY, dir_fd=root_fd)
+        adopt(descriptor)
+        info = os.fstat(descriptor)
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o022):
+            raise SandboxSetupError("protected persona source directory is unsafe")
+        require_key_mount_source_exclusion((descriptor,), identities)
+        directory_fds[relative] = descriptor
+        pins[os.path.join(root, relative)] = descriptor
+    stamps = {}
+    for target, relative in _PERSONA_SOURCE_LAYOUT:
+        source = expected[target]
+        parent, leaf = os.path.split(relative)
+        descriptor = os.open(leaf, flags, dir_fd=directory_fds[parent])
+        adopt(descriptor)
+        info = os.fstat(descriptor)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_nlink != 1 or info.st_mode & 0o022):
+            raise SandboxSetupError("protected persona source metadata is unsafe")
+        require_key_mount_source_exclusion((descriptor,), identities)
+        pins[source] = descriptor
+        stamps[target] = _source_stamp(info)
+    if _source_stamp(os.fstat(root_fd)) != _source_stamp(root_info):
+        raise SandboxSetupError("protected persona source root changed during validation")
+    snapshot = Persona(files=MappingProxyType(expected), cpu_count=persona.cpu_count,
+                       hostname=persona.hostname, domainname=persona.domainname,
+                       strict=persona.strict)
+    return snapshot, pins, stamps
+
+
+def _require_persona_source_pin(
+    target: str, source: str,
+    source_fds: Mapping[str, int] | None,
+    source_stamps: Mapping[str, tuple[int, ...]],
+) -> int:
+    """Revalidate the held original source before any overlay side effect."""
+    from .errors import SandboxSetupError
+
+    if source_fds is None or source not in source_fds:
+        raise SandboxSetupError("protected persona source pin is absent")
+    descriptor = source_fds[source]
+    if _source_stamp(os.fstat(descriptor)) != source_stamps.get(target):
+        raise SandboxSetupError("protected persona source changed before binding")
+    return descriptor
 
 
 def build_persona(tmpdir: Path, cpu_count: int,
@@ -353,7 +503,7 @@ def build_persona(tmpdir: Path, cpu_count: int,
         msg = f"cpu_count must be >= 1 or HOST_CPU_COUNT, got {cpu_count}"
         raise ValueError(msg)
     tmpdir = Path(tmpdir)
-    tmpdir.mkdir(parents=True, exist_ok=True)
+    tmpdir.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     files: dict[str, str] = {}
 
@@ -401,7 +551,7 @@ def build_persona(tmpdir: Path, cpu_count: int,
     # The root-only files (product_serial, product_uuid, *_serial)
     # are unreadable from the sandbox uid and stay unmasked.
     dmi_dir = tmpdir / "dmi"
-    dmi_dir.mkdir(exist_ok=True)
+    dmi_dir.mkdir(mode=0o700, exist_ok=True)
     for _dmi_name, _dmi_val in _DMI_STORY.items():
         files[f"/sys/class/dmi/id/{_dmi_name}"] = _write(
             dmi_dir / _dmi_name, _dmi_val,
@@ -518,7 +668,7 @@ def build_persona(tmpdir: Path, cpu_count: int,
     # NUMA node cpu lists: /sys/devices/system/node/node0/{cpulist,
     # cpumap} showed the host range beside the masked cpu dir.
     _node_dir = tmpdir / "node0"
-    _node_dir.mkdir(exist_ok=True)
+    _node_dir.mkdir(mode=0o700, exist_ok=True)
     _cpu_range_str = f"0-{cpu_count - 1}" if cpu_count > 1 else "0"
     files["/sys/devices/system/node/node0/cpulist"] = _write(
         _node_dir / "cpulist", _cpu_range_str + "\n")
@@ -631,7 +781,14 @@ def _derive_uptime_and_processes() -> tuple[int, int]:
 
 def _write(path: Path, content: str) -> str:
     """Helper: write content, return absolute path as str."""
-    path.write_text(content, encoding="utf-8")
+    def private_source(name: str, flags: int) -> int:
+        # Creation mode is independent of the caller's umask. Existing files
+        # are not chmodded or repaired; later custody validation still refuses
+        # unsafe existing metadata.
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+
+    with open(path, "w", encoding="utf-8", opener=private_source) as stream:
+        stream.write(content)
     return str(path)
 
 
@@ -780,7 +937,11 @@ def set_cpu_affinity(cpu_count: int) -> int:
     return effective
 
 
-def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
+def apply_overlay(
+    persona: Persona, root_prefix: str = "", *,
+    source_fds: Mapping[str, int] | None = None,
+    source_stamps: Mapping[str, tuple[int, ...]] | None = None,
+) -> None:
     """Bind-mount each persona file over its target path.
 
     MUST be called inside the mount-ns child BEFORE pivot_root —
@@ -805,6 +966,9 @@ def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
     kernels/configs may not support bind-over for specific paths.
     Tests assert per-file content visibility under a full setup.
 
+    Protected source transport always refuses a failed bind or read-only
+    remount; optional fingerprint policy cannot waive source custody.
+
     EXCEPT under ``persona.strict`` (sandbox(require_sanitisation=
     True)): a fail-closed persona request must not silently run with
     host-real /proc/cpuinfo etc., so a missing target or a failed
@@ -816,7 +980,11 @@ def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
     """
     # Use the same _mount wrapper as mount_ns.py to keep OSError
     # semantics identical across the module boundary.
-    from .mount_ns import _mount, _ro_remount_flags, MS_BIND
+    from .mount_ns import _bind_pinned_source, _mount, _ro_remount_flags, MS_BIND
+
+    if source_stamps is not None:
+        for target, source in persona.files.items():
+            _require_persona_source_pin(target, source, source_fds, source_stamps)
 
     # /sys/devices/system/cpu directory LISTING: masking online/
     # possible alone left readdir showing the host's real cpuN
@@ -881,6 +1049,10 @@ def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
                          "%s: %s", _enum_dir, exc)
 
     for target, source in persona.files.items():
+        pinned_fd = None
+        if source_stamps is not None:
+            pinned_fd = _require_persona_source_pin(
+                target, source, source_fds, source_stamps)
         inside = f"{root_prefix}{target}"
         if not os.path.exists(inside):
             if target.startswith("/sys/class/dmi/"):
@@ -903,7 +1075,10 @@ def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
             )
             continue
         try:
-            _mount(source, inside, None, MS_BIND)
+            if pinned_fd is None:
+                _mount(source, inside, None, MS_BIND)
+            else:
+                _bind_pinned_source(source, inside, MS_BIND, pinned_fd=pinned_fd)
             # A plain bind stays WRITABLE straight through to the
             # host-side persona source file: a sandboxed child could
             # edit the overlay (and any staging the source shares)
@@ -911,7 +1086,13 @@ def apply_overlay(persona: Persona, root_prefix: str = "") -> None:
             # locked flags, same two-step as every ro bind in
             # mount_ns.
             _mount(source, inside, None, _ro_remount_flags(inside))
+            if (source_stamps is not None and pinned_fd is not None
+                    and _source_stamp(os.fstat(pinned_fd)) != source_stamps[target]):
+                from .errors import SandboxSetupError
+                raise SandboxSetupError("protected persona source changed while binding")
         except OSError as e:
+            if source_stamps is not None:
+                raise
             if persona.strict:
                 raise OSError(
                     e.errno or 0,

@@ -21,8 +21,8 @@ from core.audit.joern_verify import (
     GUARD_DOMINANCE_STAMP,
     _parse_flow_facts,
     _parse_guard_output,
-    build_flow_query,
-    build_guard_dominance_query,
+    _build_flow_query,
+    _build_guard_dominance_query,
     extract_flow_endpoints,
     extract_guard_target,
     flow_chain_entry,
@@ -63,7 +63,7 @@ class FakeServer:
         self.raw_output = _n(raw_output) if stamp else raw_output
         self.errors = errors or []
         self.raise_exc = raise_exc
-        self.queries = []
+        self.queries: list[str] = []
 
     def query(self, cpgql, *, timeout=None, check_length=True, **kw):
         self.queries.append(cpgql)
@@ -216,7 +216,7 @@ class TestExtractFlowEndpoints:
 
 class TestQueryBuilders:
     def test_guard_query_contains_names_and_sentinels(self):
-        q = build_guard_dominance_query("parse_hdr", "memcpy", "len",
+        q = _build_guard_dominance_query("parse_hdr", "memcpy", "len",
                                         nonce=NONCE)
         assert 'nameExact("parse_hdr")' in q
         assert 'nameExact("memcpy")' in q
@@ -229,11 +229,11 @@ class TestQueryBuilders:
         assert "dominatedBy" not in q
 
     def test_guard_query_passes_validation(self):
-        q = build_guard_dominance_query("f", "memcpy", "n", nonce=NONCE)
+        q = _build_guard_dominance_query("f", "memcpy", "n", nonce=NONCE)
         assert _validate_query(q, check_length=False) is None
 
     def test_flow_query_contains_names_and_sentinels(self):
-        q = build_flow_query("handler", "argv", "system", max_call_depth=3,
+        q = _build_flow_query("handler", "argv", "system", max_call_depth=3,
                              nonce=NONCE)
         assert 'nameExact("handler")' in q
         assert 'nameExact("argv")' in q
@@ -243,13 +243,13 @@ class TestQueryBuilders:
         assert f"RAPTOR_FLOW_FUNC:{NONCE}:" in q
 
     def test_flow_query_passes_validation(self):
-        q = build_flow_query("f", "src", "system", nonce=NONCE)
+        q = _build_flow_query("f", "src", "system", nonce=NONCE)
         assert _validate_query(q, check_length=False) is None
 
     def test_names_are_escaped(self):
         # Builders escape; callers validate. A hostile value must not
         # break out of the Scala string literal.
-        q = build_guard_dominance_query('f"', "memcpy", "n", nonce=NONCE)
+        q = _build_guard_dominance_query('f"', "memcpy", "n", nonce=NONCE)
         assert 'nameExact("f\\"")' in q
 
 

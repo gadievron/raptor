@@ -20,6 +20,6 @@ def test_cpp_header_extensions_reach_macro_reader(tmp_path, monkeypatch):
     monkeypatch.setattr(mr, "_iter_macro_definitions", lambda text: iter(()))
     monkeypatch.setattr(mr, "_iter_enum_bodies", lambda text: iter(()))
     with isolated_module_state(mr, {"_table_cache": OrderedDict()}):
-        assert mr.build_macro_table(tmp_path) == {}
+        assert mr._build_macro_table(tmp_path) == {}
     assert set(seen) == expected
     assert len(seen) == len(expected)

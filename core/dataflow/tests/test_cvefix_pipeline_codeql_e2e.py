@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from core.dataflow.barrier_synth import BarrierProposal, run_synthesis_loop
-from core.dataflow.cvefix_pipeline import generate_corpus_for_pair
+from core.dataflow.cvefix_pipeline import _generate_corpus_for_pair
 
 _CODEQL = shutil.which("codeql")
 _FIXTURES = Path(__file__).parent / "fixtures" / "cvefix_cmdi_py"
@@ -88,6 +88,7 @@ def _library_pack_available() -> bool:
 
 
 def _build_db(src: Path, db: Path) -> None:
+    assert _CODEQL is not None
     subprocess.run(
         [_CODEQL, "database", "create", str(db), "--language=python",
          f"--source-root={src}", "--overwrite"],
@@ -112,7 +113,7 @@ def test_pipeline_labels_post_fix_finding_as_missing_sanitizer_fp(request, tmp_p
         )
     # Resolve packs only after selection, and before the expensive DB builds.
     before_db, after_db = request.getfixturevalue("codeql_dbs")
-    pairs = generate_corpus_for_pair(
+    pairs = _generate_corpus_for_pair(
         before_db, after_db, [_QUERY],
         cve_id="DEMO-CVE-0001", cwe="CWE-78", labeled_at="2026-05-25",
         out_dir=tmp_path / "out", fix_touched_files={"app.py"},

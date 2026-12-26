@@ -12,7 +12,7 @@ from unittest.mock import patch
 from core.container.proc import RunOutcome
 from core.env import provision as pv
 from core.env.spec import EnvironmentSpec, RunSpec, SourceSpec
-from core.env.store import load_run_spec
+from core.env.store import _load_run_spec
 
 import pytest
 from core.testing.module_bindings import patch_module_attribute
@@ -79,7 +79,7 @@ def test_provision_image_docker_runtime(tmp_path) -> None:
     assert env.verified()
     assert env.handle.endpoint() == (_CONTAINER_IP, 80)
     # The run-local spec record landed.
-    assert load_run_spec(tmp_path) == spec
+    assert _load_run_spec(tmp_path) == spec
     net_creates = [c for c in seen if c[:3] == ["docker", "network", "create"]]
     assert len(net_creates) == 1 and "--internal" in net_creates[0]
     # Stable host-side bridge interface name: rpenv-<id>, IFNAMSIZ-
@@ -181,6 +181,7 @@ def test_provision_dockerfile_builds_then_launches(tmp_path) -> None:
     assert out.ok
     build_cmds = [c for c in seen if c[:2] == ["docker", "build"]]
     assert build_cmds and "--label" in build_cmds[0]
+    assert out.environment is not None
     assert out.environment.image_ref.startswith("raptor-env-local:")
 
 
@@ -264,8 +265,13 @@ def test_caller_workdir_survives_launch_failure(tmp_path, monkeypatch) -> None:
 def test_validation_refusals_leave_no_workdir(monkeypatch) -> None:
     """Refusals that precede any artifact creation never call mkdtemp."""
     calls: list[str] = []
+
+    def record_mkdtemp(prefix: str = "") -> str:
+        calls.append(prefix)
+        return "/nonexistent"
+
     patch_module_attribute(monkeypatch, pv, 'tempfile', "mkdtemp",
-                        lambda prefix="": calls.append(prefix) or "/nonexistent")
+                           record_mkdtemp)
     out = pv.provision(EnvironmentSpec(name="x", source=SourceSpec(kind="image")))
     assert not out.ok and out.reason == "unsupported_source"
     assert calls == []

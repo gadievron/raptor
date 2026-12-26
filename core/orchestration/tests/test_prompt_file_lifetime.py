@@ -50,7 +50,7 @@ def dispatch(monkeypatch, tmp_path, dispatch_imports):
     failures, completed, settled, calls = [], [], [], []
     monkeypatch.setattr(sd, "start_lifecycle", lambda *_, **__: sd.LifecycleStart(tmp_path))
     monkeypatch.setattr(sd, "fail_lifecycle", lambda rd, reason: failures.append(reason))
-    monkeypatch.setattr(sd, "complete_lifecycle", lambda rd: completed.append(rd))
+    monkeypatch.setattr(sd, "_complete_lifecycle", lambda rd: completed.append(rd))
     monkeypatch.setattr(sd, "_settle_cc_proxy_credentials", lambda *args: settled.append(args))
 
     def run(*args, **kwargs):

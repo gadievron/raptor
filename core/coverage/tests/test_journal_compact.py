@@ -15,6 +15,7 @@ import json
 import os
 import random
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -33,8 +34,41 @@ from core.coverage.journal_compact import (
 )
 
 
-def _entry(i: int, **over) -> ReviewJournalEntry:
-    fields = dict(
+if TYPE_CHECKING:
+    from typing import TypedDict, Unpack
+
+    class _EntryOptional(TypedDict, total=False):
+        line_start: int
+        line_end: int | None
+        strategies: list[str]
+        model: str | None
+        body: str
+        cwe: str | None
+        cost_usd: float | None
+        validate_verdict: str | None
+        prior_review: str | None
+        reused: bool | None
+        reused_from_run: str | None
+
+    class _EntryFields(_EntryOptional):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
+
+    class _EntryOverrides(_EntryOptional, total=False):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
+
+
+def _entry(i: int, **over: Unpack[_EntryOverrides]) -> ReviewJournalEntry:
+    fields: _EntryFields = dict(
         ts=now_iso(),
         run_id="audit-run",
         file=f"src/f{i % 7}.c",
@@ -75,6 +109,7 @@ def _spend(out: Path) -> float:
 
 
 class TestCompaction:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_reemission_fixture_compacts_3x_floors_preserved(
         self, tmp_path: Path,
     ) -> None:
@@ -109,6 +144,7 @@ class TestCompaction:
         assert backup.name == "review-journal.jsonl.pre-compact"
         assert backup.stat().st_size == before_bytes
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_kept_rows_are_verbatim_original_lines(
         self, tmp_path: Path,
     ) -> None:
@@ -121,6 +157,7 @@ class TestCompaction:
         for line in (tmp_path / JOURNAL_FILENAME).read_bytes().splitlines():
             assert line in original
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_claim_corrections_errors_unparseable_survive(
         self, tmp_path: Path,
     ) -> None:
@@ -150,6 +187,7 @@ class TestCompaction:
         assert rows_after == rows_before
         assert b"{corrupt json" in journal.read_bytes()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_idempotent_second_pass_drops_nothing(
         self, tmp_path: Path,
     ) -> None:
@@ -163,6 +201,7 @@ class TestCompaction:
         assert stats.backup_path == ""
         assert not (tmp_path / (JOURNAL_FILENAME + ".pre-compact.2")).exists()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_live_run_refused(self, tmp_path: Path) -> None:
         from core.run.metadata import RUN_METADATA_FILE
         append_entry(tmp_path, _entry(1))
@@ -177,6 +216,7 @@ class TestCompaction:
             compact_journal(tmp_path)
         assert (tmp_path / JOURNAL_FILENAME).read_bytes() == before
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_dead_worker_running_status_compacts(
         self, tmp_path: Path,
     ) -> None:
@@ -194,6 +234,7 @@ class TestCompaction:
         stats = compact_journal(tmp_path)
         assert stats.dropped_reemissions > 0
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_init_worker_record_compacts(self, tmp_path: Path) -> None:
         """The detached-launch record shape (tool_pid=1 — always
         alive) must not refuse compaction forever: pid<=1 is never
@@ -209,6 +250,7 @@ class TestCompaction:
         stats = compact_journal(tmp_path)
         assert stats.dropped_reemissions > 0
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_recycled_worker_record_compacts(self, tmp_path: Path) -> None:
         """A live pid whose starttime differs from the record is a
         recycled pid — the original worker is dead."""
@@ -229,6 +271,7 @@ class TestCompaction:
             stats = compact_journal(tmp_path)
         assert stats.dropped_reemissions > 0
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_live_run_refusal_names_the_evidence(
         self, tmp_path: Path,
     ) -> None:
@@ -244,6 +287,7 @@ class TestCompaction:
                            match=rf"worker pid {os.getpid()} is alive"):
             compact_journal(tmp_path)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_corrupt_run_metadata_refused(self, tmp_path: Path) -> None:
         """A ``.raptor-run.json`` that exists but does not parse must
         refuse (fail closed): a run-dir writer corrupting the record
@@ -256,6 +300,7 @@ class TestCompaction:
             compact_journal(tmp_path)
         assert (tmp_path / JOURNAL_FILENAME).read_bytes() == before
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_non_object_run_metadata_refused(self, tmp_path: Path) -> None:
         """Valid JSON that is not an object is the same corrupt-record
         shape — it cannot prove the run is not in flight."""
@@ -267,6 +312,7 @@ class TestCompaction:
         with pytest.raises(CompactRefused, match="non-object run metadata"):
             compact_journal(tmp_path)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_json_null_run_metadata_refused(self, tmp_path: Path) -> None:
         """A file containing JSON ``null`` parses to the same ``None``
         as an absent file — it must not ride the absent (permissive)
@@ -277,6 +323,7 @@ class TestCompaction:
         with pytest.raises(CompactRefused, match="not a JSON object"):
             compact_journal(tmp_path)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_absent_run_metadata_compacts(self, tmp_path: Path) -> None:
         """No metadata file at all (legacy / foreign run dirs) keeps
         the permissive direction — those must stay compactable."""
@@ -291,6 +338,7 @@ class TestCompaction:
             compact_journal(tmp_path)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestCompactionLosslessProperty:
     """Property test for the loss contract: over randomized journals
     (live rows, reused duplicates at random multiplicities,

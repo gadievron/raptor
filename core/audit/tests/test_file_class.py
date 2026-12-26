@@ -14,7 +14,7 @@ from typing import Any
 
 from core.audit.findings_export import (
     build_graded_finding,
-    classify_file_class,
+    _classify_file_class,
     export_findings,
 )
 from core.audit.vendored_detector import VendorVerdict
@@ -40,50 +40,50 @@ def _vendored(kind="vendored", signal="path", detail="vendored path"):
 class TestClassifyFileClass:
     def test_vendored_verdict(self):
         verdicts = {"deps/zlib/inflate.c": _vendored()}
-        assert classify_file_class(
+        assert _classify_file_class(
             "deps/zlib/inflate.c", verdicts) == "vendored"
 
     def test_generated_verdict(self):
         verdicts = {"proto/api_pb2.py": _vendored(kind="generated",
                                                   signal="extension",
                                                   detail="protoc output")}
-        assert classify_file_class("proto/api_pb2.py", verdicts) == "generated"
+        assert _classify_file_class("proto/api_pb2.py", verdicts) == "generated"
 
     def test_dict_shaped_verdict_tolerated(self):
         # Verdicts that round-tripped through JSON arrive as dicts.
         verdicts = {"vendor/lib.c": {"kind": "vendored"}}
-        assert classify_file_class("vendor/lib.c", verdicts) == "vendored"
+        assert _classify_file_class("vendor/lib.c", verdicts) == "vendored"
 
     def test_tests_directory(self):
-        assert classify_file_class("tests/fuzz_harness.c", None) == "test"
+        assert _classify_file_class("tests/fuzz_harness.c", None) == "test"
 
     def test_regress_tree(self):
         # OpenSSH-style regress/ tree — not covered by the shared
         # fixture path patterns.
-        assert classify_file_class("regress/misc/fuzz-harness/ssh-sk-null.cc",
+        assert _classify_file_class("regress/misc/fuzz-harness/ssh-sk-null.cc",
                                    None) == "test"
 
     def test_regress_filename_is_not_a_tree(self):
         # Directory segments only — a production file named regress.c
         # is first-party.
-        assert classify_file_class("src/regress.c", None) == ""
+        assert _classify_file_class("src/regress.c", None) == ""
 
     def test_fixture_filename_conventions(self):
-        assert classify_file_class("pkg/conftest.py", None) == "test"
-        assert classify_file_class("pkg/parser_test.go", None) == "test"
+        assert _classify_file_class("pkg/conftest.py", None) == "test"
+        assert _classify_file_class("pkg/parser_test.go", None) == "test"
 
     def test_first_party(self):
-        assert classify_file_class("src/auth.c", None) == ""
-        assert classify_file_class("src/auth.c", {}) == ""
+        assert _classify_file_class("src/auth.c", None) == ""
+        assert _classify_file_class("src/auth.c", {}) == ""
 
     def test_empty_path(self):
-        assert classify_file_class("", {"": _vendored()}) == ""
+        assert _classify_file_class("", {"": _vendored()}) == ""
 
     def test_vendor_verdict_wins_over_test_path(self):
         # A vendored dependency's own test tree: provenance
         # (vendored) is the more specific classification.
         verdicts = {"third_party/lib/tests/t.c": _vendored()}
-        assert classify_file_class(
+        assert _classify_file_class(
             "third_party/lib/tests/t.c", verdicts) == "vendored"
 
 

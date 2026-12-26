@@ -12,7 +12,7 @@ from core.iris.trace_widening import (
     _sink_cwe,
     _step_function_name,
     widen_dir,
-    widen_trace,
+    _widen_trace,
 )
 
 
@@ -165,7 +165,7 @@ class TestWidenTrace:
         )
 
         with patch("core.inventory.call_graph.load_call_graphs", return_value=graphs):
-            candidates = widen_trace(trace, Path("/fake/target"))
+            candidates = _widen_trace(trace, Path("/fake/target"))
 
         assert trace.get("widening") is not None
         assert isinstance(trace["widening"], list)
@@ -174,7 +174,7 @@ class TestWidenTrace:
 
     def test_widen_empty_on_no_steps(self):
         trace = _trace(steps=[])
-        candidates = widen_trace(trace, Path("/fake"))
+        candidates = _widen_trace(trace, Path("/fake"))
         assert candidates == []
         assert "widening" not in trace
 
@@ -196,7 +196,7 @@ class TestWidenTrace:
             ],
         )
         with patch("core.inventory.call_graph.load_call_graphs", return_value=graphs):
-            widen_trace(trace, Path("/fake"))
+            _widen_trace(trace, Path("/fake"))
         assert trace["widening"] == []
 
 

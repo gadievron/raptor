@@ -7,7 +7,7 @@ import json
 from core.orchestration.trace_widening import (
     _build_reverse_call_map,
     enrich_all_traces,
-    enrich_trace_with_siblings,
+    _enrich_trace_with_siblings,
 )
 
 
@@ -105,7 +105,7 @@ class TestEnrichTraceWithSiblings:
     def test_adds_siblings_to_intermediate_step(self):
         trace = _trace_data()
         cl = _checklist_with_calls()
-        enriched = enrich_trace_with_siblings(trace, cl)
+        enriched = _enrich_trace_with_siblings(trace, cl)
 
         step2 = enriched["steps"][1]
         assert "siblings" in step2
@@ -117,7 +117,7 @@ class TestEnrichTraceWithSiblings:
     def test_entry_step_has_no_siblings(self):
         trace = _trace_data()
         cl = _checklist_with_calls()
-        enriched = enrich_trace_with_siblings(trace, cl)
+        enriched = _enrich_trace_with_siblings(trace, cl)
         assert "siblings" not in enriched["steps"][0]
 
     def test_no_siblings_when_no_other_callers(self):
@@ -136,11 +136,11 @@ class TestEnrichTraceWithSiblings:
                 {"step": 2, "type": "call", "definition": "a.py:10", "function": "g"},
             ],
         }
-        enriched = enrich_trace_with_siblings(trace, cl)
+        enriched = _enrich_trace_with_siblings(trace, cl)
         assert "siblings" not in enriched["steps"][1]
 
     def test_empty_steps(self):
-        assert enrich_trace_with_siblings({"steps": []}, {}) == {"steps": []}
+        assert _enrich_trace_with_siblings({"steps": []}, {}) == {"steps": []}
 
     def test_deduplicates_siblings(self):
         cl = {
@@ -161,7 +161,7 @@ class TestEnrichTraceWithSiblings:
                 {"step": 2, "type": "call", "definition": "a.py:10", "function": "target"},
             ],
         }
-        enriched = enrich_trace_with_siblings(trace, cl)
+        enriched = _enrich_trace_with_siblings(trace, cl)
         if enriched["steps"][1].get("siblings"):
             funcs = [s["function"] for s in enriched["steps"][1]["siblings"]]
             assert len(funcs) == len(set(funcs))

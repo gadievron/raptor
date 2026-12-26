@@ -41,10 +41,11 @@ def actual_publish(config,outcome):
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("study_job_call_limit", [2, None])
 def test_actual_full_publication_shared_answers_then_original_continuation(
-        tmp_path,sdk_clients,monkeypatch):
+        tmp_path,sdk_clients,monkeypatch,study_job_call_limit):
     monkeypatch.setenv('RAPTOR_STUDY_MAX_OUTPUT_TOKENS','4096')
-    with original_case(tmp_path,sdk_clients) as (runtime,config,contexts,bundle):
+    with original_case(tmp_path,sdk_clients,study_job_call_limit=study_job_call_limit) as (runtime,config,contexts,bundle):
         outcomes,records=produce_original_fulls(runtime,config,contexts,bundle)
         from core.coverage import journal
         import os

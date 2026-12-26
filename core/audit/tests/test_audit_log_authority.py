@@ -55,6 +55,7 @@ class TestFailOpenAdjudicatedSites:
         _plant_raw_row(tmp_path, self.ROW)
         assert _fail_open_adjudicated_sites(tmp_path) == set()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_stamped_row_defers(self, tmp_path: Path):
         from core.audit.orchestrator import _fail_open_adjudicated_sites
         from core.audit.record import append_audit_log
@@ -62,6 +63,7 @@ class TestFailOpenAdjudicatedSites:
         append_audit_log(tmp_path, self.ROW)
         assert _fail_open_adjudicated_sites(tmp_path) == {("src/a.c", 12)}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_cross_run_replay_does_not_defer(self, tmp_path: Path):
         # A row minted for a SIBLING run dir fails the run binding.
         from core.audit.orchestrator import _fail_open_adjudicated_sites
@@ -94,6 +96,7 @@ class TestRelogForgedLastRow:
         out.mkdir()
         return OrchestratorConfig(target_path=target, out_dir=out)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_matching_row_does_not_suppress_correction(
         self, tmp_path: Path,
     ):
@@ -165,6 +168,7 @@ class TestRecordGatesVerified:
             "int foo(char *p) { return p[0]; }\n")
         return target
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_context_row_fails_read_first(
         self, tmp_path: Path, capsys,
     ):
@@ -179,6 +183,7 @@ class TestRecordGatesVerified:
         assert rc == 1
         assert "G5 READ-FIRST" in capsys.readouterr().err
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_stamped_context_row_passes_read_first(
         self, tmp_path: Path, capsys,
     ):
@@ -194,6 +199,7 @@ class TestRecordGatesVerified:
         rc = mod.cmd_record(self._args(out_dir, target))
         assert rc == 0, capsys.readouterr().err
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_forged_sweep_receipt_fails_g2(self, tmp_path: Path, capsys):
         from core.audit.record import append_audit_log
 
@@ -242,6 +248,7 @@ class TestRecordGatesVerified:
             body="tool output", hypothesis="if p unbounded, CWE-787",
         ))
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_detection_grade_receipt_cannot_ground_finding(
         self, tmp_path: Path, capsys,
     ):
@@ -255,6 +262,7 @@ class TestRecordGatesVerified:
         assert rc == 1
         assert "detection-grade" in capsys.readouterr().err
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_bare_smt_receipt_is_rejected_before_classification(
         self, tmp_path: Path, capsys,
     ):
@@ -267,6 +275,7 @@ class TestRecordGatesVerified:
         assert "not a recognised tool" in error
         assert "detection-grade" not in error
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_flow_encoding_receipt_cannot_ground_finding(
         self, tmp_path: Path, capsys,
     ):
@@ -276,6 +285,7 @@ class TestRecordGatesVerified:
         assert rc == 1
         assert "detection-grade" in capsys.readouterr().err
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_verification_grade_receipt_grounds_finding(
         self, tmp_path: Path, capsys,
     ):
@@ -322,6 +332,7 @@ class TestG3ResumeFeedVerified:
         violations = self._violations(tmp_path)
         assert not any(v.startswith("G3") for v in violations)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_stamped_prior_row_fires_g3(self, tmp_path: Path):
         from core.audit.record import append_audit_log
 
@@ -329,6 +340,7 @@ class TestG3ResumeFeedVerified:
         violations = self._violations(tmp_path)
         assert any(v.startswith("G3") for v in violations)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_cross_run_replayed_row_demotes_nothing(self, tmp_path: Path):
         from core.audit.record import append_audit_log
 
@@ -342,6 +354,7 @@ class TestG3ResumeFeedVerified:
         violations = self._violations(here)
         assert not any(v.startswith("G3") for v in violations)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_non_resume_feeds_nothing(self, tmp_path: Path):
         from core.audit.orchestrator import _g3_prior_review_rows
         from core.audit.record import append_audit_log
@@ -403,7 +416,7 @@ _TELEMETRY_READERS = {
     ("core/audit/check_trace.py", "write_check_results"):
         "report-only checker and claim observations; verifies run-bound rows to exclude"
         " forged or replayed provenance, grants no verdict authority",
-    ("core/audit/record.py", "load_verified_audit_log"):
+    ("core/audit/record.py", "_load_verified_audit_log_disclosed"):
         "the strict loader implementation itself",
     ("core/audit/record.py", "load_audit_log"):
         "the tolerant loader delegating to the disclosed"

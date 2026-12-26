@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from core.audit.corpus.attribution import build_signal_index
+from core.audit.corpus.attribution import _build_signal_index
 from core.audit.corpus.run_corpus import _parse_audit_log_outcomes
 
 
@@ -138,7 +138,7 @@ class TestAttributionQualifiedJoin:
              "function_qualified": "NullBool.Scan",
              "evidence_tool": "smt:check-overflow", "status": "suspicious"},
         ])
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "smt:check-overflow" in index.tools.get(
             "sql.go:NullBool.Scan", set(),
         )
@@ -153,7 +153,7 @@ class TestAttributionQualifiedJoin:
             "function_qualified": "NullTime.Scan",
             "evidence_tools": ["semgrep"],
         }) + "\n", encoding="utf-8")
-        index = build_signal_index([run])
+        index = _build_signal_index([run])
         assert "semgrep" in index.tools.get("sql.go:NullTime.Scan", set())
 
 

@@ -36,6 +36,7 @@ from core.audit.orchestrator import (
     _retry_error_outcomes,
     _run_dark_verification,
 )
+from core.audit.shared_state import SharedState
 
 
 class _StubGuard:
@@ -778,7 +779,7 @@ def _edge_fixture(tmp_path, monkeypatch, guard: Any, n: int = 3):
         },
     )
     monkeypatch.setattr(
-        "core.audit.edge_review.compute_edge_gaps",
+        "core.audit.edge_review._compute_edge_gaps",
         lambda obligations, **kw: list(obligations["tier1"]),
     )
     llm = _EdgeLLM()
@@ -915,9 +916,11 @@ class TestConceptDiscoveryGate:
         )
 
         config = _run_config(tmp_path, guard)
-        shared = SimpleNamespace(domain_model={})
+        shared = SharedState(domain_model={})
+        outcomes = _orch._LockedOutcomes()
+        outcomes["a.c:f"] = _rv_outcome("finding")
         _orch._run_concept_discovery(
-            {"a.c:f": _rv_outcome("finding")}, config, shared,
+            outcomes, config, shared,
             [], {}, set(),
         )
         return compiled
@@ -1237,9 +1240,9 @@ class TestStudyConsumerGate:
 
         def run() -> None:
             _study_consumer_loop(
-                queue, config, SimpleNamespace(domain_model={}),
+                queue, config, SharedState(domain_model={}),
                 lambda ctx, cfg: _rv_outcome("clean"),
-                SimpleNamespace(), result,
+                _orch._LockedOutcomes(), result,
                 checklist={}, context_map=None, evidence_index={},
                 sarif_cache=None, entry_points=set(),
                 start_time=time.monotonic(), on_progress=None,
@@ -1352,9 +1355,9 @@ class TestStudyConsumerPreBatchGate:
 
         def run() -> None:
             _study_consumer_loop(
-                queue, config, SimpleNamespace(domain_model={}),
+                queue, config, SharedState(domain_model={}),
                 lambda ctx, cfg: None,
-                SimpleNamespace(), result,
+                _orch._LockedOutcomes(), result,
                 checklist={}, context_map=None, evidence_index={},
                 sarif_cache=None, entry_points=set(),
                 start_time=time.monotonic(), on_progress=None,

@@ -96,14 +96,14 @@ def _span_of(text: str, function: str) -> tuple[int, int]:
 def _run_case(fname, function, operator, kwargs, needs_dm):
     text = (FIXTURES / fname).read_text(encoding="utf-8")
     span = _span_of(text, function)
-    label = mutate.build_mutant_label(
+    label = mutate._build_mutant_label(
         text,
         repo_key="mutcorpus", ref="deadbeef",
         file=fname, function=function, span=span,
         operator=operator, **kwargs,
     )
     mutated = apply_mutation_to_text(text, label)
-    outcome = mutate.check_detection(
+    outcome = mutate._check_detection(
         {fname: text}, {fname: mutated},
         operator=operator, file=fname, function=function,
         domain_model=_DOMAIN_MODEL if needs_dm else None,

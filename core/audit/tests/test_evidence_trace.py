@@ -1,5 +1,7 @@
 """Normal audit exports expose provenance without manufacturing proof."""
 
+import pytest
+
 import json
 
 from core.audit.findings_export import (
@@ -190,3 +192,6 @@ def test_unverified_journal_cannot_export_confirming_markers(tmp_path):
     assert trace["evidence_marker"].startswith("llm-claimed:")
     assert trace["confirming_markers"] == []
     assert trace["receipt_scope"] is None
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

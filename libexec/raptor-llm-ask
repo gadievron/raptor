@@ -56,6 +56,18 @@ from core.security.log_sanitisation import (  # noqa: E402
     sanitise_for_terminal as _sft,
 )
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import NotRequired, TypedDict
+
+    from core.llm.config import ModelConfig
+
+    class _AskKwargs(TypedDict):
+        model_config: ModelConfig
+        temperature: NotRequired[float]
+        max_tokens: NotRequired[int]
+
 # --json-schema files are small hand-written schemas.
 _MAX_SCHEMA_BYTES = 8 * 1024 * 1024
 
@@ -214,6 +226,7 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
+    model_config: "ModelConfig | None"
     if args.model:
         try:
             model_config = config.config_for_model(args.model)
@@ -277,7 +290,7 @@ def main() -> int:
         print(f"warning: could not start LLM dispatcher: {_sft(str(exc), max_len=300)}",
               file=sys.stderr)
 
-    kwargs = {"model_config": model_config}
+    kwargs: _AskKwargs = {"model_config": model_config}
     if args.temperature is not None:
         kwargs["temperature"] = args.temperature
     if args.max_tokens:

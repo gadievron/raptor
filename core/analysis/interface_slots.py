@@ -194,8 +194,8 @@ def _override_families(
     if not isinstance(files, list):
         return []
 
-    # (base, method) -> {class_name: SlotMember}
-    by_slot: dict[tuple[str, str], dict[str, SlotMember]] = {}
+    # (base, method) -> {(file, class_name): SlotMember}
+    by_slot: dict[tuple[str, str], dict[tuple[str, str], SlotMember]] = {}
     for file_entry in files:
         if not isinstance(file_entry, dict):
             continue
@@ -233,7 +233,7 @@ def _override_families(
             for base in bases:
                 if isinstance(base, str) and base:
                     by_slot.setdefault((base, name), {}) \
-                        .setdefault(cls, member)
+                        .setdefault((path, cls), member)
 
     families: list[SlotFamily] = []
     for (base, method) in sorted(by_slot):

@@ -43,7 +43,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.analysis._joern_lines import strip_ansi
 
-from ._util import is_valid_identifier
+from ._util import _is_valid_identifier
 from .sweep import SweepResult, _check_path_containment
 
 if TYPE_CHECKING:
@@ -370,7 +370,7 @@ def _iris_sanitizer_names(out_dir: Path | None) -> tuple[str, ...]:
         if item.get("role") not in ("sanitiser", "sanitizer"):
             continue
         fn = item.get("function")
-        if isinstance(fn, str) and is_valid_identifier(fn):
+        if isinstance(fn, str) and _is_valid_identifier(fn):
             found.add(fn)
     names = tuple(sorted(found))
     with _IRIS_SANITIZER_MEMO_LOCK:
@@ -516,7 +516,7 @@ def _plausible_identifier(name: str | None) -> str | None:
         return None
     if name.lower() in _STOP_WORDS:
         return None
-    if not is_valid_identifier(name):
+    if not _is_valid_identifier(name):
         return None
     return name
 
@@ -688,7 +688,7 @@ def _valid_sub(value: str) -> bool:
     return validate_substitution_value(value)
 
 
-def build_guard_dominance_query(
+def _build_guard_dominance_query(
     function_name: str,
     sink_call: str,
     identifier: str,
@@ -787,7 +787,7 @@ def build_guard_dominance_query(
     )
 
 
-def build_flow_query(
+def _build_flow_query(
     function_name: str,
     source_id: str,
     sink_call: str,
@@ -1101,7 +1101,7 @@ def _validate_common(
         escape.rule_id = tool_stamp
         return escape
 
-    if not is_valid_identifier(function_name):
+    if not _is_valid_identifier(function_name):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid function name: {function_name!r}",
@@ -1172,7 +1172,7 @@ def run_guard_dominance_check(
     )
     if pre:
         return pre
-    if not is_valid_identifier(identifier):
+    if not _is_valid_identifier(identifier):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid identifier: {identifier!r}",
@@ -1182,7 +1182,7 @@ def run_guard_dominance_check(
         timeout = default_query_timeout()
 
     nonce = _mint_nonce()
-    query = build_guard_dominance_query(
+    query = _build_guard_dominance_query(
         function_name, sink_bare, identifier, nonce=nonce,
     )
     try:
@@ -1356,7 +1356,7 @@ def run_flow_reachability_check(
     )
     if pre:
         return pre
-    if not is_valid_identifier(source_id):
+    if not _is_valid_identifier(source_id):
         return _error(
             tool_stamp, file_path, function_name,
             f"invalid source_id: {source_id!r}",
@@ -1366,7 +1366,7 @@ def run_flow_reachability_check(
         timeout = default_query_timeout()
 
     nonce = _mint_nonce()
-    query = build_flow_query(
+    query = _build_flow_query(
         function_name, source_id, sink_bare,
         max_call_depth=max_call_depth, nonce=nonce,
     )

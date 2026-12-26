@@ -39,16 +39,20 @@ import sys
 from collections import defaultdict, deque
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from codeql_scope import (
-    SCAN_ROOTS,
-    build_graph,
-    discover_py_files,
-    init_imports,
-    missing_graph_covered_py,
-    transitive_dependents,
-)
+_caller_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parent), *_caller_path]
+    from codeql_scope import (
+        SCAN_ROOTS,
+        build_graph,
+        discover_py_files,
+        init_imports,
+        missing_graph_covered_py,
+        transitive_dependents,
+    )
+finally:
+    sys.path = _caller_path
+    del _caller_path
 
 
 # These cases require their driver's isolated pytest process. They remain
@@ -117,7 +121,7 @@ TIERS: dict[str, dict] = {
     "sca": {
         "test_dirs": ["packages/sca"],
         # The offline preparation tool calls SCA validators. Its tests live
-        # in the dependency-equipped SCA tier, not the pytest-only CI tier.
+        # in the dependency-equipped SCA tier, not the minimal CI tooling tier.
         "extra_triggers": [
             ".github/scripts/sca_test_matrix.py",
             ".github/scripts/prepare_sbom.py",
@@ -336,17 +340,10 @@ def in_plugin_root(path: str) -> bool:
 
 
 FAST_TIER_IGNORES = {
-    "core/sandbox/tests",
-    "packages/exploit_feasibility/tests",
-    "packages/codeql/tests",
-    "packages/llm_analysis/tests",
-    "packages/cve_diff/tests",
-    "packages/fuzzing/tests",
-    "packages/source_intel/tests",
-    "packages/sca",
-    "core/sage/tests",
-    "core/orchestration/tests",
-    "core/security/tests/test_prompt_envelope_audit.py",
+    path
+    for tier in TIERS.values()
+    for path in tier.get("test_files", tier.get("test_dirs", []))
+    if path.split("/", 1)[0] in ("core", "packages")
 }
 
 
@@ -383,6 +380,7 @@ ROOT_HARNESS_FILES = frozenset({
     ".github/scripts/preflight_scope.py",
     ".github/scripts/ci_cache_key.py",
     ".github/scripts/ci_push_base.py",
+    ".github/scripts/ci_changed_files.py",
     ".github/actions/setup-venv/action.yml",
 })
 
@@ -536,17 +534,16 @@ def _extract_fixture_dirs(
     dirs: set[Path] = set()
     test_dir = (repo / path).parent
 
-    if source_tree is None and division_nodes is None:
-        try:
-            source_tree = ast.parse(source, filename=str(path))
-        except (SyntaxError, ValueError):
-            return []
-
     # Collect BinOp / nodes that are NOT the left child of another /.
     # This gives us only the outermost (longest) chain, not sub-chains.
     if division_nodes is None:
-        divisions = []
-        pending = deque([source_tree])
+        if source_tree is None:
+            try:
+                source_tree = ast.parse(source, filename=str(path))
+            except (SyntaxError, ValueError):
+                return []
+        divisions: list[ast.BinOp] = []
+        pending: deque[ast.AST] = deque([source_tree])
         while pending:
             node = pending.popleft()
             # Parsed names and constants cannot contain path divisions.
@@ -559,10 +556,10 @@ def _extract_fixture_dirs(
         divisions = division_nodes
     inner_lefts = {id(node.left) for node in divisions}
 
-    for node in divisions:
-        if id(node) in inner_lefts:
+    for division in divisions:
+        if id(division) in inner_lefts:
             continue
-        parts = _resolve_path_div_chain(node)
+        parts = _resolve_path_div_chain(division)
         if not parts or parts[0] not in _FIXTURE_DIR_NAMES:
             continue
         candidate = test_dir
@@ -691,6 +688,39 @@ def _owning_package_seeds(path: Path, all_py: list[Path]) -> set[Path]:
 DURATIONS_ENV = "RAPTOR_TEST_DURATIONS"
 
 
+def _validate_duration_map(raw, source: str) -> dict[str, float] | None:
+    """Normalize optional hints; every defect preserves count-based batching."""
+    if not isinstance(raw, dict):
+        print(
+            f"::warning::{source} is not a JSON object "
+            "— falling back to count-based round-robin batching"
+        )
+        return None
+    out: dict[str, float] = {}
+    for key, val in raw.items():
+        if (
+            not isinstance(key, str)
+            or isinstance(val, bool)
+            or not isinstance(val, (int, float))
+            or val < 0
+            or val > sys.float_info.max
+            or not math.isfinite(val)
+        ):
+            print(
+                f"::warning::{source} has a malformed "
+                f"entry ({key!r}: {val!r}) — falling back to count-based "
+                "round-robin batching"
+            )
+            return None
+        out[key] = float(val)
+    if not math.isfinite(sum(out.values())):
+        print(f"::warning::{source} has an overflowing total "
+              "— falling back to count-based round-robin batching")
+        return None
+    return out
+
+
+
 def _load_duration_map() -> dict[str, float] | None:
     """The ``RAPTOR_TEST_DURATIONS`` file→seconds map, or None.
 
@@ -714,34 +744,8 @@ def _load_duration_map() -> dict[str, float] | None:
             "falling back to count-based round-robin batching"
         )
         return None
-    if not isinstance(raw, dict):
-        print(
-            f"::warning::{DURATIONS_ENV}={env_val} is not a JSON object "
-            "— falling back to count-based round-robin batching"
-        )
-        return None
-    out: dict[str, float] = {}
-    for key, val in raw.items():
-        if (
-            not isinstance(key, str)
-            or isinstance(val, bool)
-            or not isinstance(val, (int, float))
-            or val < 0
-            or val > sys.float_info.max
-            or not math.isfinite(val)
-        ):
-            print(
-                f"::warning::{DURATIONS_ENV}={env_val} has a malformed "
-                f"entry ({key!r}: {val!r}) — falling back to count-based "
-                "round-robin batching"
-            )
-            return None
-        out[key] = float(val)
-    if not math.isfinite(sum(out.values())):
-        print(f"::warning::{DURATIONS_ENV}={env_val} has an overflowing total "
-              "— falling back to count-based round-robin batching")
-        return None
-    return out
+    return _validate_duration_map(raw, f"{DURATIONS_ENV}={env_val}")
+
 
 
 def _round_robin(sorted_files: list[str], n_batches: int) -> list[list[str]]:
@@ -810,32 +814,39 @@ def batch_matrix(
     *,
     max_batches: int = 8,
     target_per_batch: int = 25,
+    durations: dict[str, float] | None = None,
 ) -> list[dict]:
     """Partition test files into balanced batches for GHA matrix.
 
     Returns a list of ``{"batch": N, "files": "a.py b.py ..."}`` dicts
     suitable for ``strategy.matrix.include: ${{ fromJSON(...) }}``.
 
-    Balance strategy: when ``RAPTOR_TEST_DURATIONS`` names a usable
-    per-file duration map (see ``_load_duration_map``), batches are
-    bin-packed by measured seconds (greedy LPT); otherwise — including
-    on ANY defect in the env var or file — distribution is count-based
+    An explicit ``durations`` map takes precedence over the environment
+    and uses the same validation/fallback rules. Otherwise the existing
+    ``RAPTOR_TEST_DURATIONS`` file interface remains available.
+
+    Balance strategy: when timing input supplies a usable
+    per-file duration map, batches are bin-packed by measured seconds (greedy LPT); otherwise — including
+    on ANY defect in either timing input — distribution is count-based
     round-robin, byte-identical to the historical behavior.
     """
     if not files:
         return []
+    validate_pytest_file_list(files)
     sorted_files = sorted(str(f) for f in files)
     n = len(sorted_files)
     n_batches = min(max_batches, max(1, math.ceil(n / target_per_batch)))
-    durations = _load_duration_map()
+    durations = (_load_duration_map() if durations is None
+                 else _validate_duration_map(durations, "explicit duration map"))
     if durations is None:
         batches = _round_robin(sorted_files, n_batches)
     else:
         batches = _lpt_partition(sorted_files, durations, n_batches)
     return [
-        {"batch": i + 1, "files": " ".join(b)}
+        {"batch": i + 1, "files": " ".join(pytest_file_argument(f) for f in b)}
         for i, b in enumerate(batches)
     ]
+
 
 
 def _discover_tier_files(tier_config: dict, repo: Path) -> list[Path]:
@@ -986,7 +997,7 @@ def compute_tier_dispatch(
         else:
             unowned_resources.append(rf)
     resource_files = unowned_resources
-    script_literals = {
+    script_literals: dict[str, set[Path]] = {
         literal: set() for path in changed_files
         if path.startswith(("bin/", "libexec/"))
         for literal in (path, Path(path).name)
@@ -998,13 +1009,13 @@ def compute_tier_dispatch(
     helper_paths = [path for path in all_py if "tests" in path.parts
                     and not is_test_file(path)
                     and path.name not in {"__init__.py", "conftest.py"}]
-    helper_literals = {literal: set() for path in helper_paths
+    helper_literals: dict[str, set[Path]] = {literal: set() for path in helper_paths
                        for literal in (str(path), path.name)}
     references = {**script_literals, **helper_literals}
     graph_seeds = changed_py.intersection(all_py)
     if graph_seeds or resource_files or script_literals:
         print(f"Building import graph for {total} Python files...")
-    fixture_dirs_by_test = None
+    fixture_dirs_by_test: dict[Path, list[Path]] | None = None
     if resource_files:
         # Resources need fixture consumers even when the same change also
         # edits a script. Reuse each graph tree for both consumers.
@@ -1160,7 +1171,7 @@ def compute_tier_dispatch(
     pct = f"{len(closure) / total * 100:.0f}%" if total else "?"
     print(f"Closure: {len(closure)}/{total} files ({pct})")
 
-    result: dict[str, dict] = {}
+    result = {}
 
     # Per-tier dispatch.
     for tier_name, tier_config in TIERS.items():
@@ -1215,12 +1226,9 @@ def compute_tier_dispatch(
     # tiers that install from the same files.)
     fast_files = [f for f in closure
                   if file_in_fast_tier(f) and (repo / f).is_file()]
-    # Also trigger fast tier for non-Python changes that affect the
-    # test infrastructure (requirements, pyproject.toml, etc.).
-    infra_changed = any(
-        f.startswith("requirements") or f in {"pyproject.toml", "uv.lock"}
-        for f in changed_non_py
-    )
+    # Root dependency manifests already returned full dispatch above.
+    # Keep only the legacy requirements-directory fast-tier fallback here.
+    infra_changed = any(f.startswith("requirements") for f in changed_non_py)
     if infra_changed and not fast_files:
         fast_files = _discover_fast_tier_files(repo)
     fast_files = resolve_test_drivers(fast_files, repo)
@@ -1273,6 +1281,9 @@ def _emit_outputs(
     *, python_matrix_out: Path | None = None,
 ) -> None:
     """Write tier gates, file lists, and matrices to GITHUB_OUTPUT."""
+    for tier_name, info in result.items():
+        if not tier_name.startswith("_"):
+            validate_pytest_file_list(info["files"])
     summary_parts = []
     for tier_name in sorted(result):
         if tier_name.startswith("_"):
@@ -1282,7 +1293,7 @@ def _emit_outputs(
         set_output(tier_name, gate)
         files = info["files"]
         if files:
-            file_list = " ".join(str(f) for f in sorted(files))
+            file_list = " ".join(pytest_file_argument(f) for f in sorted(files))
             set_output(f"{tier_name}_files", file_list)
             summary_parts.append(f"  {tier_name}: {len(files)} test files")
         else:
@@ -1381,5 +1392,65 @@ def main() -> int:
     return 0
 
 
+
+
+def validate_pytest_file_list(files, *, whitespace_separated: bool = True) -> None:
+    """Validate literal filenames, with a stricter whitespace-list transport.
+
+    This is a handoff check, not an inventory/ownership rule or a restriction
+    on intentional pytest node selectors supplied directly by callers.
+    """
+    for path in files:
+        value = str(path)
+        if "::" in value or "[" in value:
+            raise ValueError(
+                f"selected test path contains reserved pytest selection syntax "
+                f"and cannot be passed as a literal file: {value!r}"
+            )
+        if whitespace_separated and any(char.isspace() for char in value):
+            raise ValueError(
+                f"selected test path contains whitespace and cannot be represented "
+                f"by the CI file-list interface: {str(path)!r}"
+            )
+
+
+def pytest_file_argument(path) -> str:
+    """Format a literal file argument without changing inventory identity."""
+    validate_pytest_file_list([path], whitespace_separated=False)
+    value = str(path)
+    return "./" + value if value.startswith(("-", "@")) else value
+
+
+
+
+def helper_reference_inputs(all_py):
+    """Derive standalone test-helper references for the existing AST walk."""
+    helpers = [path for path in all_py if "tests" in path.parts
+               and not is_test_file(path)
+               and path.name not in {"__init__.py", "conftest.py"}]
+    references = {literal: set() for path in helpers
+                  for literal in (str(path), path.name)}
+    return helpers, references
+
+
+def with_helper_references(reverse_graph, helpers, references):
+    """Keep filename-launched dependencies alongside ordinary import edges."""
+    graph = dict(reverse_graph)
+    for helper in helpers:
+        consumers = references.get(str(helper), set()) | references.get(helper.name, set())
+        if consumers:
+            graph[helper] = set(reverse_graph.get(helper, ())) | consumers
+    return graph
+
+
+
+# Shared fixture inventory contract used by impact and tier dispatch.
+FIXTURE_SOURCE_SUFFIXES = frozenset({".py", ".pyc"})
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ValueError as exc:
+        print(f"test_scope: {exc}", file=sys.stderr)
+        sys.exit(2)

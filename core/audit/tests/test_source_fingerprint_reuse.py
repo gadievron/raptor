@@ -116,16 +116,16 @@ def test_shared_encoder_changes_invalidate_detector_code_identity():
 
     source_bytes = {'core.hash.text': b'owned encoder version one'}
     view = module_function_view(detector_cache, bindings={
-        'import_closure': lambda *args, **kwargs: frozenset(),
+        '_import_closure': lambda *args, **kwargs: frozenset(),
         '_detector_modules_memo': [],
         '_module_fp_memo': {},
         '_module_source_bytes': lambda name: source_bytes.get(name, b'other glue'),
     })
-    assert 'core.hash.text' in view.detector_modules()
-    before = view.detector_set_fingerprint()
+    assert 'core.hash.text' in view._detector_modules()
+    before = view._detector_set_fingerprint()
     source_bytes['core.hash.text'] = b'owned encoder version two'
     view._module_fp_memo.clear()
-    assert view.detector_set_fingerprint() != before
+    assert view._detector_set_fingerprint() != before
 
 
 def test_registered_replacement_policy_retains_original_encoding_behavior(tmp_path):

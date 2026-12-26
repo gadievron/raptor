@@ -1029,7 +1029,7 @@ class TestDeadPidDirReaping:
             return proc.pid
 
     def test_dead_pid_dir_reaped_live_and_own_kept(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         dead = self._pid_dir(tmp_path, self._dead_pid())
         # The live owner is a spawned child, not getppid(): under a
         # namespaced battery the controller IS pid 1 in the namespace,
@@ -1041,7 +1041,7 @@ class TestDeadPidDirReaping:
         try:
             live = self._pid_dir(tmp_path, owner.pid)  # provably alive
             own = self._pid_dir(tmp_path, os.getpid())
-            assert reap_dead_pid_dirs(
+            assert _reap_dead_pid_dirs_guarded(
                 tmp_path, "raptor-pytest-emu-") == [dead]
             assert not dead.exists()
             assert live.is_dir() and own.is_dir()
@@ -1050,7 +1050,7 @@ class TestDeadPidDirReaping:
             owner.wait(timeout=10)
 
     def test_keep_retains_newest_dead_roots(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         now = time.time()
         # Three dead roots with distinct ages, all past the liveness
         # age floor; keep=2 must retain the two newest (pytest's
@@ -1059,12 +1059,12 @@ class TestDeadPidDirReaping:
         oldest = self._pid_dir(tmp_path, pids[0], mtime=now - 4 * 3600)
         mid = self._pid_dir(tmp_path, pids[1], mtime=now - 3 * 3600)
         newest = self._pid_dir(tmp_path, pids[2], mtime=now - 2 * 3600)
-        reaped = reap_dead_pid_dirs(tmp_path, "raptor-pytest-emu-", keep=2)
+        reaped = _reap_dead_pid_dirs_guarded(tmp_path, "raptor-pytest-emu-", keep=2)
         assert reaped == [oldest]
         assert mid.is_dir() and newest.is_dir()
 
     def test_non_matching_names_and_symlinks_kept(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         dead_pid = self._dead_pid()
         notes = tmp_path / "raptor-pytest-emu-notes"
         notes.mkdir()
@@ -1076,7 +1076,7 @@ class TestDeadPidDirReaping:
         # Aged past every floor: the lstat gate, not the age floor,
         # must be what refuses the squat.
         os.utime(link, (_OLD, _OLD), follow_symlinks=False)
-        assert reap_dead_pid_dirs(tmp_path, "raptor-pytest-emu-") == []
+        assert _reap_dead_pid_dirs_guarded(tmp_path, "raptor-pytest-emu-") == []
         assert notes.is_dir()
         assert link.is_symlink()
         assert (victim / "data").read_text() == "precious"
@@ -1087,7 +1087,7 @@ class TestDeadPidDirReaping:
         patch_module_attribute(monkeypatch,
             tmp_reaper, 'os', "geteuid", lambda: os.getuid() + 1,
         )
-        assert tmp_reaper.reap_dead_pid_dirs(
+        assert tmp_reaper._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-emu-") == []
         assert d.is_dir()
 
@@ -1098,7 +1098,7 @@ class TestDeadPidDirReaping:
             raise RuntimeError("listdir exploded")
 
         patch_module_attribute(monkeypatch, tmp_reaper, 'os', "listdir", _boom)
-        assert tmp_reaper.reap_dead_pid_dirs(
+        assert tmp_reaper._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-emu-") == []
 
 
@@ -1271,7 +1271,7 @@ class TestPidSuffixDirReaping:
             return proc.pid
 
     def test_dead_suffixed_dir_reaped_live_kept(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         dead = self._sfx_dir(tmp_path, self._dead_pid())
         # Spawned child, not getppid(): under a namespaced battery the
         # controller is pid 1 and its name would be age-governed.
@@ -1281,7 +1281,7 @@ class TestPidSuffixDirReaping:
         )
         try:
             live = self._sfx_dir(tmp_path, owner.pid)
-            got = reap_dead_pid_dirs(
+            got = _reap_dead_pid_dirs_guarded(
                 tmp_path, "raptor-pytest-", pid_suffix=True)
             assert got == [dead]
             assert not dead.exists() and live.is_dir()
@@ -1290,7 +1290,7 @@ class TestPidSuffixDirReaping:
             owner.wait(timeout=10)
 
     def test_suffix_shape_is_strict(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         dead_pid = self._dead_pid()
         # No suffix separator / no tail / word segment: never matched
         # by the widened rule (the emu family and legacy random-only
@@ -1303,26 +1303,26 @@ class TestPidSuffixDirReaping:
         emu.mkdir()
         legacy = tmp_path / "raptor-pytest-aB3xZ0"
         legacy.mkdir()
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == []
         for d in (bare, emptytail, emu, legacy):
             assert d.is_dir()
 
     def test_without_flag_suffixed_names_untouched(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._sfx_dir(tmp_path, self._dead_pid())
-        assert reap_dead_pid_dirs(tmp_path, "raptor-pytest-") == []
+        assert _reap_dead_pid_dirs_guarded(tmp_path, "raptor-pytest-") == []
         assert d.is_dir()
 
     def test_symlink_squat_never_followed(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         victim = tmp_path / "victim"
         victim.mkdir()
         (victim / "keep").write_text("x")
         link = tmp_path / f"raptor-pytest-{self._dead_pid()}-sq"
         link.symlink_to(victim)
         os.utime(link, (_OLD, _OLD), follow_symlinks=False)
-        got = reap_dead_pid_dirs(
+        got = _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         # The lstat gate must refuse the squat OUTRIGHT — pin the
         # return value and the link's survival, not just the victim's
@@ -1338,33 +1338,33 @@ class TestPidSuffixDirReaping:
         # through the never-raises wrapper — silently no-op'd the
         # ENTIRE sweep (one-dir DoS, plantable by any local user in
         # sticky /tmp). The legit dead sibling must still reap.
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         poison = tmp_path / "raptor-pytest-²-x"
         poison.mkdir()
         dead = self._sfx_dir(tmp_path, self._dead_pid())
-        got = reap_dead_pid_dirs(
+        got = _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == [dead]
         assert not dead.exists() and poison.is_dir()
 
     def test_poison_digit_name_never_aborts_emu_sweep(self, tmp_path):
         # Same latent idiom on the exact-name branch (emu family).
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         poison = tmp_path / "raptor-pytest-emu-²"
         poison.mkdir()
         dead = tmp_path / f"raptor-pytest-emu-{self._dead_pid()}"
         dead.mkdir()
         os.utime(dead, (_OLD, _OLD))
-        got = reap_dead_pid_dirs(tmp_path, "raptor-pytest-emu-")
+        got = _reap_dead_pid_dirs_guarded(tmp_path, "raptor-pytest-emu-")
         assert got == [dead]
         assert poison.is_dir()
 
     def test_pid_zero_never_reaped(self, tmp_path):
         # kill(0, 0) probes the caller's own process group — pid 0
         # reads eternally live; exclude it outright.
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._sfx_dir(tmp_path, 0)
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == []
         assert d.is_dir()
 
@@ -1497,18 +1497,18 @@ class TestPidLivenessAgeFloor:
         return d
 
     def test_young_dead_dir_kept(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._dir(tmp_path, self._dead_pid(), age_s=60)
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == []
         assert d.is_dir()
 
     def test_old_dead_dir_still_reaped(self, tmp_path):
         # Two-direction guard: the floor must not neuter the sweep —
         # dead-session cleanup is why it exists.
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._dir(tmp_path, self._dead_pid(), age_s=2 * 3600)
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == [d]
         assert not d.exists()
 
@@ -1551,18 +1551,18 @@ class TestUnverifiableOwnerDirs:
         return d
 
     def test_old_pid_one_dir_reaped(self, tmp_path):
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._dir(tmp_path, 1, age_s=25 * 3600)
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == [d]
         assert not d.exists()
 
     def test_young_pid_one_dir_kept(self, tmp_path):
         # Past the dead floor but under the unverifiable floor: a
         # possibly-live namespaced session's own scratch survives.
-        from core.run.tmp_reaper import reap_dead_pid_dirs
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
         d = self._dir(tmp_path, 1, age_s=2 * 3600)
-        assert reap_dead_pid_dirs(
+        assert _reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == []
         assert d.is_dir()
 
@@ -1581,7 +1581,7 @@ class TestUnverifiableOwnerDirs:
 
         patch_module_attribute(monkeypatch, reaper_mod, 'os', "kill", recording_kill)
         self._dir(tmp_path, 1, age_s=25 * 3600)
-        reaper_mod.reap_dead_pid_dirs(
+        reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert not [p for p in calls if p <= 1]
 
@@ -1604,7 +1604,7 @@ class TestUnverifiableOwnerDirs:
         old = self._dir(tmp_path, eperm_pid, age_s=25 * 3600)
         young = self._dir(tmp_path, eperm_pid, age_s=2 * 3600,
                           name_tail="-young")
-        got = reaper_mod.reap_dead_pid_dirs(
+        got = reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == [old]
         assert not old.exists() and young.is_dir()
@@ -1623,7 +1623,7 @@ class TestUnverifiableOwnerDirs:
         patch_module_attribute(monkeypatch,
             reaper_mod, 'os', "geteuid", lambda: os.getuid() + 1)
         with caplog.at_level(_logging.INFO, logger="core.run.tmp_reaper"):
-            got = reaper_mod.reap_dead_pid_dirs(
+            got = reaper_mod._reap_dead_pid_dirs_guarded(
                 tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == []
         assert len(list(tmp_path.iterdir())) == 3
@@ -1644,7 +1644,7 @@ class TestUnverifiableOwnerDirs:
         d = self._dir(tmp_path, 1, age_s=25 * 3600)
         patch_module_attribute(monkeypatch, _storage_fault_consumer, 'shutil', 'rmtree', lambda *a, **kw: None)
         with caplog.at_level(_logging.INFO, logger="core.run.tmp_reaper"):
-            got = reaper_mod.reap_dead_pid_dirs(
+            got = reaper_mod._reap_dead_pid_dirs_guarded(
                 tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == []
         assert d.is_dir()
@@ -1698,7 +1698,7 @@ class TestMidSweepVanish:
             return real_kill(pid, sig)
 
         patch_module_attribute(monkeypatch, reaper_mod, 'os', "kill", vanishing_kill)
-        got = reaper_mod.reap_dead_pid_dirs(
+        got = reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == [sibling]  # only what THIS sweep removed
         assert not sibling.exists()
@@ -1726,7 +1726,7 @@ class TestMidSweepVanish:
             return real_rmtree(path, *args, **kwargs)
 
         patch_module_attribute(monkeypatch, _storage_fault_consumer, 'shutil', 'rmtree', racing_rmtree)
-        got = reaper_mod.reap_dead_pid_dirs(
+        got = reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == [target, sibling]  # newest-first delete order
         assert not target.exists() and not sibling.exists()
@@ -1779,7 +1779,7 @@ class TestPidNamespaceRefusal:
         d = tmp_path / f"raptor-pytest-{proc.pid}-oldsess"
         d.mkdir()
         os.utime(d, (_OLD, _OLD))
-        assert reaper_mod.reap_dead_pid_dirs(
+        assert reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True) == []
         assert d.is_dir()
 
@@ -1815,7 +1815,7 @@ class TestPidNamespaceRefusal:
                 return real_kill(pid, sig)
 
             patch_module_attribute(monkeypatch, reaper_mod, 'os', "kill", ns_blind_kill)
-            got = reaper_mod.reap_dead_pid_dirs(
+            got = reaper_mod._reap_dead_pid_dirs_guarded(
                 tmp_path, "raptor-pytest-", pid_suffix=True)
             assert got == []
             assert d.is_dir() and (d / "in-flight").exists()
@@ -1877,7 +1877,7 @@ class TestPidNamespaceRefusal:
         # floor, so a parent that happens to be pid 1 still keeps.
         aged = time.time() - 2 * 3600
         os.utime(live, (aged, aged))
-        got = reaper_mod.reap_dead_pid_dirs(
+        got = reaper_mod._reap_dead_pid_dirs_guarded(
             tmp_path, "raptor-pytest-", pid_suffix=True)
         assert got == [dead]
         assert not dead.exists()
@@ -1905,7 +1905,7 @@ class TestPidNamespaceRefusal:
             "print(json.dumps({\n"
             "    'in_child_ns': tmp_reaper._in_child_pid_ns(),\n"
             "    'reaped': [str(p) for p in tmp_reaper."
-            "reap_dead_pid_dirs(\n"
+            "_reap_dead_pid_dirs_guarded(\n"
             "        Path(sys.argv[1]), 'raptor-pytest-', "
             "pid_suffix=True)],\n"
             "}))\n"

@@ -51,7 +51,7 @@ BEDROCK_PROVIDER_SEGMENTS: tuple[str, ...] = (
 )
 
 
-def regional_prefix_of(model_id: str) -> str | None:
+def _regional_prefix_of(model_id: str) -> str | None:
     """The regional inference-profile prefix on ``model_id``, or
     ``None`` when the id is bare (``anthropic.claude-…``), an ARN, or
     otherwise unprefixed."""
@@ -72,7 +72,7 @@ def mantle_model_id(model_id: str) -> str:
     in Mantle shape (and anything unrecognisable, e.g. ARNs) pass
     through verbatim.
     """
-    prefix = regional_prefix_of(model_id)
+    prefix = _regional_prefix_of(model_id)
     if prefix:
         model_id = model_id[len(prefix):]
     if not model_id.startswith(BEDROCK_PROVIDER_SEGMENTS):
@@ -102,7 +102,7 @@ def bedrock_shaped_model_id(model_id: str) -> bool:
         return False
     if model_id.startswith("arn:aws:bedrock:"):
         return True
-    prefix = regional_prefix_of(model_id)
+    prefix = _regional_prefix_of(model_id)
     if prefix:
         # ``us.<vendor>.<model>`` -- Bedrock-shaped even for vendor
         # segments without a Family mapping (``amazon.``, ``ai21.``):
@@ -125,7 +125,7 @@ def prefix_region_mismatch(model_id: str, region: str) -> str | None:
     over time and a stale strict table would false-positive.
     ``global.`` never mismatches.
     """
-    prefix = regional_prefix_of(model_id)
+    prefix = _regional_prefix_of(model_id)
     if not prefix or prefix == BEDROCK_GLOBAL_PREFIX or not region:
         return None
     geo_region_starts = {
@@ -156,5 +156,4 @@ __all__ = [
     "bedrock_shaped_model_id",
     "mantle_model_id",
     "prefix_region_mismatch",
-    "regional_prefix_of",
 ]

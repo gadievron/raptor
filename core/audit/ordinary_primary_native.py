@@ -4,6 +4,11 @@ Only actual original lexical producers enroll this evidence. No decoded row,
 callback flag, equal response, cached response or constructed outcome can enroll.
 The historical completion/ACK consumer is deliberately absent in this epoch.
 """
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
 from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from .binary_endpoint_registry import (SEALED_CHECKER as _BINARY_CHECKER_BINDING,
     SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING,
@@ -97,13 +102,27 @@ _ISFINITE = math.isfinite
 _ABSENT_FIELD = object()
 
 
+class _DictionaryDescriptorProbe:
+    pass
+
+
+_SHARED_DICTIONARY_DESCRIPTOR = type.__getattribute__(
+    _DictionaryDescriptorProbe, '__dict__')['__dict__']
+if (type(_SHARED_DICTIONARY_DESCRIPTOR) is not GetSetDescriptorType
+        or _SHARED_DICTIONARY_DESCRIPTOR.__objclass__ is not object
+        or _SHARED_DICTIONARY_DESCRIPTOR.__name__ != '__dict__'):
+    _SHARED_DICTIONARY_DESCRIPTOR = None
+
+
 def _class_layout(cls, names):
     if type(cls) is not type:
         raise ValueError('ordinary_native_pure_class_metatype')
     mro = type.__getattribute__(cls, '__mro__')
     dictionary = type.__getattribute__(cls, '__dict__').get('__dict__')
     if (type(dictionary) is not GetSetDescriptorType
-            or dictionary.__objclass__ is not cls or dictionary.__name__ != '__dict__'):
+            or (dictionary.__objclass__ is not cls
+                    and not (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                             and dictionary.__objclass__ is object)) or dictionary.__name__ != '__dict__'):
         raise ValueError('ordinary_native_pure_original_dictionary_descriptor')
     rows = []
     for base in mro:
@@ -1314,7 +1333,7 @@ def original_affirmative_concern(evidence, receipt, outcome):
     status = dict.get(raw, 'status')
     mechanisms = _reasoned_mechanisms(dict.get(raw, 'hypothesis'), dict.get(raw, 'hypotheses'))
     normalized = _reasoned_mechanisms(fields['hypothesis'], fields['hypotheses'])
-    if (type(status) is not str or status not in ('finding', 'suspicious')
+    if (type(status) is not str or status not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS)
             or mechanisms is None or fields['status'] != status or normalized != mechanisms):
         return None
     return status, mechanisms

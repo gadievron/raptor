@@ -8,7 +8,6 @@ with an explicit elision marker.
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -21,11 +20,10 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "render_pr_body_block.py"
 
 @pytest.fixture(scope="module")
 def mod():
-    spec = importlib.util.spec_from_file_location(
-        "render_pr_body_block", _SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        spec.loader.exec_module(module)
+    with patch.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import render_pr_body_block as module
+    if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT:
+        raise ImportError("renderer belongs to a different source tree")
     return module
 
 

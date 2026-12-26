@@ -1,6 +1,11 @@
 """Offer already-ready, occurrence-bound context before one review reservation."""
 from __future__ import annotations
 
+from .callee_assessment_context import (
+    build_callee_assessment_bundle,
+    index_callee_outcomes,
+    snapshot_callee_declarations,
+)
 from .continuation_context import context_version
 
 
@@ -137,7 +142,6 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     """
     from collections import defaultdict
     from copy import deepcopy
-    from .callee_assessment_context import build_callee_assessment_bundle, snapshot_callee_declarations
     from .callee_review_context import render_callee_context
     from .context import _defend_identifier
     from core.evidence import format_evidence_prose
@@ -165,6 +169,8 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     owners.update(conditional_by_site)
     with result._lock:
         outcomes = tuple(result.outcomes)
+    outcome_index = (index_callee_outcomes(outcomes)
+                     if source_caller_keys is None and owners else None)
     grouped = defaultdict(list)
     for prior in outcomes:
         grouped[(prior.file, prior.function, prior.line)].append(prior)
@@ -195,7 +201,8 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
             continue
         bundle = (None if source_caller_keys is not None else build_callee_assessment_bundle(prior, outcomes, inventory=config.inventory,
             context_map=context_map, include_graph=config.propagate_constraints,
-            target_root=config.target_path, original_declarations=original_declarations))
+            target_root=config.target_path, original_declarations=original_declarations,
+            outcome_index=outcome_index))
         contributors = bundle.contributors if bundle is not None else ()
         scopes = tuple(item.review_input_scope for item in (prior, *contributors)
                        if item.review_input_scope is not None)

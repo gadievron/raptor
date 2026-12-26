@@ -170,6 +170,23 @@ class TestIncrementalTick:
         assert sum(1 for e in rows if e.function == "f1") == 1
         assert sum(1 for e in rows if e.function == "f2") == 1
 
+    def test_tick_does_not_change_published_outcome(self, monkeypatch, tmp_path):
+        config = _config(tmp_path)
+        outcome = _suspicious()
+        result = OrchestratorResult(suspicious=1, outcomes=[outcome])
+        original_fields = vars(outcome).copy()
+        calls = []
+        monkeypatch.setattr(
+            orch_mod, "_promote_suspicious_one",
+            lambda *args, **kwargs: calls.append(outcome) or None,
+        )
+
+        assert _incremental_promotion_tick(result, config) == 0
+        assert vars(outcome) == original_fields
+        assert result._incremental_ticked.get(id(outcome)) is outcome
+        assert _incremental_promotion_tick(result, config) == 0
+        assert calls == [outcome]
+
     def test_busy_tick_skips_without_claiming_window(
         self, monkeypatch, tmp_path,
     ):
@@ -181,7 +198,7 @@ class TestIncrementalTick:
         assert result._incremental_tick_lock.acquire(blocking=False)
         try:
             assert _incremental_promotion_tick(result, config) == 0
-            assert result.outcomes[0]._incr_ticked is False
+            assert result._incremental_ticked == {}
         finally:
             result._incremental_tick_lock.release()
         # The folded window is consumed by the next tick.

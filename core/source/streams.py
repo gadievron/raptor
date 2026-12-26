@@ -6,6 +6,7 @@ import os
 from typing import IO, ContextManager, TypeVar
 
 _T = TypeVar('_T')
+_TRACEBACK_GET = BaseException.__dict__['__traceback__'].__get__
 
 
 def _stream_method(resource, name):
@@ -37,7 +38,7 @@ def preserving_stream_error(resource: ContextManager[_T]) -> Iterator[_T]:
         yield stream
     except BaseException as primary:
         try:
-            exit_stream(type(primary), primary, primary.__traceback__)
+            exit_stream(type(primary), primary, _TRACEBACK_GET(primary, type(primary)))
         except BaseException as cleanup:
             try:
                 primary.add_note(f'Secondary stream cleanup failure: {type(cleanup).__name__}')

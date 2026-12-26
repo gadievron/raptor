@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import NotRequired, TypedDict, Unpack
 from unittest.mock import patch
 
 from core.concepts.compiler import (
@@ -11,7 +12,7 @@ from core.concepts.compiler import (
     _fixture_language,
     _infer_engine,
     _make_rule_id,
-    build_invariant_prompt,
+    _build_invariant_prompt,
     compile_invariant,
     compile_model,
 )
@@ -21,8 +22,32 @@ from core.concepts.model import DomainModel, Invariant
 # Fixtures
 # ------------------------------------------------------------------
 
-def _make_invariant(**overrides) -> Invariant:
-    defaults = {
+class _InvariantDefaults(TypedDict):
+    id: str
+    concept: str
+    statement: str
+    negation: str
+    description: str
+    evidence: list[str]
+    relevant_cwes: list[str]
+    confidence: str
+    mechanical_rule: NotRequired[str | None]
+
+
+class _InvariantOverrides(TypedDict, total=False):
+    id: str
+    concept: str
+    statement: str
+    negation: str
+    description: str
+    evidence: list[str]
+    relevant_cwes: list[str]
+    confidence: str
+    mechanical_rule: str | None
+
+
+def _make_invariant(**overrides: Unpack[_InvariantOverrides]) -> Invariant:
+    defaults: _InvariantDefaults = {
         "id": "inv-page-lock",
         "concept": "page-cache-ownership",
         "statement": "All callers of copy_page must hold page_lock",
@@ -57,24 +82,24 @@ def _stub_llm(response: dict | None = None):
 # ------------------------------------------------------------------
 
 class TestBuildInvariantPrompt:
-    # build_invariant_prompt returns the enveloped (user, system)
+    # _build_invariant_prompt returns the enveloped (user, system)
     # pair: invariant text / evidence / snippets in untrusted blocks
     # (user), CWEs and id in slots (user), task instructions in the
     # system text.
     def test_includes_statement_and_negation(self):
         inv = _make_invariant()
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "All callers of copy_page must hold page_lock" in user
         assert "does not hold page_lock" in user
 
     def test_includes_engine(self):
         inv = _make_invariant()
-        _user, system = build_invariant_prompt(inv, "coccinelle")
+        _user, system = _build_invariant_prompt(inv, "coccinelle")
         assert "coccinelle" in system
 
     def test_includes_cwes(self):
         inv = _make_invariant(relevant_cwes=["CWE-362", "CWE-416"])
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "CWE-362" in user
         assert "CWE-416" in user
 
@@ -82,20 +107,20 @@ class TestBuildInvariantPrompt:
         inv = _make_invariant(
             evidence=["mm/filemap.c:1234 - with lock", "mm/swap.c:56 - also locked"],
         )
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "mm/filemap.c:1234" in user
         assert "mm/swap.c:56" in user
 
     def test_caps_evidence_at_5(self):
         inv = _make_invariant(evidence=[f"file{i}.c:1 - ev" for i in range(10)])
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "file4.c" in user
         assert "file5.c" not in user
         assert "5 more" in user
 
     def test_retry_feedback(self):
         inv = _make_invariant()
-        user, system = build_invariant_prompt(
+        user, system = _build_invariant_prompt(
             inv, "semgrep", retry_feedback="rule too broad",
         )
         assert "RETRY" in system
@@ -103,12 +128,12 @@ class TestBuildInvariantPrompt:
 
     def test_no_description(self):
         inv = _make_invariant(description="")
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "invariant-context" not in user
 
     def test_no_cwes(self):
         inv = _make_invariant(relevant_cwes=[])
-        user, _system = build_invariant_prompt(inv, "semgrep")
+        user, _system = _build_invariant_prompt(inv, "semgrep")
         assert "relevant_cwes" not in user
 
 
@@ -124,14 +149,14 @@ class TestFixtureLanguageInPrompt:
 
     def test_python_evidence_asks_for_python_fixtures(self):
         inv = _make_invariant(evidence=["src/auth.py:42 - check"])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert "parseable Python code" in system
         assert "parseable C code" not in system
         assert "#include" not in system
 
     def test_coccinelle_asks_for_c_fixtures(self):
         inv = _make_invariant(evidence=["src/auth.py:42 - check"])
-        _user, system = build_invariant_prompt(inv, "coccinelle")
+        _user, system = _build_invariant_prompt(inv, "coccinelle")
         # Coccinelle always executes fixtures as .c regardless of
         # evidence extension.
         assert "parseable C code" in system
@@ -139,32 +164,32 @@ class TestFixtureLanguageInPrompt:
 
     def test_c_evidence_with_semgrep_asks_for_c(self):
         inv = _make_invariant(evidence=["mm/filemap.c:1234 - lock held"])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert "parseable C code" in system
         assert "no #include headers" in system
 
     def test_cpp_evidence_asks_for_cpp(self):
         inv = _make_invariant(evidence=["src/engine.cpp:7 - guarded"])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert "parseable C++ code" in system
         assert "no #include headers" in system
 
     def test_go_evidence_asks_for_go(self):
         inv = _make_invariant(evidence=["pkg/server.go:88 - checked"])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert "parseable Go code" in system
         assert "#include" not in system
 
     def test_no_evidence_defaults_to_python(self):
         # _fixture_ext falls back to .py, so the prompt must too.
         inv = _make_invariant(evidence=[])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert "parseable Python code" in system
         assert "parseable C code" not in system
 
     def test_unknown_extension_names_the_extension(self):
         inv = _make_invariant(evidence=["src/thing.weird:3 - site"])
-        _user, system = build_invariant_prompt(inv, "semgrep")
+        _user, system = _build_invariant_prompt(inv, "semgrep")
         assert ".weird source file" in system
         assert "parseable C code" not in system
 
@@ -181,7 +206,7 @@ class TestFixtureLanguageInPrompt:
             inv = _make_invariant(evidence=evidence)
             ext = _fixture_ext(inv, engine)
             assert _fixture_language(ext) == lang
-            _user, system = build_invariant_prompt(inv, engine)
+            _user, system = _build_invariant_prompt(inv, engine)
             assert f"parseable {lang} code" in system
 
 
@@ -649,7 +674,7 @@ class TestCopyFail:
 
     def test_prompt_captures_ownership_semantics(self):
         inv = _copyfail_invariant()
-        user, system = build_invariant_prompt(inv, "coccinelle")
+        user, system = _build_invariant_prompt(inv, "coccinelle")
         assert "Page-cache pages must not be written to" in user
         assert "Writing through a shared page" in user
         assert "CWE-416" in user

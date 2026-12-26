@@ -16,7 +16,7 @@ def test_nan_limit_cannot_process_the_entire_walk(tmp_path, monkeypatch):
         processed.append(pair.fix_hash)
         return module.WalkResult(pair.fix_hash, "ok", 1, 0)
 
-    monkeypatch.setattr(module, "process_pair", owned_process)
+    monkeypatch.setattr(module, "_process_pair", owned_process)
     failure = None
     try:
         module.walk(tmp_path / "metadata", tmp_path / "results.sqlite", work_dir=tmp_path / "work", limit=float("nan"), log=lambda *_args: None)
@@ -36,7 +36,7 @@ def test_invalid_limits_refuse_before_database_access(tmp_path, limit, entry):
         if entry == "walk":
             module.walk(tmp_path / "missing-metadata", results, work_dir=work, limit=limit)
         else:
-            module.promote_misses(results, work_dir=work, limit=limit)
+            module._promote_misses(results, work_dir=work, limit=limit)
     assert not results.exists() and not work.exists()
 
 
@@ -50,7 +50,7 @@ def test_integer_budgets_keep_existing_processing_counts(tmp_path, monkeypatch, 
         processed.append(pair.fix_hash)
         return module.WalkResult(pair.fix_hash, "ok", 1, 0)
 
-    monkeypatch.setattr(module, "process_pair", owned_process)
+    monkeypatch.setattr(module, "_process_pair", owned_process)
     results = tmp_path / "results.sqlite"
     if entry == "walk":
         monkeypatch.setattr(module, "load_pairs", lambda *a, **k: pairs)
@@ -61,6 +61,6 @@ def test_integer_budgets_keep_existing_processing_counts(tmp_path, monkeypatch, 
             connection.execute(module._SCHEMA)
             for pair in pairs:
                 module._record(connection, pair, module.WalkResult(pair.fix_hash, "ok", 0, 0))
-        summary = module.promote_misses(results, work_dir=tmp_path / "work", limit=limit, log=lambda *_: None)
+        summary = module._promote_misses(results, work_dir=tmp_path / "work", limit=limit, log=lambda *_: None)
         assert summary == {"candidates": 3, "promoted": expected}
     assert len(processed) == expected

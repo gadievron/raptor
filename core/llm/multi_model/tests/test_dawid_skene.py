@@ -30,9 +30,9 @@ from core.llm.multi_model.dawid_skene import (
 )
 from core.llm.multi_model.panel_log import PanelRecord
 from core.llm.scorecard.priors import (
-    jeffreys_prior,
+    _jeffreys_prior,
     uniform_prior,
-    weak_informative_prior,
+    _weak_informative_prior,
 )
 
 
@@ -209,7 +209,7 @@ def test_strong_prior_pulls_posteriors_toward_prior_mean():
     """A weak-informative prior centred at 0.1 with high strength
     should pull posteriors down even on a unanimous-positive panel."""
     records = _unanimous_panel(n_pos=5, n_neg=0, models=["m1", "m2"])
-    strong_prior = weak_informative_prior(mean=0.1, strength=100.0)
+    strong_prior = _weak_informative_prior(mean=0.1, strength=100.0)
     result = estimate(records, strong_prior, decision_class="dc")
     # All P-findings: prior pulls hard, posterior nowhere near 1.
     for f in result.findings:
@@ -283,7 +283,7 @@ def test_jeffreys_prior_does_not_crash():
     update must stay in (0, 1) — that's the whole reason we use
     posterior-mean and not MAP. This test asserts no boundary collapse."""
     records = _unanimous_panel(n_pos=5, n_neg=5, models=["m1", "m2"])
-    result = estimate(records, jeffreys_prior(), decision_class="dc")
+    result = estimate(records, _jeffreys_prior(), decision_class="dc")
     for r in result.model_reliabilities:
         assert 0.0 < r.alpha < 1.0
         assert 0.0 < r.beta < 1.0
@@ -331,7 +331,7 @@ def test_partitioned_falls_back_to_default_prior():
     records = _unanimous_panel(
         n_pos=5, n_neg=5, models=["m1", "m2"], decision_class="orphan",
     )
-    strong_prior = weak_informative_prior(mean=0.5, strength=200.0)
+    strong_prior = _weak_informative_prior(mean=0.5, strength=200.0)
     results = estimate_partitioned(
         records,
         priors={},  # empty — every class uses default

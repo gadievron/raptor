@@ -703,7 +703,7 @@ def cmd_summary(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_recommend(args: argparse.Namespace) -> int:
+def _cmd_recommend(args: argparse.Namespace) -> int:
     """Pick the model an operator should route a `decision_class` to: cheapest
     trusted-by-the-data, with the runners-up listed. Combines per-(model, dc)
     reliability (max_miss% from the cheap-tier slot) with the model's overall
@@ -807,7 +807,7 @@ def cmd_recommend(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_chain_closure(args: argparse.Namespace) -> int:
+def _cmd_chain_closure(args: argparse.Namespace) -> int:
     """Rank models by chain-closure success rate for a given
     exploit_chain_closure decision_class.
 
@@ -1419,7 +1419,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float, default=None, metavar="DAYS",
         help="weight recent behaviour (half-life in days); same as `list --freshness`",
     )
-    p_rec.set_defaults(handler=cmd_recommend)
+    p_rec.set_defaults(handler=_cmd_recommend)
     add_report_arguments(p_rec)
 
     # chain-closure — rank models by /exploit chain-closure success
@@ -1441,7 +1441,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float, default=None, metavar="DAYS",
         help="weight recent behaviour (half-life in days)",
     )
-    p_cc.set_defaults(handler=cmd_chain_closure)
+    p_cc.set_defaults(handler=_cmd_chain_closure)
     add_report_arguments(p_cc)
 
     # compare

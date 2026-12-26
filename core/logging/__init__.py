@@ -55,7 +55,7 @@ NOISY_THIRD_PARTY_LOGGERS: tuple[str, ...] = (
 )
 
 
-def quiet_third_party_loggers() -> None:
+def _quiet_third_party_loggers() -> None:
     """Raise noisy third-party SDK loggers to WARNING.
 
     Called by both logging-setup chokepoints (``RaptorLogger``
@@ -363,7 +363,7 @@ class RaptorLogger:
             # cap the known-noisy SDK loggers so infrastructure
             # identifiers (IAM role names, endpoints) stay out of run
             # streams and the audit trail.
-            quiet_third_party_loggers()
+            _quiet_third_party_loggers()
 
             RaptorLogger._initialized = True
 
@@ -562,7 +562,7 @@ def get_logger(name: str | None = None) -> "logging.Logger":
     return logging.getLogger(safe_name)
 
 
-def set_console_log_level(level: int, *, include_root: bool = False) -> None:
+def _set_console_log_level(level: int, *, include_root: bool = False) -> None:
     """Set operator-facing console verbosity without touching file audit logs."""
     # Ensure RAPTOR handlers exist before mutating them.
     RaptorLogger()
@@ -610,7 +610,7 @@ def configure_cli_logging(
             handler.setFormatter(EscapingConsoleFormatter(fmt))
     # Standalone CLIs get the same third-party SDK cap as run streams
     # (infrastructure identifiers in botocore/urllib3 INFO lines).
-    quiet_third_party_loggers()
+    _quiet_third_party_loggers()
 
 
 def configure_run_logging(log_level: str | None, verbose: bool) -> None:
@@ -630,6 +630,6 @@ def configure_run_logging(log_level: str | None, verbose: bool) -> None:
                 f"{', '.join(CONSOLE_LOG_LEVELS)}"
             )
             raise ValueError(msg)
-        set_console_log_level(getattr(logging, name), include_root=True)
+        _set_console_log_level(getattr(logging, name), include_root=True)
     elif verbose:
-        set_console_log_level(logging.DEBUG, include_root=True)
+        _set_console_log_level(logging.DEBUG, include_root=True)

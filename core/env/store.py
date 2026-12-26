@@ -44,7 +44,7 @@ def save_run_spec(spec: EnvironmentSpec, output_dir: str | Path) -> Path:
     return path
 
 
-def load_run_spec(output_dir: str | Path) -> EnvironmentSpec | None:
+def _load_run_spec(output_dir: str | Path) -> EnvironmentSpec | None:
     """Load a run's spec, or None when the run recorded none."""
     path = Path(output_dir) / RUN_SPEC_FILENAME
     if not path.is_file():

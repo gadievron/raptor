@@ -733,7 +733,7 @@ def _load_edge_obligations(out_dir: Path) -> dict[str, Any] | None:
     reviewed_keys: set[str] = set()
     findings: list[dict[str, Any]] = []
     try:
-        from core.audit.edge_review import edge_key
+        from core.audit.edge_review import _edge_key
         from core.coverage.journal import load_entries
         # Latest entry per edge key BEFORE classifying (same discipline
         # as _load_review_state): the journal is append-only, so a
@@ -756,7 +756,7 @@ def _load_edge_obligations(out_dir: Path) -> dict[str, Any] | None:
                     "cwe": entry.cwe,
                 })
         unreviewed = [
-            r for r in tier1 if edge_key(r) not in reviewed_keys
+            r for r in tier1 if _edge_key(r) not in reviewed_keys
         ]
     except Exception:  # noqa: BLE001 — journal read is best-effort
         logger.debug("edge journal summary failed", exc_info=True)

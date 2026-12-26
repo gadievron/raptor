@@ -1201,6 +1201,8 @@ def _run_afl_matrix(ctx: Ctx, env: dict) -> dict:
     afl_runner sandbox shape."""
     work = str(ctx.out_dir("tool-matrix-afl"))
     aflcc = shutil.which("afl-clang-fast") or shutil.which("afl-gcc")
+    if aflcc is None:
+        raise FileNotFoundError("Neither afl-clang-fast nor afl-gcc is installed")
     src = ctx.fixture / "native" / "main.c"
     binp = f"{work}/afl-target"
     build = subprocess.run(

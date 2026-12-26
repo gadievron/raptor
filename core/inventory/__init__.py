@@ -275,7 +275,7 @@ def _sharded_index_path(checklist_path: "Path") -> "Path":
 
 
 def _read_file_hardened(
-    path: "Path", max_bytes: int, what: str,
+    path: "Path", max_bytes: int, what: str, *, original_record_out=None,
 ) -> bytes:
     """Bounded O_NOFOLLOW read of an index/shard file.
 
@@ -284,6 +284,11 @@ def _read_file_hardened(
     referenced by the index, so an unreadable one is an integrity
     failure, not an absent optional file.
     """
+    if original_record_out is not None:
+        from core.audit._record_input import read_original_record_bytes
+        return read_original_record_bytes(
+            path, out_dir=original_record_out, max_bytes=max_bytes, nofollow=True,
+        )
     from core.source import read_bytes_capped
 
     read = read_bytes_capped(path, max_bytes)
@@ -302,7 +307,7 @@ def _read_file_hardened(
 
 def _load_checklist_index(
     index_path: "Path",
-    *, frame_sink: "Callable[[str], None] | None" = None,
+    *, frame_sink: "Callable[[str], None] | None" = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Load + validate ``checklist/index.json``.
 
@@ -314,9 +319,13 @@ def _load_checklist_index(
     """
     from core.json import loads
 
-    raw = _read_file_hardened(
+    raw = (_read_file_hardened(
         index_path, _MAX_CHECKLIST_INDEX_BYTES, "checklist index",
-    )
+
+    ) if original_record_out is None else _read_file_hardened(
+        index_path, _MAX_CHECKLIST_INDEX_BYTES, "checklist index",
+        original_record_out=original_record_out,
+    ))
     try:
         index = loads(raw)
     except Exception as exc:  # noqa: BLE001 — intake containment boundary
@@ -397,9 +406,12 @@ def _load_checklist_index(
     # the legacy tier with a warning.
     from . import checklist_frame_mac
 
-    provenance = checklist_frame_mac.frame_provenance(
+    provenance = (checklist_frame_mac.frame_provenance(
         index, checklist_frame_mac.frame_binding(index_path.parent.parent),
-        checklist_frame_mac.FORM_SHARDED)
+        checklist_frame_mac.FORM_SHARDED) if original_record_out is None else
+        checklist_frame_mac.frame_provenance(
+            index, _record_frame_binding(index_path.parent.parent, original_record_out),
+            checklist_frame_mac.FORM_SHARDED, original_record_out=original_record_out))
     if frame_sink is not None:
         frame_sink(provenance)
     if provenance == checklist_frame_mac.FRAME_TAMPERED:
@@ -417,7 +429,7 @@ def _load_checklist_index(
 
 
 def _read_shard_files(
-    shard_dir: "Path", row: dict[str, Any],
+    shard_dir: "Path", row: dict[str, Any], *, original_record_out=None,
 ) -> list[Any]:
     """Read + verify one shard, returning its ``files`` list.
 
@@ -430,9 +442,13 @@ def _read_shard_files(
 
     name = row["path"]
     declared = row["bytes"]
-    data = _read_file_hardened(
+    data = (_read_file_hardened(
         shard_dir / name, declared, f"checklist shard {name}",
-    )
+
+    ) if original_record_out is None else _read_file_hardened(
+        shard_dir / name, declared, f"checklist shard {name}",
+        original_record_out=original_record_out,
+    ))
     if len(data) != declared:
         raise ChecklistIntegrityError(
             f"checklist shard {name}: {len(data)} bytes on disk, "
@@ -460,7 +476,7 @@ def _read_shard_files(
 
 def _load_sharded_checklist(
     checklist_path: "Path",
-    *, frame_sink: "Callable[[str], None] | None" = None,
+    *, frame_sink: "Callable[[str], None] | None" = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Merge a sharded checklist back into the single in-memory dict.
 
@@ -469,12 +485,15 @@ def _load_sharded_checklist(
     :func:`_load_checklist_index`.
     """
     shard_dir = _sharded_dir_for(checklist_path)
-    index = _load_checklist_index(
-        shard_dir / CHECKLIST_INDEX_NAME, frame_sink=frame_sink)
+    index = (_load_checklist_index(
+        shard_dir / CHECKLIST_INDEX_NAME, frame_sink=frame_sink,
+        ) if original_record_out is None else _load_checklist_index(
+        shard_dir / CHECKLIST_INDEX_NAME, frame_sink=frame_sink,
+        original_record_out=original_record_out))
     merged: dict[str, Any] = dict(index["meta"])
     files: list[Any] = []
     for row in index["shards"]:
-        files.extend(_read_shard_files(shard_dir, row))
+        files.extend((_read_shard_files(shard_dir, row, ) if original_record_out is None else _read_shard_files(shard_dir, row, original_record_out=original_record_out)))
     merged["files"] = files
     return merged
 
@@ -1210,7 +1229,7 @@ def checklist_exists(output_dir: "str | Path") -> bool:
 
 def _single_file_frame_gate(
     data: dict[str, Any], checklist_path: "Path", what: str,
-    *, frame_sink: "Callable[[str], None] | None" = None,
+    *, frame_sink: "Callable[[str], None] | None" = None, original_record_out=None,
 ) -> bool:
     """Frame-authentication gate for a loaded single-file checklist.
 
@@ -1231,9 +1250,12 @@ def _single_file_frame_gate(
     """
     from . import checklist_frame_mac
 
-    provenance = checklist_frame_mac.frame_provenance(
+    provenance = (checklist_frame_mac.frame_provenance(
         data, checklist_frame_mac.frame_binding(checklist_path.parent),
-        checklist_frame_mac.FORM_SINGLE)
+        checklist_frame_mac.FORM_SINGLE) if original_record_out is None else
+        checklist_frame_mac.frame_provenance(
+            data, _record_frame_binding(checklist_path.parent, original_record_out),
+            checklist_frame_mac.FORM_SINGLE, original_record_out=original_record_out))
     if frame_sink is not None:
         frame_sink(provenance)
     if provenance == checklist_frame_mac.FRAME_TAMPERED:
@@ -1253,7 +1275,7 @@ def _single_file_frame_gate(
 
 def read_checklist(
     output_dir: "str | Path",
-    *, frame_sink: "Callable[[str], None] | None" = None,
+    *, frame_sink: "Callable[[str], None] | None" = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Read the checklist under the writers' flock + symlink resolution.
 
@@ -1291,17 +1313,30 @@ def read_checklist(
     instead of re-deriving the frame themselves.
     """
     from core.json import load_json
+    if original_record_out is not None:
+        from core.audit._record_input import _original_input_owner
+        _original_input_owner(original_record_out)
 
     # Missing slot → {} without side effects (_resolve_checklist_path
     # would mkdir the output dir, which a pure read must not do).
-    if not _checklist_slot_present(output_dir):
-        return {}
-    checklist_path = _resolve_checklist_path(output_dir)
-    with _checklist_lock(checklist_path, create=False):
-        if _sharded_index_path(checklist_path).is_file():
+    if original_record_out is None:
+        if not _checklist_slot_present(output_dir):
+            return {}
+        checklist_path = _resolve_checklist_path(output_dir)
+        original_sharded = None
+    else:
+        plan = _original_checklist_read_plan(output_dir, original_record_out)
+        if plan is None:
+            return {}
+        checklist_path, original_sharded = plan
+    with _record_metadata_read_lock(checklist_path, original_record_out):
+        if (_sharded_index_path(checklist_path).is_file() if original_record_out is None else original_sharded):
             try:
-                return _load_sharded_checklist(
-                    checklist_path, frame_sink=frame_sink)
+                return (_load_sharded_checklist(
+                    checklist_path, frame_sink=frame_sink,
+                    ) if original_record_out is None else _load_sharded_checklist(
+                    checklist_path, frame_sink=frame_sink,
+                    original_record_out=original_record_out))
             except ChecklistIntegrityError as exc:
                 logger.warning(
                     "read_checklist: sharded checklist at %s refused "
@@ -1309,16 +1344,21 @@ def read_checklist(
                     _sharded_dir_for(checklist_path), exc,
                 )
                 return {}
-        data = load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES)
+        data = (load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES,
+                         ) if original_record_out is None else load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES,
+                         original_record_out=original_record_out, original_record_required=True))
     if not isinstance(data, dict):
         return {}
-    if not _single_file_frame_gate(
-            data, checklist_path, "read_checklist", frame_sink=frame_sink):
+    if not (_single_file_frame_gate(
+            data, checklist_path, "read_checklist", frame_sink=frame_sink)
+            if original_record_out is None else _single_file_frame_gate(
+                data, checklist_path, "read_checklist", frame_sink=frame_sink,
+                original_record_out=original_record_out)):
         return {}
     return data
 
 
-def read_checklist_meta(output_dir: "str | Path") -> dict[str, Any]:
+def read_checklist_meta(output_dir: "str | Path", *, original_record_out=None) -> dict[str, Any]:
     """The checklist's top-level metadata (every key except ``files``).
 
     For a sharded checklist this reads ONLY the index manifest — the
@@ -1328,14 +1368,27 @@ def read_checklist_meta(output_dir: "str | Path") -> dict[str, Any]:
     not separable on disk) and strip ``files``. Returns ``{}`` on
     missing/refused, like :func:`read_checklist`.
     """
-    if not _checklist_slot_present(output_dir):
-        return {}
-    checklist_path = _resolve_checklist_path(output_dir)
-    with _checklist_lock(checklist_path, create=False):
-        if _sharded_index_path(checklist_path).is_file():
+    if original_record_out is not None:
+        from core.audit._record_input import _original_input_owner
+        _original_input_owner(original_record_out)
+    if original_record_out is None:
+        if not _checklist_slot_present(output_dir):
+            return {}
+        checklist_path = _resolve_checklist_path(output_dir)
+        original_sharded = None
+    else:
+        plan = _original_checklist_read_plan(output_dir, original_record_out)
+        if plan is None:
+            return {}
+        checklist_path, original_sharded = plan
+    with _record_metadata_read_lock(checklist_path, original_record_out):
+        if (_sharded_index_path(checklist_path).is_file() if original_record_out is None else original_sharded):
             try:
-                index = _load_checklist_index(
-                    _sharded_index_path(checklist_path))
+                index = (_load_checklist_index(
+                    _sharded_index_path(checklist_path),
+                    ) if original_record_out is None else _load_checklist_index(
+                    _sharded_index_path(checklist_path),
+                    original_record_out=original_record_out))
             except ChecklistIntegrityError as exc:
                 logger.warning(
                     "read_checklist_meta: sharded checklist at %s "
@@ -1350,11 +1403,16 @@ def read_checklist_meta(output_dir: "str | Path") -> dict[str, Any]:
             return {k: v for k, v in index["meta"].items()
                     if k != "files"}
         from core.json import load_json
-        data = load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES)
+        data = (load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES,
+                         ) if original_record_out is None else load_json(checklist_path, max_bytes=_MAX_CHECKLIST_BYTES,
+                         original_record_out=original_record_out, original_record_required=True))
     if not isinstance(data, dict):
         return {}
-    if not _single_file_frame_gate(data, checklist_path,
-                                   "read_checklist_meta"):
+    if not (_single_file_frame_gate(data, checklist_path,
+                                    "read_checklist_meta")
+            if original_record_out is None else _single_file_frame_gate(
+                data, checklist_path, "read_checklist_meta",
+                original_record_out=original_record_out)):
         return {}
     return {k: v for k, v in data.items() if k != "files"}
 
@@ -1483,3 +1541,49 @@ def update_checklist(
             stamp_provenance(updated, "core-inventory", untrusted=False,
                              overwrite_generator=False)
         _write_checklist_locked(checklist_path, updated)
+
+
+def _record_frame_binding(slot_dir, original_record_out):
+    if original_record_out is None:
+        from .checklist_frame_mac import frame_binding
+        return frame_binding(slot_dir)
+    from core.audit._record_input import original_record_resolve
+    return str(original_record_resolve(slot_dir, out_dir=original_record_out))
+
+def _original_checklist_read_plan(output_dir, original_record_out):
+    """Choose a strict read form once; never create directories or hide faults.
+
+    A selected file is required through its later open. Genuine absence and
+    contained dangling project links without either form remain optional.
+    This plan is not a filesystem snapshot or a payload-admission token.
+    """
+    from pathlib import Path
+    import stat
+    from core.audit._record_input import (
+        original_record_path_status, original_record_resolve, original_record_resolved_status,
+    )
+    base = Path(output_dir) / "checklist.json"
+    info = original_record_path_status(base, out_dir=original_record_out, follow_symlinks=False)
+    selected = base
+    if info is not None and stat.S_ISLNK(info.st_mode):
+        selected, info = original_record_resolved_status(base, out_dir=original_record_out)
+        output = original_record_resolve(output_dir, out_dir=original_record_out)
+        if not (selected == output.parent / "checklist.json" or selected.is_relative_to(output)):
+            raise ChecklistPathError("original checklist symlink escapes the permitted slots")
+    index = original_record_path_status(
+        _sharded_index_path(selected), out_dir=original_record_out,
+        follow_symlinks=False,
+    )
+    if index is not None:
+        if not stat.S_ISREG(index.st_mode):
+            raise ChecklistPathError("original checklist index must be a regular file")
+        return selected, True
+    if info is None:
+        return None
+    return selected, False
+
+def _record_metadata_read_lock(checklist_path, original_record_out):
+    if original_record_out is None:
+        return _checklist_lock(checklist_path, create=False)
+    from core.audit._record_input import original_record_checklist_read_lock
+    return original_record_checklist_read_lock(checklist_path, out_dir=original_record_out)

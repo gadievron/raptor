@@ -53,6 +53,7 @@ def _index_rows(proj: Path) -> list[dict]:
 
 
 class TestUnmarkNormalisesSpellings:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_unmark_with_equivalent_spelling_removes_entry(self, tmp_path):
         proj, run = _project(tmp_path)
         # Mark with the canonical inventory spelling plus an unrelated item.
@@ -71,6 +72,7 @@ class TestUnmarkNormalisesSpellings:
         # The unrelated entry is untouched.
         assert _llm_functions(run) == [("src/util.c", "helper")]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_unmark_withdraws_journaled_mark(self, tmp_path):
         proj, run = _project(tmp_path)
         r = _run(str(run), "--mark", "./src/auth.c:check_pw",
@@ -95,6 +97,7 @@ class TestUnmarkNormalisesSpellings:
 
 
 class TestMarkFileStructuredEntries:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_item_name_with_colons_survives(self, tmp_path):
         proj, run = _project(tmp_path)
         mark_file = tmp_path / "marks.json"
@@ -169,6 +172,7 @@ class TestMarkUnmarkLocking:
     lock helper creates a sibling .lock file; its presence after a
     mark is the observable witness that the lock engaged."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_mark_takes_the_record_lock(self, tmp_path: Path):
         _proj, run = _project(tmp_path)
         res = _run(str(run), "--mark", "src/auth.c:check_pw",
@@ -190,6 +194,7 @@ class TestMarkUnmarkLocking:
 
 
 class TestMarkReplacesUnverifiedRow:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_operator_mark_restamps_existing_unstamped_row(
         self, tmp_path,
     ):
@@ -218,6 +223,7 @@ class TestMarkReplacesUnverifiedRow:
             rows[0], "llm") == journal_mac.ROW_VERIFIED
         assert "planted_key" not in rows[0]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_operator_mark_never_restamps_other_rows(self, tmp_path):
         """Marking one function leaves a planted row for a DIFFERENT
         function unstamped — no blanket record re-stamp."""
@@ -238,6 +244,7 @@ class TestMarkReplacesUnverifiedRow:
         assert journal_mac.coverage_row_provenance(
             by_func["check_pw"], "llm") == journal_mac.ROW_VERIFIED
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_operator_remark_of_verified_row_is_a_noop(self, tmp_path):
         """A verified row re-marked stays byte-identical — no token
         churn (re-minting is only for rows that do not verify)."""
@@ -320,6 +327,7 @@ class TestMarkRowProvenance:
         assert withdrawals and all(
             row.get("model") == "agent-mark" for row in withdrawals)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_journaled_mark_records_invocation_context(self, tmp_path):
         # The /annotate guarantee holds for marks: the full context
         # rides the journaled row BODY (an existing MAC-covered

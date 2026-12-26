@@ -134,7 +134,7 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
-def _load_or_create_key() -> bytes | None:
+def _legacy_load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
@@ -143,6 +143,40 @@ def _load_or_create_key() -> bytes | None:
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=_read_existing_key)
+
+def _load_or_create_key() -> bytes | None:
+    """Original ambient creator joins the Linux material-writer protocol.
+
+    This adds stable sidecar I/O on Linux; it does not migrate or replace
+    keys, select a custom root, or authorize ambient creation in strict
+    selected custody. Non-Linux retains the original creator route.
+    """
+    mac_key._require_explicit_original_descriptor_scope(None)
+    import sys
+    if sys.platform != "linux":
+        return _legacy_load_or_create_key()
+    from core.coverage import journal_mac
+    from core.security._journal_material_lock import JournalMaterialLockRefused
+    from core.security.file_policy import FilePermissionRefused
+    scope = journal_mac._verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot create purpose keys"))
+    material = journal_mac._JOURNAL_MATERIAL.get()
+    if material is not None and material._journal_descriptor_scope is not None:
+        material._fail(mac_key.ExistingKeyRefused("ambient purpose creator inside selected custody refused"))
+    key_path = _key_path()
+    data_home = key_path.parent.parent
+    try:
+        with journal_mac._journal_material_use(data_home, writer=True):
+            if _key_path() != key_path:
+                raise mac_key.ExistingKeyRefused("purpose key path changed before writer use")
+            key = _legacy_load_or_create_key()
+            if _key_path() != key_path:
+                raise mac_key.ExistingKeyRefused("purpose key path changed during writer use")
+            return key
+    except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+        return None
+
 
 
 def key_usable() -> bool:
@@ -179,18 +213,33 @@ def _mint(fields: Mapping[str, object]) -> str | None:
     return hmac.new(key, _canonical(fields), hashlib.sha256).hexdigest()
 
 
-def _verify(fields: Mapping[str, object], token: object) -> bool:
-    """Whether *token* is a valid MAC over *fields* under this
-    install's key. Constant-time; never raises — any failure is the
-    caller's degrade path."""
+def _verify(fields: Mapping[str, object], token: object, *, original_record_out=None) -> bool:
+    """Verify using existing material only; never mint or create a key.
+
+    Ordinary callers retain best-effort Exception-to-False behaviour (including
+    ordinary budget exceptions). Original record callers preserve required
+    failures through their genuine owner instead of optional-target fallback.
+    """
+    def verify_existing():
+        key = _verification_key(original_record_out)
+        if not token or not isinstance(token, str):
+            return False
+        if not isinstance(key, bytes) or len(key) != _KEY_LEN:
+            return False
+        expected = hmac.new(key, _canonical(fields), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, token.strip().lower())
+
+    if original_record_out is not None:
+        owner, _scope, _path = _original_record_key_path(original_record_out)
+        try:
+            return verify_existing()
+        except BaseException as error:
+            owner._fail(error)
     if not token or not isinstance(token, str):
         return False
     try:
-        expected = _mint(fields)
-        if expected is None:
-            return False
-        return hmac.compare_digest(expected, token.strip().lower())
-    except Exception:  # noqa: BLE001 — verification failure is the degrade path, never an error
+        return verify_existing()
+    except Exception:  # noqa: BLE001 — legacy verification degrades on ordinary failure
         return False
 
 
@@ -447,28 +496,22 @@ def stamp_target_path(record: dict[str, Any], out_dir: Path) -> None:
 
 
 def verified_target_path(
-    record: Mapping[str, Any], out_dir: Path,
+    record: Mapping[str, Any], out_dir: Path, *, original_record_out=None,
 ) -> str | None:
     """The record's sealed ``target_path`` when its stamp verifies for
     THIS run dir under THIS install's key, else None — for unstamped
     (legacy pre-upgrade / foreign / attacker-rewritten) records, for a
     stamp copied from another run dir, and on any verification failure.
-    Never raises: None is the caller's degrade path (the gates treat
-    the target as unrecorded or refuse, per their own posture)."""
-    if not isinstance(record, Mapping):
-        return None
-    value = record.get("target_path")
-    if not isinstance(value, str) or not value:
-        return None
-    token = record.get(TARGET_PATH_PROVENANCE_KEY)
-    if not token:
-        return None
-    try:
-        if _verify(_target_fields(value, out_dir), token):
-            return value
-    except OSError:
-        return None
-    return None
+    Ordinary callers degrade to None. A selected original record scope
+    preserves required failures and uses its independently retained root;
+    it does not mint, repair or create resume-state key material."""
+    if original_record_out is not None:
+        owner, _scope, _path = _original_record_key_path(original_record_out)
+        try:
+            return _verified_target_path_body(record, out_dir, original_record_out)
+        except BaseException as error:
+            owner._fail(error)
+    return _verified_target_path_body(record, out_dir, None)
 
 
 __all__ = [
@@ -487,3 +530,59 @@ __all__ = [
     "verify_spend_floor",
     "verify_worker_record",
 ]
+
+
+def _original_record_key_path(original_record_out):
+    """Locate this purpose's secret from the genuine active record owner.
+
+    This is a private locator, not caller-supplied root authority. Input
+    admission must separately exclude the actual resume-key object too.
+    """
+    from core.audit._record_input import _original_input_owner
+    owner, scope = _original_input_owner(original_record_out)
+    return owner, scope, owner._data_home / "raptor" / "resume-state-mac.key"
+
+
+def _verification_key(original_record_out=None):
+    if original_record_out is None:
+        mac_key._require_explicit_original_descriptor_scope(None)
+        return _read_existing_key(_key_path())
+    from core.audit._record_input import _original_input_owner
+    owner, scope, path = _original_record_key_path(original_record_out)
+    try:
+        key = mac_key.read_existing_key(
+            path, key_len=_KEY_LEN, warn=lambda *_args: None,
+            terminal_type=owner._budget_type, strict_io=True,
+            probe_absence=True, descriptor_scope=scope, require_single_link=True)
+        current, current_scope = _original_input_owner(original_record_out)
+        if current is not owner or current_scope is not scope:
+            raise mac_key.ExistingKeyRefused("original resume reader association changed")
+        if key is mac_key.REFUSED or (key is not None and len(key) != _KEY_LEN):
+            raise mac_key.ExistingKeyRefused("original resume verification key refused")
+        return key
+    except BaseException as error:
+        owner._fail(error)
+
+
+def _verified_target_path_body(record, out_dir, original_record_out):
+    if not isinstance(record, Mapping):
+        return None
+    value = record.get("target_path")
+    if not isinstance(value, str) or not value:
+        return None
+    token = record.get(TARGET_PATH_PROVENANCE_KEY)
+    if not token:
+        return None
+    try:
+        verified = (_verify(_target_fields(value, out_dir), token)
+                    if original_record_out is None else _verify(
+                        _target_fields(value, out_dir), token,
+                        original_record_out=original_record_out))
+        if verified:
+            return value
+    except OSError:
+        if original_record_out is not None:
+            raise
+        return None
+    return None
+

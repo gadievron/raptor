@@ -147,6 +147,42 @@ def _sanitize_step_properties(props: Any) -> dict[str, Any]:
     return out
 
 
+def _cached_json_values_agree(left: Any, right: Any) -> bool:
+    """Compare bounded JSON values without bool/number equality coercion."""
+    pending = [(left, right, 0)]
+    remaining = 4096
+    while pending:
+        if remaining <= 0:
+            return False
+        remaining -= 1
+        a, b, depth = pending.pop()
+        if depth > 64:
+            return False
+        if type(a) is bool or type(b) is bool:
+            if type(a) is not type(b) or a != b:
+                return False
+        elif type(a) in (int, float) and type(b) in (int, float):
+            if ((type(a) is float and not math.isfinite(a))
+                    or (type(b) is float and not math.isfinite(b)) or a != b):
+                return False
+        elif type(a) is dict and type(b) is dict:
+            if len(a) != len(b) or len(a) > remaining - len(pending):
+                return False
+            if any(type(key) is not str or key not in b for key in a):
+                return False
+            pending.extend((value, b[key], depth + 1) for key, value in a.items())
+        elif type(a) is list and type(b) is list:
+            if len(a) != len(b) or len(a) > remaining - len(pending):
+                return False
+            pending.extend((x, y, depth + 1) for x, y in zip(a, b))
+        elif type(a) is str and type(b) is str:
+            if a != b:
+                return False
+        elif a is not None or b is not None:
+            return False
+    return True
+
+
 def _thread_flow_location(wrapper: Any, cached_locations: Any) -> dict[str, Any] | None:
     """Resolve one run-owned cached hop; reject conflicting or chained references.
 
@@ -167,7 +203,9 @@ def _thread_flow_location(wrapper: Any, cached_locations: Any) -> dict[str, Any]
         return None
     if "index" in cached and (type(cached["index"]) is not int or cached["index"] != index):
         return None
-    if any(key != "index" and value != cached.get(key) for key, value in wrapper.items()):
+    if any(key != "index" and (key not in cached
+                              or not _cached_json_values_agree(value, cached[key]))
+           for key, value in wrapper.items()):
         return None
     return cached
 
@@ -296,6 +334,28 @@ def extract_dataflow_path(
     return primary
 
 
+def _offset_fields(region: Any) -> dict[str, int]:
+    """Retain opaque primary offset anchors; never convert coordinate units.
+
+    Offsets are zero-based, so explicit zero is meaningful. A length alone
+    has no anchor. Strict integers prevent booleans and malformed values
+    from manufacturing a location. This is identity bookkeeping only, not
+    support for offset-based source slicing or validation of a whole region.
+    """
+    region = _as_dict(region)
+    fields: dict[str, int] = {}
+    for offset_name, length_name in (("byteOffset", "byteLength"),
+                                     ("charOffset", "charLength")):
+        offset = region.get(offset_name)
+        if type(offset) is not int or offset < 0:
+            continue
+        fields[offset_name] = offset
+        length = region.get(length_name)
+        if type(length) is int and length >= 0:
+            fields[length_name] = length
+    return fields
+
+
 def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Retain distinct tool evidence and collapse repeated reports.
 
@@ -305,6 +365,8 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
     ID-keyed maps remain distinct.
     The original ID is retained as source_finding_id. Input rows are not
     mutated; ordinary IDs and legacy same-tool deduplication are unchanged.
+    Duplicate rows retain distinct normalized dataflow paths as alternatives
+    without multiplying findings. Other representative metadata stays first.
     """
     scopes: dict[tuple[str, str], str] = {}
 
@@ -328,12 +390,63 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
         start = _coerce_line(finding.get("startColumn")) or 0
         end = _coerce_line(finding.get("endColumn")) or 0
         start, end = max(start, 0), max(end, 0)
-        return ("columns", start, end) if start or end else ()
+        if not (start or end):
+            return ()
+        identity = ("columns", start, end)
+        if finding.get("columnKind") == "unicodeCodePoints":
+            identity += ("columnKind", "unicodeCodePoints")
+        return identity
+
+    def offset_identity(finding):
+        fields = _offset_fields(finding)
+        return ("offsets", tuple(fields.items())) if fields else ()
 
     owners: dict[str, tuple] = {}
     collisions: set[str] = set()
-    seen: set[tuple] = set()
+    seen: dict[tuple, int] = {}
     unique: list[dict[str, Any]] = []
+    # Accumulate paths only for repeated finding identities. Finalize once,
+    # rather than repeatedly copying an ever-growing alternative-path list.
+    flow_paths: dict[int, list[dict[str, Any]]] = {}
+    flow_keys: dict[int, set[str]] = {}
+    flow_changed: set[int] = set()
+
+    def remember_paths(index: int, finding: dict[str, Any]) -> bool:
+        dataflow = finding.get("dataflow_path")
+        if finding.get("has_dataflow") is not True or not isinstance(dataflow, dict):
+            return False
+        alternatives = dataflow.get("alternative_paths")
+        candidates = [dataflow, *(alternatives if isinstance(alternatives, list) else [])]
+        added = False
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            source, sink, steps = (candidate.get("source"), candidate.get("sink"),
+                                   candidate.get("steps"))
+            count = candidate.get("total_steps")
+            if (not isinstance(source, dict) or not isinstance(sink, dict)
+                    or not isinstance(steps, list) or type(count) is not int
+                    or count != len(steps) + 2):
+                continue
+            hops = [source, *steps, sink]
+            if any(not isinstance(hop, dict) or not isinstance(hop.get("file"), str)
+                   or type(hop.get("line")) is not int or hop["line"] < 0
+                   or type(hop.get("column")) is not int or hop["column"] < 0
+                   or not isinstance(hop.get("label"), str)
+                   or not isinstance(hop.get("snippet"), str) for hop in hops):
+                continue
+            path = {key: value for key, value in candidate.items()
+                    if key != "alternative_paths"}
+            try:
+                key = dumps_canonical(path)
+            except (TypeError, ValueError, RecursionError):
+                continue  # Malformed evidence never supplies a new path.
+            if key not in flow_keys[index]:
+                flow_keys[index].add(key)
+                flow_paths[index].append(path)
+                added = True
+        return added
+
     for finding in findings:
         scope = finding_scope(finding)
         fid = finding.get("finding_id")
@@ -345,13 +458,26 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
             finding.get("rule_id"),
             fid,
             *column_identity(finding),
+            *offset_identity(finding),
         )
         if isinstance(fid, str) and fid:
             if owners.setdefault(fid, fp) != fp:
                 collisions.add(fid)
         if fp not in seen:
-            seen.add(fp)
+            seen[fp] = len(unique)
             unique.append(finding)
+        else:
+            index = seen[fp]
+            if index not in flow_paths:
+                flow_paths[index], flow_keys[index] = [], set()
+                remember_paths(index, unique[index])
+            if remember_paths(index, finding):
+                flow_changed.add(index)
+
+    for index in flow_changed:
+        paths = flow_paths[index]
+        primary = dict(paths[0], alternative_paths=paths[1:])
+        unique[index] = dict(unique[index], has_dataflow=True, dataflow_path=primary)
 
     if not collisions:
         return unique
@@ -359,7 +485,7 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
     def source_key(finding):
         return (finding["finding_id"], finding_scope(finding), finding.get("file"),
                 finding.get("startLine"), finding.get("endLine"), finding.get("rule_id"),
-                *column_identity(finding))
+                *column_identity(finding), *offset_identity(finding))
 
     sources = {source_key(finding) for finding in unique
                if isinstance(finding.get("finding_id"), str)
@@ -422,6 +548,9 @@ def _result_key(
     keeps deduping like before. Valid end columns and native match IDs append
     tagged identity material; absent or malformed values leave legacy key bytes
     unchanged. Native IDs equal to the rule ID retain the existing legacy guard.
+    Source diagnostics with all rule, fingerprint and code-flow carriers absent
+    instead retain exact-report identity: a shared source point cannot establish
+    that two otherwise unidentified diagnostics report the same check.
     """
     rule_id = result.get("ruleId", "")
     if not isinstance(rule_id, str):
@@ -457,6 +586,15 @@ def _result_key(
     native_id = _as_dict(result.get("fingerprints")).get("matchBasedId/v1")
     if isinstance(native_id, str) and native_id and native_id != rule_id:
         key += ("matchBasedId/v1", native_id)
+    offsets = _offset_fields(region)
+    if offsets:
+        key += ("offsets", tuple(offsets.items()))
+    if (isinstance(_as_dict(phys.get("artifactLocation")).get("uri"), str)
+            and uri and not any(name in result for name in (
+                "ruleId", "ruleIndex", "rule", "fingerprints", "partialFingerprints", "codeFlows"))):
+        # A source point alone cannot identify an otherwise anonymous diagnostic.
+        # Keep exact repeats together without borrowing a missing rule identity.
+        key += ("anonymousResult", _sarif_content_identity(result, stream=True))
     return key
 
 
@@ -524,11 +662,12 @@ def scope_conflicting_driver_rules(runs: list[Any]) -> list[Any]:
             continue
         results = run.get("results")
         if isinstance(results, list) and any(isinstance(result, dict) for result in results):
-            grouped.setdefault(get_tool_name(run), []).append((index, run))
+            grouped.setdefault(_normalise_tool_name(get_tool_name(run)), []).append((index, run))
     output = runs
     for tool_runs in grouped.values():
         if len(tool_runs) < 2:
             continue
+        mixed_aliases = len({get_tool_name(run) for _, run in tool_runs}) > 1
         variants: dict[str, tuple[dict, dict] | None] = {}
         conflicts: set[str] = set()
         records = []
@@ -536,6 +675,11 @@ def scope_conflicting_driver_rules(runs: list[Any]) -> list[Any]:
             tool = _as_dict(run.get("tool"))
             driver = _as_dict(tool.get("driver"))
             header = {key: value for key, value in driver.items() if key != "rules"}
+            # Match finding deduplication's tool namespace. Normalize comparison
+            # and scope payload only for mixed aliases, so equal aliases share
+            # provenance while existing same-spelling scope IDs stay unchanged.
+            if mixed_aliases and isinstance(header.get("name"), str) and header["name"]:
+                header["name"] = _normalise_tool_name(header["name"])
             rules = driver.get("rules")
             unique: dict[str, dict | None] = {}
             for rule in rules if isinstance(rules, list) else []:
@@ -634,7 +778,11 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
             tool = _as_dict(run.get("tool"))
             driver = _as_dict(tool.get("driver"))
             context_owned = bool(
-                _as_dict(run.get("originalUriBaseIds")) or tool.get("extensions")
+                # Recognized column units interpret both primary and flow
+                # coordinates, so this frame must survive merge boundaries.
+                (type(run.get("columnKind")) is str
+                 and run["columnKind"] == "unicodeCodePoints")
+                or _as_dict(run.get("originalUriBaseIds")) or tool.get("extensions")
                 or any(name in run for name in ("logicalLocations", "threadFlowLocations"))
                 or any(isinstance(result, dict) and ("ruleIndex" in result or "rule" in result)
                        for result in results)
@@ -685,7 +833,7 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
                 group = {
                     "tool": tool, "header": header,
                     "rules_by_id": {}, "unresolved_ids": set(),
-                    "results": {}, "invocations": [],
+                    "results": {}, "invocations": [], "flow_variants": {},
                 }
                 tool_runs[(tool_name, f"id-only:{len(groups)}")] = group
                 groups.append(group)
@@ -710,6 +858,22 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
                 if not isinstance(result, dict):
                     continue
                 key = _result_key(result)
+                flows = result.get("codeFlows")
+                properties = result.get("properties", {})
+                if (
+                    tool_name != "compiler" and isinstance(flows, list) and bool(flows)
+                    and isinstance(properties, dict) and "code_flow_kind" not in properties
+                    and ("kind" not in result or result["kind"] == "fail")
+                ):
+                    # Retain only distinct output payloads, not superseded
+                    # result metadata. Their interpretation remains run-owned.
+                    variants = group["flow_variants"].setdefault(key, {})
+                    for flow in flows:
+                        variants[_sarif_content_identity(flow, stream=True)] = flow
+                else:
+                    # A no-flow or differently classified latest occurrence
+                    # cannot inherit an older ordinary taint interpretation.
+                    group["flow_variants"].pop(key, None)
                 group["results"][key] = result
 
     # Release each input's temporary document/run/result references before
@@ -736,7 +900,23 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
         }
         if run_data["invocations"]:
             run_out["invocations"] = run_data["invocations"]
-        run_out["results"] = list(run_data["results"].values())
+        results = []
+        for key, latest in run_data["results"].items():
+            variants = run_data["flow_variants"].get(key)
+            if not variants:
+                results.append(latest)
+                continue
+            # Keep complete codeFlow objects independent, with the latest
+            # occurrence's paths first. Never splice their hop collections.
+            latest_flows = {}
+            for flow in latest["codeFlows"]:
+                latest_flows[_sarif_content_identity(flow, stream=True)] = flow
+            flows = [*latest_flows.values(),
+                     *(flow for identity, flow in variants.items() if identity not in latest_flows)]
+            # Emit metadata once, rather than multiplying a large latest
+            # message/property bag by the number of earlier small paths.
+            results.append({**latest, "codeFlows": flows})
+        run_out["results"] = results
         merged_runs.append(run_out)
 
     return {
@@ -1645,6 +1825,9 @@ def _load_findings_sidecar(sarif_path: Path) -> list[dict[str, Any]] | None:
         return None
     if not all(isinstance(f, dict) for f in findings):
         return None
+    # The source can change while its sidecar is being read.
+    if _sarif_stat_signature(sarif_path) != signature:
+        return None
     return findings
 
 
@@ -1732,6 +1915,10 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
         logger.debug("SARIF parser: run %d: %d result(s)", run_idx + 1, len(results))
 
         tool_name = get_tool_name(run)
+        # Preserve only this recognized non-default frame; unknown declarations
+        # retain legacy behavior and are not normalized or proved equivalent.
+        column_kind = run.get("columnKind")
+        codepoint_columns = type(column_kind) is str and column_kind == "unicodeCodePoints"
 
         rule_resolver = ResultRuleResolver(run)
 
@@ -1757,6 +1944,11 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     run_idx + 1,
                 )
                 continue
+            # Explicit successful/non-applicable checks are SARIF observations,
+            # not issue findings. Keep other/unknown kinds conservative.
+            kind = result.get("kind")
+            if isinstance(kind, str) and kind in ("pass", "notApplicable"):
+                continue
             rule = rule_resolver.resolve(result)
             if (compiler_diagnostic_is_candidate(result.get("ruleId", ""))
                     or compiler_diagnostic_is_candidate(rule.get("id", ""))):
@@ -1766,6 +1958,15 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
             first_loc = _as_dict(locs[0]) if isinstance(locs, list) and locs else {}
             loc = _as_dict(first_loc.get("physicalLocation"))
             artifact = _as_dict(loc.get("artifactLocation"))
+            region = _as_dict(loc.get("region"))
+            columns = {}
+            for field in ("startColumn", "endColumn"):
+                column = _coerce_line(region.get(field))
+                if column is not None and column > 0:
+                    columns[field] = column
+
+            codepoint_primary = codepoint_columns and bool(columns)
+            offsets = _offset_fields(region)
             file_uri = uri_resolver.resolve(artifact)
 
             # finding_id resolution:
@@ -1807,9 +2008,26 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # rule-only key would re-introduce the collision,
                 # so fall through to the content sha instead.
                 if any(key[1:]):
-                    finding_id = hashlib.sha256(
-                        "\x1f".join(str(part) for part in key).encode("utf-8")
-                    ).hexdigest()
+                    if offsets:
+                        # Opaque offset units are retained, never mapped to line
+                        # or column coordinates. This frame is disjoint from
+                        # legacy keys and the recognized column-unit frame.
+                        identity = json.dumps(["raptor.offsetLocation.v1",
+                                              "unicodeCodePoints" if codepoint_primary else None,
+                                              key], ensure_ascii=True, separators=(",", ":"))
+                    elif codepoint_primary:
+                        # A versioned three-item frame is disjoint from legacy
+                        # six-plus-item key arrays, US joins and object fallbacks.
+                        identity = json.dumps(["raptor.columnKind.v1", "unicodeCodePoints", key],
+                                              ensure_ascii=True, separators=(",", ":"))
+                    else:
+                        identity = "\x1f".join(str(part) for part in key)
+                        if any(isinstance(part, str) and "\x1f" in part for part in key):
+                            # Fields may contain the legacy separator. JSON framing
+                            # cannot collide with separator-delimited ordinary keys:
+                            # control characters are escaped, never literal there.
+                            identity = json.dumps(key, ensure_ascii=True, separators=(",", ":"))
+                    finding_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                 else:
                     # Full result serialization is needed only for the
                     # locationless, fingerprintless fallback. Tool-specific
@@ -1852,6 +2070,15 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     thread_flow_locations=run.get("threadFlowLocations"),
                 ) if code_flows else None
 
+            if codepoint_columns and dataflow_path is not None:
+                # Optional per-path frame facts survive alternative-path merging
+                # even when the primary finding has no column coordinates.
+                paths = chain((dataflow_path,), dataflow_path.get("alternative_paths", ()))
+                for path in paths:
+                    hops = chain((path["source"],), path["steps"], (path["sink"],))
+                    if any(type(hop.get("column")) is int and hop["column"] > 0 for hop in hops):
+                        path["columnKind"] = "unicodeCodePoints"
+
             rule_cwe, default_level, rule_scope = rule_resolver.metadata(rule)
 
             # Containment gate at the parse boundary (opt-in via
@@ -1890,15 +2117,10 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # emits result.level).
                 level = default_level or "warning"
 
-            columns = {}
-            for field in ("startColumn", "endColumn"):
-                column = _coerce_line(region.get(field))
-                if column is not None and column > 0:
-                    columns[field] = column
-
             findings.append(
                 {
                     "finding_id": finding_id,
+                    **({"columnKind": "unicodeCodePoints"} if codepoint_primary else {}),
                     **({"sarif_run_index": run_idx, "sarif_result_index": result_idx} if include_occurrences else {}),
                     **({"rule_scope": rule_scope} if rule_scope else {}),
                     "rule_id": rule_id,
@@ -1912,6 +2134,7 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     "startLine": _coerce_line(region.get("startLine")),
                     "endLine": _coerce_line(region.get("endLine")),
                     **columns,
+                    **offsets,
                     "snippet": snippet,
                     "level": level,
                     "cwe_id": _extract_cwe_from_rule(result) or rule_cwe,

@@ -25,7 +25,7 @@ def prepare(tmp_path, monkeypatch, state='registered'):
         manager.create('demo', '/old-target', output_dir=str(output), resolve_target=False)
         manager.update_notes('demo', 'old notes')
         (manager.projects_dir / '.active').symlink_to('demo.json')
-        sessions.record_session('demo', pid=os.getpid())
+        sessions._record_session('demo', pid=os.getpid())
     elif state == 'orphan':
         output.mkdir(parents=True)
     if state != 'new':

@@ -13,7 +13,7 @@ from core.audit.corpus.label import (
     compute_span_sha,
     load_label,
 )
-from core.audit.corpus.lint import provenance_check
+from core.audit.corpus.lint import _provenance_check
 from core.audit.corpus.mutation import (
     KIND_REAL,
     MAX_MUTATION_SPEC_BYTES,
@@ -25,7 +25,7 @@ from core.audit.corpus.mutation import (
     apply_mutation_to_text,
     build_mutation_spec,
     label_kind,
-    mutated_span,
+    _mutated_span,
     validate_mutation_spec,
 )
 
@@ -45,7 +45,7 @@ int use_buf(char *p)
 # The pinned function span of use_buf in CLEAN_TEXT.
 SPAN = (3, 9)
 # Dropping the two guard lines (5-6).
-GUARD_EDIT = (5, 6, [])
+GUARD_EDIT: tuple[int, int, list[str]] = (5, 6, [])
 
 
 def _spec(**overrides):
@@ -294,13 +294,13 @@ class TestApply:
 
     def test_mutated_span_semantics(self):
         label = _label()
-        assert mutated_span(label) == (
+        assert _mutated_span(label) == (
             SPAN[0], label.mutation["mutated_line_end"],
         )
         real = _label(
             provenance_kind="", mutation={}, bug_class="auth",
         )
-        assert mutated_span(real) == SPAN
+        assert _mutated_span(real) == SPAN
 
     def test_build_spec_refuses_edit_past_eof(self):
         with pytest.raises(MutationError, match="beyond end"):
@@ -341,13 +341,13 @@ class TestApplyToTree:
 
 class TestLintCarveOut:
     def test_synthetic_finding_not_warned(self):
-        warnings = provenance_check([(None, _label())])
+        warnings = _provenance_check([(None, _label())])
         assert warnings == []
 
     def test_real_finding_still_warned(self):
         real = _label(
             provenance_kind="", mutation={}, bug_class="auth",
         )
-        warnings = provenance_check([(None, real)])
+        warnings = _provenance_check([(None, real)])
         assert len(warnings) == 1
         assert "no public provenance" in warnings[0]

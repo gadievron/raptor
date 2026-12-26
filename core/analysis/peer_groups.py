@@ -783,6 +783,8 @@ def type_ref_index_from_inventory(
         return None
 
     index: dict[str, dict[str, str]] = {}
+    seen_names: set[str] = set()
+    ambiguous_names: set[str] = set()
 
     def _record(type_str: str, fn_name: str, usage: str) -> None:
         for tok in _distinctive_type_tokens(type_str):
@@ -800,6 +802,9 @@ def type_ref_index_from_inventory(
             name = item.get("name")
             if not isinstance(name, str) or not name:
                 continue
+            if name in seen_names:
+                ambiguous_names.add(name)
+            seen_names.add(name)
             meta = item.get("metadata")
             meta = meta if isinstance(meta, dict) else {}
             param_types = _param_type_strs(meta)
@@ -815,10 +820,14 @@ def type_ref_index_from_inventory(
                         _record(m.group(1) or m.group(2), name,
                                 "signature")
 
-    cohorts = {
-        t: members for t, members in index.items()
-        if 2 <= len(members) <= max_cohort_size
-    }
+    # The public index carries bare names, so a subset of gap functions
+    # cannot prove which full-inventory homonym supplied a type reference.
+    cohorts = {}
+    for t, members in index.items():
+        members = {name: usage for name, usage in members.items()
+                   if name not in ambiguous_names}
+        if 2 <= len(members) <= max_cohort_size:
+            cohorts[t] = members
     if not cohorts:
         return None
 
@@ -1765,9 +1774,9 @@ def _clone_family_groups(
 
     Families arrive verified and capped from the index build
     (``core.analysis.clone_index``); this layer only joins them to
-    the resolver's records — (file, name) exact first, then the
-    ambiguity-excluding name index. Never claims: similarity is not
-    identity, and a clone group must not strip functions out of the
+    the resolver's records by physical source location. Legacy members
+    without locations use ambiguity-excluding names. Never claims:
+    similarity is not identity, and a clone group must not strip functions out of the
     mechanical layers.
     """
     families = getattr(clone_index, "families", None) or []
@@ -1775,27 +1784,47 @@ def _clone_family_groups(
         return []
     from core.security.log_sanitisation import escape_nonprintable
 
-    func_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    func_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    func_by_location: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
     for f in functions:
         key = (f.get("file", ""), f.get("name", ""))
         if key[1]:
-            func_by_key.setdefault(key, f)
+            func_by_key.setdefault(key, []).append(f)
+            line = f.get("line")
+            if type(line) is int and line > 0:
+                func_by_location.setdefault((*key, line), []).append(f)
     func_by_name = _name_index(functions)
 
     groups: list[SiblingGroup] = []
     for fam in families:
         if not isinstance(fam, dict):
             continue
-        matched: dict[tuple[str, str], dict[str, Any]] = {}
+        matched: dict[tuple[str, str, int], dict[str, Any]] = {}
         for m in fam.get("members") or []:
             if not isinstance(m, dict):
                 continue
-            record = func_by_key.get(
-                (m.get("file", ""), m.get("function", "")),
-            ) or func_by_name.get(m.get("function", ""))
+            pair = (m.get("file", ""), m.get("function", ""))
+            line = m.get("line")
+            if type(line) is int and line > 0:
+                # A source-backed member names one physical definition. A
+                # homonym elsewhere cannot replace a missing location.
+                candidates = func_by_location.get((*pair, line), [])
+                record = candidates[0] if len(candidates) == 1 else None
+            elif line is None or (type(line) is int and line == 0):
+                # Legacy members without source locations retain only an
+                # unambiguous file/name or bare-name join.
+                candidates = func_by_key.get(pair, [])
+                record = (candidates[0] if len(candidates) == 1 else None)
+                if not candidates:
+                    record = func_by_name.get(pair[1])
+            else:
+                record = None
             if record is None:
                 continue
-            rkey = (record.get("file", ""), record.get("name", ""))
+            record_line = record.get("line", 0)
+            if type(record_line) is not int or record_line < 0:
+                record_line = 0
+            rkey = (record.get("file", ""), record.get("name", ""), record_line)
             matched.setdefault(rkey, record)
         if len(matched) < 2:
             continue
@@ -1811,7 +1840,11 @@ def _clone_family_groups(
         ]
         # File/function names are target-derived — escaped like the
         # L7/L8 group ids.
-        key_esc = escape_nonprintable(f"{keys[0][0]}:{keys[0][1]}")
+        representative = keys[0]
+        key_text = f"{representative[0]}:{representative[1]}"
+        if len(func_by_key.get(representative[:2], [])) > 1:
+            key_text += f"@{representative[2]}"
+        key_esc = escape_nonprintable(key_text)
         groups.append(SiblingGroup(
             group_id=f"clone_family:{key_esc}",
             # Plain string by the module-header convention.

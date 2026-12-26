@@ -18,12 +18,13 @@ import functools
 import logging
 import re
 from itertools import islice
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields as dataclass_fields
 from typing import Any, TYPE_CHECKING
 from core.source.lines import iter_source_lines, split_lines as _NARROW_LINES_IMPL
 
 
 if TYPE_CHECKING:
+    from tree_sitter import Node
     from .condition_extraction import GuardCondition, SinkGuard
     from pathlib import Path
 
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 _NARROW_TYPE_IMPL = type
 
-_SMT_AND_WORD_RE = re.compile(r"\band\b")
+_SMT_AND_WORD_RE = re.compile(r"(?<![\w.])and(?![\w.])")
 _SMT_ELSE_WORD_RE = re.compile(r"\belse\b")
 _SMT_LOCK_CALL_RE = re.compile(r"\b(\w+_lock)\s*\(")
 _SMT_GO_DECL_RE = re.compile(r"\s*(?:package|func)\b")
@@ -353,13 +354,13 @@ class SmtSufficiencyResult:
         if self.feasible is not None:
             d["feasible"] = self.feasible
             d["guard_sufficient"] = self.guard_sufficient
-        if self.concrete_values:
-            d["concrete_values"] = self.concrete_values
-        if self.witness:
-            d["witness"] = self.witness
-        if self.error:
+        if dict.__len__(self.concrete_values):
+            d["concrete_values"] = dict(dict.items(self.concrete_values))
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
+        if str.__len__(self.error):
             d["error"] = self.error
-        if self.oracle:
+        if str.__len__(self.oracle):
             d["oracle"] = self.oracle
         return d
 
@@ -379,8 +380,8 @@ class PathFeasibilityResult:
                              "oracle_scope": self.oracle_scope}
         if self.feasible is not None:
             d["feasible"] = self.feasible
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -395,10 +396,10 @@ class SignedMismatchResult:
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"mismatch": self.mismatch, "reasoning": self.reasoning}
-        if self.variable:
+        if str.__len__(self.variable):
             d["variable"] = self.variable
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -415,7 +416,7 @@ class BoundsConstraint:
     source_text: str = ""
 
 
-def extract_bounds_constraints(
+def _extract_bounds_constraints(
     guard: GuardCondition,
 ) -> list[BoundsConstraint]:
     """Extract numeric bounds constraints from a guard condition.
@@ -440,7 +441,7 @@ _LOGICAL_NOT_RE = re.compile(r"!(?!=)")
 
 # Python/word-form boolean operators (``or`` / ``not``) — same modeling
 # hazard as ``||`` / ``!`` in C-family guards.
-_WORD_BOOL_RE = re.compile(r"\b(?:or|not)\b")
+_WORD_BOOL_RE = re.compile(r"(?<![\w.])(?:or|not)(?![\w.])")
 
 
 def _boolean_structure_tractable(text: str) -> bool:
@@ -478,7 +479,7 @@ def _constraints_from_guard_text(
     return [BoundsConstraint(var, op, value, guard_text) for var, op, value in atoms] if atoms is not None else None
 
 
-def constraints_for_guard(
+def _constraints_for_guard(
     guard: GuardCondition,
     *,
     respect_polarity: bool = True,
@@ -504,7 +505,7 @@ def constraints_for_guard(
     """
     if not _boolean_structure_tractable(guard.text):
         return None
-    raw = extract_bounds_constraints(guard)
+    raw = _extract_bounds_constraints(guard)
     if not raw:
         return None  # No complete supported conjunction, never a partial proof.
     if not respect_polarity or guard.polarity not in (
@@ -698,7 +699,7 @@ def check_path_feasibility(
     all_constraints: list[BoundsConstraint] = []
     unmodeled = 0
     for g in guards:
-        cs = constraints_for_guard(g, respect_polarity=True)
+        cs = _constraints_for_guard(g, respect_polarity=True)
         if cs is None:
             # The complete guard is outside the supported grammar or
             # its polarity requires an unmodeled disjunction.
@@ -864,31 +865,89 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     """Signedness of ``var_name``'s declared type in ``source``.
 
     Returns True (unsigned), False (signed), or None when no
-    declaration is found — the caller must treat None as unknown, not
-    guess.
+    declaration is found or plain char lacks target signedness context.
+    Only lexically admitted visible code supplies declarations. Incomplete
+    literals/comments or unnormalised translation spellings return None.
+    Recognized declarations must all resolve to the same sign. This API
+    has no use location: it does not resolve scopes or unknown type aliases.
+    The caller must treat None as unknown, not guess; existing consumer
+    policy may then allow operator votes previously suppressed by type.
     """
     if not source or not var_name:
         return None
+    from core.smt_solver.call_arguments import mask_non_code
+
+    visible, complete = mask_non_code(source)
+    if not complete:
+        return None
+    # Consume the complete builtin token run independently of the variable
+    # suffix. A malformed run cannot backtrack into a misleading final int.
+    builtin = r"(?:signed|unsigned|int|long|short|char|float|double|void|_Bool|bool|const|volatile)\b"
     type_re = re.compile(
-        r"\b((?:unsigned\s+)?(?:int|long(?:\s+long)?|short|char)"
+        rf"\b({builtin}(?:\s+{builtin})*"
         r"|[su]?int(?:8|16|32|64)_t"
         r"|__[su](?:8|16|32|64)"
         r"|[su](?:8|16|32|64)"
-        r"|size_t|ssize_t|off_t|loff_t|uintptr_t|ptrdiff_t)"
-        # The star run gates its own trailing whitespace: the naive
-        # ``\s+\**\s*`` put two whitespace spans around it —
-        # quadratic on a type token followed by a whitespace run.
-        r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b",
+        r"|size_t|ssize_t|off_t|loff_t|uintptr_t|ptrdiff_t)\b",
     )
-    m = type_re.search(source)
-    if not m:
-        return None
-    type_str = m.group(1).strip()
-    if type_str.startswith("unsigned") or type_str in _UNSIGNED_TYPE_NAMES:
-        return True
-    if type_str in _SIGNED_TYPE_NAMES:
-        return False
-    return None
+    declaration = re.compile(r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b")
+    signs: set[bool] = set()
+    for match in type_re.finditer(visible):
+        if declaration.match(visible, match.end()) is None:
+            # Extend only a complete statement-anchored scalar builtin list.
+            # The legacy first-declarator path above keeps its old behavior.
+            begin = match.start()
+            while begin and visible[begin - 1].isspace():
+                begin -= 1
+            if begin and visible[begin - 1] not in ";{}":
+                continue
+            if not all(token in {"signed", "unsigned", "int", "long", "short", "char",
+                                 "const", "volatile"}
+                       for token in match.group(1).split()):
+                continue
+            end = visible.find(";", match.end(), match.end() + 4097)
+            if end < 0:
+                continue
+            fields = visible[match.end():end].split(",")
+            if not 2 <= len(fields) <= 16:
+                continue
+            names = []
+            for field in fields:
+                scalar = re.fullmatch(
+                    r"\s*([A-Za-z_][A-Za-z_0-9]*)(?:\s*=\s*[+-]?(?:0|[1-9][0-9]*))?\s*",
+                    field,
+                )
+                if scalar is None:
+                    break
+                names.append(scalar.group(1))
+            if len(names) != len(fields) or len(set(names)) != len(names) or var_name not in names:
+                continue
+        tokens = [token for token in match.group(1).split()
+                  if token not in {"const", "volatile"}]
+        if not tokens:
+            return None  # qualifiers alone do not declare a known integer type
+        type_str = " ".join(tokens)
+        if all(token in {"signed", "unsigned", "int", "long", "short", "char"}
+               for token in tokens):
+            signed_count, unsigned_count = tokens.count("signed"), tokens.count("unsigned")
+            ints, longs = tokens.count("int"), tokens.count("long")
+            shorts, chars = tokens.count("short"), tokens.count("char")
+            if (signed_count + unsigned_count > 1 or ints > 1 or longs > 2
+                    or shorts > 1 or chars > 1
+                    or (chars and (ints or longs or shorts)) or (shorts and longs)):
+                return None
+            if chars and not (signed_count or unsigned_count):
+                return None
+            signs.add(bool(unsigned_count))
+        elif type_str in _UNSIGNED_TYPE_NAMES:
+            signs.add(True)
+        elif type_str in _SIGNED_TYPE_NAMES:
+            signs.add(False)
+        else:
+            return None
+        if len(signs) > 1:
+            return None
+    return signs.pop() if signs else None
 
 
 def check_signed_mismatch(
@@ -921,7 +980,7 @@ def check_signed_mismatch(
         return SignedMismatchResult(reasoning="variable is signed — no mismatch")
     if type(bit_width) is not int or not 1 <= bit_width <= 64:
         return SignedMismatchResult(reasoning="unsupported comparison width — no mismatch claim")
-    constraints = constraints_for_guard(guard)
+    constraints = _constraints_for_guard(guard)
     limit = 1 << (bit_width - 1)
     if not constraints or any(not -limit <= c.bound_value < limit for c in constraints):
         return SignedMismatchResult(reasoning="complete guard model unavailable — no mismatch claim")
@@ -1028,7 +1087,7 @@ def check_off_by_one(
 
     all_constraints = []
     for reaching_guard in sink_guard.guards:
-        modeled = constraints_for_guard(reaching_guard)
+        modeled = _constraints_for_guard(reaching_guard)
         if modeled is None:
             return []
         all_constraints.extend(modeled)
@@ -1037,7 +1096,7 @@ def check_off_by_one(
     for guard in sink_guard.guards:
         if not guard.resolvable or not guard.concrete_values:
             continue
-        constraints = constraints_for_guard(guard, respect_polarity=True)
+        constraints = _constraints_for_guard(guard, respect_polarity=True)
         if constraints is None:
             # Unmodelable boolean structure — an atom pulled out of a
             # disjunction may not actually gate the sink.
@@ -1083,7 +1142,7 @@ def check_off_by_one(
 # ---------------------------------------------------------------------------
 
 
-def check_guard_sufficiency(
+def _check_guard_sufficiency(
     sink_guard: SinkGuard,
     *,
     buffer_size: int | None = None,
@@ -1127,7 +1186,7 @@ def check_guard_sufficiency(
     )
 
     for guard in sink_guard.guards:
-        constraints = constraints_for_guard(guard, respect_polarity=True)
+        constraints = _constraints_for_guard(guard, respect_polarity=True)
         if constraints is None and not (guard.resolvable and guard.concrete_values):
             # Unresolved guards (the tree-sitter extractions carry no
             # constant resolution) are analyzed only when their text
@@ -1297,7 +1356,33 @@ def _result_from_child(cls, out):
     if not isinstance(out, dict):
         return None
     try:
-        return cls(**out)
+        payload = dict(dict.items(out))
+        for result_field in dataclass_fields(cls):
+            value = payload.get(result_field.name, result_field.default)
+            if type(result_field.default) is bool and type(value) is not bool:
+                return None
+            if type(result_field.default) is int and type(value) is not int:
+                return None
+            if type(result_field.default) is str and not isinstance(value, str):
+                return None
+            if (
+                result_field.name == "witness"
+                and value is not None
+                and not isinstance(value, dict)
+            ):
+                return None
+            if (
+                result_field.name == "solver_status"
+                and value is not None
+                and not isinstance(value, str)
+            ):
+                return None
+            if result_field.name == "bypassed_checks" and result_field.name in payload:
+                if not isinstance(value, list) or any(
+                    not isinstance(item, str) for item in list.__iter__(value)
+                ):
+                    return None
+        return cls(**payload)
     except TypeError:
         logger.debug(
             "z3 child returned unexpected fields for %s", cls.__name__,
@@ -1317,8 +1402,9 @@ def _verdict_tuple_from_child(
     fourth element is the evidence-grade oracle tag; a malformed tag
     degrades to the untagged tuple, never to a different verdict.
     """
-    if not isinstance(out, list) or len(out) not in (3, 4):
+    if not isinstance(out, list) or list.__len__(out) not in (3, 4):
         return None
+    out = list.copy(out)
     verdict, reasoning, witness = out[0], out[1], out[2]
     if verdict is not None and not isinstance(verdict, bool):
         return None
@@ -1326,7 +1412,7 @@ def _verdict_tuple_from_child(
         return None
     if witness is not None and not isinstance(witness, dict):
         witness = None
-    if len(out) == 4 and isinstance(out[3], str) and out[3]:
+    if len(out) == 4 and isinstance(out[3], str) and str.__len__(out[3]):
         return (verdict, reasoning, witness, out[3])
     return (verdict, reasoning, witness)
 
@@ -2849,7 +2935,7 @@ def check_all_sufficiency(
         size_signedness = {}
 
     return [
-        check_guard_sufficiency(
+        _check_guard_sufficiency(
             sg,
             buffer_size=buffer_sizes.get(sg.sink_line),
             size_signedness=size_signedness.get(sg.sink_line),
@@ -2935,14 +3021,14 @@ class AuthBypassResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.early_return_line:
+        if int.__bool__(self.early_return_line):
             d["early_return_line"] = self.early_return_line
-        if self.guard_text:
+        if str.__len__(self.guard_text):
             d["guard_text"] = self.guard_text
-        if self.bypassed_checks:
-            d["bypassed_checks"] = self.bypassed_checks
-        if self.witness:
-            d["witness"] = self.witness
+        if list.__len__(self.bypassed_checks):
+            d["bypassed_checks"] = list.copy(self.bypassed_checks)
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -3242,14 +3328,14 @@ class LockDisciplineResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.lock_type:
+        if str.__len__(self.lock_type):
             d["lock_type"] = self.lock_type
-        if self.acquire_line:
+        if int.__bool__(self.acquire_line):
             d["acquire_line"] = self.acquire_line
-        if self.return_line:
+        if int.__bool__(self.return_line):
             d["return_line"] = self.return_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -3376,9 +3462,30 @@ def _extract_lock_object(line: str, match_end: int) -> str:
             break
         else:
             buf.append(ch)
-    raw = "".join(buf).strip().lstrip("&").strip()
-    if not raw or raw.startswith("("):
+    def unwrap(text: str) -> str:
+        # Remove only complete outer groups, never a cast or a prefix of
+        # a larger expression. Bound repeated scans of one source line.
+        for _ in range(32):
+            if not text.startswith("("):
+                return text
+            nesting = 0
+            for index, char in enumerate(text):
+                if char == "(":
+                    nesting += 1
+                elif char == ")":
+                    nesting -= 1
+                    if nesting == 0:
+                        break
+            else:
+                return ""
+            if index != len(text) - 1 or nesting != 0:
+                return ""
+            text = text[1:-1].strip()
         return ""
+
+    raw = unwrap("".join(buf).strip())
+    if raw.startswith("&"):
+        raw = unwrap(raw[1:].strip())
     return raw
 
 
@@ -3459,20 +3566,82 @@ def _find_unlocks(
     unlock_name: str,
     lock_object: str = "",
 ) -> list[int]:
-    """Find line indices where unlock_name is called on lock_object."""
+    """Find releases, extending later calls only in bounded plain sequences."""
     pat = re.compile(
         rf"\b{re.escape(unlock_name)}(?:_irq(?:restore)?|_bh)?\s*\("
     )
+    def simple_member_key(text: str) -> str:
+        # Admit complete tokens before removing only their separating spaces.
+        # Never join identifier interiors or split punctuators such as '- >'.
+        if len(text) > 4096 or not text.isascii():
+            return ""
+        if re.fullmatch(
+            r"[A-Za-z_][A-Za-z_0-9]*(?:[ \t\r\f\v]*(?:->|\.)[ \t\r\f\v]*[A-Za-z_][A-Za-z_0-9]*)*",
+            text,
+        ) is None:
+            return ""
+        return re.sub(r"[ \t\r\f\v]+", "", text)
+
     results: list[int] = []
     for i, line in enumerate(lines):
         m = pat.search(line)
         if not m:
             continue
-        if lock_object:
-            obj = _extract_lock_object(line, m.end())
-            if obj and obj != lock_object:
-                continue
-        results.append(i)
+        # Preserve the existing first-match and no-argument behavior.
+        if not lock_object or _extract_lock_object(line, m.end()) == lock_object:
+            results.append(i)
+            continue
+        # A later token alone never proves that a release executes. Admit
+        # only an entire sequence of plain expected-release statements.
+        if len(line) > 4096 or not line.isascii():
+            continue
+        key = simple_member_key(lock_object)
+        if not key:
+            continue
+        text = line.strip()
+        position = 0
+        objects: list[str] = []
+        admitted = True
+        for _ in range(16):
+            while position < len(text) and text[position] in " \t\r\f\v":
+                position += 1
+            if position == len(text):
+                break
+            call = pat.match(text, position)
+            if call is None:
+                admitted = False
+                break
+            end = call.end()
+            depth = 1
+            while end < len(text) and depth:
+                char = text[end]
+                if char == "(":
+                    depth += 1
+                    if depth > 32:
+                        break
+                elif char == ")":
+                    depth -= 1
+                elif not (char.isascii() and (char.isalnum() or char in "_&.-> \t\r\f\v")):
+                    break
+                end += 1
+            if depth != 0:
+                admitted = False
+                break
+            obj = _extract_lock_object(text[:end], call.end())
+            obj = simple_member_key(obj)
+            if not obj:
+                admitted = False
+                break
+            while end < len(text) and text[end] in " \t\r\f\v":
+                end += 1
+            if end == len(text) or text[end] != ";":
+                admitted = False
+                break
+            objects.append(obj)
+            position = end + 1
+        # Exhausted budgets and every trailing token refuse the extension.
+        if admitted and not text[position:].strip() and key in objects:
+            results.append(i)
     return results
 
 
@@ -3693,16 +3862,16 @@ class ResourceLeakResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.alloc_var:
+        if str.__len__(self.alloc_var):
             d["alloc_var"] = self.alloc_var
-        if self.alloc_func:
+        if str.__len__(self.alloc_func):
             d["alloc_func"] = self.alloc_func
-        if self.alloc_line:
+        if int.__bool__(self.alloc_line):
             d["alloc_line"] = self.alloc_line
-        if self.return_line:
+        if int.__bool__(self.return_line):
             d["return_line"] = self.return_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -4135,13 +4304,13 @@ class NullPropagationResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.var_name:
+        if str.__len__(self.var_name):
             d["var_name"] = self.var_name
-        if self.source_func:
+        if str.__len__(self.source_func):
             d["source_func"] = self.source_func
-        if self.assign_line:
+        if int.__bool__(self.assign_line):
             d["assign_line"] = self.assign_line
-        if self.deref_line:
+        if int.__bool__(self.deref_line):
             d["deref_line"] = self.deref_line
         return d
 
@@ -4409,21 +4578,580 @@ class IntegerNarrowingResult:
             "narrowing_found": self.narrowing_found,
             "reasoning": self.reasoning,
         }
-        if self.source_type:
+        if str.__len__(self.source_type):
             d["source_type"] = self.source_type
-        if self.dest_type:
+        if str.__len__(self.dest_type):
             d["dest_type"] = self.dest_type
-        if self.source_width:
+        if int.__bool__(self.source_width):
             d["source_width"] = self.source_width
-        if self.dest_width:
+        if int.__bool__(self.dest_width):
             d["dest_width"] = self.dest_width
-        if self.assign_line:
+        if int.__bool__(self.assign_line):
             d["assign_line"] = self.assign_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         if self.solver_status is not None:
             d["solver_status"] = self.solver_status
         return d
+
+
+def _first_scalar_parameter_result(guards, variable, source_type, line, column):
+    """Admit only a direct first initializer and a builtin by-value parameter.
+
+    This deliberately excludes earlier control flow, aliases/references,
+    volatile reads, missing syntax and unrelated source declarations.
+    """
+    from .narrowing_guards import _nodes
+
+    target = guards._initializer_at(line, column)
+    if target is None:
+        return False
+    declaration = target.parent
+    body = declaration.parent if declaration is not None else None
+    function = body.parent if body is not None else None
+    if (body is None or body.type != "compound_statement" or function is None
+            or function.type != "function_definition"):
+        return False
+    statements = [n for n in body.named_children if n.type != "comment"]
+    if not statements or statements[0] != declaration:
+        return False
+    if [n for n in declaration.named_children if n.type == "init_declarator"] != [target]:
+        return False
+    destination = declaration.child_by_field_name("type")
+    if destination is None or destination.type not in {"primitive_type", "sized_type_specifier"}:
+        return False
+    bindings = [n for n in _nodes(function) if guards._declares(n, variable)]
+    if len(bindings) != 1 or bindings[0].type != "parameter_declaration":
+        return False
+    binding = bindings[0]
+    # Attributes can alter builtin widths or scalar shape. No interpretation
+    # of mode/vector/declarator extensions is admitted by these rules.
+    declarator = function.child_by_field_name("declarator")
+    for subtree in (declaration, binding, declarator):
+        if subtree is None or any(n.type.startswith(("attribute", "ms_", "declspec"))
+                                  for n in _nodes(subtree)):
+            return False
+    kind = binding.child_by_field_name("type")
+    if (kind is None or kind.type not in {"primitive_type", "sized_type_specifier"}
+            or " ".join(guards._node_source(kind).split()) != " ".join(source_type.split())):
+        return False
+    return not any(n.type == "type_qualifier" and guards._node_source(n) != "const"
+                   for n in binding.named_children)
+
+
+def _narrowing_result_override(guards, variable, source_type, source_range,
+                               destination_type, destination_width, destination_range,
+                               line, column, rhs):
+    """Finite builtin result rules; unknown expressions retain old behavior."""
+    if source_range is None or destination_range is None:
+        return False, None
+    name = re.escape(variable)
+    literal = r"(0|[1-9][0-9]{0,4})(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?"
+    selected = re.fullmatch(
+        rf"{name}\s*(<=|<)\s*{literal}\s*\?\s*{name}\s*:\s*{literal}", rhs.strip(),
+    )
+    scaled = re.fullmatch(
+        rf"\(\s*{name}\s*(!=|==|>=|<=|>|<)\s*0\s*\)\s*\*\s*(0|[1-9][0-9]{{0,4}})",
+        rhs.strip(),
+    )
+    unsigned_arithmetic = re.fullmatch(
+        rf"{name}\s*([/%])\s*{literal}", rhs.strip(),
+    )
+    unsigned_shift = re.fullmatch(
+        rf"{name}\s*>>\s*(0|[1-9][0-9]{{0,2}})", rhs.strip(),
+    )
+    byte_product = re.fullmatch(
+        rf"(?:{name}\s*\*\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\*\s*{name})",
+        rhs.strip(),
+    )
+    byte_left_shift = re.fullmatch(
+        rf"{name}\s*<<\s*(0|[1-9][0-9]{{0,1}})", rhs.strip(),
+    )
+    byte_addition = re.fullmatch(
+        rf"(?:{name}\s*\+\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\+\s*{name})",
+        rhs.strip(),
+    )
+    byte_subtraction = re.fullmatch(rf"{name}\s*-\s*([1-9][0-9]{{0,4}})", rhs.strip())
+    byte_operator = r"(?:[|^]|\bbitor\b|\bxor\b)" if guards.language == "cpp" else r"[|^]"
+    byte_bitwise = re.fullmatch(rf"{name}\s*({byte_operator})\s*([1-9][0-9]{{0,4}})", rhs.strip())
+    complement_operator = r"(?:~|\bcompl\b)" if guards.language == "cpp" else "~"
+    byte_complement = re.fullmatch(rf"{complement_operator}\s*{name}", rhs.strip())
+    byte_negation = re.fullmatch(rf"-\s*{name}", rhs.strip())
+    zero_product = re.fullmatch(
+        rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
+    )
+    boolean_cast = (
+        re.fullmatch(rf"\(\s*_Bool\s*\)\s*{name}", rhs.strip())
+        if guards.language == "c" else (
+            re.fullmatch(
+                rf"(?:\(\s*bool\s*\)\s*{name}"
+                rf"|bool\s*\(\s*{name}\s*\)"
+                rf"|static_cast\s*<\s*bool\s*>\s*\(\s*{name}\s*\))",
+                rhs.strip(),
+            ) if guards.language == "cpp" else None
+        )
+    )
+    if (selected is None and scaled is None and unsigned_arithmetic is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_subtraction is None and byte_complement is None and byte_negation is None and byte_bitwise is None
+            or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
+        return False, None
+    low, high = destination_range
+    if byte_bitwise is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .integer_comparison_types import comparison_frame
+        from .function_execution_frame import builtin_type_context_known
+
+        operator, literal = byte_bitwise.groups()
+        operator = {"bitor": "|", "xor": "^"}.get(operator, operator)
+        constant = int(literal)
+        source_kind = integer_type(source_type, "lp64")
+        literal_kind = integer_type("int", "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (1 <= constant <= 32767 and source_kind is not None and not source_kind.signed and source_kind.width == 8
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == (0, 255)
+                and destination_kind is not None and not destination_kind.signed and destination_kind.width == 8
+                and destination_width == 8
+                and " ".join(token for token in destination_type.split()
+                             if token not in {"const", "volatile"}) == "unsigned char"
+                and destination_range == (0, 255)
+                and comparison_frame(source_kind, literal_kind).width == 32
+                and comparison_frame(source_kind, literal_kind).signed
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            declaration = target.parent
+            function = declaration.parent.parent
+            if (all(child == target or child == declaration.child_by_field_name("type")
+                    or child.type == "comment"
+                    or (child.type == "type_qualifier"
+                        and guards._node_source(child) in {"const", "volatile"})
+                    for child in declaration.named_children)
+                    and all(child in (function.child_by_field_name("type"),
+                                      function.child_by_field_name("declarator"),
+                                      function.child_by_field_name("body"))
+                            or child.type == "comment" for child in function.named_children)):
+                for value in range(256):
+                    result = value | constant if operator == "|" else value ^ constant
+                    if not 0 <= result < (1 << 31):
+                        return False, None
+                    if not low <= result <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=8, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"has int bitwise result {result} for {operator} {constant}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
+    if byte_complement is not None or byte_negation is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .function_execution_frame import builtin_type_context_known
+
+        source_kind = integer_type(source_type, "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (source_kind is not None and source_kind.width == 8
+                and (not source_kind.signed or byte_negation is not None)
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == ((-128, 127) if source_kind.signed else (0, 255))
+                and (byte_negation is None or (source_type == destination_type
+                                              and source_type in {"signed char", "unsigned char"})
+                     or (source_type in {"signed char", "unsigned char"}
+                         and destination_type in {"unsigned short", "unsigned short int"}))
+                and destination_kind is not None
+                and ((destination_kind.width == 8 and destination_width == 8
+                      and " ".join(token for token in destination_type.split()
+                                   if token not in {"const", "volatile"}) in {"signed char", "unsigned char"}
+                      and destination_range == ((-128, 127) if destination_kind.signed else (0, 255)))
+                     or ((byte_complement is not None
+                          or byte_negation is not None)
+                         and destination_kind.width == 16
+                         and not destination_kind.signed and destination_width == 16
+                         and " ".join(token for token in destination_type.split()
+                                      if token not in {"const", "volatile"}) in {"unsigned short", "unsigned short int"}
+                         and destination_range == (0, 65535)))
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            declaration = target.parent
+            function = declaration.parent.parent
+            if (all(child == target or child == declaration.child_by_field_name("type")
+                    or child.type == "comment"
+                    or (child.type == "type_qualifier"
+                        and guards._node_source(child) in {"const", "volatile"})
+                    for child in declaration.named_children)
+                    and (byte_negation is None
+                         or all(child == target or child == declaration.child_by_field_name("type")
+                                or child.type == "comment" for child in declaration.named_children))
+                    and all(child in (function.child_by_field_name("type"),
+                                      function.child_by_field_name("declarator"),
+                                      function.child_by_field_name("body"))
+                            or child.type == "comment" for child in function.named_children)):
+                for value in range(source_range[0], source_range[1] + 1):
+                    complemented = -value if byte_negation is not None else -value - 1
+                    if not low <= complemented <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=destination_width, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"has int {'negation' if byte_negation is not None else 'complement'} "
+                                       f"{complemented}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
+    if byte_addition is not None or byte_subtraction is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .integer_comparison_types import comparison_frame
+        from .function_execution_frame import builtin_type_context_known
+
+        increment = (int(byte_subtraction.group(1)) if byte_subtraction is not None
+                     else int(next(value for value in byte_addition.groups() if value is not None)))
+        adjustment = -increment if byte_subtraction is not None else increment
+        source_kind = integer_type(source_type, "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        literal_kind = integer_type("int", "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (1 <= increment <= 32767 and source_kind is not None and source_kind.width == 8
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == ((-128, 127) if source_kind.signed else (0, 255))
+                and destination_kind is not None and destination_kind.width == 16
+                and "short" in destination_type.split()
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            common = comparison_frame(source_kind, literal_kind)
+            if (common.width == 32 and common.signed
+                    and -(1 << 31) <= source_range[0] + adjustment
+                    and source_range[1] + adjustment < (1 << 31)):
+                description = (f"minus {increment} gives int difference"
+                               if byte_subtraction is not None else f"plus {increment} gives int sum")
+                for value in range(source_range[0], source_range[1] + 1):
+                    total = value + adjustment
+                    if not low <= total <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=destination_width, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"{description} {total}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
+    if byte_product is not None or byte_left_shift is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .integer_comparison_types import comparison_frame
+        from .function_execution_frame import builtin_type_context_known
+
+        shift_count = None
+        if byte_left_shift is not None:
+            shift_count = int(byte_left_shift.group(1))
+            # Keep the existing positive-factor cap; bound before exponentiation.
+            if not 0 <= shift_count <= 14:
+                return False, None
+            factor = 2 ** shift_count
+        else:
+            factor = int(next(value for value in byte_product.groups() if value is not None))
+        source_kind = integer_type(source_type, "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        literal_kind = integer_type("int", "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (1 <= factor <= 32767 and source_kind is not None and source_kind.width == 8
+                and (byte_left_shift is None or not source_kind.signed)
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == ((-128, 127) if source_kind.signed else (0, 255))
+                and destination_kind is not None and destination_kind.width == 16
+                and "short" in destination_type.split()
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            common = comparison_frame(source_kind, literal_kind)
+            if (common.width == 32 and common.signed
+                    and -(1 << 31) <= source_range[0] * factor
+                    and source_range[1] * factor < (1 << 31)):
+                description = (f"left shift {shift_count} gives int result"
+                               if byte_left_shift is not None else f"times {factor} gives int product")
+                for value in range(source_range[0], source_range[1] + 1):
+                    product = value * factor
+                    if not low <= product <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=destination_width, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"{description} {product}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
+    if zero_product is not None:
+        from .function_execution_frame import builtin_type_context_known
+
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (low <= 0 <= high and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            return True, None
+        return False, None
+    if boolean_cast is not None:
+        from .function_execution_frame import builtin_type_context_known
+
+        target = guards._initializer_at(line, column)
+        # The complete builtin conversion supplies 0/1. Keep the existing
+        # C macro-context check and the shared scalar-parameter restrictions.
+        if (target is not None and low <= 0 and high >= 1
+                and builtin_type_context_known(target.parent, guards.data, guards.language)):
+            return True, None
+        return False, None
+    if unsigned_shift is not None:
+        from core.smt_solver.integer_types import integer_type
+
+        kind = integer_type(source_type, "lp64")
+        count = int(unsigned_shift.group(1))
+        # Only the existing diagnostic LP64 builtin unsigned value model.
+        # A shift count is checked against the promoted left operand width.
+        if (kind is not None and not kind.signed and kind.width > 1
+                and 0 <= count < kind.promoted_width and low <= 0
+                and source_range[1] >> count <= high):
+            return True, None
+        return False, None
+    if unsigned_arithmetic is not None:
+        operator, divisor = unsigned_arithmetic.groups()
+        divisor = int(divisor)
+        signed_short_quotient = re.fullmatch(
+            rf"{name}\s*/\s*(0|[1-9][0-9]{{0,4}})", rhs.strip(),
+        )
+        if signed_short_quotient is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width == 16
+                    and "short" in source_type.split()
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == (-32768, 32767)
+                    and destination_kind is not None
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                if common.width == 32 and common.signed:
+                    # Positive division is monotone. Negate a positive
+                    # magnitude quotient for C truncation toward zero.
+                    minimum = -((-source_range[0]) // divisor)
+                    maximum = source_range[1] // divisor
+                    if low <= minimum <= maximum <= high:
+                        return True, None
+                    if (destination_kind.width == 16 and not destination_kind.signed
+                            and "short" in destination_type.split() and destination_width == 16
+                            and destination_range == (0, 65535) and minimum < low):
+                        declaration = target.parent
+                        function = declaration.parent.parent
+                        # Positive emission needs a plain known declaration
+                        # and header. Unknown modifiers cannot borrow widths.
+                        if (all(child == target
+                                or child == declaration.child_by_field_name("type")
+                                or child.type == "comment"
+                                or (child.type == "type_qualifier"
+                                    and guards._node_source(child) in {"const", "volatile"})
+                                for child in declaration.named_children)
+                                and all(child in (function.child_by_field_name("type"),
+                                                  function.child_by_field_name("declarator"),
+                                                  function.child_by_field_name("body"))
+                                        or child.type == "comment"
+                                        for child in function.named_children)):
+                            return True, IntegerNarrowingResult(
+                                narrowing_found=True, source_type="int", dest_type=destination_type,
+                                source_width=32, dest_width=16, assign_line=line + 1,
+                                witness={variable: source_range[0]},
+                                reasoning=(f"finite LP64 expression model: {variable}={source_range[0]} "
+                                           f"divided by {divisor} truncates toward zero to int quotient "
+                                           f"{minimum}, outside {destination_type} range; "
+                                           "not a solver SAT or source proof"),
+                            )
+        byte_unsigned_remainder = re.fullmatch(
+            rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
+        )
+        if byte_unsigned_remainder is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("unsigned int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width == 8
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == (-128, 127)
+                    and destination_kind is not None and destination_kind.width == 8
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                if common.width == 32 and not common.signed:
+                    for value in range(-128, 128):
+                        converted = value % (1 << common.width)
+                        remainder = converted % divisor
+                        if not low <= remainder <= high:
+                            return True, IntegerNarrowingResult(
+                                narrowing_found=True, source_type="unsigned int",
+                                dest_type=destination_type, source_width=32,
+                                dest_width=destination_width, assign_line=line + 1,
+                                witness={variable: value},
+                                reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                           f"promotes then converts to unsigned int {converted}; "
+                                           f"remainder {remainder} modulo {divisor} is outside "
+                                           f"{destination_type} range; not a solver SAT or source proof"),
+                            )
+                    return True, None
+        unsigned_int_remainder = re.fullmatch(
+            rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
+        )
+        if unsigned_int_remainder is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("unsigned int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width in (16, 32)
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == ((-32768, 32767) if source_kind.width == 16
+                                         else (-2147483648, 2147483647))
+                    and destination_kind is not None
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                # Only an established unsigned32 common frame can discard
+                # the negative signed envelope. Long64 remains outside it.
+                if common.width == 32 and not common.signed and low <= 0 <= divisor - 1 <= high:
+                    return True, None
+        if operator == "%" and source_range[0] < 0 and 0 < divisor <= 32767:
+            from .function_execution_frame import builtin_type_context_known
+
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            # The symmetric envelope also encloses unsigned-literal
+            # conversions; do not clip it to the original signed range.
+            if (low <= -(divisor - 1) and divisor - 1 <= high
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                return True, None
+            signed_short_remainder = re.fullmatch(
+                rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})", rhs.strip(),
+            )
+            if signed_short_remainder is not None and 2 <= divisor <= 32767:
+                from core.smt_solver.integer_types import integer_type
+                from .integer_comparison_types import comparison_frame
+                from .function_execution_frame import builtin_type_context_known
+
+                remainder_source = integer_type(source_type, "lp64")
+                remainder_destination = integer_type(destination_type, "lp64")
+                remainder_literal = integer_type("int", "lp64")
+                remainder_target = guards._initializer_at(line, column)
+                remainder_declarator = remainder_target.child_by_field_name("declarator") if remainder_target is not None else None
+                if (remainder_source is not None and remainder_source.signed
+                        and remainder_source.width == 16 and "short" in source_type.split()
+                        and remainder_source.promoted_signed and remainder_source.promoted_width == 32
+                        and source_range == (-32768, 32767)
+                        and remainder_destination is not None and remainder_destination.width == 16
+                        and not remainder_destination.signed and "short" in destination_type.split()
+                        and destination_width == 16 and destination_range == (0, 65535)
+                        and remainder_declarator is not None and remainder_declarator.type == "identifier"
+                        and builtin_type_context_known(remainder_target.parent, guards.data, guards.language)
+                        and builtin_type_context_known(remainder_target.parent.parent.parent, guards.data, guards.language)):
+                    declaration = remainder_target.parent
+                    function = declaration.parent.parent
+                    remainder_common = comparison_frame(remainder_source, remainder_literal)
+                    if (remainder_common.width == 32 and remainder_common.signed
+                            and all(child == remainder_target
+                                    or child == declaration.child_by_field_name("type")
+                                    or child.type == "comment"
+                                    or (child.type == "type_qualifier"
+                                        and guards._node_source(child) in {"const", "volatile"})
+                                    for child in declaration.named_children)
+                            and all(child in (function.child_by_field_name("type"),
+                                              function.child_by_field_name("declarator"),
+                                              function.child_by_field_name("body"))
+                                    or child.type == "comment"
+                                    for child in function.named_children)):
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=16, assign_line=line + 1,
+                            witness={variable: -1},
+                            reasoning=(f"finite LP64 expression model: {variable}=-1 "
+                                       f"has int remainder -1 modulo {divisor}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+            return False, None
+        # For unsigned values and a positive representable literal, C's
+        # integer promotions preserve these nonnegative operand values.
+        # Keep signed operands, zero/large divisors and unknown syntax out.
+        if source_range[0] >= 0 and 0 < divisor <= 32767 and low <= 0:
+            maximum = (source_range[1] // divisor if operator == "/"
+                       else min(source_range[1], divisor - 1))
+            if maximum <= high:
+                return True, None
+        return False, None
+    if selected is not None:
+        operator, bound, alternative = selected.groups()
+        bound, alternative = int(bound), int(alternative)
+        maximum = bound if operator == "<=" else bound - 1
+        # In the admitted nonnegative parameter model, n < 0 has no
+        # consequent values. Only the alternative can reach the conversion.
+        if (source_range[0] >= 0 and operator == "<" and bound == 0
+                and 0 <= alternative <= 32767 and low <= alternative <= high):
+            return True, None
+        if (source_range[0] >= 0 and 0 <= bound <= 32767
+                and 0 <= alternative <= 32767
+                and low <= 0 <= maximum <= high and low <= alternative <= high):
+            return True, None
+        return False, None
+    operator, factor = scaled.groups()
+    factor = int(factor)
+    if not 0 <= factor <= 32767 or low <= factor <= high:
+        return False, None
+    # Unsuffixed factor and builtin comparison promote to int; <=32767
+    # fits every supported C int. Choose an actual parameter value making
+    # the comparison true, rather than querying the unscaled wide operand.
+    for value in (0, 1, -1):
+        if not source_range[0] <= value <= source_range[1]:
+            continue
+        truth = {"!=": value != 0, "==": value == 0, ">=": value >= 0,
+                 "<=": value <= 0, ">": value > 0, "<": value < 0}[operator]
+        if truth:
+            return True, IntegerNarrowingResult(
+                narrowing_found=True, source_type="int", dest_type=destination_type,
+                source_width=_type_to_width("int"), dest_width=destination_width,
+                assign_line=line + 1, witness={variable: value},
+                reasoning=(f"builtin Boolean result 1 multiplied by {factor} gives {factor}, "
+                           f"outside {destination_type} range at line {line + 1}; "
+                           "finite expression model, not an unrestricted-operand SMT witness"),
+            )
+    return False, None
 
 
 def check_integer_narrowing(
@@ -4459,12 +5187,12 @@ def check_integer_narrowing(
             if go_scope.status != "selected":
                 return IntegerNarrowingResult(reasoning=f"requested function scope {go_scope.status}")
             source = go_scope.source_span(source)
-        legacy = _check_integer_narrowing_go(split_lines(source))
-        if legacy.narrowing_found:
-            return legacy
         from .go_narrowing_guards import GoNarrowingGuardContext
 
         context = GoNarrowingGuardContext(raw_source)
+        legacy = _check_integer_narrowing_go(split_lines(source), origin_context=context)
+        if legacy.narrowing_found:
+            return legacy
         for variable, destination, width, line in context.atoi_returns(function_name, _GO_TYPE_WIDTHS):
             return IntegerNarrowingResult(
                 narrowing_found=True, source_type="int", dest_type=destination,
@@ -4513,9 +5241,17 @@ def check_integer_narrowing(
                 continue
             if src_var == dest_var:
                 continue
-            if src_width <= dest_width:
-                continue
             if re.search(rf"\b{re.escape(src_var)}\b", rhs):
+                handled, expression_result = _narrowing_result_override(
+                    guards, src_var, src_type, integer_range(src_type, src_width),
+                    dest_type, dest_width, integer_range(dest_type, dest_width), i, column, rhs,
+                )
+                if handled:
+                    if expression_result is not None:
+                        return expression_result
+                    continue
+                if src_width <= dest_width:
+                    continue
                 if guards.protects(
                     src_var, i, column, integer_range(src_type, src_width),
                     integer_range(dest_type, dest_width), src_type,
@@ -4525,6 +5261,60 @@ def check_integer_narrowing(
                 # operands need syntax-aware filtering. Reuse the guard
                 # context's bounded parse rather than stripping parentheses.
                 if not guards.may_use_value(src_var, i, column):
+                    continue
+
+                # A complete scalar mask initializer supplies the masked value,
+                # not the unrestricted source variable queried below. Admit only
+                # small decimal, hex and octal literals with standard suffixes;
+                # other expressions retain diagnostic behavior.
+                mask_operator = r"(?:&|\bbitand\b)" if language == "cpp" else "&"
+                mask = re.fullmatch(
+                    rf"{re.escape(src_var)}\s*{mask_operator}\s*(0|[1-9][0-9]{{0,19}})"
+                    r"(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?",
+                    rhs.strip(),
+                )
+                if mask is None:
+                    mask = re.fullmatch(
+                        r"(0|[1-9][0-9]{0,19})(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?"
+                        rf"\s*{mask_operator}\s*{re.escape(src_var)}",
+                        rhs.strip(),
+                    )
+                mask_value = int(mask.group(1)) if mask is not None else None
+                if mask is None:
+                    # Bounded ASCII hex magnitude and a separately validated standard
+                    # suffix supplement the existing decimal path.
+                    standard_suffix = r"(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?"
+                    hex_mask = re.fullmatch(
+                        rf"{re.escape(src_var)}\s*{mask_operator}\s*(0[xX][0-9a-fA-F]{{1,20}}){standard_suffix}",
+                        rhs.strip(),
+                    )
+                    if hex_mask is None:
+                        hex_mask = re.fullmatch(
+                            rf"(0[xX][0-9a-fA-F]{{1,20}}){standard_suffix}\s*{mask_operator}\s*{re.escape(src_var)}",
+                            rhs.strip(),
+                        )
+                    if hex_mask is not None:
+                        from .integer_literals import integer_literal_value
+
+                        mask_value = integer_literal_value(hex_mask.group(1))
+                    if mask_value is None:
+                        # Complete octal magnitude and standard suffix use the same
+                        # small bound; invalid digits and suffixes stay unmodeled.
+                        octal_mask = re.fullmatch(
+                            rf"{re.escape(src_var)}\s*{mask_operator}\s*(0[0-7]{{1,20}}){standard_suffix}",
+                            rhs.strip(),
+                        )
+                        if octal_mask is None:
+                            octal_mask = re.fullmatch(
+                                rf"(0[0-7]{{1,20}}){standard_suffix}\s*{mask_operator}\s*{re.escape(src_var)}",
+                                rhs.strip(),
+                            )
+                        if octal_mask is not None:
+                            mask_value = int(octal_mask.group(1), 8)
+                destination_range = integer_range(dest_type, dest_width)
+                if (mask_value is not None and destination_range is not None
+                        and destination_range[0] <= 0
+                        and 0 <= mask_value <= min(destination_range[1], 32767)):
                     continue
 
                 z3_result = _try_z3_integer_narrowing(
@@ -4593,16 +5383,111 @@ _GO_ATOI_RE = re.compile(
     r"\b(\w+)\s*(?:,\s*\w+\s*)?(?::?=)\s*strconv\.(?:Atoi|ParseInt|ParseUint)\s*\("
 )
 
-def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
+def _go_narrowing_binding_index(guards, nodes):
+    """Finite lexical declaration index, without Go type inference."""
+    regions = {"block", "function_declaration", "method_declaration", "func_literal",
+               "if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
+               "expression_case", "type_case", "communication_case"}
+    bindings = {}
+    for node in nodes:
+        region = node.parent
+        while region is not None and region.type not in regions:
+            region = region.parent
+        for name in guards._binding_names(node):
+            if name.type == "identifier" and region is not None:
+                bindings.setdefault(guards._node_source(name), []).append((node, region))
+    return bindings
+
+
+def _go_narrowing_known_lossless_binding(guards, calls, bindings, declared, *,
+                                        line, column, variable, destination_type, dest_range):
+    """Refine a lexical lead only for a fitting explicit builtin storage range.
+
+    Unknown identity/types retain the diagnostic. This is no safety proof.
+    """
+    matches = calls.get((line, column, destination_type), ())
+    candidates = bindings.get(variable, ())
+    if declared is None or len(matches) != 1 or len(candidates) > 64:
+        return False
+    target = matches[0]
+    ancestors = set()
+    current = target
+    while current is not None:
+        ancestors.add(current)
+        current = current.parent
+    visible = [(node, region) for node, region in candidates
+               if region in ancestors and (node.end_byte <= target.start_byte
+                   or node.type in {"parameter_declaration", "variadic_parameter_declaration"})]
+    if not visible:
+        return False
+    node, _ = min(visible, key=lambda pair: (pair[1].end_byte - pair[1].start_byte,
+                                            -pair[0].start_byte))
+    if node.type in {"parameter_declaration", "var_spec"}:
+        kind = guards._node_source(node.child_by_field_name("type"))
+    elif node.type == "short_var_declaration":
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        if (left is None or right is None or len(left.named_children) != 1
+                or left.named_children[0].type != "identifier"
+                or guards._node_source(left.named_children[0]) != variable
+                or len(right.named_children) != 1):
+            return False
+        value = right.named_children[0]
+        if value.type != "call_expression":
+            return False
+        function, arguments = value.child_by_field_name("function"), value.child_by_field_name("arguments")
+        if (function is None or function.type != "identifier" or arguments is None
+                or len(arguments.named_children) != 1):
+            return False
+        kind = guards._node_source(function)
+    else:
+        return False
+    # Full raw-source declaration authority must exclude competing builtin
+    # spellings even when a named probe masks neighboring declarations.
+    if kind not in {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "byte", "rune"} or kind in declared or destination_type in declared:
+        return False
+    width = _GO_TYPE_WIDTHS[kind]
+    unsigned = kind.startswith("uint") or kind == "byte"
+    source_range = ((0, (1 << width) - 1) if unsigned
+                    else (-(1 << (width - 1)), (1 << (width - 1)) - 1))
+    return dest_range[0] <= source_range[0] and source_range[1] <= dest_range[1]
+
+
+def _check_integer_narrowing_go(lines: list[str], *, origin_context=None) -> IntegerNarrowingResult:
     """Go-specific integer narrowing via explicit type casts."""
     from .go_narrowing_guards import GoNarrowingGuardContext
 
-    guards = GoNarrowingGuardContext("\n".join(lines))
+    from .narrowing_guards import _nodes
+
+    source = "\n".join(lines)
+    guards = GoNarrowingGuardContext(source)
+    root = guards._return_root()
+    nodes = list(_nodes(root)) if root is not None else None
+    calls: dict[tuple[int, int, str], list[Node]] = {}
+    for node in nodes or ():
+        if node.type == "call_expression":
+            key = (node.start_point[0] + guards._line_bias, node.start_point[1],
+                   guards._node_source(node.child_by_field_name("function")))
+            calls.setdefault(key, []).append(node)
+    bindings = _go_narrowing_binding_index(guards, nodes or ())
+    authority = origin_context._return_root() if origin_context is not None else None
+    declared = ({origin_context._node_source(name)
+                 for item in _nodes(authority) for name in origin_context._binding_names(item)}
+                if authority is not None else None)
+    if declared is not None:
+        for item in _nodes(authority):
+            if item.type == "import_spec":
+                name = origin_context._node_source(item.child_by_field_name("name"))
+                if name == ".":
+                    declared = None
+                    break
+                if name:
+                    declared.add(name)
+    prefix = source[:len(source) - len(source.lstrip(" \t\r\n"))]
+    first_column = len(prefix.rsplit("\n", 1)[-1].encode())
     wide_vars: dict[str, tuple[str, int]] = {}
 
     for i, line in enumerate(lines):
-        am = _GO_ATOI_RE.search(line)
-        if am:
+        for am in _GO_ATOI_RE.finditer(line):
             wide_vars[am.group(1)] = ("int", 64)
 
     for i, line in enumerate(lines):
@@ -4610,46 +5495,48 @@ def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
         if stripped.startswith("//"):
             continue
 
-        cm = _GO_CAST_RE.search(line)
-        if not cm:
-            continue
+        for cm in _GO_CAST_RE.finditer(line):
+            dest_type = cm.group(2)
+            src_var = cm.group(3)
 
-        dest_type = cm.group(2)
-        src_var = cm.group(3)
+            dest_width = _GO_TYPE_WIDTHS.get(dest_type)
+            if not dest_width:
+                continue
 
-        dest_width = _GO_TYPE_WIDTHS.get(dest_type)
-        if not dest_width:
-            continue
+            src_info = wide_vars.get(src_var)
+            if not src_info:
+                continue
+            src_type, src_width = src_info
+            if src_width <= dest_width:
+                continue
 
-        src_info = wide_vars.get(src_var)
-        if not src_info:
-            continue
-        src_type, src_width = src_info
-        if src_width <= dest_width:
-            continue
+            unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
+            dest_range = ((0, (1 << dest_width) - 1) if unsigned
+                          else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
+            column = len(line[:cm.start(2)].encode()) - (first_column if i == guards._line_bias else 0)
+            if _go_narrowing_known_lossless_binding(guards, calls, bindings, declared,
+                                                   line=i, column=column, variable=src_var,
+                                                   destination_type=dest_type, dest_range=dest_range):
+                continue
+            if guards.protects(line=i, variable=src_var, destination_type=dest_type,
+                               source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
+                               dest_range=dest_range):
+                continue
 
-        unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
-        dest_range = ((0, (1 << dest_width) - 1) if unsigned
-                      else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
-        if guards.protects(line=i, variable=src_var, destination_type=dest_type,
-                           source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
-                           dest_range=dest_range):
-            continue
-
-        return IntegerNarrowingResult(
-            narrowing_found=True,
-            source_type=src_type,
-            dest_type=dest_type,
-            source_width=src_width,
-            dest_width=dest_width,
-            assign_line=i + 1,
-            reasoning=(
-                f"'{src_var}' ({src_type}, {src_width}-bit) narrowed "
-                f"to {dest_type} ({dest_width}-bit) via explicit cast "
-                f"at line {i + 1} without a recognized stable full-range guard "
-                f"under the diagnostic {src_width}-bit int model"
-            ),
-        )
+            return IntegerNarrowingResult(
+                narrowing_found=True,
+                source_type=src_type,
+                dest_type=dest_type,
+                source_width=src_width,
+                dest_width=dest_width,
+                assign_line=i + 1,
+                reasoning=(
+                    f"'{src_var}' ({src_type}, {src_width}-bit) narrowed "
+                    f"to {dest_type} ({dest_width}-bit) via explicit cast "
+                    f"at line {i + 1} without a recognized stable full-range guard "
+                    f"under the diagnostic {src_width}-bit int model"
+                ),
+            )
 
     return IntegerNarrowingResult(
         reasoning="no unchecked integer narrowing found",
@@ -4717,8 +5604,13 @@ _PARSED_INT_ASSIGN_RES: tuple[re.Pattern, ...] = (
 # establishes no bound, so it does not discharge the width contract (a
 # directive value can pass ``n == 0`` and still overflow the consumer's
 # 32-bit storage).
+# Match whole ordering tokens, never fragments of shifts, compound
+# assignments, or member arrows. The trailing boundary also prevents
+# backtracking from <=/>= to a bare operator inside a longer token.
+_PARSED_INT_ORDER_OP = r"(?<![<>=!-])(?:<=|>=|<|>)(?![<>=])"
 _PARSED_INT_COMPARE_TEMPLATE = (
-    r"\b{var}\b\s*[<>]=?|[<>]=?\s*\b{var}\b"
+    r"\b{var}\b\s*" + _PARSED_INT_ORDER_OP
+    + "|" + _PARSED_INT_ORDER_OP + r"\s*\b{var}\b"
 )
 
 # Name run bounded — same boundary-fill rationale as the call
@@ -4797,6 +5689,7 @@ _ASSIGN_LINE_RE = re.compile(
 
 def _propagate_parsed_aliases(
     lines: list[str], parsed_vars: dict[str, int],
+    original_origins: dict[str, int] | None = None,
 ) -> None:
     """Extend *parsed_vars* through simple assignments (fixpoint).
 
@@ -4804,7 +5697,15 @@ def _propagate_parsed_aliases(
     carries the text-derived value, so the contract follows it.
     Positional multi-assigns map LHS[i] ← RHS[i]; anything more complex
     taints every LHS name (detection role: over-approximate).
+
+    With *original_origins*, retain each original scan window while also
+    finding an earlier alias origin. Only another already-earlier parsed
+    name can lower a known destination. Without it, preserve the legacy
+    helper behavior, including backward lexical over-approximation.
     """
+    if original_origins is not None:
+        for var, origin in parsed_vars.items():
+            original_origins.setdefault(var, origin)
     for _ in range(3):
         changed = False
         for i, line in enumerate(lines):
@@ -4822,13 +5723,26 @@ def _propagate_parsed_aliases(
             else:
                 pairs = [(v, rhs) for v in lhs]
             for var, expr in pairs:
-                if var in _PARSED_INT_SKIP_NAMES or var in parsed_vars:
+                if var in _PARSED_INT_SKIP_NAMES:
+                    continue
+                if var in parsed_vars:
+                    if original_origins is None or i >= parsed_vars[var]:
+                        continue
+                    if any(
+                        p != var and origin <= i
+                        and re.search(rf"\b{re.escape(p)}\b", expr)
+                        for p, origin in parsed_vars.items()
+                    ):
+                        parsed_vars[var] = i
+                        changed = True
                     continue
                 if any(
                     re.search(rf"\b{re.escape(p)}\b", expr)
                     for p in parsed_vars
                 ):
                     parsed_vars[var] = i
+                    if original_origins is not None:
+                        original_origins.setdefault(var, i)
                     changed = True
         if not changed:
             return
@@ -4890,6 +5804,7 @@ def check_parsed_int_contract(
 
     lines = source.split("\n")  # line-model: callers deliver \n-model text (universal-newline reads / split_lines span joins)
     parsed_vars: dict[str, int] = {}
+    parse_events: dict[str, set[int]] = {}
     wrapper_re = None
     if parse_wrappers:
         # Bounded assignee loop: the loop and the final name overlap
@@ -4903,14 +5818,58 @@ def check_parsed_int_contract(
             + "|".join(re.escape(w) for w in sorted(parse_wrappers))
             + r")\s*\(",
         )
+    c_visibility = None
+    go_err_markers_ok = None
+    go_result_visibility = None
     for i, line in enumerate(lines):
         stripped = line.lstrip()
         if stripped.startswith(("//", "/*", "#", "*")):
             continue
         for rex in _PARSED_INT_ASSIGN_RES:
-            m = rex.search(line)
-            if m and m.group(1) not in ("_", "err"):
+            if rex is not _PARSED_INT_ASSIGN_RES[1]:
+                m = rex.search(line)
+                if rex is _PARSED_INT_ASSIGN_RES[0] and m and m.group(1) == "err":
+                    if go_err_markers_ok is None:
+                        go_err_markers_ok = "`" not in source and 'R"' not in source
+                    if not go_err_markers_ok:
+                        continue
+                    if go_result_visibility is None:
+                        from core.smt_solver.call_arguments import mask_non_code
+
+                        go_visible, go_complete = mask_non_code(source)
+                        go_offsets = [0] + [match.end() for match in re.finditer("\n", source)]
+                        go_result_visibility = go_visible, go_complete, go_offsets
+                    go_visible, go_complete, go_offsets = go_result_visibility
+                    go_start = go_offsets[i] + m.start()
+                    go_end = go_offsets[i] + m.end()
+                    if not go_complete or go_visible[go_start:go_end] != source[go_start:go_end]:
+                        continue
+                    parsed_vars.setdefault(m.group(1), i)
+                    parse_events.setdefault(m.group(1), set()).add(i)
+                    continue
+                if m and m.group(1) not in ("_", "err"):
+                    parsed_vars.setdefault(m.group(1), i)
+                    parse_events.setdefault(m.group(1), set()).add(i)
+                continue
+            for m in rex.finditer(line):
+                if c_visibility is None:
+                    from core.smt_solver.call_arguments import mask_non_code
+
+                    visible, complete = mask_non_code(source)
+                    offsets = [0] + [match.end() for match in re.finditer("\n", source)]
+                    c_visibility = visible, complete, offsets
+                visible, complete, offsets = c_visibility
+                start = offsets[i] + m.start()
+                end = offsets[i] + m.end()
+                if not complete or visible[start:end] != source[start:end]:
+                    continue
+                lhs_cursor = start - 1
+                while lhs_cursor >= 0 and visible[lhs_cursor] in " \t\r\n\v\f":
+                    lhs_cursor -= 1
+                if lhs_cursor >= 0 and visible[lhs_cursor] == ".":
+                    continue
                 parsed_vars.setdefault(m.group(1), i)
+                parse_events.setdefault(m.group(1), set()).add(i)
         if wrapper_re:
             m = wrapper_re.search(line)
             if m:
@@ -4922,13 +5881,15 @@ def check_parsed_int_contract(
                     var = var.strip()
                     if var and var not in _PARSED_INT_SKIP_NAMES:
                         parsed_vars.setdefault(var, i)
+                        parse_events.setdefault(var, set()).add(i)
 
     if not parsed_vars:
         return IntegerNarrowingResult(
             reasoning="no text-parsed integer variables found",
         )
 
-    _propagate_parsed_aliases(lines, parsed_vars)
+    original_origins: dict[str, int] = {}
+    _propagate_parsed_aliases(lines, parsed_vars, original_origins)
 
     # Broken-abs idiom on a text-derived integer: ``if n < 0 { n = -n }``
     # negation overflows at the width boundary (-MinInt == MinInt stays
@@ -4961,24 +5922,55 @@ def check_parsed_int_contract(
                     ),
                 )
 
-    for var, assign_idx in parsed_vars.items():
+    # Keep every original window first, preserving existing warning selection.
+    # An earlier alias must not let an intervening comparison hide a later
+    # original parse. At most one extra earliest window is scanned per name;
+    # intermediate occurrences remain outside this bounded line model.
+    origin_windows = list(original_origins.items())
+    origin_windows.extend(
+        (var, origin) for var, origin in parsed_vars.items()
+        if origin != original_origins[var]
+    )
+    # Preserve all legacy warning opportunities before additive reparse
+    # detection. One additional forward pass per repeatedly parsed name
+    # resets its unchecked state on every direct/wrapper parse event;
+    # comparisons clear only the current value, including middle parses.
+    scan_windows = [(var, origin, False) for var, origin in origin_windows]
+    scan_windows.extend(
+        (var, min(events), True) for var, events in parse_events.items()
+        if len(events) > 1
+    )
+    for var, assign_idx, reparse_only in scan_windows:
+        unchecked_reparse = False
         compare_re = re.compile(
             _PARSED_INT_COMPARE_TEMPLATE.format(var=re.escape(var)),
         )
-        range_checked = any(
-            compare_re.search(ln)
-            for ln in lines
-            if not ln.lstrip().startswith(("//", "#"))
-        )
-        if range_checked:
-            continue
-
         for j in range(assign_idx + 1, len(lines)):
             line = lines[j]
             if line.lstrip().startswith(("//", "/*", "#", "*")):
                 continue
+            if reparse_only:
+                if j in parse_events[var]:
+                    assign_idx = j
+                    unchecked_reparse = True
+                    continue
+                if not unchecked_reparse:
+                    continue
+            # This line-model may credit an ordering comparison only after
+            # the parse and before a later-line consumer. A future comparison
+            # cannot retroactively protect a use already encountered. Keep the
+            # existing same-line/branch heuristic; this is not dominance proof.
+            if compare_re.search(line):
+                if reparse_only:
+                    unchecked_reparse = False
+                    continue
+                break
             consumer = ""
             for cm in _PARSED_INT_CALL_ARG_RE.finditer(line):
+                # A condition head is not a value-consuming function call.
+                # Nested real calls remain separate matches of this regex.
+                if cm.group(1) in {"if", "for", "while", "switch"}:
+                    continue
                 args = cm.group(2)
                 if re.search(rf"\b{re.escape(var)}\b", args):
                     consumer = cm.group(1).rsplit(".", 1)[-1]
@@ -5031,7 +6023,7 @@ def check_parsed_int_contract(
                 reasoning=(
                     f"'{var}' is parsed from text at line "
                     f"{assign_idx + 1} and {sink_desc} at line {j + 1} "
-                    f"with NO range check anywhere in the function"
+                    f"with NO range check before this use after the parse"
                     f"{width_note}. Text-derived integers are "
                     f"attacker-influenceable wherever the text is; the "
                     f"consumer's width/semantic contract (32-bit "
@@ -5041,7 +6033,7 @@ def check_parsed_int_contract(
             )
 
     return IntegerNarrowingResult(
-        reasoning="all text-parsed integers are range-checked or unconsumed",
+        reasoning="all text-parsed integer consumers follow a range comparison or are unconsumed",
     )
 
 
@@ -5163,15 +6155,15 @@ class EarlyReleaseResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.lock_type:
+        if str.__len__(self.lock_type):
             d["lock_type"] = self.lock_type
-        if self.acquire_line:
+        if int.__bool__(self.acquire_line):
             d["acquire_line"] = self.acquire_line
-        if self.release_line:
+        if int.__bool__(self.release_line):
             d["release_line"] = self.release_line
-        if self.use_line:
+        if int.__bool__(self.use_line):
             d["use_line"] = self.use_line
-        if self.variable:
+        if str.__len__(self.variable):
             d["variable"] = self.variable
         return d
 
@@ -5590,17 +6582,17 @@ class LockDomainResult:
         }
         if not self.applicable:
             d["applicable"] = False
-        if self.field:
+        if str.__len__(self.field):
             d["field"] = self.field
-        if self.lock1:
+        if str.__len__(self.lock1):
             d["lock1"] = self.lock1
             d["lock1_line"] = self.lock1_line
-        if self.lock2:
+        if str.__len__(self.lock2):
             d["lock2"] = self.lock2
             d["lock2_line"] = self.lock2_line
-        if self.access1_line:
+        if int.__bool__(self.access1_line):
             d["access1_line"] = self.access1_line
-        if self.access2_line:
+        if int.__bool__(self.access2_line):
             d["access2_line"] = self.access2_line
         return d
 
@@ -6620,9 +7612,9 @@ class HypothesisDisproofResult:
         }
         if self.disproved is not None:
             d["disproved"] = self.disproved
-        if self.witness:
-            d["witness"] = self.witness
-        if self.error:
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
+        if str.__len__(self.error):
             d["error"] = self.error
         return d
 

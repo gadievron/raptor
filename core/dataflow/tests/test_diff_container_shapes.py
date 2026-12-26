@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.dataflow.finding_diff import diff_sarif_data
+from core.dataflow.finding_diff import _diff_sarif_data
 
 
 def test_diff_refuses_malformed_containers():
@@ -13,10 +13,10 @@ def test_diff_refuses_malformed_containers():
                  {"runs": [{"results": ""}]}, {"runs": [{"results": [None]}]}]
     for document in malformed:
         with pytest.raises(ValueError):
-            diff_sarif_data(empty, document)
+            _diff_sarif_data(empty, document)
         with pytest.raises(ValueError):
-            diff_sarif_data(document, empty)
+            _diff_sarif_data(document, empty)
     for document in [{}, empty, {"runs": [{}]}, {"runs": [{"results": []}]},
                      {"runs": ({"results": ()},)}]:
-        result = diff_sarif_data(document, document)
+        result = _diff_sarif_data(document, document)
         assert result.baseline_count == result.augmented_count == 0

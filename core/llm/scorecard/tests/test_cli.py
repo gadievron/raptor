@@ -197,7 +197,7 @@ def test_list_event_type_reflects_chosen_slot_counts(seeded_scorecard, tmp_path)
     assert "7" in cells
 
 
-def test_list_invalid_event_type_rejected_at_argparse(seeded_scorecard):
+def test_list_invalid_event_type_rejected_at_argparse():
     """argparse choices=ALL_EVENT_TYPES rejects unknown values
     before they reach the handler."""
     parser = cli_mod._build_parser()
@@ -724,7 +724,7 @@ def test_recommend_picks_cheapest_trusted(tmp_path):
          "calls": 100, "cost_usd": 1.20},
     ])
     rc, out, _ = _capture(
-        cli_mod.cmd_recommend,
+        cli_mod._cmd_recommend,
         _make_args(path=tmp_path / "sc.json",
                    decision_class="codeql:py/sqli"))
     assert rc == 0
@@ -739,7 +739,7 @@ def test_recommend_no_data_reports_clearly(tmp_path):
     sc.register_uses([{"model": "haiku", "decision_class": "_usage",
                        "calls": 1, "cost_usd": 0.001}])
     rc, _, err = _capture(
-        cli_mod.cmd_recommend,
+        cli_mod._cmd_recommend,
         _make_args(path=tmp_path / "sc.json",
                    decision_class="codeql:py/unknown"))
     assert rc == 0
@@ -753,7 +753,7 @@ def test_recommend_handles_pinned_trusted_with_no_events(tmp_path):
     sc = ModelScorecard(tmp_path / "sc.json", shadow_rate=0.0)
     sc.set_policy_override("codeql:py/sqli", "haiku", "force_short_circuit")
     rc, out, _ = _capture(
-        cli_mod.cmd_recommend,
+        cli_mod._cmd_recommend,
         _make_args(path=tmp_path / "sc.json",
                    decision_class="codeql:py/sqli"))
     assert rc == 0
@@ -769,7 +769,7 @@ def test_recommend_freshness_shows_banner(tmp_path):
         sc.record_event("codeql:py/sqli", "haiku",
                         EventType.CHEAP_SHORT_CIRCUIT, "correct")
     rc, out, _ = _capture(
-        cli_mod.cmd_recommend,
+        cli_mod._cmd_recommend,
         _make_args(path=tmp_path / "sc.json",
                    decision_class="codeql:py/sqli",
                    freshness_half_life_days=30))
@@ -854,7 +854,7 @@ def test_recommend_json_emits_recommendation(tmp_path):
     import json as _json
     _seed_minimal(tmp_path / "sc.json")
     rc, out, _ = _capture(
-        cli_mod.cmd_recommend,
+        cli_mod._cmd_recommend,
         _make_args(path=tmp_path / "sc.json",
                    decision_class="codeql:py/sqli", json=True))
     assert rc == 0
@@ -909,7 +909,7 @@ def test_chain_closure_ranks_by_success_rate(tmp_path):
         sc.record_event("exploit_chain_closure", "opus",
                         EventType.EXPLOIT_CHAIN_CLOSURE, "incorrect")
     rc, out, _ = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe=None),
     )
     assert rc == 0
@@ -930,7 +930,7 @@ def test_chain_closure_scoped_to_specific_cwe(tmp_path):
     sc.record_event("exploit_chain_closure", "opus",
                     EventType.EXPLOIT_CHAIN_CLOSURE, "correct")
     rc, out, _ = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe="cwe-121"),
     )
     assert rc == 0
@@ -946,7 +946,7 @@ def test_chain_closure_empty_reports_clearly(tmp_path):
     the operator to a flag or run that cannot populate it."""
     ModelScorecard(tmp_path / "sc.json")
     rc, _, err = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe=None),
     )
     assert rc == 0
@@ -980,7 +980,7 @@ def test_chain_closure_rate_zero_never_recommended(tmp_path):
         "calls": 4, "cost_usd": 2.0,
     }])
     rc, out, _ = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe=None, json=True),
     )
     assert rc == 0
@@ -1010,7 +1010,7 @@ def test_chain_closure_rate_none_sorts_to_tail(tmp_path):
     sc.record_event("exploit_chain_closure", "unmeasured",
                     EventType.SCHEMA_VALID, "correct")
     rc, out, _ = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe=None, json=True),
     )
     assert rc == 0
@@ -1031,7 +1031,7 @@ def test_chain_closure_json_emits_recommendation(tmp_path):
     sc.record_event("exploit_chain_closure", "opus",
                     EventType.EXPLOIT_CHAIN_CLOSURE, "incorrect")
     rc, out, _ = _capture(
-        cli_mod.cmd_chain_closure,
+        cli_mod._cmd_chain_closure,
         _make_args(path=tmp_path / "sc.json", cwe=None, json=True),
     )
     assert rc == 0

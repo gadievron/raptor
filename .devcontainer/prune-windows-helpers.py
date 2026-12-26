@@ -92,6 +92,7 @@ def wheel_helpers(path: Path) -> list[dict]:
     if not stat.S_ISREG(info.st_mode) or info.st_size > 256 * 1024 * 1024:
         raise ValueError(f"unexpected wheel size or type: {path}")
     removed = []
+    removed_members: set[str] = set()
     with zipfile.ZipFile(path) as archive:
         entries = archive.infolist()
         if len(entries) > 20000 or sum(entry.file_size for entry in entries) > 256 * 1024 * 1024:
@@ -123,8 +124,9 @@ def wheel_helpers(path: Path) -> list[dict]:
                 raise ValueError(f"wheel helper size mismatch: {entry.filename}")
             removed.append({"member": entry.filename, "family": kind,
                             "sha256": sha, "bytes": entry.file_size})
+            removed_members.add(entry.filename)
         if removed:
-            wheel_record(archive, {row["member"] for row in removed})
+            wheel_record(archive, removed_members)
     return removed
 
 
@@ -200,7 +202,12 @@ def bundle_checksum(path: Path) -> tuple[Path, bytes, ast.Constant] | None:
     source = manifest.read_bytes()
     tables = []
     for node in ast.parse(source).body:
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
+            continue
         if any(isinstance(target, ast.Name) and target.id == "BUNDLE_SHA256" for target in targets):
             tables.append(node.value)
     if not tables:
@@ -250,9 +257,13 @@ def refresh_bundle_checksum(path: Path, binding: tuple[Path, bytes, ast.Constant
             or candidates[0].value != binding[2].value):
         raise ValueError("virtualenv bundle table changed during cleanup")
     node = candidates[0]
+    end_lineno = node.end_lineno
+    end_col_offset = node.end_col_offset
+    if end_lineno is None or end_col_offset is None:
+        raise ValueError("virtualenv bundle checksum location is incomplete")
     lines = source.splitlines(keepends=True)
     start = sum(map(len, lines[:node.lineno - 1])) + node.col_offset
-    end = sum(map(len, lines[:node.end_lineno - 1])) + node.end_col_offset
+    end = sum(map(len, lines[:end_lineno - 1])) + end_col_offset
     atomic_bytes(manifest, source[:start] + json.dumps(file_sha(path)).encode() + source[end:])
     changed = [manifest]
     # A precompiled table must not retain the old wheel hashes.

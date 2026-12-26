@@ -19,6 +19,7 @@ import pytest
 from core.audit.orchestrator import (
     OrchestratorConfig,
     OrchestratorResult,
+    ReviewOutcome,
     StudyQueue,
     StudyRequest,
     _extract_concept_from_question,
@@ -74,7 +75,7 @@ class TestExtractConceptDotted:
 # Batch partitioning
 # ------------------------------------------------------------------
 
-def _req(source_file: str, question: str = "does thing work?", **kw):
+def _req(source_file: object, question: str = "does thing work?", **kw):
     return StudyRequest(
         question=question,
         source_file=source_file,
@@ -944,8 +945,8 @@ class TestConsumerMultilangDispatch:
         )
 
         reviewed = _LockedOutcomes()
-        reviewed["pkg/config.py:handler"] = types.SimpleNamespace(
-            status="suspicious",
+        reviewed["pkg/config.py:handler"] = ReviewOutcome(
+            file="pkg/config.py", function="handler", status="suspicious", body="",
         )
 
         q = "Does `parse_config` validate its input?"
@@ -973,14 +974,18 @@ class TestConsumerMultilangDispatch:
         _stub_run_study(monkeypatch, out, [{"id": "anything"}])
 
         re_reviewed: list[set] = []
+
+        def fake_re_review(result, *a, **kw):
+            re_reviewed.append(set(a[7]))
+            return result
+
         monkeypatch.setattr(
-            _orch, "_re_review_study_enriched",
-            lambda result, *a, **kw: (re_reviewed.append(set(a[7])), result)[1],
+            _orch, "_re_review_study_enriched", fake_re_review,
         )
 
         reviewed = _LockedOutcomes()
-        reviewed["pkg/config.py:handler"] = types.SimpleNamespace(
-            status="suspicious",
+        reviewed["pkg/config.py:handler"] = ReviewOutcome(
+            file="pkg/config.py", function="handler", status="suspicious", body="",
         )
 
         _run_loop(config, _queue(StudyRequest(
@@ -1006,8 +1011,8 @@ class TestStudyGateSuffixes:
         ("script.rb", False), ("conf.lua", False), ("style.css", False),
     ])
     def test_supported_path(self, path, expected) -> None:
-        from core.concepts.lang_resolve import is_study_supported_path
-        assert is_study_supported_path(path) is expected
+        from core.concepts.lang_resolve import _is_study_supported_path
+        assert _is_study_supported_path(path) is expected
 
 
 # ------------------------------------------------------------------

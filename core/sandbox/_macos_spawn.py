@@ -860,6 +860,10 @@ def run_sandboxed(cmd: list[str], *,
     are bounded by core.sandbox.audit_budget.AuditBudget's per-
     category caps + 1-in-N sampling so the JSONL doesn't bloat.
     """
+    from core.security._journal_execution_policy import (
+        refuse_unsupported_original_journal_execution,
+    )
+    refuse_unsupported_original_journal_execution()
     if job_controller is not None and job_controller.scope is not None:
         from .errors import SandboxSetupError
         raise SandboxSetupError(

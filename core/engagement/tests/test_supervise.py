@@ -31,7 +31,7 @@ _PIN = {"base_sha": "a" * 40, "dirty": False,
 
 # The real pin builder, grabbed before the autouse fixture stubs the
 # module attribute — the carry-through tests exercise the genuine one.
-_REAL_CODE_SNAPSHOT = sup.code_snapshot
+_REAL_CODE_SNAPSHOT = sup._code_snapshot
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +40,7 @@ def _hermetic(monkeypatch, tmp_path):
                         lambda p: (None, None))
     monkeypatch.setattr(sessions, "SESSIONS_DIR",
                         tmp_path / "sessions.d")
-    monkeypatch.setattr(sup, "code_snapshot", lambda: dict(_PIN))
+    monkeypatch.setattr(sup, "_code_snapshot", lambda: dict(_PIN))
     # The host may or may not run tests under a capped subagent
     # shell — pin the wall bound off unless a test opts in.
     import core.run.supervisor as run_supervisor
@@ -88,11 +88,13 @@ class _ChainStub:
 
 def _row(out: Path, aid: str) -> dict[str, Any]:
     doc = ledger_mod.load_ledger(out)
+    assert doc is not None
     return next(r for r in doc["rows"] if r["artifact_id"] == aid)
 
 
 def _residual_kinds(out: Path) -> list[str]:
     doc = ledger_mod.load_ledger(out)
+    assert doc is not None
     return [r.get("kind") for r in doc.get("residuals") or []]
 
 
@@ -124,7 +126,7 @@ def test_bare_llm_launch_refuses_uncapped_spend(
     out, _ = _build(tmp_path)
     stub = _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     assert sup.supervise(out) == sup.RC_USAGE
-    assert sup.load_state(out) is None, "gate must refuse pre-state"
+    assert sup._load_state(out) is None, "gate must refuse pre-state"
     assert not stub.calls, "no chain work before the spend decision"
     msg = capsys.readouterr().out
     assert "uncapped" in msg
@@ -142,11 +144,11 @@ def test_uncapped_launch_persists_the_choice(tmp_path, monkeypatch):
     out, _ = _build(tmp_path)
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     assert sup.supervise(out, uncapped=True) == sup.RC_NOTHING
-    assert sup.load_state(out).get("uncapped") is True
+    assert sup._load_state(out).get("uncapped") is True
     assert "uncapped_launch" in _residual_kinds(out)
     # The interim report distinguishes a chosen uncapped run from an
     # accidental one.
-    report = sup.write_interim_report(out, trigger="test")
+    report = sup._write_interim_report(out, trigger="test")
     assert "uncapped (operator choice)" in report.read_text()
 
 
@@ -157,7 +159,7 @@ def test_uncapped_contradicts_budget_flags(tmp_path, monkeypatch):
                          max_cost=1.0) == sup.RC_USAGE
     assert sup.supervise(out, uncapped=True,
                          envelope_usd=5.0) == sup.RC_USAGE
-    assert sup.load_state(out) is None
+    assert sup._load_state(out) is None
     assert not stub.calls
 
 
@@ -193,7 +195,7 @@ def test_resume_uncapped_records_choice_and_silences_the_notice(
     sup.supervise(out, mechanical_only=True)
     assert sup.supervise(out, resume=True,
                          uncapped=True) == sup.RC_NOTHING
-    assert sup.load_state(out).get("uncapped") is True
+    assert sup._load_state(out).get("uncapped") is True
     assert "uncapped_recorded" in _residual_kinds(out)
     capsys.readouterr()
     assert sup.supervise(out, resume=True) == sup.RC_NOTHING
@@ -207,7 +209,7 @@ def test_resume_uncapped_refuses_when_a_budget_persists(
     sup.supervise(out, max_cost=1.0)
     assert sup.supervise(out, resume=True,
                          uncapped=True) == sup.RC_USAGE
-    assert sup.load_state(out).get("uncapped") is None
+    assert sup._load_state(out).get("uncapped") is None
 
 
 def test_resume_is_idempotent_and_cron_safe(tmp_path, monkeypatch):
@@ -220,7 +222,7 @@ def test_resume_is_idempotent_and_cron_safe(tmp_path, monkeypatch):
     for _ in range(3):
         assert sup.supervise(out, resume=True) == sup.RC_NOTHING
     assert not sup.marker_path(out).exists()
-    assert sup.interim_report_path(out).is_file()
+    assert sup._interim_report_path(out).is_file()
     assert stub.calls  # the loop really attempted rows
 
 
@@ -228,7 +230,7 @@ def test_launch_records_code_pin_and_segments(tmp_path, monkeypatch):
     out, _ = _build(tmp_path)
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, uncapped=True)
-    state = sup.load_state(out)
+    state = sup._load_state(out)
     assert state["code_pin"] == _PIN
     assert state["segments"] >= 2
     assert state["launched_at"]
@@ -283,18 +285,18 @@ def test_pin_drift_ignores_additive_dirt_fields():
     current = dict(legacy, dirty_reason="untracked_only",
                    status_sha256="e" * 64,
                    diff_sha256_reason="untracked_only")
-    assert sup.pin_drift(legacy, current) == []
+    assert sup._pin_drift(legacy, current) == []
 
 
 def test_interim_report_shows_dirt_reason(tmp_path, monkeypatch):
     """The report's code-pin line surfaces the dirt composition, so a
     dirty pin is never an unexplained ``dirty=True``."""
     pin = dict(_PIN, dirty=True, dirty_reason="untracked_only")
-    monkeypatch.setattr(sup, "code_snapshot", lambda: dict(pin))
+    monkeypatch.setattr(sup, "_code_snapshot", lambda: dict(pin))
     out, _ = _build(tmp_path)
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, uncapped=True)
-    report = sup.interim_report_path(out).read_text()
+    report = sup._interim_report_path(out).read_text()
     assert "untracked_only" in report
 
 
@@ -321,7 +323,7 @@ def test_death_cap_parks_with_operator_park_id(tmp_path, monkeypatch):
     # Row parked at the cap; the registry carries an operator target.
     status = _row(out, aid)["status"]
     assert status["state"] == "parked"
-    parks = sup.unacknowledged_parks(out, scope="artifact")
+    parks = sup._unacknowledged_parks(out, scope="artifact")
     assert len(parks) == 1
     assert parks[0]["kind"] == "segment_deaths"
     assert parks[0]["artifact_id"] == aid
@@ -337,15 +339,15 @@ def test_acknowledge_artifact_park_requeues_and_resets_deaths(
     aid = doc["rows"][0]["artifact_id"]
     _ChainStub(monkeypatch, default=chain_elf.RC_FAILED)
     for _ in range(gov.PARK_AFTER_DEATHS):
-        sup.supervise(out, uncapped=True) if not sup.load_state(out) \
+        sup.supervise(out, uncapped=True) if not sup._load_state(out) \
             else sup.supervise(out, resume=True)
-    park_id = sup.unacknowledged_parks(out)[0]["park_id"]
+    park_id = sup._unacknowledged_parks(out)[0]["park_id"]
     stub = _ChainStub(monkeypatch, default=chain_elf.RC_OK)
     rc = sup.supervise(out, resume=True, acknowledge=park_id)
     assert rc == sup.RC_OK
     assert stub.calls  # the row ran again
     assert _row(out, aid)["reservation"]["deaths"] == 0
-    assert not sup.unacknowledged_parks(out)
+    assert not sup._unacknowledged_parks(out)
     assert not sup.marker_path(out).exists()
 
 
@@ -358,12 +360,12 @@ def test_acknowledge_resets_deaths_before_any_rerun(
     aid = doc["rows"][0]["artifact_id"]
     _ChainStub(monkeypatch, default=chain_elf.RC_FAILED)
     for _ in range(gov.PARK_AFTER_DEATHS):
-        sup.supervise(out, uncapped=True) if not sup.load_state(out) \
+        sup.supervise(out, uncapped=True) if not sup._load_state(out) \
             else sup.supervise(out, resume=True)
-    park_id = sup.unacknowledged_parks(out)[0]["park_id"]
+    park_id = sup._unacknowledged_parks(out)[0]["park_id"]
     assert _row(out, aid)["reservation"]["deaths"] \
         == gov.PARK_AFTER_DEATHS
-    ok, _msg = sup.acknowledge_park(out, park_id)
+    ok, _msg = sup._acknowledge_park(out, park_id)
     assert ok
     assert _row(out, aid)["reservation"]["deaths"] == 0
 
@@ -384,16 +386,16 @@ def test_code_drift_parks_sticky(tmp_path, monkeypatch):
     sup.supervise(out, uncapped=True)
     n_launch_calls = len(stub.calls)
     moved = dict(_PIN, base_sha="b" * 40, dirty=True)
-    monkeypatch.setattr(sup, "code_snapshot", lambda: moved)
+    monkeypatch.setattr(sup, "_code_snapshot", lambda: moved)
     assert sup.supervise(out, resume=True) == sup.RC_PARKED
     assert len(stub.calls) == n_launch_calls  # parked pre-loop
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert len(parks) == 1
     assert parks[0]["kind"] == "code_drift"
     assert "code moved under the engagement" in parks[0]["reason"]
     # Sticky: a plain resume stays parked and does not double-mint.
     assert sup.supervise(out, resume=True) == sup.RC_PARKED
-    assert len(sup.unacknowledged_parks(out, scope="engagement")) == 1
+    assert len(sup._unacknowledged_parks(out, scope="engagement")) == 1
     assert sup.marker_path(out).is_file()
 
 
@@ -403,17 +405,17 @@ def test_accept_code_drift_resumes_and_records_acceptance(
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, uncapped=True)
     moved = dict(_PIN, base_sha="b" * 40)
-    monkeypatch.setattr(sup, "code_snapshot", lambda: moved)
+    monkeypatch.setattr(sup, "_code_snapshot", lambda: moved)
     sup.supervise(out, resume=True)  # parks
     rc = sup.supervise(out, resume=True, accept_code_drift=True)
     assert rc == sup.RC_NOTHING
-    state = sup.load_state(out)
+    state = sup._load_state(out)
     assert state["code_pin"] == moved  # pin refreshed
     acceptances = state["code_drift_acceptances"]
     assert acceptances and "base_sha" in acceptances[0]["fields"]
     assert "code_drift_accepted" in _residual_kinds(out)
     # The consent flag acknowledged the code-drift park.
-    assert not sup.unacknowledged_parks(out)
+    assert not sup._unacknowledged_parks(out)
     assert not sup.marker_path(out).exists()
     # And the NEXT plain resume runs under the refreshed pin.
     assert sup.supervise(out, resume=True) == sup.RC_NOTHING
@@ -424,7 +426,7 @@ def test_models_hash_alone_is_drift(tmp_path, monkeypatch):
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, uncapped=True)
     monkeypatch.setattr(
-        sup, "code_snapshot",
+        sup, "_code_snapshot",
         lambda: dict(_PIN, models_sha256="n" * 64))
     assert sup.supervise(out, resume=True) == sup.RC_PARKED
 
@@ -435,7 +437,7 @@ def test_unverifiable_pin_records_residual_not_drift(
     degrades to the models hash), flagged once at pin time."""
     blind = {"base_sha": None, "dirty": None, "diff_sha256": None,
              "models_sha256": "m" * 64}
-    monkeypatch.setattr(sup, "code_snapshot", lambda: dict(blind))
+    monkeypatch.setattr(sup, "_code_snapshot", lambda: dict(blind))
     out, _ = _build(tmp_path)
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     assert sup.supervise(out, uncapped=True) == sup.RC_NOTHING
@@ -452,7 +454,7 @@ def test_unattended_feasibility_conflict_parks_pre_spend(
     rc = sup.supervise(out, envelope_usd=0.01)
     assert rc == sup.RC_PARKED
     assert not stub.calls  # parked BEFORE any segment spend
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert parks and parks[0]["kind"] == "feasibility_conflict"
 
 
@@ -465,12 +467,12 @@ def test_acknowledged_feasibility_then_exhaustion_parks_again(
     out, _ = _build(tmp_path)
     stub = _ChainStub(monkeypatch, default=chain_elf.RC_OK)
     sup.supervise(out, envelope_usd=0.01)
-    park_id = sup.unacknowledged_parks(out)[0]["park_id"]
+    park_id = sup._unacknowledged_parks(out)[0]["park_id"]
     rc = sup.supervise(out, resume=True, acknowledge=park_id,
                        envelope_usd=0.01)
     assert rc == sup.RC_PARKED
     assert not stub.calls  # reservations refused — no chain spend
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert parks and parks[0]["kind"] == "envelope_exhausted"
     assert "reservation_refused" in _residual_kinds(out)
 
@@ -481,7 +483,7 @@ def _register_session(monkeypatch):
     monkeypatch.setattr(sessions, "_comm",
                         lambda pid: "claude" if pid == os.getpid()
                         else None)
-    sessions.record_session("engsup", pid=os.getpid())
+    sessions._record_session("engsup", pid=os.getpid())
 
 
 def test_drain_request_pauses_at_the_boundary(tmp_path, monkeypatch):
@@ -495,7 +497,7 @@ def test_drain_request_pauses_at_the_boundary(tmp_path, monkeypatch):
     assert len(stub.calls) == n  # paused before any segment
     # Honoring cleared the request — the next tick resumes normally.
     assert sessions.ledger_drain_requests(out) == []
-    assert sup.load_state(out)["last_pause"]["kind"] == "drain_honored"
+    assert sup._load_state(out)["last_pause"]["kind"] == "drain_honored"
     assert "drain_honored" in _residual_kinds(out)
     assert sup.supervise(out, resume=True) == sup.RC_NOTHING
 
@@ -511,7 +513,7 @@ def test_wall_bound_pauses_resumable(tmp_path, monkeypatch):
         lambda: run_supervisor.SupervisorBound(bound_s=0, cap_s=300))
     assert sup.supervise(out, resume=True) == sup.RC_DRAINED
     assert len(stub.calls) == n
-    assert (sup.load_state(out)["last_pause"]["kind"]
+    assert (sup._load_state(out)["last_pause"]["kind"]
             == "wall_bound_pause")
     monkeypatch.setattr(run_supervisor, "supervisor_wall_bound",
                         lambda: None)
@@ -533,8 +535,8 @@ def test_measured_spend_sums_max_of_evidence_per_stage(tmp_path):
     audit.mkdir()
     save_json(audit / "cost-breakdown.json",
               {"totals": {"total_spend_usd": 1.25}})
-    assert sup.measured_artifact_spend(out, aid) == pytest.approx(1.75)
-    assert sup.measured_artifact_spend(out, "not-an-id") == 0.0
+    assert sup._measured_artifact_spend(out, aid) == pytest.approx(1.75)
+    assert sup._measured_artifact_spend(out, "not-an-id") == 0.0
 
 
 def test_clean_close_reconciles_reservation_to_measured(
@@ -642,9 +644,9 @@ def test_interim_report_escapes_hostile_reasons(
     out, _ = _build(tmp_path)
     _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, uncapped=True)
-    sup.mint_park(out, scope="engagement", kind="governor_park",
+    sup._mint_park(out, scope="engagement", kind="governor_park",
                   reason="bad \x1b[31mreason\x1b[0m")
-    path = sup.write_interim_report(out, trigger="test")
+    path = sup._write_interim_report(out, trigger="test")
     text = path.read_text(encoding="utf-8")
     assert "\x1b" not in text
     assert "WAITING" in text
@@ -656,10 +658,10 @@ def test_park_registry_caps_and_ledger_park_still_holds(
         tmp_path, monkeypatch, caplog):
     out, _ = _build(tmp_path)
     monkeypatch.setattr(sup, "_MAX_PARKS", 1)
-    sup.mint_park(out, scope="engagement", kind="governor_park",
+    sup._mint_park(out, scope="engagement", kind="governor_park",
                   reason="one")
     with caplog.at_level("WARNING"):
-        sup.mint_park(out, scope="engagement", kind="governor_park",
+        sup._mint_park(out, scope="engagement", kind="governor_park",
                       reason="two")
     assert len(sup.list_parks(out)) == 1
     assert any("registry refused" in r.message
@@ -686,7 +688,7 @@ def test_bare_resume_enforces_the_launch_envelope(
     # against $8.05, the remaining $1 want is a conflict, parked
     # PRE-SPEND (r1 ran this tick uncapped instead).
     assert sup.supervise(out, resume=True) == sup.RC_PARKED
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert parks and parks[0]["kind"] == "feasibility_conflict"
     doc = ledger_mod.load_ledger(out)
     assert gov.committed_usd(doc) <= 8.05, (
@@ -698,7 +700,7 @@ def test_bare_resume_uses_the_persisted_max_cost(
     out, _ = _build(tmp_path)
     stub = _ChainStub(monkeypatch, default=chain_elf.RC_NOTHING)
     sup.supervise(out, max_cost=1.25)
-    assert sup.load_state(out)["max_cost_usd"] == pytest.approx(1.25)
+    assert sup._load_state(out)["max_cost_usd"] == pytest.approx(1.25)
     n = len(stub.calls)
     sup.supervise(out, resume=True)
     resumed = stub.calls[n:]
@@ -716,7 +718,7 @@ def test_resume_flags_update_the_persisted_budgets(
     sup.supervise(out, resume=True, envelope_usd=9.5, max_cost=0.5)
     doc = ledger_mod.load_ledger(out)
     assert doc["policy"]["envelope_usd"] == pytest.approx(9.5)
-    assert sup.load_state(out)["max_cost_usd"] == pytest.approx(0.5)
+    assert sup._load_state(out)["max_cost_usd"] == pytest.approx(0.5)
     kinds = _residual_kinds(out)
     assert "envelope_updated" in kinds
     assert "max_cost_updated" in kinds
@@ -738,7 +740,7 @@ def test_invalid_budget_figures_refuse_as_usage(tmp_path):
     assert sup.supervise(
         out, envelope_usd=float("nan")) == sup.RC_USAGE
     assert sup.supervise(out, max_cost=-1.0) == sup.RC_USAGE
-    assert sup.load_state(out) is None  # refused before launch
+    assert sup._load_state(out) is None  # refused before launch
 
 
 # ── partial refusal: exit-code honesty ───────────────────────────────
@@ -749,8 +751,8 @@ def _acked_feasibility(out: Path, envelope: float) -> None:
     tick under test."""
     rc = sup.supervise(out, envelope_usd=envelope)
     assert rc == sup.RC_PARKED
-    park_id = sup.unacknowledged_parks(out)[0]["park_id"]
-    ok, _msg = sup.acknowledge_park(out, park_id)
+    park_id = sup._unacknowledged_parks(out)[0]["park_id"]
+    ok, _msg = sup._acknowledge_park(out, park_id)
     assert ok
 
 
@@ -764,7 +766,7 @@ def test_partial_refusal_never_reads_complete(tmp_path, monkeypatch):
     _acked_feasibility(out, envelope=2.0)
     rc = sup.supervise(out, resume=True)
     assert rc == sup.RC_PARKED
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert parks and parks[0]["kind"] == "envelope_exhausted"
     assert "reservation_refused" in _residual_kinds(out)
 
@@ -805,7 +807,7 @@ def test_unknown_ack_refusal_escapes_registry_ids(tmp_path):
                    "scope": "artifact", "kind": "segment_deaths",
                    "reason": "r", "at": "2026-09-27T00:00:00Z"}],
     })
-    ok, message = sup.acknowledge_park(out, "park-doesnotexist")
+    ok, message = sup._acknowledge_park(out, "park-doesnotexist")
     assert not ok
     assert "\x1b" not in message and "\x07" not in message
     assert "park-" in message  # the escaped id is still named
@@ -820,7 +822,7 @@ def test_dispatch_marker_written_during_and_cleared_after(
     seen: list[tuple[str, Any]] = []
 
     def _chain(output_dir: Any, artifact_id: str, **kwargs: Any) -> int:
-        st = sup.load_state(output_dir) or {}
+        st = sup._load_state(output_dir) or {}
         seen.append((artifact_id,
                      (st.get("in_flight") or {}).get("artifact_id")))
         return chain_elf.RC_OK
@@ -831,7 +833,7 @@ def test_dispatch_marker_written_during_and_cleared_after(
         "the durable dispatch marker must name the in-flight "
         "artifact while the chain runs")
     assert aid in [a for a, _m in seen]
-    assert "in_flight" not in (sup.load_state(out) or {})
+    assert "in_flight" not in (sup._load_state(out) or {})
 
 
 def test_supervisor_fatal_segment_books_the_death(
@@ -843,18 +845,18 @@ def test_supervisor_fatal_segment_books_the_death(
     aid = doc["rows"][0]["artifact_id"]
     _ChainStub(monkeypatch, default=chain_elf.RC_FAILED)
     sup.supervise(out, uncapped=True)  # one observed death, reservation stays open
-    state = sup.load_state(out)
+    state = sup._load_state(out)
     state["in_flight"] = {"artifact_id": aid,
                           "segment": state["segments"], "at": "t"}
     save_json(out / sup.STATE_FILENAME, state)
     assert sup.supervise(out, resume=True) == sup.RC_FAILED
     assert "supervisor_fatal_segment" in _residual_kinds(out)
-    assert "in_flight" not in (sup.load_state(out) or {})
+    assert "in_flight" not in (sup._load_state(out) or {})
     # observed(1) + fatal(1) + this tick's failure(1) = the cap.
     row = _row(out, aid)
     assert row["reservation"]["deaths"] == gov.PARK_AFTER_DEATHS
     assert row["status"]["state"] == "parked"
-    parks = sup.unacknowledged_parks(out, scope="artifact")
+    parks = sup._unacknowledged_parks(out, scope="artifact")
     assert parks and parks[0]["kind"] == "segment_deaths"
 
 
@@ -867,7 +869,7 @@ def test_out_of_band_governor_park_is_adopted(tmp_path, monkeypatch):
     sup.supervise(out, uncapped=True)
     gov.park_engagement(out, "operator hold")
     assert sup.supervise(out, resume=True) == sup.RC_PARKED
-    parks = sup.unacknowledged_parks(out, scope="engagement")
+    parks = sup._unacknowledged_parks(out, scope="engagement")
     assert len(parks) == 1
     assert parks[0]["kind"] == "governor_park"
     park_id = parks[0]["park_id"]
@@ -882,7 +884,7 @@ def _fixed_estimate(monkeypatch, usd: float) -> None:
     figure — and therefore the derived stage budget — is a test
     decision, not a fixture-shape artifact."""
     monkeypatch.setattr(
-        gov, "estimate_artifact_usd",
+        gov, "_estimate_artifact_usd",
         lambda row, tier, *, model=None, max_parallel=3:
         (usd, "fallback"))
 

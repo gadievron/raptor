@@ -191,33 +191,39 @@ class TestDigestSubset:
 
 
 class TestServeComparesDigest:
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_matching_tree_serves(self, manager, tmp_path):
         repo, db = _served_entry(manager, tmp_path)
         assert _serve(manager, repo) == db
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_swapped_relation_file_reads_as_miss(self, manager, tmp_path):
         repo, db = _served_entry(manager, tmp_path)
         rel = db / "db-python" / "default" / "data.rel"
         rel.write_bytes(bytes(len(rel.read_bytes())))
         assert _serve(manager, repo) is None
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_swapped_src_zip_reads_as_miss(self, manager, tmp_path):
         # src.zip is the source every snippet/coverage reader trusts.
         repo, db = _served_entry(manager, tmp_path)
         (db / "src.zip").write_bytes(b"PK-other-source-bytes")
         assert _serve(manager, repo) is None
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_analyze_writes_do_not_miss(self, manager, tmp_path):
         repo, db = _served_entry(manager, tmp_path)
         (db / "results" / "run.sarif").write_text("{}")
         (db / "db-python" / "default" / "cache" / "lock").write_text("pid")
         assert _serve(manager, repo) == db
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_internal_symlink_reads_as_miss(self, manager, tmp_path):
         repo, db = _served_entry(manager, tmp_path)
         (db / "results" / "link").symlink_to(tmp_path / "anywhere")
         assert _serve(manager, repo) is None
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_hardlinked_file_reads_as_miss(self, manager, tmp_path):
         repo, db = _served_entry(manager, tmp_path)
         outside = tmp_path / "outside.bin"
@@ -225,6 +231,7 @@ class TestServeComparesDigest:
         os.link(outside, db / "results" / "linked")
         assert _serve(manager, repo) is None
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_legacy_entry_without_digest_reads_as_miss(
             self, manager, tmp_path):
         # Stamped before the digest existed: the MAC verifies but the
@@ -301,6 +308,7 @@ def _create(db_manager, tmp_path, *, returncode: int = 0,
 
 
 class TestPromoteMintsDigest:
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_promote_stamps_the_canonical_trees_digest(
             self, db_manager, tmp_path):
         result, canonical = _create(db_manager, tmp_path)

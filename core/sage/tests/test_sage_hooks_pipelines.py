@@ -10,6 +10,9 @@ existed — every one of those persistence paths was inert
 (ImportError swallowed by the callers' broad handlers).
 """
 
+from collections.abc import Iterator
+
+import pytest
 import re
 import tempfile
 import unittest
@@ -18,10 +21,11 @@ from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 from core.sage import rowmac
+from core.testing.key_metadata import _owned_test_key_metadata
 
 # All hooks mint/verify row MACs. Point the key at a module-scoped
 # temp directory so tests never touch the checkout's .sage/ state.
-_key_tmp = None
+_key_tmp: tempfile.TemporaryDirectory[str] | None = None
 _key_patch = None
 
 
@@ -39,6 +43,13 @@ def setUpModule():
 
 def tearDownModule():
     globals()["_module_fixture_scope"].close()
+
+
+@pytest.fixture
+def _owned_pipeline_rowmac_metadata() -> Iterator[None]:
+    assert _key_tmp is not None
+    with _owned_test_key_metadata(Path(_key_tmp.name)):
+        yield
 
 
 def _client_mock(query_result=None):
@@ -153,6 +164,7 @@ class ValidationStoreTests(unittest.TestCase):
         "title": "JWT signature bypass",
     }
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_verdict_rows_are_mac_stamped(self):
         from core.sage.hooks import store_validation_verdicts
 
@@ -180,6 +192,7 @@ class ValidationStoreTests(unittest.TestCase):
         # Summary row stored too.
         self.assertEqual(client.propose.call_count, 2)
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_hostile_title_cannot_forge_markers(self):
         # The title renders BEFORE the ||key=value|| markers; the SCA
         # writer sanitises every prose component for exactly this
@@ -203,6 +216,7 @@ class ValidationStoreTests(unittest.TestCase):
         self.assertIn("||file=src/auth.py||", row)
         self.assertIn("||verdict=ruled_out||", row)
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_hostile_hypothesis_cannot_forge_markers(self):
         from core.sage.hooks import store_validation_disproven
 
@@ -220,6 +234,7 @@ class ValidationStoreTests(unittest.TestCase):
         self.assertNotIn("||reason=fake||", row)
         self.assertIn("||file=src/db.py||", row)
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_store_cap_bounds_row_count(self):
         from core.sage.hooks import (
             _VALIDATION_STORE_CAP,
@@ -232,6 +247,7 @@ class ValidationStoreTests(unittest.TestCase):
             store_validation_verdicts("/repo/x", findings)
         self.assertEqual(client.propose.call_count, _VALIDATION_STORE_CAP)
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_disproven_rows_are_mac_stamped(self):
         from core.sage.hooks import _repo_key, store_validation_disproven
 
@@ -288,6 +304,7 @@ class ValidationRecallTests(unittest.TestCase):
         }
         return {"content": rowmac.stamp(content, fields), "confidence": 0.9}
 
+    @pytest.mark.usefixtures("_owned_pipeline_rowmac_metadata")
     def test_verified_rows_flagged(self):
         from core.sage.hooks import recall_context_for_validation
 

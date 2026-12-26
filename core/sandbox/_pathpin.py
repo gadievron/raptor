@@ -89,6 +89,7 @@ from __future__ import annotations
 import errno
 import os
 import stat as _stat
+import weakref
 
 __all__ = ["ViewAnchoredPath", "canonical_bind_path",
            "is_per_process_procfs", "open_pinned"]
@@ -138,6 +139,113 @@ def canonical_bind_path(path: str) -> str:
     if path.startswith("//"):
         path = "/" + path.lstrip("/")
     return path
+
+
+def _close_runtime_pin(owner) -> None:
+    # Forked children may have swept/reused this descriptor. Only the creating
+    # process retires this anchor. Pop first so constructor cleanup and a
+    # registered finalizer can never close the same descriptor twice.
+    if os.getpid() == owner['pid']:
+        fd = owner.pop('fd', None)
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+class PythonRuntimeAlias(os.PathLike):
+    """An inferred Python alias destination bound to one approved source.
+
+    This is deliberately not a string: JSON/IPC cannot silently discard its
+    provenance. Ordinary str/fspath coercion returns only the approved source
+    (a narrower fallback), never the mutable alias. Only mount assembly uses
+    ``alias`` as a child-visible destination. The source anchor stays open in
+    its creating process so its inode identity cannot be recycled.
+    """
+
+    __slots__ = ('alias', 'source', 'device', 'inode', 'kind', '_anchor', '__weakref__')
+
+    def __setattr__(self, name, value):
+        raise AttributeError('Python runtime bindings are immutable')
+
+    @classmethod
+    def capture(cls, alias, source):
+        if not os.path.isabs(alias) or not os.path.isabs(source):
+            raise ValueError('Python runtime bindings require absolute paths')
+        alias = canonical_bind_path(os.fspath(alias))
+        source = canonical_bind_path(os.fspath(source))
+        fd = open_pinned(source)
+        owner = {'fd': fd, 'pid': os.getpid()}
+        try:
+            st = os.fstat(fd)
+            kind = _stat.S_IFMT(st.st_mode)
+            if kind not in (_stat.S_IFDIR, _stat.S_IFREG):
+                raise OSError(errno.EINVAL, 'Python runtime source must be a directory or regular file')
+            named = os.stat(alias)
+            if (named.st_dev, named.st_ino, _stat.S_IFMT(named.st_mode)) != (st.st_dev, st.st_ino, kind):
+                raise OSError(errno.ESTALE, 'Python runtime alias no longer names the approved source')
+            value = object.__new__(cls)
+            for name, item in (('alias', alias), ('source', source),
+                               ('device', st.st_dev), ('inode', st.st_ino),
+                               ('kind', kind), ('_anchor', fd)):
+                object.__setattr__(value, name, item)
+            weakref.finalize(value, _close_runtime_pin, owner)
+            return value
+        except BaseException:
+            _close_runtime_pin(owner)
+            raise
+
+    def open_source(self):
+        """Open the approved canonical path without following new symlinks."""
+        fd = open_pinned(self.source)
+        try:
+            st = os.fstat(fd)
+            if (st.st_dev, st.st_ino, _stat.S_IFMT(st.st_mode)) != (self.device, self.inode, self.kind):
+                raise OSError(errno.ESTALE, 'approved Python runtime source changed')
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+        return fd
+
+    def __fspath__(self):
+        return self.source
+
+    def __str__(self):
+        return self.source
+
+    def __repr__(self):
+        return '<PythonRuntimeAlias>'
+
+    def __hash__(self):
+        return hash((self.alias, self.source, self.device, self.inode, self.kind))
+
+    def __eq__(self, other):
+        if not isinstance(other, PythonRuntimeAlias):
+            return NotImplemented
+        return (self.alias, self.source, self.device, self.inode, self.kind) == (
+            other.alias, other.source, other.device, other.inode, other.kind)
+
+    def __getattr__(self, name):
+        return getattr(self.source, name)
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError('Python runtime bindings require same-process sandbox assembly')
+
+
+def python_runtime_aliases(paths):
+    """Collect explicit alias bindings; conflicting sources fail closed."""
+    result = {}
+    for path in paths:
+        if isinstance(path, PythonRuntimeAlias):
+            previous = result.get(path.alias)
+            if previous is not None and previous != path:
+                raise OSError(errno.ESTALE, 'conflicting Python runtime alias bindings')
+            result[path.alias] = path
+    return result
 
 # procfs magic links whose resolution is a property of the WALKING
 # process: /proc/self and /proc/thread-self name a different pid dir

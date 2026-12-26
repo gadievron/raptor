@@ -113,7 +113,7 @@ def _resolve_parity_log(
     return os.path.join(base, DEFAULT_PARITY_LOG_NAME)
 
 
-def config_for_mode(
+def _config_for_mode(
     mode: str,
     *,
     parity_log: str | None = None,
@@ -180,7 +180,7 @@ def _resolve_from_env() -> SanitizerCutConfig:
     # An env parity log with the gate off is telemetry-only — the env
     # equivalent of shadow mode. Keep the resolved suppression mode but
     # carry the log path.
-    base = config_for_mode(mode)
+    base = _config_for_mode(mode)
     return SanitizerCutConfig(
         mode=base.mode,
         value_bound_enabled=base.value_bound_enabled,
@@ -238,7 +238,7 @@ def configure(
     env vars so spawned subprocesses inherit it — consuming commands
     pass this; tests do not."""
     global _active
-    _active = config_for_mode(mode, parity_log=parity_log, run_dir=run_dir)
+    _active = _config_for_mode(mode, parity_log=parity_log, run_dir=run_dir)
     if export_env:
         _export_to_env(_active)
     return _active
@@ -377,7 +377,6 @@ __all__ = [
     "SanitizerCutConfig",
     "add_cli_arguments",
     "audit_dir",
-    "config_for_mode",
     "configure",
     "configure_from_args",
     "current",

@@ -37,8 +37,11 @@ def _go_block(writer, private_os):
     wrapper.end_lineno = blocks[0].end_lineno
     owned = {writer}
     bindings = dict(vars(spawn))
+    # This extracted cleanup component has no live native retirement owner.
+    # Supply its real no-owner shape and a fresh per-exercise fault collection.
     bindings.update(os=private_os, _parent_fds=owned, p_go_w=writer,
-                    close_death_w=lambda fd: False)
+                    close_death_w=lambda fd: False,
+                    _native_retirement_owner=None, _native_retirement_faults=[])
     module = ast.fix_missing_locations(ast.Module(body=[owners[0], wrapper], type_ignores=[]))
     exec(compile(module, spawn.__file__, 'exec'), bindings)
     return bindings['exercise'], owned

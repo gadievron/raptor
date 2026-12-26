@@ -191,7 +191,7 @@ def _expr_safe(expr: str) -> bool:
     return all(tok not in lowered for tok in _EXPR_FORBIDDEN)
 
 
-def parse_probe_claim(question: str) -> tuple[str, str] | None:
+def _parse_probe_claim(question: str) -> tuple[str, str] | None:
     """Extract ``(expression, claimed_value)`` from a constant claim.
 
     Returns None when the question does not assert a numeric value
@@ -230,14 +230,14 @@ _DETERMINE_EVAL_RE = re.compile(
 )
 
 
-def parse_determine_expression(question: str) -> str | None:
+def _parse_determine_expression(question: str) -> str | None:
     """Extract the expression from a determine-shaped question.
 
     Returns None when the question asserts a value (that is the claim
     probe's turf), is not determine-shaped, or the expression fails
     the allowlist.
     """
-    if not question or parse_probe_claim(question) is not None:
+    if not question or _parse_probe_claim(question) is not None:
         return None
     for pattern in (
         _DETERMINE_BUILTIN_RE, _DETERMINE_IDENT_RE, _DETERMINE_EVAL_RE,
@@ -271,13 +271,13 @@ def _assert_stmt(expr: str, rhs: str, lang: str) -> str:
 _UNSAFE_INCLUDE_PATH_RE = re.compile(r'["\\\x00-\x1f\x7f]')
 
 
-def include_path_is_safe(include_path: Path) -> bool:
+def _include_path_is_safe(include_path: Path) -> bool:
     """True when *include_path* can be spliced into ``#include "..."``
     without altering the line's structure."""
     return _UNSAFE_INCLUDE_PATH_RE.search(str(include_path)) is None
 
 
-def generate_probe_source(
+def _generate_probe_source(
     include_path: Path,
     expr: str | None,
     claimed_value: str | None,
@@ -425,7 +425,7 @@ def compile_probe_question(
     ``contradicted`` (mechanical verdicts) or ``unavailable`` (with
     the reason — the caller keeps the question's prior state).
     """
-    claim = parse_probe_claim(question)
+    claim = _parse_probe_claim(question)
     if claim is None:
         return None
     expr, value = claim
@@ -469,7 +469,7 @@ def compile_probe_question(
         return _unavailable("defining file escapes the source root")
     if not include_path.is_file():
         return _unavailable("defining file not found under source root")
-    if not include_path_is_safe(include_path):
+    if not _include_path_is_safe(include_path):
         return _unavailable(
             "defining file name contains characters unsafe for "
             "#include splicing"
@@ -483,7 +483,7 @@ def compile_probe_question(
     except Exception:  # noqa: BLE001 - fall back to the minimal set
         include_dirs = [str(source_root), str(include_path.parent)]
 
-    claim_src = generate_probe_source(include_path, expr, value, lang)
+    claim_src = _generate_probe_source(include_path, expr, value, lang)
     probe_sha = hashlib.sha256(claim_src.encode()).hexdigest()[:16]
 
     with tempfile.TemporaryDirectory(
@@ -493,7 +493,7 @@ def compile_probe_question(
 
         # Step 1: baseline — the file must compile standalone.
         baseline = _compile_tu(
-            generate_probe_source(include_path, None, None, lang),
+            _generate_probe_source(include_path, None, None, lang),
             workdir, compiler, lang, include_dirs, Path(source_root),
         )
         if baseline is None:
@@ -513,7 +513,7 @@ def compile_probe_question(
         # constant here.  (EXPR == EXPR) only fails when EXPR itself
         # is ill-formed or non-constant.
         tautology = _compile_tu(
-            generate_probe_source(include_path, expr, None, lang),
+            _generate_probe_source(include_path, expr, None, lang),
             workdir, compiler, lang, include_dirs, Path(source_root),
         )
         if tautology is None:
@@ -589,7 +589,7 @@ def determine_probe_question(
     verdict comes ONLY from the final equality probe, never from the
     search — or ``unavailable`` with the reason.
     """
-    expr = parse_determine_expression(question)
+    expr = _parse_determine_expression(question)
     if expr is None:
         return None
 
@@ -626,7 +626,7 @@ def determine_probe_question(
         return _unavailable("defining file escapes the source root")
     if not include_path.is_file():
         return _unavailable("defining file not found under source root")
-    if not include_path_is_safe(include_path):
+    if not _include_path_is_safe(include_path):
         return _unavailable(
             "defining file name contains characters unsafe for "
             "#include splicing"
@@ -666,7 +666,7 @@ def determine_probe_question(
 
         # Steps 1-2: same baseline + tautology gates as the claim probe.
         baseline = _compile_tu(
-            generate_probe_source(include_path, None, None, lang),
+            _generate_probe_source(include_path, None, None, lang),
             workdir, compiler, lang, include_dirs, Path(source_root),
         )
         if baseline is None:
@@ -679,7 +679,7 @@ def determine_probe_question(
                 + (f": {detail}" if detail else ""),
             )
         tautology = _compile_tu(
-            generate_probe_source(include_path, expr, None, lang),
+            _generate_probe_source(include_path, expr, None, lang),
             workdir, compiler, lang, include_dirs, Path(source_root),
         )
         if tautology is None:

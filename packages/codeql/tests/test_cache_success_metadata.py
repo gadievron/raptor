@@ -12,6 +12,7 @@ from packages.codeql.database_manager import (
 )
 
 
+@pytest.mark.usefixtures("_owned_codeql_writer_metadata")
 @pytest.mark.parametrize('success,accepted', [
     pytest.param('false', False, id='text-false'),
     pytest.param('true', False, id='text-true'),

@@ -78,6 +78,7 @@ def _assert_resume_only_telemetry(out_dir):
     assert type(row["ts"]) is str and row["ts"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("unit,semantic,legacy", [
     (None, None, False), (11, 3, False), (5, None, False), (None, 2, True),
 ], ids=["default-six", "explicit-distinct-caps", "explicit-below-default", "legacy-default-six"])
@@ -119,6 +120,7 @@ def test_actual_parser_rejects_invalid_unit_limit_before_lifecycle(cli_env, valu
     assert not (cli_env.out_dir / "llm-telemetry.jsonl").exists()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("value", [None, False, True, 0, -1, 1.5, "11"])
 def test_actual_resume_refuses_invalid_saved_unit_limit_without_pipeline(
         cli_env, monkeypatch, value):
@@ -137,3 +139,4 @@ def test_actual_resume_refuses_invalid_saved_unit_limit_without_pipeline(
     assert path.read_bytes() == before
     assert saved["study_job_call_limit"] == 3
     _assert_resume_only_telemetry(cli_env.out_dir)
+

@@ -27,7 +27,8 @@ def _complete(data: bytes, *, empty_ok: bool):
         raise ValueError('history must end at a line boundary')
     active = False
     transactions = 0
-    for line in data.splitlines():
+    # CR inside field data cannot start another LF-delimited record.
+    for line in data.split(b"\n"):
         if not line.strip():
             continue
         if line.startswith(b'Start-Date:'):
@@ -45,8 +46,15 @@ def _complete(data: bytes, *, empty_ok: bool):
         raise ValueError('no complete new history transactions')
 
 
+def _same_inode(first: Path, second: Path) -> bool:
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False  # A new output has no existing inode to alias an input.
+
+
 def snapshot(history: Path, output: Path):
-    if output.resolve() == history.resolve():
+    if output.resolve() == history.resolve() or _same_inode(output, history):
         raise ValueError('snapshot must not overwrite history')
     data, stat = _read_stable(history)
     _complete(data, empty_ok=True)
@@ -65,7 +73,8 @@ def _unique(pairs):
 
 
 def extract(history: Path, metadata: Path, output: Path):
-    if output.resolve() in {history.resolve(), metadata.resolve()}:
+    if (output.resolve() in {history.resolve(), metadata.resolve()}
+            or _same_inode(output, history) or _same_inode(output, metadata)):
         raise ValueError('window must not overwrite history or snapshot')
     state = json.loads(metadata.read_text(encoding='utf-8'), object_pairs_hook=_unique)
     keys = {'version', 'device', 'inode', 'size', 'prefix_sha256'}

@@ -1527,6 +1527,26 @@ class _StubConfigWithDefaults:
 
 
 class TestBuildLLMConfigFromFlags:
+    def test_explicit_anthropic_model_uses_keyless_dispatcher_session(self, monkeypatch):
+        from core.llm import config as llm_config
+        from packages.llm_analysis.orchestrator import build_llm_config_from_flags
+
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.setenv("RAPTOR_LLM_SOCKET", "/tmp/raptor-dispatcher-test.sock")
+        monkeypatch.delenv("RAPTOR_LLM_TOKEN_FD", raising=False)
+        monkeypatch.setattr(llm_config, "_get_configured_models", lambda: [])
+        assert build_llm_config_from_flags(
+            models=["anthropic/claude-opus-5"], auto_detect=False,
+        ) is None
+
+        monkeypatch.setenv("RAPTOR_LLM_TOKEN_FD", "7")
+        result = build_llm_config_from_flags(
+            models=["anthropic/claude-opus-5"], auto_detect=False,
+        )
+        assert result is not None
+        assert result.primary_model.provider == "anthropic"
+        assert result.primary_model.api_key is None
+
     def test_no_flags_no_autodetect_returns_none(self):
         from packages.llm_analysis.orchestrator import build_llm_config_from_flags
         assert build_llm_config_from_flags(auto_detect=False) is None

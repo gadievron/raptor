@@ -93,19 +93,22 @@ class TestStrictRequiresSeccomp(unittest.TestCase):
         every unmet requirement into ONE message naming all of them —
         an operator on a doubly-degraded host fixes everything in one
         round-trip instead of discovering the gates serially."""
-        with patch.object(ctx._seccomp, "check_seccomp_available",
-                          return_value=False), \
-             patch.object(ctx, "check_mount_available",
+        from core.sandbox import preflight
+        from core.sandbox.profiles import PROFILES
+
+        with patch("core.sandbox.seccomp.check_seccomp_available",
                           return_value=False), \
              patch("core.sandbox.probes.mount_unavailable_reason",
                    return_value=("mount-ns blocked by host (simulated)",
                                  "re-enable unprivileged mount "
                                  "namespaces on this host.")):
             with self.assertRaises(SandboxSetupError) as cm:
-                with ctx.sandbox(profile="strict",
-                                 target=self.tmp.name,
-                                 output=self.tmp.name):
-                    pass
+                error = preflight.strict_backend_error(
+                    use_sandbox=True, use_mount=False, requires_mount=True,
+                    seccomp_profile=PROFILES["strict"]["seccomp"],
+                )
+                if error is not None:
+                    raise error
             text = str(cm.exception).lower()
             self.assertIn("unmet requirements", text)
             self.assertIn("mount-namespace", text)

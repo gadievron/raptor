@@ -15,7 +15,9 @@ complete while execution bypasses it):
   enumerate cause the whole build to REFUSE (return ``None``):
   lambdas, method references, anonymous / local classes,
   pattern-matching ``switch`` labels (``case Integer i when …``),
-  ``yield``, and ``switch`` used in VALUE position (its result
+  ``yield``, assertions (enablement and optional operand evaluation are
+  not inputs to this builder), explicit stores in lazy boolean RHS/ternary
+  arms (no conditional GEN/KILL model), and ``switch`` used in VALUE position (its result
   feeding an expression). The resolver surfaces the refusal as a
   :class:`~core.analysis.finding_resolver.ResolutionFailure`, so the
   finding survives to the LLM — never a silent wrong graph.
@@ -549,8 +551,10 @@ def _walk_call_sites(
                     arg_deep_names=_arg_deep_names(node, resolver),
                 )))
             obj = node.child_by_field_name("object")
-            if obj is not None and _unwrap_value_expr(obj).type in (
-                    _METHOD_INVOCATION, _OBJECT_CREATION):
+            if obj is not None:
+                # A computed receiver still evaluates its subexpressions even
+                # when the outer callable name cannot be resolved. Inner
+                # observations never inherit the outer result's capture.
                 visit(_unwrap_value_expr(obj))
             args = node.child_by_field_name("arguments")
             if args is not None:
@@ -599,12 +603,26 @@ def _subtree_may_escape(n, resolver) -> bool:
 def _subtree_has_refused(n) -> bool:
     if n is None:
         return False
-    stack = [n]
+    # One walk retains execution context: lazy RHS/ternary arms may not
+    # execute, so their explicit GEN/KILL stores cannot be mandatory payloads.
+    # No boolean feasibility or conditional-effect graph is inferred here.
+    stack = [(n, False)]
     while stack:
-        cur = stack.pop()
+        cur, optional = stack.pop()
         if cur.type in _REFUSED_NODE_TYPES:
             return True
-        stack.extend(c for c in cur.children if c.is_named)
+        if optional and cur.type in (_ASSIGNMENT, _UPDATE):
+            raise _RefusedConstruct("conditionally evaluated store")
+        optional_children: tuple[Node | None, ...] = ()
+        if cur.type == "binary_expression":
+            operator = cur.child_by_field_name("operator")
+            if operator is not None and operator.type in ("&&", "||"):
+                optional_children = (cur.child_by_field_name("right"),)
+        elif cur.type == "ternary_expression":
+            optional_children = (cur.child_by_field_name("consequence"),
+                                 cur.child_by_field_name("alternative"))
+        stack.extend((child, optional or child in optional_children)
+                     for child in cur.children if child.is_named)
     return False
 
 
@@ -656,6 +674,10 @@ def _payload_from_assignment(
     defs = frozenset({lhs_name}) if lhs_name else frozenset()
     uses: set[str] = set()
     css: list[CallSite] = []
+    if lhs is not None and lhs.type != _IDENT:
+        # Java evaluates the destination before the RHS. These calls compute
+        # a store location, not the value assigned to any output symbol.
+        css.extend(_walk_call_sites(lhs, resolver))
     if op != "=" and lhs_name:
         uses.add(lhs_name)
     if rhs is not None:
@@ -1133,6 +1155,9 @@ class _JavaCFGBuilder:
         #  then_entries, else_entries, has_alt) per modelled if —
         # consumed by the post-build constant-condition refinement.
         self._if_records: list[tuple] = []
+        # Explicit condition true-entry / false-exit roles. Only a closed
+        # literal predicate may refine these; no loop-variable invariance.
+        self._loop_records: list[tuple] = []
         self.build_notes: list[str] = []
 
     # ----- plumbing -----
@@ -1226,6 +1251,11 @@ class _JavaCFGBuilder:
 
     def _build_stmt(self, stmt: Node, incoming):
         t = stmt.type
+        if t == "assert_statement":
+            # With assertions disabled neither condition nor detail executes.
+            # A mandatory GEN/KILL payload can erase a real reaching def;
+            # there is no assertion-mode/optional-evaluation model here.
+            raise _RefusedConstruct("assertion enablement")
         # Statement-position switch is modelled; expression_statement-
         # wrapped switch is the same statement position in older
         # grammars. Value-position switch still refuses via the
@@ -1385,17 +1415,25 @@ class _JavaCFGBuilder:
         header = self._cond_node(stmt, "while")
         self._link_many(incoming, header)
         self._ambient_catch_link(header)
-        after = [header]
-        self._loop_stack.append((header, header))
-        self._break_targets.append(header)
+        after = self._make_node(lineno=-1, label="while-join")
+        base_succ = frozenset(self._adjacency.get(header, ()))
+        self._loop_stack.append((after, header))
+        self._break_targets.append(after)
         body = stmt.child_by_field_name("body")
         body_out = self._build_stmts(body, [header]) \
             if body is not None else []
         for tail in body_out:
             self._link(tail, header)
+        # A break bypasses the condition: re-evaluating an embedded store
+        # there would kill a real loop-body definition before post-loop code.
+        # Keep the ordinary body edge before the liberal condition exit.
+        true_entries = frozenset(self._adjacency.get(header, ())) - base_succ
+        self._link(header, after)
+        self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                   true_entries, after, base_succ))
         self._loop_stack.pop()
         self._break_targets.pop()
-        return after
+        return [after]
 
     def _build_do(self, stmt: Node, incoming):
         # ``do body while (cond)`` — a synthetic loop-head node makes
@@ -1439,8 +1477,11 @@ class _JavaCFGBuilder:
         self._break_targets.pop()
         self._link_many(body_out, header)
         self._ambient_catch_link(header)
+        base_succ = frozenset(self._adjacency.get(header, ()))
         self._link(header, head)
         self._link(header, after)
+        self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                   frozenset({head}), after, base_succ))
         return [after]
 
     def _build_for(self, stmt: Node, incoming):
@@ -1454,6 +1495,7 @@ class _JavaCFGBuilder:
         self._link_many(cursor, header)
         self._ambient_catch_link(header)
         after = self._make_node(lineno=-1, label="for-join")
+        base_succ = frozenset(self._adjacency.get(header, ()))
         # Continue executes every update, in source order, before the
         # condition is re-tested. Preallocate that target before the body.
         updates = [self._straight_node(update)
@@ -1471,7 +1513,10 @@ class _JavaCFGBuilder:
         # Keep the normal body edge before the exit edge for legacy
         # condition-model consumers, including same-line loop bodies.
         if stmt.child_by_field_name("condition") is not None:
+            true_entries = frozenset(self._adjacency.get(header, ())) - base_succ
             self._link(header, after)
+            self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                       true_entries, after, base_succ))
         self._loop_stack.pop()
         self._break_targets.pop()
         return [after]
@@ -1487,17 +1532,26 @@ class _JavaCFGBuilder:
         var = _node_text(name_node) if name_node is not None else None
         calls, embedded_defs, uses, css = _payload_from_subtree(
             value, self.resolver)
-        header_defs = (
-            frozenset({var}) if var else frozenset()) | embedded_defs
-        header = self._make_node(
-            lineno=stmt.start_point[0] + 1,
-            label=f"for {var} : {self._short_label(value)}",
+        # The iterable expression executes once on loop entry. Its stores
+        # must not kill loop-carried definitions again on continue/backedges.
+        iterable = self._make_node(
+            lineno=value.start_point[0] + 1 if value is not None else stmt.start_point[0] + 1,
+            label=f"for iterable : {self._short_label(value)}",
             calls=calls,
-            defs=header_defs,
+            defs=embedded_defs,
             uses=uses, call_sites=css,
             may_escape=self._escapes(value),
         )
-        self._link_many(incoming, header)
+        self._link_many(incoming, iterable)
+        self._ambient_catch_link(iterable)
+        # Repeated iteration is deliberately abstract: no invented iterator
+        # calls or source expressions. Only the iteration variable is written.
+        header = self._make_node(
+            lineno=stmt.start_point[0] + 1,
+            label=f"for {var} : {self._short_label(value)}",
+            defs=frozenset({var}) if var else frozenset(),
+        )
+        self._link(iterable, header)
         self._ambient_catch_link(header)
         self._loop_stack.append((header, header))
         self._break_targets.append(header)
@@ -1562,8 +1616,18 @@ class _JavaCFGBuilder:
         if resources is not None:
             for res in resources.children:
                 if res.type == "resource":
+                    # Initialization may throw before embedded stores commit.
+                    # Keep incoming definitions at the own handlers as well
+                    # as the existing post-initializer liberal possibilities.
+                    for src in cursor:
+                        for handler in catch_entries:
+                            self._link(src, handler)
                     node = self._straight_node(res)
                     self._link_many(cursor, node)
+                    # Initialization can throw before the resource body runs.
+                    # The new try's own catch frame is not pushed yet: retain
+                    # its explicit links below AND active enclosing handlers.
+                    self._ambient_catch_link(node)
                     for h in catch_entries:
                         self._link(node, h)
                     cursor = [node]
@@ -1849,7 +1913,7 @@ def build_java_intraproc_cfg(
     pruned: set[tuple[JavaCFGNode, JavaCFGNode]] = set()
     notes: list[str] = list(builder.build_notes)
     substrate = None
-    if builder._switch_records or builder._if_records:
+    if builder._switch_records or builder._if_records or builder._loop_records:
         try:
             substrate = _refinement_substrate(
                 builder, source_text, _method_params(decl),
@@ -1883,6 +1947,18 @@ def build_java_intraproc_cfg(
             logger.debug("if refinement failed for %s",
                          function_name, exc_info=True)
             notes.append("if:refine-error")
+
+    if builder._loop_records and substrate is not None:
+        try:
+            loop_pruned, loop_notes = _refine_literal_loops(
+                builder, substrate, root, source_text,
+            )
+            pruned |= loop_pruned
+            notes.extend(loop_notes)
+        except Exception:  # noqa: BLE001 — no proof keeps every loop edge
+            logger.debug("loop refinement failed for %s", function_name,
+                         exc_info=True)
+            notes.append("loop:refine-error")
 
     adjacency = {
         n: tuple(d for d in dsts if (n, d) not in pruned)
@@ -1956,6 +2032,15 @@ def _refine_constant_switches(
         fold_expr_at,
     )
 
+    def promoted_switch_value(value):
+        # Only the folder's authentic char provenance denotes a Java char;
+        # a plain one-character String is still a String switch value.
+        if type(value) is _JavaChar:
+            if len(value) != 1 or ord(value) > 0xFFFF:
+                return REFUSE
+            return ord(value)
+        return value
+
     pruned: set[tuple[JavaCFGNode, JavaCFGNode]] = set()
     notes: list[str] = []
     _interim, rd, index, table_resolver = substrate
@@ -1999,7 +2084,7 @@ def _refine_constant_switches(
                 # Labels fold literal-only: Java constant-variable
                 # labels (``case MY_CONST:``) refuse — resolving them
                 # against field initializers is out of scope.
-                v = fold_expr(e, _refuse_names)
+                v = promoted_switch_value(fold_expr(e, _refuse_names))
                 if v is REFUSE:
                     ok = False
                     break
@@ -2010,8 +2095,8 @@ def _refine_constant_switches(
         if not ok:
             notes.append("switch:all-branches")
             continue
-        dv = fold_expr_at(rd, cond_node, disc, index,
-                          array_resolver=table_resolver)
+        dv = promoted_switch_value(fold_expr_at(
+            rd, cond_node, disc, index, array_resolver=table_resolver))
         if dv is REFUSE or isinstance(dv, bool) or dv is None \
                 or not isinstance(dv, (int, str)):
             notes.append("switch:all-branches")
@@ -2141,6 +2226,103 @@ def _refine_constant_ifs(
             notes.append("if:constant-resolved")
         else:
             notes.append("if:all-branches")
+    return pruned, notes
+
+
+def _refine_literal_loops(builder, substrate, root, source_text):
+    """Refine only source-closed literal predicates, never a loop invariant.
+
+    Existing reaching-defs entry reachability excludes dead body/update GEN
+    after these condition edges are removed. Break/continue/ambient catch
+    edges are not pruning candidates; do-body entry is never pruned.
+    """
+    from core.analysis.const_fold_java import REFUSE, fold_expr_at
+
+    _interim, rd, index, _tables = substrate
+    pruned = set()
+    notes = []
+    source_ok = (index.ok and root.type == "program" and not root.has_error
+                 and root.start_byte == 0 and root.end_byte <= 65536)
+    if source_ok:
+        raw = root.text
+        source_ok = (isinstance(raw, bytes) and raw == source_text.encode("utf-8")
+                     and b"\\u" not in raw
+                     and all(byte in (9, 10, 13) or 32 <= byte <= 126 for byte in raw))
+
+    def literal_string(node):
+        for _ in range(64):
+            if node is None or node.has_error:
+                return False
+            if node.type == "string_literal":
+                return True
+            if node.type != "parenthesized_expression":
+                return False
+            children = node.named_children
+            if len(children) != 1:
+                return False
+            node = children[0]
+        return False
+
+    def closed(expr):
+        if not source_ok or expr is None or expr.has_error:
+            return False
+        owner = expr
+        for _ in range(64):
+            if owner.parent is None:
+                break
+            owner = owner.parent
+        else:
+            return False
+        if owner != root:
+            return False
+        stack = [expr]
+        visited = 0
+        allowed = {"parenthesized_expression", "true", "false", "decimal_integer_literal",
+                   "hex_integer_literal", "octal_integer_literal", "binary_integer_literal",
+                   "character_literal", "string_literal", "string_fragment", "escape_sequence",
+                   "binary_expression", "unary_expression", "ternary_expression"}
+        while stack:
+            node = stack.pop()
+            visited += 1
+            if node.has_error or visited > 256:
+                return False
+            if node.type == "method_invocation":
+                name = node.child_by_field_name("name")
+                obj = node.child_by_field_name("object")
+                args = node.child_by_field_name("arguments")
+                if name is None or name.text != b"equals" or not literal_string(obj) or args is None:
+                    return False
+                actual = [child for child in args.named_children
+                          if child.type not in {"line_comment", "block_comment"}]
+                if len(actual) != 1 or not literal_string(actual[0]):
+                    return False
+                stack.extend((obj, actual[0]))
+                continue
+            if node.type not in allowed:
+                return False
+            children = [child for child in node.named_children
+                        if child.type not in {"line_comment", "block_comment"}]
+            if len(children) > 256 - visited - len(stack):
+                return False
+            stack.extend(children)
+        return True
+
+    for header, expr, true_entries, after, ambient in builder._loop_records:
+        if not closed(expr):
+            notes.append("loop:all-branches")
+            continue
+        value = fold_expr_at(rd, header, expr, index)
+        if value is REFUSE or type(value) is not bool:
+            notes.append("loop:all-branches")
+            continue
+        candidates = {after} if value else set(true_entries)
+        local = {(header, target) for target in candidates
+                 if target not in ambient and target in builder._adjacency.get(header, ())}
+        if local:
+            pruned |= local
+            notes.append("loop:literal-constant")
+        else:
+            notes.append("loop:all-branches")
     return pruned, notes
 
 

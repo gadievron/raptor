@@ -289,7 +289,7 @@ def is_machine_project_name(name: str) -> bool:
     return any(name.startswith(p) for p in MACHINE_PROJECT_PREFIXES)
 
 
-def split_setting_key(key: str):
+def _split_setting_key(key: str):
     """Split ``build-command.<lang>`` into ``("build-command", lang)``.
 
     Plain registry keys return ``(key, None)``. Raises ValueError for
@@ -635,7 +635,7 @@ class Project:
     def set_setting(self, key: str, value: str) -> None:
         """Validated setting write. Raises ValueError for unknown keys
         (listing the valid ones) or invalid values."""
-        base, lang = split_setting_key(key)
+        base, lang = _split_setting_key(key)
         if not isinstance(value, str) or not value.strip():
             msg = f"Setting {key!r} needs a non-empty value"
             raise ValueError(msg)
@@ -716,14 +716,14 @@ class Project:
                 self.settings["ua-tag"] = validate_tag(value)
             except WireProfileError as exc:
                 raise ValueError(str(exc)) from exc
-        else:  # pragma: no cover — split_setting_key guards this
+        else:  # pragma: no cover — _split_setting_key guards this
             msg = f"Unknown setting {key!r}"
             raise ValueError(msg)
 
     def unset_setting(self, key: str) -> bool:
         """Remove a setting. Returns True if it was set. Raises
         ValueError for unknown keys."""
-        base, lang = split_setting_key(key)
+        base, lang = _split_setting_key(key)
         if base == "description":
             had = bool(self.description)
             self.description = ""
@@ -759,12 +759,12 @@ class Project:
             if not commands:
                 self.settings.pop("build-command", None)
             return had
-        return False  # pragma: no cover — split_setting_key guards this
+        return False  # pragma: no cover — _split_setting_key guards this
 
     def get_setting(self, key: str):
         """Read a setting value (None when unset). Raises ValueError
         for unknown keys."""
-        base, lang = split_setting_key(key)
+        base, lang = _split_setting_key(key)
         if base == "description":
             return self.description or None
         if base == "notes":
@@ -786,7 +786,7 @@ class Project:
             if not isinstance(commands, dict):
                 return None
             return commands.get(lang or "default")
-        return None  # pragma: no cover — split_setting_key guards this
+        return None  # pragma: no cover — _split_setting_key guards this
 
     def settings_view(self) -> dict[str, str]:
         """All registry keys with their current display value ("" when

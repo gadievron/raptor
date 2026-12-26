@@ -108,19 +108,19 @@ class TestStorePath:
 class TestLabelSetHash:
     def test_order_independent(self):
         a = [_label("a.c:f"), _label("b.c:g", span_sha="ba9876543210")]
-        assert history.label_set_hash(a) == history.label_set_hash(
+        assert history._label_set_hash(a) == history._label_set_hash(
             list(reversed(a)),
         )
 
     def test_span_sha_changes_hash(self):
-        assert history.label_set_hash(
+        assert history._label_set_hash(
             [_label(span_sha="0123456789ab")],
-        ) != history.label_set_hash([_label(span_sha="ba9876543210")])
+        ) != history._label_set_hash([_label(span_sha="ba9876543210")])
 
     def test_missing_span_sha_tolerated(self):
         lb = _label()
         del lb.source.span_sha
-        assert len(history.label_set_hash([lb])) == 64
+        assert len(history._label_set_hash([lb])) == 64
 
 
 class TestRecordRun:
@@ -137,7 +137,7 @@ class TestRecordRun:
             store=store,
         )
         assert ok is True
-        runs, labels_by_run = history.load_store(store)
+        runs, labels_by_run = history._load_store(store)
         assert len(runs) == 1
         run = runs[0]
         assert run["run_id"] == "corpus-full-v9"
@@ -165,7 +165,7 @@ class TestRecordRun:
             [_row(expected="finding", actual="clean", match=False)],
             {"model": ""}, output_path=out, store=store,
         )
-        runs, _ = history.load_store(store)
+        runs, _ = history._load_store(store)
         assert runs[0]["gates"]["passed"] is False
         assert runs[0]["gates"]["failures"]
 
@@ -175,7 +175,7 @@ class TestRecordRun:
         out.write_text("{}")
         for _ in range(2):
             history.record_run([_row()], {}, output_path=out, store=store)
-        runs, labels_by_run = history.load_store(store)
+        runs, labels_by_run = history._load_store(store)
         assert len(runs) == 2
         assert len(labels_by_run[runs[0]["run_id"]]) == 2
 
@@ -201,7 +201,7 @@ class TestRecordRun:
         store = tmp_path / "store.jsonl"
         store.symlink_to(victim)
         with pytest.raises(OSError):
-            history.append_records(store, [{"record": "run", "run_id": "r"}])
+            history._append_records(store, [{"record": "run", "run_id": "r"}])
         assert victim.read_text() == ""
 
     def test_append_records_appends_whole_lines(self, tmp_path):
@@ -210,7 +210,7 @@ class TestRecordRun:
         # line, key-stable output.
         store = tmp_path / "store.jsonl"
         store.write_text('{"record":"run","run_id":"pre"}\n')
-        history.append_records(
+        history._append_records(
             store,
             [{"record": "run", "run_id": "r1"},
              {"record": "label", "run_id": "r1", "function_id": "a.c:f"}],
@@ -247,7 +247,7 @@ class TestRecordRun:
             [_row(), {"bug_class": "auth"}], {},
             output_path=out, store=store,
         )
-        _, labels_by_run = history.load_store(store)
+        _, labels_by_run = history._load_store(store)
         assert len(next(iter(labels_by_run.values()))) == 1
         assert "without function_id" in capsys.readouterr().err
 
@@ -273,48 +273,48 @@ class TestIterRecords:
             + json.dumps({"no": "record field"}) + "\n"
             + json.dumps(_label_rec("a.c:f", "clean", run_id="r1")) + "\n"
         )
-        recs = list(history.iter_records(store))
+        recs = list(history._iter_records(store))
         assert [r["record"] for r in recs] == ["run", "label"]
         err = capsys.readouterr().err
         assert "malformed history line skipped" in err
         assert "unrecognized history record" in err
 
     def test_missing_store_yields_nothing(self, tmp_path):
-        assert list(history.iter_records(tmp_path / "nope.jsonl")) == []
+        assert list(history._iter_records(tmp_path / "nope.jsonl")) == []
 
 
 class TestClassifyFlip:
     def test_errored(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "clean"), _label_rec("f", "error", match=False),
         ) == "errored"
 
     def test_recovered(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "error", match=False),
             _label_rec("f", "clean", match=True),
         ) == "recovered"
 
     def test_error_to_mismatch_is_regressed(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "error", match=False),
             _label_rec("f", "finding", match=False),
         ) == "regressed"
 
     def test_improved(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "clean", expected="finding", match=False),
             _label_rec("f", "finding", expected="finding", match=True),
         ) == "improved"
 
     def test_regressed(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "clean", match=True),
             _label_rec("f", "finding", match=False),
         ) == "regressed"
 
     def test_lateral_keeps_match(self):
-        assert history.classify_flip(
+        assert history._classify_flip(
             _label_rec("f", "finding", expected="finding", match=True),
             _label_rec("f", "suspicious", expected="finding", match=True),
         ) == "lateral"
@@ -325,12 +325,12 @@ class TestCompareRuns:
     def test_total_spend_is_separate_from_label_cost(self, before, after, delta):
         a = _run_rec("a", cost_usd=1.0, total_spend_usd=before)
         b = _run_rec("b", cost_usd=2.0, total_spend_usd=after)
-        diff = history.compare_runs(a, b, {}, {})
+        diff = history._compare_runs(a, b, {}, {})
         assert diff["cost_delta"] == 1.0
         assert diff["total_spend_a"] == before
         assert diff["total_spend_b"] == after
         assert diff["total_spend_delta"] == delta
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "Label-attributed cost: $1.0000 -> $2.0000" in output
         assert f"Recorded total spend: ${before:.4f} -> ${after:.4f} (delta ${delta:+.4f})" in output
 
@@ -339,19 +339,19 @@ class TestCompareRuns:
     def test_missing_or_invalid_total_is_not_inferred_from_label_cost(self, value):
         a = _run_rec("a", cost_usd=2.0, total_spend_usd=value)
         b = _run_rec("b", cost_usd=4.0, total_spend_usd=0)
-        diff = history.compare_runs(a, b, {}, {})
+        diff = history._compare_runs(a, b, {}, {})
         assert diff["total_spend_a"] is None
         assert diff["total_spend_delta"] is None
-        assert "Recorded total spend: unknown -> $0.0000 (delta unknown)" in history.format_compare(diff)
+        assert "Recorded total spend: unknown -> $0.0000 (delta unknown)" in history._format_compare(diff)
 
     def test_legacy_comparison_without_total_fields_still_formats_unknown(self):
-        diff = history.compare_runs(_run_rec("a"), _run_rec("b"), {}, {})
+        diff = history._compare_runs(_run_rec("a"), _run_rec("b"), {}, {})
         for key in ("total_spend_a", "total_spend_b", "total_spend_delta"):
             del diff[key]
-        assert "Recorded total spend: unknown -> unknown (delta unknown)" in history.format_compare(diff)
+        assert "Recorded total spend: unknown -> unknown (delta unknown)" in history._format_compare(diff)
 
     def test_listing_distinguishes_label_cost_and_recorded_total(self):
-        output = history.format_runs([_run_rec("known", cost_usd=1, total_spend_usd=5), _run_rec("legacy")])
+        output = history._format_runs([_run_rec("known", cost_usd=1, total_spend_usd=5), _run_rec("legacy")])
         assert "Label $" in output and "Total $" in output
         assert "1.0000" in output and "$5.0000" in output
         assert "unknown" in output
@@ -359,7 +359,7 @@ class TestCompareRuns:
     def test_expectation_revision_is_visible_without_verdict_flip(self):
         a = {"a.c:f": _label_rec("a.c:f", "clean", expected="clean", match=True)}
         b = {"a.c:f": _label_rec("a.c:f", "clean", expected="finding", match=False)}
-        diff = history.compare_runs(_run_rec("a"), _run_rec("b"), a, b)
+        diff = history._compare_runs(_run_rec("a"), _run_rec("b"), a, b)
         assert diff["expectation_changes"] == [{
             "function_id": "a.c:f", "from_recorded": True, "from": "clean",
             "to_recorded": True, "to": "finding",
@@ -367,7 +367,7 @@ class TestCompareRuns:
         assert diff["flips"] == {}
         assert diff["common_label_matches"]["matched_a"] == 1
         assert diff["common_label_matches"]["matched_b"] == 0
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "match deltas may reflect label revisions" in output
         assert "a.c:f: expected 'clean' -> 'finding'" in output
 
@@ -375,29 +375,29 @@ class TestCompareRuns:
         a = _label_rec("a.c:f", "clean")
         del a["expected"]
         b = {**a, "expected": None}
-        diff = history.compare_runs(_run_rec("a"), _run_rec("b"), {"a.c:f": a}, {"a.c:f": b})
+        diff = history._compare_runs(_run_rec("a"), _run_rec("b"), {"a.c:f": a}, {"a.c:f": b})
         assert diff["expectation_changes"] == [{
             "function_id": "a.c:f", "from_recorded": False, "from": None,
             "to_recorded": True, "to": None,
         }]
-        assert "expected (unrecorded) -> None" in history.format_compare(diff)
+        assert "expected (unrecorded) -> None" in history._format_compare(diff)
 
     def test_expectation_details_escape_terminal_output_and_preserve_recorded_values(self):
         fid = "function\x1b[31m"
         a = {fid: _label_rec(fid, "clean", expected="clean\x1b[31m")}
         b = {fid: _label_rec(fid, "clean", expected="finding")}
-        diff = history.compare_runs(_run_rec("a"), _run_rec("b"), a, b)
+        diff = history._compare_runs(_run_rec("a"), _run_rec("b"), a, b)
         assert diff["expectation_changes"][0]["from"] == "clean\x1b[31m"
         assert diff["expectation_changes"][0]["function_id"] == fid
-        assert "\x1b" not in history.format_compare(diff)
+        assert "\x1b" not in history._format_compare(diff)
 
     def test_legacy_comparison_without_expectation_changes_still_formats(self):
         run = _run_rec("a")
         labels = {"a.c:f": _label_rec("a.c:f", "clean")}
-        diff = history.compare_runs(run, run, labels, labels)
+        diff = history._compare_runs(run, run, labels, labels)
         assert diff["expectation_changes"] == []
         del diff["expectation_changes"]
-        assert "recorded label expectations differ" not in history.format_compare(diff)
+        assert "recorded label expectations differ" not in history._format_compare(diff)
 
     def test_configuration_changes_preserve_nulls_and_do_not_change_flips(self):
         config_a = {"mode": "security", "llm_cache_policy": {"enabled": True, "ttl_seconds": None}}
@@ -406,7 +406,7 @@ class TestCompareRuns:
         a, b = _run_rec("a", config=config_a), _run_rec("b", config=config_b)
         labels_a = {"a.c:f": _label_rec("a.c:f", "clean", expected="finding", match=False)}
         labels_b = {"a.c:f": _label_rec("a.c:f", "finding", expected="finding", match=True)}
-        diff = history.compare_runs(a, b, labels_a, labels_b)
+        diff = history._compare_runs(a, b, labels_a, labels_b)
         assert diff["configuration_changes"] == [
             {"field": "integer_abi", "from_recorded": False, "from": None, "to_recorded": True, "to": None},
             {"field": "llm_cache_policy", "from_recorded": True, "from": config_a["llm_cache_policy"],
@@ -414,7 +414,7 @@ class TestCompareRuns:
             {"field": "mode", "from_recorded": True, "from": "security", "to_recorded": True, "to": "quality"},
         ]
         assert len(diff["flips"]["improved"]) == 1
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "verdict changes alone do not isolate fix impact" in output
         assert "integer_abi: (unrecorded) -> None" in output
         assert "mode: 'security' -> 'quality'" in output
@@ -422,16 +422,16 @@ class TestCompareRuns:
     def test_equal_recorded_configuration_and_missing_legacy_configuration_do_not_warn(self):
         for a, b in [(_run_rec("a"), _run_rec("b")),
                      (_run_rec("a", config={"integer_abi": None}), _run_rec("b", config={"integer_abi": None}))]:
-            diff = history.compare_runs(a, b, {}, {})
+            diff = history._compare_runs(a, b, {}, {})
             assert diff["configuration_changes"] == []
-            assert "recorded configuration differs" not in history.format_compare(diff)
+            assert "recorded configuration differs" not in history._format_compare(diff)
 
     def test_configuration_details_are_terminal_safe_and_report_removals(self):
         a = _run_rec("a", config={"field\x1b[31m": "value\x1b[31m"})
-        diff = history.compare_runs(a, _run_rec("b"), {}, {})
+        diff = history._compare_runs(a, _run_rec("b"), {}, {})
         assert diff["configuration_changes"][0]["from_recorded"] is True
         assert diff["configuration_changes"][0]["to_recorded"] is False
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "(unrecorded)" in output
         assert "\x1b" not in output
 
@@ -462,7 +462,7 @@ class TestCompareRuns:
             "c.c:h": _label_rec("c.c:h", "clean", match=True),
             "only_b.c:y": _label_rec("only_b.c:y", "clean"),
         }
-        diff = history.compare_runs(run_a, run_b, labels_a, labels_b)
+        diff = history._compare_runs(run_a, run_b, labels_a, labels_b)
         assert diff["common"] == 3
         assert diff["only_in_a"] == ["only_a.c:x"]
         assert diff["only_in_b"] == ["only_b.c:y"]
@@ -480,7 +480,7 @@ class TestCompareRuns:
         changes = {c["function_id"] for c in diff["attribution_changes"]}
         assert "a.c:f" in changes
 
-        report = history.format_compare(diff)
+        report = history._format_compare(diff)
         assert "improved (1)" in report
         assert "errored (1)" in report
         assert "clean -> finding" in report
@@ -493,39 +493,39 @@ class TestCompareRuns:
         shared = _label_rec("shared.c:f", "clean", match=True)
         labels_a = {"shared.c:f": shared, "extra.c:g": _label_rec("extra.c:g", "clean", match=True)}
         labels_b = {"shared.c:f": dict(shared)}
-        diff = history.compare_runs(a, b, labels_a, labels_b)
+        diff = history._compare_runs(a, b, labels_a, labels_b)
         assert diff["common_label_matches"] == {
             "matched_a": 1, "reviewed_a": 1, "matched_b": 1, "reviewed_b": 1,
         }
         assert (diff["matched_a"], diff["matched_b"]) == (2, 1)
         assert diff["flips"] == {}
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "Matched on shared labels (reviewed): 1/1 -> 1/1 (+0)" in output
         assert "Matched in whole runs (reviewed): 2/2 -> 1/1 (-1)" in output
 
     def test_disjoint_runs_report_no_shared_comparison(self):
-        diff = history.compare_runs(_run_rec("a"), _run_rec("b"),
+        diff = history._compare_runs(_run_rec("a"), _run_rec("b"),
                                     {"a.c:f": _label_rec("a.c:f", "clean")},
                                     {"b.c:g": _label_rec("b.c:g", "clean")})
         assert diff["common_label_matches"] == {
             "matched_a": 0, "reviewed_a": 0, "matched_b": 0, "reviewed_b": 0,
         }
-        assert "no shared labels" in history.format_compare(diff)
+        assert "no shared labels" in history._format_compare(diff)
 
     def test_legacy_comparison_without_shared_summary_still_formats(self):
         run = _run_rec("a")
-        diff = history.compare_runs(run, run, {}, {})
+        diff = history._compare_runs(run, run, {}, {})
         del diff["common_label_matches"]
-        output = history.format_compare(diff)
+        output = history._format_compare(diff)
         assert "Matched in whole runs" in output
         assert "Matched on shared labels" not in output
 
     def test_no_flips(self):
         run = _run_rec("v")
         labels = {"a.c:f": _label_rec("a.c:f", "clean")}
-        diff = history.compare_runs(run, run, labels, dict(labels))
+        diff = history._compare_runs(run, run, labels, dict(labels))
         assert diff["flips"] == {}
-        assert "No verdict flips." in history.format_compare(diff)
+        assert "No verdict flips." in history._format_compare(diff)
 
 
 class TestResolveRun:
@@ -537,21 +537,21 @@ class TestResolveRun:
         ]
 
     def test_exact_match_latest_wins(self):
-        run = history.resolve_run(self._runs(), "corpus-full-v3")
+        run = history._resolve_run(self._runs(), "corpus-full-v3")
         assert run["timestamp"] == "t3"
 
     def test_unique_substring(self):
-        assert history.resolve_run(
+        assert history._resolve_run(
             self._runs(), "v2",
         )["run_id"] == "corpus-full-v2"
 
     def test_ambiguous_raises(self):
         with pytest.raises(ValueError, match="ambiguous"):
-            history.resolve_run(self._runs(), "corpus-full")
+            history._resolve_run(self._runs(), "corpus-full")
 
     def test_no_match_raises(self):
         with pytest.raises(ValueError, match="no run matches"):
-            history.resolve_run(self._runs(), "v9")
+            history._resolve_run(self._runs(), "v9")
 
 
 class TestImport:
@@ -586,9 +586,9 @@ class TestImport:
                              attribution="wrong_verdict",
                              observed_mechanisms=["smt"])],
         })
-        run_id = history.import_results(path, store)
+        run_id = history._import_results(path, store)
         assert run_id == "corpus-full-v3"
-        runs, labels_by_run = history.load_store(store)
+        runs, labels_by_run = history._load_store(store)
         run = runs[0]
         assert run["imported"] is True
         assert run["total_spend_usd"] == 8.5
@@ -616,9 +616,9 @@ class TestImport:
             {"function_id": "a.c:f", "bug_class": "auth",
              "expected": "clean", "actual": "clean"},
         ])
-        history.import_results(v2, store)
-        history.import_results(bare, store)
-        runs, labels_by_run = history.load_store(store)
+        history._import_results(v2, store)
+        history._import_results(bare, store)
+        runs, labels_by_run = history._load_store(store)
         assert [r["run_id"] for r in runs] == [
             "corpus-full-v2", "corpus-bare",
         ]
@@ -646,8 +646,8 @@ class TestImport:
         })
         original = path.read_bytes()
         store = tmp_path / "store.jsonl"
-        history.import_results(path, store)
-        runs, _ = history.load_store(store)
+        history._import_results(path, store)
+        runs, _ = history._load_store(store)
         config = runs[0]["config"]
         assert {key: config[key] for key in recorded} == recorded
         assert config["model"] == "fixture-alias"
@@ -658,7 +658,7 @@ class TestImport:
         store = tmp_path / "store.jsonl"
         path = self._write(tmp_path, "not-results", {"foo": "bar"})
         with pytest.raises(ValueError, match="not a corpus results"):
-            history.import_results(path, store)
+            history._import_results(path, store)
 
 
 class TestStability:
@@ -666,8 +666,8 @@ class TestStability:
         runs = [_run_rec("reused", tree="t" * 40), _run_rec("reused", tree="t" * 40)]
         labels = {"reused": [_label_rec("a.c:f", "clean", run_id="reused"),
                              _label_rec("a.c:f", "finding", run_id="reused")]}
-        assert history.stability_groups(runs, labels) == []
-        assert "distinct recorded run IDs" in history.format_stability([])
+        assert history._stability_groups(runs, labels) == []
+        assert "distinct recorded run IDs" in history._format_stability([])
 
     @pytest.mark.parametrize("field, changed", [
         ("pipeline_tree_sha", "u" * 40), ("pipeline_tree_sha", ""),
@@ -681,17 +681,17 @@ class TestStability:
         latest = {**old, field: changed}
         labels = {"reused": [_label_rec("a.c:f", "finding", run_id="reused")],
                   "other": [_label_rec("a.c:f", "clean", run_id="other")]}
-        assert history.stability_groups([old, other, latest], labels) == []
+        assert history._stability_groups([old, other, latest], labels) == []
 
     def test_cli_discloses_reused_ids_and_uses_latest_header_order(self, tmp_path, capsys):
         store = tmp_path / "store.jsonl"
-        history.append_records(store, [
+        history._append_records(store, [
             _run_rec("reused", tree="u" * 40), _label_rec("a.c:f", "clean", run_id="reused"),
             _run_rec("other", tree="t" * 40), _label_rec("a.c:f", "clean", run_id="other"),
             _run_rec("reused", tree="t" * 40), _label_rec("a.c:f", "finding", run_id="reused"),
         ])
-        runs, labels = history.load_store(store)
-        groups = history.stability_groups(runs, labels)
+        runs, labels = history._load_store(store)
+        groups = history._stability_groups(runs, labels)
         assert len(groups) == 1
         assert groups[0]["run_ids"] == ["other", "reused"]
         assert groups[0]["reused_run_ids"] == ["reused"]
@@ -706,7 +706,7 @@ class TestStability:
         for run in runs[:2]:
             run.update(label_set_hash="a" * 64, label_files_sha256="b" * 64)
         runs[1][field] = "c" * 64
-        assert history.stability_groups(runs, labels) == []
+        assert history._stability_groups(runs, labels) == []
 
     @pytest.mark.parametrize("field", ["label_set_hash", "label_files_sha256"])
     @pytest.mark.parametrize("value", [None, {"invalid": True}], ids=["missing", "invalid-type"])
@@ -715,15 +715,15 @@ class TestStability:
         for run in runs[:2]:
             run.update(label_set_hash="a" * 64, label_files_sha256="b" * 64)
         runs[1][field] = value
-        assert history.stability_groups(runs, labels) == []
+        assert history._stability_groups(runs, labels) == []
 
     def test_legacy_variance_is_retained_with_incomplete_provenance_notice(self):
         runs, labels = self._store()
-        groups = history.stability_groups(runs, labels)
+        groups = history._stability_groups(runs, labels)
         assert len(groups) == 1
         assert groups[0]["label_provenance_recorded"] is False
         assert groups[0]["label_set_hash"] == groups[0]["label_files_sha256"] == ""
-        output = history.format_stability(groups)
+        output = history._format_stability(groups)
         assert "label provenance is incomplete" in output
         assert "1/2 comparable label(s) unstable" in output
 
@@ -733,7 +733,7 @@ class TestStability:
             run.update(label_set_hash="a" * 64, label_files_sha256="b" * 64)
         store = tmp_path / "store.jsonl"
         for run in runs:
-            history.append_records(store, [run, *labels[run["run_id"]]])
+            history._append_records(store, [run, *labels[run["run_id"]]])
         assert history.main(["--store", str(store), "stability"]) == 0
         output = capsys.readouterr().out
         assert "set=aaaaaaaaaaaa definitions=bbbbbbbbbbbb" in output
@@ -745,10 +745,10 @@ class TestStability:
         fingerprint = "\x1b[31m" + "a" * 64
         for run in runs[:2]:
             run.update(label_set_hash=fingerprint, label_files_sha256="b" * 64)
-        groups = history.stability_groups(runs, labels)
+        groups = history._stability_groups(runs, labels)
         assert groups[0]["label_set_hash"] == fingerprint
         assert groups[0]["label_provenance_recorded"] is True
-        assert "\x1b" not in history.format_stability(groups)
+        assert "\x1b" not in history._format_stability(groups)
 
     def _store(self):
         config = {"mode": "security", "triage": "off"}
@@ -772,24 +772,24 @@ class TestStability:
 
     def test_same_tree_same_config_variance(self):
         runs, labels_by_run = self._store()
-        groups = history.stability_groups(runs, labels_by_run)
+        groups = history._stability_groups(runs, labels_by_run)
         # r3 has a different tree, imported has none: one group.
         assert len(groups) == 1
         g = groups[0]
         assert g["run_ids"] == ["r1", "r2"]
         assert g["comparable_labels"] == 2
         assert set(g["unstable"]) == {"a.c:f"}
-        report = history.format_stability(groups)
+        report = history._format_stability(groups)
         assert "1/2 comparable label(s) unstable" in report
         assert "r1=clean, r2=finding" in report
 
     def test_config_split_prevents_grouping(self):
         runs, labels_by_run = self._store()
         runs[1]["config"] = {"mode": "quality", "triage": "off"}
-        assert history.stability_groups(runs, labels_by_run) == []
+        assert history._stability_groups(runs, labels_by_run) == []
 
     def test_no_groups_message(self):
-        report = history.format_stability([])
+        report = history._format_stability([])
         assert "No comparable run groups" in report
 
 
@@ -804,14 +804,14 @@ class TestTrend:
             "r2": [_label_rec("a.c:f", "error", run_id="r2", match=False,
                               error_reason="llm_error:x")],
         }
-        report = history.format_trend("a.c:f", runs, labels_by_run)
+        report = history._format_trend("a.c:f", runs, labels_by_run)
         lines = report.splitlines()
         assert lines[0] == "History for a.c:f:"
         assert "r1" in report and "r2" in report
         assert "llm_error:x" in report
 
     def test_unknown_label(self):
-        assert history.format_trend("nope", [], {}).startswith(
+        assert history._format_trend("nope", [], {}).startswith(
             "No history",
         )
 
@@ -916,7 +916,7 @@ class TestWriterHook:
         out.parent.mkdir()
         rc = run_corpus.main(["--output", str(out)])
         assert rc == 0
-        runs, labels_by_run = history.load_store(store)
+        runs, labels_by_run = history._load_store(store)
         assert len(runs) == 1
         run = runs[0]
         assert run["run_id"] == "corpus-hook-run"
@@ -948,7 +948,7 @@ class TestWriterHook:
         out = tmp_path / "results.json"
         rc = run_corpus.main(["--output", str(out)])
         assert rc == run_corpus.EXIT_GATE_FAIL
-        runs, _ = history.load_store(store)
+        runs, _ = history._load_store(store)
         assert len(runs) == 1
         assert runs[0]["gates"]["passed"] is False
 
@@ -982,7 +982,7 @@ class TestWriterHook:
             ["--probe", "--record-probe", "--output", str(out)],
         )
         assert rc == 0
-        runs, _ = history.load_store(store)
+        runs, _ = history._load_store(store)
         assert len(runs) == 1
         assert runs[0]["config"]["mode"] == "probe"
         assert runs[0]["config"]["triage"] is None
@@ -1011,7 +1011,7 @@ class TestProfileField:
     read as deployed everywhere."""
 
     def test_build_run_record_stamps_profile(self):
-        rec = history.build_run_record(
+        rec = history._build_run_record(
             [_row()], {},
             run_id="r", timestamp="", tree_sha="t",
             config={}, labels_hash="", profile="cold",
@@ -1019,7 +1019,7 @@ class TestProfileField:
         assert rec["profile"] == "cold"
 
     def test_default_profile_is_deployed(self):
-        rec = history.build_run_record(
+        rec = history._build_run_record(
             [_row()], {},
             run_id="r", timestamp="", tree_sha="t",
             config={}, labels_hash="",
@@ -1029,9 +1029,9 @@ class TestProfileField:
     def test_old_records_read_as_deployed(self):
         rec = _run_rec("old")
         rec.pop("profile", None)
-        assert history.run_profile(rec) == "deployed"
-        assert history.run_profile({"profile": ""}) == "deployed"
-        assert history.run_profile({"profile": "cold"}) == "cold"
+        assert history._run_profile(rec) == "deployed"
+        assert history._run_profile({"profile": ""}) == "deployed"
+        assert history._run_profile({"profile": "cold"}) == "cold"
 
     def test_record_run_threads_profile(self, tmp_path):
         store = tmp_path / "s.jsonl"
@@ -1041,7 +1041,7 @@ class TestProfileField:
             [_row()], {}, output_path=out, labels=[_label()],
             config={"mode": "security"}, store=store, profile="cold",
         )
-        runs, _ = history.load_store(store)
+        runs, _ = history._load_store(store)
         assert runs[0]["profile"] == "cold"
 
     def test_stability_never_mixes_profiles(self):
@@ -1058,12 +1058,12 @@ class TestProfileField:
             rid: [_label_rec("a.c:f", "clean", run_id=rid)]
             for rid in ("c1", "c2", "d1", "old")
         }
-        groups = history.stability_groups(runs, labels_by_run)
+        groups = history._stability_groups(runs, labels_by_run)
         by_profile = {g["profile"]: g["run_ids"] for g in groups}
         assert by_profile["cold"] == ["c1", "c2"]
         # The pre-profile record groups with deployed runs.
         assert by_profile["deployed"] == ["d1", "old"]
-        report = history.format_stability(groups)
+        report = history._format_stability(groups)
         assert "profile cold" in report
         assert "profile deployed" in report
 
@@ -1072,7 +1072,7 @@ class TestProfileField:
                        profile="cold")
         old = _run_rec("r0", tree="t" * 40, config={"mode": "security"})
         old.pop("profile", None)
-        out = history.format_runs([rec, old])
+        out = history._format_runs([rec, old])
         assert "Profile" in out
         assert "cold" in out
         assert "deployed" in out
@@ -1084,8 +1084,8 @@ class TestProfileField:
             "meta": {"model": "m", "profile": "cold"},
             "results": [_row()],
         }))
-        history.import_results(results, store)
-        runs, _ = history.load_store(store)
+        history._import_results(results, store)
+        runs, _ = history._load_store(store)
         assert runs[0]["profile"] == "cold"
 
     def test_import_without_profile_reads_deployed(self, tmp_path):
@@ -1095,15 +1095,15 @@ class TestProfileField:
             "meta": {"model": "m"},
             "results": [_row()],
         }))
-        history.import_results(results, store)
-        runs, _ = history.load_store(store)
+        history._import_results(results, store)
+        runs, _ = history._load_store(store)
         assert runs[0]["profile"] == "deployed"
 
     def test_compare_flags_profile_mismatch(self):
         a = _run_rec("cold-run", profile="cold")
         b = _run_rec("dep-run", profile="deployed")
-        diff = history.compare_runs(a, b, {}, {})
-        out = history.format_compare(diff)
+        diff = history._compare_runs(a, b, {}, {})
+        out = history._format_compare(diff)
         assert "Profiles: cold -> deployed" in out
         assert "PROFILES DIFFER" in out
 
@@ -1112,7 +1112,7 @@ class TestProfileField:
         b = _run_rec("r2")
         a.pop("profile", None)
         b.pop("profile", None)
-        out = history.format_compare(history.compare_runs(a, b, {}, {}))
+        out = history._format_compare(history._compare_runs(a, b, {}, {}))
         assert "Profiles:" not in out
 
 
@@ -1120,7 +1120,7 @@ class TestSelectionField:
     """Subset refires must be distinguishable from full runs."""
 
     def test_default_selection_is_full(self):
-        rec = history.build_run_record(
+        rec = history._build_run_record(
             [_row()], {}, run_id="r", timestamp="", tree_sha="t",
             config={}, labels_hash="",
         )
@@ -1135,18 +1135,18 @@ class TestSelectionField:
             config={}, store=store,
             selection={"class": None, "labels": ["a.c:f"]},
         )
-        runs, _ = history.load_store(store)
+        runs, _ = history._load_store(store)
         assert runs[0]["selection"] == {
             "class": None, "labels": ["a.c:f"],
         }
 
     def test_describe_selection(self):
-        assert history.describe_selection({"selection": "full"}) == "full"
-        assert history.describe_selection({}) == ""  # pre-selection record
-        assert history.describe_selection(
+        assert history._describe_selection({"selection": "full"}) == "full"
+        assert history._describe_selection({}) == ""  # pre-selection record
+        assert history._describe_selection(
             {"selection": {"class": "auth", "labels": []}},
         ) == "refire: class=auth"
-        assert history.describe_selection(
+        assert history._describe_selection(
             {"selection": {"class": None, "labels": ["a", "b"]}},
         ) == "refire: 2 label(s)"
 
@@ -1154,7 +1154,7 @@ class TestSelectionField:
         a = _run_rec("full-run")
         b = _run_rec("refire-run")
         b["selection"] = {"class": None, "labels": ["a.c:f"]}
-        out = history.format_compare(history.compare_runs(a, b, {}, {}))
+        out = history._format_compare(history._compare_runs(a, b, {}, {}))
         assert "selective refire" in out
         assert "not a full-run regression" in out
 
@@ -1162,14 +1162,14 @@ class TestSelectionField:
         a = _run_rec("r1")  # pre-selection record (no field)
         b = _run_rec("r2")
         b["selection"] = "full"
-        out = history.format_compare(history.compare_runs(a, b, {}, {}))
+        out = history._format_compare(history._compare_runs(a, b, {}, {}))
         assert "selective refire" not in out
 
 
 class TestRefireDeltas:
     def _store_with(self, tmp_path, records):
         store = tmp_path / "s.jsonl"
-        history.append_records(store, records)
+        history._append_records(store, records)
         return store
 
     def test_flip_is_phrased_with_prior_run(self, tmp_path):
@@ -1271,7 +1271,7 @@ class TestRefireDeltas:
 class TestFullRunDelta:
     def _store_with(self, tmp_path, records):
         store = tmp_path / "s.jsonl"
-        history.append_records(store, records)
+        history._append_records(store, records)
         return store
 
     def test_full_run_gets_a_compare_vs_latest_prior(self, tmp_path):
@@ -1385,23 +1385,23 @@ class TestLabelKindSeparation:
 
     def _store_with(self, tmp_path, records):
         store = tmp_path / "s.jsonl"
-        history.append_records(store, records)
+        history._append_records(store, records)
         return store
 
     def test_pre_kind_records_read_as_real(self):
-        assert history.run_label_kind(_run_rec("v1")) == "real"
-        assert history.run_label_kind(
+        assert history._run_label_kind(_run_rec("v1")) == "real"
+        assert history._run_label_kind(
             _run_rec("v1", label_kind="synthetic_mutant"),
         ) == "synthetic_mutant"
 
     def test_run_record_carries_kind(self):
-        rec = history.build_run_record(
+        rec = history._build_run_record(
             [], {}, run_id="m1", timestamp="", tree_sha="t",
             config={}, labels_hash="",
             label_kind="synthetic_mutant",
         )
         assert rec["label_kind"] == "synthetic_mutant"
-        default = history.build_run_record(
+        default = history._build_run_record(
             [], {}, run_id="v1", timestamp="", tree_sha="t",
             config={}, labels_hash="",
         )
@@ -1413,7 +1413,7 @@ class TestLabelKindSeparation:
              "label_kind": "synthetic_mutant"},
             {"function_id": "a.c:g"},
         ]
-        recs = history.build_label_records(rows, run_id="m1")
+        recs = history._build_label_records(rows, run_id="m1")
         assert recs[0]["label_kind"] == "synthetic_mutant"
         assert recs[1]["label_kind"] == "real"
 
@@ -1421,7 +1421,7 @@ class TestLabelKindSeparation:
         real = _run_rec("v1")
         mutant = _run_rec("m1", label_kind="synthetic_mutant")
         with pytest.raises(ValueError, match="label kinds"):
-            history.compare_runs(real, mutant, {}, {})
+            history._compare_runs(real, mutant, {}, {})
 
     def test_compare_cli_reports_cross_kind_refusal(
         self, tmp_path, capsys,
@@ -1441,8 +1441,8 @@ class TestLabelKindSeparation:
     def test_same_kind_compare_notes_mutant_framing(self, tmp_path):
         a = _run_rec("m1", label_kind="synthetic_mutant")
         b = _run_rec("m2", label_kind="synthetic_mutant")
-        diff = history.compare_runs(a, b, {}, {})
-        out = history.format_compare(diff)
+        diff = history._compare_runs(a, b, {}, {})
+        out = history._format_compare(diff)
         assert "mutation-operator regression" in out
 
     def test_stability_partitions_on_kind(self):
@@ -1458,14 +1458,14 @@ class TestLabelKindSeparation:
             "m2": [_label_rec("a.c:f", "clean", run_id="m2",
                               label_kind="synthetic_mutant")],
         }
-        groups = history.stability_groups(runs, labels)
+        groups = history._stability_groups(runs, labels)
         # v1 never groups with the mutant runs despite the same tree
         # and config; the two mutant runs group with each other.
         assert len(groups) == 1
         assert groups[0]["label_kind"] == "synthetic_mutant"
         assert set(groups[0]["run_ids"]) == {"m1", "m2"}
         assert "a.c:f" in groups[0]["unstable"]
-        assert "kind synthetic_mutant" in history.format_stability(
+        assert "kind synthetic_mutant" in history._format_stability(
             groups,
         )
 
@@ -1479,7 +1479,7 @@ class TestLabelKindSeparation:
             "m1": [_label_rec("a.c:f", "finding", run_id="m1",
                               label_kind="synthetic_mutant")],
         }
-        out = history.format_trend("a.c:f", runs, labels)
+        out = history._format_trend("a.c:f", runs, labels)
         assert "Label kind: real" in out
         assert "Label kind: synthetic_mutant" in out
         assert "partitioned" in out
@@ -1531,9 +1531,9 @@ class TestLabelKindSeparation:
             ],
         }))
         store = tmp_path / "s.jsonl"
-        run_id = history.import_results(results, store)
-        runs, labels = history.load_store(store)
-        assert history.run_label_kind(runs[0]) == "synthetic_mutant"
+        run_id = history._import_results(results, store)
+        runs, labels = history._load_store(store)
+        assert history._run_label_kind(runs[0]) == "synthetic_mutant"
         assert labels[run_id][0]["label_kind"] == "synthetic_mutant"
 
     def test_import_refuses_row_meta_kind_mismatch(self, tmp_path):
@@ -1549,7 +1549,7 @@ class TestLabelKindSeparation:
             ],
         }))
         with pytest.raises(ValueError, match="mixed-kind import"):
-            history.import_results(results, tmp_path / "s.jsonl")
+            history._import_results(results, tmp_path / "s.jsonl")
 
     def test_import_kindless_rows_inherit_meta_kind(self, tmp_path):
         # Kind-less rows under a synthetic meta must never be
@@ -1560,12 +1560,12 @@ class TestLabelKindSeparation:
             "results": [{"function_id": "a.c:f"}],
         }))
         store = tmp_path / "s.jsonl"
-        run_id = history.import_results(results, store)
-        _, labels = history.load_store(store)
+        run_id = history._import_results(results, store)
+        _, labels = history._load_store(store)
         assert labels[run_id][0]["label_kind"] == "synthetic_mutant"
 
     def test_runs_listing_shows_kind(self):
-        out = history.format_runs([
+        out = history._format_runs([
             _run_rec("m1", label_kind="synthetic_mutant"),
         ])
         assert "synthetic_mutant" in out
@@ -1577,12 +1577,12 @@ class TestInvalidUtf8Line:
         # The decode happens in the loop header — one invalid-UTF-8
         # line raised UnicodeDecodeError and lost every record after
         # it, the exact failure the docstring promises to prevent.
-        from core.audit.corpus.history import iter_records
+        from core.audit.corpus.history import _iter_records
 
         p = tmp_path / "store.jsonl"
         with p.open("wb") as f:
             f.write(b'{"record": "run", "n": 1}\n')
             f.write(b'\xff\xfe not utf8 \xff\n')
             f.write(b'{"record": "run", "n": 2}\n')
-        recs = list(iter_records(p))
+        recs = list(_iter_records(p))
         assert [r["n"] for r in recs] == [1, 2]

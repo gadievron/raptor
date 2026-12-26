@@ -85,6 +85,7 @@ def _invoke(state: CompilerAnalysis) -> StageResult:
         proc = state.sandbox_run(
             list(request.command),
             block_network=True,
+            restrict_reads=True,
             target=str(request.target),
             output=str(state._workdir),
             cwd=str(state._workdir),

@@ -116,6 +116,7 @@ def _op_lock_is_free(project_dir: Path) -> bool:
 
 
 class TestSweepHoldsOpLock:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_gate_and_merges_run_under_the_lock(
         self, project_env, monkeypatch,
     ):
@@ -155,6 +156,7 @@ class TestSweepHoldsOpLock:
                         "merge_under_lock": True}
         assert _op_lock_is_free(project_env.dir)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_mid_sweep_run_start_acquisition_contends(
         self, project_env, monkeypatch,
     ):
@@ -191,6 +193,7 @@ class TestSweepHoldsOpLock:
         assert outcome.get("contended") is True
         assert outcome.get("holder_op") == "journal-reindex-sweep"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_refuses_while_the_lock_is_held(
         self, project_env, monkeypatch,
     ):
@@ -254,6 +257,7 @@ class TestSweepHoldsOpLock:
 
 
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_lock_released_when_a_refusal_raises_inside_it(
         self, project_env,
     ):

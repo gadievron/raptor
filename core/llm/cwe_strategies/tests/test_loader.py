@@ -314,22 +314,22 @@ class TestProfiles:
         assert builtin_profile("no_such_profile") is None
 
     def test_malformed_profile_raises(self, tmp_path):
-        from core.llm.cwe_strategies.loader import load_profile
+        from core.llm.cwe_strategies.loader import _load_profile
 
         bad = tmp_path / "bad.yml"
         bad.write_text(
             "name: bad\nstrategies:\n  concurrency:\n    typo_key: [x]\n"
         )
         with pytest.raises(StrategyLoadError):
-            load_profile(bad)
+            _load_profile(bad)
 
     def test_unknown_top_level_key_raises(self, tmp_path):
-        from core.llm.cwe_strategies.loader import load_profile
+        from core.llm.cwe_strategies.loader import _load_profile
 
         bad = tmp_path / "bad.yml"
         bad.write_text("name: bad\nstrategies: {}\nsurprise: 1\n")
         with pytest.raises(StrategyLoadError):
-            load_profile(bad)
+            _load_profile(bad)
 
     def test_apply_supplements_is_additive_and_ignores_unknown(self):
         from core.llm.cwe_strategies.loader import apply_supplements

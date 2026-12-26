@@ -77,7 +77,7 @@ def lead_strength_score(conforming: int, n: int) -> float:
     return wilson_interval(min(max(conforming, 0), n), n)[0]
 
 
-def lead_stratum(lead: Mapping[str, Any]) -> tuple[str, str]:
+def _lead_stratum(lead: Mapping[str, Any]) -> tuple[str, str]:
     """The ``(dimension, formation)`` stratum of one lead dict."""
     return (
         str(lead.get("dimension") or ""),
@@ -96,7 +96,7 @@ def stratified_lead_sort_key(lead: Mapping[str, Any]) -> tuple[Any, ...]:
         lead.get("contract_source", "none") == "majority",
         not lead.get("security_relevant", False),
         -float(lead.get("ratio") or 0.0),
-        *lead_stratum(lead),
+        *_lead_stratum(lead),
         -float(lead.get("score") or 0.0),
         lead.get("file", ""),
         lead.get("line", 0),
@@ -127,7 +127,7 @@ class FloorSpec:
 
 
 @lru_cache(maxsize=1)
-def floors_registry() -> tuple[FloorSpec, ...]:
+def _floors_registry() -> tuple[FloorSpec, ...]:
     """Every per-dimension census threshold, defaults referencing the
     live inline constants (lazy imports: the owning modules import
     this one for scoring, so the reference direction must resolve at
@@ -272,7 +272,7 @@ def floors_registry() -> tuple[FloorSpec, ...]:
     )
 
 
-def floors_table() -> list[dict[str, Any]]:
+def _floors_table() -> list[dict[str, Any]]:
     """The registry as plain rows — the config surface and the eval
     sweep read this one enumeration."""
     return [
@@ -285,7 +285,7 @@ def floors_table() -> list[dict[str, Any]]:
             "overridable": s.overridable,
             "consumer": s.consumer,
         }
-        for s in floors_registry()
+        for s in _floors_registry()
     ]
 
 
@@ -348,7 +348,7 @@ def resolve_floors(
     honour must fail loudly, never be silently dropped (the caller
     decides whether to abort or fall back to defaults, and says so).
     """
-    specs = {s.key: s for s in floors_registry()}
+    specs = {s.key: s for s in _floors_registry()}
     values: dict[str, int | float] = {
         k: s.default for k, s in specs.items()
     }
@@ -372,7 +372,7 @@ def resolve_floors(
 
 
 @lru_cache(maxsize=1)
-def default_floors() -> Floors:
+def _default_floors() -> Floors:
     """The pure-defaults view (shared instance; ``Floors`` is
     read-only after construction)."""
     return resolve_floors(None)

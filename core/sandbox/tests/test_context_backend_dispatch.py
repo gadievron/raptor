@@ -266,16 +266,28 @@ def test_strict_profile_fails_closed_without_backend(reset_caches):
         assert "--sandbox full" in exc_info.value.instructions
 
 
-def test_strict_profile_requires_mount_namespace_for_target_output(reset_caches):
+def test_strict_profile_requires_mount_namespace_for_target_output():
+    from core.sandbox import preflight
     from core.sandbox.errors import SandboxSetupError
+    from core.sandbox.profiles import PROFILES
+
     with mock.patch.object(sys, "platform", "linux"), \
-         mock.patch.object(context, "check_net_available", return_value=True), \
-         mock.patch.object(context, "check_mount_available", return_value=False):
-        from core.sandbox.context import sandbox
-        with pytest.raises(SandboxSetupError, match="mount-namespace") as exc_info, \
-             sandbox(profile="strict", target="/tmp", output="/tmp"):
-            pass
-        # Instructions come from mount_unavailable_reason() — host-
-        # specific fix first, explicit-downgrade escape hatch appended.
+         mock.patch("core.sandbox.seccomp.check_seccomp_available",
+                    return_value=False), \
+         mock.patch("core.sandbox.probes.mount_unavailable_reason",
+                    return_value=("mount namespaces are unavailable",
+                                  "enable mount namespace support")):
+        error = preflight.strict_backend_error(
+            use_sandbox=True, use_mount=False, requires_mount=True,
+            seccomp_profile=PROFILES["strict"]["seccomp"],
+        )
+        assert isinstance(error, SandboxSetupError)
+        assert "strict" in str(error)
+        assert "seccomp" in str(error)
+        with pytest.raises(SandboxSetupError, match="mount-namespace") as exc_info:
+            raise error
+        # Preserve the diagnostic producer's actionable mount instructions
+        # and explicit downgrade choice without starting a sandboxed child.
         assert exc_info.value.instructions
+        assert "enable mount namespace support" in exc_info.value.instructions
         assert "--sandbox full" in exc_info.value.instructions

@@ -1,7 +1,6 @@
 """Nightly routing keeps focused suites and native crash coverage explicit."""
 
 import ast
-import importlib.util
 from pathlib import Path
 import re
 import shlex
@@ -13,15 +12,24 @@ import pytest
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/nightly.yml"
 
+_original_sys_path = sys.path
+try:
+    sys.path = [str(_WORKFLOW.parents[1] / "scripts"), *_original_sys_path]
+    import check_workflow_pipefail as parser
+
+    _expected_parser = (_WORKFLOW.parents[1] / "scripts/check_workflow_pipefail.py").resolve()
+    if parser.__file__ is None or Path(parser.__file__).resolve() != _expected_parser:
+        raise ImportError("check_workflow_pipefail resolved outside the repository")
+    if (parser.__spec__ is None or parser.__spec__.origin is None
+            or Path(parser.__spec__.origin).resolve() != _expected_parser):
+        raise ImportError("check_workflow_pipefail has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
+
 
 def _jobs():
     """Read the repo's block-style workflow using its stdlib step parser."""
     text = _WORKFLOW.read_text()
-    script = _WORKFLOW.parents[1] / "scripts/check_workflow_pipefail.py"
-    spec = importlib.util.spec_from_file_location("nightly_workflow_steps", script)
-    assert spec is not None and spec.loader is not None
-    parser = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(parser)
     jobs = {}
     current = None
     for line in text.split("\njobs:\n", 1)[1].splitlines():
@@ -29,6 +37,8 @@ def _jobs():
         if match:
             current = match.group(1)
             jobs[current] = {"steps": []}
+        elif current is not None and line.startswith("    needs: "):
+            jobs[current]["needs"] = line.removeprefix("    needs: ")
         elif current is not None and line.startswith("    if: "):
             jobs[current]["if"] = line.removeprefix("    if: ")
     for step in parser.parse_steps(str(_WORKFLOW), text):
@@ -92,7 +102,12 @@ def _commands(job):
 ])
 def test_job_routing(event, suite, expected):
     jobs = _jobs()
-    assert {name for name, job in jobs.items() if _condition(job["if"], event, suite)} == expected
+    dependent = jobs['slow-skip-budget']
+    assert dependent['needs'] == 'slow-integration'
+    assert dependent['if'] == "${{ always() && !cancelled() && needs.slow-integration.result != 'skipped' }}"
+    assert {name for name, job in jobs.items()
+            if name != 'slow-skip-budget' and _condition(job["if"], event, suite)} == expected
+
 
 
 def test_engine_cases_are_excluded_from_both_broad_lanes_and_retry():
@@ -104,11 +119,17 @@ def test_engine_cases_are_excluded_from_both_broad_lanes_and_retry():
     assert metadata_case in dedicated[0]
     assert dedicated[0][dedicated[0].index("-m") + 1] == "slow or integration"
     broad = list(_commands(jobs["slow-integration"]))
-    assert len(broad) == 3  # Slow, integration, integration retry.
     for command in broad:
         assert "--ignore=engine/semgrep/tests" in command
         assert "--deselect=" + metadata_case in command
+        if "--lf" in command:
+            assert "--last-failed-no-failures=none" in command
     assert {command[command.index("-m") + 1] for command in broad} == {"slow and not integration", "integration"}
+    # Require the actual lanes, rather than a global invocation count.
+    integration = [command for command in broad if command[command.index("-m") + 1] == "integration"]
+    assert any("--lf" not in command for command in integration), "full integration pass missing"
+    assert any("--lf" in command and "--last-failed-no-failures=none" in command
+               for command in integration), "failed-only integration retry missing"
 
 
 @pytest.mark.parametrize("body,success", [
@@ -130,7 +151,6 @@ def test_dedicated_job_rejects_empty_or_skipped_results(tmp_path, body, success)
 
 def test_crash_job_runs_contained_fixtures_and_normal_sandbox_contracts():
     commands = list(_commands(_jobs()["intentional-crashes"]))
-    assert len(commands) == 3
     assert all("--run-crash-tests" not in command for command in commands)
     assert all("--allow-raw-crashes" not in command for command in commands)
     assert any("core/testing/tests/test_expected_crash.py" in command for command in commands)
@@ -162,3 +182,61 @@ def test_crash_job_requires_real_native_coverage(tmp_path, report_name, minimum,
     process = subprocess.run([sys.executable, "-c", guard, str(report)],
                              capture_output=True, text=True, timeout=5)
     assert (process.returncode == 0) is (scenario == "complete"), process.stderr
+
+
+@pytest.mark.parametrize("job,guard", [
+    ("slow-integration", "test_engine_cases_are_excluded_from_both_broad_lanes_and_retry"),
+    ("intentional-crashes", "test_crash_job_runs_contained_fixtures_and_normal_sandbox_contracts"),
+])
+def test_routing_guards_accept_additional_safe_commands(monkeypatch, job, guard):
+    jobs = _jobs()
+    command = next(_commands(jobs[job]))
+    jobs[job]["steps"].append({"run": "python -m pytest " + shlex.join(command)})
+    monkeypatch.setattr(sys.modules[__name__], "_jobs", lambda: jobs)
+    globals()[guard]()
+
+
+@pytest.mark.parametrize("change", ["retry-flag", "retry-empty-fallback", "full-integration-pass"])
+def test_routing_guard_requires_first_pass_and_failed_only_retry(monkeypatch, change):
+    jobs = _jobs()
+    changed = False
+    for step in jobs["slow-integration"]["steps"]:
+        body = step["run"]
+        if "--last-failed-no-failures=none" not in body:
+            continue
+        if change == "retry-flag":
+            replacement = body.replace("--lf ", "")
+        elif change == "retry-empty-fallback":
+            replacement = body.replace("--last-failed-no-failures=none", "--last-failed-no-failures=all")
+        else:
+            replacement = body.replace('--cache-clear -m integration', '--cache-clear --lf -m integration')
+        assert replacement != body
+        step["run"] = replacement
+        changed = True
+    assert changed, "the actual integration/retry owner was not exercised"
+    monkeypatch.setattr(sys.modules[__name__], "_jobs", lambda: jobs)
+    with pytest.raises(AssertionError):
+        test_engine_cases_are_excluded_from_both_broad_lanes_and_retry()
+
+
+@pytest.mark.parametrize("omitted", ["--ignore=engine/semgrep/tests", "--deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration"])
+def test_additional_broad_commands_still_require_exclusions(monkeypatch, omitted):
+    jobs = _jobs()
+    command = next(_commands(jobs["slow-integration"]))
+    assert omitted in command
+    command = [arg for arg in command if arg != omitted]
+    jobs["slow-integration"]["steps"].append({"run": "python -m pytest " + shlex.join(command)})
+    monkeypatch.setattr(sys.modules[__name__], "_jobs", lambda: jobs)
+    with pytest.raises(AssertionError):
+        test_engine_cases_are_excluded_from_both_broad_lanes_and_retry()
+
+
+def test_extra_retry_cannot_fall_back_to_running_everything(monkeypatch):
+    jobs = _jobs()
+    command = next(command for command in _commands(jobs["slow-integration"]) if "--lf" in command)
+    command = ["--last-failed-no-failures=all" if arg == "--last-failed-no-failures=none" else arg
+               for arg in command]
+    jobs["slow-integration"]["steps"].append({"run": "python -m pytest " + shlex.join(command)})
+    monkeypatch.setattr(sys.modules[__name__], "_jobs", lambda: jobs)
+    with pytest.raises(AssertionError):
+        test_engine_cases_are_excluded_from_both_broad_lanes_and_retry()

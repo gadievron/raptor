@@ -20,12 +20,12 @@ from core.llm.scorecard.priors import (
     BetaPrior,
     _betai_regularized,
     _inverse_betai,
-    jeffreys_prior,
+    _jeffreys_prior,
     posterior_update,
-    prior_from_validation_labels,
+    _prior_from_validation_labels,
     priors_from_validation,
     uniform_prior,
-    weak_informative_prior,
+    _weak_informative_prior,
 )
 
 
@@ -53,7 +53,7 @@ def test_uniform_mean_mode_variance():
 
 
 def test_jeffreys_summary_stats():
-    p = jeffreys_prior()
+    p = _jeffreys_prior()
     assert p.mean == pytest.approx(0.5)
     # Jeffreys is bimodal at 0 and 1; mode() returns the mean as a
     # single-summary convention.
@@ -177,7 +177,7 @@ def test_posterior_update_chaining_matches_single_update():
 
 
 def test_weak_informative_prior_recovers_mean_and_strength():
-    p = weak_informative_prior(mean=0.1, strength=10.0)
+    p = _weak_informative_prior(mean=0.1, strength=10.0)
     assert p.mean == pytest.approx(0.1)
     assert p.strength == pytest.approx(10.0)
     assert p.alpha == pytest.approx(1.0)
@@ -186,19 +186,19 @@ def test_weak_informative_prior_recovers_mean_and_strength():
 
 def test_weak_informative_prior_rejects_bad_inputs():
     with pytest.raises(ValueError):
-        weak_informative_prior(0.0, 10.0)
+        _weak_informative_prior(0.0, 10.0)
     with pytest.raises(ValueError):
-        weak_informative_prior(1.0, 10.0)
+        _weak_informative_prior(1.0, 10.0)
     with pytest.raises(ValueError):
-        weak_informative_prior(0.5, 0.0)
+        _weak_informative_prior(0.5, 0.0)
     with pytest.raises(ValueError):
-        weak_informative_prior(0.5, -1.0)
+        _weak_informative_prior(0.5, -1.0)
 
 
 def test_weak_informative_extreme_mean_concentrates_correctly():
     """High-strength prior centred near an endpoint should reflect
     that in both mean and mode."""
-    p = weak_informative_prior(mean=0.95, strength=100.0)
+    p = _weak_informative_prior(mean=0.95, strength=100.0)
     assert p.mean == pytest.approx(0.95)
     # alpha = 95, beta = 5 → interior mode = 94/98 ≈ 0.959
     assert p.mode == pytest.approx(94.0 / 98.0)
@@ -257,23 +257,23 @@ def test_betaprior_is_frozen():
 
 def test_validation_labels_no_data_is_uniform_cold_start():
     # No labels → exactly the uniform Beta(1,1) cold-start.
-    p = prior_from_validation_labels(0, 0)
+    p = _prior_from_validation_labels(0, 0)
     assert (p.alpha, p.beta) == (uniform_prior().alpha, uniform_prior().beta)
     assert p.mean == pytest.approx(0.5)
 
 
 def test_validation_labels_sharpen_toward_base_rate():
     # 8 exploitable, 2 disproven → Beta(9, 3), mean 0.75.
-    p = prior_from_validation_labels(8, 2)
+    p = _prior_from_validation_labels(8, 2)
     assert (p.alpha, p.beta) == (9.0, 3.0)
     assert p.mean == pytest.approx(0.75)
     # More data tightens the prior (greater strength).
-    assert p.strength > prior_from_validation_labels(1, 0).strength
+    assert p.strength > _prior_from_validation_labels(1, 0).strength
 
 
 def test_validation_labels_reject_negative():
     with pytest.raises(ValueError):
-        prior_from_validation_labels(-1, 0)
+        _prior_from_validation_labels(-1, 0)
 
 
 def test_priors_from_validation_maps_per_class():

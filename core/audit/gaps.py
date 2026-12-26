@@ -30,12 +30,12 @@ from core.inventory.review_policy import (
     item_is_reviewable, reviewable_kinds,
 )
 from core.inventory.script_handler import (
-    interstitial_is_handler,
+    _interstitial_is_handler,
     script_handler_stamp,
 )
 from core.json import load_json, save_json
 
-from ._util import extract_context_map_set, safe_join
+from ._util import _extract_context_map_set, _safe_join
 from .strategy import strategies_from_item
 
 logger = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ def _script_interstitials_enabled(include_kinds: set | None) -> bool:
 # ``core.inventory.script_handler`` (the one shared home): the
 # inventory builder stamps the verdict on checklist items at build
 # time, and every consumer — including this module — reads that stamp.
-# ``interstitial_is_handler`` is imported above only for the
+# ``_interstitial_is_handler`` is imported above only for the
 # stamp-absent recompute fallbacks (``compute_gaps`` and
 # ``_site_script_handler``).
 
@@ -606,7 +606,7 @@ def compute_gaps(
             len(seed_rereview_hits),
         )
     file_tool_coverage = _build_file_tool_coverage(coverage_records)
-    entry_point_set = extract_context_map_set(context_map, "entry_points")
+    entry_point_set = _extract_context_map_set(context_map, "entry_points")
     if not entry_point_set:
         entry_point_set = _derive_entry_points(checklist)
 
@@ -710,7 +710,7 @@ def compute_gaps(
             # derive from the scanned tree, so an absolute path or a
             # symlink escaping the target is rejected (treated as
             # unreadable) rather than read from outside the target.
-            resolved = safe_join(_target_root, file_path)
+            resolved = _safe_join(_target_root, file_path)
             if resolved is not None:
                 # Same oversized-file refusal as _read_spans: a
                 # planted multi-hundred-MB file must degrade to
@@ -795,7 +795,7 @@ def compute_gaps(
                         and not isinstance(_ls, bool)
                         and _ls > 0
                     ):
-                        script_handler = interstitial_is_handler(
+                        script_handler = _interstitial_is_handler(
                             file_language,
                             _function_source(
                                 file_path, _ls, item.get("line_end"),
@@ -1031,7 +1031,7 @@ def compute_gaps(
     return gaps
 
 
-def gap_keys(gap: dict[str, Any]) -> set:
+def _gap_keys(gap: dict[str, Any]) -> set:
     """All ``file:function`` keys a gap answers to.
 
     The bare inventory key always; additionally the receiver-qualified
@@ -1274,7 +1274,7 @@ def hoist_pins(
         return gaps
     pin_set = set(wanted)
 
-    keys_by_gap = [(g, gap_keys(g)) for g in gaps]
+    keys_by_gap = [(g, _gap_keys(g)) for g in gaps]
     matched: set = set()
     pinned: list[dict[str, Any]] = []
     pinned_ids: set = set()
@@ -1504,7 +1504,7 @@ def truncate_gaps_to_budget(
     )
     if out_dir is not None:
         try:
-            write_not_attempted(dropped, Path(out_dir))
+            _write_not_attempted(dropped, Path(out_dir))
         except Exception:
             logger.warning(
                 "could not record budget-truncated tail — %d functions "
@@ -1550,7 +1550,7 @@ def _write_scope_coverage(
         logger.warning("could not write scope-coverage.json", exc_info=True)
 
 
-def write_not_attempted(
+def _write_not_attempted(
     dropped: list[dict[str, Any]],
     out_dir: Path,
     *,
@@ -1578,7 +1578,7 @@ def write_not_attempted(
 
 def load_checklist(
     out_dir: Path,
-    *, frame_sink: Callable[[str], None] | None = None,
+    *, frame_sink: Callable[[str], None] | None = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Load checklist.json from the output directory.
 
@@ -1596,7 +1596,10 @@ def load_checklist(
     minting) receive it here.
     """
     from core.inventory import read_checklist
-    return read_checklist(out_dir, frame_sink=frame_sink)
+    if original_record_out is None:
+        return read_checklist(out_dir, frame_sink=frame_sink)
+    return read_checklist(out_dir, frame_sink=frame_sink,
+                          original_record_out=original_record_out)
 
 
 def find_checklist_item(
@@ -1828,7 +1831,7 @@ def _read_spans(
     satisfy a line-count bound while still being huge, and NUL-laden
     text only feeds noise to the pattern detectors downstream.
     """
-    resolved = safe_join(Path(target_path), file_path)
+    resolved = _safe_join(Path(target_path), file_path)
     if resolved is None or not resolved.is_file():
         return None
 
@@ -1965,7 +1968,7 @@ def _site_script_handler(
             "stamp (pre-stamp inventory) — recomputing the handler "
             "classification from source",
         )
-    resolved = safe_join(Path(target_path), file_info.get("path") or "")
+    resolved = _safe_join(Path(target_path), file_info.get("path") or "")
     if resolved is None:
         return False
     from core.source import read_text_capped, split_lines
@@ -1980,7 +1983,7 @@ def _site_script_handler(
     end = line_end if (isinstance(line_end, int)
                        and not isinstance(line_end, bool)
                        and line_end) else line_start
-    return interstitial_is_handler(
+    return _interstitial_is_handler(
         language, "\n".join(lines[line_start - 1:end]))
 
 
@@ -2157,10 +2160,14 @@ def gap_for_site(
     return None
 
 
-def load_context_map(out_dir: Path) -> dict[str, Any] | None:
+def load_context_map(out_dir: Path, *, original_record_out=None) -> dict[str, Any] | None:
     """Load context-map.json if present."""
     path = out_dir / "context-map.json"
-    data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    if original_record_out is None:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    else:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES,
+                         original_record_out=original_record_out)
     return data if isinstance(data, dict) else None
 
 
@@ -3935,7 +3942,7 @@ def _verify_entries_fold(
             # a function review: they must neither suppress the
             # caller's function gap nor qualify for function verdict
             # reuse. Their own two-span staleness check lives in
-            # edge_review.reviewed_edge_keys.
+            # edge_review._reviewed_edge_keys.
             continue
         key = make_function_key(entry.file, entry.function)
         # These gates precede every credit path, including verified hashless
@@ -4139,7 +4146,7 @@ def _verify_entries_fold(
     stale = 0
     assert target_path is not None
     for file_path, items in to_verify.items():
-        resolved = safe_join(Path(target_path), file_path)
+        resolved = _safe_join(Path(target_path), file_path)
         if resolved is None or not resolved.is_file():
             # The reviewed file is GONE (deleted/renamed) or the path
             # doesn't resolve inside the target — that is drift, not
