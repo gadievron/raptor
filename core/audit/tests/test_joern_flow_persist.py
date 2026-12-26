@@ -19,7 +19,7 @@ from core.audit.joern_backend import (
     drain_joern_future,
     import_sibling_joern_flows,
     merge_joern_flows,
-    persist_joern_flows,
+    _persist_joern_flows,
 )
 
 
@@ -81,7 +81,7 @@ class TestSiblingRoundTrip:
         earlier = _mk_run(project, "audit-run", "hash1234")
         later = _mk_run(project, "agentic-run", "hash1234")
 
-        persist_joern_flows(earlier, target, _flows())
+        _persist_joern_flows(earlier, target, _flows())
 
         imported = import_sibling_joern_flows(later)
         assert imported is not None
@@ -102,7 +102,7 @@ class TestSiblingRoundTrip:
             for k, v in _flows().items()
         }
 
-        persist_joern_flows(earlier, target, flows)
+        _persist_joern_flows(earlier, target, flows)
 
         imported = import_sibling_joern_flows(later)
         assert imported is not None
@@ -114,8 +114,8 @@ class TestSiblingRoundTrip:
     ) -> None:
         run = tmp_path / "run"
         run.mkdir()
-        persist_joern_flows(run, target, {})
-        persist_joern_flows(run, target, {"k": "not-a-list"})
+        _persist_joern_flows(run, target, {})
+        _persist_joern_flows(run, target, {"k": "not-a-list"})
         assert not (run / "joern-flows.json").exists()
         assert not (run / "joern.sarif").exists()
 
@@ -127,7 +127,7 @@ class TestSarifEmission:
         run = tmp_path / "run"
         run.mkdir()
 
-        persist_joern_flows(run, target, _flows())
+        _persist_joern_flows(run, target, _flows())
 
         sarif = json.loads((run / "joern.sarif").read_text(encoding="utf-8"))
         results = sarif["runs"][0]["results"]
@@ -162,7 +162,7 @@ class TestSarifEmission:
 
         run = tmp_path / "run"
         run.mkdir()
-        persist_joern_flows(run, target, _flows())
+        _persist_joern_flows(run, target, _flows())
 
         graph_path = tmp_path / "graph.db"
         with graph_write_txn(graph_path) as conn:
