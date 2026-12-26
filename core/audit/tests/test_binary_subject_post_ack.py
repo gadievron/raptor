@@ -28,6 +28,13 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
 @pytest.fixture
+def _owned_subject_publication_metadata(_isolated_mac_keys, tmp_path, monkeypatch, request):
+    """Enter the existing metadata owner after selecting the ACK case's data root."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    request.getfixturevalue("_owned_audit_key_metadata")
+
+
+@pytest.fixture
 def caller_managed_subject_case(subject_case, tmp_path):
     """Construct the supported caller-managed API directly, never lower REQUIRED.
 
@@ -63,6 +70,7 @@ def caller_managed_subject_case(subject_case, tmp_path):
     return make_case
 
 
+@pytest.mark.usefixtures("_owned_subject_publication_metadata")
 @pytest.mark.parametrize("change", ["unchanged", "initial_type_after_ack"])
 def test_caller_managed_binary_subject_actual_ack_rechecks_original_payload(
         caller_managed_subject_case, tmp_path, monkeypatch, change):
@@ -70,6 +78,7 @@ def test_caller_managed_binary_subject_actual_ack_rechecks_original_payload(
         caller_managed_subject_case, tmp_path, monkeypatch, change, required=False)
 
 
+@pytest.mark.usefixtures("_owned_subject_publication_metadata")
 def test_required_binary_subject_continuation_refuses_unenrolled_runtime(
         caller_managed_subject_case, tmp_path, monkeypatch):
     # This proves the required-route refusal only, not native-positive ACK.
@@ -79,7 +88,6 @@ def test_required_binary_subject_continuation_refuses_unenrolled_runtime(
 
 def _exercise_binary_subject_ack(case_factory, tmp_path, monkeypatch, change, *, required):
     build, target, database = case_factory(required=required)
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     install = tmp_path / "owned-install"
     install.mkdir()
     monkeypatch.setenv("RAPTOR_DIR", str(install))
