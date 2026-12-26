@@ -204,7 +204,7 @@
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
     "core/audit/tests/test_expanded_semgrep.py": "39a6108ca8740a476a29e933f09608340d024d45e851bef74d8edbb0b0688080",
-    "core/audit/tests/test_fail_open_census.py": "a020d17960c3b3ab4b71e246ea8304413da7a64b222beb72aa7ed2808f7c830f",
+    "core/audit/tests/test_fail_open_census.py": "74660e6516cfa10f407a279747f0012b4bb568c988c94f4a57dafc3219a57c97",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
     "core/audit/tests/test_finalize_interrupt_lifecycle.py": "5694aea988c87d359ace4d2621680c9db85e0e81da384232b26a3bc2927ab39e",
     "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982",
@@ -52195,7 +52195,7 @@
     {
       "path": "core/audit/tests/test_fail_open_census.py",
       "scope": "census_prep",
-      "signature": "4bec8e9473c3dd3b850d4d5b1d040b627ba71b39a1c3bfabd70eb40db4a1d0be",
+      "signature": "f6f4d6912434af1aa4da1501393a6e47d54adb4e357581d8132d2686a580d056",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Full census preparation enters the shared real CLI/signing producer context, then runs the unchanged audit-prep census while that launch owner is active. Original scoped detector/Joern observations and environment restoration remain; this is a reviewed delegated launch, not an exemption."

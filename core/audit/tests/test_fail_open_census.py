@@ -308,85 +308,91 @@ def _shared_launch_signing_keys(request, monkeypatch, _launch_signing_home):
 
 
 @contextmanager
-def _prepare_census_checklist(tmp_path_factory, signing_home):
+def _prepare_census_checklist(tmp_path_factory, signing_home, pytestconfig):
     """Build the real signed CLI checklist under its owned launch identity."""
     with pytest.MonkeyPatch.context() as launch_owner:
         from core.testing.state_isolation import pin_user_state_dirs
         pin_user_state_dirs(launch_owner, signing_home / "registry")
         launch_owner.setenv("XDG_DATA_HOME", str(signing_home))
-        target = tmp_path_factory.mktemp("fail_open_target")
-        (target / "gate.py").write_text(_PY_SWALLOW)
+        from core.testing.llm_tripwire import owned_models_configuration
 
-        # Nested below the mktemp allocation so out_dir.parent is a
-        # private empty dir: prep's cross-run readers (sibling_run_dirs,
-        # domain-model/coverage lookups) scan the parent, and the
-        # session-shared pytest tmp root grows by one dir per test —
-        # tens of thousands of stat calls late in a full run (observed
-        # as ~20s fixture setups on CI). Also makes hermeticity
-        # structural: no other test's run dir can be a sibling.
-        out = tmp_path_factory.mktemp("fail_open_out") / "run"
-        out.mkdir()
-        env = dict(
-            os.environ,
-            CLAUDECODE="1",
-            _RAPTOR_TRUSTED="1",
-            PYTHONPATH=str(_RAPTOR_DIR),
-        )
-        r = run_standalone_cli(
-            [sys.executable, "-B", _CHECKLIST_CLI, str(target), str(out)],
-            env=env, data_home=env["XDG_DATA_HOME"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert r.returncode == 0, f"build-checklist failed: {r.stderr}"
+        with owned_models_configuration(pytestconfig, signing_home):
+            target = tmp_path_factory.mktemp("fail_open_target")
+            (target / "gate.py").write_text(_PY_SWALLOW)
 
-        yield target, out
+            # Nested below the mktemp allocation so out_dir.parent is a
+            # private empty dir: prep's cross-run readers (sibling_run_dirs,
+            # domain-model/coverage lookups) scan the parent, and the
+            # session-shared pytest tmp root grows by one dir per test —
+            # tens of thousands of stat calls late in a full run (observed
+            # as ~20s fixture setups on CI). Also makes hermeticity
+            # structural: no other test's run dir can be a sibling.
+            out = tmp_path_factory.mktemp("fail_open_out") / "run"
+            out.mkdir()
+            env = dict(
+                os.environ,
+                CLAUDECODE="1",
+                _RAPTOR_TRUSTED="1",
+                PYTHONPATH=str(_RAPTOR_DIR),
+            )
+            r = run_standalone_cli(
+                [sys.executable, "-B", _CHECKLIST_CLI, str(target), str(out)],
+                env=env, data_home=env["XDG_DATA_HOME"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert r.returncode == 0, f"build-checklist failed: {r.stderr}"
+
+            yield target, out
 
 
 @pytest.fixture(scope="module")
-def census_prep(tmp_path_factory, _launch_signing_home):
+def census_prep(tmp_path_factory, _launch_signing_home, pytestconfig):
     """The real checklist CLI and complete audit-prep census path."""
-    with _prepare_census_checklist(tmp_path_factory, _launch_signing_home) as (target, out):
-        from core.audit import orchestrator as orch
-        from core.audit.orchestrator import (
-            OrchestratorConfig,
-            _compute_audit_prep,
-        )
+    with _prepare_census_checklist(tmp_path_factory, _launch_signing_home, pytestconfig) as (target, out):
+        from core.testing.key_metadata import _owned_test_key_metadata
 
-        config = OrchestratorConfig(
-            target_path=target,
-            out_dir=out,
-            resume=False,
-            force=True,
-            include_stale=False,
-            enable_session_context=False,
-            propagate_constraints=False,
-        )
-        # The census channel is under test (it runs in its own prep phase,
-        # after the detector pass); prep's mechanical-detector phase is
-        # incidental substrate — sandboxed Coccinelle runs on
-        # spatch-equipped hosts plus the detector-cache import-closure
-        # fingerprint, the bulk of this fixture's setup and enough to trip
-        # the default-tier duration guard on a loaded CI runner. Manual
-        # patch/restore because module-scoped fixtures cannot take the
-        # function-scoped monkeypatch; full variadic signature + the real
-        # (dict, set) return contract (the test_consistency_wiring idiom).
-        _real_mechanical = orch._run_mechanical_detectors
-        orch._run_mechanical_detectors = lambda *args, **kwargs: ({}, set())
-        try:
-            from core.audit import capabilities
-            # Tool discovery (including host JVM startup) is incidental to
-            # the real census/seeding/journal path exercised here.
-            with patch.object(capabilities, "probe_capabilities",
-                              return_value=capabilities.AuditCapabilities()) as probe, \
-                    patch.object(orch, "_resolve_joern_evidence_raw", return_value=({}, None)):
-                prep = _compute_audit_prep(config)
-                probe.assert_called_once()
-        finally:
-            orch._run_mechanical_detectors = _real_mechanical
-        assert prep is not None
-        return prep, out
+        with _owned_test_key_metadata(_launch_signing_home, out.parent):
+            from core.audit import orchestrator as orch
+            from core.audit.orchestrator import (
+                OrchestratorConfig,
+                _compute_audit_prep,
+            )
+
+            config = OrchestratorConfig(
+                target_path=target,
+                out_dir=out,
+                resume=False,
+                force=True,
+                include_stale=False,
+                enable_session_context=False,
+                propagate_constraints=False,
+            )
+            # The census channel is under test (it runs in its own prep phase,
+            # after the detector pass); prep's mechanical-detector phase is
+            # incidental substrate — sandboxed Coccinelle runs on
+            # spatch-equipped hosts plus the detector-cache import-closure
+            # fingerprint, the bulk of this fixture's setup and enough to trip
+            # the default-tier duration guard on a loaded CI runner. Manual
+            # patch/restore because module-scoped fixtures cannot take the
+            # function-scoped monkeypatch; full variadic signature + the real
+            # (dict, set) return contract (the test_consistency_wiring idiom).
+            _real_mechanical = orch._run_mechanical_detectors
+            orch._run_mechanical_detectors = lambda *args, **kwargs: ({}, set())
+            try:
+                from core.audit import capabilities
+                # Tool discovery (including host JVM startup) is incidental to
+                # the real census/seeding/journal path exercised here.
+                with patch.object(capabilities, "probe_capabilities",
+                                  return_value=capabilities.AuditCapabilities()) as probe, \
+                        patch.object(orch, "_resolve_joern_evidence_raw", return_value=({}, None)):
+                    prep = _compute_audit_prep(config)
+                    probe.assert_called_once()
+            finally:
+                orch._run_mechanical_detectors = _real_mechanical
+            assert prep is not None
+            return prep, out
 
 
 class TestPrepWiring:
@@ -408,6 +414,7 @@ class TestPrepWiring:
         )
         assert "fail_open_leads" not in other
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_census_telemetry_journaled(self, census_prep):
         _, out = census_prep
         from core.audit.record import load_audit_log
