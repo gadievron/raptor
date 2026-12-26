@@ -133,12 +133,16 @@ def _compile(tmp_path, name, extra_flags):
         pytest.skip("no C compiler (cc/gcc) on this runner")
     if shutil.which("readelf") is None:
         pytest.skip("no readelf on this runner")
-    src = tmp_path / "t.c"
+    # Inspection reads the binary's parent directory for sibling debug files.
+    # Keep that directory separate from the case's protected configuration.
+    input_dir = tmp_path / "compiled-input"
+    input_dir.mkdir(exist_ok=True)
+    src = input_dir / "t.c"
     src.write_text(
         "#include <stdio.h>\n"
         "int main(void){ printf(\"hi\\n\"); return 0; }\n"
     )
-    out = tmp_path / name
+    out = input_dir / name
     proc = subprocess.run(
         [cc, "-o", str(out), str(src), "-Wl,--build-id=sha1",
          *extra_flags],
