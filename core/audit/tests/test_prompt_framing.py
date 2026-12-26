@@ -85,9 +85,9 @@ class TestRuleRefinementClass:
 
 class TestAdversarialRefuteClass:
     def test_refutation_system_prompt_carries_framing(self):
-        from core.audit.adversarial_refute import build_refutation_prompt
+        from core.audit.adversarial_refute import _build_refutation_prompt
 
-        _user, system = build_refutation_prompt(
+        _user, system = _build_refutation_prompt(
             "a.c", "f", "hypothesis", "body", "int f(void){}",
         )
         assert SECURITY_AUDIT_FRAMING in system

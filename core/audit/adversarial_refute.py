@@ -117,7 +117,7 @@ class RefutationResult:
     model: str = ""
 
 
-def build_refutation_prompt(
+def _build_refutation_prompt(
     file: str,
     function: str,
     hypothesis: str,
@@ -158,7 +158,7 @@ def build_refutation_prompt(
     )
 
 
-def parse_refutation(raw: Any) -> RefutationResult | None:
+def _parse_refutation(raw: Any) -> RefutationResult | None:
     """Validate and normalise the refuter's structured output.
 
     Returns None for unusable responses (missing/unknown verdict) so
@@ -222,7 +222,7 @@ def run_refutation(
         return None
     if auth_tracker is not None and auth_tracker.tripped:
         return None
-    prompt, system = build_refutation_prompt(
+    prompt, system = _build_refutation_prompt(
         file, function, hypothesis, body, source,
         model_id=model_name or "",
     )
@@ -255,7 +255,7 @@ def run_refutation(
     from core.llm.structured_call import unwrap_structured_response
     call = unwrap_structured_response(response)
 
-    parsed = parse_refutation(call.result)
+    parsed = _parse_refutation(call.result)
     if parsed is None:
         return None
     parsed.cost_usd = call.cost
@@ -289,8 +289,6 @@ __all__ = [
     "VERDICT_REFUTED",
     "VERDICT_STANDS",
     "RefutationResult",
-    "build_refutation_prompt",
-    "parse_refutation",
     "pick_refuter_model",
     "run_refutation",
 ]

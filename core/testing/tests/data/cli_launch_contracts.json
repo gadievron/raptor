@@ -218,7 +218,7 @@
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
-    "core/audit/tests/test_model_body_markers.py": "0fee59ffafde1dfd202130dfb1e6f702c8219caa6f302f8c686bef0c7490663d",
+    "core/audit/tests/test_model_body_markers.py": "06f31fbca8947527466a0f9d036f61fbfcb5eab12008aeb66c19748a228d2788",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
