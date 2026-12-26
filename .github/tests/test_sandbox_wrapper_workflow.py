@@ -1,6 +1,6 @@
 """Browser provisioning and failure artifacts follow the tested runner contract."""
 import ast
-import importlib.util
+import sys
 import json
 from pathlib import Path
 import re
@@ -8,9 +8,19 @@ import re
 import pytest
 
 
-spec = importlib.util.spec_from_file_location('wrapper_workflow_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(workflow_source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[2] / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_tool = (Path(__file__).resolve().parents[2] / ".github/scripts" / "ci_workflow_yaml.py").resolve()
+    if workflow_source.__file__ is None or Path(workflow_source.__file__).resolve() != _expected_tool:
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def test_browser_job_uses_supported_linux_runner():

@@ -48,7 +48,6 @@
     ".github/scripts/tests/test_repo_invariant_scope.py": "a50f8d25c591c3e0554244e7647750f586b4fa65dc434e020340b15d02d56475",
     ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
-    ".github/scripts/tests/test_sca_test_matrix.py": "90c34bcffcb0ac6468a8ac0c997628c15ddb9f2ee6d975f8840268eb244092f6",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
     ".github/scripts/tests/test_wsl_verify_live.py": "d43f2a7d79c54163b1c4202136a7ea46babc34697acb60bee722bb9128ed2f19",
@@ -1362,7 +1361,6 @@
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
-    ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
     ".github/tests/test_specialty_junit_retention.py": "59cf963f5e2fa749d883aef27c2774a1d6f64946840e5f908928e5197944507d",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
@@ -3958,14 +3956,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
-    },
-    {
-      "path": ".github/scripts/tests/test_sca_test_matrix.py",
-      "scope": "",
-      "signature": "80f3033bba596a673358134b6eec74547a0e7f662b074aa8de12fb27e68cc035",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_sca_test_matrix.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_stamp_release_docs.py",
@@ -53558,14 +53548,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
-    },
-    {
-      "path": ".github/tests/test_sandbox_wrapper_workflow.py",
-      "scope": "",
-      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sandbox_wrapper_workflow.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('wrapper_workflow_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sbom_checksums.py",
