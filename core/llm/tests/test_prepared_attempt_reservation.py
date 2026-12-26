@@ -389,6 +389,7 @@ def test_unknown_writer_cannot_resurrect_a_settled_hold(sdk_clients, tmp_path, m
     assert b.client.reported_spend_usd == pytest.approx(0.0000375)
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_persistence_refusal_survives_secondary_cleanup_cancellation(sdk_clients, tmp_path, monkeypatch):
     b = sdk_clients(run_dir=tmp_path / "run")
     def refuse_admission(row):
@@ -912,6 +913,7 @@ def test_absolute_deadline_keeps_usage_from_an_already_dispatched_call(sdk_clien
     assert len(b.state["requests"]) == 1 and b.client.pending_usage_reservations == []
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_prepared_fallback_prices_each_identified_attempt_once(sdk_clients, tmp_path):
     b = sdk_clients(run_dir=tmp_path / "run")
     fallback = ModelConfig(provider="openai", model_name="gpt-4o-mini", api_key="inert",
@@ -1056,6 +1058,7 @@ def test_runtime_validity_healthy_sdk_attempt_charges_once(sdk_clients, tmp_path
 
 
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_actual_structured_hook_governor_preserves_exact_stop_without_wire_or_strike(
         sdk_clients, tmp_path, monkeypatch, kind):
     bundle = sdk_clients(kind, run_dir=tmp_path / "hook-stop", token_cap=1,

@@ -397,7 +397,7 @@
     "core/llm/tests/test_lazy_sdk_availability.py": "f378f3ff11c5fad838944294966aa6619c43b245d2405754a008ac31621ecdd4",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",
     "core/llm/tests/test_llm_ask_show_primary.py": "d69cd95a44e41d5030472ae7d725e7374da2582e9ea227781e45ec8a2c016cca",
-    "core/llm/tests/test_prepared_attempt_reservation.py": "6c5fb9bc61a0f1702be8b4f8bcf16199e91b7107092da4ca25a03280bb6362b3",
+    "core/llm/tests/test_prepared_attempt_reservation.py": "dfdb6ba39f4bbd7d5ce741390d97419f1031eaf5614a7e1bac78b81f63de0c01",
     "core/llm/tests/test_sdk_demand_compatibility.py": "32f258ddbacc0c6009b7dbef9060c53ac91b66a830dc2c1e42c8ae387ceff092",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
