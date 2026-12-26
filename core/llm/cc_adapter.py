@@ -1317,7 +1317,7 @@ def _token_count(value: Any) -> int | None:
     return value
 
 
-def parse_stream_json_lines(lines: list[str]) -> StreamJsonResult:
+def _parse_stream_json_lines(lines: list[str]) -> StreamJsonResult:
     """Parse JSON lines from ``--output-format stream-json --verbose``.
 
     Each line is a JSON object with a ``type`` field:
@@ -1776,7 +1776,7 @@ def run_cc_streaming(
     if proc.returncode != 0:
         stderr_text = b"".join(stderr_chunks.items()).decode("utf-8", "replace")
         from core.security.prompt_output_sanitise import escape_nonprintable
-        partial = parse_stream_json_lines(collected.items())
+        partial = _parse_stream_json_lines(collected.items())
         # Aborts (budget cap, API refusal) exit nonzero with EMPTY
         # stderr — the cause lives in the final stream-json result
         # event. Prefer stderr when present, else the parsed event's
@@ -1801,4 +1801,4 @@ def run_cc_streaming(
         err.model = partial.model
         return err
 
-    return parse_stream_json_lines(collected.items())
+    return _parse_stream_json_lines(collected.items())
