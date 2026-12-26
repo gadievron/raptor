@@ -152,6 +152,9 @@ class TestGitTrackedProvenanceGate:
 
     def _git_init(self, tmp_path: Path) -> Path:
         import subprocess
+        # Admit repository data without the case's protected configuration.
+        tmp_path = tmp_path / "repo"
+        tmp_path.mkdir()
         if not shutil.which("git"):
             pytest.skip("git not available")
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -162,7 +165,7 @@ class TestGitTrackedProvenanceGate:
         return tmp_path
 
     def test_untracked_binary_passes_filter(self, tmp_path):
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         # Untracked file under build/.
         build = tmp_path / "build"
         build.mkdir()
@@ -176,7 +179,7 @@ class TestGitTrackedProvenanceGate:
 
     def test_tracked_binary_dropped(self, tmp_path):
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         # Commit a binary into the repo tree.
         binary = tmp_path / "prebuilt"
         binary.write_bytes(b"\x7fELF")
@@ -193,7 +196,7 @@ class TestGitTrackedProvenanceGate:
 
     def test_mixed_set_splits_correctly(self, tmp_path):
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         committed = tmp_path / "prebuilt"
         committed.write_bytes(b"\x7fELF")
         subprocess.run(["git", "add", "prebuilt"], cwd=tmp_path, check=True)
@@ -218,7 +221,7 @@ class TestGitTrackedProvenanceGate:
         match') for such paths and let an attacker-committed
         submodule ELF pass the provenance filter as locally built."""
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         (tmp_path / "vendor").mkdir()
         # Manufacture the gitlink directly — same index entry a real
         # ``git submodule add`` produces; the commit object need not
@@ -246,7 +249,7 @@ class TestGitTrackedProvenanceGate:
         """``vendorx/bin`` is not under a ``vendor`` gitlink — the
         prefix match must not swallow same-prefix sibling dirs."""
         import subprocess
-        self._git_init(tmp_path)
+        tmp_path = self._git_init(tmp_path)
         (tmp_path / "vendor").mkdir()
         subprocess.run(
             ["git", "update-index", "--add", "--cacheinfo",
@@ -411,6 +414,8 @@ class TestAutodetectIntegratesGate:
     def test_autodetect_drops_repo_committed(
         self, mock_detect, tmp_path, caplog,
     ):
+        tmp_path = tmp_path / "repo"
+        tmp_path.mkdir()
         # Set up: git repo with a tracked binary + an untracked one.
         import subprocess
         if not shutil.which("git"):
