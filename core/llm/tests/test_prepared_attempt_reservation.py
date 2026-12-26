@@ -26,7 +26,12 @@ SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "requi
 
 
 @pytest.fixture
-def sdk_clients(monkeypatch, tmp_path):
+def _sdk_main_metadata():
+    """Select MAIN-created metadata retirement inside sdk_clients."""
+
+
+@pytest.fixture
+def sdk_clients(monkeypatch, tmp_path, request):
     monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
     monkeypatch.setattr(providers, "_stream_transport_enabled", lambda: False)
@@ -131,7 +136,17 @@ def sdk_clients(monkeypatch, tmp_path):
             client.enable_prepared_admission()
         return SimpleNamespace(client=client, provider=provider, state=state, sink=sink)
 
-    with isolated_module_state(telemetry, {"_sink": sink}, lock=telemetry._sink_lock):
+    # This opt-in uses the final data home and needs no local dependency in
+    # modules that import sdk_clients without selecting MAIN ownership.
+    if "_sdk_main_metadata" in request.fixturenames:
+        from core.testing.key_metadata import _owned_test_key_metadata
+        metadata_lifetime = _owned_test_key_metadata(tmp_path / "private", tmp_path)
+    else:
+        from contextlib import nullcontext
+        metadata_lifetime = nullcontext()
+    # The outer owner retires after provider close and telemetry restoration,
+    # before pytest restores the environment.
+    with metadata_lifetime, isolated_module_state(telemetry, {"_sink": sink}, lock=telemetry._sink_lock):
         try:
             yield make
         finally:
@@ -995,6 +1010,7 @@ def test_runtime_validity_after_signed_admission_before_wire(sdk_clients, tmp_pa
         runtime.close()
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_runtime_validity_healthy_sdk_attempt_charges_once(sdk_clients, tmp_path):
     from core.audit.llm_review import make_review_fn
     from core.audit.knowledge_runtime import AuditKnowledgeRuntime
