@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
 NATIVE_ROUTE_CONTROL_MODULE = 'core/security/tests/test_original_native_route_controls.py'
 WITNESS_READER_MODULE = 'core/witness/tests/test_provenance_default_reader_lifetime.py'
+
 WITNESS_WRITER_SELECTORS = (
     'core/witness/tests/test_provenance_writer_custody.py::test_original_creator_runs_with_genuine_writer_custody',
     'core/witness/tests/test_provenance_writer_custody.py::test_live_epoch_refuses_before_witness_creator',
@@ -163,6 +164,24 @@ METADATA_CAPACITY_SELECTORS = (
     'core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold',
     'core/run/tests/test_resume_state_provenance.py::TestKeyHandling::test_unusable_key_degrades_to_unstamped',
     'core/coverage/tests/test_journal_index_provenance.py::TestVerifyBeforeWrite::test_key_outage_carries_tokens_verbatim',
+    'core/llm/tests/test_structured_response_cache.py::test_concurrent_same_key_dedupes_to_one_provider_call',
+    'core/llm/tests/test_structured_response_cache.py::test_concurrent_distinct_keys_run_in_parallel',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_hybrid_returns_both_libs_and_exes',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_library_filters_to_libs_only',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_application_filters_to_exes_only',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_returns_libraries_first',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_caps_results',
+    'core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_skips_dotted_dirs',
+    'core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_dwarf_build_probes_dwarf_and_build_id',
+    'core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_stripped_build_probes_stripped_no_dwarf',
+    'core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_planted_debug_section_does_not_upgrade',
+    'core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_garbage_glued_into_both_debug_sections_does_not_upgrade',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_untracked_binary_passes_filter',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_tracked_binary_dropped',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_mixed_set_splits_correctly',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_committed_binary_dropped',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_prefix_is_path_segment_aware',
+    'core/analysis/tests/test_binary_oracle_cli.py::TestAutodetectIntegratesGate::test_autodetect_drops_repo_committed',
     'core/witness/tests/test_store.py::test_concurrent_same_hash_writes_do_not_race',
     'core/coverage/tests/test_reader_fd_discipline.py::TestWriterFifoRefusal::test_append_entry_refuses_fifo_journal',
     'core/witness/tests/test_store.py::test_concurrent_distinct_hash_writes_succeed',
@@ -1021,6 +1040,8 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         'Upload process-isolated key metadata fixture results',
         'Upload process-isolated direct loader results',
         'Upload process-isolated frame preparation results',
+        'Upload process-isolated binary inspection results',
+        'Upload process-isolated structured cache thread results',
     }
     assert len(uploads) == len(expected_names)
     assert {item.get('name') for item in uploads} == expected_names
@@ -1041,6 +1062,8 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         ('Upload process-isolated key metadata fixture results', 'key-metadata-fresh'),
         ('Upload process-isolated direct loader results', 'direct-loader-fresh'),
         ('Upload process-isolated frame preparation results', 'frame-preparation-fresh'),
+        ('Upload process-isolated binary inspection results', 'binary-autodetect-fresh'),
+        ('Upload process-isolated structured cache thread results', 'structured-cache-thread-fresh'),
     )
     isolated = named_step(source, 'Upload isolated original-route control results')
     assert isolated['uses'] == 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'

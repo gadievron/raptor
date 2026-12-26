@@ -17,6 +17,7 @@ NODE = 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owne
 MODULE = NODE.split('::')[0]
 OTHER = 'core/orchestration/tests/test_owned_other.py'
 OWNERS = ['core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt']
+PRIOR_SAGE_NODES = ['core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable']
 FLOOR = 'packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry'
 WITNESS = 'packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
 SPEC = importlib.util.spec_from_file_location(
@@ -90,7 +91,7 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
         'PYTEST_ADDOPTS': step['env']['PYTEST_ADDOPTS'],
         'RAPTOR_MAX_TEST_SECONDS': step['env']['RAPTOR_MAX_TEST_SECONDS'],
         'RAPTOR_RANDOMISE_TESTS': 'owned-route-data-only',
-        'OWNED_PRIOR_SAGE_NODES': '["core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens", "core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies", "core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable", "core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length", "core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"]', 'OWNED_ORCHESTRATION_NODES': json.dumps(OWNERS), 'OWNED_FLOOR_NODE': FLOOR, 'OWNED_WITNESS_NODE': NODE, 'OWNED_SECOND_NODE': WITNESS, 'OWNED_CALL_LOG': str(calls),
+        'OWNED_PRIOR_SAGE_NODES': json.dumps(PRIOR_SAGE_NODES), 'OWNED_ORCHESTRATION_NODES': json.dumps(OWNERS), 'OWNED_FLOOR_NODE': FLOOR, 'OWNED_WITNESS_NODE': NODE, 'OWNED_SECOND_NODE': WITNESS, 'OWNED_CALL_LOG': str(calls),
         'OWNED_FRESH_MODE': mode, 'OWNED_BULK_STATUS': str(bulk_status),
     })
     result = subprocess.run(
@@ -153,7 +154,7 @@ def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selectio
     if bulk:
         for node in OWNERS:
             assert bulks[0]['args'].count('--deselect=' + node) == int(node in selected)
-    assert len(others) == (7 if selection in {'', 'core packages engine'} else 2 if WITNESS in selection else 0)
+    assert len(others) == (len(PRIOR_SAGE_NODES) + 2 if selection in {'', 'core packages engine'} else 2 if WITNESS in selection else 0)
     expected_reports = {Path(next(arg.split('=', 1)[1] for arg in call['args'] if arg.startswith('--junitxml='))).name for call in calls}
     assert {path.name for path in reports.glob('*.xml')} == expected_reports
 
