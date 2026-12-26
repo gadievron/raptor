@@ -1,19 +1,26 @@
 """Pure argument-name validation and source-only caller ordering controls."""
 
 import ast
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
+from typing import TYPE_CHECKING
 import os
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location(
-    'owned_inner_argument_profiles', ROOT / 'core/sandbox/profiles.py',
-)
-assert SPEC is not None and SPEC.loader is not None
-PROFILES = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PROFILES)
+_expected_profiles = (ROOT / 'core/sandbox/profiles.py').resolve()
+if TYPE_CHECKING:
+    from core.sandbox import profiles as PROFILES
+else:
+    with _import_path_patch.object(sys, 'path', [str(_expected_profiles.parent), *sys.path]):
+        import profiles as PROFILES
+if PROFILES.__file__ is None or Path(PROFILES.__file__).resolve() != _expected_profiles:
+    raise ImportError('sandbox argument profiles belong to a different checkout')
+if (PROFILES.__spec__ is None or PROFILES.__spec__.origin is None
+        or Path(PROFILES.__spec__.origin).resolve() != _expected_profiles):
+    raise ImportError('sandbox argument profiles have a foreign import origin')
 
 
 def _message(names):
