@@ -571,7 +571,7 @@ class TestGuard:
         from core.audit import executor as ex
         append_entry(tmp_path, _entry(1))
         before = _journal_path(tmp_path).read_bytes()
-        with ex.review_work_active():  # noqa: SIM117 — the guard under test
+        with ex._review_work_active():  # noqa: SIM117 — the guard under test
             with pytest.raises(CheckpointBusy, match="in flight"):
                 checkpoint_journal(tmp_path, boundary="test")
         assert _journal_path(tmp_path).read_bytes() == before
@@ -584,7 +584,7 @@ class TestGuard:
         # caller bug regardless of journal size.
         from core.audit import executor as ex
         append_entry(tmp_path, _entry(1))
-        with ex.review_work_active():  # noqa: SIM117 — the guard under test
+        with ex._review_work_active():  # noqa: SIM117 — the guard under test
             with pytest.raises(CheckpointBusy):
                 checkpoint_journal(tmp_path, boundary="test")
 

@@ -70,7 +70,7 @@ def _install_review_executor(
 
 
 @contextlib.contextmanager
-def review_work_active() -> Iterator[None]:
+def _review_work_active() -> Iterator[None]:
     """Scope one executing review-work item (see the section note)."""
     global _review_work_count
     with _review_work_lock:
@@ -94,7 +94,7 @@ def counted_review_call(fn: Callable) -> Callable:
     pools share for inflight accounting."""
     @functools.wraps(fn)
     def inner(*args: Any, **kwargs: Any) -> Any:
-        with review_work_active():
+        with _review_work_active():
             return fn(*args, **kwargs)
     return inner
 
@@ -1740,7 +1740,7 @@ def _process_glance_batch(
     exactly like an individual review (its escalation/fallback calls
     nest their own scopes harmlessly; the guard reads a count).
     """
-    with review_work_active():
+    with _review_work_active():
         _process_glance_batch_inner(
             tasks, batch_review_fn, shared, config, result,
             review_one_fn, review_fn,
