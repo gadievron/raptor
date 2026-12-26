@@ -51,7 +51,6 @@
     ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
-    ".github/tests/test_apt_history_window.py": "fbbbc76c8e8459d393bb75382938172f3a0263eed4817c856f2e0980719a9f5f",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
@@ -4379,14 +4378,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_approval_surface_registry.py:test_tracked_file_names_survive_git_quoting: delegates through reviewed helper(s) _git_files; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_apt_history_window.py",
-      "scope": "window",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load owned stdlib APT-history helper for pure window tests"
     },
     {
       "path": ".github/tests/test_changed_files_step.py",

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path
 import json
 from pathlib import Path
 
@@ -19,10 +20,14 @@ _NEW = (
 
 @pytest.fixture
 def window():
-    # This stdlib-only helper does not mutate sys.path or require sys.modules.
-    spec = importlib.util.spec_from_file_location("apt_history_window_test", _SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with _import_path.object(sys, "path", [str(_SCRIPT.parent), *sys.path]):
+        import apt_history_window as module
+    expected = _SCRIPT.resolve()
+    if module.__file__ is None or Path(module.__file__).resolve() != expected:
+        raise ImportError("APT window helper belongs to a different checkout")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != expected):
+        raise ImportError("APT window helper has a foreign import origin")
     return module
 
 
