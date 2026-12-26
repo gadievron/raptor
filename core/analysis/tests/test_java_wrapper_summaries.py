@@ -10,7 +10,7 @@ pytest.importorskip("tree_sitter_java")
 
 from core.analysis.cfg_builder_java import build_java_intraproc_cfg
 from core.analysis.java_wrapper_summaries import (
-    derive_wrapper_summaries,
+    _derive_wrapper_summaries,
     synthetic_wrapper_bindings_java,
 )
 
@@ -34,7 +34,7 @@ def _hint(src: str):
 
 
 def _summaries(src: str, hint=None):
-    return derive_wrapper_summaries(
+    return _derive_wrapper_summaries(
         src, hint or _hint(src), "CWE-79", "java")
 
 
@@ -147,7 +147,7 @@ class TestSummaryDerivation:
             "    private static String esc(String s) "
             "{ return Encode.forHtml(s); }\n",
             "        String y = esc(x);\n        out.println(y);\n")
-        summaries, decisions = derive_wrapper_summaries(
+        summaries, decisions = _derive_wrapper_summaries(
             src, _hint(src), "CWE-89", "java")
         # sqli has no Java catalog entries — no summary may exist.
         assert not summaries
@@ -176,7 +176,7 @@ class TestUndeclaredAssignmentTargets:
                       "    }\n}\n")
 
     def test_enclosing_static_field_temp_refuses(self):
-        summaries, decisions = derive_wrapper_summaries(
+        summaries, decisions = _derive_wrapper_summaries(
             self.FIELD_TEMP_SRC, (11, 11), "CWE-79", "java")
         assert ("T", "wrap", 1) not in summaries
         assert any("field" in d for d in decisions), decisions
@@ -194,7 +194,7 @@ class TestUndeclaredAssignmentTargets:
                "        String y = wrap(x);\n"
                "        out.println(y);\n"
                "    }\n}\n")
-        summaries, _ = derive_wrapper_summaries(
+        summaries, _ = _derive_wrapper_summaries(
             src, (10, 10), "CWE-79", "java")
         assert ("T", "wrap", 1) not in summaries
 
@@ -213,7 +213,7 @@ class TestUndeclaredAssignmentTargets:
                "        String y = Other.wrap(x);\n"
                "        out.println(y);\n"
                "    }\n}\n")
-        summaries, _ = derive_wrapper_summaries(
+        summaries, _ = _derive_wrapper_summaries(
             src, (12, 12), "CWE-79", "java")
         assert not summaries
 
@@ -271,7 +271,7 @@ class TestUndeclaredAssignmentTargets:
 
     def test_conduit_field_temp_refuses(self):
         from core.analysis.java_wrapper_summaries import (
-            derive_conduit_summaries,
+            _derive_conduit_summaries,
         )
         src = ("public class T {\n"
                "    static String cache;\n"
@@ -284,13 +284,13 @@ class TestUndeclaredAssignmentTargets:
                "        String y = pick(x);\n"
                "        out.println(y);\n"
                "    }\n}\n")
-        summaries, _ = derive_conduit_summaries(src, (8, 8))
+        summaries, _ = _derive_conduit_summaries(src, (8, 8))
         assert ("T", "pick", 1) not in summaries
         # The declared-local twin keeps its const conduit.
         local = src.replace(
             '        cache = "safe";\n        return cache;\n',
             '        String c = "safe";\n        return c;\n')
-        summaries2, _ = derive_conduit_summaries(local, (8, 8))
+        summaries2, _ = _derive_conduit_summaries(local, (8, 8))
         assert ("T", "pick", 1) in summaries2
 
 
