@@ -1256,6 +1256,24 @@ def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
     )
 
 
+def _openai_uses_dispatcher(mc: 'ModelConfig') -> bool:
+    """Whether this OpenAI configuration takes the public dispatcher route.
+
+    An implicit endpoint preserves legacy dispatcher routing. An explicit
+    public endpoint uses it only when keyless; custom gateways stay direct.
+    Token availability is checked separately during model selection and by
+    the authenticated client at construction.
+    """
+    return bool(
+        os.getenv("RAPTOR_LLM_SOCKET")
+        and mc.provider == "openai"
+        and (not mc.api_base
+             or (not mc.api_key
+                 and isinstance(mc.api_base, str)
+                 and mc.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]))
+    )
+
+
 def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     """True when a config-file entry can authenticate at call time.
 
@@ -1271,7 +1289,8 @@ def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     # through that route even though its environment has no API key.
     if (mc.provider in ("anthropic", "openai", "gemini")
             and os.getenv("RAPTOR_LLM_SOCKET")
-            and os.getenv("RAPTOR_LLM_TOKEN_FD")):
+            and os.getenv("RAPTOR_LLM_TOKEN_FD")
+            and (mc.provider != "openai" or _openai_uses_dispatcher(mc))):
         return True
     if model_broker(mc.provider) and os.getenv("RAPTOR_LLM_SOCKET"):
         return True  # parent owns the broker credential

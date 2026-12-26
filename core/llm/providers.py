@@ -26,8 +26,7 @@ from core.json import dumps_display
 from core.logging import get_logger
 
 from .cc_adapter import strip_json_fences
-from .config import ModelConfig
-from .model_data import PROVIDER_ENDPOINTS
+from .config import ModelConfig, _openai_uses_dispatcher
 from .response_validation import _llm_truncation_error as _llm_truncation_error
 from .model_capabilities import (
     _CLAUDE_VERSION_RE as _CLAUDE_VERSION_RE,
@@ -1852,17 +1851,10 @@ class OpenAICompatibleProvider(LLMProvider):
             msg = "OpenAI SDK not installed. Run: pip install openai"
             raise ImportError(msg)
 
-        # Keyless public OpenAI models use the credential dispatcher even
-        # when config resolution fills in the default endpoint. Explicitly
-        # keyed models and custom gateways keep their direct SDK route.
-        use_dispatcher = (
-            os.environ.get("RAPTOR_LLM_SOCKET")
-            and config.provider == "openai"
-            and (not config.api_base
-                 or (not config.api_key
-                     and isinstance(config.api_base, str)
-                     and config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]))
-        )
+        # Use the same endpoint predicate as model availability. Explicit
+        # public endpoints dispatch only when keyless; implicit endpoints
+        # preserve legacy routing and custom gateways stay direct.
+        use_dispatcher = _openai_uses_dispatcher(config)
         from core.llm.model_brokers import model_broker
         broker = model_broker(config.provider)
         if broker:
