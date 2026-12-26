@@ -220,6 +220,7 @@ class TestRotateSplits:
 
 
 class TestMacSurvivesRotation:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_verified_load_after_rotate(
         self, tmp_path: Path, monkeypatch,
     ):
