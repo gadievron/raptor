@@ -993,6 +993,17 @@ def append_journal_for_outcome(
         from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
         if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
             raise  # Preserve actual typed after-effect append/flush stop identity.
+        from core.security.log_sanitisation import (
+            sanitise_exception_message, sanitise_for_terminal,
+        )
+        # Ordinary append failures still withhold the acknowledgement. Bound
+        # and escape exception text; keep the full traceback at DEBUG.
+        logger.warning(
+            "journal append failed (%s): %s; no acknowledgement recorded "
+            "(full traceback at DEBUG)",
+            sanitise_for_terminal(type(error).__name__, max_len=80),
+            sanitise_exception_message(error),
+        )
         logger.debug(
             "journal append failed for %s:%s",
             outcome.file, outcome.function, exc_info=True,
