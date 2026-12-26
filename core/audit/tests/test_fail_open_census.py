@@ -248,6 +248,7 @@ class TestPromptPath:
 
 
 class TestUndischargedTelemetry:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unreviewed_leads_journaled(self, tmp_path):
         from core.audit.orchestrator import (
             _journal_undischarged_fail_open_leads,
