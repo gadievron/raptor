@@ -35,7 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
-    ".github/scripts/tests/test_ci_cache_key.py": "57fe56216d68a818c81d4ea2ed259af837bdf1a8f92d264edda04b0ec2904e61",
+    ".github/scripts/tests/test_ci_cache_key.py": "585c76327702e118456bd847e5698ecd02a61ae7ed6605ec91b5db2b31b79452",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",

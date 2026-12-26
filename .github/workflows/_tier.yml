@@ -85,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          owner="${OWNER,,}"
+          owner="$(printf '%s' "$OWNER" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
           image="ghcr.io/${owner}/raptor-ci-deps"
           # Same ordered content key as ci-deps-image.yml, including the recipe.
           reqhash="$(cat .github/docker/ci-deps.Dockerfile pyproject.toml uv.lock | sha256sum | cut -c1-12)"

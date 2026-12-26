@@ -788,7 +788,12 @@ if not isinstance(value, str) or re.fullmatch(r'sha256:[0-9a-f]{64}', value) is 
     raise SystemExit(4)
 print(value)
 ''')
-    for executable in (docker, sleeper, jq):
+    hasher = tools / 'sha256sum'
+    hasher.write_text('#!' + sys.executable + '\n'
+                      'import hashlib,sys\n'
+                      'assert len(sys.argv) == 1\n'
+                      'print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest() + "  -")\n')
+    for executable in (docker, sleeper, jq, hasher):
         executable.chmod(0o700)
     runner = tmp_path / 'runner'
     runner.mkdir()
