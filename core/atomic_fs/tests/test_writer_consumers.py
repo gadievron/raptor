@@ -175,7 +175,9 @@ def test_writer_sets_private_or_preserves_existing_permissions(writer):
 def test_heap_ledger_serialization_failure_leaves_no_scratch(tmp_path):
     from packages.joern.heap_ledger import _write_rows
 
-    target = tmp_path / "ledger.json"
+    ledger_root = tmp_path / "ledger-data"
+    ledger_root.mkdir()
+    target = ledger_root / "ledger.json"
     target.write_text("previous ledger")
     # _write_rows now rides save_json, whose default hook stringifies
     # arbitrary objects; its serialization failure mode is the
@@ -183,7 +185,7 @@ def test_heap_ledger_serialization_failure_leaves_no_scratch(tmp_path):
     with pytest.raises(ValueError):
         _write_rows(target, [{"mb": float("nan")}])
     assert target.read_text() == "previous ledger"
-    assert list(tmp_path.iterdir()) == [target]
+    assert list(ledger_root.iterdir()) == [target]
 
 
 def test_short_writes_commit_complete_content(writer, monkeypatch):
