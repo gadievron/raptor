@@ -132,7 +132,7 @@ class SiteResult:
             "code": self.code,
             "verdict": self.verdict,
         }
-        if self.reason:
+        if str.__len__(self.reason):
             d["reason"] = self.reason
         if dict.__len__(self.model):
             d["model"] = dict(dict.items(self.model))
