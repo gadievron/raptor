@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 from core.smt_solver._validation import require_bool
+from core.smt_solver.call_arguments import non_code_spans
 
 logger = logging.getLogger(__name__)
 _PREDICATE_JOIN_RE = re.compile(r"(?:and|or)\b", re.IGNORECASE)
@@ -229,6 +230,41 @@ def _extract_conditions_from_hypothesis(
     return conditions
 
 
+def _annotation_condition_parts(text: str) -> list[str]:
+    """Split metadata separators without changing a condition's contents.
+
+    Incomplete literals or groups remain one complete record for downstream
+    handling rather than contributing a shortened collection of predicates.
+    """
+    spans = iter(non_code_spans(text))
+    opaque = next(spans, None)
+    closing = {"(": ")", "[": "]", "{": "}"}
+    stack: list[str] = []
+    parts: list[str] = []
+    start = index = 0
+    while index < len(text):
+        if opaque is not None and index == opaque.start:
+            if not opaque.closed:
+                return [text]
+            index = opaque.end
+            opaque = next(spans, None)
+            continue
+        char = text[index]
+        if char in closing:
+            stack.append(closing[char])
+        elif char in ")]}":
+            if not stack or stack.pop() != char:
+                return [text]
+        elif char == ";" and not stack:
+            parts.append(text[start:index])
+            start = index + 1
+        index += 1
+    if stack:
+        return [text]
+    parts.append(text[start:])
+    return parts
+
+
 def extract_conditions_from_annotation(
     annotation_metadata: dict[str, str],
     annotation_body: str = "",
@@ -240,7 +276,7 @@ def extract_conditions_from_annotation(
     if isinstance(cond_str, str):
         cond_str = str.__str__(cond_str)
     if cond_str:
-        for part in cond_str.split(";"):
+        for part in _annotation_condition_parts(cond_str):
             part = part.strip()
             if part:
                 conditions.append(PathCondition(
