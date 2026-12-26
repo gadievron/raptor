@@ -1,6 +1,5 @@
 """Replay jobs keep their coverage while absent private cases stay lightweight."""
 from pathlib import Path
-import importlib.util
 import os
 import re
 import subprocess
@@ -10,9 +9,20 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-spec = importlib.util.spec_from_file_location('replay_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-source = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as source
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (source.__file__ is None
+            or Path(source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (source.__spec__ is None or source.__spec__.origin is None
+            or Path(source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def _workflow_mapping(workflow):

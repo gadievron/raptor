@@ -68,7 +68,7 @@
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "ce1d5b80ed1a88bf90704b6577c39154d88f11ad6c67f332fbd910e84cd20f21",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "9df98508883c0db58c84056587226cfdfdb0e2c4d656b2ea2520a20f671e8d2f",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -105,7 +105,7 @@
     ".github/tests/test_refresh_npm_notices.py": "aa8691b8020acc5ab3187ec9eb2c82b38f4289523c0240e4b1160682d229f393",
     ".github/tests/test_refresh_python_notices.py": "718dcbc40ce96423ed8188077162ac897fccb64f3ad14f11553b706395c2b1cb",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
-    ".github/tests/test_replay_workflow_inputs.py": "dc59bc7220c7aa66766ae7de163b76a272f6ead4b7f864cbecf6e506c2ee36f8",
+    ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
     ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
@@ -126,7 +126,7 @@
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_use_system_node.py": "dbb2861e0b135ef93d6cf101c976d76e632424556f679f8ccfa65a3c0d4d869e",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
-    ".github/tests/test_workflow_open_pr_selection.py": "37593d37d345f5fea57bce7367142fd99dc68d5775a47ed04e0f3075e3c3ea24",
+    ".github/tests/test_workflow_open_pr_selection.py": "3812f0eaf60ff7ff164c65a32a72251ef246d0947c5838d3fea449b1dec94148",
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
@@ -53305,27 +53305,11 @@
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",
-      "scope": "",
-      "signature": "e90913264415dff39420a3ca18be50f1010cc4ffecfa19c4b635a47dc9546159",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('container_publication_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "test_flow_inline_shell_syntax_is_checked_without_execution",
       "signature": "b4519df6e254dde06b1269bd3ac0a1d66c267858cb947547d48e5d48f425fb27",
       "count": 2,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_flow_inline_shell_syntax_is_checked_without_execution: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
-    },
-    {
-      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
-      "scope": "test_owned_publication_fields_preserve_image_and_evidence_roles",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_owned_publication_fields_preserve_image_and_evidence_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_container_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",
@@ -53438,14 +53422,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_genuine_pytest_failures_keep_metadata_and_original_exit: Real pytest/progress on three self-authored inert tests, isolated child config/explicitplugins/-B; expected failure1 retained, not repository cases."
-    },
-    {
-      "path": ".github/tests/test_replay_workflow_inputs.py",
-      "scope": "",
-      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_replay_workflow_inputs.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('replay_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_retry_macos_allocation.py",
@@ -53998,14 +53974,6 @@
       "purpose": "Run the exact interpreter in a bounded temporary-placement control, with explicit child arguments and environment and no key or native backend use.",
       "scope": "CITemporaryDirectories.test_isolated_bootstrap_publishes_without_tempfile_or_site_initialization",
       "signature": "c12ca7b9c65e64b5b4f8fceab4d8c66200cc4a3cfd2bedd957cc4b513b2f813a"
-    },
-    {
-      "path": ".github/tests/test_workflow_open_pr_selection.py",
-      "scope": "",
-      "signature": "71e0056854d0770f553004fba85890b2d295f8f107f13da500ff360a5d0df7e5",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_workflow_open_pr_selection.py:<module>: Exact owned CI workflow-source reader load for data-only selection extraction; factory importlib.util.spec_from_file_location(\"open_pr_selection_source\", REPO / \".github/scripts/ci_workflow_yaml.py\"). Reader load invokes no CLI main, workflow shell or Git/GH process; the existing YAML dependency, source origin and normal runtime admission remain required. Original fake-gh process contract and timeout remain separate and unchanged."
     },
     {
       "path": ".github/scripts/tests/test_ci_safe_temp.py",

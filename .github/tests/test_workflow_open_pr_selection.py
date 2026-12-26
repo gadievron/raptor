@@ -1,7 +1,6 @@
 """Run actual auto-PR workflow selections against an owned fake gh executable."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -10,12 +9,20 @@ import sys
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-_SOURCE_SPEC = importlib.util.spec_from_file_location(
-    "open_pr_selection_source", REPO / ".github/scripts/ci_workflow_yaml.py",
-)
-assert _SOURCE_SPEC is not None and _SOURCE_SPEC.loader is not None
-_SOURCE = importlib.util.module_from_spec(_SOURCE_SPEC)
-_SOURCE_SPEC.loader.exec_module(_SOURCE)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(REPO / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _SOURCE
+
+    _expected_reader = (REPO / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_SOURCE.__file__ is None
+            or Path(_SOURCE.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
+            or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 WORKFLOWS = {
     "refit-sca-calibration.yml": "auto/sca-calibration-refit",
     "refresh-sca-calibration.yml": "auto/sca-calibration-refresh",

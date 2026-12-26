@@ -1,6 +1,5 @@
 """Publication cannot bypass verification or switch images after the audit."""
 from pathlib import Path
-import importlib.util
 import subprocess
 import sys
 
@@ -35,9 +34,20 @@ UNGATED_AUTH_OR_RETENTION_STEP_IDS = {
 
 
 
-_spec = importlib.util.spec_from_file_location('container_publication_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-_source = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _source
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_source.__file__ is None
+            or Path(_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_source.__spec__ is None or _source.__spec__.origin is None
+            or Path(_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def workflow():
@@ -235,11 +245,8 @@ def test_shell_syntax_contract_does_not_depend_on_step_population(tmp_path, monk
     ('inverted-phase-order', False), ('inventory-parallelism-decoy', False),
 ])
 def test_owned_publication_fields_preserve_image_and_evidence_roles(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
     import json
-    spec = importlib.util.spec_from_file_location('owned_container_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = _source
     source = reader.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
     steps = source['jobs']['build-push']['steps']
     ids = {'Build and verify cleaned image': 'build_checked',
