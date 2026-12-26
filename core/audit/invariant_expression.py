@@ -45,7 +45,10 @@ def _sizeof_symbol(text):
 
 
 def _tokenize(text: str) -> list[str]:
-    if not isinstance(text, str) or len(text) > MAX_TEXT_CHARS:
+    if not isinstance(text, str):
+        raise ParseError("expression exceeds text budget")
+    text = str.__str__(text)
+    if len(text) > MAX_TEXT_CHARS:
         raise ParseError("expression exceeds text budget")
     tokens: list[str] = []
     pos = 0
