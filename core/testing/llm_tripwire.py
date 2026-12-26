@@ -9,6 +9,7 @@ tripwire, not a firewall against hardcoded alternate providers.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import os
 import threading
@@ -199,25 +200,24 @@ def pytest_configure(config):
     config.stash[_KEY] = (listener, directory, previous)
 
 
-@pytest.fixture(autouse=True)
-def _case_models_configuration(
-        request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> Iterator[None]:
-    """Keep the default config inside an already-requested case root.
+@contextmanager
+def owned_models_configuration(
+        pytestconfig: pytest.Config, root: Path) -> Iterator[None]:
+    """Publish the tripwire default inside a caller-owned resource interval.
 
-    Autouse setup precedes dependent case fixtures and teardown follows their
-    resource retirement. The private patch is independent of test undo stacks;
-    explicit case configurations still win. Collection and tmp-free controls
-    retain the original process bootstrap resource.
+    Callers establish their private root before entry and finish dependent
+    cleanup before exit. Explicit configurations and inactive plugins are left
+    intact. Files remain stable after exit; their enclosing root retains its
+    existing cleanup owner. This context does not register or retire key state.
     """
-    default_path, model_text = pytestconfig.stash[_MODELS]
-    if ("tmp_path" not in request.fixturenames
-            or os.environ.get("RAPTOR_CONFIG") != str(default_path)):
+    models = pytestconfig.stash.get(_MODELS, None)
+    if models is None or os.environ.get("RAPTOR_CONFIG") != str(models[0]):
         yield
         return
-    case_root = request.getfixturevalue("tmp_path")
-    if not isinstance(case_root, Path):
-        raise TypeError("LLM tripwire requires the original Path-valued tmp_path")
-    directory = Path(mkdtemp(prefix="raptor-tripwire-models-", dir=case_root))
+    if not isinstance(root, Path):
+        raise TypeError("LLM tripwire requires an original Path-valued root")
+    _, model_text = models
+    directory = Path(mkdtemp(prefix="raptor-tripwire-models-", dir=root))
     descriptor, model_path = mkstemp(prefix="models-", suffix=".json", dir=directory)
     output = None
     primary: BaseException | None = None
@@ -253,6 +253,29 @@ def _case_models_configuration(
     # the enclosing case directory's original retention and cleanup lifetime.
     with pytest.MonkeyPatch.context() as environment:
         environment.setenv("RAPTOR_CONFIG", model_path)
+        yield
+
+
+
+@pytest.fixture(autouse=True)
+def _case_models_configuration(
+        request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> Iterator[None]:
+    """Keep the default config inside an already-requested case root.
+
+    Autouse setup precedes dependent case fixtures and teardown follows their
+    resource retirement. The private patch is independent of test undo stacks;
+    explicit case configurations still win. Collection and tmp-free controls
+    retain the original process bootstrap resource.
+    """
+    default_path, _ = pytestconfig.stash[_MODELS]
+    if ("tmp_path" not in request.fixturenames
+            or os.environ.get("RAPTOR_CONFIG") != str(default_path)):
+        yield
+        return
+    case_root = request.getfixturevalue("tmp_path")
+    if not isinstance(case_root, Path):
+        raise TypeError("LLM tripwire requires the original Path-valued tmp_path")
+    with owned_models_configuration(pytestconfig, case_root):
         yield
 
 

@@ -508,3 +508,126 @@ def test_case_models_retire_once_and_preserve_protected_priority(
     with pytest.raises(OSError) as retired:
         os.fstat(descriptors[0])
     assert retired.value.errno == errno.EBADF
+
+
+
+@pytest.fixture(scope="module")
+def _module_models_publication(tmp_path_factory, pytestconfig):
+    from core.testing import llm_tripwire as tw
+
+    root = tmp_path_factory.mktemp("owned-module-models")
+    bootstrap = tmp_path_factory.mktemp("owned-module-bootstrap") / "models.json"
+    payload = '{"models": [{"api_base": "http://127.0.0.1:9/v1"}]}'
+    bootstrap.write_text(payload, encoding="utf-8")
+    bootstrap.chmod(0o600)
+    previous = pytestconfig.stash.get(tw._MODELS, None)
+    pytestconfig.stash[tw._MODELS] = (bootstrap, payload)
+    events = []
+    try:
+        with pytest.MonkeyPatch.context() as environment:
+            environment.setenv("RAPTOR_CONFIG", str(bootstrap))
+            with tw.owned_models_configuration(pytestconfig, root):
+                selected = Path(os.environ["RAPTOR_CONFIG"])
+                identity = selected.stat()
+                events.append("producer")
+                try:
+                    assert selected.read_text(encoding="utf-8") == payload
+                finally:
+                    # Stand in for dependent resource cleanup, not KEY retirement.
+                    assert os.environ["RAPTOR_CONFIG"] == str(selected)
+                    assert selected.stat() == identity
+                    events.append("dependent cleanup")
+            assert os.environ["RAPTOR_CONFIG"] == str(bootstrap)
+            events.append("publisher exit")
+    finally:
+        if previous is None:
+            del pytestconfig.stash[tw._MODELS]
+        else:
+            pytestconfig.stash[tw._MODELS] = previous
+    # No module-owned environment remains while later function owners run.
+    yield root, selected, identity, payload, events
+
+
+def test_module_models_publish_and_retire_before_function_interval(
+        request, pytestconfig, tmp_path, _owned_models_source, _module_models_publication):
+    import inspect
+    import stat
+    from core.testing import llm_tripwire as tw
+
+    root, selected, identity, payload, events = _module_models_publication
+    assert events == ["producer", "dependent cleanup", "publisher exit"]
+    assert selected.is_relative_to(root) and not selected.is_relative_to(tmp_path)
+    assert selected.read_text(encoding="utf-8") == payload
+    assert stat.S_ISREG(identity.st_mode)
+    assert identity.st_uid == os.geteuid() and identity.st_nlink == 1
+    assert identity.st_mode & 0o077 == 0
+    assert selected.parent.stat().st_uid == os.geteuid()
+    assert selected.parent.stat().st_mode & 0o077 == 0
+    source, function_payload = _owned_models_source
+    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+    next(publisher)
+    try:
+        function_selected = Path(os.environ["RAPTOR_CONFIG"])
+        assert function_selected.is_relative_to(tmp_path)
+        assert function_selected != selected
+        assert function_selected.read_text(encoding="utf-8") == function_payload
+        assert selected.stat() == identity
+    finally:
+        publisher.close()
+    assert os.environ["RAPTOR_CONFIG"] == str(source)
+    assert selected.stat() == identity
+
+
+def test_owned_models_inactive_plugin_preserves_input(pytestconfig, tmp_path):
+    from core.testing import llm_tripwire as tw
+
+    previous = pytestconfig.stash.get(tw._MODELS, None)
+    if previous is not None:
+        del pytestconfig.stash[tw._MODELS]
+    before = os.environ.get("RAPTOR_CONFIG")
+    try:
+        with tw.owned_models_configuration(pytestconfig, tmp_path):
+            assert os.environ.get("RAPTOR_CONFIG") == before
+            assert tuple(tmp_path.iterdir()) == ()
+    finally:
+        if previous is not None:
+            pytestconfig.stash[tw._MODELS] = previous
+    assert os.environ.get("RAPTOR_CONFIG") == before
+
+
+@pytest.mark.parametrize("value", [None, "", "explicit.json", "missing.json"],
+                         ids=["unset", "empty", "explicit", "missing"])
+def test_owned_models_preserve_module_override(
+        pytestconfig, tmp_path, _owned_models_source, value):
+    from core.testing import llm_tripwire as tw
+
+    with pytest.MonkeyPatch.context() as explicit:
+        if value is None:
+            explicit.delenv("RAPTOR_CONFIG", raising=False)
+        else:
+            explicit.setenv("RAPTOR_CONFIG", value)
+        with tw.owned_models_configuration(pytestconfig, tmp_path):
+            assert os.environ.get("RAPTOR_CONFIG") == value
+            assert tuple(tmp_path.iterdir()) == ()
+        assert os.environ.get("RAPTOR_CONFIG") == value
+
+
+@pytest.mark.parametrize("fault", [OSError, KeyboardInterrupt], ids=["ordinary", "interrupt"])
+def test_owned_models_restore_only_after_dependent_cleanup(
+        pytestconfig, tmp_path, _owned_models_source, fault):
+    from core.testing import llm_tripwire as tw
+
+    source, _ = _owned_models_source
+    original = fault("owned dependent cleanup")
+    with pytest.raises(fault) as caught:
+        with tw.owned_models_configuration(pytestconfig, tmp_path):
+            selected = Path(os.environ["RAPTOR_CONFIG"])
+            identity = selected.stat()
+            try:
+                raise original
+            finally:
+                assert os.environ["RAPTOR_CONFIG"] == str(selected)
+                assert selected.stat() == identity
+    assert caught.value is original
+    assert os.environ["RAPTOR_CONFIG"] == str(source)
+    assert selected.stat() == identity
