@@ -90,7 +90,6 @@
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_red_green_glyph_census.py": "447413e7641b01347863a8f79088c62675ca680349b00ea3df76da53f7042d7c",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
-    ".github/tests/test_redos_member_variants.py": "694b8f75ebd811bd053b43523f08b7df47c1c62839bfaae0ebf931723e692bb7",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
@@ -6685,14 +6684,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_redos_idiom_census.py:_scan_oracle_classify: delegates through reviewed helper(s) _oracle_lane; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_redos_member_variants.py",
-      "scope": "census",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_redos_member_variants.py:census: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_redos_oracle_protocol.py",
