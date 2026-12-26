@@ -157,7 +157,7 @@ def tier_bucket(tier: str) -> TriageBucket:
     return TIER_BUCKET[tier]
 
 
-def depth_label(tier: str) -> str:
+def _depth_label(tier: str) -> str:
     """The ledger status ``depth`` label (``T2:investigate``) — fits
     the ledger's charset-gated depth slot."""
     return f"{tier}:{TIER_BUCKET[tier].value}"
@@ -378,7 +378,7 @@ def _sample_count(n_eligible: int) -> int:
                n_eligible)
 
 
-def assign_depth(
+def _assign_depth(
     doc: dict[str, Any],
     *,
     sample_nonce: str | None = None,
@@ -516,7 +516,7 @@ def assign_depth(
 
 # ── Persistence (slots are the authority; resume loads them) ─────────
 
-def write_policy(
+def _write_policy(
     output_dir: Any, policy: DepthPolicy,
 ) -> dict[str, dict[str, Any]]:
     """Materialize a launch assignment: every row's ``policy`` slot in
@@ -550,7 +550,7 @@ def write_policy(
     return slots
 
 
-def load_assignments(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _load_assignments(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The materialized (possibly AMENDED) per-row policy slots —
     what a resume must consume instead of recomputing launch policy
     (S15)."""
@@ -616,7 +616,7 @@ def ensure_policy(
     assigned on load, with a residual naming them. Returns
     ``(slots_by_id, freshly_assigned)``.
     """
-    existing = load_assignments(doc)
+    existing = _load_assignments(doc)
     if existing:
         late = _late_assignments(doc, existing)
         if late:
@@ -629,8 +629,8 @@ def ensure_policy(
             existing = {**existing, **late}
         return existing, False
     nonce = _doc_sample_nonce(doc) or _mint_sample_nonce()
-    policy = assign_depth(doc, sample_nonce=nonce)
-    return write_policy(output_dir, policy), True
+    policy = _assign_depth(doc, sample_nonce=nonce)
+    return _write_policy(output_dir, policy), True
 
 
 # ── Priority scheduling ──────────────────────────────────────────────
@@ -644,7 +644,7 @@ def schedule_order(doc: dict[str, Any]) -> list[str]:
         if isinstance(row, dict):
             rows_by_id.setdefault(str(row.get("artifact_id") or ""), row)
     keyed: list[tuple[int, int, int, str]] = []
-    for artifact_id, slot in load_assignments(doc).items():
+    for artifact_id, slot in _load_assignments(doc).items():
         rank = _TIER_RANK.get(str(slot.get("tier")), 0)
         n_signals = len(slot.get("signals") or [])
         size = rows_by_id.get(artifact_id, {}).get("size_bytes")
@@ -659,7 +659,7 @@ def render_policy_lines(doc: dict[str, Any]) -> list[str]:
     """Operator summary of the materialized policy — every string that
     could carry document bytes escapes through the log-sanitisation
     contract."""
-    slots = load_assignments(doc)
+    slots = _load_assignments(doc)
     lines: list[str] = []
     if not slots:
         lines.append("Depth policy: not assigned")
@@ -680,7 +680,7 @@ def render_policy_lines(doc: dict[str, Any]) -> list[str]:
             scored_low += 1
     lines.append(f"Depth policy: {len(slots)} artifact(s) assigned")
     for tier in sorted(by_tier, reverse=True):
-        label = _esc(depth_label(tier)) if tier in TIER_BUCKET else tier
+        label = _esc(_depth_label(tier)) if tier in TIER_BUCKET else tier
         lines.append(f"  {label:<16s} {by_tier[tier]:>5d}")
     lines.append("  basis: " + ", ".join(
         f"{b}={by_basis[b]}" for b in sorted(by_basis)))
@@ -892,7 +892,7 @@ def committed_usd(doc: dict[str, Any]) -> float:
     return round(min(total, _MAX_USD), 6)
 
 
-def policy_want(
+def _policy_want(
     doc: dict[str, Any],
     *,
     model: str | None = None,
@@ -911,7 +911,7 @@ def policy_want(
     want = 0.0
     by_tier: dict[str, float] = {}
     sources: set[str] = set()
-    for artifact_id, slot in load_assignments(doc).items():
+    for artifact_id, slot in _load_assignments(doc).items():
         row = rows_by_id.get(artifact_id)
         if row is None:
             continue
@@ -997,7 +997,7 @@ def set_envelope(output_dir: Any, envelope_usd: float) -> bool:
     })
 
 
-def launch_feasibility(
+def _launch_feasibility(
     doc: dict[str, Any],
     envelope_usd: float | None = None,
     *,
@@ -1006,7 +1006,7 @@ def launch_feasibility(
     """Compute the S16 verdict over the materialized policy: remaining
     envelope (envelope minus already-committed) against the policy's
     want."""
-    want, by_tier, source = policy_want(doc, model=model)
+    want, by_tier, source = _policy_want(doc, model=model)
     envelope = _envelope(doc, envelope_usd)
     if envelope is None:
         verdict = VERDICT_UNGATED
@@ -1069,7 +1069,7 @@ def enforce_feasibility(
     unattended conflict parks the engagement BEFORE spend. An attended
     conflict only records — the interactive caller owns the structured
     choice (never this library)."""
-    verdict = launch_feasibility(doc, envelope_usd, model=model)
+    verdict = _launch_feasibility(doc, envelope_usd, model=model)
     update_engagement_policy(output_dir, {
         "feasibility": {
             "verdict": verdict.verdict,
@@ -1090,7 +1090,7 @@ def enforce_feasibility(
 
 # ── Per-segment reservations ─────────────────────────────────────────
 
-def park_artifact(output_dir: Any, artifact_id: str,
+def _park_artifact(output_dir: Any, artifact_id: str,
                   reason: str) -> bool:
     """Park one artifact, durably: ledger status ``parked`` with the
     named reason, plus a residual and an amendment."""
@@ -1287,7 +1287,7 @@ def record_segment_death(
         reason = f"unreconciled_deaths:{deaths}"
         if detail:
             reason = f"{reason} ({str(detail)[:120]})"
-        parked = park_artifact(output_dir, artifact_id, reason)
+        parked = _park_artifact(output_dir, artifact_id, reason)
     return {"deaths": deaths, "parked": parked}
 
 
@@ -1394,7 +1394,7 @@ def apply_degradation(
         basis_token = _copy_token(slot.get("basis"), "unrecognized")
         park_detail = (f"budget_pressure tier={tier_token} "
                        f"basis={basis_token}")
-        if park_artifact(output_dir, artifact_id, park_detail):
+        if _park_artifact(output_dir, artifact_id, park_detail):
             append_policy_amendment(output_dir, {
                 "kind": "degradation",
                 "action": "parked_budget_pressure",
@@ -1463,18 +1463,12 @@ __all__ = [
     "FeasibilityVerdict",
     "apply_degradation",
     "artifact_shape",
-    "assign_depth",
     "committed_usd",
-    "depth_label",
     "enforce_feasibility",
     "ensure_policy",
     "estimate_artifact_usd",
     "is_engagement_parked",
-    "launch_feasibility",
-    "load_assignments",
-    "park_artifact",
     "park_engagement",
-    "policy_want",
     "reconcile_segment",
     "record_escalation",
     "record_segment_death",
@@ -1483,5 +1477,4 @@ __all__ = [
     "schedule_order",
     "set_envelope",
     "tier_bucket",
-    "write_policy",
 ]

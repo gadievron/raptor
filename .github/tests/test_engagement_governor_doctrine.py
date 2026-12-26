@@ -230,8 +230,8 @@ def test_assignment_is_deterministic_and_resume_stable(
     with mock.patch.object(elf_mod, "_read_build_id",
                            lambda p: (None, None)):
         doc = ledger_mod.build_ledger(target, out)
-    p1 = gov.assign_depth(doc)
-    p2 = gov.assign_depth(doc)
+    p1 = gov._assign_depth(doc)
+    p2 = gov._assign_depth(doc)
     assert p1 == p2
     assert p1.sampled_ids  # the sample exists and is reproducible
     slots, fresh = gov.ensure_policy(out, doc)
