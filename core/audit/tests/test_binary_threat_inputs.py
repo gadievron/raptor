@@ -6,6 +6,9 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from core.audit.tests.test_binary_view_coverage import (
+    _owned_current_view_key_metadata as _owned_current_view_key_metadata,
+)
 
 from core.audit.binary_context import assemble_binary_context, load_redb_binding
 from core.audit.binary_view_snapshot import capture_binary_view_snapshot
@@ -24,12 +27,12 @@ from core.threat_model import ThreatModel, load_for_target, project_threat_model
 from packages.ghidra.model import REDatabase, REFunction
 
 
+@pytest.mark.usefixtures('_owned_current_view_key_metadata')
 def test_changed_owned_project_threat_model_cannot_inherit_binary_review(tmp_path, monkeypatch):
     import core.audit.binary_context as context_module
     import core.project.project as project_module
     import core.run.pin as pin
 
-    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
     monkeypatch.setenv('RAPTOR_REGISTRY_HOME', str(tmp_path / 'registry-home'))
     # The documented registry-directory fixture seam; the real manager still
     # writes and resolves the genuine registration, never a mocked load.
