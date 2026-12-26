@@ -1,6 +1,5 @@
 """Optional timing downloads only serve multi-batch selections."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,11 +12,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-_SPEC = importlib.util.spec_from_file_location(
-    'published_duration_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
-)
-_SOURCE = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_SOURCE)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _SOURCE
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_SOURCE.__file__ is None
+            or Path(_SOURCE.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_SOURCE.__spec__ is None or _SOURCE.__spec__.origin is None
+            or Path(_SOURCE.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 @pytest.mark.parametrize("selection", [

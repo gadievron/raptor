@@ -72,7 +72,7 @@
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_duration_artifact_scope.py": "ffb90019c4a64c8f3ff436627d32aade80a6cdec6737562f79d439a51b96d34a",
+    ".github/tests/test_duration_artifact_scope.py": "f46d3ca29e92c8f3fd750410ab62239b3ba8467a96b32c562a15455bfed5c6a5",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "4961e10a42dd2d34c9621a59a3b4b874382e08cbe94b43f6344c7ecf7cd1c286",
@@ -89,7 +89,7 @@
     ".github/tests/test_macos_workflow_scope.py": "cfd4a5d2b3b51779984b79b8483ef40a404f7518c87986239ab2b74b4097de89",
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
-    ".github/tests/test_nightly_marker_selection.py": "bf7dbf167b2ac68773fb1e208b4cf4a7f099c37d16987b9a9f605c308c765ae7",
+    ".github/tests/test_nightly_marker_selection.py": "e0e9e10a1541fcba16b767bf607100ffb02328420c1a53f4622aff3bd3071264",
     ".github/tests/test_nightly_semgrep_routing.py": "e0b151e0e9581b4d460508ace3654a68a76068190981fd6b70c4ecd8137054f0",
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
@@ -53320,22 +53320,6 @@
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_shell_syntax_contract_does_not_depend_on_step_population: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
     },
     {
-      "path": ".github/tests/test_nightly_marker_selection.py",
-      "scope": "",
-      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_marker_selection.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('nightly_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_nightly_marker_selection.py",
-      "scope": "test_owned_nightly_phase_owner_is_unique_actual_run",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_nightly_marker_selection.py:test_owned_nightly_phase_owner_is_unique_actual_run: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_nightly_phase_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
       "path": ".github/tests/test_nightly_semgrep_routing.py",
       "scope": "test_additional_broad_commands_still_require_exclusions",
       "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
@@ -53942,14 +53926,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "The private runpy facade checks its path equals the installed detector, propagates original load failures, and calls the reviewed genuine_namespace helper. No global runpy, import-state or process eligibility replacement."
-    },
-    {
-      "path": ".github/tests/test_duration_artifact_scope.py",
-      "scope": "",
-      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load the fixed installed .github/scripts/ci_workflow_yaml.py into a private module object to inspect the original workflow mapping. No application import, subprocess or runtime authority is supplied by this source loader."
     },
     {
       "contract": "owned-in-process",

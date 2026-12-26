@@ -3,7 +3,6 @@
 import os
 import pytest
 from pathlib import Path
-import importlib.util
 import shlex
 import sys
 import xml.etree.ElementTree as ET
@@ -13,9 +12,20 @@ from core.testing.standalone_cli import run_standalone_cli
 
 ROOT = Path(__file__).resolve().parents[2]
 
-_YAML_SPEC = importlib.util.spec_from_file_location('nightly_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-_YAML = importlib.util.module_from_spec(_YAML_SPEC)
-_YAML_SPEC.loader.exec_module(_YAML)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _YAML
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_YAML.__file__ is None
+            or Path(_YAML.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_YAML.__spec__ is None or _YAML.__spec__.origin is None
+            or Path(_YAML.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 TEST_ROOTS = ["core", "packages", "engine", ".github/tests", ".github/scripts/tests"]
 CALLER_PANEL = "core/audit/tests/test_original_caller_panel_continuation_sdk.py"
 
@@ -113,11 +123,8 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
 
 @pytest.mark.parametrize('variant,accepted', [('flow-jobs', True), ('renamed-labels', True), ('duplicate-step', False), ('missing-step', False), ('run-env-decoy', False)])
 def test_owned_nightly_phase_owner_is_unique_actual_run(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
     import json
-    spec = importlib.util.spec_from_file_location('owned_nightly_phase_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = _YAML
     original = (ROOT / '.github/workflows/nightly.yml').read_text()
     source = reader.load_mapping(original)
     items = source['jobs']['slow-integration']['steps']
