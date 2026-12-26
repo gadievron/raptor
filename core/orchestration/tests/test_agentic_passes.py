@@ -1331,15 +1331,15 @@ class FormatConverterTests(unittest.TestCase):
     FindingsContainer.from_dict / Finding.from_dict can consume directly."""
 
     def test_renames_finding_id_to_id(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f-1", "is_exploitable": True}], target_path="/repo")
         self.assertEqual(out["findings"][0]["id"], "f-1")
         self.assertNotIn("finding_id", out["findings"][0])
 
     def test_renames_file_path_and_start_line(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "file_path": "src/db.py", "start_line": 42}],
             target_path="/repo")
         f = out["findings"][0]
@@ -1347,8 +1347,8 @@ class FormatConverterTests(unittest.TestCase):
         self.assertEqual(f["line"], 42)
 
     def test_renames_reasoning_to_description(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "reasoning": "tainted from req.body to db.execute"}],
             target_path="/repo")
         self.assertEqual(out["findings"][0]["description"],
@@ -1359,8 +1359,8 @@ class FormatConverterTests(unittest.TestCase):
         # it must not export under the canonical key, whether it
         # arrives on the schema key or launders through the legacy
         # "exploitable" alias.
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f1", "is_exploitable": "yes"},
              {"finding_id": "f2", "exploitable": "yes"},
              {"finding_id": "f3", "exploitable": True},
@@ -1376,8 +1376,8 @@ class FormatConverterTests(unittest.TestCase):
     def test_wraps_string_ruling_into_object(self):
         # /agentic emits ruling as a string verdict; /validate wants an object
         # {"status": ..., ...}. The converter must wrap, not pass through.
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "ruling": "validated"}], target_path="/repo")
         ruling = out["findings"][0]["ruling"]
         self.assertIsInstance(ruling, dict)
@@ -1386,15 +1386,15 @@ class FormatConverterTests(unittest.TestCase):
         self.assertEqual(ruling["agentic_ruling"], "validated")
 
     def test_ruling_object_passes_through_unchanged(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
         already = {"status": "exploitable", "disqualifier": None}
-        out = convert_agentic_to_validate(
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "ruling": already}], target_path="/repo")
         self.assertEqual(out["findings"][0]["ruling"], already)
 
     def test_false_positive_reason_lifts_into_ruling(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "ruling": "false_positive",
               "false_positive_reason": "test_only"}], target_path="/repo")
         ruling = out["findings"][0]["ruling"]
@@ -1404,13 +1404,13 @@ class FormatConverterTests(unittest.TestCase):
     def test_legacy_exploitable_normalises_to_is_exploitable(self):
         # --sequential mode emits "exploitable" (no is_ prefix). The
         # converter should normalise so /validate sees the canonical name.
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f", "exploitable": True}], target_path="/repo")
         self.assertIs(out["findings"][0]["is_exploitable"], True)
 
     def test_passes_through_shared_fields(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
         agentic = {
             "finding_id": "f",
             "vuln_type": "sql_injection", "cwe_id": "CWE-89",
@@ -1421,7 +1421,7 @@ class FormatConverterTests(unittest.TestCase):
             "remediation": "use parameters", "tool": "semgrep",
             "rule_id": "py/sql-injection",
         }
-        f = convert_agentic_to_validate([agentic], target_path="/r")["findings"][0]
+        f = _convert_agentic_to_validate([agentic], target_path="/r")["findings"][0]
         for k in ("vuln_type", "cwe_id", "severity_assessment",
                   "cvss_vector", "cvss_score_estimate", "confidence",
                   "attack_scenario", "dataflow_summary", "remediation",
@@ -1431,14 +1431,14 @@ class FormatConverterTests(unittest.TestCase):
     def test_marks_origin_as_agentic_postpass(self):
         # /validate uses origin to decide stage behaviour; mark these so
         # downstream knows they came pre-analysed.
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f"}], target_path="/r")
         self.assertEqual(out["findings"][0]["origin"], "agentic-postpass")
 
     def test_container_has_validate_metadata(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "f"}], target_path="/repo/myapp")
         self.assertEqual(out["target_path"], "/repo/myapp")
         self.assertIn("findings", out)
@@ -1446,8 +1446,8 @@ class FormatConverterTests(unittest.TestCase):
         self.assertIn("source", out)
 
     def test_skips_non_dict_findings_safely(self):
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
-        out = convert_agentic_to_validate(
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
+        out = _convert_agentic_to_validate(
             [{"finding_id": "good"}, "not-a-dict", None,
              {"finding_id": "also-good"}], target_path="/r")
         ids = [f["id"] for f in out["findings"]]
@@ -1457,12 +1457,12 @@ class FormatConverterTests(unittest.TestCase):
         # The strongest contract test: feed converted output into the
         # actual /validate Finding.from_dict and verify it loads cleanly
         # with our renamed fields landing in the right places.
-        from core.orchestration.agentic_passes import convert_agentic_to_validate
+        from core.orchestration.agentic_passes import _convert_agentic_to_validate
         from packages.exploitability_validation.models import (
             Finding,
             FindingsContainer,
         )
-        out = convert_agentic_to_validate([{
+        out = _convert_agentic_to_validate([{
             "finding_id": "vuln-1",
             "file_path": "src/handler.py", "start_line": 42,
             "reasoning": "user input flows to SQL",
