@@ -93,6 +93,7 @@ def run_build_step(
     scope_dir = str(scope) if scope is not None else str(cwd)
     kwargs: dict = {
         "block_network": not network,
+        "restrict_reads": True,
         "target": scope_dir,
         "output": scope_dir,
         "cwd": str(cwd),
