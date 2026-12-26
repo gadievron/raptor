@@ -61,6 +61,7 @@ def _target(tmp_path) -> Path:
 
 
 class TestJournalSeeds:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_current_run_finding_becomes_seed(self, tmp_path):
         out = tmp_path / "run"
         out.mkdir()
@@ -77,6 +78,7 @@ class TestJournalSeeds:
         assert "return 0" in seed.snippet
         assert seeds[0].positive_fixture is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_prior_run_findings_via_project_index(self, tmp_path):
         project = tmp_path / "project"
         prior_run = project / "old-run"
@@ -88,6 +90,7 @@ class TestJournalSeeds:
         assert len(seeds) == 1
         assert seeds[0].seed.provenance == "journal:old-run"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_non_findings_skipped(self, tmp_path):
         out = tmp_path / "run"
         out.mkdir()
@@ -95,12 +98,14 @@ class TestJournalSeeds:
         append_entry(out, _entry(verdict="clean", function="g"))
         assert seeds_from_journal(out, None, _target(tmp_path)) == []
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_missing_cwe_skipped(self, tmp_path):
         out = tmp_path / "run"
         out.mkdir()
         append_entry(out, _entry(cwe=None))
         assert seeds_from_journal(out, None, _target(tmp_path)) == []
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_exclude_keys_and_bound(self, tmp_path):
         out = tmp_path / "run"
         out.mkdir()
@@ -114,6 +119,7 @@ class TestJournalSeeds:
         names = {s.seed.function for s in seeds}
         assert "f0" not in names
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_body_fallback_when_no_hypotheses(self, tmp_path):
         out = tmp_path / "run"
         out.mkdir()
@@ -308,6 +314,7 @@ class TestCvefixSeeds:
 
 
 class TestCollect:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_merges_sources_and_survives_failures(self, tmp_path):
         target = _target(tmp_path)
         project = tmp_path / "project"
