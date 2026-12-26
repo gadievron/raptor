@@ -451,7 +451,7 @@
     "core/project/tests/test_startup_check_display.py": "0a3c663abbf818d33d8a6308bfbbc22019af275c35a0f14cd067c7b96cff9a5f",
     "core/recall/tests/conftest.py": "ccb85a03ff630f9fada66e406450a892cd859f7e2bbffd3d3301bd5fb2bc1e58",
     "core/recall/tests/test_cvefix_manifest.py": "c12c4ed45fdf6b128fbf721bb09bc4b789079cdc5c090dd73264bd700bb24d3f",
-    "core/recall/tests/test_juliet_manifest.py": "9eb3d38425b3b6d910090119b94c6c29c6a772806f6c430d45b40db16ef2ed63",
+    "core/recall/tests/test_juliet_manifest.py": "6ef7a26634c3fb59cfb93e592470100a44b3433051500556b71334d024018edd",
     "core/recall/tests/test_pinned_clone.py": "f07b2ecb4d226eafa4e44ba16ad3e4122f86d1d6e90976af4bb1308dc8ca5b8a",
     "core/run/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/run/tests/conftest.py": "5b3c303f55c7bbbf078742adc9ea3d913c95c7cc2c26b3b154d3fdd9374f6e4c",
