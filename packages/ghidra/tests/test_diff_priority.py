@@ -11,6 +11,10 @@ from packages.ghidra.diff_priority import (
     apply_diff_priority,
 )
 
+from packages.ghidra.tests.test_binary_pipeline import (
+    _owned_pipeline_key_metadata as _owned_pipeline_key_metadata,
+)
+
 
 @pytest.fixture()
 def version_diff(tmp_path):
@@ -32,7 +36,7 @@ def version_diff(tmp_path):
 
 
 @pytest.fixture()
-def checklist(tmp_path):
+def checklist(tmp_path, _owned_pipeline_key_metadata):
     data = {
         "files": [
             {
@@ -152,6 +156,7 @@ class TestApplyDiffPriority:
             n = apply_diff_priority(tmp_path, checklist)
         assert n == 0
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_name_key_fallback(self, tmp_path, version_diff):
         data = {
             "files": [{
@@ -175,6 +180,7 @@ class TestApplyDiffPriority:
             result = json.load(f)
         assert result["files"][0]["items"][0]["priority"] == "high"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_appends_to_existing_reason(self, tmp_path, version_diff):
         data = {
             "files": [{
@@ -241,6 +247,7 @@ class TestChecklistWriteChokepoint:
         )
         assert parse["priority"] == "high"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_stamped_checklist_stays_verified_after_boost(
         self, tmp_path, version_diff,
     ):
@@ -276,6 +283,7 @@ class TestChecklistWriteChokepoint:
         data = read_checklist(tmp_path)
         assert data["files"][0]["items"][0]["priority"] == "high"
 
+    @pytest.mark.usefixtures("_owned_pipeline_key_metadata")
     def test_tampered_checklist_never_boosted_or_laundered(
         self, tmp_path, version_diff,
     ):
