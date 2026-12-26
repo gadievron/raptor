@@ -688,7 +688,7 @@ def _valid_sub(value: str) -> bool:
     return validate_substitution_value(value)
 
 
-def build_guard_dominance_query(
+def _build_guard_dominance_query(
     function_name: str,
     sink_call: str,
     identifier: str,
@@ -787,7 +787,7 @@ def build_guard_dominance_query(
     )
 
 
-def build_flow_query(
+def _build_flow_query(
     function_name: str,
     source_id: str,
     sink_call: str,
@@ -1182,7 +1182,7 @@ def run_guard_dominance_check(
         timeout = default_query_timeout()
 
     nonce = _mint_nonce()
-    query = build_guard_dominance_query(
+    query = _build_guard_dominance_query(
         function_name, sink_bare, identifier, nonce=nonce,
     )
     try:
@@ -1366,7 +1366,7 @@ def run_flow_reachability_check(
         timeout = default_query_timeout()
 
     nonce = _mint_nonce()
-    query = build_flow_query(
+    query = _build_flow_query(
         function_name, source_id, sink_bare,
         max_call_depth=max_call_depth, nonce=nonce,
     )

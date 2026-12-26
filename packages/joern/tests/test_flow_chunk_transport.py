@@ -323,9 +323,9 @@ class TestFlowEmitDefCensus:
         assert '"JOERN_FLOW:[" + steps' not in src
 
     def test_verify_flow_query_rides_flow_record_lines(self):
-        from core.audit.joern_verify import build_flow_query
+        from core.audit.joern_verify import _build_flow_query
         from packages.joern.runner import SCALA_FLOW_EMIT_DEF
-        q = build_flow_query(
+        q = _build_flow_query(
             "process", "buf", "memcpy", nonce="abcdef123456",
         )
         assert SCALA_FLOW_EMIT_DEF in q
