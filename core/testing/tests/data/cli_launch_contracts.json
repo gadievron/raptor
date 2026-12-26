@@ -343,7 +343,7 @@
     "core/coverage/tests/test_journal_checkpoint_killmatrix.py": "3f4ecf68487e095dc764af3fccb81058185822427f7a03a8bade086fb5d666d2",
     "core/coverage/tests/test_journal_containment.py": "9660539d4713a9c296537c3e6364a6c1186bc8d3112813dfc1c3e5044e5366b3",
     "core/coverage/tests/test_journal_index_provenance.py": "60dfaa4dab413e686444987e521efd045e958e409eebe5e69cc596ae686afcc6",
-    "core/coverage/tests/test_journal_reindex_sweep.py": "679d5f684aa8ac4ab922334d39e4d19b3c08dc638202d1aa648c87ddfa43c744",
+    "core/coverage/tests/test_journal_reindex_sweep.py": "1c5229f0df4b97c950b2adf3336cb1eb2ce4a335e90c6731a6fe7823e9d116b2",
     "core/coverage/tests/test_journal_supersede.py": "f59d75676497bf272329586c2135a08ecb53dd2598c4a56efcb16ccb1806610e",
     "core/coverage/tests/test_migrate_journal_script.py": "5f3c69ec3212ea2e82ee9f6ea9532f0adc99e326b01f43e0846da74980c62fa2",
     "core/coverage/tests/test_reader_budgets.py": "327c5d91df2a372cc5b4bafd731f04319f01f932c3b07fd72ad61f25cfcb231f",
