@@ -77,7 +77,6 @@
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "4961e10a42dd2d34c9621a59a3b4b874382e08cbe94b43f6344c7ecf7cd1c286",
-    ".github/tests/test_install_sbom_tools.py": "e55f1b98122427225cc01ed7bd39b1f5657f2266b6cec9a27eb91daac2b73e50",
     ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
     ".github/tests/test_interpreter_isolation.py": "7f431766eb810c2a927d0f001a9e8d7188a8d860bbfc9e199f15a6b8f04808d9",
     ".github/tests/test_launcher_path_scrub.py": "a58380ac26703a73ecdde2671215a03ec3bda7174784c59381cbc9dba4e7de6d",
@@ -6017,14 +6016,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_image_retention.py:test_untagged_retention_keeps_floor_and_tagged_anchors: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_install_sbom_tools.py",
-      "scope": "",
-      "signature": "b361d35b03a502cb8a680a9549b52987958072718b27acb3b6528c00eceac2b8",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_install_sbom_tools.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_intentional_crash_marker.py",
