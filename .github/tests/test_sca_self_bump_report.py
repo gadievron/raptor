@@ -1,7 +1,7 @@
 """Generate the maintenance PR body from inert, owned phase artifacts."""
-import importlib.util
 from pathlib import Path
 import runpy
+import sys
 
 import pytest
 
@@ -11,11 +11,20 @@ WORKFLOW = ROOT / '.github/workflows/sca-self-bump.yml'
 REPORT = ROOT / '.github/scripts/sca_self_bump_report.py'
 
 
-yaml_spec = importlib.util.spec_from_file_location(
-    'self_bump_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
-)
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as workflow_source
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (workflow_source.__file__ is None
+            or Path(workflow_source.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def _steps():
@@ -157,11 +166,8 @@ def test_workflow_owns_report_order_posture_and_token_separation():
     ('inverted-phase-order', False), ('analysis-token', False), ('checkout-credentials', False),
 ])
 def test_owned_self_bump_report_fields_keep_phase_and_token_roles(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
     import json
-    spec = importlib.util.spec_from_file_location('owned_self_bump_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = workflow_source
     original = WORKFLOW.read_text()
     source = reader.load_mapping(original)
     steps = source['jobs']['self-bump']['steps']

@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import importlib.util
 
 import pytest
 
@@ -14,9 +13,20 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/sca-pr-gate.yml'
 
 
-_YAML_SPEC = importlib.util.spec_from_file_location('sca_pr_baseline_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-_YAML = importlib.util.module_from_spec(_YAML_SPEC)
-_YAML_SPEC.loader.exec_module(_YAML)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import ci_workflow_yaml as _YAML
+
+    _expected_reader = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+    if (_YAML.__file__ is None
+            or Path(_YAML.__file__).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml resolved outside the repository")
+    if (_YAML.__spec__ is None or _YAML.__spec__.origin is None
+            or Path(_YAML.__spec__.origin).resolve() != _expected_reader):
+        raise ImportError("ci_workflow_yaml has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def workflow_steps():
@@ -249,10 +259,7 @@ else:
     ('missing-cleanup-trap', False),
 ])
 def test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract(tmp_path, monkeypatch, variant, accepted):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('owned_sca_baseline_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = _YAML
     source = reader.load_mapping(WORKFLOW.read_text())
     items = source['jobs']['diff']['steps']
     base = next(item for item in items if item.get('id') == 'base_scan')

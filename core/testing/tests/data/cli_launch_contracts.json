@@ -112,9 +112,9 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
     ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
-    ".github/tests/test_sca_pr_baseline.py": "02f5ffda4c0c43fc521a380edc2b526856c9afad8bf576d608d7fe859a873dbd",
+    ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
-    ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
+    ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
     ".github/tests/test_scheduled_ci_provisioning.py": "07d87a49a2984b4b7be526c563900d4623d4422ef2cce1e005db616f480c4215",
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
@@ -53448,44 +53448,12 @@
       "purpose": ".github/tests/test_sbom_checksums.py:test_owned_attestation_fields_preserve_evidence_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
-      "path": ".github/tests/test_sca_pr_baseline.py",
-      "scope": "",
-      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_pr_baseline.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_pr_baseline_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_sca_pr_baseline.py",
-      "scope": "test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_pr_baseline.py:test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_sca_baseline_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_sca_pr_baseline.py",
-      "scope": "test_sca_fixture_donor_survives_upstream_label_change",
-      "signature": "544e354f1b431fb38929d248db5ac2fb6af70e692149c3038cb2a3a9f156cb50",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_pr_baseline.py:test_sca_fixture_donor_survives_upstream_label_change: Owned SCA source-field assertion with renamed fixture donor inspects checkout/token/cleanup roles; no workflow/CLI launched."
-    },
-    {
       "path": ".github/tests/test_sca_pr_comment.py",
       "scope": "",
       "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_sca_pr_comment.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_comment_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_self_bump_report.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('self_bump_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",
@@ -53510,14 +53478,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_sca_self_bump_report.py:test_missing_phase_artifact_refuses_to_publish_partial_report: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_owned_self_bump_report_fields_keep_phase_and_token_roles",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_self_bump_report.py:test_owned_self_bump_report_fields_keep_phase_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_self_bump_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
