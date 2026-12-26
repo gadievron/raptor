@@ -884,7 +884,7 @@ def _fixed_estimate(monkeypatch, usd: float) -> None:
     figure — and therefore the derived stage budget — is a test
     decision, not a fixture-shape artifact."""
     monkeypatch.setattr(
-        gov, "estimate_artifact_usd",
+        gov, "_estimate_artifact_usd",
         lambda row, tier, *, model=None, max_parallel=3:
         (usd, "fallback"))
 

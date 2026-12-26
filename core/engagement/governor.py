@@ -818,7 +818,7 @@ def _row_status_state(row: dict[str, Any]) -> str:
     return ""
 
 
-def artifact_shape(row: dict[str, Any]) -> str:
+def _artifact_shape(row: dict[str, Any]) -> str:
     """Mechanical cost shape from ledger facts: parser-shaped when the
     recovered input channels include a byte-stream kind; runtime-heavy
     when the artifact is large with thin dynamic linkage; balanced
@@ -844,7 +844,7 @@ def artifact_shape(row: dict[str, Any]) -> str:
     return SHAPE_BALANCED
 
 
-def estimate_artifact_usd(
+def _estimate_artifact_usd(
     row: dict[str, Any],
     tier: str,
     *,
@@ -869,7 +869,7 @@ def estimate_artifact_usd(
             source = "scorecard"
     if base is None:
         base = _TIER_FALLBACK_USD.get(tier, _TIER_FALLBACK_USD[TIER_T3])
-    usd = _usd(base * _SHAPE_MULTIPLIER[artifact_shape(row)])
+    usd = _usd(base * _SHAPE_MULTIPLIER[_artifact_shape(row)])
     return round(usd, 6), source
 
 
@@ -927,7 +927,7 @@ def _policy_want(
             # open reservation the envelope exactly funds must fit).
             continue
         tier = str(slot.get("tier") or TIER_T0)
-        usd, source = estimate_artifact_usd(row, tier, model=model)
+        usd, source = _estimate_artifact_usd(row, tier, model=model)
         if usd > 0:
             want += usd
             by_tier[tier] = round(by_tier.get(tier, 0.0) + usd, 6)
@@ -1163,7 +1163,7 @@ def reserve_segment(
                         artifact_id=artifact_id)
         return None
     tier = str(slot.get("tier") or TIER_T0)
-    usd, source = estimate_artifact_usd(row, tier, model=model,
+    usd, source = _estimate_artifact_usd(row, tier, model=model,
                                         max_parallel=max_parallel)
     prior = row.get("reservation")
     prior_deaths = 0
@@ -1199,7 +1199,7 @@ def reserve_segment(
         "deaths": prior_deaths,
         "updated_at": _now(),
         "estimate_source": source,
-        "shape": artifact_shape(row),
+        "shape": _artifact_shape(row),
     }
     if not set_artifact_policy(output_dir, artifact_id,
                                reservation=reservation):
@@ -1372,7 +1372,7 @@ def apply_degradation(
         best: tuple[float, str, dict[str, Any]] | None = None
         for artifact_id, slot, row in pool:
             tier = str(slot.get("tier") or TIER_T0)
-            usd, _source = estimate_artifact_usd(row, tier,
+            usd, _source = _estimate_artifact_usd(row, tier,
                                                  model=model)
             if usd <= 0:
                 continue
@@ -1462,11 +1462,9 @@ __all__ = [
     "DepthPolicy",
     "FeasibilityVerdict",
     "apply_degradation",
-    "artifact_shape",
     "committed_usd",
     "enforce_feasibility",
     "ensure_policy",
-    "estimate_artifact_usd",
     "is_engagement_parked",
     "park_engagement",
     "reconcile_segment",

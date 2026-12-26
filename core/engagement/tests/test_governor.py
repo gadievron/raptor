@@ -665,18 +665,18 @@ class TestShapesAndEstimates:
         row = _row("a", exposure=[{
             "feature": "input_channels", "value": ["file"],
             "extractor": "x"}])
-        assert gov.artifact_shape(row) == gov.SHAPE_PARSER
+        assert gov._artifact_shape(row) == gov.SHAPE_PARSER
 
     def test_runtime_heavy_large_thin_linkage(self):
         row = _row("a", size=9 * 1024 * 1024, needed=["libc.so.6"])
-        assert gov.artifact_shape(row) == gov.SHAPE_RUNTIME
+        assert gov._artifact_shape(row) == gov.SHAPE_RUNTIME
         # thick linkage keeps it out of the cheap lane
         row2 = _row("a", size=9 * 1024 * 1024,
                     needed=[f"lib{i}.so" for i in range(5)])
-        assert gov.artifact_shape(row2) == gov.SHAPE_BALANCED
+        assert gov._artifact_shape(row2) == gov.SHAPE_BALANCED
         # small body too
         row3 = _row("a", size=1024)
-        assert gov.artifact_shape(row3) == gov.SHAPE_BALANCED
+        assert gov._artifact_shape(row3) == gov.SHAPE_BALANCED
 
     def test_tampered_channel_kinds_degrade_never_raise(self):
         """Channel-kind entries are type-gated on read: unhashable
@@ -687,32 +687,32 @@ class TestShapesAndEstimates:
             "value": [{}, None, 5, ["file"]],
             "extractor": "x",
         }])
-        assert gov.artifact_shape(junk) == gov.SHAPE_BALANCED
+        assert gov._artifact_shape(junk) == gov.SHAPE_BALANCED
         mixed = _row("m", exposure=[{
             "feature": "input_channels",
             "value": [{}, "file"],
             "extractor": "x",
         }])
-        assert gov.artifact_shape(mixed) == gov.SHAPE_PARSER
+        assert gov._artifact_shape(mixed) == gov.SHAPE_PARSER
 
     def test_parser_wins_over_runtime_heavy(self):
         row = _row("a", size=9 * 1024 * 1024, exposure=[{
             "feature": "input_channels", "value": ["stream"],
             "extractor": "x"}])
-        assert gov.artifact_shape(row) == gov.SHAPE_PARSER
+        assert gov._artifact_shape(row) == gov.SHAPE_PARSER
 
     def test_fallback_estimates_pessimistic_and_shaped(self):
-        assert gov.estimate_artifact_usd(_row("a"), TIER_T0) \
+        assert gov._estimate_artifact_usd(_row("a"), TIER_T0) \
             == (0.0, "none")
-        usd, source = gov.estimate_artifact_usd(_row("a"), TIER_T3)
+        usd, source = gov._estimate_artifact_usd(_row("a"), TIER_T3)
         assert (usd, source) == (75.0, "fallback")
         parser = _row("a", exposure=[{
             "feature": "input_channels", "value": ["file"],
             "extractor": "x"}])
-        assert gov.estimate_artifact_usd(parser, TIER_T3)[0] \
+        assert gov._estimate_artifact_usd(parser, TIER_T3)[0] \
             == 75.0 * 2.5
         runtime = _row("a", size=9 * 1024 * 1024)
-        assert gov.estimate_artifact_usd(runtime, TIER_T3)[0] \
+        assert gov._estimate_artifact_usd(runtime, TIER_T3)[0] \
             == 75.0 * 0.4
 
     def test_scorecard_feeds_cost_high(self, monkeypatch):
@@ -727,14 +727,14 @@ class TestShapesAndEstimates:
                                target_type="m (scorecard)")
 
         monkeypatch.setattr(gov, "estimate_from_scorecard", fake)
-        usd, source = gov.estimate_artifact_usd(
+        usd, source = gov._estimate_artifact_usd(
             _row("a"), TIER_T2, model="m")
         assert (usd, source) == (4.0, "scorecard")
         assert seen["args"] == ("m", gov._TIER_UNITS[TIER_T2])
         # insufficient history falls back pessimistically
         monkeypatch.setattr(gov, "estimate_from_scorecard",
                             lambda *a, **k: None)
-        assert gov.estimate_artifact_usd(
+        assert gov._estimate_artifact_usd(
             _row("a"), TIER_T2, model="m") == (8.0, "fallback")
 
 
