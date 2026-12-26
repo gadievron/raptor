@@ -186,7 +186,7 @@
     "core/audit/tests/test_build_checklist_strict_args.py": "4ff338d57b79fa6952061f4bf2dec1fdcc47dbea6481e4c9bc37bbed2822930a",
     "core/audit/tests/test_checklist_build_timeout.py": "3fb82878f01f1d917861b55ca66c12a6dafea982e23e63a5c1e4ad217c8beac7",
     "core/audit/tests/test_checklist_target_mismatch.py": "a799f4da44796ed6baaf11da9d9a153cd78dcae0597abeefbd934a3b3ca78d63",
-    "core/audit/tests/test_compiler_sweep.py": "0793abf4d3a4a400212b744eb6dbd071812fb0c6d5b0bfaf0281c37a23514c80",
+    "core/audit/tests/test_compiler_sweep.py": "de1ce5e8b3d3f9adad98720e1642a75067fb57417bbd100e31759314c4d2a4db",
     "core/audit/tests/test_consistency_wiring.py": "719067a77bdbbb8ab5c19ca450450ddc7f38dc844f1948a960b909c0b819b761",
     "core/audit/tests/test_context_key_closure.py": "4ef4bb5776a3ba141a67e12dc4da7ab007b46ce070ba1bcbaf647ba9481504a8",
     "core/audit/tests/test_corpus_fetch_git_safety.py": "f6d35d4549a366e7d00bf2f99b9c23042f7c9f3946d5d5fc293a80d2f3ffe582",

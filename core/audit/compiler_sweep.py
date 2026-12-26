@@ -1650,7 +1650,7 @@ _STOP_WORDS = frozenset({
 })
 
 
-def extract_hypothesis_identifiers(
+def _extract_hypothesis_identifiers(
     hypothesis: str,
     source_text: str,
     function_name: str = "",
@@ -2164,7 +2164,7 @@ def run_compiler_analyzer_sweep(
     got_src = read_text_capped(full_path)
     source_text = "" if got_src is None else got_src[0]
     source_lines = source_text.split("\n")  # line-model: read_text_capped universal-newline read above
-    identifiers = extract_hypothesis_identifiers(
+    identifiers = _extract_hypothesis_identifiers(
         hypothesis, source_text, function_name,
     )
     details["hypothesis_identifiers"] = identifiers
