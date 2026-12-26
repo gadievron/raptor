@@ -6,7 +6,7 @@ from typing import ClassVar
 
 from core.analysis.typestate import (
     TypeStateViolation,
-    build_builtin_models,
+    _build_builtin_models,
     check_typestate_violations,
     extract_typestate_models,
     format_typestate_for_context,
@@ -15,26 +15,26 @@ from core.analysis.typestate import (
 
 class TestBuildBuiltinModels:
     def test_has_malloc_free(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         assert "malloc/free" in models
 
     def test_has_fopen_fclose(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         assert "fopen/fclose" in models
 
     def test_has_lock_unlock(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         assert "pthread_mutex_lock/pthread_mutex_unlock" in models
 
     def test_openssl_pairs_removed_from_builtins(self):
         # OpenSSL pairs follow the _new/_free convention and are
         # covered by pattern discovery — no longer hardcoded.
-        models = build_builtin_models()
+        models = _build_builtin_models()
         assert not any(k.startswith("SSL_new/") for k in models)
         assert not any(k.startswith("EVP_") for k in models)
 
     def test_malloc_model_structure(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         m = models["malloc/free"]
         assert "allocated" in m.states
         assert "freed" in m.states
@@ -42,7 +42,7 @@ class TestBuildBuiltinModels:
         assert m.free_methods == ["free"]
 
     def test_lock_model_structure(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         m = models["pthread_mutex_lock/pthread_mutex_unlock"]
         assert "locked" in m.states
         assert "unlocked" in m.states
@@ -96,7 +96,7 @@ class TestExtractTypestateModels:
 
     def test_empty_checklist(self):
         models = extract_typestate_models({"files": []})
-        assert len(models) == len(build_builtin_models())
+        assert len(models) == len(_build_builtin_models())
 
     def test_flat_items_shape_is_not_a_producer_shape(self):
         # Control: no producer emits a flat top-level "items" list;
@@ -116,7 +116,7 @@ class TestCheckTypestateViolations:
             "    free(p);\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         double_frees = [v for v in violations if v.violation_kind == "double_free"]
         assert len(double_frees) >= 1
@@ -130,7 +130,7 @@ class TestCheckTypestateViolations:
             "    buf[0] = 'a';\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         uafs = [v for v in violations if v.violation_kind == "use_after_free"]
         assert len(uafs) >= 1
@@ -143,7 +143,7 @@ class TestCheckTypestateViolations:
             "    free(p);\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         uafs = [v for v in violations if v.violation_kind in ("double_free", "use_after_free")]
         assert len(uafs) == 0
@@ -156,7 +156,7 @@ class TestCheckTypestateViolations:
             "    p = NULL;\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         uafs = [v for v in violations if v.violation_kind == "use_after_free"]
         assert len(uafs) == 0
@@ -168,7 +168,7 @@ class TestCheckTypestateViolations:
             "    do_work();\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         lock_violations = [v for v in violations if v.violation_kind == "lock_not_released"]
         assert len(lock_violations) >= 1
@@ -181,7 +181,7 @@ class TestCheckTypestateViolations:
             "    pthread_mutex_unlock(&mtx);\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         lock_violations = [v for v in violations if v.violation_kind == "lock_not_released"]
         assert len(lock_violations) == 0
@@ -194,13 +194,13 @@ class TestCheckTypestateViolations:
             "    fclose(fp);\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         df = [v for v in violations if v.violation_kind == "double_free"]
         assert len(df) >= 1
 
     def test_empty_source(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         assert check_typestate_violations("", models) == []
 
     def test_no_models(self):
@@ -217,7 +217,7 @@ class TestCheckTypestateViolations:
             "    return -1;\n"
             "}\n"
         )
-        models = build_builtin_models()
+        models = _build_builtin_models()
         violations = check_typestate_violations(source, models)
         cleanup = [v for v in violations if v.violation_kind == "missing_cleanup"]
         assert len(cleanup) >= 1
@@ -324,7 +324,7 @@ class TestConventionDiscoveryCoversOpenSSL:
             "    SSL_free(s);\n"
             "}\n"
         )
-        violations = check_typestate_violations(src, build_builtin_models())
+        violations = check_typestate_violations(src, _build_builtin_models())
         assert any(
             v.violation_kind == "double_free"
             and v.type_name == "SSL_new/SSL_free"
@@ -339,7 +339,7 @@ class TestConventionDiscoveryCoversOpenSSL:
             "    return EVP_MD_CTX_new_id(c);\n"
             "}\n"
         )
-        violations = check_typestate_violations(src, build_builtin_models())
+        violations = check_typestate_violations(src, _build_builtin_models())
         assert any(
             v.violation_kind == "use_after_free" for v in violations
         )
@@ -359,7 +359,7 @@ class TestConventionDiscoveryCoversOpenSSL:
         assert "SSL_new/SSL_free" in models
 
     def test_caller_models_dict_not_mutated(self):
-        models = build_builtin_models()
+        models = _build_builtin_models()
         before = set(models)
         src = "void f(void) { SSL *s = SSL_new(c); SSL_free(s); }\n"
         check_typestate_violations(src, models)

@@ -12,7 +12,7 @@ from core.analysis.typestate import (
     _LIFECYCLE_PAIRS,
     _LOCK_METHODS,
     _build_alloc_free_model,
-    build_builtin_models,
+    _build_builtin_models,
 )
 
 
@@ -34,7 +34,7 @@ class TestLockMethodsReachable:
             assert name not in _LOCK_METHODS
 
     def test_builtin_lock_models_unchanged(self) -> None:
-        models = build_builtin_models()
+        models = _build_builtin_models()
         mutex = models["pthread_mutex_lock/pthread_mutex_unlock"]
         assert mutex.states == ["unlocked", "locked"]
         sem = models["sem_wait/sem_post"]

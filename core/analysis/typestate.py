@@ -138,7 +138,7 @@ def _build_alloc_free_model(alloc: str, free: str) -> TypeStateModel:
     )
 
 
-def build_builtin_models() -> dict[str, TypeStateModel]:
+def _build_builtin_models() -> dict[str, TypeStateModel]:
     """Build the set of built-in type-state models."""
     models: dict[str, TypeStateModel] = {}
 
@@ -161,7 +161,7 @@ def extract_typestate_models(
     are available, lifecycle pairs confirmed by CPG callee/caller
     relationships are promoted to higher confidence.
     """
-    models = build_builtin_models()
+    models = _build_builtin_models()
 
     if not checklist:
         return models
