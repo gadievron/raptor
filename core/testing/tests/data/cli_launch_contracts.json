@@ -310,7 +310,7 @@
     "core/coverage/tests/test_hook_read_symlink.py": "c2083cfac7a1fd188a83adef3025a9a6763353ee637774ab2b3ada40942b5cbd",
     "core/coverage/tests/test_intake_bounds.py": "e0fd3c31eec0793f541c0dbbe8b10f7b96c5ad4d2fc37cbf3f73c4b6a468fe50",
     "core/coverage/tests/test_journal_append.py": "031acb77ddf0ce9e222fada12ddf8140bb153e2bf48dfdcb9b678d5c9ff63506",
-    "core/coverage/tests/test_journal_checkpoint_killmatrix.py": "3f4ecf68487e095dc764af3fccb81058185822427f7a03a8bade086fb5d666d2",
+    "core/coverage/tests/test_journal_checkpoint_killmatrix.py": "8594372e8409437107d94cf48a2e229fbed5cf25feefc850c78b3ad33903ffeb",
     "core/coverage/tests/test_journal_containment.py": "9660539d4713a9c296537c3e6364a6c1186bc8d3112813dfc1c3e5044e5366b3",
     "core/coverage/tests/test_journal_index_provenance.py": "86e27b37bd4d01e390907ec65b3740e56faa634d6da3089b212c21d495c241ba",
     "core/coverage/tests/test_journal_reindex_sweep.py": "1c5229f0df4b97c950b2adf3336cb1eb2ce4a335e90c6731a6fe7823e9d116b2",
