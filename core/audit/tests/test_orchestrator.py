@@ -3401,6 +3401,7 @@ class TestVerdictFinalizationLatch:
     after the corrective rows and win last-row-wins with a verdict the
     export never saw."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_late_commit_suppressed(self, tmp_path: Path):
         from core.audit.journal import latest_entries
         from core.audit.orchestrator import _commit_outcome
@@ -5513,6 +5514,7 @@ class TestCommitOutcomeJournal:
     ``OrchestratorConfig`` doesn't carry one.
     """
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_writes_journal_entry(self, tmp_path: Path):
         from core.audit.journal import latest_entries
         from core.audit.orchestrator import _commit_outcome
@@ -5547,6 +5549,7 @@ class TestCommitOutcomeJournal:
 class TestSageHypothesisPathway:
     """Test the SAGE hypothesis verdict store/recall pathway through _commit_outcome."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_calls_sage_store(self, tmp_path: Path):
         """_commit_outcome stores hypothesis verdict when source hash present."""
         from unittest.mock import patch as _patch
@@ -5583,6 +5586,7 @@ class TestSageHypothesisPathway:
             assert kw[1]["evidence_tool"] == "semgrep:unbounded-strcpy"
             assert kw[1]["source_hash"] == "abcdef123456"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_without_source_hash(self, tmp_path: Path):
         """_commit_outcome does NOT call sage store when no source hash."""
         from unittest.mock import patch as _patch
@@ -5605,6 +5609,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_error_status(self, tmp_path: Path):
         """_commit_outcome does NOT store verdicts for error outcomes."""
         from unittest.mock import patch as _patch
@@ -5630,6 +5635,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_skips_empty_hypothesis(self, tmp_path: Path):
         """_commit_outcome does NOT store when hypothesis is empty."""
         from unittest.mock import patch as _patch
@@ -5654,6 +5660,7 @@ class TestSageHypothesisPathway:
             _commit_outcome(config, outcome, gap)
             mock_store.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_chain_context_tag(self, tmp_path: Path):
         """Chain-injected gaps tag evidence_tool with chain_context."""
         from unittest.mock import patch as _patch
@@ -5685,6 +5692,7 @@ class TestSageHypothesisPathway:
             kw = mock_store.call_args
             assert kw[1]["evidence_tool"] == "semgrep:rule+chain_context"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_chain_context_tag_no_prior_tool(self, tmp_path: Path):
         """Chain-injected gaps with no evidence_tool get bare chain_context."""
         from unittest.mock import patch as _patch
