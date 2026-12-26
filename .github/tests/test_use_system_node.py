@@ -2,7 +2,9 @@
 import base64
 import csv
 import hashlib
-import importlib.util
+import importlib
+import sys
+from unittest.mock import patch as _import_path
 import io
 from pathlib import Path, PurePosixPath
 import subprocess
@@ -15,9 +17,14 @@ from core.testing.module_bindings import patch_module_attribute
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("use_system_node", ROOT / ".devcontainer/use-system-node.py")
-NODE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(NODE)
+_expected_helper = (ROOT / ".devcontainer/use-system-node.py").resolve()
+with _import_path.object(sys, "path", [str(_expected_helper.parent), *sys.path]):
+    NODE = importlib.import_module("use-system-node")
+if NODE.__file__ is None or Path(NODE.__file__).resolve() != _expected_helper:
+    raise ImportError("system Node helper belongs to a different checkout")
+if (NODE.__spec__ is None or NODE.__spec__.origin is None
+        or Path(NODE.__spec__.origin).resolve() != _expected_helper):
+    raise ImportError("system Node helper has a foreign import origin")
 
 
 @pytest.fixture(autouse=True)
