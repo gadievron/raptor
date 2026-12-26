@@ -595,6 +595,15 @@ jobs:
               break
             fi
           done
+          journal_slim_deselect=()
+          for file in $TEST_FILES; do
+            if [ "$file" = core/coverage/tests/test_journal_slim_clean.py ]; then
+              journal_slim_deselect=(
+                "--deselect=core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold"
+              )
+              break
+            fi
+          done
           metadata_capacity_deselect=()
           for file in $TEST_FILES; do
             if [ "$file" = core/security/tests/test_process_metadata_live_capacity.py ]; then
@@ -639,7 +648,7 @@ jobs:
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             --junitxml="$RUNNER_TEMP/pytest-fast.xml" \
-            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${key_metadata_deselect[@]}" "${journal_append_deselect[@]}" "${journal_checkpoint_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
+            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${key_metadata_deselect[@]}" "${journal_append_deselect[@]}" "${journal_checkpoint_deselect[@]}" "${journal_slim_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
           # Affected files may contain only slow/integration cases, owned by
           # their separate tiers. Preserve every other pytest failure status.
           if [ "$rc" -eq 5 ]; then
@@ -1212,6 +1221,80 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-journal-checkpoint-fresh-*.xml
             ${{ runner.temp }}/pytest-journal-checkpoint-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated journal slim controls (affected batch)
+        id: journal_slim_fresh_tests
+        if: ${{ !cancelled() }}
+        env:
+          TEST_FILES: ${{ matrix.files }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selected=false
+          for file in $TEST_FILES; do
+            if [ "$file" = core/coverage/tests/test_journal_slim_clean.py ]; then
+              selected=true
+            fi
+          done
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          if [ "$selected" != true ]; then
+            exit 0
+          fi
+          selectors=(
+            "core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-journal-slim-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/journal-slim-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-journal-slim-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-journal-slim-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 1
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-journal-slim-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated journal slim results
+        if: ${{ always() && steps.journal_slim_fresh_tests.outputs.selected == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-journal-slim-fresh-${{ matrix.batch }}-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-journal-slim-fresh-*.xml
+            ${{ runner.temp }}/pytest-journal-slim-fresh-pids.txt
           if-no-files-found: error
           retention-days: 7
 
