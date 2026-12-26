@@ -2017,14 +2017,43 @@ jobs:
           set -f
           workers="$(python .github/scripts/pytest_workers.py $SANDBOX_FILES)"
           disabled_node=core/sandbox/tests/test_sandbox.py::TestSandboxRun::test_disabled
+          fd_class=core/sandbox/tests/test_sandbox.py::TestFdIsolation
+          fd_nodes=(
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_close_fds_false_rejected"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_unix_socket_rejected"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_own_socketpair_half_accepted"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pathname_socket_rejected_even_declared"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pipe_accepted"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_invalid_fd_rejected"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_sandboxed_child_does_not_see_parent_fd"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_logged"
+            "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_custom_env_logged"
+          )
           disabled_selected=false
           bulk_needed=false
           for selection in $SANDBOX_FILES; do
             selection="${selection#./}"
-            if [ "$selection" != "$disabled_node" ]; then bulk_needed=true; fi
+            case "$selection" in
+              "$disabled_node"|"$fd_class"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_close_fds_false_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_unix_socket_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_own_socketpair_half_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pathname_socket_rejected_even_declared"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pipe_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_invalid_fd_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_sandboxed_child_does_not_see_parent_fd"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_logged"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_custom_env_logged") ;;
+              *) bulk_needed=true ;;
+            esac
             case "$disabled_node" in
               "$selection"|"${selection%/}"/*|"$selection"::*) disabled_selected=true ;;
             esac
+          done
+          fd_selectors=()
+          fd_deselect=()
+          for node in "${fd_nodes[@]}"; do
+            for selection in $SANDBOX_FILES; do
+              selection="${selection#./}"
+              case "$node" in
+                "$selection"|"${selection%/}"/*|"$selection"::*)
+                  fd_selectors+=("$node")
+                  fd_deselect+=("--deselect=$node")
+                  break
+                  ;;
+              esac
+            done
           done
           disabled_rc=0
           if [ "$disabled_selected" = true ]; then
@@ -2059,13 +2088,62 @@ jobs:
           assert not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))
           PY_DISABLED_REPORT
           fi
+          fd_rc=0
+          if [ "${#fd_selectors[@]}" -gt 0 ]; then
+            fd_models="${RAPTOR_CI_TEMP_ROOT:?}/sandbox-fd-absent-models.json"
+            if [ -e "$fd_models" ] || [ -L "$fd_models" ]; then
+              echo "sandbox FD input must be an absent models path" >&2
+              fd_rc=1
+            else
+              RAPTOR_CONFIG="$fd_models" \
+                RAPTOR_MAX_TEST_SECONDS=10 RAPTOR_MAX_SESSION_SECONDS=300 \
+                RAPTOR_PYTEST_GUARD_REPORT="$RUNNER_TEMP/guards-sandbox-fd.json" \
+                RAPTOR_PYTEST_GUARD_ATTEMPT="${RAPTOR_PYTEST_GUARD_ATTEMPT}-fd" \
+                python -m pytest -n 0 "${fd_selectors[@]}" \
+                  --basetemp="${PYTEST_DEBUG_TEMPROOT:?}/sandbox-fd" \
+                  --junitxml="$RUNNER_TEMP/pytest-sandbox-fd.xml" &
+              fd_pid=$!
+              printf '%s\n' "$fd_pid" > "$RUNNER_TEMP/pytest-sandbox-fd.pid"
+              wait "$fd_pid" || fd_rc=$?
+              if ! python - "$RUNNER_TEMP/pytest-sandbox-fd.xml" "$RUNNER_TEMP/pytest-sandbox-fd.pid" "$fd_pid" "$$" "${fd_selectors[@]}" <<'PY_FD_REPORT'
+          import pathlib
+          import socket
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report, receipt, child, parent, *selectors = sys.argv[1:]
+          assert child.isdecimal() and int(child) > 0 and child != parent
+          assert pathlib.Path(receipt).read_text().strip() == child
+          expected = set()
+          for selector in selectors:
+              module, cls, name = selector.split("::")
+              expected.add((module.removesuffix(".py").replace("/", ".") + "." + cls, name))
+          cases = list(ET.parse(report).getroot().iter("testcase"))
+          actual = [(case.get("classname"), case.get("name")) for case in cases]
+          assert len(expected) == len(selectors) == len(cases) == len(set(actual))
+          assert set(actual) == expected
+          for case in cases:
+              assert not any(case.find(tag) is not None for tag in ("failure", "error"))
+              skipped = case.find("skipped")
+              if skipped is not None:
+                  assert case.get("name") == "test_pass_fds_own_socketpair_half_accepted"
+                  assert not hasattr(socket, "SO_PEERCRED")
+                  assert skipped.get("message") == "SO_PEERCRED unavailable on this platform"
+          PY_FD_REPORT
+              then
+                if [ "$fd_rc" -eq 0 ]; then fd_rc=1; fi
+              fi
+            fi
+          fi
           bulk_rc=0
           if [ "$bulk_needed" = true ]; then
           python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
             --deselect="$disabled_node" \
+            "${fd_deselect[@]}" \
             --junitxml="$RUNNER_TEMP/pytest-sandbox.xml" || bulk_rc=$?
           fi
           if [ "$disabled_rc" -ne 0 ]; then exit "$disabled_rc"; fi
+          if [ "$fd_rc" -ne 0 ]; then exit "$fd_rc"; fi
           exit "$bulk_rc"
         env:
           RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox.json
@@ -2161,6 +2239,9 @@ jobs:
             ${{ runner.temp }}/pytest-sandbox-disabled.xml
             ${{ runner.temp }}/pytest-sandbox-disabled.pid
             ${{ runner.temp }}/guards-sandbox-disabled.json
+            ${{ runner.temp }}/pytest-sandbox-fd.xml
+            ${{ runner.temp }}/pytest-sandbox-fd.pid
+            ${{ runner.temp }}/guards-sandbox-fd.json
             ${{ runner.temp }}/pytest-sandbox-emulated.xml
             ${{ runner.temp }}/guards-sandbox-emulated.json
             ${{ runner.temp }}/pytest-sandbox-native.xml
