@@ -11,12 +11,23 @@ Pins the producer's contract:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from core.llm.scorecard.judge import record_judge_outcomes
 from core.llm.scorecard.scorecard import EventType, ModelScorecard
+
+
+@pytest.fixture
+def _owned_judge_scorecard_metadata(
+    _isolated_scorecard_key: None, tmp_path: Path
+) -> Iterator[None]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data", tmp_path):
+        yield
 
 
 @pytest.fixture
@@ -78,6 +89,7 @@ class TestNoOp:
 
 
 class TestMultiJudgeDispute:
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_panel_overrules_primary(self, scorecard):
         """Primary said exploitable; 2 judges said not. Final is
         not-exploitable. Primary → incorrect; judges → correct."""
@@ -105,6 +117,7 @@ class TestMultiJudgeDispute:
         assert _stat(scorecard, dc, "gpt-4",       EventType.JUDGE_REVIEW) == (1, 0)
         assert _stat(scorecard, dc, "gemini",      EventType.JUDGE_REVIEW) == (1, 0)
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_resolved_model_recorded_as_model_version(self, scorecard):
         """Regression: the primary's and EACH judge's resolved snapshot must
         land in the cell model_version. Previously tasks.py dropped
@@ -134,6 +147,7 @@ class TestMultiJudgeDispute:
         assert scorecard.get_stat(dc, "gpt-4").model_version == "gpt-4-0613"
         assert scorecard.get_stat(dc, "gemini").model_version == "gemini-2.5-pro-002"
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_panel_kept_primary(self, scorecard):
         """Primary said exploitable; 1 judge dissented but the other
         agreed. With 3 voters (primary + 2 judges) and 2-vs-1
@@ -161,6 +175,7 @@ class TestMultiJudgeDispute:
         assert _stat(scorecard, dc, "gpt-4",       EventType.JUDGE_REVIEW) == (1, 0)
         assert _stat(scorecard, dc, "gemini",      EventType.JUDGE_REVIEW) == (0, 1)
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_minority_reasoning_captured(self, scorecard):
         """Dissenter's reasoning attached to disagreement-samples log."""
         results = {"f1": {
@@ -250,6 +265,7 @@ class TestAgreedSkipped:
 
 
 class TestIsolationFromGate:
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_does_not_pollute_cheap_short_circuit(self, scorecard):
         # Pre-seed cheap-tier counter.
         for _ in range(20):
@@ -345,6 +361,7 @@ class TestAbstentions:
     applies). Abstainers never join the tie computation and never
     receive a JUDGE_REVIEW event."""
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_abstainer_gets_no_event_on_real_majority(self, scorecard):
         """Judges [True, True, None] vs primary False: JudgeTask's
         abstention-aware tally finalises exploitable on a real 2-1
@@ -378,6 +395,7 @@ class TestAbstentions:
         # The abstaining judge cast no vote — no cell, no event.
         assert scorecard.get_stat(dc, "mistral") is None
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_junk_judge_vote_is_an_abstention(self, scorecard):
         """A judge whose is_exploitable is a non-bool shape ("yes")
         cast no readable vote. Pre-fix the `is not None` filter kept
@@ -489,6 +507,7 @@ class TestAbstentions:
         for model in ("claude-opus", "gpt-5", "gemini"):
             assert scorecard.get_stat("agentic:py/sql-injection", model) is None
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_abstention_negative_majority_direction(self, scorecard):
         """Mirror direction: judges [False, False, None] vs primary
         True — a real 2-1 not-exploitable majority. Primary
@@ -540,6 +559,7 @@ class TestAbstentions:
         assert n == 0
         assert scorecard.get_stat("agentic:py/sql-injection", "claude-opus") is None
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_abstention_unmasks_tie_into_majority_both_ways(self, scorecard):
         """Judges [False, None, True, True] vs primary True: voting
         panel is 3-1 exploitable (abstainer coerced to False would
@@ -574,6 +594,7 @@ class TestAbstentions:
 
 
 class TestPanelTieMajority:
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_clear_majority_still_records(self, scorecard):
         """3-vs-1 panel: every voter is scored against the majority."""
         results = {"f1": {
@@ -627,6 +648,7 @@ class TestAbstainedPrimarySnapshot:
             primary_verdicts_before_judge={"f1": primary_snap},
         )
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_abstained_primary_gets_no_event_judges_still_score(self, scorecard):
         n = self._record(
             scorecard,
@@ -668,6 +690,7 @@ class TestAbstainedPrimarySnapshot:
         )
         assert n == 0
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_voting_primary_unchanged(self, scorecard):
         """Control: a primary that actually voted keeps scoring
         exactly as before."""
@@ -690,6 +713,7 @@ class TestUnattributablePrimarySkipped:
     VOTE still counts toward the tie computation; only the event is
     skipped, and the judges still grade."""
 
+    @pytest.mark.usefixtures("_owned_judge_scorecard_metadata")
     def test_no_analysed_by_skips_primary_event_keeps_judges(
         self, tmp_path,
     ):
