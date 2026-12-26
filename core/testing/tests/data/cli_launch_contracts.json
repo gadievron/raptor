@@ -63,7 +63,6 @@
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
-    ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
     ".github/tests/test_container_sbom_reporting_workflow.py": "9df98508883c0db58c84056587226cfdfdb0e2c4d656b2ea2520a20f671e8d2f",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
@@ -5756,14 +5755,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_container_chromium.py:test_confined_check_exercises_both_policies_with_disposable_state: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_container_npm_notices.py",
-      "scope": "",
-      "signature": "29494f4d426d64d6fa1cb66e06c0eb95bf3e66c84f623a777e0d88a9aa885bf0",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_container_npm_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_container_python_notices.py",
