@@ -286,7 +286,7 @@ class PathSMTResult:
             self.wp_complete is True
             and type(self.feasible) is bool
             and self.smt_available is True
-            and not self.unknown
+            and not list.__len__(self.unknown)
         )
 
 
