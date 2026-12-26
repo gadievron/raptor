@@ -1073,7 +1073,7 @@ def _reap(now: float | None) -> list[Path]:
     return reaped
 
 
-def reap_dead_pid_dirs(root: Path, prefix: str, *, keep: int = 0,
+def _reap_dead_pid_dirs_guarded(root: Path, prefix: str, *, keep: int = 0,
                        pid_suffix: bool = False) -> list[Path]:
     """Remove ``<prefix><pid>`` dirs under *root* whose pid is dead.
 

@@ -256,8 +256,8 @@ def _apply_platform_emulation(config):
         # the session gone (the reaper gates the verdict: root pid
         # namespace only, mtime age floor); keep=3 preserves pytest's
         # post-mortem retention semantics at the root level.
-        from core.run.tmp_reaper import reap_dead_pid_dirs
-        reap_dead_pid_dirs(tmp_root, "raptor-pytest-emu-", keep=3)
+        from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
+        _reap_dead_pid_dirs_guarded(tmp_root, "raptor-pytest-emu-", keep=3)
         basetemp = (
             tmp_root
             / f"raptor-pytest-emu-{os.getpid()}"
@@ -1222,10 +1222,10 @@ def _sweep_dead_session_scratch(config) -> None:
     TMPDIR, but bare-session leaks live in the real /tmp)."""
     if getattr(config, "workerinput", None) is not None:
         return
-    from core.run.tmp_reaper import reap_dead_pid_dirs
+    from core.run.tmp_reaper import _reap_dead_pid_dirs_guarded
     for root in _scratch_sweep_roots():
         if root.is_dir():
-            reap_dead_pid_dirs(root, "raptor-pytest-", pid_suffix=True)
+            _reap_dead_pid_dirs_guarded(root, "raptor-pytest-", pid_suffix=True)
 
 
 def _scratch_sweep_roots() -> "set[Path]":
