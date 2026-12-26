@@ -416,6 +416,7 @@ class TestExtractFunctions:
 # ── Build Inventory ─────────────────────────────────────────────────
 
 class TestBuildInventory:
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_basic_inventory(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
@@ -428,6 +429,7 @@ class TestBuildInventory:
         assert inv["total_functions"] == 2
         assert (tmp_path / "out" / "checklist.json").exists()
 
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_sha256_present(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
@@ -437,6 +439,7 @@ class TestBuildInventory:
         assert inv["files"][0]["sha256"]
         assert len(inv["files"][0]["sha256"]) == 64  # SHA-256 hex length
 
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_checked_by_is_list(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
@@ -447,6 +450,7 @@ class TestBuildInventory:
         assert isinstance(func["checked_by"], list)
         assert func["checked_by"] == []
 
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_exclusion_recording(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
@@ -471,6 +475,7 @@ class TestBuildInventory:
             f"expected pruned 'tests/' dir record, got {excluded_paths!r}"
         )
 
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_generated_file_excluded_when_corroborated(self, tmp_path):
         """Marker + generated-shaped name: excluded as before."""
         src = tmp_path / "src"
@@ -494,6 +499,7 @@ class TestBuildInventory:
         excluded_reasons = [e["reason"] for e in inv["excluded_files"]]
         assert "generated_file" in excluded_reasons
 
+    @pytest.mark.usefixtures("_owned_python_inventory_metadata")
     def test_uncorroborated_marker_stays_in_inventory(self, tmp_path):
         """The in-file marker is target-controlled text: alone (normal
         name, normal location) it must NOT buy exclusion — one planted
@@ -2402,3 +2408,13 @@ class TestDrainFutures:
             )
         assert stalled == set()
         assert sorted(outcomes) == ["error", "ok"]
+
+
+@pytest.fixture
+def _owned_python_inventory_metadata(_isolated_home_stores):
+    """Retire the selected Python builders' own final-XDG metadata."""
+    import os
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
