@@ -384,3 +384,13 @@ for file in $TEST_FILES; do
       ;;
   esac
 done
+structured_cache_thread_deselect=()
+for file in $TEST_FILES; do
+  if [ "$file" = core/llm/tests/test_structured_response_cache.py ]; then
+    structured_cache_thread_deselect=(
+      "--deselect=core/llm/tests/test_structured_response_cache.py::test_concurrent_same_key_dedupes_to_one_provider_call"
+      "--deselect=core/llm/tests/test_structured_response_cache.py::test_concurrent_distinct_keys_run_in_parallel"
+    )
+    break
+  fi
+done

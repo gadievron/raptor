@@ -379,7 +379,7 @@ jobs:
             --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire" \
             --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
             --junitxml="$RUNNER_TEMP/pytest-fast.xml" \
-            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${key_metadata_deselect[@]}" "${journal_append_deselect[@]}" "${journal_append_thread_deselect[@]}" "${journal_checkpoint_deselect[@]}" "${journal_slim_deselect[@]}" "${resume_terminal_deselect[@]}" "${journal_index_outage_deselect[@]}" "${binary_autodetect_deselect[@]}" "${witness_store_deselect[@]}" "${writer_fifo_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
+            -n auto --dist worksteal "${key_deselect[@]}" "${detector_deselect[@]}" "${pristine_deselect[@]}" "${findings_deselect[@]}" "${witness_writer_deselect[@]}" "${dark_verify_deselect[@]}" "${models_config_deselect[@]}" "${frame_preparation_deselect[@]}" "${direct_loader_deselect[@]}" "${key_metadata_deselect[@]}" "${journal_append_deselect[@]}" "${journal_append_thread_deselect[@]}" "${journal_checkpoint_deselect[@]}" "${journal_slim_deselect[@]}" "${resume_terminal_deselect[@]}" "${journal_index_outage_deselect[@]}" "${structured_cache_thread_deselect[@]}" "${binary_autodetect_deselect[@]}" "${witness_store_deselect[@]}" "${writer_fifo_deselect[@]}" "${metadata_capacity_deselect[@]}" "${orchestration_owner_deselect[@]}" "${native_route_controls_deselect[@]}" "${witness_deselect[@]}" $TEST_FILES || rc=$?
           # Affected files may contain only slow/integration cases, owned by
           # their separate tiers. Preserve every other pytest failure status.
           if [ "$rc" -eq 5 ]; then
@@ -1294,6 +1294,81 @@ jobs:
           path: |
             ${{ runner.temp }}/pytest-binary-autodetect-fresh-*.xml
             ${{ runner.temp }}/pytest-binary-autodetect-fresh-pids.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run process-isolated structured cache thread controls (affected batch)
+        id: structured_cache_thread_fresh_tests
+        if: ${{ !cancelled() }}
+        env:
+          TEST_FILES: ${{ matrix.files }}
+        run: |
+          source $VENV_PATH/bin/activate
+          set -f
+          selected=false
+          for file in $TEST_FILES; do
+            if [ "$file" = core/llm/tests/test_structured_response_cache.py ]; then
+              selected=true
+            fi
+          done
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          if [ "$selected" != true ]; then
+            exit 0
+          fi
+          selectors=(
+            "core/llm/tests/test_structured_response_cache.py::test_concurrent_same_key_dedupes_to_one_provider_call"
+            "core/llm/tests/test_structured_response_cache.py::test_concurrent_distinct_keys_run_in_parallel"
+          )
+          rc=0
+          index=0
+          pids="$RUNNER_TEMP/pytest-structured-cache-thread-fresh-pids.txt"
+          : > "$pids"
+          for selector in "${selectors[@]}"; do
+            RAPTOR_MAX_TEST_SECONDS=10 \
+            RAPTOR_MAX_SESSION_SECONDS=300 \
+              python -m pytest -p core.testing.llm_tripwire \
+              --llm-tripwire-dir "$RUNNER_TEMP/llm-tripwire/structured-cache-thread-fresh-$index" \
+              --llm-tripwire-host-dir "$RUNNER_TEMP/llm-hosts" \
+              -n 0 "$selector" \
+              --junitxml="$RUNNER_TEMP/pytest-structured-cache-thread-fresh-$index.xml" &
+            pid=$!
+            printf '%s\n' "$pid" >> "$pids"
+            wait "$pid" || rc=$?
+            index=$((index + 1))
+          done
+          if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+          root = Path(sys.argv[1])
+          selectors = sys.argv[2:]
+          pids = (root / "pytest-structured-cache-thread-fresh-pids.txt").read_text().splitlines()
+          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
+          for index, selector in enumerate(selectors):
+              module, *classes, name = selector.split("::")
+              cases = list(ET.parse(root / f"pytest-structured-cache-thread-fresh-{index}.xml").getroot().iter("testcase"))
+              assert len(cases) == 1, (selector, len(cases))
+              case = cases[0]
+              classname = ".".join([module.removesuffix(".py").replace("/", "."), *classes])
+              assert (case.get("classname"), case.get("name")) == (classname, name)
+              assert not any(case.find(tag) is not None for tag in ("skipped", "failure", "error")), selector
+          PYCODE
+          then
+            if [ "$rc" -eq 0 ]; then
+              rc=1
+            fi
+          fi
+          exit "$rc"
+
+      - name: Upload process-isolated structured cache thread results
+        if: ${{ always() && steps.structured_cache_thread_fresh_tests.outputs.selected == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-structured-cache-thread-fresh-${{ matrix.batch }}-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-structured-cache-thread-fresh-*.xml
+            ${{ runner.temp }}/pytest-structured-cache-thread-fresh-pids.txt
           if-no-files-found: error
           retention-days: 7
 
