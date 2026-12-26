@@ -226,7 +226,7 @@
     "core/audit/measurement.py::format_evaluation::unsanitised_llm_value::vuln_type": {
       "note": "prompt-construction lane, not an operator terminal/report lane \u2014 input-side envelope territory"
     },
-    "core/audit/mechanical_gates.py::format_constant_dangerous_calls::unsanitised_llm_value::line": {
+    "core/audit/mechanical_gates.py::_format_constant_dangerous_calls::unsanitised_llm_value::line": {
       "note": "prompt/context construction \u2014 integer line-number field rendered into an LLM prompt block; the string fields on the same line route through defend_prompt_field"
     },
     "core/audit/member_copy_observation.py::_text::sanitiser_shadow::_text": {

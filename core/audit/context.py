@@ -2030,16 +2030,16 @@ def format_context_for_prompt(
         ))
 
     if ctx.get("feeds_security_decision"):
-        from .mechanical_gates import format_security_decision_for_context
-        sd_text = format_security_decision_for_context(True)
+        from .mechanical_gates import _format_security_decision_for_context
+        sd_text = _format_security_decision_for_context(True)
         if sd_text:
             sections.append(PromptSection(
                 "feeds_security_decision", "\n" + sd_text, 1,
             ))
 
     if ctx.get("constant_dangerous_calls"):
-        from .mechanical_gates import format_constant_dangerous_calls
-        cdc_text = format_constant_dangerous_calls(
+        from .mechanical_gates import _format_constant_dangerous_calls
+        cdc_text = _format_constant_dangerous_calls(
             ctx["constant_dangerous_calls"],
         )
         if cdc_text:
@@ -2048,16 +2048,16 @@ def format_context_for_prompt(
             ))
 
     if ctx.get("type_constraints"):
-        from .mechanical_gates import format_type_constraints
-        tc_text = format_type_constraints(ctx["type_constraints"])
+        from .mechanical_gates import _format_type_constraints
+        tc_text = _format_type_constraints(ctx["type_constraints"])
         if tc_text:
             sections.append(PromptSection(
                 "type_constraints", "\n" + tc_text, 2,
             ))
 
     if ctx.get("universal_preconditions"):
-        from .mechanical_gates import format_universal_preconditions
-        up_text = format_universal_preconditions(
+        from .mechanical_gates import _format_universal_preconditions
+        up_text = _format_universal_preconditions(
             ctx["universal_preconditions"],
         )
         if up_text:

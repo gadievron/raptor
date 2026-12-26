@@ -17,9 +17,9 @@ from core.audit.mechanical_gates import (
     extract_type_constraints,
     format_callee_defenses,
     format_provenance_for_context,
-    format_security_decision_for_context,
-    format_type_constraints,
-    format_universal_preconditions,
+    _format_security_decision_for_context,
+    _format_type_constraints,
+    _format_universal_preconditions,
     sort_callers_by_constraint,
 )
 
@@ -299,16 +299,16 @@ class TestBuildFeedsSecurityMap:
 
 class TestFormatSecurityDecisionForContext:
     def test_with_callees(self):
-        text = format_security_decision_for_context(True, ["check_access", "verify_token"])
+        text = _format_security_decision_for_context(True, ["check_access", "verify_token"])
         assert "SECURITY CALL-GRAPH HINT" in text
         assert "check_access" in text
 
     def test_without_callees(self):
-        text = format_security_decision_for_context(True)
+        text = _format_security_decision_for_context(True)
         assert "SECURITY CALL-GRAPH HINT" in text
 
     def test_not_feeds_returns_empty(self):
-        assert format_security_decision_for_context(False) == ""
+        assert _format_security_decision_for_context(False) == ""
 
 
 # ── D: Constant argument detection ──
@@ -546,7 +546,7 @@ class TestFormatUniversalPreconditions:
             "param": "path", "conditions": "not empty, no ..",
             "n_callers": "4", "arg_verified": "true",
         }]
-        text = format_universal_preconditions(preconds)
+        text = _format_universal_preconditions(preconds)
         assert "ALL 4 callers" in text
         assert "CANNOT reach" in text
         assert "path" in text
@@ -555,12 +555,12 @@ class TestFormatUniversalPreconditions:
         # No arg_verified field (legacy shape) — must not render the
         # definitive suppression instruction.
         preconds = [{"param": "path", "conditions": "not empty", "n_callers": "4"}]
-        text = format_universal_preconditions(preconds)
+        text = _format_universal_preconditions(preconds)
         assert "CANNOT" not in text
         assert "path" in text
 
     def test_empty(self):
-        assert format_universal_preconditions([]) == ""
+        assert _format_universal_preconditions([]) == ""
 
 
 # ── E-4: Type constraint extraction ──
@@ -775,13 +775,13 @@ class TestTypeConstraintPatternFloodPerformance:
 class TestFormatTypeConstraints:
     def test_format_output(self):
         constraints = [{"param": "n", "type": "int", "constraint_note": "numeric"}]
-        text = format_type_constraints(constraints)
+        text = _format_type_constraints(constraints)
         assert "TYPE CONSTRAINTS" in text
         assert "`n`" in text
         assert "`int`" in text
 
     def test_empty(self):
-        assert format_type_constraints([]) == ""
+        assert _format_type_constraints([]) == ""
 
 
 class TestRustRefTypeDetection:
@@ -894,7 +894,7 @@ class TestUniversalPreconditionArgVerification:
         result = detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
-        text = format_universal_preconditions(result)
+        text = _format_universal_preconditions(result)
         assert "CANNOT" not in text
         assert "observation" in text.lower()
 
@@ -906,7 +906,7 @@ class TestUniversalPreconditionArgVerification:
         result = detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "true"
-        text = format_universal_preconditions(result)
+        text = _format_universal_preconditions(result)
         assert "CANNOT reach" in text
 
     def test_missing_call_site_downgrades_to_observation(self):
@@ -917,7 +917,7 @@ class TestUniversalPreconditionArgVerification:
         result = detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
-        assert "CANNOT" not in format_universal_preconditions(result)
+        assert "CANNOT" not in _format_universal_preconditions(result)
 
     def test_attribute_of_other_object_not_matched(self):
         # `obj.size` is not the caller's guarded local `size`.

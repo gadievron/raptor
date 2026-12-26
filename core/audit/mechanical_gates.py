@@ -389,7 +389,7 @@ def build_feeds_security_map(
     return frozenset(feeds)
 
 
-def format_security_decision_for_context(
+def _format_security_decision_for_context(
     feeds_security: bool,
     security_callees: list[str] | None = None,
 ) -> str:
@@ -468,7 +468,7 @@ def detect_constant_dangerous_calls(
     return results
 
 
-def format_constant_dangerous_calls(
+def _format_constant_dangerous_calls(
     const_calls: list[dict[str, Any]],
 ) -> str:
     """Format gate-D annotations for LLM context injection.
@@ -714,7 +714,7 @@ def detect_universal_preconditions(
     when every such caller's recorded call site actually passes the
     guarded name as an argument.  Only arg-verified entries are a
     definitive structural constraint — the rest render observation-
-    grade (see ``format_universal_preconditions``).
+    grade (see ``_format_universal_preconditions``).
     """
     if not callers or not taint_summaries:
         return []
@@ -776,7 +776,7 @@ def detect_universal_preconditions(
     return results
 
 
-def format_universal_preconditions(
+def _format_universal_preconditions(
     preconditions: list[dict[str, str]],
 ) -> str:
     """Format universal precondition annotations for LLM context.
@@ -851,7 +851,7 @@ def extract_type_constraints(
     return []
 
 
-def format_type_constraints(constraints: list[dict[str, str]]) -> str:
+def _format_type_constraints(constraints: list[dict[str, str]]) -> str:
     """Param and type names derive from analysed source — rendered
     through ``defend_prompt_field`` like every repo-derived field."""
     if not constraints:
