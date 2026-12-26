@@ -207,7 +207,7 @@ class Rejection:
                 f"omit the rejection entirely (for precedence-mixed "
                 f"expressions, which the parser now accepts).",
                 DeprecationWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
 
 
