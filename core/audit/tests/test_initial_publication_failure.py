@@ -10,6 +10,7 @@ from core.audit.journal import load_entries
 from core.audit.shared_state import SharedState
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("use_collector", [False, True], ids=["standalone", "collector"])
 @pytest.mark.parametrize("failure", ["none", "journal", "telemetry", "mismatched_ack"])
 def test_replacement_requires_ack_without_losing_prior_or_spend(
