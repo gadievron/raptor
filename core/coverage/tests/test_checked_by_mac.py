@@ -35,6 +35,11 @@ def _isolated_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_checked_by_metadata(_isolated_key, request):
+    request.getfixturevalue("_owned_coverage_key_metadata")
+
+
 def _store(tmp_path: Path) -> CoverageStore:
     return CoverageStore(tmp_path / "coverage.json", target="zip:abc")
 
@@ -66,6 +71,7 @@ def _authentic(tmp_path: Path) -> dict[str, Any]:
     return cl
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_verified_claim_imports_at_full_label(tmp_path: Path) -> None:
     """Round trip: a claim minted by update_coverage imports under its
     own label — write→read semantics unchanged for authenticated rows."""
@@ -91,6 +97,7 @@ def test_forged_row_demotes_loudly_and_run_continues(
     assert "1 unstamped" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_tampered_row_demotes_and_is_counted_distinctly(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -106,6 +113,7 @@ def test_tampered_row_demotes_and_is_counted_distinctly(
     assert "1 tampered" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_relabelled_token_demotes(tmp_path: Path) -> None:
     """A token minted for one label must not authenticate a
     higher-authority label pasted next to it."""
@@ -157,6 +165,7 @@ def test_non_review_grade_labels_import_unchanged(
     assert "machine tier" not in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_mixed_checklist_tiers_per_claim(tmp_path: Path) -> None:
     """Verified and forged claims in one checklist tier independently."""
     s = _store(tmp_path)
@@ -173,6 +182,7 @@ def test_mixed_checklist_tiers_per_claim(tmp_path: Path) -> None:
 # stale/unverifiable→demoted.
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_stale_replay_demotes_loudly(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -192,6 +202,7 @@ def test_stale_replay_demotes_loudly(
     assert "0 tampered" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_missing_source_demotes_stale(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -207,6 +218,7 @@ def test_missing_source_demotes_stale(
     assert "1 stale" in caplog.text
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_stripped_target_path_demotes_stale(tmp_path: Path) -> None:
     """``target_path`` rides in the same attacker-writable artifact as
     the claims — stripping it must not bypass the currency gate (the
@@ -219,6 +231,7 @@ def test_stripped_target_path_demotes_stale(tmp_path: Path) -> None:
     assert s.who_checked_function("a.c", 30, 60) == {f"{LABEL}:machine": "full"}
 
 
+@pytest.mark.usefixtures("_owned_checked_by_metadata")
 def test_stripped_file_sha_is_tampered_not_current(tmp_path: Path) -> None:
     """The entry's ``sha256`` is inside the MAC payload: stripping it
     to dodge the currency comparison invalidates the token itself."""
