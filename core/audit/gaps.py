@@ -3942,7 +3942,7 @@ def _verify_entries_fold(
             # a function review: they must neither suppress the
             # caller's function gap nor qualify for function verdict
             # reuse. Their own two-span staleness check lives in
-            # edge_review.reviewed_edge_keys.
+            # edge_review._reviewed_edge_keys.
             continue
         key = make_function_key(entry.file, entry.function)
         # These gates precede every credit path, including verified hashless

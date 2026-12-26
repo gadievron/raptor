@@ -158,7 +158,7 @@ def _span_of(spans: dict[str, list], file: str, name: str) -> tuple | None:
     return None
 
 
-def reviewed_edge_keys(
+def _reviewed_edge_keys(
     out_dir: Path | None,
     project_dir: Path | None,
     *,
@@ -236,7 +236,7 @@ def _compute_edge_gaps(
 ) -> list[dict[str, Any]]:
     """Unreviewed tier-1 obligations, deterministic order."""
     spans = item_spans(checklist)
-    reviewed = reviewed_edge_keys(
+    reviewed = _reviewed_edge_keys(
         out_dir, project_dir, target_path=target_path, spans=spans,
     )
     gaps = [
