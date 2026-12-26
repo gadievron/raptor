@@ -21,7 +21,7 @@ from core.audit.edge_review import (
     _build_edge_prompt,
     _compute_edge_gaps,
     _edge_callee_id,
-    edge_source_hash,
+    _edge_source_hash,
     run_edge_pass,
 )
 from core.coverage.journal import (
@@ -94,7 +94,7 @@ def _edge_entry(target, **over):
         "file": "routes.c",
         "function": "handle",
         "verdict": "clean",
-        "source_hash": edge_source_hash(
+        "source_hash": _edge_source_hash(
             target, "routes.c", (1, 3), "svc.c", (1, 3)),
         "line_start": 1,
         "line_end": 3,
@@ -116,12 +116,12 @@ class TestEdgeIdentity:
 
     def test_two_span_hash_covers_both_endpoints(self, tmp_path):
         target = _target(tmp_path)
-        before = edge_source_hash(
+        before = _edge_source_hash(
             target, "routes.c", (1, 3), "svc.c", (1, 3))
         assert before
         (target / "svc.c").write_text(
             _CALLEE_SRC.replace("exec", "exec2"), encoding="utf-8")
-        assert edge_source_hash(
+        assert _edge_source_hash(
             target, "routes.c", (1, 3), "svc.c", (1, 3)) != before
 
 
@@ -188,7 +188,7 @@ class TestEdgeFoldProvenance:
         target = _target(tmp_path)
         run = tmp_path / "run"
         run.mkdir()
-        real = edge_source_hash(
+        real = _edge_source_hash(
             target, "routes.c", (1, 3), "svc.c", (1, 3))
         append_entry(run, _edge_entry(target, source_hash=real[:1]))
         assert len(self._gaps(target, run)) == 1
@@ -333,7 +333,7 @@ class TestRunEdgePass:
         assert entry.edge_callee == "svc.c:run_query"
         assert entry.strategies == [EDGE_STRATEGY]
         # Two-span hash: matches a fresh recomputation.
-        assert entry.source_hash == edge_source_hash(
+        assert entry.source_hash == _edge_source_hash(
             target, "routes.c", (1, 3), "svc.c", (1, 3))
         # Second pass: nothing left to review (assertion 2 clears).
         summary2, _ = run_edge_pass(

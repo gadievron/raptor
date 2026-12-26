@@ -572,10 +572,10 @@ def append_journal_for_outcome(
             # concatenated) so drift in EITHER endpoint resurfaces
             # the edge. Empty when uncomputable — the entry then
             # journals without drift evidence, same as functions.
-            from .edge_review import edge_source_hash
+            from .edge_review import _edge_source_hash
             callee_span = gap.get("edge_callee_span") or ()
             if (gap.get("edge_callee_file") and len(callee_span) == 2):
-                source_hash = edge_source_hash(
+                source_hash = _edge_source_hash(
                     target_path,
                     outcome.file,
                     (gap.get("line_start", 0), gap.get("line_end")

@@ -118,13 +118,13 @@ def _edge_callee_id(callee_file: str, callee: str) -> str:
     return f"{encode_key_file(callee_file)}:{callee}"
 
 
-def edge_key(rec: dict[str, Any]) -> str:
+def _edge_key(rec: dict[str, Any]) -> str:
     """The journal ``entry.key`` an obligation's review will carry."""
     base = make_function_key(rec["caller_file"], rec["caller"])
     return f"{base}->{_edge_callee_id(rec['callee_file'], rec['callee'])}"
 
 
-def edge_source_hash(
+def _edge_source_hash(
     target_path: Path,
     caller_file: str,
     caller_span: tuple[int, int],
@@ -212,7 +212,7 @@ def _reviewed_edge_keys(
             caller_span = _span_of(spans, entry.file, entry.function)
             callee_span = _span_of(spans, cfile, cname)
             if caller_span and callee_span:
-                current = edge_source_hash(
+                current = _edge_source_hash(
                     Path(target_path), entry.file, caller_span,
                     cfile, callee_span,
                 )
@@ -241,7 +241,7 @@ def _compute_edge_gaps(
     )
     gaps = [
         rec for rec in obligations.get("tier1", [])
-        if edge_key(rec) not in reviewed
+        if _edge_key(rec) not in reviewed
     ]
     gaps.sort(key=lambda r: (
         r.get("caller_file") or "", r.get("caller") or "",
@@ -617,7 +617,7 @@ def run_edge_pass(
                 result = defang_model_fields(drop_pipeline_owned(result))
             except Exception:  # noqa: BLE001 — one edge failing must not kill the pass
                 logger.warning(
-                    "edge review failed for %s", edge_key(rec), exc_info=True,
+                    "edge review failed for %s", _edge_key(rec), exc_info=True,
                 )
                 return {"errors": 1}
         finally:
@@ -670,7 +670,7 @@ def run_edge_pass(
             commit_fn(config, outcome, gap)
         except Exception:  # noqa: BLE001
             logger.warning("edge outcome commit failed for %s",
-                           edge_key(rec), exc_info=True)
+                           _edge_key(rec), exc_info=True)
             delta["errors"] = 1
             return delta
         delta["reviewed"] = 1

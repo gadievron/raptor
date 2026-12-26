@@ -186,7 +186,7 @@
     "core/audit/tests/test_discovery.py": "7e1339f4017493d0b44cb3d7106270e954fabef7a6c0fdd9ed6fb3b8389fbe37",
     "core/audit/tests/test_e2e.py": "c469fdf6acf6d0a3665720aa8226497972986ca5ade7af35093500f3f01a440c",
     "core/audit/tests/test_e2e_orchestrator_signals.py": "84c815355699b7b14c7fcf8c5dc4ace8fe7c64acb51583524691b93d9e0a479b",
-    "core/audit/tests/test_edge_review.py": "282227a1bb43e702a905f3fe3ff684a57c9a3b6d1d570df22312c3ec31bd5dff",
+    "core/audit/tests/test_edge_review.py": "af1bf9d03b3501f1dbc787de96b19cbbaf716cae5b63bc389d17d274e467b884",
     "core/audit/tests/test_empty_inventory_guard.py": "9bf6eb5c54ba6cc6bfbfea51a905aa5f4e2cbaeb6ca9ff17ab5e588eaa65876d",
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
