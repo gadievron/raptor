@@ -1450,11 +1450,8 @@ class ReviewOutcome:
     caller_attributed: bool = False
     attributed_caller: str = ""
     _propagated: bool = field(default=False, repr=False)
-    # Transient bookkeeping: this outcome was already offered to an
-    # incremental-promotion cadence tick. Identity-keyed on the
-    # object (never an index) because chain re-reviews REMOVE list
-    # entries mid-loop — an index window rescans shifted items
-    # (duplicate non-memoized tool dispatch) or skips fresh ones.
+    # Preserve the field's layout for existing outcome material contracts.
+    # Cadence bookkeeping belongs to OrchestratorResult instead.
     _incr_ticked: bool = field(default=False, repr=False, compare=False)
     weaknesses: list[dict[str, Any]] | None = None
     # In-memory source stamps only. Explicit journal/export projections omit
@@ -1853,11 +1850,14 @@ class OrchestratorResult:
         default_factory=_threading.Lock,
         repr=False,
     )
-    # Incremental-promotion cadence state: a single-flight guard so
-    # overlapping critique boundaries from parallel workers never run
-    # two ticks at once (a busy tick's window folds into the next —
-    # per-outcome ``_incr_ticked`` markers key the window, so nothing
-    # is lost or rescanned when the list mutates between ticks).
+    # Incremental-promotion cadence state. Keep strong references to the
+    # examined outcomes so object-id reuse cannot mark a new outcome as seen.
+    _incremental_ticked: dict[int, ReviewOutcome] = field(
+        default_factory=dict,
+        repr=False,
+        compare=False,
+    )
+    # A busy tick leaves its window for the next single-flight pass.
     _incremental_tick_lock: _threading.Lock = field(
         default_factory=_threading.Lock,
         repr=False,
@@ -28933,7 +28933,7 @@ def _incremental_promotion_tick(
         return 0
     try:
         with result._lock:
-            # Marker-keyed window (never an index range): chain
+            # Identity-keyed window (never an index range): chain
             # re-reviews remove() entries mid-loop, so index windows
             # drift — rescanning already-ticked items (duplicate
             # non-memoized tool dispatch) or skipping fresh ones.
@@ -28945,10 +28945,10 @@ def _incremental_promotion_tick(
                 (j, o)
                 for j, o in enumerate(result.outcomes)
                 if o.status == "suspicious"
-                and not o._incr_ticked
+                and result._incremental_ticked.get(id(o)) is not o
             ]
             for _j, _o in candidates:
-                _o._incr_ticked = True
+                result._incremental_ticked[id(_o)] = _o
         promoted_n = 0
         # On-demand synthesis requests are collected and DISCARDED:
         # the LLM-backed step must fire once, at finalization, under
@@ -37730,6 +37730,19 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
     return published
 
 
+def _callee_initial_participant_deferral(participants: tuple[ReviewOutcome, ...]) -> str | None:
+    """Name the participant shape the original callee issuer cannot accept."""
+    from .ordinary_primary_publication import _g_read, _ticket
+
+    for outcome in participants:
+        ticket = _ticket(outcome)
+        if ticket is None:
+            return "original_publication_unavailable"
+        if _g_read(ticket, "generation_projection") is not None:
+            return "later_generation_participant"
+    return None
+
+
 def _requeue_ready_callee_assessments(
     result, config, review_fn, *, checklist, context_map, fuzz_coverage, evidence_index,
     discovered_evidence, start_time, runtime, ready_joern_gaps=(), ready_live_sinks=None,
@@ -37775,6 +37788,34 @@ def _requeue_ready_callee_assessments(
             include_graph=config.propagate_constraints, target_root=config.target_path,
             original_declarations=original_declarations)
         if bundle is None:
+            continue
+        from .knowledge_resume_normal import original_normal_runtime
+
+        # The original issuer requires initial G publications. Other runtime
+        # adapters retain their own continuation admission path.
+        deferred = (
+            _callee_initial_participant_deferral((caller, *bundle.contributors))
+            if original_normal_runtime(config) is runtime else None
+        )
+        if deferred is not None:
+            from .review_availability import CALLEE_CONTINUATION_DEFERRED
+
+            logger.warning(
+                "callee continuation deferred for %s:%s: %s",
+                caller.file, caller.function, deferred,
+            )
+            if CALLEE_CONTINUATION_DEFERRED not in result.processing_limitations:
+                result.processing_limitations.append(CALLEE_CONTINUATION_DEFERRED)
+            try:
+                append_audit_log(config.out_dir, {
+                    "action": "callee_continuation_deferred",
+                    "file": caller.file,
+                    "function": caller.function,
+                    "line_start": caller.line,
+                    "reason": deferred,
+                })
+            except Exception:
+                logger.warning("failed to record callee continuation deferral", exc_info=True)
             continue
         from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
             _original_scalar_function_binding_current)
