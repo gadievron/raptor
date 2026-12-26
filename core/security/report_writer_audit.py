@@ -582,7 +582,7 @@ _REPORT_WRITER_FILES = (
     # sanitise_for_terminal grade.
     "core/build/build_detector.py",
     "core/audit/report.py",
-    # The per-function review-progress stream (format_progress_line):
+    # The per-function review-progress stream (_format_progress_line):
     # target-derived file/function names and verbatim announcement
     # bodies printed to the operator terminal by libexec/raptor-audit.
     "core/audit/_util.py",

@@ -685,7 +685,7 @@ def run_edge_pass(
             delta["suspicious"] = 1
         if on_progress is not None:
             try:
-                # 0-based: format_progress_line renders ``idx + 1``
+                # 0-based: _format_progress_line renders ``idx + 1``
                 # (the function loop's convention). Passing i+1 here
                 # double-incremented — the run printed [2/16]..[17/16].
                 on_progress(i, len(gaps), outcome)

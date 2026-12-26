@@ -357,7 +357,7 @@ STATUS_GLYPHS = {
 }
 
 
-def format_progress_line(idx: int, total: int, outcome: Any) -> str:
+def _format_progress_line(idx: int, total: int, outcome: Any) -> str:
     """Render one review-progress line for the operator stream.
 
     ``idx < 0`` is the protocol's "print body verbatim" channel used
