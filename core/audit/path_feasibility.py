@@ -236,7 +236,9 @@ def extract_conditions_from_annotation(
     """Extract conditions from annotation metadata and body."""
     conditions = []
 
-    cond_str = annotation_metadata.get("path_conditions", "")
+    cond_str = dict.get(annotation_metadata, "path_conditions", "")
+    if isinstance(cond_str, str):
+        cond_str = str.__str__(cond_str)
     if cond_str:
         for part in cond_str.split(";"):
             part = part.strip()
@@ -245,6 +247,8 @@ def extract_conditions_from_annotation(
                     text=part, source="annotation",
                 ))
 
+    if isinstance(annotation_body, str):
+        annotation_body = str.__str__(annotation_body)
     if annotation_body:
         conditions.extend(_extract_conditions_from_hypothesis(annotation_body))
 
