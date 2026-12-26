@@ -17,7 +17,7 @@ import core.llm.model_brokers as broker_registry
 from core.config import RaptorConfig
 from core.testing.module_bindings import patch_module_attribute
 from core.testing.pipes import pipes_for_setup
-from core.llm.model_brokers import MODEL_BROKERS, ModelBroker, load_model_brokers, read_broker_key
+from core.llm.model_brokers import MODEL_BROKERS, ModelBroker, _load_model_brokers, read_broker_key
 from core.llm.model_brokers.tests.broker_fixtures import TEST_BROKERS, register_test_brokers
 
 _EXAMPLE_BROKER = ModelBroker(
@@ -80,7 +80,7 @@ def test_mistral_is_a_direct_provider(monkeypatch):
 
 def test_bundled_catalog_is_valid():
     path = Path(broker_registry.__file__).with_name("registry.json")
-    assert load_model_brokers(path) == MODEL_BROKERS == ()
+    assert _load_model_brokers(path) == MODEL_BROKERS == ()
     assert broker_registry.BROKER_REGISTRY_ERROR is None
 
 
@@ -144,7 +144,7 @@ def test_registry_accepts_config_comments_and_preserves_urls(tmp_path):
   }]
 }
 ''')
-    broker, = load_model_brokers(path)
+    broker, = _load_model_brokers(path)
     assert broker.api_base == "https://example.invalid/v1"
 
 
@@ -162,7 +162,7 @@ def test_credential_suffix_and_auth_are_independent(tmp_path, monkeypatch, suffi
     entry = asdict(replace(_EXAMPLE_BROKER, credential_suffix=suffix, auth_scheme=scheme))
     path = tmp_path / "registry.json"
     path.write_text(json.dumps({"version": 1, "brokers": [entry]}))
-    broker, = load_model_brokers(path)
+    broker, = _load_model_brokers(path)
     assert broker.api_key_env == f"EXAMPLEBROKER_{suffix}"
     monkeypatch.setattr(auth, "MODEL_BROKERS", (broker,))
     monkeypatch.setenv(f"EXAMPLEBROKER_{suffix}", "test-secret")
@@ -205,7 +205,7 @@ def test_new_broker_builds_rule_from_json(tmp_path, monkeypatch):
                     upstream_base_url="https://example.invalid")
     path = tmp_path / "brokers.json"
     path.write_text(json.dumps({"version": 1, "brokers": [asdict(entry)]}))
-    monkeypatch.setattr(auth, "MODEL_BROKERS", load_model_brokers(path))
+    monkeypatch.setattr(auth, "MODEL_BROKERS", _load_model_brokers(path))
     monkeypatch.setenv(entry.api_key_env, "example-key")
     rule = auth.build_rules(auth.CredentialStore())[entry.name]
     assert rule.upstream_base_url == entry.upstream_base_url
@@ -220,7 +220,7 @@ def test_json_cannot_claim_a_python_environment_variable(tmp_path, monkeypatch):
     path = tmp_path / "registry.json"
     path.write_text(json.dumps({"version": 1, "brokers": [entry]}))
     with pytest.raises(ValueError, match="allowed fields"):
-        load_model_brokers(path)
+        _load_model_brokers(path)
     assert os.environ[name] == "python-owned"
 
 
@@ -230,7 +230,7 @@ def test_runtime_rejects_claiming_nvd_credential(tmp_path, monkeypatch):
     path = tmp_path / "registry.json"
     path.write_text(json.dumps({"version": 1, "brokers": [entry]}))
     with pytest.raises(ValueError, match="Python-owned.*NVD_API_KEY"):
-        load_model_brokers(path)
+        _load_model_brokers(path)
     # Defence in depth: construction without loading JSON cannot consume it.
     with pytest.raises(ValueError, match="Python-owned.*NVD_API_KEY"):
         read_broker_key(ModelBroker(**entry), consume=True)
@@ -262,7 +262,7 @@ def test_runtime_reserves_new_python_declarations_without_importing_them(tmp_pat
         asdict(replace(_EXAMPLE_BROKER, name="future_service")),
     ]}))
     with pytest.raises(ValueError, match="Python-owned.*FUTURE_SERVICE_API_KEY.*core/service.py.*:2"):
-        load_model_brokers(path)
+        _load_model_brokers(path)
 
 
 def test_broker_consumes_only_its_derived_credential(monkeypatch):
@@ -299,7 +299,7 @@ def test_invalid_entry_rejected(tmp_path, field, value):
     path = tmp_path / "brokers.json"
     path.write_text(json.dumps({"version": 1, "brokers": [entry]}))
     with pytest.raises(ValueError):
-        load_model_brokers(path)
+        _load_model_brokers(path)
 
 
 def test_duplicate_broker_rejected(tmp_path):
@@ -307,7 +307,7 @@ def test_duplicate_broker_rejected(tmp_path):
     path = tmp_path / "brokers.json"
     path.write_text(json.dumps({"version": 1, "brokers": [entry, entry]}))
     with pytest.raises(ValueError, match="duplicate broker name"):
-        load_model_brokers(path)
+        _load_model_brokers(path)
 
 
 @pytest.mark.parametrize("text", [
@@ -320,7 +320,7 @@ def test_invalid_registry_rejected(tmp_path, text):
     path = tmp_path / "brokers.json"
     path.write_text(text)
     with pytest.raises(ValueError):
-        load_model_brokers(path)
+        _load_model_brokers(path)
 
 
 @pytest.mark.parametrize("broker", TEST_BROKERS, ids=lambda b: b.name)
