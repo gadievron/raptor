@@ -229,6 +229,21 @@ by a refactor according to the [developer guidance](developers.md#refactors-and-
   CI-filter tests must still run their required assertions in the pytest-only
   lane; see [companion checks](developers.md#companion-checks-for-test-changes).
 
+- **Launch contracts and pure helper imports** — use ordinary imports for
+  tests that exercise an existing helper in process. When a local source
+  directory is needed, scope and restore the import path, verify the module's
+  file and import origin, and restore test patches before the next control.
+  This avoids a file-loader record and source fingerprint solely for loading
+  helper definitions. Keep file loaders where a test needs root-specific or
+  independently mutable modules; a shared cached module must preserve that
+  test's semantics before it can replace a private view.
+
+  Check the changed bindings with the launch-contract gate before retiring
+  obsolete loader records. Preserve remaining process-source witnesses,
+  including controls that start real owned children. Archive checksums,
+  dependency-cache identities and canonical runtime hash inputs retain their
+  existing integrity requirements.
+
 #### Deliberate keep-blocks (REVISIT)
 
 The miswiring baseline carries blocks of dead-code entries that were
