@@ -482,6 +482,7 @@ def build_llm_config_from_flags(
     from core.llm.config import (
         LLMConfig,
         _get_configured_models,
+        _entry_auth_resolvable,
         _model_config_from_entry,
     )
     from core.llm.model_data import PROVIDER_ENV_KEYS
@@ -556,7 +557,7 @@ def build_llm_config_from_flags(
                 entry["api_key"] = cfg_entry["api_key"]
                 break
         mc = _model_config_from_entry(entry)
-        if not mc.api_key:
+        if not _entry_auth_resolvable(mc):
             if not provider:
                 # Unrecognizable name and no configured entry matched it by
                 # name — fail loudly with the recognizable-id hint rather
