@@ -183,7 +183,10 @@ jobs:
           core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies
           core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length
-          core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"
+          core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable"
           sage_selected_nodes=""
           orchestration_owner_nodes="core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure
           core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched
@@ -204,7 +207,7 @@ jobs:
                 ;;
               "$codeql_floor_node") ;;
               "core/orchestration/tests/test_inventory_key_metadata_owner.py"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt") ;;
-              "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery") ;;
+              "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable") ;;
               *) witness_bulk_needed=true ;;
             esac
             case "$normalized" in
@@ -219,7 +222,7 @@ jobs:
             codeql_floor_selected=true
             witness_bulk_needed=true
           fi
-          # Select only the five declared cells covered by the original pytest target.
+          # Select only the eight declared cells covered by the original pytest target.
           for sage_node in $sage_nodes; do
             sage_selected=false
             if [ "$witness_had_target" = false ]; then
@@ -523,6 +526,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-6.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-6.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-7.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-7.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-8.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-8.xml"
+          fi
           if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
           fi
@@ -568,6 +580,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-6.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-6.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-7.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-7.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-8.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-8.xml"
+          fi
           if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
           fi
@@ -596,6 +617,9 @@ jobs:
             ${{ runner.temp }}/pytest-sage-fresh-3.xml
             ${{ runner.temp }}/pytest-sage-fresh-4.xml
             ${{ runner.temp }}/pytest-sage-fresh-5.xml
+            ${{ runner.temp }}/pytest-sage-fresh-6.xml
+            ${{ runner.temp }}/pytest-sage-fresh-7.xml
+            ${{ runner.temp }}/pytest-sage-fresh-8.xml
             ${{ runner.temp }}/pytest-sage-fresh.pid
             ${{ runner.temp }}/pytest-orchestration-owner-fresh-1.xml
             ${{ runner.temp }}/pytest-orchestration-owner-fresh-2.xml
@@ -680,7 +704,10 @@ jobs:
           core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies
           core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable
           core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length
-          core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"
+          core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error
+          core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable"
           sage_selected_nodes=""
           orchestration_owner_nodes="core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure
           core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched
@@ -701,7 +728,7 @@ jobs:
                 ;;
               "$codeql_floor_node") ;;
               "core/orchestration/tests/test_inventory_key_metadata_owner.py"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"|"core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt") ;;
-              "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery") ;;
+              "core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key"|"core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey"|"core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error"|"core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable") ;;
               *) witness_bulk_needed=true ;;
             esac
             case "$normalized" in
@@ -716,7 +743,7 @@ jobs:
             codeql_floor_selected=true
             witness_bulk_needed=true
           fi
-          # Select only the five declared cells covered by the original pytest target.
+          # Select only the eight declared cells covered by the original pytest target.
           for sage_node in $sage_nodes; do
             sage_selected=false
             if [ "$witness_had_target" = false ]; then
@@ -1017,6 +1044,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-6.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-6.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-7.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-7.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-8.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-8.xml"
+          fi
           if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
           fi
@@ -1058,6 +1094,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/pytest-sage-fresh-5.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-5.xml"
           fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-6.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-6.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-7.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-7.xml"
+          fi
+          if [ -f "$RUNNER_TEMP/pytest-sage-fresh-8.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-sage-fresh-8.xml"
+          fi
           if [ -f "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml" ]; then
             set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-1.xml"
           fi
@@ -1085,6 +1130,9 @@ jobs:
             ${{ runner.temp }}/pytest-sage-fresh-3.xml
             ${{ runner.temp }}/pytest-sage-fresh-4.xml
             ${{ runner.temp }}/pytest-sage-fresh-5.xml
+            ${{ runner.temp }}/pytest-sage-fresh-6.xml
+            ${{ runner.temp }}/pytest-sage-fresh-7.xml
+            ${{ runner.temp }}/pytest-sage-fresh-8.xml
             ${{ runner.temp }}/pytest-sage-fresh.pid
             ${{ runner.temp }}/pytest-orchestration-owner-fresh-1.xml
             ${{ runner.temp }}/pytest-orchestration-owner-fresh-2.xml
