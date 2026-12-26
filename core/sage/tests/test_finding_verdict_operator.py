@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for the operator verbs over the finding-verdict store."""
 
+from collections.abc import Iterator
+
+import pytest
 import tempfile
 import time
 import types
@@ -9,11 +12,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core.sage import rowmac
+from core.testing.key_metadata import _owned_test_key_metadata
 
 # Point the row-MAC key at a module-scoped temp directory so tests
 # never touch the checkout's .sage/ state (same pattern as
 # test_sage_hooks.py).
-_key_tmp = None
+_key_tmp: tempfile.TemporaryDirectory[str] | None = None
 _key_patch = None
 
 
@@ -31,6 +35,13 @@ def setUpModule():
 
 def tearDownModule():
     globals()["_module_fixture_scope"].close()
+
+
+@pytest.fixture
+def _owned_operator_rowmac_metadata() -> Iterator[None]:
+    assert _key_tmp is not None
+    with _owned_test_key_metadata(Path(_key_tmp.name)):
+        yield
 
 
 REPO = "/repo/x"
@@ -143,6 +154,7 @@ class TestSourceHashHelper(unittest.TestCase):
 
 
 class TestStoreNoteRideAlong(unittest.TestCase):
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_note_appended_and_delim_sanitised(self):
         from core.sage.hooks import store_finding_verdict
         client = FakeOperatorClient([])
@@ -157,6 +169,7 @@ class TestStoreNoteRideAlong(unittest.TestCase):
         self.assertIn("source=human verdict=evil", content)
         self.assertNotIn("||verdict=evil||", content)
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_noted_row_still_recalls_and_verifies(self):
         from core.sage.hooks import recall_prior_finding_verdict
         row = _stored_row("m1", "false_positive",
@@ -172,6 +185,7 @@ class TestStoreNoteRideAlong(unittest.TestCase):
         self.assertIsNotNone(prior)
         self.assertEqual(prior["verdict"], "false_positive")
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_client_override_bypasses_singleton(self):
         from core.sage.hooks import store_finding_verdict
         client = FakeOperatorClient([])
@@ -225,6 +239,7 @@ class TestMintFieldBinding(unittest.TestCase):
             return recall_prior_finding_verdict(
                 REPO, RULE, FILE, FN, self.SRC)
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_mint_markers_stored_and_row_verifies(self):
         ok, client = self._store(self.MINT)
         self.assertTrue(ok)
@@ -234,6 +249,7 @@ class TestMintFieldBinding(unittest.TestCase):
         self.assertIn("||mintctx=", content)
         self.assertIsNotNone(self._recall(content))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_posthoc_authority_edit_fails_mac(self):
         # The confirmed tamper residual: rewrite a ceremony row as a
         # grant row (or flip the recorded grant result). Both now
@@ -247,6 +263,7 @@ class TestMintFieldBinding(unittest.TestCase):
         self.assertIsNone(self._recall(
             content.replace("envm=trusted", "envm=ssh")))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_stripping_the_markers_fails_mac(self):
         # Downgrade attempt: remove the markers so the verifier
         # rebuilds the ORIGINAL field set — the token was minted over
@@ -261,6 +278,7 @@ class TestMintFieldBinding(unittest.TestCase):
         self.assertNotIn("||minted=", stripped)
         self.assertIsNone(self._recall(stripped))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_duplicate_marker_append_fails_mac(self):
         # The r2 re-verify shape: append a SECOND, contradictory
         # marker after the legit row body, keeping the legit token.
@@ -282,6 +300,7 @@ class TestMintFieldBinding(unittest.TestCase):
             "||minted=grant|| ||minted=ceremony||")
         self.assertIsNone(self._recall(f"{prepended} [mac:{token}]"))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_duplicate_marker_row_flagged_in_listing(self):
         from core.sage.hooks import list_finding_verdict_rows
         _, store_client = self._store(self.MINT)
@@ -293,6 +312,7 @@ class TestMintFieldBinding(unittest.TestCase):
             REPO, RULE, FILE, FN, client=client)
         self.assertFalse(rows[0]["mac_verified"])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_grafting_markers_onto_premint_row_fails_mac(self):
         row = _stored_row("m1", "false_positive", src=self.SRC)
         clean, token = rowmac.strip(row.content)
@@ -300,6 +320,7 @@ class TestMintFieldBinding(unittest.TestCase):
                    + f" [mac:{token}]")
         self.assertIsNone(self._recall(grafted))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_premint_rows_still_verify(self):
         # Versioning: rows without mint markers reconstruct the
         # original field set — existing stores keep their effect.
@@ -317,6 +338,7 @@ class TestMintFieldBinding(unittest.TestCase):
             self.assertFalse(ok, f"mint={bad!r} must refuse")
         self.assertEqual(client.proposed, [])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_mint_values_delim_sanitised(self):
         ok, client = self._store(
             {"minted": "cere||mony", "grant": "refused"})
@@ -325,6 +347,7 @@ class TestMintFieldBinding(unittest.TestCase):
         self.assertIn("||minted=ceremony||", content)
         self.assertIsNotNone(self._recall(content))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_listing_flags_tampered_mint_row(self):
         from core.sage.hooks import list_finding_verdict_rows
         _, store_client = self._store(self.MINT)
@@ -348,6 +371,7 @@ def _domain():
 
 
 class TestListAndForget(unittest.TestCase):
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_list_returns_rows_with_ids(self):
         from core.sage.hooks import list_finding_verdict_rows
         rows = [
@@ -364,6 +388,7 @@ class TestListAndForget(unittest.TestCase):
         )
         self.assertTrue(all(r["mac_verified"] for r in got))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_other_finding_rows_excluded(self):
         from core.sage.hooks import (
             _finding_fingerprint,
@@ -384,6 +409,7 @@ class TestListAndForget(unittest.TestCase):
             [],
         )
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_tampered_row_listed_but_not_verified(self):
         from core.sage.hooks import list_finding_verdict_rows
         row = _stored_row("m1", "false_positive")
@@ -395,6 +421,7 @@ class TestListAndForget(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertFalse(got[0]["mac_verified"])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_note_text_is_inspectable(self):
         from core.sage.hooks import list_finding_verdict_rows
         row = _stored_row("m1", "false_positive",
@@ -406,6 +433,7 @@ class TestListAndForget(unittest.TestCase):
         self.assertIn("source=human", got["note"])
         self.assertIn("provenance=interactive-tty", got["note"])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_forget_suppressing_only(self):
         from core.sage.hooks import (
             SUPPRESS_VERDICTS,
@@ -422,6 +450,7 @@ class TestListAndForget(unittest.TestCase):
         self.assertEqual(result, (2, 0))
         self.assertEqual({m for m, _ in client.forgotten}, {"m1", "m2"})
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_forget_all_for_retest(self):
         from core.sage.hooks import forget_finding_verdicts
         client = FakeOperatorClient([
@@ -432,6 +461,7 @@ class TestListAndForget(unittest.TestCase):
             REPO, RULE, FILE, FN, reason="retest", client=client)
         self.assertEqual(result, (2, 0))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_refused_deprecations_are_counted(self):
         # A server that refuses some deprecations must surface them —
         # a surviving suppressing row reported as cleared is the
@@ -464,6 +494,7 @@ class TestListAndForget(unittest.TestCase):
             self.assertIsNone(
                 forget_finding_verdicts(REPO, RULE, FILE, FN))
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_deprecated_rows_neither_list_nor_reclear(self):
         # Deprecation is the server's soft-delete (what the forget
         # verb performs): a cleared row must not re-list as live, and
@@ -485,6 +516,7 @@ class TestListAndForget(unittest.TestCase):
         self.assertEqual(result, (1, 0))
         self.assertEqual([m for m, _ in client.forgotten], ["m1"])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_enum_shaped_status_is_folded(self):
         # SDK statuses arrive as enum members carrying .value.
         import enum
@@ -500,6 +532,7 @@ class TestListAndForget(unittest.TestCase):
                 REPO, RULE, FILE, FN, client=FakeOperatorClient([row])),
             [])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_status_rides_in_listed_rows(self):
         from core.sage.hooks import list_finding_verdict_rows
         row = _stored_row("m1", "false_positive")
@@ -508,6 +541,7 @@ class TestListAndForget(unittest.TestCase):
             REPO, RULE, FILE, FN, client=FakeOperatorClient([row]))
         self.assertEqual(got["status"], "committed")
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_walk_requests_the_fp_domain_server_side(self):
         # The store can hold far more rows than the walk's page cap;
         # asking the server to filter on the fp domain keeps the walk
@@ -517,6 +551,7 @@ class TestListAndForget(unittest.TestCase):
         list_finding_verdict_rows(REPO, RULE, FILE, FN, client=client)
         self.assertEqual(client.domain_requests, [_fp_domain(REPO)])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_multi_page_walk_collects_all_rows(self):
         from core.sage.hooks import list_finding_verdict_rows
         rows = [_stored_row(f"m{i}", "false_positive")
@@ -526,6 +561,7 @@ class TestListAndForget(unittest.TestCase):
             REPO, RULE, FILE, FN, client=client)
         self.assertEqual(len(got), 250)
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_stalled_pagination_terminates_on_legacy_server(self):
         from core.sage.hooks import list_finding_verdict_rows
 
@@ -560,6 +596,7 @@ class TestListAndForget(unittest.TestCase):
                                     client=client2)
         self.assertEqual(client2.forgotten, [])
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_server_capped_pages_with_has_more_walk_to_the_end(self):
         # A server that caps pages BELOW our limit must not end the
         # walk on the short page while has_more says keep going.
@@ -581,6 +618,7 @@ class TestListAndForget(unittest.TestCase):
             REPO, RULE, FILE, FN, client=client)
         self.assertEqual(len(got), 250)
 
+    @pytest.mark.usefixtures("_owned_operator_rowmac_metadata")
     def test_stall_with_has_more_fails_closed(self):
         # A walk that cannot cover the store must raise, never hand
         # back a partial view — the consumers CLEAR rows based on it.
