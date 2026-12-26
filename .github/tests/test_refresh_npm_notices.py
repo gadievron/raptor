@@ -1,7 +1,8 @@
 """Offline checks for automatic package-manager notice updates."""
 import base64
 import hashlib
-import importlib.util
+import importlib
+import sys
 import io
 import json
 from pathlib import Path
@@ -12,9 +13,14 @@ import unittest
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parents[2] / ".devcontainer"
-SPEC = importlib.util.spec_from_file_location("refresh_npm_notices", HERE / "refresh-npm-notices.py")
-REFRESH = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(REFRESH)
+_expected_helper = (HERE / "refresh-npm-notices.py").resolve()
+with patch.object(sys, "path", [str(HERE), *sys.path]):
+    REFRESH = importlib.import_module("refresh-npm-notices")
+if REFRESH.__file__ is None or Path(REFRESH.__file__).resolve() != _expected_helper:
+    raise ImportError("npm notice refresher belongs to a different checkout")
+if (REFRESH.__spec__ is None or REFRESH.__spec__.origin is None
+        or Path(REFRESH.__spec__.origin).resolve() != _expected_helper):
+    raise ImportError("npm notice refresher has a foreign import origin")
 
 
 def archive_bytes(files):
