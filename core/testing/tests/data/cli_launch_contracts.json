@@ -61,7 +61,6 @@
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_apt_history_window.py": "fbbbc76c8e8459d393bb75382938172f3a0263eed4817c856f2e0980719a9f5f",
     ".github/tests/test_capture_container_evidence.py": "a8ede020682ca6d1a99b4442b37e4deeb7211a3ae1900b64b26a74764596fa25",
-    ".github/tests/test_cargo_notice_inventory.py": "b21367088b2f25019cd222b1269e548450c714d9b5d1ac869df2d886165dbc15",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
@@ -78,7 +77,6 @@
     ".github/tests/test_container_sbom_reporting_workflow.py": "ce1d5b80ed1a88bf90704b6577c39154d88f11ad6c67f332fbd910e84cd20f21",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
-    ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_duration_artifact_scope.py": "ffb90019c4a64c8f3ff436627d32aade80a6cdec6737562f79d439a51b96d34a",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
@@ -104,7 +102,6 @@
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
-    ".github/tests/test_pytest_workers.py": "784ca12d665f1fb59d185dcb8c815923987b17b8e8fce8324f5b7f68e57047ab",
     ".github/tests/test_red_green_glyph_census.py": "447413e7641b01347863a8f79088c62675ca680349b00ea3df76da53f7042d7c",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_member_variants.py": "694b8f75ebd811bd053b43523f08b7df47c1c62839bfaae0ebf931723e692bb7",
@@ -4477,22 +4474,6 @@
       "purpose": ".github/tests/test_capture_container_evidence.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/tests/test_cargo_notice_inventory.py",
-      "scope": "",
-      "signature": "bfea5201f2756815878ed78d3c629b9df2396acec6c1ccd3635c0aa71d7ea75d",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_cargo_notice_inventory.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_cargo_notice_inventory.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_cargo_notice_inventory.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
       "path": ".github/tests/test_changed_files_step.py",
       "scope": "TestCompareCapTruncation.test_at_cap_discards_list_for_full_dispatch",
       "signature": "56d37500bce8d892bffbf0fc09b6bb40a6ccc20531881e8707e13f31950eeb37",
@@ -5949,14 +5930,6 @@
       "purpose": ".github/tests/test_dead_public_exports.py:TestShippedTree.test_live_tree_passes_the_gate: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_debian_cargo_notices.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_debian_cargo_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
       "path": ".github/tests/test_dispatcher_h2_hermeticity.py",
       "scope": "TestDispatcherH2Hermeticity._run_leg",
       "signature": "33880c68270e204afac313974458bef79790c814f4e6675a6177676795929c62",
@@ -6659,14 +6632,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_prune_windows_helpers.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_pytest_workers.py",
-      "scope": "",
-      "signature": "54677c661fbcb9a57154217cf29fc72857fcb0d4758cb8392adcd0502c8a2fbd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_pytest_workers.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_red_green_glyph_census.py",

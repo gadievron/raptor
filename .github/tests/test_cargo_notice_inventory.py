@@ -1,6 +1,5 @@
 """Notice collection preserves source evidence without claiming runtime membership."""
 import hashlib
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -12,21 +11,36 @@ import pytest
 from core.testing.module_registry import module_registry_scope
 
 ROOT = Path(__file__).resolve().parents[2]
-DEBIAN_SPEC = importlib.util.spec_from_file_location("debian_cargo_notices", ROOT / ".devcontainer/debian_cargo_notices.py")
-SPEC = importlib.util.spec_from_file_location("cargo_notice_inventory", ROOT / ".devcontainer/cargo_notice_inventory.py")
-with module_registry_scope(DEBIAN_SPEC.name, SPEC.name) as modules:
-    debian = importlib.util.module_from_spec(DEBIAN_SPEC)
-    modules[DEBIAN_SPEC.name] = debian
-    tool = importlib.util.module_from_spec(SPEC)
-    modules[SPEC.name] = tool
-    DEBIAN_SPEC.loader.exec_module(debian)
-    SPEC.loader.exec_module(tool)
+with module_registry_scope('debian_cargo_notices', 'cargo_notice_inventory') as modules:
+    modules.pop("debian_cargo_notices", None)
+    modules.pop("cargo_notice_inventory", None)
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(ROOT / ".devcontainer"), *_original_sys_path]
+        import debian_cargo_notices as debian
+
+        _expected_tool = (ROOT / ".devcontainer/debian_cargo_notices.py").resolve()
+        if debian.__file__ is None or Path(debian.__file__).resolve() != _expected_tool:
+            raise ImportError("debian_cargo_notices resolved outside the repository")
+        if (debian.__spec__ is None or debian.__spec__.origin is None
+                or Path(debian.__spec__.origin).resolve() != _expected_tool):
+            raise ImportError("debian_cargo_notices has a foreign import origin")
+        import cargo_notice_inventory as tool
+
+        _expected_tool = (ROOT / ".devcontainer/cargo_notice_inventory.py").resolve()
+        if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_tool:
+            raise ImportError("cargo_notice_inventory resolved outside the repository")
+        if (tool.__spec__ is None or tool.__spec__.origin is None
+                or Path(tool.__spec__.origin).resolve() != _expected_tool):
+            raise ImportError("cargo_notice_inventory has a foreign import origin")
+    finally:
+        sys.path = _original_sys_path
 
 @pytest.fixture(scope="module", autouse=True)
 def _registered_helpers():
-    with module_registry_scope(DEBIAN_SPEC.name, SPEC.name) as modules:
-        modules[DEBIAN_SPEC.name] = debian
-        modules[SPEC.name] = tool
+    with module_registry_scope('debian_cargo_notices', 'cargo_notice_inventory') as modules:
+        modules['debian_cargo_notices'] = debian
+        modules['cargo_notice_inventory'] = tool
         yield
 
 
