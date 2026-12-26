@@ -315,13 +315,15 @@ def check_path_feasibility(
     Delegates to the validate-path SMT verb via run_smt_sweep.
     Returns a FeasibilityResult with the solver's verdict.
     """
-    if not conditions:
-        return FeasibilityResult(
-            feasible=None,
-            reasoning="no conditions to check",
-        )
-
+    condition_snapshot: list[PathCondition] = []
     try:
+        condition_snapshot = list(conditions)
+        conditions = condition_snapshot
+        if not conditions:
+            return FeasibilityResult(
+                feasible=None,
+                reasoning="no conditions to check",
+            )
         smt_conditions = [_condition_transport_payload(c) for c in conditions]
 
         from .sweep import run_smt_sweep
@@ -342,49 +344,53 @@ def check_path_feasibility(
         details = result.details or {}
         if result.errors:
             return FeasibilityResult(
-                conditions=list(conditions),
+                conditions=condition_snapshot,
                 reasoning=result.raw_output or "SMT path-condition query failed",
                 error="; ".join(result.errors),
             )
         if details.get("smt_available") is False:
             return FeasibilityResult(
-                conditions=list(conditions), reasoning="SMT solver unavailable",
+                conditions=condition_snapshot, reasoning="SMT solver unavailable",
             )
         partial = bool(details.get("unknown") or details.get("unknown_reasons"))
         if details.get("oracle_scope") == "supplied-predicates":
             feasible = details.get("feasible")
             return FeasibilityResult(
                 feasible=feasible if isinstance(feasible, bool) and not (feasible and partial) else None,
-                conditions=list(conditions),
+                conditions=condition_snapshot,
                 reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
                            if feasible is True and partial else result.raw_output or "predicate feasibility observation"),
             )
         if result.outcome == "confirmed":
             return FeasibilityResult(
                 feasible=None if partial else True,
-                conditions=list(conditions),
+                conditions=condition_snapshot,
                 reasoning=("encoded predicate subset is satisfiable; complete conjunction unavailable"
                            if partial else result.raw_output or "conditions are satisfiable"),
             )
         if result.outcome == "refuted":
             return FeasibilityResult(
                 feasible=False,
-                conditions=list(conditions),
+                conditions=condition_snapshot,
                 reasoning=result.raw_output or "conditions are unsatisfiable",
             )
         return FeasibilityResult(
             feasible=None,
-            conditions=list(conditions),
+            conditions=condition_snapshot,
             reasoning=result.raw_output or "inconclusive",
             error="; ".join(result.errors) if result.errors else "",
         )
 
     except Exception as exc:
+        try:
+            detail = str(exc)
+        except Exception:
+            detail = "exception detail unavailable"
         return FeasibilityResult(
             feasible=None,
-            conditions=list(conditions),
-            reasoning="path-condition query incomplete: " + str(exc),
-            error=str(exc),
+            conditions=condition_snapshot,
+            reasoning="path-condition query incomplete: " + detail,
+            error=detail,
         )
 
 
