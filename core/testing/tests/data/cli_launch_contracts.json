@@ -37,12 +37,10 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
-    ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
     ".github/scripts/tests/test_ci_cache_key.py": "5d57029667aabdbbc415555767b92b2fbb615d7810ee38402900003a7b26f089",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
-    ".github/scripts/tests/test_contact_gate.py": "b2ca9148aabf1b11987e01b9f614b76e760a8e9fb374bd77610cf1538c342fed",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
@@ -119,7 +117,6 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
     ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
-    ".github/tests/test_sca_gate_file_shapes.py": "8dd69e82ce9626f86e501b3d8a8c1cd1b92f3d820bc5c95f452757bd79d8ff71",
     ".github/tests/test_sca_pr_baseline.py": "02f5ffda4c0c43fc521a380edc2b526856c9afad8bf576d608d7fe859a873dbd",
     ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
     ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
@@ -2770,14 +2767,6 @@
       "purpose": ".github/scripts/tests/test_check_mypy_universe.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
     },
     {
-      "path": ".github/scripts/tests/test_check_scripts_isolation.py",
-      "scope": "gate",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_scripts_isolation.py:gate: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
-    },
-    {
       "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "gate",
       "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
@@ -3152,14 +3141,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_workflow_does_not_publish_on_supersession_or_failed_main_lookup: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/scripts/tests/test_contact_gate.py",
-      "scope": "cg",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_contact_gate.py:cg: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_corpus_label_scope.py",
@@ -7520,30 +7501,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_sbom_checksums.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_sca_gate_file_shapes.py",
-      "scope": "_load_file_shapes",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_gate_file_shapes.py:_load_file_shapes: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_sca_gate_file_shapes.py",
-      "scope": "test_every_shape_predicate_has_examples",
-      "signature": "f8cdb3f0d0cb45b5762930e37e420d28fcc7f3e299cc5f899bc638800383556d",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_gate_file_shapes.py:test_every_shape_predicate_has_examples: delegates through reviewed helper(s) _load_file_shapes; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_sca_gate_file_shapes.py",
-      "scope": "test_examples_satisfy_their_predicates",
-      "signature": "f8cdb3f0d0cb45b5762930e37e420d28fcc7f3e299cc5f899bc638800383556d",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_gate_file_shapes.py:test_examples_satisfy_their_predicates: delegates through reviewed helper(s) _load_file_shapes; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_sca_pr_baseline.py",
@@ -53632,14 +53589,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_sbom_checksums.py:test_owned_attestation_fields_preserve_evidence_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_sca_gate_file_shapes.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_gate_file_shapes.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_trigger_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sca_pr_baseline.py",
