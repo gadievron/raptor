@@ -157,7 +157,7 @@ class TestRunLLMSummaryPassBudgetRouting:
         recommended_max_workers = 1
 
         def __init__(self, payload: str):
-            self.calls = []
+            self.calls: list[dict[str, object]] = []
             self._payload = payload
 
         def generate(self, prompt, **kwargs):
@@ -370,11 +370,11 @@ class TestPlaintextPayloadDefences:
 
     def test_generic_envelope_keeps_base64(self):
         """Only the opted-in classes render plaintext — a generic
-        envelope_prompt call on the same model keeps the proven
+        _envelope_prompt call on the same model keeps the proven
         base64 configuration."""
-        from core.audit._util import envelope_prompt
+        from core.audit._util import _envelope_prompt
         from core.security.prompt_envelope import UntrustedBlock
-        user, _system = envelope_prompt(
+        user, _system = _envelope_prompt(
             "analyse",
             (UntrustedBlock(content=self._SRC, kind="source-code",
                             origin="a.c:copy_data"),),

@@ -380,7 +380,7 @@ def _format_progress_line(idx: int, total: int, outcome: Any) -> str:
     )
 
 
-def envelope_prompt(
+def _envelope_prompt(
     system: str,
     blocks: Any,
     slots: dict[str, Any] | None = None,

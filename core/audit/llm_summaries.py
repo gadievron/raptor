@@ -85,7 +85,7 @@ def build_summary_prompt(
     """
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     block = UntrustedBlock(
         content=source[:_MAX_SOURCE_CHARS],
@@ -98,7 +98,7 @@ def build_summary_prompt(
     }
     # transparent_payload: the taint-extraction ask over an ENCODED
     # payload is hard-refused 100% by Claude models while the same ask
-    # over plaintext succeeds (measured; see envelope_prompt's
+    # over plaintext succeeds (measured; see _envelope_prompt's
     # docstring). Compensating injection defences for the plaintext
     # rendering: pre-call preflight over the source, post-parse
     # source-grounding of every extracted claim, envelope-echo
@@ -108,11 +108,11 @@ def build_summary_prompt(
         # admission argument is the sentinel interleaving, so it must
         # hold on profiles whose default datamarking is off
         # (CONSERVATIVE/unknown models) too.
-        return envelope_prompt(
+        return _envelope_prompt(
             _SUMMARY_SYSTEM_PROMPT, (block,), slots, model_id=model_id,
             datamark_payload=True,
         )
-    return envelope_prompt(
+    return _envelope_prompt(
         _SUMMARY_SYSTEM_PROMPT, (block,), slots, model_id=model_id,
         transparent_payload=True,
     )

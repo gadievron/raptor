@@ -75,7 +75,7 @@ def _format_batch_prompt(
     """
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     mode = contexts[0].get("review_mode", "security") if contexts else "security"
     question = (
@@ -121,10 +121,10 @@ def _format_batch_prompt(
     # Datamarked-plaintext rendering: the glance ask is verdict-shaped
     # ("classify these functions"), and its base64 form joins the
     # measured hard-refusal conjunction (opaque payload + security
-    # ask) — see envelope_prompt's no_base64_payload notes for the
+    # ask) — see _envelope_prompt's no_base64_payload notes for the
     # measurements. Datamarking stays: it still breaks up
     # instruction-shaped sequences inside the reviewed source.
-    return envelope_prompt(
+    return _envelope_prompt(
         system, blocks, slots, model_id=model_id, no_base64_payload=True,
     )
 

@@ -24,7 +24,7 @@ the evidence-resolution path separately owns any supported refutation.
 Envelope discipline: the system prompt is interpolation-free; the
 hypothesis, prior review detail, and function source arrive as
 ``UntrustedBlock`` envelopes and file/function as tainted slots via
-``core.audit._util.envelope_prompt``.
+``core.audit._util._envelope_prompt``.
 
 Consumers: the orchestrator's post-loop ``_adversarial_refute_pass``
 (single-model self-adversarial second call) and the in-loop
@@ -129,7 +129,7 @@ def _build_refutation_prompt(
     """Build the enveloped ``(user, system)`` refutation prompt."""
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     key = f"{file}:{function}"
     blocks = (
@@ -153,7 +153,7 @@ def _build_refutation_prompt(
         "file": TaintedString(value=file, trust="untrusted"),
         "function": TaintedString(value=function, trust="untrusted"),
     }
-    return envelope_prompt(
+    return _envelope_prompt(
         _REFUTATION_SYSTEM, blocks, slots, model_id=model_id,
     )
 

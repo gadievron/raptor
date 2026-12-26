@@ -276,7 +276,7 @@ def build_witness_prompt(
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
     from core.security.prompt_framing import with_audit_framing
 
-    from .._util import envelope_prompt
+    from .._util import _envelope_prompt
 
     lang = language or language_for_file(file) or "python"
     # Audit-purpose framing: witness generation is the most
@@ -302,7 +302,7 @@ def build_witness_prompt(
         "file": TaintedString(value=file, trust="untrusted"),
         "function": TaintedString(value=function, trust="untrusted"),
     }
-    return envelope_prompt(template, blocks, slots, model_id=model_id)
+    return _envelope_prompt(template, blocks, slots, model_id=model_id)
 
 
 # ---------------------------------------------------------------------------

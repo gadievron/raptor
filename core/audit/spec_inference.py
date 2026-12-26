@@ -915,7 +915,7 @@ def build_spec_prompt(
     Returns ``(user, system)``."""
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     block = UntrustedBlock(
         content=source[:_SPEC_SOURCE_MAX_CHARS],
@@ -928,7 +928,7 @@ def build_spec_prompt(
     }
     # transparent_payload: the spec-extraction ask over an ENCODED
     # payload is hard-refused 100% by Claude models while the same ask
-    # over plaintext succeeds (measured; see envelope_prompt's
+    # over plaintext succeeds (measured; see _envelope_prompt's
     # docstring). Compensating defences for the plaintext rendering:
     # pre-call injection preflight and envelope-echo discard in
     # infer_spec_with_llm_sync; prose spec fields only ever ADD to a
@@ -940,11 +940,11 @@ def build_spec_prompt(
         # interleaving regardless of the model profile — the
         # interleaving is the admission argument for sending a
         # flagged source at all.
-        return envelope_prompt(
+        return _envelope_prompt(
         _LLM_SPEC_SYSTEM, (block,), slots, model_id=model_id,
             datamark_payload=True,
         )
-    return envelope_prompt(
+    return _envelope_prompt(
         _LLM_SPEC_SYSTEM, (block,), slots, model_id=model_id,
         transparent_payload=True,
     )
