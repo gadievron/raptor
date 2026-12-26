@@ -24,7 +24,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TYPE_CHECKING
@@ -383,45 +382,19 @@ def _is_elf(path: Path) -> bool:
 
 
 def _has_dwarf(path: Path) -> bool:
-    """True if ``path`` is an ELF file with a ``.debug_info`` (or
-    split-DWARF ``.debug_info.dwo``) section.
+    """Return whether a successful readelf scan reports a DWARF section.
 
-    Runs readelf under the FULL sandbox (namespace + Landlock +
-    network deny) — the same posture as every binutils invocation
-    :func:`core.analysis.binary_oracle._run` makes. The candidates
-    probed here are pre-provenance: the walk may hand us an
-    attacker-committed ELF, and binutils' ELF parsers have a long CVE
-    history, so a plain get_safe_env() subprocess is not enough. The
-    sandbox is invoked directly rather than through ``_run`` because
-    the fail-closed contract below needs the exit status, which
-    ``_run`` (best-effort, log-and-return-stdout) does not surface.
-
-    Fail-closed (adversarial review Agent D P2): any failure —
-    readelf missing, non-zero exit, timeout, sandbox kill — reads as
-    "no DWARF" rather than letting a hostile binary through.
-    ``.debug_info.dwo`` covers split-DWARF builds (clang's
-    ``-gsplit-dwarf``, gcc's ``-gdwarf-split``).
+    Use the status-returning inspection runner so the input remains
+    read-only and writes, cwd and HOME use private scratch. Missing tools,
+    timeouts and nonzero exits yield no evidence. Protected sandbox
+    refusals still propagate to the caller.
     """
     if not _is_elf(path):
         return False
-    # Lazy import — keeps this module independently importable in
-    # unit tests that stub the sandbox (mirrors binary_oracle._run).
-    from core.sandbox import run as _sandbox_run
-    try:
-        # errors="replace": readelf over a hostile ELF can emit
-        # non-UTF-8 bytes (section names come from the binary); the
-        # default strict decode would raise instead of failing closed.
-        proc = _sandbox_run(
-            ["readelf", "-S", str(path)], block_network=True,
-            target=str(path.resolve().parent),
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired) as e:
-        logger.debug("binary_oracle_autodetect: readelf -S failed on %s: %s",
-                     path, e)
-        return False
-    if proc.returncode != 0:
-        return False
-    out = proc.stdout or ""
-    return ".debug_info" in out or ".debug_info.dwo" in out
+    # Keep the import lazy, matching the independently testable tool runner.
+    from core.analysis.binary_oracle import _run_status
+
+    output, complete = _run_status(
+        ["readelf", "-S", str(path)], timeout=10, binary=path,
+    )
+    return complete and (".debug_info" in output or ".debug_info.dwo" in output)
