@@ -101,3 +101,46 @@ def test_corpus_job_event_policy(repository, event, expected):
     expression = expression.replace("github.repository", repr(repository))
     expression = expression.replace("||", "or").replace("&&", "and")
     assert eval(expression, {"__builtins__": {}}) is expected
+
+
+
+def test_weekly_collection_selects_only_the_declared_corpus_drivers():
+    import shlex
+    import sys
+
+    previous_path = sys.path
+    try:
+        sys.path = [str(ROOT / ".github/scripts"), *previous_path]
+        import ci_workflow_yaml as source
+        expected_source = (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+        assert source.__file__ is not None and Path(source.__file__).resolve() == expected_source
+        assert source.__spec__ is not None and source.__spec__.origin is not None
+        assert Path(source.__spec__.origin).resolve() == expected_source
+    finally:
+        sys.path = previous_path
+    workflow = source.load_mapping((ROOT / ".github/workflows/weekly_corpus.yml").read_text())
+    steps = workflow["jobs"]["corpus-drivers"]["steps"]
+    run = next(step["run"] for step in steps if step.get("name") == "Run corpus-scale drivers")
+    activate, _, command = run.partition("\n")
+    assert activate == "source $VENV_PATH/bin/activate"
+    module = "core/analysis/tests/test_binary_oracle_precision.py"
+    assert shlex.split(command.replace("\\\n", " ")) == [
+        "python", "-m", "pytest", "-m", "corpus", module, "-q", "--durations=25",
+        "--junitxml=$RUNNER_TEMP/corpus-results.xml",
+    ]
+    tree = ast.parse((ROOT / module).read_bytes())
+    cases = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)
+             and any(ast.unparse(marker) == "pytest.mark.corpus" for marker in node.decorator_list)]
+    assert cases == ["test_snappy_driver_end_to_end_via_harness",
+                     "test_regex_rust_driver_end_to_end_via_harness",
+                     "test_libsodium_driver_end_to_end_via_harness",
+                     "test_leveldb_driver_end_to_end_via_harness",
+                     "test_zlib_driver_end_to_end_via_harness"]
+    floor = next(step["run"] for step in steps
+                 if step.get("name") == "Refuse an all-skipped measurement run")
+    code = floor.split("<<'EOF'\n", 1)[1].rsplit("\nEOF", 1)[0]
+    conditions = [ast.unparse(node.test) for node in ast.parse(code).body if isinstance(node, ast.If)]
+    assert conditions == ["errors", "executed < 3"]
+    upload = next(step for step in steps if step.get("name") == "Upload test results")
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ runner.temp }}/corpus-results.xml"
