@@ -219,15 +219,19 @@ def test_concurrent_permitted_envelopes_fit_one_global_cap(sdk_clients, resource
                 first.result(timeout=1)
                 pytest.fail("first request did not reach scripted transport")
             second = pool.submit(_generate, b, prompt="separate")
-            with pytest.raises(LLMGovernorExceededError if resource == "tokens" else LLMBudgetExceededError):
-                second.result(timeout=5)
+            # The first quote occupies capacity temporarily; the second
+            # call waits for its actual usage to settle.
+            assert not second.done()
         finally:
             release.set()
         first.result(timeout=5)
-    assert len(b.state["requests"]) == 1
-    assert b.client._prepared_resource_reservations == {} and b.client._governed_tokens == 6
+        second.result(timeout=5)
+    assert len(b.state["requests"]) == 2
+    assert b.client._prepared_resource_reservations == {}
+    assert b.client._governed_tokens == 12
     _generate(b)
-    assert len(b.state["requests"]) == 2 and b.client._governed_tokens == 12
+    assert len(b.state["requests"]) == 3
+    assert b.client._governed_tokens == 18
 
 
 def test_small_token_cap_refuses_before_wire_without_changing_the_limit(sdk_clients):
@@ -428,6 +432,7 @@ def test_late_overrun_preserves_actual_usage_and_allows_existing_holds_to_drain(
 @pytest.mark.parametrize("failure", ["malformed", "truncated"])
 def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_path, monkeypatch, failure):
     """Each admitted generation books once; malformed samples may retry."""
+    pytest.importorskip("instructor")
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
 
@@ -484,6 +489,7 @@ def test_paid_validation_preserves_protected_telemetry_cancellation(
     These callbacks interrupt AFTER the first actual paid sample is settled
     or held unknown; no second purchase or invented zero usage may follow.
     """
+    pytest.importorskip("instructor")
     b = sdk_clients(run_dir=tmp_path / "run", retries=2, usage=usage)
     def malformed(response):
         response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "{"
