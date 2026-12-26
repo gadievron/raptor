@@ -2604,6 +2604,7 @@ jobs:
           set -f
           workers="$(python .github/scripts/pytest_workers.py $SANDBOX_FILES)"
           disabled_node=core/sandbox/tests/test_sandbox.py::TestSandboxRun::test_disabled
+          stdin_node=core/sandbox/tests/test_context_decision_pins.py::test_stdin_pipe_sentinels_are_exempt_from_fd_audit
           fd_class=core/sandbox/tests/test_sandbox.py::TestFdIsolation
           fd_nodes=(
             "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_close_fds_false_rejected"
@@ -2617,15 +2618,20 @@ jobs:
             "core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_custom_env_logged"
           )
           disabled_selected=false
+          stdin_selected=false
+          stdin_deselect=()
           bulk_needed=false
           for selection in $SANDBOX_FILES; do
             selection="${selection#./}"
             case "$selection" in
-              "$disabled_node"|"$fd_class"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_close_fds_false_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_unix_socket_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_own_socketpair_half_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pathname_socket_rejected_even_declared"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pipe_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_invalid_fd_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_sandboxed_child_does_not_see_parent_fd"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_logged"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_custom_env_logged") ;;
+              "$disabled_node"|"$stdin_node"|"$fd_class"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_close_fds_false_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_unix_socket_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_own_socketpair_half_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pathname_socket_rejected_even_declared"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_pipe_accepted"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_invalid_fd_rejected"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_sandboxed_child_does_not_see_parent_fd"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_pass_fds_logged"|"core/sandbox/tests/test_sandbox.py::TestFdIsolation::test_custom_env_logged") ;;
               *) bulk_needed=true ;;
             esac
             case "$disabled_node" in
               "$selection"|"${selection%/}"/*|"$selection"::*) disabled_selected=true ;;
+            esac
+            case "$stdin_node" in
+              "$selection"|"${selection%/}"/*|"$selection"::*) stdin_selected=true ;;
             esac
           done
           fd_selectors=()
@@ -2722,15 +2728,55 @@ jobs:
               fi
             fi
           fi
+          stdin_rc=0
+          if [ "$stdin_selected" = true ]; then
+            stdin_deselect=("--deselect=$stdin_node")
+            stdin_models="${RAPTOR_CI_TEMP_ROOT:?}/sandbox-stdin-absent-models.json"
+            if [ -e "$stdin_models" ] || [ -L "$stdin_models" ]; then
+              echo "sandbox stdin input must be an absent models path" >&2
+              stdin_rc=1
+            else
+              RAPTOR_CONFIG="$stdin_models" \
+                RAPTOR_MAX_TEST_SECONDS=10 RAPTOR_MAX_SESSION_SECONDS=300 \
+                RAPTOR_PYTEST_GUARD_REPORT="$RUNNER_TEMP/guards-sandbox-stdin.json" \
+                RAPTOR_PYTEST_GUARD_ATTEMPT="${RAPTOR_PYTEST_GUARD_ATTEMPT}-stdin" \
+                python -m pytest -n 0 "$stdin_node" \
+                  --basetemp="${PYTEST_DEBUG_TEMPROOT:?}/sandbox-stdin" \
+                  --junitxml="$RUNNER_TEMP/pytest-sandbox-stdin.xml" &
+              stdin_pid=$!
+              printf '%s\n' "$stdin_pid" > "$RUNNER_TEMP/pytest-sandbox-stdin.pid"
+              wait "$stdin_pid" || stdin_rc=$?
+              if ! python - "$RUNNER_TEMP/pytest-sandbox-stdin.xml" "$RUNNER_TEMP/pytest-sandbox-stdin.pid" "$stdin_pid" "$$" <<'PY_STDIN_REPORT'
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          report, receipt, child, parent = sys.argv[1:]
+          assert child.isdecimal() and int(child) > 0 and child != parent
+          assert pathlib.Path(receipt).read_text().strip() == child
+          cases = list(ET.parse(report).getroot().iter("testcase"))
+          assert len(cases) == 1
+          case = cases[0]
+          assert case.get("classname") == "core.sandbox.tests.test_context_decision_pins"
+          assert case.get("name") == "test_stdin_pipe_sentinels_are_exempt_from_fd_audit"
+          assert not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))
+          PY_STDIN_REPORT
+              then
+                if [ "$stdin_rc" -eq 0 ]; then stdin_rc=1; fi
+              fi
+            fi
+          fi
           bulk_rc=0
           if [ "$bulk_needed" = true ]; then
           python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
             --deselect="$disabled_node" \
             "${fd_deselect[@]}" \
+            "${stdin_deselect[@]}" \
             --junitxml="$RUNNER_TEMP/pytest-sandbox.xml" || bulk_rc=$?
           fi
           if [ "$disabled_rc" -ne 0 ]; then exit "$disabled_rc"; fi
           if [ "$fd_rc" -ne 0 ]; then exit "$fd_rc"; fi
+          if [ "$stdin_rc" -ne 0 ]; then exit "$stdin_rc"; fi
           exit "$bulk_rc"
         env:
           RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox.json
@@ -2829,6 +2875,9 @@ jobs:
             ${{ runner.temp }}/pytest-sandbox-fd.xml
             ${{ runner.temp }}/pytest-sandbox-fd.pid
             ${{ runner.temp }}/guards-sandbox-fd.json
+            ${{ runner.temp }}/pytest-sandbox-stdin.xml
+            ${{ runner.temp }}/pytest-sandbox-stdin.pid
+            ${{ runner.temp }}/guards-sandbox-stdin.json
             ${{ runner.temp }}/pytest-sandbox-emulated.xml
             ${{ runner.temp }}/guards-sandbox-emulated.json
             ${{ runner.temp }}/pytest-sandbox-native.xml

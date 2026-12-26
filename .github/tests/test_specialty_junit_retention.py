@@ -18,7 +18,7 @@ PHASES = [
      '-n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} '
      '--durations-path packages/sca/test-durations.json $SCA_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox",
-     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node "${fd_deselect[@]}" || bulk_rc=$?'),
+     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node "${fd_deselect[@]}" "${stdin_deselect[@]}" || bulk_rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated",
      '-n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?'),
     ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native",
@@ -127,6 +127,9 @@ def test_upload_runs_after_failure_and_selects_only_declared_reports(job):
             "${{ runner.temp }}/pytest-sandbox-fd.xml",
             "${{ runner.temp }}/pytest-sandbox-fd.pid",
             "${{ runner.temp }}/guards-sandbox-fd.json",
+            "${{ runner.temp }}/pytest-sandbox-stdin.xml",
+            "${{ runner.temp }}/pytest-sandbox-stdin.pid",
+            "${{ runner.temp }}/guards-sandbox-stdin.json",
         ]
     assert actual == expected
     # Optional later phases may be absent after a failure or a gate. An
