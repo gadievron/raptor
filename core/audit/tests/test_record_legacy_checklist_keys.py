@@ -78,6 +78,7 @@ def _record_clean(mod, out_dir: Path, target: Path) -> int:
     ))
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("items_key", ["items", "functions"])
 def test_line_autoresolve_supports_both_checklist_shapes(
         tmp_path, items_key):
