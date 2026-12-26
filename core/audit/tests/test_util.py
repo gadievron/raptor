@@ -10,28 +10,28 @@ from core.audit._util import (
     _find_function_line,
     _find_function_lines,
     is_valid_identifier,
-    safe_join,
+    _safe_join,
     safe_joern_name_lenient,
 )
 
 
 class TestSafeJoin:
     def test_normal_path(self, tmp_path: Path):
-        result = safe_join(tmp_path, "src/main.c")
+        result = _safe_join(tmp_path, "src/main.c")
         assert result == tmp_path / "src/main.c"
 
     def test_dotdot_rejected(self, tmp_path: Path):
-        assert safe_join(tmp_path, "../etc/passwd") is None
+        assert _safe_join(tmp_path, "../etc/passwd") is None
 
     def test_deep_dotdot_rejected(self, tmp_path: Path):
-        assert safe_join(tmp_path, "src/../../etc/passwd") is None
+        assert _safe_join(tmp_path, "src/../../etc/passwd") is None
 
     def test_bare_filename(self, tmp_path: Path):
-        result = safe_join(tmp_path, "file.c")
+        result = _safe_join(tmp_path, "file.c")
         assert result == tmp_path / "file.c"
 
     def test_empty_string(self, tmp_path: Path):
-        result = safe_join(tmp_path, "")
+        result = _safe_join(tmp_path, "")
         assert result is not None
 
 

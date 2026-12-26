@@ -776,7 +776,7 @@ def test_corpus_input_failures_are_counted_without_losing_good_tus(tmp_path, mon
     for name in ('bad.c', 'good.c'):
         (target / name).write_text('BIG_MACRO(value);\n')
     original_read = es.read_text_capped
-    original_join = es.safe_join
+    original_join = es._safe_join
 
     def read(path, **kwargs):
         if Path(path).name == 'bad.c':
@@ -787,7 +787,7 @@ def test_corpus_input_failures_are_counted_without_losing_good_tus(tmp_path, mon
         return None if rel == 'bad.c' and failure == 'unconfined' else original_join(root, rel)
 
     monkeypatch.setattr(es, 'read_text_capped', read)
-    monkeypatch.setattr(es, 'safe_join', join)
+    monkeypatch.setattr(es, '_safe_join', join)
     monkeypatch.setattr(es, 'expand_translation_unit', lambda **kw:
         pv.ExpandedView(ok=True, file_path=kw['file_path'], text='expanded'))
     corpus = build_expanded_corpus(target, tmp_path / 'scratch', max_tus=1)

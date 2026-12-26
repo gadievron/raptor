@@ -25,7 +25,7 @@ from typing import Any
 
 from core.json import load_json, save_json
 
-from ._util import _find_function_lines, safe_join
+from ._util import _find_function_lines, _safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +187,7 @@ def refresh_constraint_statuses(
             refreshed.append(c)
             continue
 
-        source_file = safe_join(target_path, c.file)
+        source_file = _safe_join(target_path, c.file)
         if source_file is None:
             refreshed.append(c)
             continue

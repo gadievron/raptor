@@ -332,7 +332,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
     """Preprocess once with GCC, parse once with Clang; neither runs target code."""
     from core.audit.preprocessor_view import expand_translation_unit
     from core.audit.compiler_sweep import _l2_file_scan
-    from core.audit._util import safe_join
+    from core.audit._util import _safe_join
     from core.audit.source_view import sanitized_view
 
     result = AliasingResult()
@@ -363,7 +363,7 @@ def corroborate_aliasing(target: Path, tu: str, candidates: list[dict[str, Any]]
                 raise _Unsupported("source provenance cap")
             remaining = _MAX_SOURCE_BYTES
             for name in view.source_files:
-                original = safe_join(target, name)
+                original = _safe_join(target, name)
                 raw = read_text_capped(original, max_chars=min(remaining, 256 * 1024)) if original else None
                 if raw is None or raw[1]:
                     raise _Unsupported("source provenance unavailable")

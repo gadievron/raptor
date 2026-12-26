@@ -27,7 +27,7 @@ SAFE_COCCI_RULE_RE = re.compile(
 )
 
 
-def safe_join(base: Path, relative: str) -> Path | None:
+def _safe_join(base: Path, relative: str) -> Path | None:
     """Join *base* + *relative* and verify the result stays under *base*.
 
     Returns None when the path contains ``..`` segments or resolves

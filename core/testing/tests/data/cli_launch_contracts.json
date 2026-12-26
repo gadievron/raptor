@@ -186,7 +186,7 @@
     "core/audit/tests/test_empty_inventory_guard.py": "9bf6eb5c54ba6cc6bfbfea51a905aa5f4e2cbaeb6ca9ff17ab5e588eaa65876d",
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
-    "core/audit/tests/test_expanded_semgrep.py": "39a6108ca8740a476a29e933f09608340d024d45e851bef74d8edbb0b0688080",
+    "core/audit/tests/test_expanded_semgrep.py": "75628b772a66b7db38a3237ea68c579c2d3cbd42cb44b3ba0e4c2a135e319be5",
     "core/audit/tests/test_fail_open_census.py": "74660e6516cfa10f407a279747f0012b4bb568c988c94f4a57dafc3219a57c97",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
     "core/audit/tests/test_finalize_interrupt_lifecycle.py": "5694aea988c87d359ace4d2621680c9db85e0e81da384232b26a3bc2927ab39e",

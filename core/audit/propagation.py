@@ -43,7 +43,7 @@ from ._util import (
     SAFE_COCCI_RULE_RE,
     _find_function_line,
     _find_function_lines,
-    safe_join,
+    _safe_join,
 )
 from core.source import read_text_capped
 
@@ -203,7 +203,7 @@ def score_caller(
             candidate.reasons.append("no_entry_path")
 
     if target_path and constraint.kind == "parameter":
-        source_file = safe_join(target_path, caller_file)
+        source_file = _safe_join(target_path, caller_file)
         if source_file and source_file.exists():
             try:
                 st = source_file.stat()

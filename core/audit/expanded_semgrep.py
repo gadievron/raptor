@@ -52,7 +52,7 @@ from core.sarif import emit
 from core.run.scratch import temporary_text
 from core.source import read_text_capped
 
-from ._util import safe_join
+from ._util import _safe_join
 from .preprocessor_view import (
     _AUGMENT_FILE_CAP,
     _CXX_SUFFIXES,
@@ -218,7 +218,7 @@ def run_expanded_semgrep_rule(
     def prepare():
         if not is_c_family(file_path):
             raise PreparationUnavailable(f"not a C/C++ file: {file_path}")
-        if safe_join(Path(target_path), file_path) is None:
+        if _safe_join(Path(target_path), file_path) is None:
             raise PreparationUnavailable(f"path escapes target: {file_path}")
         expansion_budget = budget if budget is not None else _PROCESS_BUDGET
         view = expansion_budget.view_for(
@@ -448,7 +448,7 @@ def build_expanded_corpus(
     flags = tuple(_macro_flags(macro_config))
     budget = max_tus
     for rel in _iter_candidate_tus(target_path):
-        resolved = safe_join(target_path, rel)
+        resolved = _safe_join(target_path, rel)
         if resolved is None:
             corpus.failed += 1
             logger.debug("expanded corpus: %s could not be confined to the target", rel)

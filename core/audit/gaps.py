@@ -35,7 +35,7 @@ from core.inventory.script_handler import (
 )
 from core.json import load_json, save_json
 
-from ._util import _extract_context_map_set, safe_join
+from ._util import _extract_context_map_set, _safe_join
 from .strategy import strategies_from_item
 
 logger = logging.getLogger(__name__)
@@ -710,7 +710,7 @@ def compute_gaps(
             # derive from the scanned tree, so an absolute path or a
             # symlink escaping the target is rejected (treated as
             # unreadable) rather than read from outside the target.
-            resolved = safe_join(_target_root, file_path)
+            resolved = _safe_join(_target_root, file_path)
             if resolved is not None:
                 # Same oversized-file refusal as _read_spans: a
                 # planted multi-hundred-MB file must degrade to
@@ -1831,7 +1831,7 @@ def _read_spans(
     satisfy a line-count bound while still being huge, and NUL-laden
     text only feeds noise to the pattern detectors downstream.
     """
-    resolved = safe_join(Path(target_path), file_path)
+    resolved = _safe_join(Path(target_path), file_path)
     if resolved is None or not resolved.is_file():
         return None
 
@@ -1968,7 +1968,7 @@ def _site_script_handler(
             "stamp (pre-stamp inventory) — recomputing the handler "
             "classification from source",
         )
-    resolved = safe_join(Path(target_path), file_info.get("path") or "")
+    resolved = _safe_join(Path(target_path), file_info.get("path") or "")
     if resolved is None:
         return False
     from core.source import read_text_capped, split_lines
@@ -4146,7 +4146,7 @@ def _verify_entries_fold(
     stale = 0
     assert target_path is not None
     for file_path, items in to_verify.items():
-        resolved = safe_join(Path(target_path), file_path)
+        resolved = _safe_join(Path(target_path), file_path)
         if resolved is None or not resolved.is_file():
             # The reviewed file is GONE (deleted/renamed) or the path
             # doesn't resolve inside the target — that is drift, not

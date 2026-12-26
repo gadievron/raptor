@@ -60,7 +60,7 @@ from core.json import load_json
 from core.sarif.parser import ArtifactUriResolver, ResultRuleResolver, _result_rule_id, _thread_flow_location, get_result_rule, get_run_execution_diagnostics, rule_default_level
 from core.run.scratch import scratch_dir
 
-from ._util import safe_join
+from ._util import _safe_join
 from .run_memo import BoundedMemo
 from .sweep import SweepResult
 from core.security.env_sanitisation import safe_subprocess_env
@@ -1975,7 +1975,7 @@ def run_compiler_analyzer_sweep(
             f"no compiler diagnostic mapping for {cwe or '<no CWE>'}",
         )
 
-    full_path = safe_join(target_path, file_path)
+    full_path = _safe_join(target_path, file_path)
     if full_path is None:
         return _error(
             file_path, function_name, f"path escapes target: {file_path}",

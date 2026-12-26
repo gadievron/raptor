@@ -41,7 +41,7 @@ from typing import Any, TYPE_CHECKING, cast
 from core.json import load_json
 from core.paths import strip_file_uri
 
-from ._util import is_valid_identifier, safe_join
+from ._util import is_valid_identifier, _safe_join
 from .run_memo import BoundedMemo
 from .smt_evidence import is_diagnostic_smt_rule, scope_smt_observation as _scope_smt_observation
 from .substrate import (
@@ -709,7 +709,7 @@ def _check_path_containment(
     target_path: Path, file_path: str, tool: str,
 ) -> SweepResult | None:
     """Return an error SweepResult if file_path escapes target_path."""
-    if safe_join(target_path, file_path) is None:
+    if _safe_join(target_path, file_path) is None:
         return SweepResult(
             tool=tool,
             file_path=file_path,
@@ -5525,7 +5525,7 @@ def run_joern_pre_sweep(
         for flow in result.flows:
             if flow.steps:
                 step_file = flow.steps[0].file
-                if safe_join(target_path, step_file) is None:
+                if _safe_join(target_path, step_file) is None:
                     logger.debug("joern flow step has unsafe path: %s", step_file)
                     continue
                 key = f"{step_file}:{flow.source_method}"
@@ -5644,7 +5644,7 @@ def run_joern_pre_sweep(
         for flow in result.flows:
             if flow.steps:
                 step_file = flow.steps[0].file
-                if safe_join(target_path, step_file) is None:
+                if _safe_join(target_path, step_file) is None:
                     logger.debug("joern flow step has unsafe path: %s", step_file)
                     continue
                 key = f"{step_file}:{flow.source_method}"
