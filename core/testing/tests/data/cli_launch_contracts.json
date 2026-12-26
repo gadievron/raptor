@@ -1080,7 +1080,7 @@
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
     "packages/codeql/tests/test_buildless_mode.py": "c19076cc2e0d4ddb8c4e139f3939eb93014eb85691acbba00669036d158d22ea",
     "packages/codeql/tests/test_curated_queries.py": "3dcfc6109ad850ed35ffbf54b07b3296c6c0618d3dbc680cc4e7855ff7228ceb",
-    "packages/codeql/tests/test_database_manager.py": "17376d77a3889691bfe9250afcfe33de3b8a611a23b0ec8e377cbe15719a5fb8",
+    "packages/codeql/tests/test_database_manager.py": "b2aff1d17b8710bb4431e3bc862b2db6e349761e0138e7f9eb1f99603f96bd6b",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_first_use_install.py": "44ddab98974e6feaf8d83cb44d7821c4775ab2d32611f9de33c0aa529d49d19e",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",

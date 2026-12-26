@@ -75,6 +75,7 @@ def _abstained_analysis() -> VulnerabilityAnalysis:
 
 
 class TestPipelineAbstainedExploitability:
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_abstained_exploitability_skips_exploit_without_verdict(
         self, tmp_path, monkeypatch, caplog,
     ):
