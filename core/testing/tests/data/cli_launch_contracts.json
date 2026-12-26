@@ -684,7 +684,7 @@
     "core/startup/tests/test_install_guard.py": "cc67833ce485733b6cd2d79a98909ab348cb12f2d926d0c6685a7918d62f47e8",
     "core/startup/tests/test_install_launcher.py": "f38c628fbd239fd03edb66b6a29d7a3aa41bdce2f4d9f6b8dec9504e482a3a6d",
     "core/startup/tests/test_install_mount_acceptance.py": "77d49f4d03af34ac3e424956d87e0f370795657285829adbe1c3d8772ed5a75d",
-    "core/startup/tests/test_install_namespace.py": "1a1f5c87f4973f0b9f2866ee63b6da67030474e4c74382b3287f7b9a7315997a",
+    "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_launcher_guards.py": "1e396896d9436210ee7c3ecffaa3171d0517fd07ac9c8b75c8f046e51fa4e810",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
