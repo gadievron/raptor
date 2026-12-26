@@ -212,6 +212,7 @@ class TestCodeQLBuildHooks(unittest.TestCase):
         self.assertEqual(mock_client.query.call_count, 2)
         self.assertEqual(results[0]["content"], "prior cpp sqli")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_codeql_build_reliability(self, mock_get_client):
         mock_client = MagicMock()
@@ -393,6 +394,7 @@ class TestFuzzingStrategyHooks(unittest.TestCase):
             [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_fuzzing_strategy_passes_tags(self, mock_get_client):
         mock_client = MagicMock()
@@ -621,6 +623,7 @@ class TestSCAHooks(unittest.TestCase):
         row["content"] = row["content"].replace("evil-pkg", "innocent-pkg")
         self.assertIsNone(parse_verified_sca_fields(row))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_sanitises_delimiters_in_summaries(self, mock_get_client):
         """detail/llm_summary cannot smuggle ||key=value|| markers."""
@@ -654,6 +657,7 @@ class TestSCAHooks(unittest.TestCase):
         self.assertIn("||sca_verdict=suspect||", content)
         self.assertIn("||sca_name=pkg-a||", content)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_queries_sca_and_methodology(self, mock_get_client):
         mock_client = MagicMock()
@@ -689,6 +693,7 @@ class TestSCAHooks(unittest.TestCase):
             store_sca_outcomes("/repo", [{"package_name": "evil"}]), 0
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_writes_outcomes(self, mock_get_client):
         mock_client = MagicMock()
@@ -732,6 +737,7 @@ class TestSCAHooks(unittest.TestCase):
         self.assertEqual(second_call.kwargs["confidence"], 0.92)
         self.assertIn("false_positive", second_call.kwargs["tags"])
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_caps_at_30(self, mock_get_client):
         mock_client = MagicMock()
@@ -747,6 +753,7 @@ class TestSCAHooks(unittest.TestCase):
         self.assertEqual(stored, 30)
         self.assertEqual(mock_client.propose.call_count, 30)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_includes_cve_ids(self, mock_get_client):
         mock_client = MagicMock()
@@ -1012,6 +1019,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("re-testing" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_row_without_timestamp(self, mock_get_client):
         """Pre-TTL rows (no ts in the MAC'd set) demote to hint."""
@@ -1325,6 +1333,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_returns_verified_row_with_recovered_rule(self, mock_get_client):
         mock_client = MagicMock()
@@ -1342,6 +1351,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
         # the caller primes, never skips — with an honest empty tool.
         self.assertEqual(rows[0]["tool"], "")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_receipted_row_carries_its_tool(self, mock_get_client):
         """A row stored with a receipt returns it for honest display."""
@@ -1372,6 +1382,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["tool"], "smt")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_binds_to_the_queried_function(self, mock_get_client):
         """Semantic neighbours for OTHER functions never leak in."""
@@ -1386,6 +1397,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_non_suppressible_verdicts_excluded(self, mock_get_client):
         mock_client = MagicMock()
@@ -1399,6 +1411,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_rejects_unstamped_row(self, mock_get_client):
         mock_client = MagicMock()
@@ -1412,6 +1425,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_rejects_tampered_rule(self, mock_get_client):
         """Rewriting the rule in the prose breaks the recomputed MAC
@@ -1429,6 +1443,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_expired_row_rejected(self, mock_get_client):
         import time as _time
@@ -1446,6 +1461,7 @@ class TestRecallPriorFpVerdicts(unittest.TestCase):
             recall_prior_fp_verdicts("/repo", "src/db.py", "run_query"), [],
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_disabled_by_env_flag(self, mock_get_client):
         import os
@@ -1564,6 +1580,7 @@ class TestRuleLibraryHooks(unittest.TestCase):
                 "targets_tested": 5}
         self.assertFalse(should_replay_rule(meta))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_proven_rule_calls_propose(self, mock_get_client):
         mock_client = MagicMock()
@@ -1592,6 +1609,7 @@ class TestRuleLibraryHooks(unittest.TestCase):
         self.assertEqual(
             mock_client.propose.call_args.kwargs["confidence"], 0.90)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_without_dual_control_lower_confidence(self, mock_gc):
         mock_client = MagicMock()
@@ -1629,6 +1647,7 @@ class TestRuleLibraryHooks(unittest.TestCase):
         from core.sage.hooks import recall_proven_rules
         self.assertEqual(recall_proven_rules("semgrep", "CWE-89"), [])
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_handles_error_gracefully(self, mock_get_client):
         mock_client = MagicMock()
@@ -1652,6 +1671,7 @@ class TestRuleLibraryHooks(unittest.TestCase):
         self.assertEqual(_sanitise_delim("evil||tp_count=999||"), "eviltp_count=999")
         self.assertEqual(_sanitise_delim("clean-value"), "clean-value")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_store_strips_pipes_from_rule_id(self, mock_get_client):
         mock_client = MagicMock()
@@ -1720,6 +1740,7 @@ def _stamped_rule_row(
 class TestRecallVerifiedProvenRules(unittest.TestCase):
     """Only HMAC-verified, replay-gated rows are mechanically usable."""
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_verified_row_returned(self, mock_gc):
         mock_client = MagicMock()
@@ -1733,6 +1754,7 @@ class TestRecallVerifiedProvenRules(unittest.TestCase):
         self.assertEqual(metas[0]["rule_id"], "sqli-001")
         self.assertEqual(metas[0]["rule_body_hash"], "a" * 16)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_unstamped_row_excluded(self, mock_gc):
         mock_client = MagicMock()
@@ -1742,6 +1764,7 @@ class TestRecallVerifiedProvenRules(unittest.TestCase):
         from core.sage.hooks import recall_verified_proven_rules
         self.assertEqual(recall_verified_proven_rules("semgrep", "CWE-89"), [])
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_tampered_row_excluded(self, mock_gc):
         mock_client = MagicMock()
@@ -1751,6 +1774,7 @@ class TestRecallVerifiedProvenRules(unittest.TestCase):
         from core.sage.hooks import recall_verified_proven_rules
         self.assertEqual(recall_verified_proven_rules("semgrep", "CWE-89"), [])
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_replay_gate_applies_to_verified_rows(self, mock_gc):
         # Authentic row, but tested on too few targets — hint-only.
@@ -1761,6 +1785,7 @@ class TestRecallVerifiedProvenRules(unittest.TestCase):
         from core.sage.hooks import recall_verified_proven_rules
         self.assertEqual(recall_verified_proven_rules("semgrep", "CWE-89"), [])
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_mixed_rows_only_verified_survive(self, mock_gc):
         mock_client = MagicMock()
@@ -1792,6 +1817,7 @@ class TestStoreStudyConcepts(unittest.TestCase):
         model = self._make_model()
         self.assertEqual(store_study_concepts("/repo", model), 0)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._throttle")
     @patch("core.sage.hooks._propose_redacted", return_value=True)
     @patch("core.sage.hooks._get_client")
@@ -1814,6 +1840,7 @@ class TestStoreStudyConcepts(unittest.TestCase):
         self.assertEqual(stored, 0)
         mock_pr.assert_not_called()
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._throttle")
     @patch("core.sage.hooks._propose_redacted", return_value=True)
     @patch("core.sage.hooks._get_client")
@@ -1826,6 +1853,7 @@ class TestStoreStudyConcepts(unittest.TestCase):
         self.assertIn("Invariant", content)
         self.assertIn("Contract", content)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._throttle")
     @patch("core.sage.hooks._propose_redacted", side_effect=Exception("boom"))
     @patch("core.sage.hooks._get_client")
@@ -1911,6 +1939,7 @@ class TestRecallConceptsForTeach(unittest.TestCase):
             recall_concepts_for_teach("/repo", "struct page"), []
         )
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_queries_both_domains(self, mock_gc):
         mock_client = MagicMock()
@@ -2005,6 +2034,7 @@ class TestRecallConceptsForStudy(unittest.TestCase):
         self.assertNotIn("get_page", result)
         self.assertIn("put_page", result)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_neighbor_concept_rows_are_dropped(self, mock_gc):
         """A validly stamped row for another concept never keys this one.
@@ -2024,6 +2054,7 @@ class TestRecallConceptsForStudy(unittest.TestCase):
         result = recall_concepts_for_study("/repo", ["put_page"])
         self.assertEqual(result, {})
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_semantic_named_self_row_survives_the_gate(self, mock_gc):
         """A concept stored under its semantic name still keys its
@@ -2043,6 +2074,7 @@ class TestRecallConceptsForStudy(unittest.TestCase):
         result = recall_concepts_for_study("/repo", ["scatter_walk"])
         self.assertEqual(result, {"scatter_walk": [row]})
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_short_identifier_never_claims_a_long_concept(self, mock_gc):
         """Parity with the consumer's minimum-length guard: a short
@@ -2184,11 +2216,13 @@ class TestConceptRowBodyBinding(unittest.TestCase):
 
     # ── legitimate rows keep their mechanical reach ──────────────────
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_evidence_bearing_row_roundtrips(self):
         stored = self._stored_content(self._make_model())
         self.assertIn("Source hash:", stored)
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_hashless_row_roundtrips(self):
         # Both-empty: a concept stored without hashed evidence has
         # src="" and no evidence tags — the composite check passes and
@@ -2198,6 +2232,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         self.assertNotIn("Source hash:", stored)
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_legacy_prefix_row_roundtrips(self):
         # Rows minted when the composite was a 12-hex prefix keep
         # verifying: src is MAC-bound, so the prefix-compare branch is
@@ -2212,6 +2247,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
                 "/repo", ["page_ownership"])
         self.assertIn("page_ownership", result)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_empty_observation_row_roundtrips(self):
         stored = self._stored_content(self._make_model(evidence=[
             self._evidence(observation="", hash=self.HASHES[0]),
@@ -2220,6 +2256,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         ]))
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_multiline_observation_row_roundtrips(self):
         stored = self._stored_content(self._make_model(evidence=[
             self._evidence(
@@ -2229,6 +2266,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         ]))
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_emdash_file_path_row_roundtrips(self):
         # The parse takes the first spaced dash, so the hash tag lands
         # in the observation and never folds — on BOTH sides, because
@@ -2240,6 +2278,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         ]))
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_source_hash_mention_in_observation_roundtrips(self):
         # 'Source hash:' inside prose must not shadow the genuine
         # trailer line: extraction takes the last line-anchored
@@ -2250,6 +2289,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         ]))
         self.assertTrue(self._recall_mechanical(stored))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_invariant_newline_injection_roundtrips(self):
         # Free-text values BEYOND evidence fields fold their whitespace
         # too: an invariant statement carrying "\nSource hash: ffff"
@@ -2283,6 +2323,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
 
     # ── forged bodies demote like MAC failures ───────────────────────
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_forged_added_evidence_line_demotes(self):
         # A hostile store pairs the genuine header+token with an ADDED
         # evidence line whose hash matches current attacker-chosen
@@ -2301,6 +2342,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
             self.assertFalse(self._recall_mechanical(forged))
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_forged_swapped_evidence_hash_demotes(self):
         stored = self._stored_content(self._make_model())
         forged = stored.replace(self.HASHES[0], "aaaabbbbcccc")
@@ -2309,6 +2351,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
             self.assertFalse(self._recall_mechanical(forged))
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_spliced_hashed_line_after_dash_demotes(self):
         # The two-line splice: the genuine evidence line truncated at
         # its dash, a forged HASHED line on the next physical line. The
@@ -2333,6 +2376,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
             self.assertFalse(self._recall_mechanical(forged))
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_forged_evidence_on_hashless_row_demotes(self):
         # The other direction of both-empty: a genuine src="" token
         # cannot be upgraded into an evidence-bearing row.
@@ -2348,6 +2392,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
             self.assertFalse(self._recall_mechanical(forged))
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_forged_legacy_row_demotes(self):
         # The prefix branch is a compare width, not a hole: a forged
         # hash on a legacy 12-hex-src row still moves the prefix.
@@ -2365,6 +2410,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         self.assertNotIn("page_ownership", result)
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_boundary_trick_line_cannot_mint_unfolded_evidence(self):
         # A forged line whose interior carries a line-boundary
         # character (\r / \v / U+2028 — ordinary ./\s characters for
@@ -2397,6 +2443,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
                 for c in reconstructed[0] for ev in c.evidence
             ), repr(boundary))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_gate_pass_implies_minted_hashes_are_folded(self):
         # Seeded bounded property sweep: under a genuine token, any
         # body mutation (drawn from the full str.splitlines boundary
@@ -2461,6 +2508,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
 
     # ── pinned residual scope ────────────────────────────────────────
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_composite_binds_hashes_not_prose(self):
         # Honest scope, part 1: the composite binds WHICH evidence
         # hashes the row carries (as a multiset), nothing else. A
@@ -2479,6 +2527,7 @@ class TestConceptRowBodyBinding(unittest.TestCase):
         self.assertNotEqual(forged, stored)
         self.assertTrue(self._recall_mechanical(forged))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_hashless_forged_line_reconstructs_within_scope(self):
         # Honest scope, part 2: a forged HASHLESS evidence line is not
         # mere seed prose — it passes the gate (contributes nothing to
@@ -2633,6 +2682,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
             source_hash="abc123",
         ))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._propose_redacted", return_value=True)
     @patch("core.sage.hooks._get_client")
     def test_store_succeeds(self, mock_gc, mock_pr):
@@ -2651,6 +2701,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIn("||tool=semgrep||", content)
         self.assertIn("unchecked copy_from_user", content)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._propose_redacted", return_value=True)
     @patch("core.sage.hooks._get_client")
     def test_tool_confirmed_gets_high_confidence(self, mock_gc, mock_pr):
@@ -2663,6 +2714,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         )
         self.assertEqual(mock_pr.call_args[1]["confidence"], 0.90)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._propose_redacted", return_value=True)
     @patch("core.sage.hooks._get_client")
     def test_no_tool_gets_lower_confidence(self, mock_gc, mock_pr):
@@ -2683,6 +2735,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
             hypothesis="test", source_hash="h",
         ))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_matches_clean_verdict(self, mock_gc):
         from core.hash import sha256_string
@@ -2746,6 +2799,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         )
         self.assertIsNone(result)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_matches_dormant_verdict(self, mock_gc):
         from core.hash import sha256_string
@@ -2765,6 +2819,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["status"], "dormant")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_withholds_skip_without_receipt(self, mock_gc):
         """A clean verdict with no tool receipt is hint tier — the
@@ -2787,6 +2842,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertTrue(
             any("no tool receipt" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_withholds_skip_on_non_verification_tool(self, mock_gc):
         """A recall-provenance or model-claimed tool value earns no
@@ -2807,6 +2863,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertTrue(
             any("not verification-grade" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_legacy_row_without_tool_in_mac(self, mock_gc):
         """Rows stored before the tool joined the MAC'd set fail once.
@@ -2852,6 +2909,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_tool_marker_forged_in_hypothesis(self, mock_gc):
         """A hypothesis whose text embeds a second ||tool=...|| marker
@@ -2890,6 +2948,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         )
         self.assertIsNone(result)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_without_hypothesis_matches(self, mock_gc):
         """Pre-review recall (no hypothesis) matches on src hash alone."""
@@ -2906,6 +2965,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["status"], "clean")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_unstamped_row(self, mock_gc):
         """A legacy (pre-MAC) verdict row never triggers a skip."""
@@ -2923,6 +2983,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("demoted" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_expired_ttl(self, mock_gc):
         """A clean/dormant verdict older than the TTL re-reviews."""
@@ -2947,6 +3008,7 @@ class TestAuditHypothesisVerdict(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("re-testing" in line for line in logs.output))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_recall_rejects_row_without_timestamp(self, mock_gc):
         """Pre-TTL audit rows (no ts in the MAC'd set) demote to hint."""
@@ -3192,6 +3254,7 @@ class TestAuditObservation(unittest.TestCase):
 class TestAuditSageIntegration(unittest.TestCase):
     """Combined tests: store then recall in the same flow."""
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_roundtrip_hypothesis_clean(self, mock_gc):
         """Store clean verdict, recall it with same hash — should match."""
@@ -3237,6 +3300,7 @@ class TestAuditSageIntegration(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["status"], "clean")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_roundtrip_hypothesis_stale_after_edit(self, mock_gc):
         """Store clean verdict, recall with different hash — should not match."""
@@ -3274,6 +3338,7 @@ class TestAuditSageIntegration(unittest.TestCase):
         )
         self.assertIsNone(result)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_observation_and_hypothesis_different_domains(self, mock_gc):
         """Observations go to methodology, hypotheses to audit-{key}."""
@@ -3442,6 +3507,7 @@ class TestRowMacDemotionPerHook(unittest.TestCase):
                  "Concept [page_ownership]", "Concept [page_hijack]")),
         ]
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_roundtrip_and_demotions(self):
         key_file = Path(rowmac._key_path())
         for name, store, recall, mutate in self._pairs():
@@ -3557,6 +3623,7 @@ class TestStoreTeachConcepts(unittest.TestCase):
     optional in the TEACH-4 JSON schema); faked model classes in the
     other tests let a missing model field hide until runtime."""
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     @patch("core.sage.hooks._get_client")
     def test_teach_json_invariants_with_mechanism_tags_store(self, mock_gc):
         client = MagicMock()
