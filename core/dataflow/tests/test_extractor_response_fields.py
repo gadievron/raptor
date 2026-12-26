@@ -28,7 +28,7 @@ def test_malformed_candidate_fields_are_not_coerced_to_facts():
         item = _item()
         item[field] = invalid
         cache = {}
-        candidates, errors = le.extract_from_content(
+        candidates, errors = le._extract_from_content(
             file_path="app.py", content="pass\n", extractor=scripted_response, cache=cache,
         )
         assert candidates == (), (field, repr(invalid))
@@ -48,7 +48,7 @@ def test_valid_text_and_optional_qualified_names_remain_supported():
     ):
         item = _item()
         item.update(name=name, qualified_name=optional, confidence=confidence)
-        candidates, errors = le.extract_from_content(
+        candidates, errors = le._extract_from_content(
             file_path="app.py", content="pass\n", extractor=scripted_response,
         )
         assert not errors
@@ -59,7 +59,7 @@ def test_valid_text_and_optional_qualified_names_remain_supported():
 def test_large_confidence_reports_extraction_error():
     item = _item()
     item["confidence"] = 10 ** 400
-    candidates, errors = le.extract_from_content(
+    candidates, errors = le._extract_from_content(
         file_path="app.py", content="pass\n",
         extractor=lambda _bundle: json.dumps({"validators": [item]}),
     )
@@ -69,7 +69,7 @@ def test_large_confidence_reports_extraction_error():
 
 def test_response_policy_change_invalidates_cached_candidate(monkeypatch):
     content = "pass\n"
-    key = le.build_cache_key(
+    key = le._build_cache_key(
         file_content_sha=hashlib.sha256(content.encode()).hexdigest(),
         language="python", model_family="default", file_path="app.py",
     )
@@ -84,7 +84,7 @@ def test_response_policy_change_invalidates_cached_candidate(monkeypatch):
         calls.append(bundle)
         return json.dumps({"validators": [_item()]})
 
-    candidates, errors = le.extract_from_content(
+    candidates, errors = le._extract_from_content(
         file_path="app.py", content=content, extractor=scripted_response, cache=cache,
     )
     assert not errors and len(calls) == 1
