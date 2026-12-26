@@ -1395,7 +1395,8 @@
     ".github/tests/test_metadata_capacity_process_isolation.py": "89a4aa4bb8f5bce86aeae187686a3aa5646c19a93d27407fa6e75d41947c2687",
     ".github/tests/test_frame_preparation_process_isolation.py": "78729502dec8b6694bb2ddf7a46bc76924c69ee02e8dbde4c311239acc8d7b04",
     ".github/tests/test_direct_loader_process_isolation.py": "f6b3ee90565275871c58c33344c7f32054a281a85adc9724375073f1de728cca",
-    ".github/tests/test_key_metadata_process_isolation.py": "f9190650e5f728ab36d3ec4c4c3c84f600c5917976180a8d183d62659847e452"
+    ".github/tests/test_key_metadata_process_isolation.py": "f9190650e5f728ab36d3ec4c4c3c84f600c5917976180a8d183d62659847e452",
+    "core/security/tests/test_descriptor_association_publication.py": "a7d58ea44539a66e30447f70c58e36c0fc4e95b5a9df4cd499bac1de92c879bb"
   },
   "sites": [
     {
@@ -54549,6 +54550,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest process, PID and JUnit fixtures exercise original workflow shell only; no product, KEY or native test bodies."
+    },
+    {
+      "path": "core/security/tests/test_descriptor_association_publication.py",
+      "scope": "test_original_descriptor_association_publication",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original standalone environment for a fresh synthetic-metadata descriptor-publication worker, with private home/scratch and inherited-session removal. The lease grants no key, descriptor, native or execution admission."
+    },
+    {
+      "path": "core/security/tests/test_descriptor_association_publication.py",
+      "scope": "test_original_descriptor_association_publication",
+      "signature": "44edaf3762617b05b87d4b14293143e96e97a285d602be29a5832e8f33d937f1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the fixed Python -B -S descriptor-publication worker with bounded captured stdout/stderr, stdin DEVNULL and original process-group timeout/reaping. The worker imports original metadata source, schedules a cold module import and checks exact association/refusal identities; it creates no key, opens no protected material, and starts no native/helper/provider target."
     }
   ],
   "shell_routers": {

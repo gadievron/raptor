@@ -8,11 +8,20 @@ Scope bookkeeping never authenticates an issuer or proves complete confinement.
 """
 from __future__ import annotations
 
+import sys
+from core.security import mac_key as _mac_key
+
+# Publish the original association before slow task imports. No descriptor
+# scope or allocation exists yet, and no caller acquires permission here.
+if (_mac_key._ORIGINAL_DESCRIPTOR_MODULE is not None
+        or _mac_key._ORIGINAL_DESCRIPTOR_GETTER is not None):
+    raise _mac_key.ExistingKeyRefused("original descriptor registry is already published")
+_CURRENT = _mac_key._ORIGINAL_DESCRIPTOR_CURRENT
+_mac_key._ORIGINAL_DESCRIPTOR_MODULE = sys.modules[__name__]
+
 import asyncio as _asyncio
 import os
-import sys
 import threading
-from contextvars import ContextVar
 from core.security._journal_refusal import JournalProtectionRefused
 
 _MAX_ACTIVE = 32
@@ -24,7 +33,6 @@ _MAX_INVALIDATORS = 4
 # not runtime/resource qualification.
 _MAX_RECORDS = 2 * (64 + 3) + 1 + 1 + 1 + 1024 + 1
 _ACTIVE: set[DescriptorScope] = set()
-_CURRENT = ContextVar("original_journal_descriptor_scope", default=None)
 _UNCERTAIN = False
 _HOOK_READY = False
 _HOOK_ATTEMPTED = False
@@ -560,6 +568,9 @@ class _ProcessMetadataScope(DescriptorScope):
 def active_scope():
     """Mechanical current association, not original caller authentication."""
     return _CURRENT.get()
+
+
+_mac_key._ORIGINAL_DESCRIPTOR_GETTER = active_scope
 
 
 class _AllocationPartition:

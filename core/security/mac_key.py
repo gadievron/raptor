@@ -77,8 +77,17 @@ import threading as _retained_threading
 import time
 import weakref as _retained_weakref
 from contextlib import contextmanager as _contextmanager
+from contextvars import ContextVar as _ParentContextVar
+from types import ModuleType as _OriginalModuleType
 from pathlib import Path as _RetainedPath
 from typing import TYPE_CHECKING, Final
+
+# One original lexical association exists before registry imports can publish a
+# partial module. These are negative identity checks, not scope/read authority.
+_ORIGINAL_DESCRIPTOR_CURRENT: _ParentContextVar[object | None] = _ParentContextVar(
+    "original_journal_descriptor_scope", default=None)
+_ORIGINAL_DESCRIPTOR_MODULE: _OriginalModuleType | None = None
+_ORIGINAL_DESCRIPTOR_GETTER: object | None = None
 
 from core.security.file_policy import FilePermissionRefused, validate_file_permissions
 from core.security._retirement_exception import exception_state
@@ -1130,11 +1139,27 @@ def _require_explicit_original_descriptor_scope(descriptor_scope):
     scope ownership and each actual FD. The active-scope interval includes
     outer artifact locks after a nested material reader has retired.
     """
-    import sys
     module = sys.modules.get("core.security._journal_child_descriptors")
-    if module is None:
-        return
-    current = module.active_scope()
+    published = _ORIGINAL_DESCRIPTOR_MODULE
+    if published is not None and module is not published:
+        raise ExistingKeyRefused("original descriptor registry publication changed")
+    if module is not None:
+        if type(module) is not _OriginalModuleType:
+            raise ExistingKeyRefused("original descriptor registry module required")
+        namespace = vars(module)
+        if "_CURRENT" in namespace:
+            if namespace["_CURRENT"] is not _ORIGINAL_DESCRIPTOR_CURRENT:
+                raise ExistingKeyRefused("original descriptor association changed")
+        elif published is not None:
+            raise ExistingKeyRefused("original descriptor association is missing")
+        if (_ORIGINAL_DESCRIPTOR_GETTER is not None
+                and namespace.get("active_scope") is not _ORIGINAL_DESCRIPTOR_GETTER):
+            raise ExistingKeyRefused("original descriptor getter changed")
+    elif _ORIGINAL_DESCRIPTOR_GETTER is not None:
+        raise ExistingKeyRefused("original descriptor getter publication changed")
+    # Read the actual shared association, even before registry definitions
+    # finish. Never wait for their import while an original NORMAL lock is held.
+    current = _ORIGINAL_DESCRIPTOR_CURRENT.get()
     if current is not None and descriptor_scope is not current:
         raise ExistingKeyRefused("active original registry requires explicit key FD participation")
 
@@ -1870,7 +1895,6 @@ def _guard_key_launch(execute):
 
 # Source-owned lock ordering and negative DATA exclusions. No epoch/sealing,
 # selected-root constructor or successful IO permission is issued here.
-from contextvars import ContextVar as _ParentContextVar
 from core.security._journal_refusal import (
     JournalProtectionRefused as _ParentProtectionRefused,
     original_journal_protection_check as _parent_protection_check,
