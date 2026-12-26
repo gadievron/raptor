@@ -92,7 +92,6 @@
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_member_variants.py": "694b8f75ebd811bd053b43523f08b7df47c1c62839bfaae0ebf931723e692bb7",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_redos_pin_review_notes.py": "ab505246170032085db56197f65ac56c8bd7f2e4ab9b905910d4a60c6a0078a4",
     ".github/tests/test_redos_scan_membership_reuse.py": "17ff537b438a805487dd243539684572279b806b118e12148fa92cf6b11ec6fd",
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
@@ -6720,14 +6719,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "run_standalone_cli owns an isolated -I -S oracle-worker child with test-owned cwd, JSON stdin, captured output and timeout5. It proves literal/no-parse protocol needs only the standard library; no test-runner import or live provider."
-    },
-    {
-      "path": ".github/tests/test_redos_pin_review_notes.py",
-      "scope": "census",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_redos_pin_review_notes.py:census: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_redos_scan_membership_reuse.py",

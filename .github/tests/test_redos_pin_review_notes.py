@@ -1,7 +1,6 @@
 """Regeneration retains reviewed pin explanations or requires explicit review."""
 
 from copy import deepcopy
-import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -9,17 +8,22 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
 from core.testing.module_views import module_function_view
 
 
 @pytest.fixture(scope="module")
 def census():
     path = Path(__file__).with_name("test_redos_idiom_census.py")
-    spec = importlib.util.spec_from_file_location("owned_pin_review_notes", path)
-    module = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        spec.loader.exec_module(module)
-    return module
+    with fresh_module_tree("test_redos_idiom_census"):
+        with patch.object(sys, "path", [str(path.parent), *sys.path]):
+            import test_redos_idiom_census as module
+        if module.__file__ is None or Path(module.__file__).resolve() != path.resolve():
+            raise ImportError("Pin-note helper belongs to a different checkout")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != path.resolve()):
+            raise ImportError("Pin-note helper has a foreign import origin")
+        yield module
 
 
 def test_absent_prior_file(census, tmp_path):
