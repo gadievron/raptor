@@ -388,10 +388,8 @@ def _prepare(requests: tuple[KnowledgeRequest, ...], runtime: AuditKnowledgeRunt
     from .original_glance_members import extend_original_full_source_context
     extend_original_full_source_context(runtime,requests,plan)
     plan.items = list(items.values())
-    from .original_glance_members import original_full_request_pending
     if (getattr(runtime, "study_jobs_enabled", False) is True
-            or runtime._accounting_config is not None
-            and not any(original_full_request_pending(runtime, request) for request in requests)):
+            or runtime._accounting_config is not None):
         plan.jobs = _job_descriptors(plan, requests, roots={"target": target_root, label: study_root})
     return plan
 
@@ -539,7 +537,7 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                     lease = None
                     try:
                         if (getattr(runtime, "study_jobs_enabled", False) is True
-                                or runtime._accounting_config is not None and not full_requests):
+                                or runtime._accounting_config is not None):
                             jobs = _packet_job_descriptors(plan, submitted, packet)
                             if jobs is None:
                                 raise SubjectDispatchRefused("source_study_job_identity_unavailable")

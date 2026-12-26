@@ -335,7 +335,8 @@ class AuditKnowledgeRuntime:
             if (record is None or record[0] is not subjects or record[1]!=owner_id
                     or not any(value is subjects for value in self._source_jobs)):
                 return None,"original_full_study_owner_unavailable"
-        token,reason=self.begin_source_dispatch(requests=requests,packet=packet,jobs=jobs,owner_id=owner_id)
+        token,reason=self._begin_source_dispatch(requests=requests,packet=packet,jobs=jobs,owner_id=owner_id,
+            ledger=self._study_jobs if self._study_jobs is not None else self._ordinary_dispatch_custody)
         if token is None:return token,reason
         contextvar=subjects._dispatch_packet
         with self._lock:
@@ -413,7 +414,8 @@ class AuditKnowledgeRuntime:
                     or tuple(subject.request_id for subject in packet.subjects)!=token.request_ids
                     or tuple(request.request_id for request in original)!=token.request_ids
                     or any(self._requests.get(request.request_id) is not request for request in original)
-                    or self._study_jobs is None or self._study_jobs.validity_rejection(token) is not None):return False
+                    or (ledger:=self._dispatch_ledger(token)) is None
+                    or ledger.validity_rejection(token) is not None):return False
             return _original_full_source_descriptor(self,subjects,original) is descriptor
 
     def original_source_study_dispatch_current(self,requests,token):
