@@ -239,7 +239,7 @@
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
     "core/audit/tests/test_resume_checklist_gate.py": "5eb35d16666a8184319d0dc22e510ae3d7386c71858f5a39c7d64da4f9e2374a",
     "core/audit/tests/test_resume_e2e.py": "cb2705f6995b61a0a0970a29e6a3ab3627abf581a2b0411dddccd80267a9b4ff",
-    "core/audit/tests/test_resume_journal_gate.py": "41e7a7382d01881bb1ce0e7ae679b1f2c80798ac41734fe4a53cfbd24794271b",
+    "core/audit/tests/test_resume_journal_gate.py": "5e745f3904db21ad4481bf2f7f63b1d17eeb21dea043b137ccff7b7cef1711f3",
     "core/audit/tests/test_resume_max_cost.py": "2ea33b96912aeadabb4dcb3907e02706685d225b72bc0457aa8df18b046f6d9c",
     "core/audit/tests/test_review_cli_toolruns.py": "ac2f0bc20b2e5c89bd22b9fdf73d3b18fb86ffa9b31454bf22f031311c62002e",
     "core/audit/tests/test_run_lock.py": "5172dbef1e22db4bef39d5377e737308c9ed9bb5ae1ec2209b9318a8ce6ee48d",
