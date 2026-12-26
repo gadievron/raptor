@@ -1450,12 +1450,6 @@ class ReviewOutcome:
     caller_attributed: bool = False
     attributed_caller: str = ""
     _propagated: bool = field(default=False, repr=False)
-    # Transient bookkeeping: this outcome was already offered to an
-    # incremental-promotion cadence tick. Identity-keyed on the
-    # object (never an index) because chain re-reviews REMOVE list
-    # entries mid-loop — an index window rescans shifted items
-    # (duplicate non-memoized tool dispatch) or skips fresh ones.
-    _incr_ticked: bool = field(default=False, repr=False, compare=False)
     weaknesses: list[dict[str, Any]] | None = None
     # In-memory source stamps only. Explicit journal/export projections omit
     # this field; generic whole-outcome asdict serialisation is unsupported.
@@ -1855,12 +1849,17 @@ class OrchestratorResult:
     )
     # Incremental-promotion cadence state: a single-flight guard so
     # overlapping critique boundaries from parallel workers never run
-    # two ticks at once (a busy tick's window folds into the next —
-    # per-outcome ``_incr_ticked`` markers key the window, so nothing
-    # is lost or rescanned when the list mutates between ticks).
+    # two ticks at once (a busy tick's window folds into the next).
     _incremental_tick_lock: _threading.Lock = field(
         default_factory=_threading.Lock,
         repr=False,
+    )
+    # Keep cadence state on the run, away from published outcome material.
+    # Retain each object so its identity cannot be reused during this run.
+    _incremental_ticked: dict[int, ReviewOutcome] = field(
+        default_factory=dict,
+        repr=False,
+        compare=False,
     )
 
     # Fixed pipeline-owned retention limitations; previous assessments remain
@@ -28933,10 +28932,8 @@ def _incremental_promotion_tick(
         return 0
     try:
         with result._lock:
-            # Marker-keyed window (never an index range): chain
-            # re-reviews remove() entries mid-loop, so index windows
-            # drift — rescanning already-ticked items (duplicate
-            # non-memoized tool dispatch) or skipping fresh ones.
+            # Object-keyed window (never an index range): chain
+            # re-reviews remove() entries mid-loop, so index windows drift.
             # Marked at snapshot time: an item the tick then fails or
             # breaks out on is not retried by later ticks — the
             # post-loop sweep is the backstop, exactly as for the
@@ -28945,10 +28942,10 @@ def _incremental_promotion_tick(
                 (j, o)
                 for j, o in enumerate(result.outcomes)
                 if o.status == "suspicious"
-                and not o._incr_ticked
+                and result._incremental_ticked.get(id(o)) is not o
             ]
             for _j, _o in candidates:
-                _o._incr_ticked = True
+                result._incremental_ticked[id(_o)] = _o
         promoted_n = 0
         # On-demand synthesis requests are collected and DISCARDED:
         # the LLM-backed step must fire once, at finalization, under
