@@ -301,6 +301,7 @@ def extract_invariants(*texts: str) -> list[str]:
 
 
 def _parse_invariant(invariant: str) -> tuple[tuple, str, tuple]:
+    invariant = str.__str__(invariant)
     text = invariant.strip()
     m = _OP_RE.search(text)
     if not m:
@@ -324,6 +325,7 @@ def negate_comparison(text: str) -> str | None:
     Returns ``None`` when the text is not a comparison in the
     supported fragment. A proof consumer must treat that guard as
     unsupported rather than silently omit it from the obligation."""
+    text = str.__str__(text)
     try:
         _lhs, op, _rhs = _parse_invariant(text)
     except _ParseError:
