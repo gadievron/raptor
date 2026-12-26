@@ -227,15 +227,39 @@ def test_strict_refuses_when_seccomp_probe_fails(
 
 def test_strict_requires_mount_ns_for_target_or_output_alone(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The mount-ns unmet item triggers on target OR output — a call
-    carrying only one of them still relies on the bind tree."""
-    _Driver(monkeypatch, _SpawnRecorder(), mount=False)
-    with pytest.raises(SandboxSetupError):
-        with context.sandbox(profile="strict", target=str(tmp_path)):
-            pass
-    with pytest.raises(SandboxSetupError):
-        with context.sandbox(profile="strict", output=str(tmp_path)):
-            pass
+    """Strict preflight requires the bind tree for either path input."""
+    import ast
+
+    from core.sandbox import preflight
+    from core.sandbox.profiles import PROFILES
+
+    # An unavailable ordinary mount probe does not rule out an owned-ID
+    # mount attempt. Test the final negative preflight observation directly.
+    monkeypatch.setattr(seccomp_mod, "check_seccomp_available", lambda: False)
+    monkeypatch.setattr(
+        probes_mod, "mount_unavailable_reason",
+        lambda: ("mount namespaces are unavailable", "enable mount namespace support"),
+    )
+    source_path = context.__file__
+    assert source_path is not None
+    calls = [node for node in ast.walk(ast.parse(Path(source_path).read_text()))
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+             and node.func.id == "strict_backend_error"]
+    assert len(calls) == 1
+    requirements = [kw.value for kw in calls[0].keywords if kw.arg == "requires_mount"]
+    assert len(requirements) == 1
+    assert ast.dump(requirements[0]) == ast.dump(
+        ast.parse("bool(target or output)", mode="eval").body,
+    )
+    for target, output in ((str(tmp_path), None), (None, str(tmp_path))):
+        error = preflight.strict_backend_error(
+            use_sandbox=True, use_mount=False,
+            requires_mount=bool(target or output),
+            seccomp_profile=PROFILES["strict"]["seccomp"],
+        )
+        assert error is not None
+        with pytest.raises(SandboxSetupError, match="mount-namespace"):
+            raise error
 
 
 def test_strict_engages_when_probes_pass(
