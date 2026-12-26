@@ -672,7 +672,7 @@ def scan_full(root: Path, *, parsed_trees=None):
                     tree = ast.parse(f.read_text())
                 except (SyntaxError, UnicodeDecodeError):
                     continue
-            functions = []
+            functions: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
             qualnames = _qualnames(tree, functions=functions)
             for fn in functions:
                 model = ("result",) if (
