@@ -1292,7 +1292,7 @@
     "packages/semgrep/tests/test_nosemgrep.py": "d3fc96b5038a848da8f541d27d713469a76cdb06ad9891066c41914c260ed6e6",
     "packages/semgrep/tests/test_offline.py": "490f2e85123b7a090f05b91c47b83f2c9db49380a6ed82cff7d6051db23ded4c",
     "packages/semgrep/tests/test_runner.py": "f586c6c525fa7a934f3e612d952bb09847652649aaeec44e8305c0f841e8fba8",
-    "packages/semgrep/tests/test_snap_launcher_identity.py": "647a954ebbc4b308d915df42162f1a5cda5d5339ea1064a563156f43afc5c91d",
+    "packages/semgrep/tests/test_snap_launcher_identity.py": "6f0fb8b6959940027c7ebbf7903aafdcf2a413cc5efbbec931d961359834989c",
     "packages/source_intel/tests/conftest.py": "bd166089da676ebede19f5a61e6122fc4b7b8bbb1c639a186457428e39d8fbfe",
     "packages/source_intel/tests/test_crypto_packs.py": "065a2f0cef9146e56c965457743c555544fa4f663af276d974dbe2c11d2ac5d1",
     "packages/source_intel/tests/test_rule_integrity.py": "a3a0d8457855666582ba9118175dbd2a131ee6cd4d7b40fc0bd6c68138fbc59c",
@@ -51290,7 +51290,7 @@
       "signature": "44218c56686d421084a6c1c6845500e20a184486bc272b924b94583da9c68b9e",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": "Load only repository-owned stdlib-only core/sandbox/python_paths.py into an unregistered private module; owned metadata, no real sandbox initializer/process/native tool/parser/provider; actual helper verifies unchanged resolved runtime grants."
+      "purpose": "Load repository-owned core/sandbox/python_paths.py as an unregistered private module with its original core.sandbox package context and relative path-pinning declarations; inspect owned launcher metadata through existing supplied runner callbacks without process, native tool, parser or provider execution or launch authority."
     },
     {
       "path": "packages/source_intel/tests/test_crypto_packs.py",
