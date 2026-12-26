@@ -17,8 +17,8 @@ from core.dataflow import (
 )
 from core.dataflow.run_corpus import (
     CSV_HEADER,
-    iter_corpus,
-    load_validator,
+    _iter_corpus,
+    _load_validator,
     main,
     run,
     verdict_to_label,
@@ -76,7 +76,7 @@ def _seed_corpus(tmp_path: Path) -> Path:
 
 def test_iter_corpus_yields_finding_label_pairs(tmp_path: Path):
     corpus = _seed_corpus(tmp_path)
-    pairs = list(iter_corpus(corpus))
+    pairs = list(_iter_corpus(corpus))
     assert len(pairs) == 2
     ids = {f.finding_id for f, _ in pairs}
     assert ids == {"f1", "f2"}
@@ -126,21 +126,21 @@ def test_run_records_fp_category_when_label_is_fp(tmp_path: Path):
 
 
 def test_load_validator_parses_module_class_spec():
-    v = load_validator("core.dataflow.validator:TrivialValidator")
+    v = _load_validator("core.dataflow.validator:TrivialValidator")
     assert isinstance(v, TrivialValidator)
 
 
 def test_load_validator_rejects_malformed_spec():
     with pytest.raises(ValueError, match="module.path:ClassName"):
-        load_validator("no_colon_here")
+        _load_validator("no_colon_here")
     with pytest.raises(ValueError, match="module.path:ClassName"):
-        load_validator(":no_module")
+        _load_validator(":no_module")
 
 
 def test_load_validator_rejects_class_not_implementing_protocol():
     # `dict` is callable, returns dict() — has no .validate method
     with pytest.raises(TypeError, match="Validator protocol"):
-        load_validator("builtins:dict")
+        _load_validator("builtins:dict")
 
 
 def test_main_writes_csv_with_default_validator(tmp_path: Path):
