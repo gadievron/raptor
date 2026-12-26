@@ -50,9 +50,8 @@
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
-    ".github/scripts/tests/test_wsl_verify_live.py": "d43f2a7d79c54163b1c4202136a7ea46babc34697acb60bee722bb9128ed2f19",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
-    ".github/scripts/wsl_verify_live.py": "4980210200d589e3f469b2cbc21fee6c7407e43c1e3548484737da982f4fd461",
+    ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
@@ -4108,14 +4107,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_update_published_image_docs.py:test_test_collection_restores_import_state: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_wsl_verify_live.py",
-      "scope": "mod",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_wsl_verify_live.py:mod: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/update_published_image_docs.py",
