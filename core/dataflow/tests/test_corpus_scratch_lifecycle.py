@@ -16,7 +16,7 @@ def _pair(lang="Python"):
 
 def _invoke(engine, pair, work):
     if engine == "walk":
-        return walk.process_pair(pair, work_dir=work)
+        return walk._process_pair(pair, work_dir=work)
     return bridge._synthesize_one(pair, work_dir=work, proposer=lambda *a: "")
 
 
@@ -57,7 +57,7 @@ def test_go_pair_does_not_remove_shared_cache(tmp_path, monkeypatch):
     marker = cache / "other-worker"
     marker.write_text("active")
     monkeypatch.setattr(walk, "_fetch_pair", lambda *a: False)
-    walk.process_pair(_pair("Go"), work_dir=tmp_path)
+    walk._process_pair(_pair("Go"), work_dir=tmp_path)
     assert marker.read_text() == "active"
 
 
@@ -79,7 +79,7 @@ def test_cleanup_does_not_mask_failed_fetch(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "unlink", fail_unlink)
     try:
         with pytest.raises(ValueError, match="primary fetch failure"):
-            walk.process_pair(_pair(), work_dir=tmp_path)
+            walk._process_pair(_pair(), work_dir=tmp_path)
         assert all(not root.exists() for root in roots)
     finally:
         for root in roots:

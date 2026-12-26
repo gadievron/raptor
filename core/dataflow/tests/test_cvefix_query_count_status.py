@@ -76,6 +76,6 @@ def test_incomplete_analysis_does_not_record_successful_pair(tmp_path, monkeypat
     monkeypatch.setattr(walk, "_fetch_pair", lambda *args, **kwargs: True)
     monkeypatch.setattr(walk, "_build_db", lambda *args, **kwargs: True)
     pair = walk.CveFixPair("CVE-FIXTURE", "CWE-79", "https://example.invalid/fixture", "Python", "a" * 40, "b" * 40)
-    result = walk.process_pair(pair, work_dir=tmp_path, codeql_bin="not-executed")
+    result = walk._process_pair(pair, work_dir=tmp_path, codeql_bin="not-executed")
     assert len(calls) == 2
     assert result.status == "analyze_fail"

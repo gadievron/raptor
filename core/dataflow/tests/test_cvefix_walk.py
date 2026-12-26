@@ -16,8 +16,8 @@ from core.dataflow import cvefix_walk
 from core.dataflow.cvefix_loader import CveFixPair
 from core.dataflow.cvefix_walk import (
     WalkResult,
-    process_pair,
-    promote_misses,
+    _process_pair,
+    _promote_misses,
     query_for,
     walk,
 )
@@ -54,11 +54,11 @@ def test_process_pair_build_mode_autopick(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_walk, "_count_query", lambda *a, **k: 0)
     java = CveFixPair("CVE-J", "CWE-89", "https://github.com/o/a", "Java", "fJ", "pJ")
     py = CveFixPair("CVE-P", "CWE-89", "https://github.com/o/p", "Python", "fP", "pP")
-    process_pair(java, work_dir=tmp_path)
+    _process_pair(java, work_dir=tmp_path)
     assert seen["lang"] == "java" and seen["mode"] == "none"   # buildless-compiled
-    process_pair(py, work_dir=tmp_path)
+    _process_pair(py, work_dir=tmp_path)
     assert seen["mode"] is None                                 # source lang, no flag
-    process_pair(java, work_dir=tmp_path, build_mode="autobuild")
+    _process_pair(java, work_dir=tmp_path, build_mode="autobuild")
     assert seen["mode"] == "autobuild"                          # explicit override (promote)
 
 
@@ -72,7 +72,7 @@ def test_process_pair_yield(monkeypatch, tmp_path: Path):
     # _count_query called for after-db first, then before-db.
     counts = iter([1, 3])
     monkeypatch.setattr(cvefix_walk, "_count_query", lambda *a, **k: next(counts))
-    res = process_pair(_pair(), work_dir=tmp_path)
+    res = _process_pair(_pair(), work_dir=tmp_path)
     assert res.status == "ok"
     assert res.after_count == 1 and res.before_count == 3
     assert res.is_yield
@@ -81,13 +81,13 @@ def test_process_pair_yield(monkeypatch, tmp_path: Path):
 def test_process_pair_build_fail(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_walk, "_fetch_pair", lambda *a, **k: True)
     monkeypatch.setattr(cvefix_walk, "_build_db", lambda *a, **k: False)
-    res = process_pair(_pair(), work_dir=tmp_path)
+    res = _process_pair(_pair(), work_dir=tmp_path)
     assert res.status == "build_fail"
     assert not res.is_yield
 
 
 def test_process_pair_no_query(tmp_path: Path):
-    res = process_pair(_pair(cwe="CWE-999"), work_dir=tmp_path)
+    res = _process_pair(_pair(cwe="CWE-999"), work_dir=tmp_path)
     assert res.status == "no_query"
 
 
@@ -121,7 +121,7 @@ def test_walk_records_and_resumes(monkeypatch, tmp_path: Path):
         calls.append(pair.fix_hash)
         return WalkResult(pair.fix_hash, "ok", before_count=2, after_count=1)
 
-    monkeypatch.setattr(cvefix_walk, "process_pair", fake_process)
+    monkeypatch.setattr(cvefix_walk, "_process_pair", fake_process)
     summ = walk(meta, results, work_dir=tmp_path / "w", log=lambda *a: None)
     assert summ == {"total": 2, "yield": 2, "fp_candidate": 2}
     assert len(calls) == 2
@@ -157,7 +157,7 @@ def test_walk_keeps_both_cwes_of_one_commit(monkeypatch, tmp_path: Path):
         con.close()
 
     monkeypatch.setattr(
-        cvefix_walk, "process_pair",
+        cvefix_walk, "_process_pair",
         lambda pair, **kw: WalkResult(pair.fix_hash, "ok", before_count=1, after_count=1),
     )
     cvefix_walk.walk(meta, results, work_dir=tmp_path / "w", log=lambda *a: None)
@@ -191,8 +191,8 @@ def test_promote_updates_only_on_recovery(monkeypatch, tmp_path: Path):
             return WalkResult("f1", "ok", before_count=5, after_count=3)
         return WalkResult(pair.fix_hash, "ok", before_count=0, after_count=0)
 
-    monkeypatch.setattr(cvefix_walk, "process_pair", fake)
-    summ = promote_misses(results, work_dir=tmp_path / "w", log=lambda *a: None)
+    monkeypatch.setattr(cvefix_walk, "_process_pair", fake)
+    summ = _promote_misses(results, work_dir=tmp_path / "w", log=lambda *a: None)
     assert summ == {"candidates": 2, "promoted": 1}             # f3 not a candidate
     with closing(sqlite3.connect(str(results))) as con:
         with con:
@@ -264,7 +264,7 @@ def test_process_pair_routes_go_through_autobuild(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_walk, "_build_db", fake_build)
     monkeypatch.setattr(cvefix_walk, "_count_query", lambda *a, **k: 0)
     go = CveFixPair("CVE-G", "CWE-89", "https://github.com/o/g", "Go", "fG", "pG")
-    process_pair(go, work_dir=tmp_path)
+    _process_pair(go, work_dir=tmp_path)
     assert seen["lang"] == "go" and seen["mode"] == "autobuild"
 
 
@@ -471,8 +471,8 @@ def test_process_pair_finally_cleans_go_caches_after_each_pair(
     )
     go = CveFixPair("CVE-G", "CWE-89", "https://github.com/o/g", "Go", "fG", "pG")
     py = CveFixPair("CVE-P", "CWE-89", "https://github.com/o/p", "Python", "fP", "pP")
-    process_pair(go, work_dir=tmp_path)
-    process_pair(py, work_dir=tmp_path)
+    _process_pair(go, work_dir=tmp_path)
+    _process_pair(py, work_dir=tmp_path)
     # Only invocation-owned caches are reclaimed. Shared caches may
     # belong to another live worker; Python does not need this pass.
     assert [t[0] for t in cleaned] == ["go"], cleaned
@@ -502,10 +502,13 @@ def test_walk_dedups_same_commit_cwe_across_cves(monkeypatch, tmp_path: Path):
     finally:
         con.close()
 
-    calls = []
-    monkeypatch.setattr(cvefix_walk, "process_pair",
-                        lambda pair, **kw: calls.append(pair.fix_hash) or
-                        WalkResult(pair.fix_hash, "ok", before_count=1, after_count=1))
+    calls: list[str] = []
+
+    def record_pair(pair: CveFixPair, **kwargs: object) -> WalkResult:
+        calls.append(pair.fix_hash)
+        return WalkResult(pair.fix_hash, "ok", before_count=1, after_count=1)
+
+    monkeypatch.setattr(cvefix_walk, "_process_pair", record_pair)
     cvefix_walk.walk(meta, results, work_dir=tmp_path / "w", log=lambda *a: None)
     assert calls == ["fixA"]                            # processed once, not twice
 
@@ -514,7 +517,7 @@ def test_walk_limit(monkeypatch, tmp_path: Path):
     meta, results = tmp_path / "meta.db", tmp_path / "results.db"
     _make_meta_db(meta)
     monkeypatch.setattr(
-        cvefix_walk, "process_pair",
+        cvefix_walk, "_process_pair",
         lambda pair, **kw: WalkResult(pair.fix_hash, "ok", before_count=0, after_count=0),
     )
     walk(meta, results, work_dir=tmp_path / "w", limit=1, log=lambda *a: None)
@@ -580,11 +583,13 @@ def test_fetch_pair_rejects_non_hex_hash_before_any_git_call(
     'hash' starts with '-' (e.g. ``--upload-pack=<cmd>``) must be
     rejected by the hex gate BEFORE any git invocation. Counter-leg:
     a valid full hash still runs the fetch sequence."""
-    git_calls = []
-    monkeypatch.setattr(
-        cvefix_walk, "_run_git",
-        lambda *a, **k: git_calls.append(a) or True,
-    )
+    git_calls: list[tuple[object, ...]] = []
+
+    def record_git(*args: object, **kwargs: object) -> bool:
+        git_calls.append(args)
+        return True
+
+    monkeypatch.setattr(cvefix_walk, "_run_git", record_git)
     for bad in ("--upload-pack=touch${IFS}x", "-q", "HEAD", "fix1", "abc",
                 "A" * 40, ""):
         assert not cvefix_walk._fetch_pair(
@@ -600,11 +605,13 @@ def test_build_db_rejects_non_hex_hash_before_any_git_call(
         monkeypatch, tmp_path: Path):
     """Same gate on the checkout leg: an option-shaped commit never
     reaches git argv; a valid hash proceeds through checkout."""
-    git_calls = []
-    monkeypatch.setattr(
-        cvefix_walk, "_run_git",
-        lambda *a, **k: git_calls.append(a) or True,
-    )
+    git_calls: list[tuple[object, ...]] = []
+
+    def record_git(*args: object, **kwargs: object) -> bool:
+        git_calls.append(args)
+        return True
+
+    monkeypatch.setattr(cvefix_walk, "_run_git", record_git)
     monkeypatch.setattr(cvefix_walk, "_run", lambda cmd, timeout: True)
     src = tmp_path / "src"
     src.mkdir()
@@ -791,8 +798,8 @@ def test_process_pair_scratch_dirs_are_disjoint(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_walk, "_fetch_pair", fake_fetch)
     pair = CveFixPair("CVE-X", "CWE-89", "https://github.com/o/r", "Python",
                       "fX", "pX")
-    process_pair(pair, work_dir=tmp_path)
-    process_pair(pair, work_dir=tmp_path)
+    _process_pair(pair, work_dir=tmp_path)
+    _process_pair(pair, work_dir=tmp_path)
     assert len(seen) == 2
     assert seen[0] != seen[1]
     for dest in seen:

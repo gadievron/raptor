@@ -78,7 +78,7 @@ def exercise(case, deny, expected_closed, tmp_path):
     class StopBeforeDispatch:
         def setattr(self, module, name, replacement, **kwargs):
             assert (
-                module is consumer and name == "process_pair" and callable(replacement)
+                module is consumer and name == "_process_pair" and callable(replacement)
             )
             boundaries.append(name)
             raise SetupBoundary()
