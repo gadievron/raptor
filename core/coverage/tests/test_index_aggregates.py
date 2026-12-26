@@ -58,6 +58,7 @@ def _mk_run(project: Path, name: str, n: int) -> Path:
 
 
 class TestConservation:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_mega_run_counts_conserved(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
@@ -96,6 +97,7 @@ class TestConservation:
             "rollup aggregates" in r.message for r in caplog.records
         )
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_no_overflow_document_is_unchanged(
         self, tmp_path: Path,
     ) -> None:
@@ -108,6 +110,7 @@ class TestConservation:
         assert "aggregates" not in doc
         assert len(doc["entries"]) == 3
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_overflow_free_merge_preserves_prior_aggregates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -122,6 +125,7 @@ class TestConservation:
         (record,) = aggregates.values()
         assert record["identities"] == 15
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_direct_write_index_preserves_aggregates(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -203,6 +207,7 @@ class TestGranularityCascade:
 
 
 class TestSectionBounds:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_record_count_bounded_newest_kept(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -272,6 +277,7 @@ class TestSectionBounds:
         assert set(bounded) <= {"p/good", "p/bad"}
         assert "p/good" in bounded
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_write_over_budget_still_fail_closed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -292,6 +298,7 @@ class TestSectionBounds:
 
 
 class TestReaderCompatibility:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_readers_ignore_the_additive_key(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -309,6 +316,7 @@ class TestReaderCompatibility:
         assert merge_into_index(
             project, _mk_run(project, "run2", 2)) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_hostile_aggregates_section_degrades(
         self, tmp_path: Path,
     ) -> None:

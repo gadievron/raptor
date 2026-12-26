@@ -4415,7 +4415,7 @@ def load_index_aggregates(project_dir: Path) -> dict[str, Any]:
     return _read_aggregates(Path(project_dir) / INDEX_FILENAME)
 
 
-def _bound_aggregates(aggregates: dict[str, Any]) -> dict[str, Any]:
+def _bound_aggregates[KeyT](aggregates: dict[str, Any] | dict[KeyT, Any]) -> dict[str, Any]:
     """Sanitation chokepoint for the aggregates section: every write
     passes through here, so the section is bounded on disk no matter
     which writer produced it (and no matter what an archive import
