@@ -36,7 +36,7 @@ _PREDICATE_JOIN_RE = re.compile(r"(?:and|or)\b", re.IGNORECASE)
 
 
 def _require_condition_text(text: Any) -> str:
-    if not isinstance(text, str) or not text.strip():
+    if not isinstance(text, str) or not str.strip(text):
         raise ValueError("path-condition text must be a non-empty string")
     return text
 
@@ -73,13 +73,13 @@ def _trace_conditions(raw: Any, source: str) -> list[PathCondition]:
     if not isinstance(raw, list):
         raise ValueError("path_conditions must be a string or a list")
     conditions = []
-    for value in raw:
+    for value in list.__iter__(raw):
         if isinstance(value, str):
             conditions.append(PathCondition(_require_condition_text(value), source=source))
         elif isinstance(value, dict):
             conditions.append(PathCondition(
-                _require_condition_text(value.get("text")),
-                negated=value.get("negated", False), source=source,
+                _require_condition_text(dict.get(value, "text")),
+                negated=dict.get(value, "negated", False), source=source,
             ))
         else:
             raise ValueError("each path condition must be a string or a text record")
@@ -104,21 +104,25 @@ def _extract_conditions_from_flow_trace(
         raise ValueError("flow trace must be a dictionary")
     conditions = []
 
-    raw_steps = trace.get("steps", trace.get("hops", []))
+    raw_steps = dict.get(trace, "steps", dict.get(trace, "hops", []))
     if not isinstance(raw_steps, list):
         # LLM-authored traces can carry ``steps: null`` or scalar
         # shapes; degrade to no steps rather than raising.
         raw_steps = []
-    for step in raw_steps:
+    for step in list.__iter__(raw_steps):
         if not isinstance(step, dict):
             # LLM-authored traces can carry malformed steps.
             continue
+        source = dict.get(step, "definition", dict.get(step, "file", ""))
+        if isinstance(source, str):
+            source = source if str.__len__(source) else ""
+        else:
+            source = source or ""
         conditions.extend(_trace_conditions(
-            step.get("path_conditions", []),
-            step.get("definition", step.get("file", "")) or "",
+            dict.get(step, "path_conditions", []), source,
         ))
 
-    conditions.extend(_trace_conditions(trace.get("path_conditions", []), "trace"))
+    conditions.extend(_trace_conditions(dict.get(trace, "path_conditions", []), "trace"))
 
     return conditions
 
