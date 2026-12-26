@@ -60,7 +60,7 @@
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
     ".github/tests/test_codeql_job_scope.py": "b3ee8487a3c4ca07732fed5cfbe81e91428b4547a71e672d74450c63e00ed509",
-    ".github/tests/test_codeql_source_scope.py": "0e72ade6b1f8f7f24729f6aa29a4ff167f422be4d4eddf841b098e52aa109183",
+    ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
@@ -4934,22 +4934,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Exercise extracted CodeQL disk-cleanup shell with inert sudo/df argument recorder"
-    },
-    {
-      "path": ".github/tests/test_codeql_source_scope.py",
-      "scope": "",
-      "signature": "397588791d1f7b698350d81723fb17f2bca87087341068c1b4cf1210fff708ec",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_source_scope.py:: Loads pure workflow filters and the existing shell-step harness; its separate literal-environment shell leg runs only owned gh/jq stubs."
-    },
-    {
-      "path": ".github/tests/test_codeql_source_scope.py",
-      "scope": "_load_filters",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_source_scope.py:_load_filters: Loads pure workflow filters and the existing shell-step harness; its separate literal-environment shell leg runs only owned gh/jq stubs."
     },
     {
       "path": ".github/tests/test_codeql_source_scope.py",

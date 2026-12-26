@@ -12,12 +12,19 @@ import pytest
 
 
 def _load_filters():
-    path = Path(__file__).resolve().parents[1] / "scripts/compute_filters.py"
-    spec = importlib.util.spec_from_file_location("owned_codeql_source_filters", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    path = (Path(__file__).resolve().parents[1] / "scripts/compute_filters.py").resolve()
+    original_sys_path = sys.path
+    try:
+        sys.path = [str(path.parent), *original_sys_path]
+        import compute_filters as module
+    finally:
+        sys.path = original_sys_path
+    if module.__file__ is None or Path(module.__file__).resolve() != path:
+        raise ImportError("compute_filters resolved outside the repository")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != path):
+        raise ImportError("compute_filters has a foreign import origin")
     return module
-
 
 filters = _load_filters()
 
