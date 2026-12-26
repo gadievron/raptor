@@ -22,6 +22,22 @@ from pathlib import Path
 _SYSTEM_PREFIXES = ("/usr/", "/lib/", "/lib64/", "/etc/", "/bin/", "/sbin/")
 
 
+def _symlink_targets(path: Path) -> list[Path]:
+    """Return bounded lexical targets of an interpreter symlink chain."""
+    targets: list[Path] = []
+    seen: set[Path] = set()
+    for _ in range(8):
+        if not path.is_symlink():
+            return targets
+        if path in seen:
+            return []
+        seen.add(path)
+        link = Path(os.readlink(path))
+        path = Path(os.path.abspath(link if link.is_absolute() else path.parent / link))
+        targets.append(path)
+    return []
+
+
 def _home_roots() -> tuple[Path, ...]:
     """Include account HOME even when a tool/test overrides the environment."""
     homes = [Path.home().resolve()]
@@ -107,6 +123,22 @@ def python_runtime_tool_paths() -> list[str]:
             continue
         if resolved not in paths:
             paths.append(resolved)
+
+    # A venv interpreter can use an alias for its runtime prefix. Python
+    # resolves its stdlib from that alias, so grant it only when it names
+    # the already-granted base prefix.
+    if isinstance(exe, str) and os.path.isabs(exe) and os.path.islink(exe):
+        targets = _symlink_targets(Path(exe))
+        base = getattr(sys, 'base_prefix', None)
+        for target in targets:
+            alias = target.parent.parent
+            if (target.parent.name == 'bin' and alias.is_symlink()
+                    and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
+                    and os.path.realpath(base) in paths
+                    and not any(alias == home or alias in home.parents for home in homes)
+                    and not _under_system_prefix(str(alias))
+                    and str(alias) not in paths):
+                paths.append(str(alias))
 
     return paths
 
@@ -212,11 +244,23 @@ def python_tool_paths(executable: str) -> list[str]:
                         interpreter = candidate
     if interpreter is None or not interpreter.is_absolute() or not interpreter.is_file():
         return paths
-    for binary in (interpreter, interpreter.resolve()):
-        add(binary.parent)
+    add(interpreter.parent)
+    resolved_binary = interpreter.resolve()
+    add(resolved_binary.parent)
+    targets = _symlink_targets(interpreter)
+    resolved_bin = resolved_binary.parent
+    alias_prefixes: list[Path] = []
+    for target in targets:
+        # Only the selected bin and resolved runtime bin are automatic grants.
+        # Other launcher directories need an explicit operator tool path.
+        if target.parent.resolve() == resolved_bin:
+            add(target.parent)
+        prefix = target.parent.parent
+        if target.parent.name == 'bin' and prefix.is_symlink() and prefix.resolve() == resolved_bin.parent:
+            alias_prefixes.append(prefix)
     version = next((match.group(1) for name in (interpreter.name, interpreter.resolve().name)
                     if (match := re.fullmatch(r'python(\d+\.\d+)(?:\.\d+)*', name))), None)
-    for prefix in dict.fromkeys((interpreter.parent.parent, interpreter.resolve().parent.parent)):
+    for prefix in dict.fromkeys((interpreter.parent.parent, resolved_bin.parent, *alias_prefixes)):
         configuration = prefix / 'pyvenv.cfg'
         prefix_version = version
         if configuration.is_file():
