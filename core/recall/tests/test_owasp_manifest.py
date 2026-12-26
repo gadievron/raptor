@@ -16,7 +16,7 @@ from core.recall.owasp_manifest import (
     OWASP_PINNED_SHA,
     OwaspManifestError,
     generate_manifest,
-    generate_per_cwe_manifests,
+    _generate_per_cwe_manifests,
     main as om_main,
 )
 
@@ -104,7 +104,7 @@ _CSV_FP_ONLY_CWE = _CSV + "BenchmarkTest00005,ldapi,false,90\n"
 class TestPerCwe:
     def test_split_partitions_by_cwe(self, clone):
         with mock_module_attribute(_mock_owner('core.recall.pinned_clone'), 'subprocess', 'run', _pinned):
-            per = generate_per_cwe_manifests(clone)
+            per = _generate_per_cwe_manifests(clone)
         assert sorted(per) == [78, 79, 89]
         m78 = per[78]
         assert m78["name"] == "owasp-benchmark-java-cwe78"
@@ -115,7 +115,7 @@ class TestPerCwe:
 
     def test_each_manifest_validates(self, clone):
         with mock_module_attribute(_mock_owner('core.recall.pinned_clone'), 'subprocess', 'run', _pinned):
-            per = generate_per_cwe_manifests(clone)
+            per = _generate_per_cwe_manifests(clone)
         for m in per.values():
             parsed = parse_manifest(m)
             assert parsed.profile == "scan-codeql"
@@ -125,7 +125,7 @@ class TestPerCwe:
         rebuilt — keys a future label shape adds must pass through."""
         with mock_module_attribute(_mock_owner('core.recall.pinned_clone'), 'subprocess', 'run', _pinned):
             combined = generate_manifest(clone)
-            per = generate_per_cwe_manifests(clone)
+            per = _generate_per_cwe_manifests(clone)
         split = [e for m in per.values() for e in m["expected"]]
         assert sorted(json.dumps(e, sort_keys=True) for e in split) == \
             sorted(json.dumps(e, sort_keys=True)
@@ -137,7 +137,7 @@ class TestPerCwe:
         (d / "expectedresults-1.2.csv").write_text(
             _CSV_FP_ONLY_CWE, encoding="utf-8")
         with mock_module_attribute(_mock_owner('core.recall.pinned_clone'), 'subprocess', 'run', _pinned):
-            per = generate_per_cwe_manifests(d)
+            per = _generate_per_cwe_manifests(d)
         m90 = per[90]
         assert m90["corpus_kind"] == "fp-only"
         assert m90["expected"] == []
