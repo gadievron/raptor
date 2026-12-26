@@ -3745,9 +3745,9 @@ def _review_one_function_impl(
     # --- Mechanical gates: per-function context enrichment ---
     if provenance_map and gap_key_mech in provenance_map:
         with contextlib.suppress(*_ENRICH_ERRORS):
-            from .mechanical_gates import format_provenance_for_context
+            from .mechanical_gates import _format_provenance_for_context
 
-            ctx["entry_point_provenance"] = format_provenance_for_context(
+            ctx["entry_point_provenance"] = _format_provenance_for_context(
                 provenance_map[gap_key_mech],
             )
 
@@ -3783,18 +3783,18 @@ def _review_one_function_impl(
     if ctx.get("callers"):
         with contextlib.suppress(*_ENRICH_ERRORS):
             from .mechanical_gates import (
-                dedup_callers,
+                _dedup_callers,
                 detect_universal_preconditions,
-                sort_callers_by_constraint,
+                _sort_callers_by_constraint,
             )
 
             # Gate E chain: dedup by call-site pattern, then sort by
-            # constraint. sort_callers_by_constraint is a no-op
+            # constraint. _sort_callers_by_constraint is a no-op
             # without the taint summaries (it reads
             # preconditions/error_paths off them), so the summaries
             # must be passed — the bare call was pure passthrough.
-            ctx["callers"] = sort_callers_by_constraint(
-                dedup_callers(ctx["callers"]),
+            ctx["callers"] = _sort_callers_by_constraint(
+                _dedup_callers(ctx["callers"]),
                 taint_summary_results or None,
             )
             if taint_summary_results:
@@ -6694,12 +6694,12 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
     try:
         from .mechanical_gates import (
             build_feeds_security_map,
-            build_provenance_map,
+            _build_provenance_map,
             build_security_decision_set,
         )
 
         if context_map:
-            provenance_map = build_provenance_map(
+            provenance_map = _build_provenance_map(
                 context_map,
                 threat_model=config.threat_model,
             )

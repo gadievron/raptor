@@ -9,18 +9,18 @@ from core.testing.wallclock import cpu_budget
 from core.audit.mechanical_gates import (
     _classify_entry_points,
     build_feeds_security_map,
-    build_provenance_map,
+    _build_provenance_map,
     build_security_decision_set,
-    dedup_callers,
+    _dedup_callers,
     detect_constant_dangerous_calls,
     detect_universal_preconditions,
     extract_type_constraints,
     format_callee_defenses,
-    format_provenance_for_context,
+    _format_provenance_for_context,
     _format_security_decision_for_context,
     _format_type_constraints,
     _format_universal_preconditions,
-    sort_callers_by_constraint,
+    _sort_callers_by_constraint,
 )
 
 
@@ -76,7 +76,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-1", "handle_req", "http")],
             edges=[_edge("handle_req", "do_work")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert "app.py:do_work" in prov
         tags = prov["app.py:do_work"]
         assert len(tags) == 1
@@ -88,7 +88,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-2", "cli_main", "cli")],
             edges=[_edge("cli_main", "run_task")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:run_task"][0]["trust"] == "trusted"
 
     def test_trust_level_cannot_override_untrusted_type(self):
@@ -100,7 +100,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-3", "handler", "http", trust_level="internal_value")],
             edges=[_edge("handler", "work")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:work"][0]["trust"] == "untrusted"
 
     def test_attacker_controlled_trust_level(self):
@@ -108,7 +108,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-4", "ws_handler", "websocket", trust_level="attacker_controlled")],
             edges=[_edge("ws_handler", "parse")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:parse"][0]["trust"] == "untrusted"
 
     def test_multiple_eps_reach_same_function(self):
@@ -122,7 +122,7 @@ class TestBuildProvenanceMap:
                 _edge("cli_main", "shared_fn"),
             ],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         tags = prov["app.py:shared_fn"]
         assert len(tags) == 2
         trusts = {t["trust"] for t in tags}
@@ -136,17 +136,17 @@ class TestBuildProvenanceMap:
                 _edge("middle", "deep"),
             ],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert "app.py:deep" in prov
         assert prov["app.py:deep"][0]["ep_id"] == "EP-1"
 
     def test_empty_edges_returns_empty(self):
         cm = _context_map(entries=[_ep("EP-1", "foo")], edges=[])
-        assert build_provenance_map(cm) == {}
+        assert _build_provenance_map(cm) == {}
 
     def test_empty_entries_returns_empty(self):
         cm = _context_map(entries=[], edges=[_edge("a", "b")])
-        assert build_provenance_map(cm) == {}
+        assert _build_provenance_map(cm) == {}
 
     def test_threat_model_trusted_names(self):
         cm = _context_map(
@@ -154,7 +154,7 @@ class TestBuildProvenanceMap:
             edges=[_edge("load_config", "parse_yaml")],
         )
         tm = {"trusted_inputs": ["load_config (config loader)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:parse_yaml"][0]["trust"] == "trusted"
 
     def test_threat_model_untrusted_names(self):
@@ -163,20 +163,20 @@ class TestBuildProvenanceMap:
             edges=[_edge("upload_handler", "save_file")],
         )
         tm = {"untrusted_inputs": ["upload_handler (user upload)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:save_file"][0]["trust"] == "untrusted"
 
 
 class TestFormatProvenanceForContext:
     def test_all_trusted_message(self):
         prov = [{"ep_id": "EP-1", "ep_name": "cli_main", "trust": "trusted", "ep_type": "cli"}]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "ONLY from trusted" in text
         assert "NOT attacker-controlled" in text
 
     def test_untrusted_message(self):
         prov = [{"ep_id": "EP-1", "ep_name": "handler", "trust": "untrusted", "ep_type": "http"}]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "UNTRUSTED" in text
 
     def test_mixed_message(self):
@@ -184,12 +184,12 @@ class TestFormatProvenanceForContext:
             {"ep_id": "EP-1", "ep_name": "handler", "trust": "untrusted", "ep_type": "http"},
             {"ep_id": "EP-2", "ep_name": "cli", "trust": "trusted", "ep_type": "cli"},
         ]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "UNTRUSTED" in text
         assert "trusted" in text.lower()
 
     def test_empty_returns_empty(self):
-        assert format_provenance_for_context([]) == ""
+        assert _format_provenance_for_context([]) == ""
 
 
 # ── B: Callee defenses ──
@@ -394,16 +394,16 @@ class TestSortCallersByConstraint:
                 error_paths=["raise ValueError"],
             ),
         }
-        sorted_ = sort_callers_by_constraint(callers, taint_summaries=summaries)
+        sorted_ = _sort_callers_by_constraint(callers, taint_summaries=summaries)
         assert sorted_[0]["name"] == "validated"
 
     def test_no_summaries_preserves_order(self):
         callers = [{"file": "a.py", "name": "a"}, {"file": "a.py", "name": "b"}]
-        result = sort_callers_by_constraint(callers, taint_summaries=None)
+        result = _sort_callers_by_constraint(callers, taint_summaries=None)
         assert result == callers
 
     def test_empty_callers(self):
-        assert sort_callers_by_constraint([], taint_summaries={}) == []
+        assert _sort_callers_by_constraint([], taint_summaries={}) == []
 
     def test_missing_summary_sorts_last(self):
         callers = [
@@ -416,7 +416,7 @@ class TestSortCallersByConstraint:
                 preconditions=[_FakePrecondition("x", ["valid"])],
             ),
         }
-        sorted_ = sort_callers_by_constraint(callers, taint_summaries=summaries)
+        sorted_ = _sort_callers_by_constraint(callers, taint_summaries=summaries)
         assert sorted_[0]["name"] == "known"
 
 
@@ -429,7 +429,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  10  process(data, 'utf-8')"},
             {"file": "b.py", "name": "fn2", "call_site": "  20  process(data, 'utf-8')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
         assert result[0]["same_pattern_count"] == 2
 
@@ -438,7 +438,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  10  process(data, 'utf-8')"},
             {"file": "b.py", "name": "fn2", "call_site": "  20  process(data, 'binary')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_no_call_site_treated_as_unique(self):
@@ -446,11 +446,11 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1"},
             {"file": "b.py", "name": "fn2"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_empty_callers(self):
-        assert dedup_callers([]) == []
+        assert _dedup_callers([]) == []
 
     def test_representative_preserves_info(self):
         callers = [
@@ -458,7 +458,7 @@ class TestDedupCallers:
             {"file": "b.py", "name": "fn2", "line_start": 20, "call_site": "  20  run('ls')"},
             {"file": "c.py", "name": "fn3", "line_start": 30, "call_site": "  30  run('ls')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
         assert result[0]["same_pattern_count"] == 3
         assert len(result[0]["same_pattern_callers"]) == 2
@@ -469,7 +469,7 @@ class TestDedupCallers:
             {"file": "b.py", "name": "fn2"},
             {"file": "c.py", "name": "fn3", "call_site": "  30  do(y)"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         # do(x) and do(y) normalise to same pattern (variables → _)
         assert len(result) == 2
 
@@ -478,7 +478,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": '  10  run("ls")'},
             {"file": "b.py", "name": "fn2", "call_site": '  20  run("rm")'},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_line_numbers_stripped_for_comparison(self):
@@ -486,7 +486,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  42  check(val)"},
             {"file": "b.py", "name": "fn2", "call_site": "  99  check(val)"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
 
 
@@ -952,7 +952,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("file", "sink_a"), _edge("parsing", "sink_b")],
         )
         tm = {"trusted_inputs": ["local config file parsing"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "untrusted"
         assert prov["app.py:sink_b"][0]["trust"] == "untrusted"
 
@@ -962,7 +962,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("parsing", "sink_a")],
         )
         tm = {"untrusted_inputs": ["all network parsing paths"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_whole_item_name_still_matches(self):
@@ -971,7 +971,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("argv", "sink_a")],
         )
         tm = {"trusted_inputs": ["argv"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_identifier_token_in_prose_still_matches(self):
@@ -980,7 +980,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("load_config", "sink_a")],
         )
         tm = {"trusted_inputs": ["the load_config startup path"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_call_signature_token_still_matches(self):
@@ -989,7 +989,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("loadconf", "sink_a")],
         )
         tm = {"trusted_inputs": ["loadconf(path) at startup"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_untrusted_identifier_still_classifies(self):
@@ -998,7 +998,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("upload_handler", "sink_a")],
         )
         tm = {"untrusted_inputs": ["upload_handler (user upload)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "untrusted"
 
 

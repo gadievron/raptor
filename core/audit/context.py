@@ -2008,7 +2008,7 @@ def format_context_for_prompt(
     # non-prompt consumer) — 15 paid enrichments once had no renderer
     # at all. Two-direction oracle: test_context_key_closure.py.
     if ctx.get("entry_point_provenance"):
-        # Pre-formatted by format_provenance_for_context (fields go
+        # Pre-formatted by _format_provenance_for_context (fields go
         # through defend_prompt_field there) — instruction-position
         # trusted structure.
         sections.append(PromptSection(

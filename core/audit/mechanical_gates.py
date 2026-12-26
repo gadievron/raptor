@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # ── A: Entry-point provenance ──────────────────────────────────────
 
 
-def build_provenance_map(
+def _build_provenance_map(
     context_map: dict[str, Any],
     threat_model: dict[str, Any] | None = None,
 ) -> dict[str, list[dict[str, str]]]:
@@ -113,7 +113,7 @@ def build_provenance_map(
     return result
 
 
-def format_provenance_for_context(
+def _format_provenance_for_context(
     provenance: list[dict[str, str]],
 ) -> str:
     """Format provenance annotations for LLM context injection.
@@ -597,7 +597,7 @@ def _call_name(node: ast.Call) -> str:
 # ── E: Caller constraint sorting ─────────────────────────────────
 
 
-def sort_callers_by_constraint(
+def _sort_callers_by_constraint(
     callers: list[dict[str, Any]],
     taint_summaries: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
@@ -625,7 +625,7 @@ def sort_callers_by_constraint(
 # ── E-2: Caller dedup by call-site pattern ──────────────────────────
 
 
-def dedup_callers(
+def _dedup_callers(
     callers: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Group callers by normalised call-site pattern, keep one representative.
@@ -674,7 +674,7 @@ def _normalise_call_site(site: str) -> str:
     # Strip comments only OUTSIDE string literals: a '#' inside a
     # string arg used to truncate the call-site (losing the closing
     # quote), so f("a #b", x) and f("a #c", y) collided in
-    # dedup_callers and a differently-argumented caller vanished from
+    # _dedup_callers and a differently-argumented caller vanished from
     # the review prompt.  String openers pinned to UNESCAPED
     # delimiters ((?<!\\)): an unterminated literal whose interior
     # repeats escaped delimiters (`"` + `\"`*n) otherwise makes every

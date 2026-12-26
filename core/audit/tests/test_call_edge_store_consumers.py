@@ -454,17 +454,17 @@ class TestTruncatedProvenanceNeverTrustedOnly:
         }
 
     def test_untruncated_map_still_concludes_trusted_only(self):
-        from core.audit.mechanical_gates import build_provenance_map
-        prov = build_provenance_map(self._cmap(False))
+        from core.audit.mechanical_gates import _build_provenance_map
+        prov = _build_provenance_map(self._cmap(False))
         for reaching in prov.values():
             assert all(e.get("trust") == "trusted" for e in reaching)
 
     def test_truncated_map_never_reads_all_trusted(self):
         from core.audit.mechanical_gates import (
-            build_provenance_map,
-            format_provenance_for_context,
+            _build_provenance_map,
+            _format_provenance_for_context,
         )
-        prov = build_provenance_map(self._cmap(True))
+        prov = _build_provenance_map(self._cmap(True))
         assert prov  # positive tags survive
         for reaching in prov.values():
             # The orchestrator's provenance_all_trusted condition
@@ -472,5 +472,5 @@ class TestTruncatedProvenanceNeverTrustedOnly:
             assert not all(
                 e.get("trust", "") == "trusted" for e in reaching)
             # ...and the prompt block must not render 'Do not flag'.
-            block = format_provenance_for_context(reaching)
+            block = _format_provenance_for_context(reaching)
             assert "Do not flag" not in block
