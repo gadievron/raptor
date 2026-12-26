@@ -35,7 +35,7 @@ from core.smt_solver._validation import require_bool
 from core.smt_solver.call_arguments import non_code_spans
 
 logger = logging.getLogger(__name__)
-_PREDICATE_JOIN_RE = re.compile(r"(?:and|or)\b", re.IGNORECASE)
+_PREDICATE_JOIN_RE = re.compile(r"(?:and|or|unless|xor)\b", re.IGNORECASE)
 
 
 def _require_condition_text(text: Any) -> str:
@@ -151,7 +151,7 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
     word_end = left + 1
     while left >= 0 and (text[left].isalnum() or text[left] == "_"):
         left -= 1
-    if text[left + 1:word_end].lower() in {"and", "or", "not"}:
+    if text[left + 1:word_end].lower() in {"and", "or", "not", "unless", "xor"}:
         return False
 
     right = end
