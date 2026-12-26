@@ -317,7 +317,7 @@ def parse_literal_value(
     # Text anchor: prefer caller-supplied outer expression when
     # provided, otherwise the bare token. Conversion-budget refusals retain
     # this anchor without repeating an oversized token in their detail.
-    text = outer_text if outer_text is not None else tok
+    text = str.__str__(outer_text) if outer_text is not None else tok
     is_hex = bool(_HEX_LITERAL_RE.fullmatch(tok))
     if is_hex:
         v = int(tok, 16)
