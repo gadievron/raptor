@@ -291,6 +291,20 @@ def extract_conditions_from_annotation(
     return conditions
 
 
+def _condition_transport_payload(condition: PathCondition) -> str | dict[str, Any]:
+    """Snapshot stored characters for the exact-type JSON boundary.
+
+    Keep the public condition conversion and the original condition object
+    unchanged. Its validation still runs before payload normalization.
+    """
+    payload = condition.to_smt_condition()
+    if isinstance(payload, str):
+        return str.__str__(payload)
+    record = dict(dict.items(payload))
+    record["text"] = str.__str__(record["text"])
+    return record
+
+
 def check_path_feasibility(
     conditions: Sequence[PathCondition],
     *,
@@ -308,7 +322,7 @@ def check_path_feasibility(
         )
 
     try:
-        smt_conditions = [c.to_smt_condition() for c in conditions]
+        smt_conditions = [_condition_transport_payload(c) for c in conditions]
 
         from .sweep import run_smt_sweep
 
