@@ -354,10 +354,10 @@ class SmtSufficiencyResult:
         if self.feasible is not None:
             d["feasible"] = self.feasible
             d["guard_sufficient"] = self.guard_sufficient
-        if self.concrete_values:
-            d["concrete_values"] = self.concrete_values
-        if self.witness:
-            d["witness"] = self.witness
+        if dict.__len__(self.concrete_values):
+            d["concrete_values"] = dict(dict.items(self.concrete_values))
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         if self.error:
             d["error"] = self.error
         if self.oracle:
@@ -380,8 +380,8 @@ class PathFeasibilityResult:
                              "oracle_scope": self.oracle_scope}
         if self.feasible is not None:
             d["feasible"] = self.feasible
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -398,8 +398,8 @@ class SignedMismatchResult:
         d: dict[str, Any] = {"mismatch": self.mismatch, "reasoning": self.reasoning}
         if self.variable:
             d["variable"] = self.variable
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -2998,10 +2998,10 @@ class AuthBypassResult:
             d["early_return_line"] = self.early_return_line
         if self.guard_text:
             d["guard_text"] = self.guard_text
-        if self.bypassed_checks:
-            d["bypassed_checks"] = self.bypassed_checks
-        if self.witness:
-            d["witness"] = self.witness
+        if list.__len__(self.bypassed_checks):
+            d["bypassed_checks"] = list.copy(self.bypassed_checks)
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -3307,8 +3307,8 @@ class LockDisciplineResult:
             d["acquire_line"] = self.acquire_line
         if self.return_line:
             d["return_line"] = self.return_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -3843,8 +3843,8 @@ class ResourceLeakResult:
             d["alloc_line"] = self.alloc_line
         if self.return_line:
             d["return_line"] = self.return_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         return d
 
 
@@ -4561,8 +4561,8 @@ class IntegerNarrowingResult:
             d["dest_width"] = self.dest_width
         if self.assign_line:
             d["assign_line"] = self.assign_line
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         if self.solver_status is not None:
             d["solver_status"] = self.solver_status
         return d
@@ -7585,8 +7585,8 @@ class HypothesisDisproofResult:
         }
         if self.disproved is not None:
             d["disproved"] = self.disproved
-        if self.witness:
-            d["witness"] = self.witness
+        if self.witness is not None and dict.__len__(self.witness):
+            d["witness"] = dict(dict.items(self.witness))
         if self.error:
             d["error"] = self.error
         return d
