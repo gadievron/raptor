@@ -86,7 +86,7 @@ def _trace_conditions(raw: Any, source: str) -> list[PathCondition]:
     return conditions
 
 
-def extract_conditions_from_flow_trace(
+def _extract_conditions_from_flow_trace(
     trace: dict[str, Any],
 ) -> list[PathCondition]:
     """Extract branch conditions from a flow trace's steps.
@@ -167,7 +167,7 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
     return _PREDICATE_JOIN_RE.match(text, right) is None
 
 
-def extract_conditions_from_hypothesis(
+def _extract_conditions_from_hypothesis(
     hypothesis: str,
 ) -> list[PathCondition]:
     """Best-effort extraction of branch conditions from LLM hypothesis text.
@@ -242,7 +242,7 @@ def extract_conditions_from_annotation(
                 ))
 
     if annotation_body:
-        conditions.extend(extract_conditions_from_hypothesis(annotation_body))
+        conditions.extend(_extract_conditions_from_hypothesis(annotation_body))
 
     return conditions
 
@@ -337,7 +337,7 @@ def check_flow_trace_feasibility(
 ) -> FeasibilityResult:
     """Check feasibility of a single flow trace's path conditions."""
     try:
-        conditions = extract_conditions_from_flow_trace(trace)
+        conditions = _extract_conditions_from_flow_trace(trace)
     except (ValueError, TypeError) as exc:
         return FeasibilityResult(
             feasible=None, reasoning="invalid path-condition metadata", error=str(exc),

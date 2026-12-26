@@ -15,29 +15,29 @@ from __future__ import annotations
 
 import json
 
-from core.audit.path_feasibility import extract_conditions_from_flow_trace
+from core.audit.path_feasibility import _extract_conditions_from_flow_trace
 
 
 class TestFlowTraceConditionShapes:
     def test_string_step_conditions_wrap_not_char_iterate(self):
-        conds = extract_conditions_from_flow_trace(
+        conds = _extract_conditions_from_flow_trace(
             {"steps": [{"path_conditions": "size > 0", "file": "a.c"}]},
         )
         assert [c.text for c in conds] == ["size > 0"]
 
     def test_string_top_level_conditions_wrap(self):
-        conds = extract_conditions_from_flow_trace(
+        conds = _extract_conditions_from_flow_trace(
             {"steps": [], "path_conditions": "n < len"},
         )
         assert [c.text for c in conds] == ["n < len"]
 
     def test_null_steps_tolerated(self):
-        assert extract_conditions_from_flow_trace(
+        assert _extract_conditions_from_flow_trace(
             {"steps": None, "path_conditions": []},
         ) == []
 
     def test_list_shapes_unchanged(self):
-        conds = extract_conditions_from_flow_trace({
+        conds = _extract_conditions_from_flow_trace({
             "steps": [{"path_conditions": [
                 "a > 0", {"text": "b != NULL", "negated": True},
             ]}],
