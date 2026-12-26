@@ -209,7 +209,9 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
             use_context_map = True
 
     if include_graph and use_context_map and isinstance(context_map, dict) and caller_occurrence is not None:
-        caller_names = {key for key in grouped if key[:2] == caller_occurrence[:2]}
+        caller_names: set[tuple[str, str, int | None]] = {
+            key for key in grouped if key[:2] == caller_occurrence[:2]
+        }
         if original_declarations is not None:
             caller_names |= original_declarations.occurrences.get(caller_occurrence[:2], frozenset())
         edges = context_map.get("call_edges", ())
