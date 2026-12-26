@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 import pytest
 
-from core.audit.alloc_bounds import (AllocAccess, _witness_violation, bind_alloc_access,
+from core.audit.alloc_bounds import (AllocAccess, _witness_violation, _bind_alloc_access,
                                      check_alloc_bounds)
 
 SOURCE = 'int Read(unsigned n, unsigned i){int *p = malloc(n * sizeof(int));if(!p)return 0;if(i <= n)return p[i];return 0;}'
@@ -161,7 +161,7 @@ def test_admitted_statements_are_opt_in_for_guard_collection():
 
 
 def test_incomplete_witness_values_replay_nothing():
-    access = bind_alloc_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
+    access = _bind_alloc_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
     assert access.status == 'bound'
     assert _witness_violation(access, {'i': 5}, 'lp64') == (None, None, None)
     assert _witness_violation(access, {'i': 5, 'n': 'five'}, 'lp64') == (None, None, None)
@@ -191,7 +191,7 @@ def test_receipts_are_verification_grade_but_never_refute():
 
 
 def test_bound_record_round_trips():
-    access = bind_alloc_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
+    access = _bind_alloc_access(SOURCE, CLAIM, language='c', integer_abi='lp64')
     assert access.status == 'bound'
     assert AllocAccess(**asdict(access)) == access
 
