@@ -20,6 +20,7 @@ def _checklist(tmp_path):
     return build_binary_checklist(db)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_actual_binary_inventory_reports_separate_recorded_denominators(tmp_path):
     save_checklist(tmp_path, _checklist(tmp_path))
     report = generate_report(tmp_path)
@@ -41,11 +42,13 @@ def test_actual_binary_inventory_reports_separate_recorded_denominators(tmp_path
     assert "%" not in markdown
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_source_checklist_does_not_acquire_binary_coverage(tmp_path):
     save_checklist(tmp_path, {"target_kind": "source", "files": [], "total_items": 0})
     assert "binary_inventory" not in generate_report(tmp_path)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("change", ["wrong-total", "bool-total", "bad-representation"])
 def test_inconsistent_binary_inventory_is_unavailable_not_zero_coverage(tmp_path, change):
     checklist = _checklist(tmp_path)
@@ -61,6 +64,7 @@ def test_inconsistent_binary_inventory_is_unavailable_not_zero_coverage(tmp_path
     assert "pseudocode_recorded" not in record
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("corrupt", [False, True])
 def test_sharded_inventory_uses_integrity_checked_stream_not_partial_totals(tmp_path, monkeypatch, corrupt):
     import json
@@ -86,6 +90,7 @@ def test_sharded_inventory_uses_integrity_checked_stream_not_partial_totals(tmp_
         assert record["pseudocode_recorded"] == 1
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_zero_selected_rows_do_not_hide_corrupt_shard(tmp_path, monkeypatch):
     import json
 
