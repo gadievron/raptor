@@ -351,3 +351,36 @@ for file in $TEST_FILES; do
     break
   fi
 done
+binary_autodetect_deselect=()
+for file in $TEST_FILES; do
+  case "$file" in
+    core/analysis/tests/test_binary_oracle_autodetect.py)
+      binary_autodetect_deselect+=(
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_hybrid_returns_both_libs_and_exes"
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_library_filters_to_libs_only"
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_application_filters_to_exes_only"
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_returns_libraries_first"
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_caps_results"
+        "--deselect=core/analysis/tests/test_binary_oracle_autodetect.py::test_detect_skips_dotted_dirs"
+      )
+      ;;
+    core/analysis/tests/test_binary_provenance.py)
+      binary_autodetect_deselect+=(
+        "--deselect=core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_dwarf_build_probes_dwarf_and_build_id"
+        "--deselect=core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_stripped_build_probes_stripped_no_dwarf"
+        "--deselect=core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_planted_debug_section_does_not_upgrade"
+        "--deselect=core/analysis/tests/test_binary_provenance.py::TestCompiledFixture::test_garbage_glued_into_both_debug_sections_does_not_upgrade"
+      )
+      ;;
+    core/analysis/tests/test_binary_oracle_cli.py)
+      binary_autodetect_deselect+=(
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_untracked_binary_passes_filter"
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_tracked_binary_dropped"
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_mixed_set_splits_correctly"
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_committed_binary_dropped"
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestGitTrackedProvenanceGate::test_submodule_prefix_is_path_segment_aware"
+        "--deselect=core/analysis/tests/test_binary_oracle_cli.py::TestAutodetectIntegratesGate::test_autodetect_drops_repo_committed"
+      )
+      ;;
+  esac
+done
