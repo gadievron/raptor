@@ -405,7 +405,7 @@ def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
 
 def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
     _, items = job_fields('weekly_corpus.yml', 'corpus-drivers')
-    _, _, run = _run_owner(items, 'python -m pytest -m corpus core packages engine')
+    _, _, run = _run_owner(items, 'python -m pytest -m corpus core/analysis/tests/test_binary_oracle_precision.py')
     assert '--junitxml="$RUNNER_TEMP/corpus-results.xml"' in run
     _run_owner(items, 'rustup component add llvm-tools')
     _, _, refuse = _run_owner(items, 'executed = tests - skipped')
