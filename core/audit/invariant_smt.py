@@ -246,6 +246,8 @@ def extract_invariants(*texts: str) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for text in texts:
+        if isinstance(text, str):
+            text = str.__str__(text)
         if not text:
             continue
         for segment in _invariant_candidate_segments(text):
