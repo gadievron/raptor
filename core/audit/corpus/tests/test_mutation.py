@@ -25,7 +25,7 @@ from core.audit.corpus.mutation import (
     apply_mutation_to_text,
     build_mutation_spec,
     label_kind,
-    mutated_span,
+    _mutated_span,
     validate_mutation_spec,
 )
 
@@ -294,13 +294,13 @@ class TestApply:
 
     def test_mutated_span_semantics(self):
         label = _label()
-        assert mutated_span(label) == (
+        assert _mutated_span(label) == (
             SPAN[0], label.mutation["mutated_line_end"],
         )
         real = _label(
             provenance_kind="", mutation={}, bug_class="auth",
         )
-        assert mutated_span(real) == SPAN
+        assert _mutated_span(real) == SPAN
 
     def test_build_spec_refuses_edit_past_eof(self):
         with pytest.raises(MutationError, match="beyond end"):

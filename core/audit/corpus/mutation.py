@@ -362,7 +362,7 @@ def build_mutation_spec(
     return spec
 
 
-def mutated_span(label: FunctionLabel) -> tuple[int, int]:
+def _mutated_span(label: FunctionLabel) -> tuple[int, int]:
     """The label's expected-finding span in the MUTATED tree.
 
     Real labels keep their pinned span.  Synthetic mutants keep
@@ -442,7 +442,7 @@ def apply_mutation_to_text(text: str, label: FunctionLabel) -> str:
         lines[ls - 1:le] = replacement
     mutated = "\n".join(lines)
 
-    start, end = mutated_span(label)
+    start, end = _mutated_span(label)
     got = compute_span_sha(mutated, start, end)
     if got != spec["mutated_span_sha"]:
         raise MutationError(
