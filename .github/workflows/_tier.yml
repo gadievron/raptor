@@ -689,6 +689,7 @@ jobs:
             uv.lock
             pyproject.toml
             uv.toml
+            .github/scripts/semgrep-cli.txt
       - name: Install deps
         # --system installs into the setup-python interpreter so the test
         # step's `python` resolves the deps without venv activation,
