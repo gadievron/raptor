@@ -10,6 +10,8 @@ suppression and reuse semantics.
 
 from __future__ import annotations
 
+import pytest
+
 from core.audit.gaps import compute_gaps
 from core.audit.tests.reuse_foundation_fixtures import current_foundation_fields
 from core.coverage.journal import (
@@ -84,6 +86,7 @@ def _gap_keys(gaps):
 
 
 class TestFindingGradeNeverSuppresses:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_agentic_index_entry_does_not_suppress(self, tmp_path):
         """Hash-less (unverifiable) agentic entry: pre-kind-gate this
         silently suppressed the gap. It must resurface."""
@@ -94,6 +97,7 @@ class TestFindingGradeNeverSuppresses:
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_hash_verified_agentic_entry_does_not_reuse(self, tmp_path):
         """Hash-verified agentic entry with reuse enabled: must neither
         suppress nor land in the reuse sink."""
@@ -110,6 +114,7 @@ class TestFindingGradeNeverSuppresses:
         assert "auth.c:check_pw" in _gap_keys(gaps)
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_legacy_agentic_run_id_does_not_suppress(self, tmp_path):
         """Legacy entries without the producer stamp resolve via the
         run_id prefix heuristic."""
@@ -120,6 +125,7 @@ class TestFindingGradeNeverSuppresses:
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_agentic_entry_in_own_run_journal_does_not_suppress(
         self, tmp_path,
     ):
@@ -134,6 +140,7 @@ class TestFindingGradeNeverSuppresses:
 
 
 class TestFunctionGradeKeepsSemantics:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_audit_entry_still_suppresses(self, tmp_path):
         target = _write_target(tmp_path)
         stored = hash_span(target / "auth.c", 1, 5)
@@ -144,6 +151,7 @@ class TestFunctionGradeKeepsSemantics:
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_newer_agentic_entry_does_not_unsuppress_audit_verdict(
         self, tmp_path,
     ):
@@ -163,6 +171,7 @@ class TestFunctionGradeKeepsSemantics:
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_audit_entry_in_own_run_journal_still_suppresses(
         self, tmp_path,
     ):
