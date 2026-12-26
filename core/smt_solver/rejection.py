@@ -201,7 +201,7 @@ class Rejection:
         if self.kind in _DEPRECATED_KINDS:
             import warnings
             warnings.warn(
-                f"Rejection(kind={self.kind.name}) is deprecated; "
+                f"Rejection(kind={RejectionKind(self.kind).name}) is deprecated; "
                 f"the parser no longer emits this category. "
                 f"Use UNBALANCED_PARENS (for unbalanced groups) or "
                 f"omit the rejection entirely (for precedence-mixed "
