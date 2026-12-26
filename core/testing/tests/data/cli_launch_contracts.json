@@ -345,7 +345,7 @@
     "core/coverage/tests/test_scoped_declaration_workflow.py": "1be012c1b11cfb284de1b5fe7f2df8e2e19dbcd649f5e1c5803b99f867b1d212",
     "core/coverage/tests/test_store.py": "b065e31c6754395eb273ee97aac4d7f5455f1a9014bd79f5d001eff5a9eb2225",
     "core/coverage/tests/test_store_budget.py": "d5309fc89a011266f50f44e8f3119eec32240e534f6f00664c03aa80b3d82a34",
-    "core/coverage/tests/test_summary_cli.py": "9facab29ee787516b8861924b8daf8d051c66603eb68a6d22678d1fcb508a992",
+    "core/coverage/tests/test_summary_cli.py": "bbb1233f6c1bae0cf77a803610ac417a269a4a2c34d7558d2e45fb7cf61b1ec5",
     "core/coverage/tests/test_summary_map_grade.py": "24d44aca71a747452489ea73fffa6a819ef673dd3909bb4f2afcb830e5d7ee8f",
     "core/coverage/tests/test_summary_mark_unmark_paths.py": "e7cc6b7257e8aae6babe8d96378e4de87879b502f6238200e9acaa94cf34c40b",
     "core/coverage/tests/test_track_read_session.py": "9911063837c9388378c258d84479d2a8040859a2528304fc0854a6ca62f51f20",
