@@ -54,7 +54,6 @@
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_apt_history_window.py": "fbbbc76c8e8459d393bb75382938172f3a0263eed4817c856f2e0980719a9f5f",
-    ".github/tests/test_capture_container_evidence.py": "a8ede020682ca6d1a99b4442b37e4deeb7211a3ae1900b64b26a74764596fa25",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
@@ -4415,14 +4414,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load owned stdlib APT-history helper for pure window tests"
-    },
-    {
-      "path": ".github/tests/test_capture_container_evidence.py",
-      "scope": "",
-      "signature": "5c2b82e178e1926673ef7b54360d894ed1c14cf5884b87813a16c186b49ac694",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_capture_container_evidence.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_changed_files_step.py",
