@@ -40,7 +40,10 @@ def _required_step(branch, identity):
 
 def publication(branch):
     uploads = [step for step in job_steps(branch)
-               if isinstance(step.get('uses'), str) and step['uses'].startswith('actions/upload-artifact@')]
+               if isinstance(step.get('uses'), str) and step['uses'].startswith('actions/upload-artifact@')
+               and isinstance(step.get('with'), dict)
+               and isinstance(step['with'].get('path'), str)
+               and '${{ runner.temp }}/pytest-junit.xml' in step['with']['path'].splitlines()]
     assert len(uploads) == 1, f'{branch} must retain its existing JUnit reports'
     return uploads[0]
 
