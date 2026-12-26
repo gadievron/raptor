@@ -9,7 +9,7 @@ pytest.importorskip("tree_sitter_java")
 from core.analysis.config_resolve_java import (  # noqa: E402
     ConfigResolver,
     _parser,
-    parse_properties_strict,
+    _parse_properties_strict,
 )
 from core.analysis.const_fold_java import REFUSE  # noqa: E402
 
@@ -51,20 +51,20 @@ def _resolver(tmp_path, src: str) -> ConfigResolver:
 
 class TestStrictGrammar:
     def test_plain_pairs_comments_blanks(self):
-        e = parse_properties_strict(
+        e = _parse_properties_strict(
             "# c\n! c2\n\nalg=SHA-256\nother = x \n")
         assert not e.unsupported
         assert e.entries["alg"] == ["SHA-256"]
         assert e.entries["other"] == ["x "]
 
     def test_backslash_anywhere_refuses_file(self):
-        assert parse_properties_strict("alg=SHA\\\n256\n").unsupported
+        assert _parse_properties_strict("alg=SHA\\\n256\n").unsupported
 
     def test_missing_equals_refuses_file(self):
-        assert parse_properties_strict("alg SHA-256\n").unsupported
+        assert _parse_properties_strict("alg SHA-256\n").unsupported
 
     def test_duplicate_key_recorded(self):
-        e = parse_properties_strict("alg=A\nalg=B\n")
+        e = _parse_properties_strict("alg=A\nalg=B\n")
         assert e.entries["alg"] == ["A", "B"]
 
 
@@ -582,11 +582,11 @@ def test_fold_hook_preserves_significant_property_value_suffix(tmp_path, suffix)
     'first second=value\n', 'alg:part=value\n', 'alg=SHA-256\u00a0\n',
 ])
 def test_unsupported_key_or_encoding_never_contributes_a_value(text):
-    assert parse_properties_strict(text).unsupported
+    assert _parse_properties_strict(text).unsupported
 
 
 def test_property_whitespace_uses_java_line_and_prefix_rules():
-    parsed = parse_properties_strict(' \talg \f= \tSHA-256\f\rsecond=x\r\nthird=y\n')
+    parsed = _parse_properties_strict(' \talg \f= \tSHA-256\f\rsecond=x\r\nthird=y\n')
     assert not parsed.unsupported
     assert parsed.entries == {'alg': ['SHA-256\f'], 'second': ['x'], 'third': ['y']}
 

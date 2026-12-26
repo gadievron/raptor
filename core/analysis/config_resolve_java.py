@@ -116,7 +116,7 @@ class _FileEntry:
     unsupported: bool = False
 
 
-def parse_properties_strict(text: str) -> _FileEntry:
+def _parse_properties_strict(text: str) -> _FileEntry:
     """Strict ``.properties`` grammar: ``key=value`` per line, ``#`` or
     ``!`` comments, blank lines. Any backslash anywhere, or a
     non-comment line without ``=``, marks the whole file unsupported.
@@ -213,7 +213,7 @@ class _FileIndex:
             entry = _FileEntry(unsupported=True)
         else:
             try:
-                entry = parse_properties_strict(content[0].decode("utf-8", errors="strict"))
+                entry = _parse_properties_strict(content[0].decode("utf-8", errors="strict"))
             except UnicodeDecodeError:
                 entry = _FileEntry(unsupported=True)
         self._parsed[path] = entry
