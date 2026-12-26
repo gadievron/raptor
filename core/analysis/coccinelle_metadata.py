@@ -60,7 +60,7 @@ def _curated_roles(root: Path) -> Mapping[str, str]:
     })
 
 
-def curated_rule_role(rule_id: str, rules_root: Path) -> str | None:
+def _curated_rule_role(rule_id: str, rules_root: Path) -> str | None:
     """Resolve a stock filename or emitted ID; None means a dynamic rule.
 
     Unavailable, unreadable or unsafe libraries cannot establish that an
@@ -84,7 +84,7 @@ def is_detection_rule_id(tool_id: str) -> bool:
     """
     if not tool_id.startswith("coccinelle:"):
         return False
-    role = curated_rule_role(
+    role = _curated_rule_role(
         tool_id.removeprefix("coccinelle:"),
         raptor_dir() / "engine" / "coccinelle" / "rules",
     )

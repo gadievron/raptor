@@ -952,7 +952,7 @@
     "engine/coccinelle/tests/test_alloc_narrow_count_rule.py": "ddb12f1567aeaf4c10cca0ce4d879a297e66e21a26894a1b8c872562d994b27d",
     "engine/coccinelle/tests/test_atomic_check_then_act_rule.py": "cfb902f8df3274e6649441701d8b5120edfc40f4bd9c77aba8d0c4d7a41c3e99",
     "engine/coccinelle/tests/test_chroot_no_chdir_rule.py": "1244a9b3684a9bbc714c1664b3e4ced33d267bdaae1c0b7451b67669e80b94ed",
-    "engine/coccinelle/tests/test_copy_to_user_uninit_rule.py": "f4ab8dd71efcd39efb7aa1ff065d3c745faecbfb9161d7b95866a705766fad52",
+    "engine/coccinelle/tests/test_copy_to_user_uninit_rule.py": "ccf59f42d2aa002945701be40587846ebb260f4e1d3c6494a5ee55605cbf2830",
     "engine/coccinelle/tests/test_copy_user_size_mismatch_rule.py": "5059312153914aef05b44b901e4c109ffcde4be7392a78091e119edfcf805912",
     "engine/coccinelle/tests/test_dead_memset_free_rule.py": "0e884b99396c7aec549d138eeab3d09d471db5ed7c2ee95e669397197e9ffa74",
     "engine/coccinelle/tests/test_division_by_zero_rule.py": "352d4589162670ac595162fb7a24d47f9c733160a77730f823640644f7cbe09e",
