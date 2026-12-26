@@ -417,31 +417,53 @@ def test_setup_status_instructions_follow_the_failed_layer(
 
 def test_floor_refusal_achievable_follows_failed_layer(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """On a floored call, a seccomp apply failure ('S') voids EVERY
-    tier (the filter is part of all of them) → achievable 'none'; a
-    Landlock failure ('L') with a working seccomp filter leaves the
-    namespace tier's own promise → 'ns-only'."""
+    """Pin observed-layer tier attribution and its actual refusal recorder.
+
+    Public launch admission precedes child-status handling. Exercise this
+    decision component without claiming a backend dispatched, and retain
+    the production call's short-circuit capability-observation contract.
+    """
+    import ast
+
     from core.sandbox import summary as summary_mod
+    from core.sandbox import tiers
+
     records: list[dict[str, Any]] = []
 
     def spy(run_dir: Any, **kw: Any) -> None:
         records.append(kw)
 
     monkeypatch.setattr(summary_mod, "record_floor_refusal", spy)
+
+    def refuse(category: str, reason: str) -> None:
+        error = SandboxSetupError(reason, setup_category=category)
+        achievable = tiers._setup_failure_achievable_tier(
+            category, seccomp_enforced=True)
+        raise context._record_floor_refusal(
+            tmp_path, error, floor_label="mount-ns",
+            achievable_label=tiers.tier_label(achievable))
+
     with pytest.raises(SandboxSetupError):
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("S", "seccomp apply failed")])
+        refuse("S", "seccomp apply failed")
     assert records and records[-1]["achievable"] == "none"
 
     records.clear()
     with pytest.raises(SandboxSetupError):
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("L", "landlock apply failed")])
+        refuse("L", "landlock apply failed")
     assert records and records[-1]["achievable"] == "ns-only"
+
+    assert context.__file__ is not None
+    production = ast.parse(Path(context.__file__).read_text())
+    calls = [node for node in ast.walk(production)
+             if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == "_tiers._setup_failure_achievable_tier"]
+    assert len(calls) == 1
+    expected = ast.parse(
+        '_tiers._setup_failure_achievable_tier(_setup_status[0], '
+        'seccomp_enforced=(check_seccomp_available() '
+        'if _setup_status[0] == "L" and seccomp_profile else False))', mode="eval")
+    assert ast.dump(calls[0], include_attributes=False) == ast.dump(
+        expected.body, include_attributes=False)
 
 
 def test_mx_retry_memoises_failing_command_as_true(

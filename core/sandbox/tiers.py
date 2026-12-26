@@ -397,3 +397,21 @@ def assert_floor(
         floor=floor,
         setup_category=setup_category,
     ) from cause
+
+
+def _setup_failure_achievable_tier(
+    category: str, *, seccomp_enforced: bool,
+) -> ContainmentTier:
+    """Understate containment after a terminal layer-apply failure.
+
+    This classifies an already observed L/S failure; it cannot admit a
+    launch or establish backend availability. Every tier needs seccomp,
+    while failed Landlock leaves namespace-only containment when the
+    seccomp filter remains deliverable.
+    """
+    if category == "S":
+        return ContainmentTier.BARE
+    if category == "L":
+        return (ContainmentTier.NS_NOMOUNT if seccomp_enforced
+                else ContainmentTier.BARE)
+    raise ValueError("only terminal Landlock/seccomp failures have this tier")

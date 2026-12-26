@@ -7577,14 +7577,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 # namespace tier's own promise when
                                 # the filter is deliverable, else
                                 # none.
-                                if _setup_status[0] == "S":
-                                    _lsu_ach = _tiers.ContainmentTier.BARE
-                                else:  # 'L'
-                                    _lsu_ach = (
-                                        _tiers.ContainmentTier.NS_NOMOUNT
-                                        if (seccomp_profile
-                                            and check_seccomp_available())
-                                        else _tiers.ContainmentTier.BARE)
+                                _lsu_ach = _tiers._setup_failure_achievable_tier(
+                                    _setup_status[0],
+                                    seccomp_enforced=(
+                                        check_seccomp_available()
+                                        if _setup_status[0] == "L" and seccomp_profile
+                                        else False),
+                                )
                                 _record_floor_refusal(
                                     audit_run_dir or output, _lsu_exc,
                                     floor_label=_tiers.tier_label(_floor),
