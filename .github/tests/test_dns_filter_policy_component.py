@@ -1,13 +1,15 @@
 """Pure UDP filter decisions and isolated unguarded-wrapper comparisons only."""
 
 import ast
-import importlib.util
+import importlib
 import os
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = 'owned_dns_policy_component'
@@ -19,12 +21,13 @@ INSTRUCTIONS = ('Enable network namespaces, or select a seccomp-enabled profile 
 
 
 def _load(scoped, name, source):
-    spec = importlib.util.spec_from_file_location(name, source)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
+    module = importlib.import_module(name)
     scoped.setitem(sys.modules, name, module)
-    spec.loader.exec_module(module)
-    assert Path(module.__file__).resolve() == source.resolve()
+    if module.__file__ is None or Path(module.__file__).resolve() != source.resolve():
+        raise ImportError("DNS policy module belongs to a different source tree")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != source.resolve()):
+        raise ImportError("DNS policy module has a foreign import origin")
     return module
 
 
@@ -32,7 +35,7 @@ def _load(scoped, name, source):
 def policy(monkeypatch):
     names = [PACKAGE, PACKAGE + '.errors', PACKAGE + '.profiles']
     assert all(name not in sys.modules for name in names)
-    with monkeypatch.context() as scoped:
+    with fresh_module_tree(PACKAGE), monkeypatch.context() as scoped:
         package = ModuleType(PACKAGE)
         package.__path__ = [str(ROOT / 'core/sandbox')]
         scoped.setitem(sys.modules, PACKAGE, package)

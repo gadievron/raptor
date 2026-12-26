@@ -1359,7 +1359,6 @@
     ".github/tests/test_original_route_process_isolation.py": "deb7e975210bd5326166c90c46d1bb277e873565925aa2d636e26cd4b7449664",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
     ".github/tests/test_orchestration_tier_process_isolation.py": "dcf3371d1952a3a598fd5e71bd0fb9f165310b390288b9117246906bf761c30c",
-    ".github/tests/test_dns_filter_policy_component.py": "b601aa5ed84931175fe256ff332a450b806bc2cd6525a9d5921dce444f323740",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
     ".github/tests/test_metadata_capacity_process_isolation.py": "fedaa5fd16009d8d2ea22f1240e135e78c9c7ad2518e1d5bedcd4070e2cfab88",
     ".github/tests/test_frame_preparation_process_isolation.py": "61403e9906f02ccecdb534930414eb6ec02e4b05216f427de9142adb0753e67b",
@@ -53784,30 +53783,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_remaining_bulk_failure_cannot_be_hidden: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
-    },
-    {
-      "path": ".github/tests/test_dns_filter_policy_component.py",
-      "scope": "_load",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_dns_filter_policy_component.py:_load: explicit standalone errors/profiles policy source and exact unguarded UDP validation under controlled observation facts; guarded context is AST data only, no native/probe/KEY/executor or hosted admission."
-    },
-    {
-      "path": ".github/tests/test_dns_filter_policy_component.py",
-      "scope": "policy",
-      "signature": "292030d3dd035da7c125c7ef3a6d09ee5990f6dcfd1c29ddf340b3264eb89a23",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_dns_filter_policy_component.py:policy: explicit standalone errors/profiles policy source and exact unguarded UDP validation under controlled observation facts; guarded context is AST data only, no native/probe/KEY/executor or hosted admission."
-    },
-    {
-      "path": ".github/tests/test_dns_filter_policy_component.py",
-      "scope": "policy",
-      "signature": "a842c1813ed5f1f4cf05f00be78c241e931dc9bd6faa060cb2c901e8bfa7d11d",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_dns_filter_policy_component.py:policy: explicit standalone errors/profiles policy source and exact unguarded UDP validation under controlled observation facts; guarded context is AST data only, no native/probe/KEY/executor or hosted admission."
     },
     {
       "path": ".github/tests/test_sandbox_disabled_process_isolation.py",
