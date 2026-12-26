@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -119,7 +120,7 @@ def _fixture_setup_failure(stage, error):
 
 
 @pytest.fixture()
-def gpg_signing_key(tmp_path: Path):
+def gpg_signing_key(tmp_path: Path, request: pytest.FixtureRequest):
     """Generate a throwaway GPG key + verify git can actually use
     it to produce a ``%G?``-verifiable signature in this environment.
     Missing gpg remains a capability skip. Once the installed tool is
@@ -132,7 +133,13 @@ def gpg_signing_key(tmp_path: Path):
     if not _HAS_GPG:
         yield None
         return
-    gnupghome = tmp_path / "gnupg-fixture"
+    home_root = tmp_path
+    if sys.platform == "darwin":
+        short_root = request.getfixturevalue("short_socket_dir")
+        if not isinstance(short_root, Path):
+            raise TypeError("short_socket_dir must provide an owned Path")
+        home_root = short_root
+    gnupghome = home_root / "gnupg-fixture"
     gnupghome.mkdir(mode=0o700)
     env = {
         **_owned_git_env(),
@@ -394,6 +401,7 @@ def test_anomaly_branch_flags_unsigned_minority(
     assert summary_findings == []  # norm-is-to-sign skips summary
     for f in anomaly_findings:
         assert f.severity == "medium"
+        assert f.unsigned_commit is not None
         assert f.unsigned_commit.sig_status == "N"
         assert "unsigned anomaly" in f.unsigned_commit.subject
 
@@ -518,7 +526,7 @@ def test_signing_rate_with_all_E_status_reports_100_percent(
     # All E → all signed → 100% signing rate → no finding emitted.
     assert findings == [], (
         f"all-E history must report no findings (100% signed); "
-        f"got {[(f.severity, f.detail[:80]) for f in findings]}"
+        f"got {[(f.severity, f.confidence.reason[:80]) for f in findings]}"
     )
 
 
@@ -701,16 +709,16 @@ def test_bad_signature_finding_joins_summary_in_mixed_regime(
 
 
 @pytest.mark.skipif(not (_HAS_GIT and _HAS_GPG), reason="git and gpg required for synthetic signer control")
-def test_synthetic_gpg_fixture_uses_selected_verifier(tmp_path, monkeypatch):
+def test_synthetic_gpg_fixture_uses_selected_verifier(tmp_path, monkeypatch, request):
     """The selected real signer also verifies when Git's default verifier is neutral."""
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "gpg.program")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
-    generated = gpg_signing_key.__wrapped__(tmp_path)
+    generated = gpg_signing_key.__wrapped__(tmp_path, request)
     try:
         keyid, home = next(generated)
         assert type(keyid) is str and keyid
-        assert Path(home) == tmp_path / "gnupg-fixture"
+        assert Path(home) == (request.getfixturevalue("short_socket_dir") if sys.platform == "darwin" else tmp_path) / "gnupg-fixture"
         target = tmp_path / "signed-control"
         _init_repo(target)
         _commit_workflow_signed(
@@ -737,7 +745,7 @@ def test_owned_git_environment_preserves_parent_settings(monkeypatch):
 
 
 @pytest.mark.skipif(not (_HAS_GIT and _HAS_GPG), reason="git and gpg required for synthetic signer control")
-def test_synthetic_signer_preserves_inherited_parent_index(tmp_path, monkeypatch):
+def test_synthetic_signer_preserves_inherited_parent_index(tmp_path, monkeypatch, request):
     """Real smoke and workflow signing leave an unrelated parent index untouched."""
     parent = tmp_path / "parent"
     _init_repo(parent)
@@ -751,7 +759,7 @@ def test_synthetic_signer_preserves_inherited_parent_index(tmp_path, monkeypatch
     with monkeypatch.context() as patch:
         patch.setenv("GIT_INDEX_FILE", str(index))
         inherited = dict(os.environ)
-        test_synthetic_gpg_fixture_uses_selected_verifier(child, patch)
+        test_synthetic_gpg_fixture_uses_selected_verifier(child, patch, request)
         assert os.environ["GIT_INDEX_FILE"] == inherited["GIT_INDEX_FILE"]
         assert index.read_bytes() == original_bytes
         assert index.stat().st_mode == original_mode
