@@ -13,11 +13,15 @@ from core.recall.matcher import (
 _PROV = Provenance(kind="benchmark", suite="s", case="c")
 
 
-def _exp(**kw) -> ExpectedFinding:
-    base = dict(id="e1", file="src/A.java", cwe="CWE-78",
-                provenance=_PROV, line_start=100, line_end=104)
-    base.update(kw)
-    return ExpectedFinding(**base)
+def _exp(
+    *, id: str = "e1", file: str = "src/A.java", cwe: str = "CWE-78",
+    provenance: Provenance = _PROV, line_start: int | None = 100,
+    line_end: int | None = 104,
+) -> ExpectedFinding:
+    return ExpectedFinding(
+        id=id, file=file, cwe=cwe, provenance=provenance,
+        line_start=line_start, line_end=line_end,
+    )
 
 
 def _prod(**kw) -> dict:
@@ -164,10 +168,10 @@ class TestBasenameIndexEquivalence:
     """The basename index must prune candidates without changing results."""
 
     def _brute(self, expected, produced, tolerance):
-        from core.recall.matcher import MatchResult, finding_matches
+        from core.recall.matcher import MatchResult, _finding_matches
         out = []
         for exp in expected:
-            hits = [p for p in produced if finding_matches(exp, p, tolerance)]
+            hits = [p for p in produced if _finding_matches(exp, p, tolerance)]
             tools = sorted({str(p.get("tool")) for p in hits if p.get("tool")})
             out.append(MatchResult(expected=exp, matched=bool(hits),
                                    tools=tools, hits=hits))
