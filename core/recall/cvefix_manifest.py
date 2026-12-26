@@ -177,7 +177,7 @@ class HunkSpan:
     post: tuple[int, int] | None  # (start, end) in fix_commit
 
 
-def parse_fix_hunks(diff_text: str,
+def _parse_fix_hunks(diff_text: str,
                     suffixes: tuple[str, ...]) -> list[HunkSpan]:
     """Pre/post spans per hunk, filtered to the language's files.
 
@@ -257,7 +257,7 @@ def _entry(spec: CvefixSpec, ident: str, file: str,
     return d
 
 
-def generate_manifests(spec: CvefixSpec) -> tuple[dict, dict]:
+def _generate_manifests(spec: CvefixSpec) -> tuple[dict, dict]:
     """Return (recall_manifest, fp_only_twin) dicts for the spec."""
     if not spec.file_suffixes:
         # Direct constructions bypass from_dict's derivation; an empty
@@ -293,7 +293,7 @@ def generate_manifests(spec: CvefixSpec) -> tuple[dict, dict]:
     # treats as a command and fails on — deliberate fail-closed
     # for diff call sites that forget to disable external drivers.
     diff = _git(clone, "diff", "--no-ext-diff", f"{fix}^", fix)
-    spans = parse_fix_hunks(diff, spec.file_suffixes)
+    spans = _parse_fix_hunks(diff, spec.file_suffixes)
     if not spec.include_tests:
         spans = [h for h in spans
                  if not any(f in f"/{h.file}" for f in _TEST_FRAGMENTS)]
@@ -392,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
             msg = f"cannot read spec {args.spec}: file not found"
             raise CvefixManifestError(msg)
         spec = CvefixSpec.from_dict(spec_doc)
-        recall_m, twin = generate_manifests(spec)
+        recall_m, twin = _generate_manifests(spec)
     except (OSError, ValueError, CvefixManifestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
