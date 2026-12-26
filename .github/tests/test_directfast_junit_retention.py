@@ -26,6 +26,9 @@ if (workflow_source.__file__ is None
 def fast_job():
     job = workflow_source.load_mapping(WORKFLOW.read_text())['jobs']['python-unit-tests-fast']
     assert isinstance(job, dict), 'literal job required'
+    for item in job['steps']:
+        if 'run' in item:
+            item['run'] = workflow_source.bulk_selection_source(ROOT, item['run'])
     return job
 
 

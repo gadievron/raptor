@@ -23,10 +23,23 @@ NAMES = (
 )
 
 
+import importlib
+import sys
+from unittest.mock import patch as _source_path
+
+with _source_path.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
+    SOURCE = importlib.import_module("ci_workflow_yaml")
+assert Path(SOURCE.__file__).resolve() == (ROOT / ".github/scripts/ci_workflow_yaml.py").resolve()
+
+
 def _steps(workflow):
     payload = yaml.safe_load((ROOT / ".github/workflows" / workflow).read_text())
     job = "shuffled-fast" if workflow == "nightly_shuffled.yml" else "python-unit-tests-fast"
-    return payload["jobs"][job]["steps"]
+    items = payload["jobs"][job]["steps"]
+    for item in items:
+        if "run" in item:
+            item["run"] = SOURCE.bulk_selection_source(ROOT, item["run"])
+    return items
 
 
 def _run_route(tmp_path, workflow, *, affected=True, fault=""):

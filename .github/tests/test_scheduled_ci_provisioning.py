@@ -221,6 +221,9 @@ def _run_owner(items, marker):
 def job(file, name):
     owner = _workflow_source.load_mapping((ROOT / '.github/workflows' / file).read_text())['jobs'][name]
     assert isinstance(owner, dict), 'literal job required'
+    for item in owner.get('steps', []):
+        if 'run' in item:
+            item['run'] = _workflow_source.bulk_selection_source(ROOT, item['run'])
     return owner
 
 
@@ -706,6 +709,14 @@ def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0,
                           cohort_status=0, cohort_variant='healthy',
                           detector_status=0, detector_variant='healthy'):
     """Execute the workflow shell with owned commands and no host changes."""
+    # Execute the actual sourced selection file for the unchanged bulk body.
+    raw_job = _workflow_source.load_mapping((ROOT / '.github/workflows/nightly_shuffled.yml').read_text())['jobs']['shuffled-fast']
+    raw_run = named_step(raw_job, 'Shuffled default-tier tests (seed ${{ matrix.iteration }})')['run']
+    if command == _workflow_source.bulk_selection_source(ROOT, raw_run):
+        selection = tmp_path / '.github/scripts/shuffled_fast_deselections.sh'
+        selection.parent.mkdir(parents=True)
+        selection.write_bytes((ROOT / '.github/scripts/shuffled_fast_deselections.sh').read_bytes())
+        command = raw_run
     bin_dir = tmp_path / '.venv/bin'
     bin_dir.mkdir(parents=True)
     trace = tmp_path / 'trace'

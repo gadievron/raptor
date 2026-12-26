@@ -47,7 +47,11 @@ raise SystemExit(7 if mode=='nonzero' else 5 if mode=='status5' else 1 if mode i
 
 
 def _steps(filename, job):
-    return SOURCE.load_mapping((ROOT / '.github/workflows' / filename).read_text())['jobs'][job]['steps']
+    items = SOURCE.load_mapping((ROOT / '.github/workflows' / filename).read_text())['jobs'][job]['steps']
+    for item in items:
+        if 'run' in item:
+            item['run'] = SOURCE.bulk_selection_source(ROOT, item['run'])
+    return items
 
 
 def _run(tmp_path, filename, job, mode='success', selected=True):
