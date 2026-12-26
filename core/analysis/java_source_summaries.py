@@ -396,7 +396,7 @@ def _closed_null_param_callees(root, cls_node, methods) -> frozenset[tuple[str, 
     return frozenset(proven)
 
 
-def derive_source_summaries(java_source: str) -> DeriveResult:
+def _derive_source_summaries(java_source: str) -> DeriveResult:
     """Derive source-wrapper summaries for one compilation unit."""
     result = DeriveResult()
     parser = _parser()
@@ -536,7 +536,7 @@ def scan_tree(
         text = data.decode("utf-8", errors="replace")
         if "ServletRequest" not in text:
             continue        # cheap pre-filter: no receiver type mentioned
-        r = derive_source_summaries(text)
+        r = _derive_source_summaries(text)
         summaries.extend(r.summaries)
         for k, v in r.refusals.items():
             refusals[k] = refusals.get(k, 0) + v

@@ -148,7 +148,7 @@
     "core/analysis/tests/test_binary_oracle_floor.py": "6a0c10740b8885fd858744e56db8f3178375802cec732dca3538d51081355dfe",
     "core/analysis/tests/test_binary_oracle_output.py": "66ee2a29270d595eaf46caa5c6c5db07608d77d26d32fd21815fecc389544a84",
     "core/analysis/tests/test_binary_provenance.py": "e85f322c62803a06e9fde092670bbd0e55408bc098cb472d7131c5b60d157314",
-    "core/analysis/tests/test_java_source_summaries.py": "c8979ee1ebe4222b04a3bf8f556ec31de3ab9d22d2e9855eb3e66404bdc1ee33",
+    "core/analysis/tests/test_java_source_summaries.py": "e390491c7ba84c8916f568973fee75763f1d9034354258d2db3ba1a94ff63b22",
     "core/analysis/tests/test_peer_groups.py": "d37cab2b1aad5e67629ea588ed78a7469f8c1a3bfeb069efbd9321a0a1883001",
     "core/analysis/tests/test_peer_groups_sort_reuse.py": "d8edb954eb259c84be83980fb8b8873d24d5c9eb2b46a79f3f2d942b1df36736",
     "core/analysis/tests/test_reach_verdict_log.py": "58cdc62f493df6fc78edad6b3e8fbbdad0a290e5411a6172ecd02d6af5122b10",

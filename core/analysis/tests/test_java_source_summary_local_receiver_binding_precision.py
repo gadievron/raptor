@@ -30,7 +30,7 @@ def _source(method):
 def _derive(source):
     tree=stage._parser().parse(source.encode('utf-8'))
     assert not tree.root_node.has_error, source
-    result=stage.derive_source_summaries(source)
+    result=stage._derive_source_summaries(source)
     summaries={(s.owner,s.name):s for s in result.summaries}
     rows=stage.rows_from_source_summaries(result.summaries)
     return result,summaries,rows

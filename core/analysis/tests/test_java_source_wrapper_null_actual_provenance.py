@@ -24,7 +24,7 @@ _PKG = "package demo;\nimport javax.servlet.http.HttpServletRequest;\n"
 
 
 def _derive(body):
-    return summaries.derive_source_summaries(_PKG + "class H {\n" + body + "\n}\n")
+    return summaries._derive_source_summaries(_PKG + "class H {\n" + body + "\n}\n")
 
 
 @pytest.mark.parametrize("parameters,call,source_call", [
@@ -82,7 +82,7 @@ _INHERITED_COUNTEREXAMPLE = 'package demo;\nimport javax.servlet.http.HttpServle
 
 
 def test_inherited_more_specific_field_source_keeps_legacy_outer_row():
-    result = summaries.derive_source_summaries(_INHERITED_COUNTEREXAMPLE)
+    result = summaries._derive_source_summaries(_INHERITED_COUNTEREXAMPLE)
     actual = {(item.owner, item.name): item.via for item in result.summaries}
     assert actual[("Base", "inner")] == "field"
     assert actual[("H", "inner")] == "param"
@@ -94,7 +94,7 @@ def test_inherited_more_specific_field_source_keeps_legacy_outer_row():
 @pytest.mark.parametrize("header", ["class H implements Runnable", "class H<T>"])
 def test_unknown_owner_shapes_do_not_enable_new_null_negative(header):
     source = _PKG + header + " { public void run() {} String inner(HttpServletRequest request) { return request.getQueryString(); } String outer() { return inner(null); } }"
-    result = summaries.derive_source_summaries(source)
+    result = summaries._derive_source_summaries(source)
     assert {item.name for item in result.summaries} == {"inner", "outer"}
     assert "null_source_receiver_arguments" not in result.refusals
 
@@ -126,7 +126,7 @@ def test_nonoverridable_direct_callee_null_actual_is_the_closed_subset(modifier)
 
 def test_final_plain_owner_permits_closed_direct_callee():
     source = _PKG + "final class H { String inner(HttpServletRequest request) { return request.getQueryString(); } String outer() { return inner(null); } }"
-    result = summaries.derive_source_summaries(source)
+    result = summaries._derive_source_summaries(source)
     assert {item.name for item in result.summaries} == {"inner"}
     assert result.refusals.get("null_source_receiver_arguments", 0) > 0
 
@@ -134,7 +134,7 @@ def test_final_plain_owner_permits_closed_direct_callee():
 @pytest.mark.parametrize("formal", ["project.HttpServletRequest", "javax.servlet.http.HttpServletRequest"])
 def test_qualified_formal_spelling_never_borrows_a_bare_type_import(formal):
     source = _PKG + "class H { private String inner(" + formal + " request) { return request.getQueryString(); } String outer() { return inner(null); } }"
-    result = summaries.derive_source_summaries(source)
+    result = summaries._derive_source_summaries(source)
     assert {(item.name, item.via) for item in result.summaries} == {("inner", "param"), ("outer", "compose")}
     assert {row.name for row in summaries.rows_from_source_summaries(result.summaries)} == {"inner", "outer"}
     assert "null_source_receiver_arguments" not in result.refusals
@@ -146,6 +146,6 @@ def test_qualified_formal_spelling_never_borrows_a_bare_type_import(formal):
 @pytest.mark.parametrize("extra_import", ["import project.HttpServletRequest;", "import project.*;", "import javax.servlet.http.HttpServletRequest;"])
 def test_unknown_or_duplicate_type_import_namespace_declines_new_negative(extra_import):
     source = _PKG + extra_import + "\nclass H { private String inner(HttpServletRequest request) { return request.getQueryString(); } String outer() { return inner(null); } }"
-    result = summaries.derive_source_summaries(source)
+    result = summaries._derive_source_summaries(source)
     assert {item.name for item in result.summaries} == {"inner", "outer"}
     assert "null_source_receiver_arguments" not in result.refusals

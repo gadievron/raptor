@@ -101,7 +101,7 @@ def test_visible_user_type_does_not_authenticate_platform_source(seed, mode):
         assert method + '(' in source
         lines = [line for line in source.split('\n') if line.strip() == statement]
         assert len(lines) == 1, (method, statement)
-    result = summaries.derive_source_summaries(source)
+    result = summaries._derive_source_summaries(source)
     assert result.refusals.get('parser_unavailable', 0) == 0, 'authentic retained Java grammar required'
     actual = sorted((item.owner, item.name, item.arity, item.signature, item.via)
                     for item in result.summaries)
