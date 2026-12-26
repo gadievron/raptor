@@ -1,21 +1,22 @@
-"""Tool-use / tool-result pairing repair on instructor reask retries.
+"""Tool-use / tool-result pairing repair for instructor reask output.
 
-Reproduces the live failure shape: a structured-output completion
-carrying PARALLEL ``tool_use`` blocks fails pydantic validation,
-instructor's Anthropic tools-mode reask handler appends the assistant
-turn with ALL the tool_use blocks but a ``tool_result`` for only ONE
-of them, and the retry request is a guaranteed protocol error::
+A deterministic legacy fixture models parallel ``tool_use`` blocks
+followed by a result for only one call. Such malformed reask output
+can trigger the historical protocol error::
 
     400 invalid_request_error: messages.N: `tool_use` ids were found
     without `tool_result` blocks immediately after: ...
 
-The repair layer (core.llm.instructor_reask) must pair every
-``tool_use`` id on every reask-assembled conversation, and must be a
-silent no-op when instructor is absent.
+The tests require all calls to survive and every id to be paired
+after repair, whether the registered upstream output was already
+balanced or not. They do not require a current dependency defect.
+The repair remains a silent no-op when instructor is absent.
+The malformed fixture is independent of the installed handler.
 """
 
 from __future__ import annotations
 
+from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -36,10 +37,10 @@ def _tool_use(block_id: str) -> dict:
     }
 
 
-def _unpaired_ids(messages: list) -> list[str]:
+def _unpaired_ids(messages: list) -> list[object]:
     """The 400's complaint, recomputed locally: tool_use ids in an
     assistant message with no tool_result in the next message."""
-    missing: list[str] = []
+    missing: list[object] = []
     for i, msg in enumerate(messages):
         if msg.get("role") != "assistant":
             continue
@@ -215,16 +216,37 @@ class TestInstructorRegistryWrap:
             ))
         return SimpleNamespace(content=blocks)
 
-    def test_unwrapped_handler_reproduces_the_400_shape(self, registry):
-        """Regression oracle: the stock reask handler leaves N-1
-        parallel tool_use ids unpaired. If this starts passing 0,
-        upstream fixed it and the wrap can be retired."""
+    def test_unwrapped_reask_output_is_repairable(self, registry):
+        """Repair the stock output whether upstream pairs all calls or not."""
         kwargs = registry.reask_handler(
             kwargs={"messages": [{"role": "user", "content": "go"}]},
             response=self._completion(["toolu_A", "toolu_B", "toolu_C"]),
             exception=ValueError("List should have at most 1 item"),
         )
-        assert _unpaired_ids(kwargs["messages"]) == ["toolu_A", "toolu_B"]
+        messages = kwargs["messages"]
+        assistant_turns = [
+            (index, message) for index, message in enumerate(messages)
+            if message.get("role") == "assistant"
+        ]
+        assert len(assistant_turns) == 1
+        assistant_index, assistant = assistant_turns[0]
+        assert [
+            block.get("id") for block in assistant["content"]
+            if isinstance(block, dict) and block.get("type") == "tool_use"
+        ] == ["toolu_A", "toolu_B", "toolu_C"]
+
+        repair_tool_result_pairing(messages)
+
+        following = messages[assistant_index + 1]
+        assert following["role"] == "user"
+        assert {
+            block.get("tool_use_id") for block in following["content"]
+            if isinstance(block, dict) and block.get("type") == "tool_result"
+        } == {"toolu_A", "toolu_B", "toolu_C"}
+        assert _unpaired_ids(messages) == []
+        paired = deepcopy(messages)
+        assert repair_tool_result_pairing(messages) == 0
+        assert messages == paired
 
     def test_wrapped_handler_pairs_every_tool_use(self, registry):
         assert ensure_anthropic_reask_pairing() is True
