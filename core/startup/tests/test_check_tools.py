@@ -498,7 +498,7 @@ class TestCheckToolUpdates:
         ), mock.patch(
             "core.startup.init._check_pypi_update", return_value=True,
         ):
-            assert "semgrep" in startup_init.check_tool_updates()
+            assert "semgrep" in startup_init._check_tool_updates()
 
     def test_returns_empty_when_current(self):
         with mock.patch(
@@ -506,13 +506,13 @@ class TestCheckToolUpdates:
         ), mock.patch(
             "core.startup.init._check_pypi_update", return_value=False,
         ):
-            assert startup_init.check_tool_updates() == set()
+            assert startup_init._check_tool_updates() == set()
 
     def test_returns_empty_when_version_unknown(self):
         with mock.patch(
             "core.startup.init._semgrep_version", return_value=None,
         ):
-            assert startup_init.check_tool_updates() == set()
+            assert startup_init._check_tool_updates() == set()
 
 
 class TestRuleCompatibilityDisplay:

@@ -305,7 +305,7 @@ def _check_pypi_update(package: str, installed: str) -> bool:
     return _version_newer(latest, installed)
 
 
-def check_tool_updates() -> set[str]:
+def _check_tool_updates() -> set[str]:
     """Return the set of version-gated tool names with a newer PyPI release."""
     updatable: set[str] = set()
     ver = _semgrep_version()
@@ -1237,7 +1237,7 @@ def check_active_project() -> str | None:
 # Main
 # ---------------------------------------------------------------------------
 
-def installation_protection_notice() -> str | None:
+def _installation_protection_notice() -> str | None:
     """Report protection only after checking the current kernel state."""
     if os.environ.get("RAPTOR_INSTALL_PROTECTED") != "1":
         return None
@@ -1256,13 +1256,13 @@ def main() -> None:
 
     logo = read_logo(RaptorConfig.effective_version())
     quote = read_random_quote()
-    notice = installation_protection_notice()
+    notice = _installation_protection_notice()
 
     try:
         try:
             logging.disable(logging.WARNING)
             tool_results, tool_warnings, unavailable = check_tools()
-            tool_updates = check_tool_updates()
+            tool_updates = _check_tool_updates()
             llm_lines, llm_warnings = check_llm()
             env_parts, env_warnings = check_env(unavailable)
             lang_line, lang_warnings = check_lang()

@@ -9,7 +9,7 @@ def test_ordinary_startup_has_no_protection_notice(monkeypatch):
     def unexpected():
         pytest.fail('ordinary startup must not probe installation protection')
     monkeypatch.setattr(install_guard, 'verify_inside', unexpected)
-    assert init.installation_protection_notice() is None
+    assert init._installation_protection_notice() is None
 
 
 def test_environment_marker_alone_cannot_claim_protection(monkeypatch):
@@ -17,7 +17,7 @@ def test_environment_marker_alone_cannot_claim_protection(monkeypatch):
     def refused():
         raise install_guard.ProtectionError('not protected')
     monkeypatch.setattr(install_guard, 'verify_inside', refused)
-    notice = init.installation_protection_notice()
+    notice = init._installation_protection_notice()
     assert 'could not be verified' in notice
     assert 'protection is active' not in notice
 
@@ -36,7 +36,7 @@ def test_notice_is_inside_printed_and_saved_banner(tmp_path, monkeypatch, capsys
     def failed():
         raise OSError('tool probe failed')
     monkeypatch.setattr(init, 'check_tools', failed if tool_checks_fail else lambda: ([], [], []))
-    monkeypatch.setattr(init, 'check_tool_updates', lambda: set())
+    monkeypatch.setattr(init, '_check_tool_updates', lambda: set())
     monkeypatch.setattr(init, 'check_llm', lambda: ([], []))
     monkeypatch.setattr(init, 'check_env', lambda unavailable: ([], []))
     monkeypatch.setattr(init, 'check_lang', lambda: (None, []))
