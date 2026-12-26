@@ -53,7 +53,7 @@ class TestDiscovery:
         study = tmp_path / "study"
         _write_map(study)
         _write_map(tmp_path / "sibling")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None
         assert found.tier == "colocated"
@@ -64,14 +64,14 @@ class TestDiscovery:
         # missing anchor on either side does not reject tier 1.
         study = tmp_path / "study"
         _write_map(study, anchor="")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None and found.tier == "colocated"
 
     def test_colocated_anchor_mismatch_rejected(self, tmp_path: Path) -> None:
         study = tmp_path / "study"
         _write_map(study, anchor=OTHER_ANCHOR)
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is None
 
@@ -80,7 +80,7 @@ class TestDiscovery:
         study.mkdir()
         _write_map(tmp_path / "wrong", anchor=OTHER_ANCHOR)
         _write_map(tmp_path / "right", anchor=ANCHOR)
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None
         assert found.tier == "project_sibling"
@@ -91,7 +91,7 @@ class TestDiscovery:
         study = tmp_path / "study"
         study.mkdir()
         _write_map(tmp_path / "sibling", anchor=ANCHOR)
-        assert bridge.find_binary_artifacts(
+        assert bridge._find_binary_artifacts(
             study, expected_anchor=None) is None
 
     def test_anchor_gate_beats_recency_among_siblings(
@@ -107,7 +107,7 @@ class TestDiscovery:
         # Force the wrong-anchor candidate to sort first by recency.
         os.utime(right.parent, (1_000_000, 1_000_000))
         os.utime(wrong.parent, (2_000_000, 2_000_000))
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None
         assert found.map_path.parent.name == "right"
@@ -124,7 +124,7 @@ class TestDiscovery:
         from core.config import RaptorConfig
         monkeypatch.setattr(RaptorConfig, "get_out_dir",
                             staticmethod(lambda: out_root))
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None
         assert found.tier == "project_sibling"
@@ -138,7 +138,7 @@ class TestDiscovery:
         from core.config import RaptorConfig
         monkeypatch.setattr(RaptorConfig, "get_out_dir",
                             staticmethod(lambda: out_root))
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None and found.tier == "global_out"
 
@@ -148,7 +148,7 @@ class TestDiscovery:
         _write_map(study)
         (study / "binary-hunt-magic.json").write_text("{}",
                                                       encoding="utf-8")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR)
         assert found is not None
         assert [p.name for p in found.hunt_paths] == [
@@ -176,7 +176,7 @@ class TestExtraction:
             "members": [{"name": "fam_a"}],
             "check_sites": [{"name": "chk_a"}],
         }]}
-        cands = bridge.extract_seed_candidates(map_data, [hunt])
+        cands = bridge._extract_seed_candidates(map_data, [hunt])
         names = [c["name"] for c in cands]
         assert names == ["high_pb", "low_pb", "dense", "sparse",
                          "fam_a", "chk_a"]
@@ -190,7 +190,7 @@ class TestExtraction:
             {"name": f"f{i}", "anchor_string_count": 1}
             for i in range(500)
         ]}
-        cands = bridge.extract_seed_candidates(map_data, [])
+        cands = bridge._extract_seed_candidates(map_data, [])
         assert len(cands) == bridge._MAX_CANDIDATES
 
     def test_why_is_escaped_at_capture(self) -> None:
@@ -199,7 +199,7 @@ class TestExtraction:
             "ingress_name": "evil\x1b[31mname",
             "score": 1,
         }]}
-        cands = bridge.extract_seed_candidates(map_data, [])
+        cands = bridge._extract_seed_candidates(map_data, [])
         assert "\x1b" not in cands[0]["why"]
         assert "\\x1b" in cands[0]["why"]
 
@@ -214,7 +214,7 @@ class TestExtraction:
         }]}
         hunt = {"families": [{"anchor": "channel file",
                               "members": []}]}
-        concepts = bridge.extract_concepts(map_data, [hunt])
+        concepts = bridge._extract_concepts(map_data, [hunt])
         assert concepts
         assert len(concepts) <= bridge.MAX_BRIDGE_CONCEPTS
         assert "channel" in concepts
@@ -232,7 +232,7 @@ class TestTranslation:
         db = _fake_db([("parse_hdr", 0x10)])
         cands = [{"name": "sym.other", "fid": _fid(ANCHOR, 0x10),
                   "origin": "parser_boundary", "why": "w"}]
-        seeds, misses = bridge.translate_candidates(cands, db)
+        seeds, misses = bridge._translate_candidates(cands, db)
         assert [s.name for s in seeds] == ["parse_hdr"]
         assert seeds[0].match_method == "exact"
         assert seeds[0].seed_source == "bridge_seed"
@@ -243,7 +243,7 @@ class TestTranslation:
         db = _fake_db([("parse_hdr", 0x10)])
         cands = [{"name": "sym.parse_hdr", "fid": None,
                   "origin": "string_anchor", "why": "w"}]
-        seeds, misses = bridge.translate_candidates(cands, db)
+        seeds, misses = bridge._translate_candidates(cands, db)
         assert [s.name for s in seeds] == ["parse_hdr"]
         assert seeds[0].match_method == "name"
         assert misses == []
@@ -253,7 +253,7 @@ class TestTranslation:
         cands = [{"name": "fcn.00401000",
                   "fid": _fid(OTHER_ANCHOR, 0x99),
                   "origin": "hunt_member", "why": "w"}]
-        seeds, misses = bridge.translate_candidates(cands, db)
+        seeds, misses = bridge._translate_candidates(cands, db)
         assert seeds == []
         assert len(misses) == 1
         assert misses[0]["reason"] == "no-join"
@@ -266,7 +266,7 @@ class TestTranslation:
             binary_path=None)
         cands = [{"name": "x", "fid": _fid(ANCHOR, 0x10),
                   "origin": "parser_boundary", "why": "w"}]
-        seeds, misses = bridge.translate_candidates(cands, db)
+        seeds, misses = bridge._translate_candidates(cands, db)
         assert seeds == []
         assert misses[0]["reason"] == "unrepresentable-name"
 
@@ -278,7 +278,7 @@ class TestTranslation:
             {"name": "parse_hdr", "fid": _fid(ANCHOR, 0x10),
              "origin": "string_anchor", "why": "sa"},
         ]
-        seeds, _ = bridge.translate_candidates(cands, db)
+        seeds, _ = bridge._translate_candidates(cands, db)
         assert len(seeds) == 1
         assert seeds[0].origin == "parser_boundary"
 
@@ -291,7 +291,7 @@ class TestTranslation:
                   "fid": _fid(ANCHOR, 0x10 * (i + 1)),
                   "origin": "hunt_member", "why": "w"}
                  for i in range(40)]
-        seeds, _ = bridge.translate_candidates(cands, db)
+        seeds, _ = bridge._translate_candidates(cands, db)
         assert len(seeds) == 24
 
     def test_synthetic_prefixes_not_laundered(self) -> None:
@@ -300,7 +300,7 @@ class TestTranslation:
         looks_tool_synthetic refusal in the name-fallback join."""
         db = _fake_db([("target_fn", 0x10)])
         for raw in ("loc.target_fn", "fcn.00401000"):
-            seeds, misses = bridge.translate_candidates(
+            seeds, misses = bridge._translate_candidates(
                 [{"name": raw, "fid": None,
                   "origin": "hunt_member", "why": "w"}], db)
             assert seeds == [], raw
@@ -360,6 +360,7 @@ class TestBuildBridgeSeeds:
         ])
         db = _fake_db([(f"fn_{i}", 0x10 * (i + 1)) for i in range(20)])
         path = bridge.build_bridge_seeds(study, db, item_budget=8)
+        assert path is not None
         data = json.loads(path.read_text(encoding="utf-8"))
         # ≤ fraction of the item budget: 8 * 0.5 = 4.
         assert len(data["seeds"]) == int(
@@ -397,7 +398,7 @@ class TestKindMismatchWitness:
             self, tmp_path: Path) -> None:
         study = tmp_path / "study"
         _write_map(study, identity_kind="pe_guid_age")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         # Witness, not gate: the join proceeds unchanged.
@@ -412,7 +413,7 @@ class TestKindMismatchWitness:
     def test_matching_kinds_record_nothing(self, tmp_path: Path) -> None:
         study = tmp_path / "study"
         _write_map(study, identity_kind="elf_build_id")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         assert found is not None
@@ -422,7 +423,7 @@ class TestKindMismatchWitness:
             self, tmp_path: Path) -> None:
         study = tmp_path / "study"
         _write_map(study)  # legacy artifact: no identity_kind
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         assert found is not None
@@ -430,7 +431,7 @@ class TestKindMismatchWitness:
         # Fid-derived expectations carry no kind either.
         study2 = tmp_path / "study2"
         _write_map(study2, identity_kind="pe_guid_age")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study2, expected_anchor=ANCHOR, expected_kind=None)
         assert found is not None
         assert _anomalies(study2) == []
@@ -441,7 +442,7 @@ class TestKindMismatchWitness:
         # mint anomaly records with attacker-shaped kind values.
         study = tmp_path / "study"
         _write_map(study, identity_kind="quantum_checksum")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         assert found is not None
@@ -452,7 +453,7 @@ class TestKindMismatchWitness:
         study = tmp_path / "study"
         study.mkdir()
         _write_map(tmp_path / "sibling", identity_kind="macho_uuid")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         assert found is not None and found.tier == "project_sibling"
@@ -466,7 +467,7 @@ class TestKindMismatchWitness:
         study = tmp_path / "study"
         _write_map(study, anchor=OTHER_ANCHOR,
                    identity_kind="pe_guid_age")
-        found = bridge.find_binary_artifacts(
+        found = bridge._find_binary_artifacts(
             study, expected_anchor=ANCHOR,
             expected_kind="elf_build_id")
         assert found is None
