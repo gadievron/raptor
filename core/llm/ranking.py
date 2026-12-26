@@ -181,7 +181,7 @@ def _gradient(data: list[float]) -> list[float]:
     return out
 
 
-def find_inflection(scores: list[float]) -> int:
+def _find_inflection(scores: list[float]) -> int:
     """Index of maximum curvature in an ascending score curve.
 
     This is the natural boundary between the steep "relevant" head
@@ -455,7 +455,7 @@ class _Ranker:
             self.final_score.update(scores)
             order_history.append(tuple(ordering))
             tau_history.append(
-                find_inflection([scores[i] for i in ordering]),
+                _find_inflection([scores[i] for i in ordering]),
             )
 
             # Convergence is deferred while any item is unobserved —
@@ -610,6 +610,5 @@ __all__ = [
     "RankedItem",
     "RankingResult",
     "RankingStats",
-    "find_inflection",
     "rank_items",
 ]
