@@ -113,7 +113,7 @@
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
     ".github/tests/test_tier_marker_selection.py": "ef0637331b8a1a377e3673b728ce8b502b9b1037ad255fdcd9c9dd3405d9d519",
-    ".github/tests/test_tier_native_tooling.py": "f24fcd3af3ca09c24c50a2cea4445d65d25e78d7b5e3263e4c1a950facf893df",
+    ".github/tests/test_tier_native_tooling.py": "61115df9303a42b66c7a0feebee79cf0bdebc3c5afc706e66d6121d07f09b90e",
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
     ".github/tests/test_workflow_open_pr_selection.py": "3812f0eaf60ff7ff164c65a32a72251ef246d0947c5838d3fea449b1dec94148",
@@ -7829,7 +7829,7 @@
     {
       "path": ".github/tests/test_tier_native_tooling.py",
       "scope": "test_engine_installs_pinned_semgrep_outside_project_environment",
-      "signature": "5b6257af0152ef3930c65afca482e890e163a673b4d3b968d51433ec92c91d56",
+      "signature": "f1a983cfb0d0f3d5317225ac1f988c3322424013b244c23df8a0006019ae80c8",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_tier_native_tooling.py:test_engine_installs_pinned_semgrep_outside_project_environment: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
@@ -55433,6 +55433,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake pytest children and JUnit/PID data exercise exact stdin startup selection, refusals and remaining bulk status; no product sandbox or KEY/native bodies."
+    },
+    {
+      "path": ".github/tests/test_tier_native_tooling.py",
+      "scope": "test_host_spatch_recipe_and_failure_boundaries",
+      "signature": "2afbfaae19e29a6a512976492137b0b2b664b2063b1138e8aa7b47d4ebf34641",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Exercise the exact host-native setup shell using owned signed-apt, Git, configure, make and Spatch stand-ins. Refuse pin, prerequisite and reporting-canary failures before publishing the tool path; never invoke real installation, compilation or native tooling."
     }
   ],
   "shell_routers": {

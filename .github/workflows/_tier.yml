@@ -655,7 +655,8 @@ jobs:
 
   runner:
     if: ${{ !inputs.use_container }}
-    runs-on: ubuntu-latest
+    # Keep spatch scripting on Ubuntu's supported system Python 3.12.
+    runs-on: ${{ (inputs.tier == 'engine' || inputs.tier == 'source_intel') && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - name: Checkout repository
@@ -696,6 +697,65 @@ jobs:
         run: |
           uv export --locked --extra grammars --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
           uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
+      - name: Install engine native tooling
+        if: inputs.tier == 'engine'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep the pinned CLI separate from the reconciled project env.
+          export UV_TOOL_DIR="$RUNNER_TEMP/semgrep-tools"
+          export UV_TOOL_BIN_DIR="$RUNNER_TEMP/semgrep-bin"
+          uv tool install --python "$(command -v python3)" "$(cat .github/scripts/semgrep-cli.txt)"
+          echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"
+      - name: Build pinned Coccinelle for the native host
+        if: inputs.tier == 'engine' || inputs.tier == 'source_intel'
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_root="$(mktemp -d "$RUNNER_TEMP/coccinelle-build.XXXXXX")"
+          # Keep the existing image recipe as the single release/commit pin authority.
+          python - .github/docker/ci-deps.Dockerfile > "$build_root/pin" <<'PY_SPATCH_PIN'
+          from pathlib import Path
+          import re
+          import sys
+          source = Path(sys.argv[1]).read_text().replace('\\\n', ' ')
+          versions = re.findall(r'git clone --depth 1 --branch ([0-9]+\.[0-9]+\.[0-9]+)\s+https://github.com/coccinelle/coccinelle\b', source)
+          commits = re.findall(r'test "\$\(git -C /tmp/coccinelle rev-parse HEAD\)"\s*=\s*"([0-9a-f]{40})"', source)
+          if len(versions) != 1 or len(commits) != 1:
+              raise SystemExit('one pinned Coccinelle image recipe is required')
+          if './configure --enable-python --with-python=/usr/bin/python3' not in source:
+              raise SystemExit('the image system-Python scripting configuration is required')
+          print(versions[0], commits[0])
+          PY_SPATCH_PIN
+          read -r version commit < "$build_root/pin"
+          sudo bash .github/scripts/with-ubuntu-apt.sh packages \
+            git ca-certificates ocaml ocaml-findlib make gcc \
+            autoconf automake pkg-config patch python3 python3-dev jq build-essential
+          git clone --depth 1 --branch "$version" \
+            https://github.com/coccinelle/coccinelle "$build_root/source"
+          test "$(git -C "$build_root/source" rev-parse HEAD)" = "$commit"
+          cd "$build_root/source"
+          ./autogen
+          ./configure --enable-python --with-python=/usr/bin/python3 \
+            --prefix="$build_root/install"
+          make -j"$(nproc)"
+          make install
+          printf '%s\n' \
+            '@r@' \
+            'position p;' \
+            '@@' \
+            'chroot(...)@p;' \
+            '' \
+            '@script:python depends on r@' \
+            'p << r.p;' \
+            '@@' \
+            'print("COCCIRESULT:canary")' \
+            > "$build_root/canary.cocci"
+          printf 'int main(void)\n{\n    chroot("/jail");\n    return 0;\n}\n' > "$build_root/canary.c"
+          "$build_root/install/bin/spatch" --version
+          "$build_root/install/bin/spatch" --sp-file "$build_root/canary.cocci" "$build_root/canary.c" --no-show-diff \
+            | grep -qx 'COCCIRESULT:canary'
+          printf '%s\n' "$build_root/install/bin" >> "$GITHUB_PATH"
       - name: Run tests
         shell: bash
         id: test_profiles

@@ -2933,15 +2933,9 @@ jobs:
   # The real-spatch E2E (test_e2e_real_spatch_* etc.) are
   # `skipif(not shutil.which("spatch"))`, and the broad ``python`` fast
   # tier installs no spatch — so before this job they NEVER ran in CI.
-  # The CI deps image bakes in coccinelle so the container path gets
-  # real spatch coverage. Run the tool-backed integration/slow cases
-  # separately after the guarded default tier, rather than excluding them.
-  # The runner fallback (fork PRs) skips unavailable tools via the guards.
-  #
-  # Known: when a PR that changes the Dockerfile merges, ci-deps-image.yml
-  # and tests.yml fire concurrently — tests pull the old image (no new
-  # packages yet). The skipif guards degrade gracefully; the next push
-  # uses the rebuilt image. One-time per Dockerfile change, self-healing.
+  # The host lane builds the image-pinned spatch for its own ABI and uses
+  # the existing user-namespace setup. Default and native marker partitions
+  # retain their original selection, failure and report contracts.
   python-unit-tests-source-intel:
     needs: [changes]
     if: |
@@ -2957,15 +2951,13 @@ jobs:
       # One selected file stays serial; broader selections use this runner's cores.
       pytest_args: ${{ contains(needs.changes.outputs.source_intel_files, ' ') && '-n 2 --dist loadfile' || '' }}
       native_pytest_markers: "(slow or integration) and not corpus"
-      use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
+      # Native namespace enforcement uses the existing host-runner setup.
+      use_container: false
 
   # engine tier: the semgrep/coccinelle rule engines' own precision
   # and regression suites (ReDoS gate, per-rule coccinelle tests,
-  # vocab/api-pack renderers). Same container story as source_intel:
-  # the CI deps image bakes in coccinelle so the spatch-driven rule
-  # tests execute for real on the image path; the runner fallback
-  # (fork PRs) skips them via their shutil.which guards while the
-  # hermetic renderer/pack suites still run.
+  # vocab/api-pack renderers). The host lane retains pinned Semgrep and
+  # builds the image-pinned spatch before either original test partition.
   python-unit-tests-engine:
     needs: [changes]
     if: |
@@ -2981,7 +2973,8 @@ jobs:
       # One selected file stays serial to avoid worker startup overhead.
       pytest_args: ${{ contains(needs.changes.outputs.engine_files, ' ') && '-n 2 --dist worksteal' || '' }}
       native_pytest_markers: "integration and not corpus"
-      use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
+      # Native namespace enforcement uses the existing host-runner setup.
+      use_container: false
 
   # Prompt-envelope audit: AST-based heuristic over the registered
   # prompt-construction files. The test only needs stdlib + pytest

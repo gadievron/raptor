@@ -15,22 +15,27 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _tooling_step(name, tier):
+def _tooling_step(name, tier, job="image"):
     text = (ROOT / ".github/workflows/_tier.yml").read_text()
     image, runner = text.split("  image:\n", 1)[1].split("  runner:\n", 1)
     heading = f"      - name: {name}\n"
-    assert heading not in runner
-    assert image.index("      - name: Reconcile deps\n") < image.index(heading)
-    assert image.index(heading) < image.index("      - name: Run tests\n")
-    block = image.split(heading, 1)[1].split("      - name:", 1)[0]
+    if name == "Install engine native tooling":
+        assert heading in image and heading in runner
+    else:
+        assert heading not in runner
+    owner = {"image": image, "runner": runner}[job]
+    dependency = "Reconcile deps" if job == "image" else "Install deps"
+    assert owner.index(f"      - name: {dependency}\n") < owner.index(heading)
+    assert owner.index(heading) < owner.index("      - name: Run tests\n")
+    block = owner.split(heading, 1)[1].split("      - name:", 1)[0]
     assert f"if: inputs.tier == '{tier}'" in block
     script = re.search(r"        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", block)
     assert script is not None
     return textwrap.dedent(script.group(1))
 
 
-def _run_tooling(tmp_path, name, tier, *, compilers=(), failure=""):
-    script = _tooling_step(name, tier)
+def _run_tooling(tmp_path, name, tier, *, compilers=(), failure="", job="image"):
+    script = _tooling_step(name, tier, job)
     toolbin = tmp_path / "bin"
     toolbin.mkdir()
     calls = tmp_path / "calls.jsonl"
@@ -74,8 +79,9 @@ def _run_tooling(tmp_path, name, tier, *, compilers=(), failure=""):
     return result, recorded, github_path
 
 
-def test_engine_installs_pinned_semgrep_outside_project_environment(tmp_path):
-    result, calls, github_path = _run_tooling(tmp_path, "Install engine native tooling", "engine")
+@pytest.mark.parametrize("job", ["image", "runner"])
+def test_engine_installs_pinned_semgrep_outside_project_environment(tmp_path, job):
+    result, calls, github_path = _run_tooling(tmp_path, "Install engine native tooling", "engine", job=job)
     assert result.returncode == 0, result.stderr
     assert len(calls) == 1 and calls[0]["tool"] == "uv"
     assert calls[0]["args"] == [
@@ -111,3 +117,122 @@ def test_native_tool_install_failure_stops_before_tests(tmp_path, tier, failure)
     assert result.returncode == 19
     assert len(calls) == (2 if failure == "install" else 1)
     assert not github_path.exists()
+
+
+@pytest.mark.parametrize("failure,expected", [
+    ("", 0), ("packages", 19), ("clone", 19), ("commit", 1),
+    ("autogen", 19), ("configure", 19), ("build", 19), ("install", 19),
+    ("silent-canary", 1), ("failed-canary", 19), ("ambiguous-pin", 1),
+])
+def test_host_spatch_recipe_and_failure_boundaries(tmp_path, failure, expected):
+    text = (ROOT / ".github/workflows/_tier.yml").read_text()
+    runner = text.split("  runner:\n", 1)[1]
+    heading = "      - name: Build pinned Coccinelle for the native host\n"
+    block = runner.split(heading, 1)[1].split("      - name:", 1)[0]
+    assert "if: inputs.tier == 'engine' || inputs.tier == 'source_intel'" in block
+    assert "        shell: bash\n" in block
+    match = re.search(r"        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", block)
+    assert match is not None
+    script = textwrap.dedent(match.group(1))
+    recipe = (ROOT / ".github/docker/ci-deps.Dockerfile").read_text()
+    owned_recipe = tmp_path / ".github/docker/ci-deps.Dockerfile"
+    owned_recipe.parent.mkdir(parents=True)
+    owned_recipe.write_text(recipe + (recipe if failure == "ambiguous-pin" else ""))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    trace = tmp_path / "trace.jsonl"
+    runner_temp = tmp_path / "runner temp"
+    runner_temp.mkdir()
+    output_path = tmp_path / "github-path"
+    stub = tools / "standin"
+    stub.write_text(f"#!{sys.executable}\n" + textwrap.dedent(r'''
+        import json, os, sys
+        from pathlib import Path
+        tool = Path(sys.argv[0]).name
+        args = sys.argv[1:]
+        phase = tool
+        if tool == "sudo":
+            assert args == ["bash", ".github/scripts/with-ubuntu-apt.sh", "packages",
+                            "git", "ca-certificates", "ocaml", "ocaml-findlib", "make", "gcc",
+                            "autoconf", "automake", "pkg-config", "patch", "python3",
+                            "python3-dev", "jq", "build-essential"]
+            phase = "packages"
+        elif tool == "git":
+            if args[0] == "clone":
+                phase = "clone"
+                assert args[:4] == ["clone", "--depth", "1", "--branch"]
+                assert args[5] == "https://github.com/coccinelle/coccinelle"
+                source = Path(args[6])
+                assert source.parent.parent == Path(os.environ["RUNNER_TEMP"])
+                version, commit = (source.parent / "pin").read_text().split()
+                assert args[4] == version
+                source.mkdir()
+                for name in ("autogen", "configure"):
+                    (source / name).symlink_to(os.environ["STANDIN"])
+            else:
+                phase = "commit"
+                assert args[0] == "-C" and args[2:] == ["rev-parse", "HEAD"]
+                version, commit = (Path(args[1]).parent / "pin").read_text().split()
+                print("0" * 40 if os.environ["FAIL_PHASE"] == "commit" else commit)
+        elif tool == "configure":
+            assert args[:2] == ["--enable-python", "--with-python=/usr/bin/python3"]
+            prefix = Path(args[2].removeprefix("--prefix="))
+            assert prefix == Path.cwd().parent / "install"
+            (Path.cwd() / "prefix").write_text(str(prefix))
+        elif tool == "make":
+            phase = "install" if args == ["install"] else "build"
+            if phase == "build":
+                assert len(args) == 1 and args[0].startswith("-j")
+            else:
+                prefix = Path((Path.cwd() / "prefix").read_text())
+                (prefix / "bin").mkdir(parents=True)
+                (prefix / "bin/spatch").symlink_to(os.environ["STANDIN"])
+                support = prefix / "lib/coccinelle"
+                support.mkdir(parents=True)
+                (support / "standard.h").write_text("owned")
+                (support / "standard.iso").write_text("owned")
+        elif tool == "spatch":
+            if args == ["--version"]:
+                print("owned stand-in, not native execution")
+                phase = "version"
+            else:
+                phase = "canary"
+                assert args[0] == "--sp-file" and args[-1] == "--no-show-diff"
+                assert 'print("COCCIRESULT:canary")' in Path(args[1]).read_text()
+                assert Path(args[2]).read_text() == 'int main(void)\n{\n    chroot("/jail");\n    return 0;\n}\n'
+                if os.environ["FAIL_PHASE"] != "silent-canary":
+                    print("COCCIRESULT:canary")
+        with open(os.environ["CALL_LOG"], "a") as stream:
+            stream.write(json.dumps({"phase": phase, "tool": tool, "args": args}) + "\n")
+        failed = os.environ["FAIL_PHASE"]
+        raise SystemExit(19 if failed == phase and phase != "commit"
+                         or failed == "failed-canary" and phase == "canary" else 0)
+    '''))
+    stub.chmod(0o700)
+    for name in ("git", "sudo", "make"):
+        (tools / name).symlink_to(stub)
+    (tools / "python").symlink_to(sys.executable)
+    for name in ("mktemp", "nproc", "grep"):
+        resolved = shutil.which(name)
+        assert resolved is not None
+        (tools / name).symlink_to(resolved)
+    env = {"PATH": str(tools), "RUNNER_TEMP": str(runner_temp),
+           "GITHUB_PATH": str(output_path), "CALL_LOG": str(trace),
+           "FAIL_PHASE": failure, "STANDIN": str(stub)}
+    result = subprocess.run(
+        ["/bin/bash", "-euo", "pipefail", "-c", script],
+        cwd=tmp_path, env=env, text=True, capture_output=True, timeout=10,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    records = [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
+    if expected:
+        assert not output_path.exists()
+    else:
+        prefix, = output_path.read_text().splitlines()
+        assert Path(prefix).parent.parent.parent == runner_temp
+        assert [row["phase"] for row in records] == [
+            "packages", "clone", "commit", "autogen", "configure",
+            "build", "install", "version", "canary",
+        ]
+    if failure == "ambiguous-pin":
+        assert records == []
