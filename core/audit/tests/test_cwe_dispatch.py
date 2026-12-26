@@ -9,7 +9,7 @@ from core.audit.cwe_dispatch import (
     route_hypothesis_to_checkers,
     sinks_for_cwe,
     smt_verb_for_cwe,
-    tool_scope_for_cwe,
+    _tool_scope_for_cwe,
 )
 
 
@@ -143,17 +143,17 @@ class TestDarkVerifyStatuses:
 
 class TestToolScope:
     def test_cwe416_has_scope(self):
-        scope = tool_scope_for_cwe("CWE-416")
+        scope = _tool_scope_for_cwe("CWE-416")
         assert scope is not None
         assert "use_after_free.cocci" in scope
         assert "cpp/use-after-free" in scope
 
     def test_normalisation(self):
-        assert tool_scope_for_cwe("416") is not None
-        assert tool_scope_for_cwe("cwe-416") is not None
+        assert _tool_scope_for_cwe("416") is not None
+        assert _tool_scope_for_cwe("cwe-416") is not None
 
     def test_unknown_cwe_returns_none(self):
-        assert tool_scope_for_cwe("CWE-78") is None
+        assert _tool_scope_for_cwe("CWE-78") is None
 
 
 class _FakeRouteClient:
