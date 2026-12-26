@@ -22,7 +22,7 @@ dependencies = [
     "urllib3==2.8.0",
     "pydantic==2.13.4",
     "typer==0.25.1",
-    "instructor==1.15.4",
+    "instructor==1.18.0",
     "openai==2.30.0",
     "tabulate==0.10.0",
     "pyyaml==6.0.3",
