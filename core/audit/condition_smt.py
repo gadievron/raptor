@@ -18,7 +18,7 @@ import functools
 import logging
 import re
 from itertools import islice
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields as dataclass_fields
 from typing import Any, TYPE_CHECKING
 from core.source.lines import iter_source_lines, split_lines as _NARROW_LINES_IMPL
 
@@ -1356,7 +1356,24 @@ def _result_from_child(cls, out):
     if not isinstance(out, dict):
         return None
     try:
-        return cls(**out)
+        payload = dict(dict.items(out))
+        for result_field in dataclass_fields(cls):
+            value = payload.get(result_field.name, result_field.default)
+            if type(result_field.default) is bool and type(value) is not bool:
+                return None
+            if (
+                result_field.name == "witness"
+                and value is not None
+                and not isinstance(value, dict)
+            ):
+                return None
+            if (
+                result_field.name == "solver_status"
+                and value is not None
+                and not isinstance(value, str)
+            ):
+                return None
+        return cls(**payload)
     except TypeError:
         logger.debug(
             "z3 child returned unexpected fields for %s", cls.__name__,
