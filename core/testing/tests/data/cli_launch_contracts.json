@@ -33,7 +33,7 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
-    ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
+    ".github/scripts/tests/test_check_skip_budget.py": "8d29fe4cd3abbcbe585145a299dc5dd6a150a5e841d6c96c673f4eb08b036463",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "dfb17593f8fd4c17ed5fe33cab7307e296752b9c34d83483e97591d1ab582735",
     ".github/scripts/tests/test_ci_cache_key.py": "585c76327702e118456bd847e5698ecd02a61ae7ed6605ec91b5db2b31b79452",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
@@ -52827,22 +52827,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/ci_test_timings.py:main: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_skip_budget.py",
-      "scope": "_ci_skip_report_script",
-      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_skip_budget.py:_ci_skip_report_script: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_skip_report_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_skip_budget.py",
-      "scope": "test_actual_ci_skip_report_command_uses_real_cli",
-      "signature": "49e109a2f23ac0a5f5b0efb2fc12c51bb51b8e3295e862686af6f2ccda49abc3",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_actual_ci_skip_report_command_uses_real_cli: Execute the shipped CI report Bash against a copied actual check_skip_budget.py in an owned temporary repository, preserving/reporting parent environment and exact no-baseline-write assertions. This is a real first-party detector CLI, not a non-CLI or shared-standalone claim."
     },
     {
       "path": ".github/scripts/tests/test_check_skip_budget.py",

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
+from unittest.mock import patch as _import_path
 import io
 import json
 from pathlib import Path
@@ -438,9 +440,14 @@ def test_report_mode_cannot_mix_with_enforcement_or_recording(gate, tmp_path, mo
 
 def _ci_skip_report_script():
     root = _SCRIPT.parents[2]
-    spec = importlib.util.spec_from_file_location('ci_skip_report_source', _SCRIPT.parent / 'ci_workflow_yaml.py')
-    source = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(source)
+    expected = _SCRIPT.parent / "ci_workflow_yaml.py"
+    with _import_path.object(sys, "path", [str(expected.parent), *sys.path]):
+        import ci_workflow_yaml as source
+    if source.__file__ is None or Path(source.__file__).resolve() != expected.resolve():
+        raise ImportError("Skip-report reader belongs to a different checkout")
+    if (source.__spec__ is None or source.__spec__.origin is None
+            or Path(source.__spec__.origin).resolve() != expected.resolve()):
+        raise ImportError("Skip-report reader has a foreign import origin")
     workflow = source.load_mapping((root / '.github/workflows/tests.yml').read_text())
     steps = workflow['jobs']['ci-lint-tests']['steps']
     reports = [step for step in steps if step.get('id') == 'ci_skip_report']
