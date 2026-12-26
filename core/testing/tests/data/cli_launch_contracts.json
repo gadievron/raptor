@@ -92,7 +92,6 @@
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_member_variants.py": "694b8f75ebd811bd053b43523f08b7df47c1c62839bfaae0ebf931723e692bb7",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_redos_scan_membership_reuse.py": "17ff537b438a805487dd243539684572279b806b118e12148fa92cf6b11ec6fd",
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
@@ -104,7 +103,6 @@
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
-    ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
     ".github/tests/test_scheduled_ci_provisioning.py": "ef19de3f1289cb15153faba7caeab22a1a72d8ef6a2d5b6670a9a5b710065642",
     ".github/tests/test_setup_venv_cache.py": "5e5c4d863878ff8d4a093c68b394805a65759acff267463ed7a373903a889c7d",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
@@ -6721,14 +6719,6 @@
       "purpose": "run_standalone_cli owns an isolated -I -S oracle-worker child with test-owned cwd, JSON stdin, captured output and timeout5. It proves literal/no-parse protocol needs only the standard library; no test-runner import or live provider."
     },
     {
-      "path": ".github/tests/test_redos_scan_membership_reuse.py",
-      "scope": "census",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_redos_scan_membership_reuse.py:census: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
       "path": ".github/tests/test_refit_exit_contract.py",
       "scope": "run_step",
       "signature": "6da7c9c4f8c998a6b2c4f99916d9b7a6ecbc188a23336158206858cb53847248",
@@ -7583,14 +7573,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_scan_restart_identity.py",
-      "scope": "census",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scan_restart_identity.py:census: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",

@@ -2,25 +2,26 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from core.testing.module_registry import module_registry_scope
+from core.testing.module_registry import fresh_module_tree
 
 
 @pytest.fixture(scope="module")
 def census():
-    with module_registry_scope("scan_identity_census") as modules:
-        path = Path(__file__).with_name("test_redos_idiom_census.py")
-        spec = importlib.util.spec_from_file_location("scan_identity_census", path)
-        module = importlib.util.module_from_spec(spec)
-        modules[spec.name] = module
-        with patch.object(sys, "path", sys.path.copy()):
-            spec.loader.exec_module(module)
+    path = Path(__file__).with_name("test_redos_idiom_census.py")
+    with fresh_module_tree("test_redos_idiom_census"):
+        with patch.object(sys, "path", [str(path.parent), *sys.path]):
+            import test_redos_idiom_census as module
+        if module.__file__ is None or Path(module.__file__).resolve() != path.resolve():
+            raise ImportError("Pin-note helper belongs to a different checkout")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != path.resolve()):
+            raise ImportError("Pin-note helper has a foreign import origin")
         yield module
 
 
