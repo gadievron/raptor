@@ -159,7 +159,7 @@ def _caller_guards_property(
 FuncKey = tuple[str, str]
 
 
-def find_unguarded_paths(
+def _find_unguarded_paths(
     weakness: WeaknessRecord,
     reverse_edges: dict[FuncKey, set[FuncKey]],
     entry_points: set[str],
@@ -249,7 +249,7 @@ def compose_hypotheses(
         if w in seen:
             continue
         seen.add(w)
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse_edges, entry_points,
             journal_index, reviewed_fids,
             max_depth=max_depth,
@@ -288,7 +288,7 @@ def compose_hypotheses(
     return all_hypotheses[:max_hypotheses]
 
 
-def run_composition(
+def _run_composition(
     journal_path: Path,
     call_graphs: dict[str, Any],
     entry_points: set[str],
@@ -365,7 +365,7 @@ if __name__ == "__main__":
                 else:
                     cg[k] = v
 
-    results = run_composition(
+    results = _run_composition(
         journal, cg, ep,
         max_depth=args.max_depth,
         max_hypotheses=args.max_hypotheses,

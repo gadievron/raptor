@@ -7,9 +7,9 @@ from pathlib import Path
 from core.audit.composition import (
     WeaknessRecord,
     compose_hypotheses,
-    find_unguarded_paths,
+    _find_unguarded_paths,
     build_weakness_inventory,
-    run_composition,
+    _run_composition,
     _caller_guards_property,
 )
 
@@ -113,7 +113,7 @@ class TestFindUnguardedPaths:
         reviewed = {"src/main.c:handle_request"}
         journal_index: dict = {}
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, entry_points, journal_index, reviewed,
         )
         assert len(paths) == 1
@@ -128,7 +128,7 @@ class TestFindUnguardedPaths:
         entry_points = {"src/main.c:handle_request"}
         reviewed = {"src/main.c:handle_request"}
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, entry_points, {}, reviewed,
         )
         assert paths == []
@@ -142,7 +142,7 @@ class TestFindUnguardedPaths:
             chain.append((caller, callee))
         reverse = _reverse(chain)
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, set(), {}, set(), max_depth=5,
         )
         limited = [p for p in paths if p.depth_limited]
@@ -156,7 +156,7 @@ class TestFindUnguardedPaths:
             (("a.c", "a"), ("b.c", "b")),
         ])
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, set(), {}, set(),
         )
         assert isinstance(paths, list)
@@ -169,7 +169,7 @@ class TestFindUnguardedPaths:
         ])
         entry_points = {"src/main.c:main"}
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, entry_points, {}, set(),
         )
         assert len(paths) == 1
@@ -184,7 +184,7 @@ class TestFindUnguardedPaths:
             (("src/main.c", "main"), ("src/parse.c", "parse_input")),
         ])
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, set(), {}, set(),
         )
         assert len(paths) == 1
@@ -198,7 +198,7 @@ class TestFindUnguardedPaths:
             (("src/main.c", "main"), ("src/parse.c", "parse_input")),
         ])
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, {"src/other.c:other"}, {}, set(),
         )
         assert len(paths) == 0
@@ -210,7 +210,7 @@ class TestFindUnguardedPaths:
         ])
         entry_points = {"src/main.c:main"}
 
-        paths = find_unguarded_paths(
+        paths = _find_unguarded_paths(
             w, reverse, entry_points, {}, set(),
         )
         assert len(paths) == 1
@@ -427,7 +427,7 @@ class TestRunComposition:
         }
         entry_points = {"src/main.c:handle_request"}
 
-        results = run_composition(tmp_path, call_graphs, entry_points)
+        results = _run_composition(tmp_path, call_graphs, entry_points)
         # Caller was reviewed and doesn't share the weakness → guarded
         assert len(results) == 0
 
@@ -470,7 +470,7 @@ class TestRunComposition:
         }
         entry_points = {"src/main.c:handle_request"}
 
-        results = run_composition(tmp_path, call_graphs, entry_points)
+        results = _run_composition(tmp_path, call_graphs, entry_points)
         assert len(results) == 1
         assert results[0].weakness.guard_type == "bounds"
         assert results[0].verifiable is True
