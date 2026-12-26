@@ -452,7 +452,7 @@ def _param_names_from_list(params_text: str) -> list[str]:
     return names
 
 
-def extract_contract(
+def _extract_contract(
     hypothesis: str, param_names: list[str],
 ) -> Contract | None:
     """Bind the asserted obligation to a callee parameter.
@@ -1605,7 +1605,7 @@ def _is_test_site(rel_path: str) -> bool:
 _MAX_ADDRESS_TAKEN_RECEIPTS = 5
 
 
-def address_taken_occurrences(
+def _address_taken_occurrences(
     target_path: Path,
     function_name: str,
     *,
@@ -1721,7 +1721,7 @@ def run_api_boundary_check(
         parse_param_names(defining_source, function_name)
         if defining_source else []
     )
-    contract = extract_contract(hypothesis, param_names)
+    contract = _extract_contract(hypothesis, param_names)
     if contract is None:
         return ApiBoundaryResult(
             outcome="inconclusive",
@@ -1921,7 +1921,7 @@ def adjudicate_contract(
             or graph_unresolved_files
         ):
             taken, taken_capped, taken_skipped = (
-                address_taken_occurrences(
+                _address_taken_occurrences(
                     target_path, function_name,
                     def_file=file_path, def_span=def_span,
                 )
