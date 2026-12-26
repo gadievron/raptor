@@ -29,7 +29,7 @@ def _private_owned_tables(monkeypatch):
 def _observe(tmp_path, source, root="CODE"):
     path = tmp_path / "owned.h"
     path.write_bytes(source.encode("ascii"))
-    table = module.build_macro_table(tmp_path)
+    table = module._build_macro_table(tmp_path)
     supplied = module.resolve_macros(tmp_path, root, table=table)
     original = module.resolve_macros(tmp_path, root)
     return path, table, supplied, original
@@ -106,7 +106,7 @@ def test_plain_expression_and_rust_context_keep_original_behavior(tmp_path):
     path, table, supplied, original = _observe(tmp_path, source)
     rust = tmp_path / "owned.rs"
     rust.write_text("macro_rules! kept { () => { 7 }; }\n", encoding="ascii")
-    rust_table = module.build_rust_macro_table(tmp_path)
+    rust_table = module._build_rust_macro_table(tmp_path)
     rust_context = module.resolve_rust_macros(tmp_path, "kept!()")
     assert table["CODE"] == ("", "BASE + 1")
     assert supplied == original == [("BASE", "(4 * 1024)"), ("CODE", "BASE + 1")]

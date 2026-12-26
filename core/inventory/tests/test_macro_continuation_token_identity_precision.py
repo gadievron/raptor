@@ -29,7 +29,7 @@ def _owned_module_and_private_ram_tables(monkeypatch):
 def _observe(tmp_path, source, root="TOP", max_depth=3):
     path = tmp_path / "owned.h"
     path.write_bytes(source)
-    table = module.build_macro_table(tmp_path)
+    table = module._build_macro_table(tmp_path)
     supplied = module.resolve_macros(tmp_path, root, max_depth=max_depth, table=table)
     original = module.resolve_macros(tmp_path, root, max_depth=max_depth)
     return path, table, supplied, original
@@ -96,7 +96,7 @@ def test_rust_macro_table_and_context_are_unchanged(tmp_path):
     source = b"macro_rules! kept { () => { 7 }; }\n"
     path = tmp_path / "owned.rs"
     path.write_bytes(source)
-    table = module.build_rust_macro_table(tmp_path)
+    table = module._build_rust_macro_table(tmp_path)
     context = module.resolve_rust_macros(tmp_path, "kept!()")
     assert table == {"kept": "() => { 7 };"}
     assert context == [("kept", "() => { 7 };")]

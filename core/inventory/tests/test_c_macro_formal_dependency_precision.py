@@ -15,7 +15,7 @@ def _original_module_and_private_cache(monkeypatch):
 def _owned(tmp_path,header):
     path=tmp_path/'defs.h'
     path.write_text(header,encoding='utf-8')
-    table=macros.build_macro_table(tmp_path)
+    table=macros._build_macro_table(tmp_path)
     assert path.read_bytes()==header.encode('utf-8')
     return table
 
@@ -27,7 +27,7 @@ def test_original_owned_table_and_resolver_do_not_borrow_global_scalar_for_forma
     assert result==[('PICK(LIMIT)','(LIMIT)')]
     # Definition/body display is raw and unchanged; this API does not return 3.
     assert macros.resolve_macros(tmp_path,'int result = PICK(3);')==result
-    assert macros.build_macro_table(tmp_path) is table
+    assert macros._build_macro_table(tmp_path) is table
 
 
 def test_direct_source_root_still_resolves_even_if_same_name_is_a_formal(tmp_path):

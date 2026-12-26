@@ -56,7 +56,7 @@ def test_direct_source_roots_formal_bindings_and_table_content_stay_unchanged():
 def test_real_file_table_and_cached_replacement_body_use_same_original_api(tmp_path):
     header = tmp_path / 'macros.h'
     header.write_text('#define LIMIT 999\n#define MESSAGE "LIMIT"\n', encoding='utf-8')
-    table = macros.build_macro_table(tmp_path)
+    table = macros._build_macro_table(tmp_path)
     assert table['MESSAGE'] == ('', '"LIMIT"')
     assert macros.resolve_macros(tmp_path, 'MESSAGE') == [('MESSAGE', '"LIMIT"')]
-    assert macros.build_macro_table(tmp_path) is table
+    assert macros._build_macro_table(tmp_path) is table

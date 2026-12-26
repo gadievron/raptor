@@ -25,7 +25,7 @@ def _owned_origin():
 
 def _observe(tmp_path, source, fragment="return GHOST + REAL;"):
     (tmp_path / "owned.h").write_text(source, encoding="utf-8")
-    table = module.build_macro_table(tmp_path)
+    table = module._build_macro_table(tmp_path)
     supplied = module.resolve_macros(tmp_path, fragment, table=table)
     ordinary = module.resolve_macros(tmp_path, fragment)
     return table, supplied, ordinary
@@ -86,7 +86,7 @@ def test_conditional_preprocessor_policy_is_not_expanded(tmp_path):
 
 def test_owned_target_cache_identity_is_unchanged(tmp_path):
     table, supplied, ordinary = _observe(tmp_path, "/*\n#define GHOST 1\n*/\n#define REAL 2\n")
-    cached = module.build_macro_table(tmp_path)
+    cached = module._build_macro_table(tmp_path)
     assert cached is table
     assert supplied == ordinary == [("REAL", "2")]
 

@@ -257,7 +257,7 @@ def _read_macro_text(path: Path) -> str | None:
         return stream.read()
 
 
-def build_rust_macro_table(target_path: Path) -> dict[str, str]:
+def _build_rust_macro_table(target_path: Path) -> dict[str, str]:
     """Build name→body table of all macro_rules! in the target.
 
     Results are cached per absolute lexical target location.
@@ -319,7 +319,7 @@ def resolve_rust_macros(
     if not source:
         return []
 
-    table = build_rust_macro_table(target_path)
+    table = _build_rust_macro_table(target_path)
     if not table:
         return []
 
@@ -352,7 +352,7 @@ def resolve_rust_macros(
     return [(name, body) for name, body, _ in items]
 
 
-def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
+def _build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
     """Build name→(params, body) table of all #defines in the target.
 
     Results are cached per absolute lexical target location, evicting LRU
@@ -534,7 +534,7 @@ def resolve_macros(
         return []
 
     if table is None:
-        table = build_macro_table(target_path)
+        table = _build_macro_table(target_path)
     if not table:
         return []
 

@@ -25,7 +25,7 @@ def _owned_origin():
 
 def _observe(tmp_path, source, fragment="input"):
     (tmp_path / "owned.h").write_text(source, encoding="utf-8")
-    table = module.build_macro_table(tmp_path)
+    table = module._build_macro_table(tmp_path)
     supplied = module.resolve_macros(tmp_path, fragment, table=table)
     ordinary = module.resolve_macros(tmp_path, fragment)
     width = module.resolve_macros(tmp_path, "WIDTH", table=table)

@@ -3,8 +3,8 @@
 import pytest
 
 from core.inventory.macro_resolve import (
-    build_macro_table,
-    build_rust_macro_table,
+    _build_macro_table,
+    _build_rust_macro_table,
     resolve_macros,
     resolve_rust_macros,
     _extract_braced_body,
@@ -30,13 +30,13 @@ def _clear_caches():
 class TestBuildMacroTable:
     def test_simple_define(self, tmp_path):
         (tmp_path / "foo.h").write_text("#define FOO 42\n")
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert "FOO" in table
         assert table["FOO"] == ("", "42")
 
     def test_function_like_macro(self, tmp_path):
         (tmp_path / "foo.h").write_text("#define MAX(a, b) ((a) > (b) ? (a) : (b))\n")
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert "MAX" in table
         params, body = table["MAX"]
         assert params == "(a, b)"
@@ -44,7 +44,7 @@ class TestBuildMacroTable:
 
     def test_skips_non_c_files(self, tmp_path):
         (tmp_path / "foo.py").write_text("#define NOT_C 1\n")
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert len(table) == 0
 
     def test_continuation_lines(self, tmp_path):
@@ -53,13 +53,13 @@ class TestBuildMacroTable:
             "    something(x); \\\n"
             "} while(0)\n"
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert "MULTI" in table
 
     def test_cached(self, tmp_path):
         (tmp_path / "foo.h").write_text("#define A 1\n")
-        t1 = build_macro_table(tmp_path)
-        t2 = build_macro_table(tmp_path)
+        t1 = _build_macro_table(tmp_path)
+        t2 = _build_macro_table(tmp_path)
         assert t1 is t2
 
 
@@ -67,7 +67,7 @@ class TestBuildMacroTable:
         (tmp_path / "defs.h").write_text(
             "enum { MAX_BUF = 256, MAX_HEADERS = 64 };\n"
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert table["MAX_BUF"] == ("", "256")
         assert table["MAX_HEADERS"] == ("", "64")
 
@@ -75,7 +75,7 @@ class TestBuildMacroTable:
         (tmp_path / "err.h").write_text(
             "enum errors { ERR_NONE = 0, ERR_FAIL = -1 };\n"
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert table["ERR_NONE"] == ("", "0")
         assert table["ERR_FAIL"] == ("", "-1")
 
@@ -84,21 +84,21 @@ class TestBuildMacroTable:
             "#define MAX_BUF 512\n"
             "enum { MAX_BUF = 256 };\n"
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert table["MAX_BUF"] == ("", "512")
 
     def test_enum_skips_c_keywords(self, tmp_path):
         (tmp_path / "defs.h").write_text(
             "enum { int = 1 };\n"  # pathological, shouldn't happen
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert "int" not in table
 
     def test_enum_expression_values(self, tmp_path):
         (tmp_path / "defs.h").write_text(
             "enum { BUF_SIZE = (4 * 1024) };\n"
         )
-        table = build_macro_table(tmp_path)
+        table = _build_macro_table(tmp_path)
         assert table["BUF_SIZE"] == ("", "(4 * 1024)")
 
 
@@ -177,7 +177,7 @@ class TestBuildRustMacroTable:
             "    ($x:expr) => { $x + 1 };\n"
             "}\n"
         )
-        table = build_rust_macro_table(tmp_path)
+        table = _build_rust_macro_table(tmp_path)
         assert "my_macro" in table
         assert "$x + 1" in table["my_macro"]
 
@@ -188,19 +188,19 @@ class TestBuildRustMacroTable:
             "    ($($x:expr),+) => { { let mut v = Vec::new(); $(v.push($x);)+ v } };\n"
             "}\n"
         )
-        table = build_rust_macro_table(tmp_path)
+        table = _build_rust_macro_table(tmp_path)
         assert "vec_like" in table
         assert "Vec::new()" in table["vec_like"]
 
     def test_skips_non_rs(self, tmp_path):
         (tmp_path / "foo.c").write_text("macro_rules! not_rust { () => {} }")
-        table = build_rust_macro_table(tmp_path)
+        table = _build_rust_macro_table(tmp_path)
         assert len(table) == 0
 
     def test_cached(self, tmp_path):
         (tmp_path / "lib.rs").write_text("macro_rules! a { () => { 1 }; }\n")
-        t1 = build_rust_macro_table(tmp_path)
-        t2 = build_rust_macro_table(tmp_path)
+        t1 = _build_rust_macro_table(tmp_path)
+        t2 = _build_rust_macro_table(tmp_path)
         assert t1 is t2
 
 
