@@ -3057,13 +3057,18 @@ class LLMClient:
 
         return True
 
-    def is_budget_exhausted(self, estimated_cost: float = 0.1) -> bool:
+    def is_budget_exhausted(self, estimated_cost: float | None = None) -> bool:
         """True when the next call (at ``estimated_cost``) would breach
         the cost cap. Read-only and quiet — unlike :meth:`_check_budget`
         it never logs, so loop drivers can poll it cheaply before doing
-        expensive per-item prep work. Active prepared quotes can settle,
-        so they do not make this run-level stop permanent. Always False
-        when cost tracking is disabled."""
+        expensive per-item prep work. With no estimate, use the historical
+        .10 run-level probe and exclude temporary prepared quotes. Explicit
+        positive estimates are headroom checks and include active quotes;
+        an explicit zero remains a settled-spend probe. Always False when
+        cost tracking is disabled."""
+        run_level = estimated_cost is None or estimated_cost == 0.0
+        if estimated_cost is None:
+            estimated_cost = 0.1
         if getattr(self, "_attempt_recovery_gap", None):
             return True
         if not self.config.enable_cost_tracking:
@@ -3071,7 +3076,8 @@ class LLMClient:
         with self._stats_lock:
             spent = (
                 self._prepared_settled_spend_locked()
-                if getattr(self, "_prepared_admission_enabled", False)
+                if (getattr(self, "_prepared_admission_enabled", False)
+                    and run_level)
                 else self._effective_spent_locked()
             )
             return (
@@ -3468,21 +3474,23 @@ class LLMClient:
             if capacity is not None:
                 capacity.notify_all()
 
-    def _acquire_prepared_budget(self, quote, identity: dict[str, Any], hold: dict[str, Any]) -> None:
+    def _acquire_prepared_budget(self, quote, identity: dict[str, Any], hold: dict[str, Any],
+                                 *, attempt_validity=None) -> None:
         tracking = self.config.enable_cost_tracking
         hold.update(identity=identity, usd=quote.reservation_usd, tokens=quote.reservation_tokens,
                     tracking=tracking, active=False, committed=False)
         resource = {"usd": quote.reservation_usd, "tokens": quote.reservation_tokens, "tracking": tracking}
-        with self._stats_lock:
-            while True:
+        while True:
+            # Task callbacks can acquire owner locks. Never invoke one while
+            # holding the accounting lock, including after a condition wakeup.
+            if attempt_validity is not None and attempt_validity() is not True:
+                raise LLMCallAdmissionRefused("owned model attempt validity refused")
+            # Enforce permanent limits and start the wall clock while waiting,
+            # without spending a call credit for an unadmitted request.
+            self._check_governor(count_call=False)
+            with self._stats_lock:
                 if getattr(self, "_attempt_recovery_gap", None):
                     raise LLMBudgetExceededError("attempt accounting admission is incomplete")
-                maximum = self.config.max_seconds_per_scan
-                if maximum is not None and self._run_start is not None and time.monotonic() - self._run_start >= maximum:
-                    raise LLMGovernorExceededError("resource governor: wall-clock limit reached before dispatch")
-                deadline = getattr(self, "_bound_run_deadline", None)
-                if deadline is not None and time.monotonic() >= deadline:
-                    raise LLMGovernorExceededError("resource governor: run deadline reached before dispatch")
                 maximum = self.config.max_tokens_per_scan
                 token_blocked = (maximum is not None and
                     self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum)
@@ -3492,7 +3500,15 @@ class LLMClient:
                 dollar_blocked = (tracking and
                     self._effective_spent_locked() + quote.reservation_usd > self._effective_cap_locked())
                 if not token_blocked and not dollar_blocked:
-                    break
+                    attempt_id = identity["attempt_id"]
+                    if attempt_id in self._prepared_resource_reservations:
+                        raise LLMCallAdmissionRefused("model attempt already has an admission hold")
+                    # Count and reserve under the same lock: concurrent ready
+                    # waiters cannot overshoot either the call or resource cap.
+                    self._check_governor()
+                    self._prepared_resource_reservations[attempt_id] = resource
+                    hold["active"] = True
+                    return
                 # Active quotes are temporary. Wait for one to settle before
                 # declaring the whole run out of budget or tokens.
                 if dollar_blocked and (self._prepared_settled_spend_locked() + quote.reservation_usd
@@ -3504,11 +3520,6 @@ class LLMClient:
                 if capacity is None:
                     capacity = self._prepared_budget_capacity = threading.Condition(self._stats_lock)
                 capacity.wait(timeout=0.25)
-            attempt_id = identity["attempt_id"]
-            if attempt_id in self._prepared_resource_reservations:
-                raise LLMCallAdmissionRefused("model attempt already has an admission hold")
-            self._prepared_resource_reservations[attempt_id] = resource
-            hold["active"] = True
 
     def _pend_prepared_usage(self, hold: dict[str, Any], *, outcome_event: str = "attempt_failed") -> None:
         identity = hold["identity"]
@@ -3663,9 +3674,12 @@ class LLMClient:
                     raise LLMCallAdmissionRefused("owned model attempt validity refused")
                 if attempt_admission is not None and attempt_admission() is not True:
                     raise LLMCallAdmissionRefused("owned model attempt refused")
-                self._check_governor()
+                # Preserve permanent-governor refusal before quote preparation,
+                # but defer the call debit until capacity admission succeeds.
+                self._check_governor(count_call=False)
                 quote = quote_prepared_request(request, provider, track_cost=self.config.enable_cost_tracking)
-                self._acquire_prepared_budget(quote, identity, hold)
+                self._acquire_prepared_budget(quote, identity, hold,
+                                              attempt_validity=attempt_validity)
                 try:
                     self._persist_attempt_admission(hold["usd"], rollback_budget=False, **identity,
                         reservation_tokens=hold["tokens"], reservation_kind="prepared")
@@ -3799,7 +3813,7 @@ class LLMClient:
             except BaseException:
                 self._attempt_recovery_gap = "prepared_failure_not_reconciled"
 
-    def _check_governor(self) -> None:
+    def _check_governor(self, *, count_call: bool = True) -> None:
         """Enforce the non-dollar resource caps (wall-clock deadline,
         total call count, aggregate tokens) just before a provider call.
 
@@ -3816,7 +3830,9 @@ class LLMClient:
         **Call counting**: every provider *attempt* (including retries
         and fallback-walk attempts) increments the counter, so
         ``max_calls_per_scan`` bounds total provider round-trips, not
-        logical caller-visible calls. The wall-clock deadline is the
+        logical caller-visible calls. Prepared capacity polling uses
+        ``count_call=False``; a credit is consumed only when capacity is
+        available and the attempt is admitted. The wall-clock deadline is the
         first line of defence against runaway retries on a flaky model;
         the call cap catches the rest.
         """
@@ -3869,8 +3885,9 @@ class LLMClient:
                     f"({getattr(self, '_governed_calls', 0)} >= {max_calls} "
                     f"max_calls_per_scan). Raise it with --max-calls."
                 )
-            # Count this call pre-dispatch (gates the NEXT call's cap).
-            self._governed_calls = getattr(self, "_governed_calls", 0) + 1
+            # Count admitted calls, never temporary capacity probes.
+            if count_call:
+                self._governed_calls = getattr(self, "_governed_calls", 0) + 1
 
     def _record_governed_tokens(self, tokens: int) -> None:
         """Add to the aggregate token tally the governor gates on.
