@@ -6,6 +6,8 @@ merge must pick up both, matching the one-level-subdir convention the
 coverage-record loader already uses.
 """
 
+import pytest
+
 import core.coverage.journal as journal_mod
 from core.coverage.journal import (
     ReviewJournalEntry,
@@ -29,6 +31,7 @@ def _entry(function: str, run_id: str = "agentic_1") -> ReviewJournalEntry:
     )
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_merges_root_and_tool_subdir_journals(tmp_path):
     project = tmp_path / "project"
     run = project / "agentic_1"
@@ -45,6 +48,7 @@ def test_merges_root_and_tool_subdir_journals(tmp_path):
     }
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_subdir_only_journal_still_merges(tmp_path):
     """The /agentic default: no root journal, entries in autonomous/."""
     project = tmp_path / "project"
@@ -70,6 +74,7 @@ def test_missing_run_dir_is_tolerated(tmp_path):
     assert merge_run_into_index(tmp_path, tmp_path / "gone") == 0
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_second_level_journals_not_merged(tmp_path):
     """One level only — mirrors load_records' glob depth."""
     project = tmp_path / "project"
@@ -88,6 +93,7 @@ class TestMergeCap:
     re-emission rows can no longer crowd a distinct identity's only
     row out of the newest-N window."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_duplicates_collapse_before_cap_bites(
         self, tmp_path, monkeypatch,
     ):
@@ -110,6 +116,7 @@ class TestMergeCap:
         )
         assert "src/a.c:hot_fn" in idx
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_under_cap_merges_everything_silently(
         self, tmp_path, monkeypatch, caplog,
     ):
@@ -129,6 +136,7 @@ class TestMergeCap:
         assert not any("merging only the newest" in r.message
                        for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_over_cap_distinct_identities_truncate_loudly(
         self, tmp_path, monkeypatch, caplog,
     ):
