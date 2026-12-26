@@ -1,16 +1,30 @@
 """Final binary reports preserve native phases, populations and lifecycle IDs."""
 import json
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
 from core.evidence import EvidenceTier, make_evidence
 from core.reporting.writer import load_committed_report
 from core.run.metadata import load_run_metadata
+from core.testing.key_metadata import _owned_test_key_metadata
 from core.testing.logging_state import isolated_cli_logging
 from core.testing.tempdirs import isolated_test_dir
 from packages.binary_analysis import cli
 from packages.binary_analysis.manifest import BinaryManifest
 from packages.binary_analysis.pipeline import BinaryAnalysisResult
+
+
+@pytest.fixture
+def _owned_reporting_key_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[None]:
+    """Retire the report writer's metadata before restoring its data root."""
+    data_root = tmp_path / "data"
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_root))
+    with _owned_test_key_metadata(data_root, tmp_path):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +62,7 @@ def _investigation(*args, **kwargs):
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_map_receipt_preserves_native_summary_excludes_stale_data_and_binds_real_lifecycle(tmp_path, monkeypatch, capsys):
     from packages.binary_analysis import reporting
     binary, out, model = _model(tmp_path)
@@ -74,6 +89,7 @@ def test_map_receipt_preserves_native_summary_excludes_stale_data_and_binds_real
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_investigation_receipt_uses_final_population_without_replaying_active_phase(tmp_path, monkeypatch):
     binary, out, initial = _model(tmp_path, count=2)
     _, _, final = _model(tmp_path, count=1)
@@ -94,6 +110,7 @@ def test_investigation_receipt_uses_final_population_without_replaying_active_ph
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_failed_active_phase_is_partial_with_completed_baseline_map(tmp_path, monkeypatch):
     binary, out, model = _model(tmp_path)
     calls = []
@@ -109,6 +126,7 @@ def test_failed_active_phase_is_partial_with_completed_baseline_map(tmp_path, mo
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_failed_map_receipt_keeps_unavailable_population_and_native_status(tmp_path, monkeypatch):
     binary, out, _ = _model(tmp_path)
 
@@ -123,6 +141,7 @@ def test_failed_map_receipt_keeps_unavailable_population_and_native_status(tmp_p
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_map_report_cannot_replace_binary_input(tmp_path, monkeypatch, capsys):
     binary, out, model = _model(tmp_path)
     before = binary.read_bytes()
@@ -132,6 +151,7 @@ def test_map_report_cannot_replace_binary_input(tmp_path, monkeypatch, capsys):
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_map_report_cannot_replace_imported_evidence_metadata(tmp_path, monkeypatch, capsys):
     binary, out, model = _model(tmp_path)
     imported = tmp_path / "imported-runtime"
@@ -166,6 +186,7 @@ def test_early_refusal_does_not_borrow_existing_run_identity(tmp_path):
 
 
 @isolated_cli_logging()
+@pytest.mark.usefixtures("_owned_reporting_key_metadata")
 def test_map_receipt_uses_start_identity_if_output_metadata_changes(tmp_path, monkeypatch):
     from core.json import save_json
     from core.run.report_identity import fresh_identity
