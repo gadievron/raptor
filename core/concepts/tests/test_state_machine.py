@@ -20,7 +20,7 @@ from core.concepts.study import (
     _parse_batch_response,
     _parse_state_machines,
     _parse_value_constraints,
-    infer_security_context,
+    _infer_security_context,
 )
 
 
@@ -833,7 +833,7 @@ class TestInvariantEnrichmentRoundTrip:
 class TestInferSecurityContext:
     def test_kernel_detected(self):
         sources = {"af_alg.c": '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n'}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is not None
         assert sc.privilege_level == "kernel"
         assert len(sc.evidence) >= 2
@@ -843,33 +843,33 @@ class TestInferSecurityContext:
             '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n'
             "sock_create(AF_ALG, SOCK_SEQPACKET, 0, &sk);\n"
         )}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.privilege_level == "kernel"
         assert sc.attack_surface == "local_socket"
 
     def test_root_daemon_detected(self):
         sources = {"main.c": "setuid(0);\nbind(fd, &addr, len);\nlisten(fd, 5);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.privilege_level == "root_daemon"
 
     def test_sandbox_detected(self):
         sources = {"main.c": "setuid(0);\nseccomp(SECCOMP_SET_MODE_STRICT);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.isolation == "sandbox"
 
     def test_no_markers_returns_none(self):
         sources = {"hello.c": 'int main() { printf("hello"); return 0; }'}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is None
 
     def test_network_surface_detected(self):
         sources = {"server.c": "setuid(0);\naccept(fd, &addr, &len);\nrecvfrom(fd);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc.attack_surface == "network"
 
     def test_single_kernel_marker_not_enough(self):
         sources = {"util.c": "printk(KERN_INFO);\n"}
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is None or sc.privilege_level != "kernel"
 
     def test_multiple_files_combined(self):
@@ -877,7 +877,7 @@ class TestInferSecurityContext:
             "mod.c": '#include <linux/module.h>\n',
             "sock.c": 'MODULE_LICENSE("GPL");\nAF_ALG\n',
         }
-        sc = infer_security_context(sources)
+        sc = _infer_security_context(sources)
         assert sc is not None
         assert sc.privilege_level == "kernel"
         assert sc.attack_surface == "local_socket"
