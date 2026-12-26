@@ -1,6 +1,7 @@
 """Collection-skip JUnit shapes use owned XML and empty source fixtures only."""
 
-import importlib.util
+import sys
+from unittest.mock import patch as _import_path_patch
 import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -17,11 +18,14 @@ SIBLING_MODULE = "core.owned.tests.test_required_sibling"
 
 @pytest.fixture(scope="module")
 def gate():
-    spec = importlib.util.spec_from_file_location("owned_required_collection_gate", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert Path(module.__file__).resolve() == SCRIPT.resolve()
+    with _import_path_patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+        import check_required_executed as module
+    if (module.__file__ is None
+            or Path(module.__file__).resolve() != SCRIPT.resolve()):
+        raise ImportError("required-executed gate belongs to a different checkout")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != SCRIPT.resolve()):
+        raise ImportError("required-executed gate has a foreign import origin")
     return module
 
 
