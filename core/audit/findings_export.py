@@ -119,7 +119,7 @@ def _validate_history_receipt(
     return ""
 
 
-def classify_file_class(
+def _classify_file_class(
     file_path: str,
     vendor_verdicts: dict[str, Any] | None = None,
 ) -> str:
@@ -586,7 +586,7 @@ def export_findings(
         try:
             finding = build_graded_finding(
                 outcome, ev_record,
-                file_class=classify_file_class(file_path, vendor_verdicts),
+                file_class=_classify_file_class(file_path, vendor_verdicts),
                 tree_class=classify_tree_class(file_path, vendor_verdicts),
             )
             if recorded_reasoned_export is not None:
