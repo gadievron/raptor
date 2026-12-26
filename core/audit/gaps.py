@@ -35,7 +35,7 @@ from core.inventory.script_handler import (
 )
 from core.json import load_json, save_json
 
-from ._util import extract_context_map_set, safe_join
+from ._util import _extract_context_map_set, safe_join
 from .strategy import strategies_from_item
 
 logger = logging.getLogger(__name__)
@@ -606,7 +606,7 @@ def compute_gaps(
             len(seed_rereview_hits),
         )
     file_tool_coverage = _build_file_tool_coverage(coverage_records)
-    entry_point_set = extract_context_map_set(context_map, "entry_points")
+    entry_point_set = _extract_context_map_set(context_map, "entry_points")
     if not entry_point_set:
         entry_point_set = _derive_entry_points(checklist)
 

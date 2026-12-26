@@ -151,7 +151,7 @@ def _find_function_lines(
     return (0, 0)
 
 
-def extract_context_map_set(
+def _extract_context_map_set(
     context_map: dict[str, Any] | None,
     section: str,
     *,
@@ -248,7 +248,7 @@ def extract_sink_sets(
         if _is_security_sink(item):
             security.add(key)
     if not all_sinks:
-        all_sinks = extract_context_map_set(context_map, "sinks")
+        all_sinks = _extract_context_map_set(context_map, "sinks")
         security = all_sinks
     return security, all_sinks
 

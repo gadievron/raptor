@@ -61,7 +61,7 @@ from core.smt_solver.availability import Z3_ERRORS
 from packages.checker_synthesis.library import RuleLibrary
 
 from . import _SIGTERM_LIFECYCLE
-from ._util import extract_context_map_set
+from ._util import _extract_context_map_set
 from ._util import is_valid_identifier as _jv_is_valid_identifier
 from .claim_verification import ClaimVerification, supported_claims, unverified_critique
 from .dark_verify._admission import SANITIZER_RECEIPT, witness_can_confirm
@@ -5571,7 +5571,7 @@ def _binary_absent_gap_keys(
         except ImportError:
             absent_fn = None
 
-    entry_exempt = extract_context_map_set(context_map, "entry_points")
+    entry_exempt = _extract_context_map_set(context_map, "entry_points")
     for gap in gaps:
         file_path = gap.get("file", "")
         name = gap.get("name", "")
@@ -7277,7 +7277,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         )
 
     _phase("prep_context_sets")
-    entry_points = extract_context_map_set(context_map, "entry_points")
+    entry_points = _extract_context_map_set(context_map, "entry_points")
 
     # ── Shared prep source-text map ──────────────────────────────────
     # Five prep channels each built their own {file: text} dict over
@@ -7312,7 +7312,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
     except Exception:
         logger.debug("ops-struct entry point extraction failed", exc_info=True)
 
-    sinks_set = extract_context_map_set(context_map, "sinks")
+    sinks_set = _extract_context_map_set(context_map, "sinks")
     cross_entry_contexts: dict[str, str] = {}
     cross_entry_receipts: dict[str, dict[str, str]] = {}
     if getattr(config, "cross_entry", "off") != "off":
@@ -7357,7 +7357,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
             from core.json import save_json as _save_cross_entry_error
             _save_cross_entry_error(config.out_dir / "cross-entry-error.json",
                                     {"status": "error", "error": type(exc).__name__})
-    trust_boundary_set = extract_context_map_set(
+    trust_boundary_set = _extract_context_map_set(
         context_map,
         "trust_boundaries",
         nested_key="functions",
@@ -14560,9 +14560,9 @@ def _run_mechanical_detectors(
 
     sinks_set: frozenset[str] = frozenset()
     if context_map:
-        from .gaps import extract_context_map_set
+        from .gaps import _extract_context_map_set
 
-        sinks_set = frozenset(extract_context_map_set(context_map, "sinks"))
+        sinks_set = frozenset(_extract_context_map_set(context_map, "sinks"))
 
     from .detector_cache import (
         MechanicalDetectorCache,
@@ -31272,8 +31272,8 @@ def _function_on_trust_boundary(
         except OSError:
             context_map = None
         keys = frozenset(
-            extract_context_map_set(context_map, "entry_points")
-            | extract_context_map_set(
+            _extract_context_map_set(context_map, "entry_points")
+            | _extract_context_map_set(
                 context_map, "trust_boundaries", nested_key="functions",
             ),
         )

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from core.audit._util import (
-    extract_context_map_set,
+    _extract_context_map_set,
     _find_function_in_checklist,
     _find_function_line,
     _find_function_lines,
@@ -114,7 +114,7 @@ class TestExtractContextMapSet:
                 {"file": "src/http.c", "name": "handle_request"},
             ],
         }
-        result = extract_context_map_set(cmap, "entry_points")
+        result = _extract_context_map_set(cmap, "entry_points")
         assert result == {
             "src/main.c:main",
             "src/http.c:handle_request",
@@ -126,7 +126,7 @@ class TestExtractContextMapSet:
                 {"file": "lib/exec.c", "name": "system"},
             ],
         }
-        result = extract_context_map_set(cmap, "sinks")
+        result = _extract_context_map_set(cmap, "sinks")
         assert result == {"lib/exec.c:system"}
 
     def test_trust_boundaries_nested(self):
@@ -140,19 +140,19 @@ class TestExtractContextMapSet:
                 },
             ],
         }
-        result = extract_context_map_set(
+        result = _extract_context_map_set(
             cmap, "trust_boundaries", nested_key="functions",
         )
         assert result == {"kern/sys.c:syscall_entry"}
 
     def test_empty_section(self):
-        assert extract_context_map_set({"entry_points": []}, "entry_points") == set()
+        assert _extract_context_map_set({"entry_points": []}, "entry_points") == set()
 
     def test_none_context_map(self):
-        assert extract_context_map_set(None, "entry_points") == set()
+        assert _extract_context_map_set(None, "entry_points") == set()
 
     def test_missing_section(self):
-        assert extract_context_map_set({}, "entry_points") == set()
+        assert _extract_context_map_set({}, "entry_points") == set()
 
     def test_skips_empty_keys(self):
         cmap = {
@@ -161,7 +161,7 @@ class TestExtractContextMapSet:
                 {"file": "a.c", "name": "f"},
             ],
         }
-        result = extract_context_map_set(cmap, "entry_points")
+        result = _extract_context_map_set(cmap, "entry_points")
         assert result == {"a.c:f"}
 
     def test_function_spelled_entries_join_the_set(self):
@@ -174,7 +174,7 @@ class TestExtractContextMapSet:
                 {"file": "src/http.c", "name": "handle_request"},
             ],
         }
-        result = extract_context_map_set(cmap, "entry_points")
+        result = _extract_context_map_set(cmap, "entry_points")
         assert result == {
             "src/main.c:main",
             "src/http.c:handle_request",
@@ -191,7 +191,7 @@ class TestExtractContextMapSet:
                 },
             ],
         }
-        result = extract_context_map_set(
+        result = _extract_context_map_set(
             cmap, "trust_boundaries", nested_key="functions",
         )
         assert result == {"kern/sys.c:syscall_entry"}
