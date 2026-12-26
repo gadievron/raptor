@@ -2,12 +2,12 @@
 
 from dataclasses import replace
 import hashlib
-import importlib.util
 from pathlib import Path
 import sys
-from unittest.mock import patch
 
 import pytest
+
+from core.testing.module_registry import module_registry_scope
 
 from core.audit.knowledge_context import reference_sections
 from core.language_reference import ReferenceAnswer, ReferenceContext, lookup
@@ -18,11 +18,21 @@ from core.security import prompt_envelope, report_writer_audit
 @pytest.fixture
 def read_detector():
     path = Path(__file__).resolve().parents[1] / 'scripts/check_run_dir_reads.py'
-    spec = importlib.util.spec_from_file_location('_owned_read_detector', path)
-    module = importlib.util.module_from_spec(spec)
-    with patch.object(sys, 'path', sys.path.copy()), patch.dict(sys.modules):
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+    with module_registry_scope("check_run_dir_reads") as modules:
+        modules.pop("check_run_dir_reads", None)
+        original_sys_path = sys.path
+        try:
+            # Keep the detector's own scripts-path insertion in this copy.
+            sys.path = [str(path.parent), *original_sys_path]
+            import check_run_dir_reads as module
+
+            if module.__file__ is None or Path(module.__file__).resolve() != path:
+                raise ImportError("check_run_dir_reads resolved outside the repository")
+            if (module.__spec__ is None or module.__spec__.origin is None
+                    or Path(module.__spec__.origin).resolve() != path):
+                raise ImportError("check_run_dir_reads has a foreign import origin")
+        finally:
+            sys.path = original_sys_path
         yield module
 
 
