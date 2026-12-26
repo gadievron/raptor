@@ -1,6 +1,6 @@
 """Detector coordinates survive skipped matches and independent passes."""
 
-from core.audit.asn1_template_mismatch import scan_source
+from core.audit.asn1_template_mismatch import _scan_source
 from core.audit.block_sibling_analysis import _collect_branches_regex
 from core.audit.fail_open_detector import (
     _detect_optional_not_checked,
@@ -37,7 +37,7 @@ def test_asn1_locations_include_non_findings_and_crlf():
               'ASN1_TYPE_cmp(a->slot,b->slot);\r\n'
               'ASN1_TYPE_cmp(a->unknown,b->unknown);\r\n'
               'ASN1_TYPE_cmp(a->slot,b->slot);\r\n')
-    assert [hit.line for hit in scan_source('x.c', source)] == [4, 6]
+    assert [hit.line for hit in _scan_source('x.c', source)] == [4, 6]
 
 
 def test_c_fallback_retains_nested_function_bodies_and_lines():
