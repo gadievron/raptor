@@ -6,7 +6,7 @@ from pathlib import Path
 
 from core.audit._util import (
     extract_context_map_set,
-    find_function_in_checklist,
+    _find_function_in_checklist,
     find_function_line,
     find_function_lines,
     is_valid_identifier,
@@ -65,7 +65,7 @@ class TestFindFunctionInChecklist:
                 ]},
             ],
         }
-        item = find_function_in_checklist(checklist, "src/a.c", "bar")
+        item = _find_function_in_checklist(checklist, "src/a.c", "bar")
         assert item is not None
         assert item["line_start"] == 30
 
@@ -73,13 +73,13 @@ class TestFindFunctionInChecklist:
         checklist = {"files": [
             {"path": "src/a.c", "items": [{"name": "foo"}]},
         ]}
-        assert find_function_in_checklist(checklist, "src/a.c", "baz") is None
+        assert _find_function_in_checklist(checklist, "src/a.c", "baz") is None
 
     def test_file_not_in_checklist(self):
-        assert find_function_in_checklist({"files": []}, "x.c", "f") is None
+        assert _find_function_in_checklist({"files": []}, "x.c", "f") is None
 
     def test_empty_checklist(self):
-        assert find_function_in_checklist({}, "x.c", "f") is None
+        assert _find_function_in_checklist({}, "x.c", "f") is None
 
 
 class TestFindFunctionLine:
