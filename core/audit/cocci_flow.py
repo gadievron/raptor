@@ -70,7 +70,7 @@ _RETURNING_FNS_HINT = re.compile(
 )
 
 
-def victim_expr_valid(expr: str) -> bool:
+def _victim_expr_valid(expr: str) -> bool:
     """True when *expr* is safe to interpolate into a rendered rule."""
     return bool(expr) and bool(_VICTIM_RE.match(expr))
 
@@ -265,7 +265,7 @@ def _fn_family(
     return ", ".join(fns), desc
 
 
-def render_flow_rule(
+def _render_flow_rule(
     template: str,
     *,
     victim: str | None = None,
@@ -283,7 +283,7 @@ def render_flow_rule(
     """
     if template == "use_after_free":
         family = _fn_family(free_fn, _FREE_FNS)
-        if not victim or not victim_expr_valid(victim) or family is None:
+        if not victim or not _victim_expr_valid(victim) or family is None:
             return None
         free_fns, free_desc = family
         rule_id = "flow_use_after_free"
@@ -295,7 +295,7 @@ def render_flow_rule(
 
     if template == "double_free":
         family = _fn_family(free_fn, _FREE_FNS)
-        if not victim or not victim_expr_valid(victim) or family is None:
+        if not victim or not _victim_expr_valid(victim) or family is None:
             return None
         free_fns, free_desc = family
         rule_id = "flow_double_free"
@@ -307,7 +307,7 @@ def render_flow_rule(
 
     if template == "double_fetch":
         family = _fn_family(fetch_fn, _FETCH_FNS)
-        if not victim or not victim_expr_valid(victim) or family is None:
+        if not victim or not _victim_expr_valid(victim) or family is None:
             return None
         fetch_fns, fetch_desc = family
         rule_id = "flow_double_fetch"
@@ -357,7 +357,7 @@ def flow_template_for_hypothesis(hypothesis: str) -> str | None:
     return None
 
 
-def flow_template_for_cwe(cwe: str) -> str | None:
+def _flow_template_for_cwe(cwe: str) -> str | None:
     """CWE-dispatch to a flow template, or None."""
     normalized = (cwe or "").upper().strip()
     if normalized and not normalized.startswith("CWE-"):
@@ -423,12 +423,12 @@ def _plausible_victim(name: str | None) -> str | None:
         return None
     if name.lower() in _PROSE_VICTIMS:
         return None
-    if not victim_expr_valid(name):
+    if not _victim_expr_valid(name):
         return None
     return name
 
 
-def extract_flow_binding(
+def _extract_flow_binding(
     template: str, hypothesis: str,
 ) -> dict | None:
     """Extract the render kwargs for *template* from *hypothesis*.
@@ -574,7 +574,7 @@ def run_flow_cocci_sweep(
             details={"reason": "no flow-sensitive template applies"},
         )
 
-    binding = extract_flow_binding(template, hypothesis)
+    binding = _extract_flow_binding(template, hypothesis)
     if binding is None:
         return SweepResult(
             tool=TOOL_NAME,
@@ -590,7 +590,7 @@ def run_flow_cocci_sweep(
             },
         )
 
-    rule_text = render_flow_rule(template, **binding)
+    rule_text = _render_flow_rule(template, **binding)
     if rule_text is None:
         return SweepResult(
             tool=TOOL_NAME,
@@ -693,7 +693,7 @@ def run_flow_cocci_sweep(
 
 def chain_entry_for_cwe(cwe: str) -> dict | None:
     """Tool-chain entry for the flow-cocci channel, or None."""
-    template = flow_template_for_cwe(cwe)
+    template = _flow_template_for_cwe(cwe)
     if template is None:
         return None
     return {"type": "coccinelle_flow", "config": {"template": template}}
@@ -704,10 +704,6 @@ __all__ = [
     "FLOW_TEMPLATES",
     "TOOL_NAME",
     "chain_entry_for_cwe",
-    "extract_flow_binding",
-    "flow_template_for_cwe",
     "flow_template_for_hypothesis",
-    "render_flow_rule",
     "run_flow_cocci_sweep",
-    "victim_expr_valid",
 ]
