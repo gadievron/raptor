@@ -74,7 +74,7 @@ class ProjectRunContention(OpLockContention):
     """A live run owns the project (run-start vs live-run conflict)."""
 
 
-def op_lock_path(project_dir: Path) -> Path:
+def _op_lock_path(project_dir: Path) -> Path:
     return Path(project_dir) / OP_LOCK_NAME
 
 
@@ -212,7 +212,7 @@ def project_op_lock(project_dir: Path, operation: str,
     if grace is None:
         grace = MUTATOR_GRACE_S
     project_dir = Path(project_dir)
-    lock_path = op_lock_path(project_dir)
+    lock_path = _op_lock_path(project_dir)
     try:
         project_dir.mkdir(parents=True, exist_ok=True)
         fd = _open_op_lock(lock_path)

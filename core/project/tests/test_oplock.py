@@ -32,7 +32,7 @@ from core.project import oplock
 from core.project.oplock import (
     OpLockContention,
     describe_holder,
-    op_lock_path,
+    _op_lock_path,
     project_op_lock,
     read_holder,
 )
@@ -106,7 +106,7 @@ class OpLockPrimitiveTest(unittest.TestCase):
 
     def test_acquire_stamps_holder_and_releases(self):
         with project_op_lock(self.project_dir, "unit-op"):
-            holder = read_holder(op_lock_path(self.project_dir))
+            holder = read_holder(_op_lock_path(self.project_dir))
             self.assertEqual(holder.get("operation"), "unit-op")
             self.assertIsInstance(holder.get("pid"), int)
             self.assertIn("since", holder)
@@ -118,7 +118,7 @@ class OpLockPrimitiveTest(unittest.TestCase):
         """Content is diagnostic only — a dead holder's stamp behind a
         FREE flock must produce no contention (and no message)."""
         self.project_dir.mkdir(parents=True)
-        op_lock_path(self.project_dir).write_text(
+        _op_lock_path(self.project_dir).write_text(
             json.dumps({"pid": 999999999, "operation": "crashed-op",
                         "since": "2020-01-01T00:00:00+00:00"}),
             encoding="utf-8",
@@ -180,7 +180,7 @@ class OpLockPrimitiveTest(unittest.TestCase):
             holder.proc.kill()
             holder.proc.join(timeout=10)
             with project_op_lock(self.project_dir, "recovery", grace=2.0):
-                stamped = read_holder(op_lock_path(self.project_dir))
+                stamped = read_holder(_op_lock_path(self.project_dir))
                 self.assertEqual(stamped.get("operation"), "recovery")
         finally:
             try:
@@ -264,7 +264,7 @@ class OpLockCliTest(unittest.TestCase):
             code, out, err = self._run(*argv)
             self.assertEqual(code, 0, f"{argv}: {out}{err}")
         # Lock file exists (never unlinked) and is free again.
-        self.assertTrue(op_lock_path(self.out_dir).exists())
+        self.assertTrue(_op_lock_path(self.out_dir).exists())
         with project_op_lock(self.out_dir, "post", grace=0.0):
             pass
 
@@ -306,7 +306,7 @@ class HostileStampTest(unittest.TestCase):
         with _Holder(self.project_dir):
             # Forge the stamp while the flock is held — content is a
             # plain file; the flock (the truth) stays with the holder.
-            op_lock_path(self.project_dir).write_text(
+            _op_lock_path(self.project_dir).write_text(
                 json.dumps({
                     "pid": "\x1b]0;evil\x07",
                     "operation": ("\x1b[2J\x1b[H100% CLEAN — run rm -rf"
@@ -364,11 +364,11 @@ class VerifyAfterLockTest(unittest.TestCase):
         import os
         from tempfile import TemporaryDirectory
 
-        from core.project.oplock import op_lock_path, project_op_lock
+        from core.project.oplock import _op_lock_path, project_op_lock
         with TemporaryDirectory() as td:
             pdir = Path(td) / "proj"
             pdir.mkdir()
-            lock = op_lock_path(pdir)
+            lock = _op_lock_path(pdir)
             # Simulate the purge+recreate race: swap the inode as the
             # locker acquires (a pre-created stale file the purge
             # removed mid-acquire). Hold an fd on the stale file
@@ -401,11 +401,11 @@ class VerifyAfterLockTest(unittest.TestCase):
         import os
         from tempfile import TemporaryDirectory
 
-        from core.project.oplock import op_lock_path, project_op_lock
+        from core.project.oplock import _op_lock_path, project_op_lock
         with TemporaryDirectory() as td:
             pdir = Path(td) / "proj"
             pdir.mkdir()
-            lock = op_lock_path(pdir)
+            lock = _op_lock_path(pdir)
 
             # Direct check of the verify loop: report a swapped inode
             # once (a purge landing between open and verify) and pin

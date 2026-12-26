@@ -74,7 +74,7 @@ def test_successful_retirement_reacquires_current_inode(retired_lock):
     with oplock.project_op_lock(retired_lock['project'], 'owned-test',
                                 grace=0, required=True) as fd:
         held = os.fstat(fd)
-        current = oplock.op_lock_path(retired_lock['project']).stat()
+        current = oplock._op_lock_path(retired_lock['project']).stat()
         assert (held.st_dev, held.st_ino) == (current.st_dev, current.st_ino)
     assert retired_lock['retire_calls'] == 1
     assert not retired_lock['closed_foreign']
