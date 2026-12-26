@@ -22,7 +22,7 @@ from core.inventory.script_handler import (
     _INTERP_VAR_RE,
     _PHP_WIRING_STMT_RE,
     classify_include_argument,
-    php_interstitial_is_handler,
+    _php_interstitial_is_handler,
 )
 
 # CPU-time ceiling for one hostile classification.  The quadratic
@@ -49,25 +49,25 @@ class TestWiringHostileShapesLinear:
 
     def test_nbsp_pump_fails_fast_and_classifies_handler(self):
         stmt = "<?php\nglobal $a" + "\xa0" * 30000 + "\x01;\n"
-        verdict, took = _timed(lambda: php_interstitial_is_handler(stmt))
+        verdict, took = _timed(lambda: _php_interstitial_is_handler(stmt))
         assert verdict is True  # poisoned statement is never wiring
         assert took < _CPU_BOUND_S
 
     def test_identifier_pump_fails_fast_and_classifies_handler(self):
         stmt = "<?php\nglobal $a" + "0" * 30000 + "\x01;\n"
-        verdict, took = _timed(lambda: php_interstitial_is_handler(stmt))
+        verdict, took = _timed(lambda: _php_interstitial_is_handler(stmt))
         assert verdict is True
         assert took < _CPU_BOUND_S
 
     def test_space_pump_fails_fast_and_classifies_handler(self):
         stmt = "<?php\nglobal $a" + " " * 30000 + "\x01;\n"
-        verdict, took = _timed(lambda: php_interstitial_is_handler(stmt))
+        verdict, took = _timed(lambda: _php_interstitial_is_handler(stmt))
         assert verdict is True
         assert took < _CPU_BOUND_S
 
     def test_name_list_pump_fails_fast_and_classifies_handler(self):
         stmt = "<?php\nglobal " + ",$a" * 9000 + "\x01;\n"
-        verdict, took = _timed(lambda: php_interstitial_is_handler(stmt))
+        verdict, took = _timed(lambda: _php_interstitial_is_handler(stmt))
         assert verdict is True
         assert took < _CPU_BOUND_S
 
@@ -76,7 +76,7 @@ class TestWiringHostileShapesLinear:
         # global list is still recognised as wiring, fast.
         stmt = ("<?php\nglobal "
                 + ", ".join(f"$v{i}" for i in range(900)) + ";\n")
-        verdict, took = _timed(lambda: php_interstitial_is_handler(stmt))
+        verdict, took = _timed(lambda: _php_interstitial_is_handler(stmt))
         assert verdict is False
         assert took < _CPU_BOUND_S
 

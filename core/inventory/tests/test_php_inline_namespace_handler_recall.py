@@ -5,7 +5,7 @@ import pytest
 
 from core.inventory.builder import _process_single_file
 from core.inventory.script_handler import (
-    php_interstitial_is_handler, script_handler_stamp, stamp_script_handler_items,
+    _php_interstitial_is_handler, script_handler_stamp, stamp_script_handler_items,
 )
 
 
@@ -16,7 +16,7 @@ from core.inventory.script_handler import (
 @pytest.mark.parametrize("declaration", ["namespace App", "namespace"])
 def test_inline_body_is_not_swallowed_by_namespace_prefix(body, declaration):
     prefix = f"<?php\n{declaration} {{ {body};\n"
-    assert php_interstitial_is_handler(prefix) is True
+    assert _php_interstitial_is_handler(prefix) is True
     item = {"kind": "interstitial", "name": "interstitial:1-2",
             "line_start": 1, "line_end": 2}
     assert stamp_script_handler_items([item], "php", prefix) is True
@@ -34,7 +34,7 @@ def test_inline_body_is_not_swallowed_by_namespace_prefix(body, declaration):
     "<?php\ninclude 'namespace App { literal';\n",
 ])
 def test_wiring_only_declarations_and_literals_remain_wiring(source):
-    assert php_interstitial_is_handler(source) is False
+    assert _php_interstitial_is_handler(source) is False
 
 
 @pytest.mark.parametrize("source", [
@@ -44,7 +44,7 @@ def test_wiring_only_declarations_and_literals_remain_wiring(source):
     "<?php\nnamespace App { echo 'use Vendor\\Thing';\n",
 ])
 def test_dynamic_include_output_and_tag_reentry_remain_handlers(source):
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
 
 
 def test_original_builder_stamps_exact_prefunction_span_and_heals_reuse(tmp_path):
@@ -76,7 +76,7 @@ def test_original_builder_stamps_exact_prefunction_span_and_heals_reuse(tmp_path
 
 def test_long_namespace_body_remains_inclusion_biased_without_recursive_scan():
     source = "<?php\nnamespace " + "A" * 20000 + " { echo $_GET['q'];\n"
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
 
 
 @pytest.mark.parametrize("source", [
@@ -86,7 +86,7 @@ def test_long_namespace_body_remains_inclusion_biased_without_recursive_scan():
     "<?php\nnamespace App { echo namespace\\VALUE;\n",
 ])
 def test_namespace_relative_expressions_are_executable_not_declarations(source):
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
 
 
 @pytest.mark.parametrize("source", [
@@ -97,7 +97,7 @@ def test_namespace_relative_expressions_are_executable_not_declarations(source):
     "<?php\nnamespace App // { is comment text\n",
 ])
 def test_header_comments_do_not_manufacture_a_namespace_body(source):
-    assert php_interstitial_is_handler(source) is False
+    assert _php_interstitial_is_handler(source) is False
 
 
 @pytest.mark.parametrize("header", [
@@ -106,4 +106,4 @@ def test_header_comments_do_not_manufacture_a_namespace_body(source):
     "namespace /* { */ {",
 ])
 def test_real_opener_after_header_comment_retains_inline_code(header):
-    assert php_interstitial_is_handler("<?php\n" + header + " echo $_GET['q'];\n") is True
+    assert _php_interstitial_is_handler("<?php\n" + header + " echo $_GET['q'];\n") is True

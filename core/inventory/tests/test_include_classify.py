@@ -7,7 +7,7 @@ import pytest
 
 from core.inventory.script_handler import (
     classify_include_argument,
-    php_interstitial_is_handler,
+    _php_interstitial_is_handler,
 )
 
 # ---------------------------------------------------------------------------
@@ -108,15 +108,15 @@ class TestWiringRepoint:
     two consumers."""
 
     def test_literal_include_is_wiring(self):
-        assert php_interstitial_is_handler(
+        assert _php_interstitial_is_handler(
             "<?php\ninclude_once('setup.php');\n") is False
-        assert php_interstitial_is_handler(
+        assert _php_interstitial_is_handler(
             "<?php\nrequire 'setup.php';\n") is False
 
     def test_const_prefix_include_is_handler(self):
-        assert php_interstitial_is_handler(
+        assert _php_interstitial_is_handler(
             "<?php\nrequire_once(APP_PATH . 'inc/boot.php');\n") is True
 
     def test_dynamic_include_is_handler(self):
-        assert php_interstitial_is_handler(
+        assert _php_interstitial_is_handler(
             "<?php\ninclude($_GET['page'] . '.php');\n") is True

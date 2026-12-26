@@ -31,7 +31,7 @@ def _classify_and_stamp(expression):
     items = [{"name": "interstitial:1", "kind": "interstitial",
               "line_start": 1, "line_end": 2, "checked_by": []}]
     classified = handler.classify_include_argument(expression)
-    direct = handler.php_interstitial_is_handler(source)
+    direct = handler._php_interstitial_is_handler(source)
     routed = handler.interstitial_is_handler("php", source)
     stamped = handler.stamp_script_handler_items(items, "php", source)
     value = handler.script_handler_stamp(items[0])

@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 from core.inventory.builder import _process_single_file
 from core.inventory.script_handler import (
-    php_interstitial_is_handler, stamp_script_handler_items,
+    _php_interstitial_is_handler, stamp_script_handler_items,
     script_handler_stamp, interstitial_is_handler,
 )
 
@@ -27,7 +27,7 @@ def test_distinct_nonascii_identifier_call_is_handler_not_keyword_wiring(keyword
     assert name+"($value)" in _defined_library(name)
     source=_main(name)
     assert source.split("\n")[2]==name+"('a.php');"
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
     item={"kind":"interstitial","name":"interstitial:3-3","line_start":3,"line_end":3}
     assert stamp_script_handler_items([item],"php",source) is True
     assert script_handler_stamp(item) is True
@@ -64,12 +64,12 @@ def test_original_builder_stamps_complete_source_span_and_heals_existing_false_s
     "namespace App;", "namespace App { use Vendor\\Thing;",
 ])
 def test_genuine_ascii_keyword_wiring_and_namespace_controls_unchanged(statement):
-    assert php_interstitial_is_handler("<?php\n"+statement+"\n") is False
+    assert _php_interstitial_is_handler("<?php\n"+statement+"\n") is False
 
 
 @pytest.mark.parametrize("name",["includeMore","require_once_extra","useValue","declareMore","namespaceCall"])
 def test_existing_ascii_identifier_prefix_calls_remain_handler_code(name):
-    assert php_interstitial_is_handler(_main(name)) is True
+    assert _php_interstitial_is_handler(_main(name)) is True
 
 
 @pytest.mark.parametrize("source",[
@@ -79,12 +79,12 @@ def test_existing_ascii_identifier_prefix_calls_remain_handler_code(name):
     "<?php\n/* use fake */ echo 'include';\n",
 ])
 def test_dynamic_output_and_namespace_body_remain_inclusion_biased(source):
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
 
 
 def test_comments_and_literal_keyword_bytes_do_not_create_handler_logic():
     source="<?php\n// include\u00a0('x');\n/* use\u00a0('x'); */\ninclude 'include\u00a0.php';\n"
-    assert php_interstitial_is_handler(source) is False
+    assert _php_interstitial_is_handler(source) is False
 
 
 def test_other_language_and_span_coordinates_unchanged():
@@ -111,7 +111,7 @@ def test_identifier_prefix_is_not_unicode_whitespace(prefix,keyword,context):
         "namespace_body":"<?php namespace { include 'library.php'; "+call+" }\n",
     }[context]
     assert name+"($value)" in _defined_library(name)
-    assert php_interstitial_is_handler(source) is True
+    assert _php_interstitial_is_handler(source) is True
     item={"kind":"interstitial","line_start":1,"line_end":len(source.split("\n"))-1}
     assert stamp_script_handler_items([item],"php",source) is True
     assert script_handler_stamp(item) is True
@@ -138,7 +138,7 @@ def test_include_argument_keeps_highbyte_callable_token_dynamic(name,argument):
     expression=argument.format(name=name)
     assert name+"($value)" in _defined_library(name)
     assert classify_include_argument(expression).shape=="dynamic"
-    assert php_interstitial_is_handler("<?php\ninclude "+expression+";\n") is True
+    assert _php_interstitial_is_handler("<?php\ninclude "+expression+";\n") is True
 
 
 def test_original_builder_dynamic_include_argument_is_handler(tmp_path):
@@ -160,12 +160,12 @@ def test_quoted_literal_data_is_not_trimmed_or_excluded(char):
     result=classify_include_argument(" ('"+value+"') ")
     assert result.shape=="literal" and result.literal_tail==value
     if char=="\u00a0":
-        assert php_interstitial_is_handler("<?php include '"+value+"';\n") is False
+        assert _php_interstitial_is_handler("<?php include '"+value+"';\n") is False
 
 
 def test_historical_display_split_inclusion_bias_is_preserved():
     # This is deliberately extra review evidence, not a claim that code after
     # FF/NEL inside a PHP line comment executes. Preserve the old policy.
-    assert php_interstitial_is_handler("<?php\n// note\fdispatch();\n") is True
-    assert php_interstitial_is_handler("<?php\n// note\x85dispatch();\n") is True
-    assert php_interstitial_is_handler("<?php\n/* note\x85include('a'); */\ninclude 'library.php';\n") is False
+    assert _php_interstitial_is_handler("<?php\n// note\fdispatch();\n") is True
+    assert _php_interstitial_is_handler("<?php\n// note\x85dispatch();\n") is True
+    assert _php_interstitial_is_handler("<?php\n/* note\x85include('a'); */\ninclude 'library.php';\n") is False

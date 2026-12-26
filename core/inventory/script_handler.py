@@ -588,7 +588,7 @@ def _php_lines_are_handler(lines: list[str]) -> bool:
     return False
 
 
-def php_interstitial_is_handler(source: str | None) -> bool:
+def _php_interstitial_is_handler(source: str | None) -> bool:
     """Classify PHP wiring versus executable/output handler material.
 
     Physical LF lines preserve complete PHP high-byte identifier tokens.
@@ -621,7 +621,7 @@ def _heuristic_script_body(source: str | None) -> bool:
 # unrecognised-line rule: a false positive costs one review slot, a
 # false negative writes off the code requests actually execute).
 _CLASSIFIERS = {
-    "php": php_interstitial_is_handler,
+    "php": _php_interstitial_is_handler,
     "shell": _heuristic_script_body,
     "perl": _heuristic_script_body,
 }
