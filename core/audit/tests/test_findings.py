@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core.audit.findings import (
     emit_finding,
-    load_findings,
+    _load_findings,
     write_findings,
 )
 
@@ -34,7 +34,7 @@ class TestEmitFinding:
         assert finding["origin"] == "audit"
         assert len(finding["tool_evidence"]) == 1
 
-        findings = load_findings(tmp_path)
+        findings = _load_findings(tmp_path)
         assert len(findings) == 1
 
     def test_finding_without_cwe(self, tmp_path: Path):
@@ -68,7 +68,7 @@ class TestEmitFinding:
             description="Second finding.",
         )
 
-        findings = load_findings(tmp_path)
+        findings = _load_findings(tmp_path)
         assert len(findings) == 2
         assert findings[0]["title"] == "First"
         assert findings[1]["title"] == "Second"
@@ -79,7 +79,7 @@ class TestLoadFindings:
         (tmp_path / "findings.json").write_text(json.dumps([
             {"title": "A", "file": "a.c"},
         ]))
-        findings = load_findings(tmp_path)
+        findings = _load_findings(tmp_path)
         assert len(findings) == 1
 
     def test_load_dict_format(self, tmp_path: Path):
@@ -88,11 +88,11 @@ class TestLoadFindings:
                 {"title": "A", "file": "a.c"},
             ],
         }))
-        findings = load_findings(tmp_path)
+        findings = _load_findings(tmp_path)
         assert len(findings) == 1
 
     def test_load_missing(self, tmp_path: Path):
-        findings = load_findings(tmp_path)
+        findings = _load_findings(tmp_path)
         assert findings == []
 
 
@@ -604,28 +604,28 @@ class TestFindingsRobustness:
         # Wrong-shaped VALID JSON must degrade like corrupt content
         # (the docstring contract) — it used to raise AttributeError
         # out of the record CLI.
-        from core.audit.findings import load_findings
+        from core.audit.findings import _load_findings
 
         (tmp_path / "findings.json").write_text("5")
-        assert load_findings(tmp_path) == []
+        assert _load_findings(tmp_path) == []
 
     def test_dict_with_non_list_findings_degrades(self, tmp_path):
-        from core.audit.findings import load_findings
+        from core.audit.findings import _load_findings
 
         (tmp_path / "findings.json").write_text('{"findings": 7}')
-        assert load_findings(tmp_path) == []
+        assert _load_findings(tmp_path) == []
 
     def test_next_id_survives_external_deletion(self, tmp_path):
         # len()+1 collided after any deletion; ids now go above every
         # existing numeric suffix.
-        from core.audit.findings import emit_finding, load_findings
+        from core.audit.findings import emit_finding, _load_findings
 
         for n in (1, 2, 3):
             emit_finding(
                 out_dir=tmp_path, file_path="a.c", function_name="f",
                 line=n, title=f"t{n}", description="d",
             )
-        rows = load_findings(tmp_path)
+        rows = _load_findings(tmp_path)
         rows = [r for r in rows if r["id"] != "AUDIT-002"]
         from core.audit.findings import write_findings
         write_findings(rows, tmp_path)
@@ -634,7 +634,7 @@ class TestFindingsRobustness:
             line=4, title="t4", description="d",
         )
         assert f4["id"] == "AUDIT-004"
-        ids = [r["id"] for r in load_findings(tmp_path)]
+        ids = [r["id"] for r in _load_findings(tmp_path)]
         assert len(ids) == len(set(ids))
 
     def test_concurrent_emitters_lose_nothing(self, tmp_path):
@@ -643,7 +643,7 @@ class TestFindingsRobustness:
         # lost one and duplicated the id).
         import multiprocessing as mp
 
-        from core.audit.findings import load_findings
+        from core.audit.findings import _load_findings
 
         procs = [
             mp.Process(target=_emit_many, args=(tmp_path, tag))
@@ -653,7 +653,7 @@ class TestFindingsRobustness:
             p.start()
         for p in procs:
             p.join()
-        rows = load_findings(tmp_path)
+        rows = _load_findings(tmp_path)
         assert len(rows) == 10
         ids = [r["id"] for r in rows]
         assert len(set(ids)) == 10

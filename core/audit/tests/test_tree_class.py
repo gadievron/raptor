@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from core.audit.findings import emit_finding, load_findings
+from core.audit.findings import emit_finding, _load_findings
 from core.audit.findings_export import build_graded_finding, export_findings
 from core.audit.priority import SCORE_NON_PRODUCTION_TREE, score_functions
 from core.audit.report import _format_summary, write_markdown_report
@@ -205,7 +205,7 @@ class TestFindingField:
             title="t2",
             description="d2",
         )
-        by_file = {f["file"]: f for f in load_findings(tmp_path)}
+        by_file = {f["file"]: f for f in _load_findings(tmp_path)}
         assert by_file["openbsd-compat/bsd-misc.c"]["tree_class"] == \
             TREE_CLASS_VENDORED
         assert by_file["ssh.c"]["tree_class"] == TREE_CLASS_PRODUCTION
@@ -220,7 +220,7 @@ class TestFindingField:
             description="d",
             tree_class=TREE_CLASS_VENDORED,
         )
-        assert load_findings(tmp_path)[0]["tree_class"] == \
+        assert _load_findings(tmp_path)[0]["tree_class"] == \
             TREE_CLASS_VENDORED
 
 

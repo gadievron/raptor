@@ -517,7 +517,7 @@ def emit_finding(
                     _findings_lock(out_dir, expected_data_home=expected_data_home))
     with lock_context as original_findings_handle:
         if expected_data_home is None:
-            existing = load_findings(out_dir)
+            existing = _load_findings(out_dir)
         else:
             # Preserve the existing locked RMW. Lock metadata is acquired
             # before this reader; findings payload writes occur after exit.
@@ -526,7 +526,7 @@ def emit_finding(
                 require_material_custody=True,
                 descriptor_scope=original_findings_handle.scope,
             ):
-                existing = load_findings(out_dir, original_record_out=out_dir)
+                existing = _load_findings(out_dir, original_record_out=out_dir)
         finding = {
             "id": _next_finding_id(existing),
             "file": file_path,
@@ -563,7 +563,7 @@ def emit_finding(
     return finding
 
 
-def load_findings(out_dir: Path, *, original_record_out=None) -> list[dict[str, Any]]:
+def _load_findings(out_dir: Path, *, original_record_out=None) -> list[dict[str, Any]]:
     """Load findings.json from the output directory.
 
     Corrupt/oversize content degrades to ``[]`` with a warning;
