@@ -17,7 +17,7 @@ def _pair(lang="Python"):
 def _invoke(engine, pair, work):
     if engine == "walk":
         return walk.process_pair(pair, work_dir=work)
-    return bridge.synthesize_one(pair, work_dir=work, proposer=lambda *a: "")
+    return bridge._synthesize_one(pair, work_dir=work, proposer=lambda *a: "")
 
 
 @pytest.mark.parametrize("engine", ["walk", "bridge"])
