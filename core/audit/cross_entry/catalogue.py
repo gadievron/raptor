@@ -24,7 +24,7 @@ SUFFIXES = {".c",".h",".cc",".cpp",".cxx",".hpp",".hh",".hxx"}
 VERSION = 1
 
 
-def retrieval_terms(source: str) -> set[str]:
+def _retrieval_terms(source: str) -> set[str]:
     terms = {"field:"+m for m in re.findall(r"(?:->|\.)\s*([A-Za-z_]\w*)",source)}
     terms |= {"type:"+m for m in re.findall(r"\b(?:struct|class|union)\s+([A-Za-z_]\w*)",source)}
     terms |= {"symbol:"+m for m in re.findall(r"\b([A-Za-z_]\w*)\s*\(",source)}
@@ -156,7 +156,7 @@ class Catalogue:
         self.db.execute("UPDATE files SET sha=?,body=?,status='indexed',error='',version=? WHERE path=?",
                         (sha,zlib.compress(body),VERSION,path))
         self.db.execute("DELETE FROM terms WHERE path=?",(path,))
-        self.db.executemany("INSERT INTO terms VALUES (?,?)",[(t,path) for t in sorted(retrieval_terms(
+        self.db.executemany("INSERT INTO terms VALUES (?,?)",[(t,path) for t in sorted(_retrieval_terms(
             body.decode(errors="replace") if source is None else source
         ))])
 

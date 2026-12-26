@@ -49,7 +49,7 @@ def test_exact_native_snapshot(cat, source):
     assert row['error'] == ''
     assert row['version'] == catalogue.VERSION
     terms = {r[0] for r in cat.db.execute('SELECT term FROM terms WHERE path=?', ('m.c',))}
-    assert terms == catalogue.retrieval_terms(source)
+    assert terms == catalogue._retrieval_terms(source)
     assert cat.changed_files() == ['m.c']
 
 
