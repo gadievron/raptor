@@ -284,3 +284,27 @@ def test_wheel_inspection_scratch_is_contained_and_cleaned(tmp_path, monkeypatch
     PRUNE.wheel_helpers(path)
     assert parents
     assert not list(path.parent.glob("wheel-pe-*"))
+
+
+@pytest.mark.parametrize("missing", ["end_lineno", "end_col_offset"])
+def test_incomplete_bundle_checksum_location_refuses_without_mutation(tmp_path, monkeypatch, missing):
+    path, manifest, cache, record, _ = virtualenv_bundle(tmp_path)
+    binding = PRUNE.bundle_checksum(path)
+    assert binding is not None
+    before = {target: target.read_bytes() for target in (path, manifest, cache, record)}
+    original_parse = ast.parse
+
+    def without_end_position(*args, **kwargs):
+        tree = original_parse(*args, **kwargs)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant):
+                setattr(node, missing, None)
+        return tree
+
+    with monkeypatch.context() as scoped:
+        patch_module_attribute(scoped, PRUNE, "ast", "parse", without_end_position)
+        assert ast.parse is original_parse
+        with pytest.raises(ValueError, match="virtualenv bundle checksum location is incomplete"):
+            PRUNE.refresh_bundle_checksum(path, binding)
+    assert ast.parse is original_parse
+    assert {target: target.read_bytes() for target in before} == before
