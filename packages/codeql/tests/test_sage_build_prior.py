@@ -29,6 +29,18 @@ def _isolated_rowmac_key(tmp_path):
         yield
 
 
+@pytest.fixture
+def _owned_sage_prior_key_metadata(
+    _isolated_cache_mac_key, _isolated_rowmac_key, tmp_path,
+):
+    from pathlib import Path
+    import os
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield
+
+
 def _stamped_row(repo_path, cmd="make all", languages="cpp"):
     """A build-reliability row shaped like store_codeql_build_reliability's.
 
@@ -102,6 +114,7 @@ def _run_with_row(agent, row, verify=None):
 
 
 class TestSageBuildPrior:
+    @pytest.mark.usefixtures("_owned_sage_prior_key_metadata")
     def test_verified_row_drives_sage_prior_build(self, tmp_path):
         """MAC verifies → the recalled command becomes the BuildSystem."""
         agent = _agent(tmp_path)
@@ -112,6 +125,7 @@ class TestSageBuildPrior:
         assert lang_map["cpp"].type == "sage_prior"
         assert lang_map["cpp"].command == "make all"
 
+    @pytest.mark.usefixtures("_owned_sage_prior_key_metadata")
     def test_unverified_row_never_executes_and_hints_operator(self, tmp_path):
         """MAC fails → no sage_prior BuildSystem; one warning names the
         command and points at --build-command."""
@@ -130,6 +144,7 @@ class TestSageBuildPrior:
         assert len(hints) == 1, messages
         assert "make all" in hints[0]
 
+    @pytest.mark.usefixtures("_owned_sage_prior_key_metadata")
     def test_unstamped_legacy_row_demotes_to_hint(self, tmp_path):
         """A row with no MAC token at all takes the same demote path."""
         agent = _agent(tmp_path)
@@ -146,6 +161,7 @@ class TestSageBuildPrior:
             for m in messages
         ), messages
 
+    @pytest.mark.usefixtures("_owned_sage_prior_key_metadata")
     def test_foreign_repo_row_demotes_to_hint(self, tmp_path):
         """A row MAC-minted while analysing repo A must never drive a
         build in repo B — the rows live in the global methodology
