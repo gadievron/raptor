@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from core.dataflow.cvefix_pipeline import generate_corpus_for_pair
+from core.dataflow.cvefix_pipeline import _generate_corpus_for_pair
 
 
 def _loc(uri: str, line: int, snippet: str, msg: str) -> dict:
@@ -49,7 +49,7 @@ def test_pipeline_drives_codeql_then_labels(tmp_path: Path):
         str(after_db): _sarif("stmt.execute(Sanitizer.clean(sql))", 22),   # fixed; still flagged
     })
 
-    pairs = generate_corpus_for_pair(
+    pairs = _generate_corpus_for_pair(
         before_db, after_db, ["java/sql-injection"],
         cve_id="CVE-2021-9999", cwe="CWE-89", labeled_at="2026-05-25",
         out_dir=tmp_path / "out", fix_touched_files={"Foo.java"},
@@ -80,7 +80,7 @@ def test_pipeline_localizes_to_fix_touched_files(tmp_path: Path):
         str(after_db): after,
     })
 
-    pairs = generate_corpus_for_pair(
+    pairs = _generate_corpus_for_pair(
         before_db, after_db, ["java/sql-injection"],
         cve_id="CVE-X", cwe="CWE-89", labeled_at="2026-05-25",
         out_dir=tmp_path / "out", fix_touched_files={"Foo.java"},
