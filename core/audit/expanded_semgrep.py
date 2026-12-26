@@ -309,7 +309,7 @@ def _translate_finding(
     return mapped, False
 
 
-def expanded_location_key(finding: dict[str, Any]) -> tuple[int, ...]:
+def _expanded_location_key(finding: dict[str, Any]) -> tuple[int, ...]:
     """Identity in the expanded view, never coordinates in the original file."""
     from core.sarif.parser import _coerce_line
     return tuple(max(_coerce_line(finding.get(key)) or 0, 0) for key in (
@@ -319,7 +319,7 @@ def expanded_location_key(finding: dict[str, Any]) -> tuple[int, ...]:
 
 def expanded_finding_key(finding: dict[str, Any]) -> tuple[Any, ...]:
     """Deduplicate repeated reports, retaining distinct expanded occurrences."""
-    return (finding["rule_id"], finding["file"], finding["line"], expanded_location_key(finding))
+    return (finding["rule_id"], finding["file"], finding["line"], _expanded_location_key(finding))
 
 
 def _translate_file_findings(
@@ -608,7 +608,7 @@ def findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
     for f in findings:
         rule_id = f.get("rule_id") or "(unnamed)"
         rule_index.add(emit.minimal_rule(rule_id))
-        point = expanded_location_key(f)
+        point = _expanded_location_key(f)
         properties = {"expanded_view": True, "expanded_line": point[0]}
         for key, value in zip(("expanded_column", "expanded_line_end", "expanded_column_end"), point[1:]):
             if value:
