@@ -212,6 +212,43 @@ jobs:
             "--deselect=core/security/tests/test_private_key_store.py::test_private_leaf_mode_drift_refuses_without_a_directory_change" \
             "--deselect=core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_threaded_large_appends_never_interleave" \
             "--deselect=core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_cross_process_large_appends_never_interleave" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-start]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-join]" \
+            "--deselect=core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_positive_control" \
             "--deselect=core/coverage/tests/test_journal_checkpoint.py::TestForeignAppenderAcrossCheckpoint::test_appender_blocked_across_swap_lands_in_live_journal" \
             "--deselect=core/coverage/tests/test_journal_slim_clean.py::TestSidecarLockProbes::test_concurrent_slim_walks_offsets_and_stubs_hold" \
             "--deselect=core/run/tests/test_resume_state_provenance.py::TestKeyHandling::test_unusable_key_degrades_to_unstamped" \
@@ -1041,6 +1078,43 @@ jobs:
           selectors=(
             "core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_threaded_large_appends_never_interleave"
             "core/coverage/tests/test_journal_append.py::TestConcurrentAppend::test_cross_process_large_appends_never_interleave"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-RuntimeError-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-KeyboardInterrupt-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[False-SystemExit-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-RuntimeError-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-KeyboardInterrupt-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-0-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-1-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-start]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_boundary_retires_threads[True-SystemExit-7-join]"
+            "core/coverage/tests/test_journal_append_thread_ownership.py::test_native_worker_positive_control"
           )
           rc=0
           index=0
@@ -1067,7 +1141,7 @@ jobs:
           root = Path(sys.argv[1])
           selectors = sys.argv[2:]
           pids = (root / "pytest-journal-append-fresh-pids.txt").read_text().splitlines()
-          assert len(pids) == len(set(pids)) == len(selectors) == 2
+          assert len(pids) == len(set(pids)) == len(selectors) == 39
           assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
           for index, selector in enumerate(selectors):
               module, *classes, name = selector.split("::")
@@ -1629,7 +1703,7 @@ jobs:
           for index in {0..0}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-slim-fresh-${index}.xml")
           done
-          for index in {0..1}; do
+          for index in {0..38}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-journal-append-fresh-${index}.xml")
           done
           for index in {0..41}; do

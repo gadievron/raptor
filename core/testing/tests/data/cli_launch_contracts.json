@@ -113,7 +113,7 @@
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "07d87a49a2984b4b7be526c563900d4623d4422ef2cce1e005db616f480c4215",
+    ".github/tests/test_scheduled_ci_provisioning.py": "32e46964ac157178b077bc48ff30f6e26937437172d1d10d7018464ccb0f7c17",
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
