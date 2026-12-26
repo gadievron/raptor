@@ -416,7 +416,7 @@ _TELEMETRY_READERS = {
     ("core/audit/check_trace.py", "write_check_results"):
         "report-only checker and claim observations; verifies run-bound rows to exclude"
         " forged or replayed provenance, grants no verdict authority",
-    ("core/audit/record.py", "load_verified_audit_log"):
+    ("core/audit/record.py", "_load_verified_audit_log_disclosed"):
         "the strict loader implementation itself",
     ("core/audit/record.py", "load_audit_log"):
         "the tolerant loader delegating to the disclosed"

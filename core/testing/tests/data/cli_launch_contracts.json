@@ -161,7 +161,7 @@
     "core/audit/tests/test_audit_cli_terminal_scrub.py": "7730f14bd1fe375c64686833cc09e4b579f389bf353288cca6136ceaaaaa4991",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
     "core/audit/tests/test_audit_forecast_cli.py": "96950f8a48bfe3bcabac0fb2b178ad50a06c60bde77dd477ed30f7e377bb403d",
-    "core/audit/tests/test_audit_log_authority.py": "4e8d2a08370e6842f89be0f0b60ab3cd265bbe2924f37ab0a3e2707ba028fb8b",
+    "core/audit/tests/test_audit_log_authority.py": "976d6d265881fb6b8ccb976a018cc8e5ecddb98c636f7e8635327e308a81acb8",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "87bece7c74dc2909caa960aa0a822413fd738f4affaae47909daec1d04863334",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
     "core/audit/tests/test_auto_siblings.py": "adf1927719495b95bf0b60e570aaf8a242f2f6d3e3d49eec591e48736dec26cf",
