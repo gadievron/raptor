@@ -10,7 +10,7 @@ from core.dataflow.sanitizer_cut_parity import (
     parity_criterion_met,
 )
 from core.dataflow.sanitizer_cut_parity_report import (
-    build_baseline_records,
+    _build_baseline_records,
     build_baseline_summary,
     render_baseline_report,
 )
@@ -26,18 +26,18 @@ def _flag_on(monkeypatch):
 
 class TestBaselineRecords:
     def test_all_fixtures_resolve_to_records(self):
-        records = build_baseline_records()
+        records = _build_baseline_records()
         assert len(records) == 7
         assert all(r.label in (LABEL_SHOULD_SUPPRESS,
                                LABEL_SHOULD_NOT_SUPPRESS) for r in records)
 
     def test_validator_fixture_lexical_suppresses(self):
-        records = {r.finding_id: r for r in build_baseline_records()}
+        records = {r.finding_id: r for r in _build_baseline_records()}
         # The guard-and-exit validator fixture: lexical fires.
         assert records["validator_guard_safe"].lexical_suppressed is True
 
     def test_sanitizer_cut_safe_value_bound_suppresses(self):
-        records = {r.finding_id: r for r in build_baseline_records()}
+        records = {r.finding_id: r for r in _build_baseline_records()}
         r = records["sanitizer_cut_safe"]
         assert r.value_bound_verdict == VERDICT_SUPPRESS
         assert r.value_bound_suppressed is True
@@ -45,12 +45,12 @@ class TestBaselineRecords:
         assert r.lexical_suppressed is False
 
     def test_helper_fixture_inter_proc_suppresses(self):
-        records = {r.finding_id: r for r in build_baseline_records()}
+        records = {r.finding_id: r for r in _build_baseline_records()}
         # Phase 14 inter-proc binding should make the helper case suppress.
         assert records["sanitizer_cut_helper"].value_bound_suppressed is True
 
     def test_wrong_variable_not_suppressed(self):
-        records = {r.finding_id: r for r in build_baseline_records()}
+        records = {r.finding_id: r for r in _build_baseline_records()}
         assert records["sanitizer_cut_wrong_variable"].value_bound_suppressed \
             is False
 
@@ -79,7 +79,7 @@ class TestBaselineSummary:
 
 
 def test_structural_fixture_profiles_are_explicit():
-    records = {record.finding_id: record for record in build_baseline_records()}
+    records = {record.finding_id: record for record in _build_baseline_records()}
     for name in ("sanitizer_cut_safe", "sanitizer_cut_wrong_variable", "sanitizer_cut_helper"):
         assert records[name].cwe == "CWE-22"
     assert records["validator_guard_safe"].cwe == "CWE-79"
