@@ -189,6 +189,13 @@ def inventory(root: Path, paths: list[str]) -> list[dict]:
             row["path"][:-3].replace("/", ".") + "." + row["scope"]
             for row in rows if row["scope"]
         }
+        # Direct scripts-directory imports use a bare Python module name.
+        # Retain the canonical source name as well as that import spelling.
+        for row in rows:
+            if row["scope"] and row["path"].startswith(".github/scripts/"):
+                module = row["path"][len(".github/scripts/"):-3]
+                if module.isidentifier():
+                    discovered.add(module + "." + row["scope"])
         if discovered <= helpers:
             return rows
         added = discovered - helpers
@@ -226,9 +233,12 @@ def source_witnesses(root: Path, paths: list[str], rows: list[dict]) -> dict[str
                 modules.append(module)
                 modules.extend(module + "." + item.name for item in node.names)
             for module in modules:
-                for candidate in (module.replace(".", "/") + ".py",
-                                  module.replace(".", "/") + "/__init__.py"):
-                    if (candidate in available and candidate not in witnessed
-                            and ("test" in candidate or candidate.startswith(("core/testing/", ".github/")))):
-                        pending.add(candidate)
+                # Cover both sources on a root/scripts name collision. These
+                # are static dependency candidates, not runtime import grants.
+                for prefix in ("", ".github/scripts/"):
+                    for candidate in (prefix + module.replace(".", "/") + ".py",
+                                      prefix + module.replace(".", "/") + "/__init__.py"):
+                        if (candidate in available and candidate not in witnessed
+                                and ("test" in candidate or candidate.startswith(("core/testing/", ".github/")))):
+                            pending.add(candidate)
     return dict(sorted(witnessed.items()))

@@ -10,7 +10,6 @@ make the gate vacuous.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
@@ -30,11 +29,20 @@ _PROBE_PATH = "core/testing/tests/test_probe.py"
 
 @pytest.fixture(scope="module")
 def gate():
-    spec = importlib.util.spec_from_file_location(
-        "check_launch_contracts", _SCRIPT)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    import sys
+
+    original_sys_path = sys.path
+    try:
+        sys.path = [str(_SCRIPT.parent), *original_sys_path]
+        import check_launch_contracts as module
+    finally:
+        sys.path = original_sys_path
+    if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_launch_contracts resolved outside the repository")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("check_launch_contracts has a foreign import origin")
+    return module
 
 
 def _tree(tmp_path: Path) -> tuple[Path, list[str]]:
@@ -355,3 +363,15 @@ def test_tracked_paths_keeps_root_and_scrubs_only_git_environment(
                            'check': True, 'timeout': 60, 'env': preserved})]
         assert calls[0][1]['env'] is not inherited
         assert inherited == original
+
+
+def test_normal_gate_import_keeps_root_under_check_loader(gate, tmp_path):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for root, label in ((first, "first"), (second, "second")):
+        source = root / "core/testing/cli_launch_inventory.py"
+        source.parent.mkdir(parents=True)
+        source.write_text("ROOT_LABEL = " + repr(label) + "\n")
+    assert gate._load_inventory_module(first).ROOT_LABEL == "first"
+    assert gate._load_inventory_module(second).ROOT_LABEL == "second"
+    assert gate._load_inventory_module(first).ROOT_LABEL == "first"

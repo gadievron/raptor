@@ -34,7 +34,7 @@
     ".github/scripts/run_sandbox_wrapper_tests.py": "9ae051589d1b58164dbbc07078c5a25459db6ca3ab8de01610a027a7d7de765a",
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
-    ".github/scripts/tests/test_check_launch_contracts.py": "a13612a3c3af0ece74a818e8515346e02bbccdb86f42aca52449952a3efcf501",
+    ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
     ".github/scripts/tests/test_ci_cache_key.py": "5d57029667aabdbbc415555767b92b2fbb615d7810ee38402900003a7b26f089",
@@ -705,7 +705,7 @@
     "core/testing/__init__.py": "f2bc310e8e120d06204d7bd5782a90f1be31122d4adf541b354782ffafd4b695",
     "core/testing/asan.py": "571e2aed822b204cf125293430ac988c3ead9bff49696881a0d5a702894cf88c",
     "core/testing/audit_shutdown.py": "e3195bbfe1e0a887092edfa282323bb9fe8953a99a5e3f3b0405d99f6a09f0b5",
-    "core/testing/cli_launch_inventory.py": "b8a8fa0b5ade59daf04aa33ee7fd8fc4566f40bf000a77bcec482580bd9dae67",
+    "core/testing/cli_launch_inventory.py": "6e0508d553fe8031371c9f666332defa1943ed3a4a26640f3bad055d4d84302e",
     "core/testing/expected_crash.py": "ad4e2a879ad1d0c0c936cc4959ecc93e1d8e65f9eaa8f28ad1a897df1ee81852",
     "core/testing/fds.py": "8a0e1e43e0ccbf582bd45f9965013b5b03b4af5f48453c676fa5e07786e2487f",
     "core/testing/git_hermeticity.py": "ed1c1ae8ad74ba48645fb36ffb75a52923ea41e45523c889c26180db5cbc7c39",
@@ -777,7 +777,7 @@
     "core/testing/tests/test_cli_handler_attachment_ownership.py": "a16d9ccc08d0d8f1651a3adf03d8000c6acc2c9ab92febf50ad5899ec9e268cb",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
-    "core/testing/tests/test_cli_launch_inventory.py": "0d90c452887a780389ed792984c4ab9faa672206aa4549a0af2515dff482e606",
+    "core/testing/tests/test_cli_launch_inventory.py": "4eea23097acacca86471c5e4f0df0fa691e228c59267f672fd63d6edba369d85",
     "core/testing/tests/test_cli_launch_ownership.py": "c9d854b34eaa4f3956fb980d35a494625593f4efeb561dbd2a1e934d831e6088",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
@@ -1388,7 +1388,24 @@
     ".github/tests/test_frame_preparation_process_isolation.py": "78729502dec8b6694bb2ddf7a46bc76924c69ee02e8dbde4c311239acc8d7b04",
     ".github/tests/test_direct_loader_process_isolation.py": "f6b3ee90565275871c58c33344c7f32054a281a85adc9724375073f1de728cca",
     ".github/tests/test_key_metadata_process_isolation.py": "f9190650e5f728ab36d3ec4c4c3c84f600c5917976180a8d183d62659847e452",
-    "core/security/tests/test_descriptor_association_publication.py": "a7d58ea44539a66e30447f70c58e36c0fc4e95b5a9df4cd499bac1de92c879bb"
+    "core/security/tests/test_descriptor_association_publication.py": "a7d58ea44539a66e30447f70c58e36c0fc4e95b5a9df4cd499bac1de92c879bb",
+    ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
+    ".github/scripts/check_canonical_json.py": "02c572ff26c89aebbeea1fb06474e7f61b3ed43e4c539da545bb8d8db5132277",
+    ".github/scripts/check_dead_public_exports.py": "9eab7ece16f0f9185c4d7b84f6b9219a5c5cee65dbb40d905d9d42872db9f3a7",
+    ".github/scripts/check_env_docs.py": "065cf16312fd73bb797d9890f8ae7b4769dabc7b56a1faf72210cb1555b8fa89",
+    ".github/scripts/ci_tool_requirement.py": "b78cd649cd86a2f7eb1fcf1b1123d58163330c3fcbab0fbc5468d697dd1943cd",
+    ".github/scripts/ci_workflow_yaml.py": "18c3cc1ff949f4dde1d64fa7965a9d356008498e6c19450b67108728ea649f09",
+    ".github/scripts/codeql_scope.py": "da429a77dc33555f47ec961646d4cf7c3de9039658e70ac662d822ff6e645e35",
+    ".github/scripts/compute_filters.py": "31f11ef84a42653589f8136e47e89e479054409d18e3ee19a6e1b224f68e499d",
+    ".github/scripts/junit_durations.py": "d3d6c9e8ca8b5c5a1fddf4d13c61e2ead3d4f6ef14919f211640c2d1b99d3321",
+    ".github/scripts/preflight_scope.py": "0f2b43b0d6038270957a8791713cf3ef2cc2328d840a6f4b40f33eb66dc97205",
+    ".github/scripts/pytest_workers.py": "1e9d8fd8dd98681b918bc3245b548254b72745d20ca6cdbd057ba9613faf96d3",
+    ".github/scripts/repo_invariant_scope.py": "7e7d78db9b0267b03a0f8390cd8da6ff8e37e2d0800c28178ce25821b5e5b865",
+    ".github/scripts/runtime_universe.py": "32e40a045708a19a6c797454398c674e3a7baf7a7ffb1c0088b0a04010d544f8",
+    ".github/scripts/sandbox_wrapper_tests.py": "14c52b3221ec35a3f8a7d2173adc34a201fc25ae9cc93ae9c8126f7a4d490755",
+    ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
+    ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
+    ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904"
   },
   "sites": [
     {
@@ -52112,14 +52129,6 @@
       "purpose": "Owned subprocess.run executes literal git ls-files --cached --others --exclude-standard at the checked root, captures output with check=True and timeout60. Read-only repository listing; no refs/index mutation or provider/backend."
     },
     {
-      "path": ".github/scripts/tests/test_check_launch_contracts.py",
-      "scope": "gate",
-      "signature": "a6c9739e4e9dd3a0f8c2990e62e208c611ac5bd09ea892f357b3901fd398da2e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Module-scoped fixture loads the exact local closure checker by importlib.util into an unpublished module object; synthetic trees and copied inventory source remain under tmp_path and all closure calls are in-process. No child/provider/backend or standalone isolation claim."
-    },
-    {
       "path": ".github/tests/test_conftest_backend_env_scrub.py",
       "scope": "_env_after_conftest_import",
       "signature": "a5ed801f694150b39734903cce6a694ce3adcb52945f7f173b13db24989a0c60",
@@ -54326,6 +54335,1302 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the fixed Python -B -S descriptor-publication worker with bounded captured stdout/stderr, stdin DEVNULL and original process-group timeout/reaping. The worker imports original metadata source, schedules a cold module import and checks exact association/refusal identities; it creates no key, opens no protected material, and starts no native/helper/provider target."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "_catalogue_for",
+      "signature": "60c9119c74c5ff268d4a31591b169a9a431f02ac4a83040b26d5bec11fd643d3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:_catalogue_for: Calls the unchanged root-under-check inventory-module loader on the original owned source tree; no canonical-root cache substitution, CLI main, child process or standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_matching_tree_is_closed",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_matching_tree_is_closed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_matching_tree_is_closed",
+      "signature": "a46b73130aa94f8e32189ffc20b758fd31cb8935853375649f8901eff6649692",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_matching_tree_is_closed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_new_launch_site_is_unclassified",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_new_launch_site_is_unclassified: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_new_launch_site_is_unclassified",
+      "signature": "3422e13e7c2ad5561b8e2a032ae71d7cc8b2d810f318199c10142bb52096c401",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_new_launch_site_is_unclassified: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_removed_launch_site_is_retired",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_removed_launch_site_is_retired: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_removed_launch_site_is_retired",
+      "signature": "a46b73130aa94f8e32189ffc20b758fd31cb8935853375649f8901eff6649692",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_removed_launch_site_is_retired: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_witness_content_drift_is_reported",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_witness_content_drift_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_witness_content_drift_is_reported",
+      "signature": "a46b73130aa94f8e32189ffc20b758fd31cb8935853375649f8901eff6649692",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_witness_content_drift_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_new_witness_file_is_reported",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_new_witness_file_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_new_witness_file_is_reported",
+      "signature": "be9e5ad8310838129a974d0f716f393f556908cefae4a94c90e83c2f050b48cf",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_new_witness_file_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_shell_router_drift_is_reported",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_shell_router_drift_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_shell_router_drift_is_reported",
+      "signature": "b2b0e285cff8915cbfe1c8c43d21856e5a4419e02a6999c6df6da1bc8ab62e44",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_shell_router_drift_is_reported: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_non_bash_shell_routers_are_reviewed",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_non_bash_shell_routers_are_reviewed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_non_bash_shell_routers_are_reviewed",
+      "signature": "5a7203c3ba430a89d00967fa4c4fb4a95853f70e19463be2a7621ea44fdac5cc",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_non_bash_shell_routers_are_reviewed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_undecodable_router_fails_closed",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_undecodable_router_fails_closed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_undecodable_router_fails_closed",
+      "signature": "6d603c5e58cde4dbeb3f1ccccb6d064414ec4f80ab122055b1821eede64099ff",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_undecodable_router_fails_closed: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_unknown_contract_and_empty_purpose_are_rejected",
+      "signature": "eea3148994a8d668f921e13350af7f2192a4309a874870da181b482a0e7e8fa1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_unknown_contract_and_empty_purpose_are_rejected: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_unknown_contract_and_empty_purpose_are_rejected",
+      "signature": "a46b73130aa94f8e32189ffc20b758fd31cb8935853375649f8901eff6649692",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_unknown_contract_and_empty_purpose_are_rejected: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_missing_catalogue_is_a_usage_error",
+      "signature": "351f0fb59c5c43f63e1d258fdcce6e328b6c6cf29124945fe046f4167c613dc4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_missing_catalogue_is_a_usage_error: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_live_tree_closure_is_green",
+      "signature": "b68093ec23740932bbf3d093162f5ec59e06da2b8bde6b3d57e8299f8e262576",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_live_tree_closure_is_green: Existing slow live-tree closure calls the reviewed gate Git-listing or root-specific inventory helper. Real Git/full-repository operation remains separate and is not qualified by synthetic author controls; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_live_tree_closure_is_green",
+      "signature": "e6b62ad6a193bb7a652832cad2a9f90ddbc8a0c1f0c98902c41ee098d14a39b0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_live_tree_closure_is_green: Existing slow live-tree closure calls the reviewed gate Git-listing or root-specific inventory helper. Real Git/full-repository operation remains separate and is not qualified by synthetic author controls; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_tracked_paths_preserves_nul_delimited_names",
+      "signature": "1fbfaccf71b8b8e79afa3c2f0bd0708ac1ab541a786a2eac3c70ff3776f10d0d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_tracked_paths_preserves_nul_delimited_names: Existing tracked-path/usage control calls the reviewed gate with its original owned runner replacement and exact NUL, environment or error assertions. The production process factory and its source witness remain required; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_tracked_paths_keeps_sorted_unique_and_empty_listing",
+      "signature": "1fbfaccf71b8b8e79afa3c2f0bd0708ac1ab541a786a2eac3c70ff3776f10d0d",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_tracked_paths_keeps_sorted_unique_and_empty_listing: Existing tracked-path/usage control calls the reviewed gate with its original owned runner replacement and exact NUL, environment or error assertions. The production process factory and its source witness remain required; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_tracked_paths_rejects_non_utf8",
+      "signature": "1fbfaccf71b8b8e79afa3c2f0bd0708ac1ab541a786a2eac3c70ff3776f10d0d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_tracked_paths_rejects_non_utf8: Existing tracked-path/usage control calls the reviewed gate with its original owned runner replacement and exact NUL, environment or error assertions. The production process factory and its source witness remain required; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_non_utf8_listing_is_a_usage_error",
+      "signature": "351f0fb59c5c43f63e1d258fdcce6e328b6c6cf29124945fe046f4167c613dc4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_non_utf8_listing_is_a_usage_error: Existing tracked-path/usage control calls the reviewed gate with its original owned runner replacement and exact NUL, environment or error assertions. The production process factory and its source witness remain required; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_pin_diagnostics_retain_sorted_reviewed_current_and_missing",
+      "signature": "a144bd4fddb282bf0c2ecd1fcebbdedc1bd76ffa0d126fcd951db2fd7c95bd51",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_pin_diagnostics_retain_sorted_reviewed_current_and_missing: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_router_diagnostics_show_reviewed_current_and_missing",
+      "signature": "4256577ccca6557d12ae93debfdfe71a41652791c0314169258acd774f68a23d",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_router_diagnostics_show_reviewed_current_and_missing: Existing synthetic-root closure or diagnostics control delegates through the reviewed in-process gate/library helper. Retain the root-under-check loader, original source/witness/refusal assertions and all production process contracts; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_tracked_paths_keeps_root_and_scrubs_only_git_environment",
+      "signature": "1fbfaccf71b8b8e79afa3c2f0bd0708ac1ab541a786a2eac3c70ff3776f10d0d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_tracked_paths_keeps_root_and_scrubs_only_git_environment: Existing tracked-path/usage control calls the reviewed gate with its original owned runner replacement and exact NUL, environment or error assertions. The production process factory and its source witness remain required; no standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_normal_gate_import_keeps_root_under_check_loader",
+      "signature": "b6457a4b9482b79e93c59066cd65b5f06a3e35c1fce5a67f98e835a6dd92b143",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_normal_gate_import_keeps_root_under_check_loader: Calls the unchanged root-under-check inventory-module loader on the original owned source tree; no canonical-root cache substitution, CLI main, child process or standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "test_normal_gate_import_keeps_root_under_check_loader",
+      "signature": "9ddeba7976ec38a5d767c5892ba903e7414f3ab0fd3588314e3bb0e252f99910",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:test_normal_gate_import_keeps_root_under_check_loader: Calls the unchanged root-under-check inventory-module loader on the original owned source tree; no canonical-root cache substitution, CLI main, child process or standalone-isolation claim."
+    },
+    {
+      "path": ".github/scripts/corpus_label_scope.py",
+      "scope": "main",
+      "signature": "190d26010cbdebced912bca9d00b24885348aced3e5931ac5f5595fa579da3ef",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/corpus_label_scope.py:main: Existing workflow corpus selector delegates immutable PR/merge-group history to the reviewed changed-path producer; unknown/non-PR inputs preserve full selection, and the original linter argv/status factory stays separate. Exact added call: changed_paths(repo, os.environ.get('BASE_SHA', '')). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/preflight_scope.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/preflight_scope.py:: Existing __main__ entry delegates to the original selector main; Existing preflight selector delegates the requested immutable base to the reviewed changed-path producer, refuses unknown history and preserves filename validation, optional run behavior and original outputs. Exact added call: main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/preflight_scope.py",
+      "scope": "main",
+      "signature": "d7455689998ece92cb6671e7b3ff74f250f8511705fa572cd58163fd13212b9d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/preflight_scope.py:main: Existing preflight selector delegates the requested immutable base to the reviewed changed-path producer, refuses unknown history and preserves filename validation, optional run behavior and original outputs. Exact added call: changed_paths(repo, args.base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/repo_invariant_scope.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/repo_invariant_scope.py:: Existing __main__ entry delegates to the original selector main; Existing invariant selector delegates push/PR/merge history to the reviewed changed-path producer and preserves complete event-family fallbacks and appended execution flags. Exact added call: main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/repo_invariant_scope.py",
+      "scope": "main",
+      "signature": "190d26010cbdebced912bca9d00b24885348aced3e5931ac5f5595fa579da3ef",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/repo_invariant_scope.py:main: Existing invariant selector delegates push/PR/merge history to the reviewed changed-path producer and preserves complete event-family fallbacks and appended execution flags. Exact added call: changed_paths(repo, os.environ.get(\"BASE_SHA\", \"\")). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/ruff_scope.py",
+      "scope": "main",
+      "signature": "190d26010cbdebced912bca9d00b24885348aced3e5931ac5f5595fa579da3ef",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ruff_scope.py:main: Existing Ruff selector delegates event history to the reviewed changed-path producer and preserves full fallback, filename-safe NUL output and original required selection flags. Exact added call: changed_paths(repo, os.environ.get('BASE_SHA', '')). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/sandbox_wrapper_scope.py",
+      "scope": "main",
+      "signature": "5083930915465bd140a20ddadc3c1b0a0af9c57d504f64da7947eddbad320e17",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/sandbox_wrapper_scope.py:main: Existing wrapper selector validates registration before reviewed history lookup and preserves full/affected platform selection, required outputs and optional summary failure policy; selecting cases is not executing them. Exact added call: changed_paths(repo, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_caps_count_entries_not_rename_names",
+      "signature": "e7f5e74e31ec8390f0f28940a99e5c9ba09c312f57f5e558853cdf00e7e4d6fe",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_caps_count_entries_not_rename_names: Owned API rows distinguish entry caps from rename-name counts; retain both cap refusal and below-cap complete list with the existing _gh replacement. Exact added call: producer.changed_files(context(event)). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_cli_cap_removes_stale_list_without_publishing",
+      "signature": "d89fe0a02f2ff352c70cc2bb731257e4b772ca204144bfeb399cb1b11c8dfbf4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_cli_cap_removes_stale_list_without_publishing: Owned capped API response must delete the stale list and leave selection output empty; retain the exact in-process main status and _gh replacement. Exact added call: producer.main([\"--out\", str(target)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_cli_failures_remain_failures_without_scoped_output",
+      "signature": "d89fe0a02f2ff352c70cc2bb731257e4b772ca204144bfeb399cb1b11c8dfbf4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_cli_failures_remain_failures_without_scoped_output: Owned transport/parse/missing-verified failures preserve their original status and withhold the entire list/output; the API boundary is replaced or forbidden. Exact added call: producer.main([\"--out\", str(target)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_cli_success_keeps_names_and_escapes_diagnostic_controls",
+      "signature": "d89fe0a02f2ff352c70cc2bb731257e4b772ca204144bfeb399cb1b11c8dfbf4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_cli_success_keeps_names_and_escapes_diagnostic_controls: Owned metadata-only API response preserves raw filename bytes in the output file and escapes diagnostic controls; original _gh replacement and exact output assertion remain. Exact added call: producer.main([\"--out\", str(target)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_compare_pages_never_escape_cap",
+      "signature": "31eb7e6567c7e6c1da6a849687bca54270920dfbc97712e9c42ac6b52017f711",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_compare_pages_never_escape_cap: Owned compare pages are counted together; a total at the cap retains unknown scope rather than a partial list, with the original _gh replacement. Exact added call: producer.changed_files(context()). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_diagnostic_io_failure_does_not_change_scope_or_primary_status",
+      "signature": "d89fe0a02f2ff352c70cc2bb731257e4b772ca204144bfeb399cb1b11c8dfbf4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_diagnostic_io_failure_does_not_change_scope_or_primary_status: Owned success/transport-error responses and a refusing diagnostic print preserve original selection and primary status; the API boundary remains the original _gh replacement. Exact added call: producer.main([\"--out\", str(target)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_invalid_metadata_never_publishes_a_prefix",
+      "signature": "31eb7e6567c7e6c1da6a849687bca54270920dfbc97712e9c42ac6b52017f711",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_invalid_metadata_never_publishes_a_prefix: Owned malformed metadata refuses the complete result instead of publishing a prefix; retain original API stub and shape cases. Exact added call: producer.changed_files(context()). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_missing_files_object_keeps_existing_empty_list_fallback",
+      "signature": "31eb7e6567c7e6c1da6a849687bca54270920dfbc97712e9c42ac6b52017f711",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_missing_files_object_keeps_existing_empty_list_fallback: Owned unavailable metadata keeps the existing empty-list fallback; no real API call is supplied by the stub. Exact added call: producer.changed_files(context()). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_pr_pages_preserve_names_and_use_read_only_projection",
+      "signature": "70584599bbebc43541bf6ec0acef0b20bc0ac7283b2aef535d3a1660cd034c4c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_pr_pages_preserve_names_and_use_read_only_projection: Owned paginated PR JSON preserves filenames and rename predecessors and asserts the exact read-only API projection through the _gh recorder. Exact added call: producer.changed_files(context(\"pull_request\")). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_protected_api_stops_propagate_unchanged",
+      "signature": "d89fe0a02f2ff352c70cc2bb731257e4b772ca204144bfeb399cb1b11c8dfbf4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_protected_api_stops_propagate_unchanged: Owned KeyboardInterrupt/SystemExit from _gh retain original exception identity and leave list/output unpublished; no actual API process is run by this fixture. Exact added call: producer.main([\"--out\", str(target)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_unknown_scope_does_not_fetch",
+      "signature": "5b1cbe5f24f306b5ce4bbae3fa3e220662aa52738f13651bea2c38bfa9993e39",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_unknown_scope_does_not_fetch: Unknown event/base combinations must return unknown scope without touching the API; the original callback fails if reached. Exact added call: producer.changed_files(env). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_unrepresentable_name_discards_whole_list",
+      "signature": "31eb7e6567c7e6c1da6a849687bca54270920dfbc97712e9c42ac6b52017f711",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_unrepresentable_name_discards_whole_list: Owned unrepresentable filename metadata discards the entire list; original entry validation and _gh stub remain. Exact added call: producer.changed_files(context()). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "test_verified_comparison_is_reused_without_fetch",
+      "signature": "5b1cbe5f24f306b5ce4bbae3fa3e220662aa52738f13651bea2c38bfa9993e39",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_verified_comparison_is_reused_without_fetch: Owned retained comparison file is reused without an API retry and still obeys the cap; the original API callback fails if reached. Exact added call: producer.changed_files(env). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_case_insensitive_pathspec_setting_retains_git_selection",
+      "signature": "1a56f0b290dbd7d97cfdc7d550d51d619237722682aa9c9d33d6254b1299d40a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_case_insensitive_pathspec_setting_retains_git_selection: Read the owned case-distinct Git index under GIT_ICASE_PATHSPECS; compare the original per-path protocol or preserve its exact Git refusal, retaining bounded ls-tree argv. Exact added call: image.should_build(repo, 'push', 'a' * 64). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_case_insensitive_pathspec_setting_retains_git_selection",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_case_insensitive_pathspec_setting_retains_git_selection: Read the owned case-distinct Git index under GIT_ICASE_PATHSPECS; compare the original per-path protocol or preserve its exact Git refusal, retaining bounded ls-tree argv. Exact added call: image.fingerprint(repo, 'HEAD'); image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_failed_publish_is_retried_after_unrelated_push",
+      "signature": "5b3ffa0c48f3a4d7cb5d7979854e8a3283907b8c82545f75b55fd447302e1f83",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_failed_publish_is_retried_after_unrelated_push: Compare the retained published fingerprint with an owned image-input commit followed by an unrelated documentation commit; preserve retry versus identical-input decisions. Exact added call: image.should_build(repo, 'push', image.fingerprint(repo, 'HEAD')). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_failed_publish_is_retried_after_unrelated_push",
+      "signature": "924c5e0f9d71459152f2c9d0831a01b7654262ac9a9238408b31a98bca1672ac",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_failed_publish_is_retried_after_unrelated_push: Compare the retained published fingerprint with an owned image-input commit followed by an unrelated documentation commit; preserve retry versus identical-input decisions. Exact added call: image.should_build(repo, 'push', published). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_failed_publish_is_retried_after_unrelated_push",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_failed_publish_is_retried_after_unrelated_push: Compare the retained published fingerprint with an owned image-input commit followed by an unrelated documentation commit; preserve retry versus identical-input decisions. Exact added call: image.fingerprint(repo, 'HEAD'); image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_fingerprint_matches_original_git_protocol",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_fingerprint_matches_original_git_protocol: Fingerprint the owned committed tree across ordinary/overlapping/unusual-name/mode/symlink/gitlink/pathspec shapes; compare the original per-path Git protocol and retain exact bounded-command assertions. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_full_push_range_and_rename_keep_both_paths",
+      "signature": "e30adfd5d72c4a499b303a979f2af795a2c0b2bd026f47c5be94db2c49a64795",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_full_push_range_and_rename_keep_both_paths: Diff an owned multi-commit push containing a rename; retain both old/new names and the earlier changed path. Exact added call: changes.changed_paths(repo, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_image_inputs_not_audit_or_test_changes",
+      "signature": "44c817ec3aec0ae9d65f33d21fd88c0ccdd59107b8103cf9a9fcca9712f32691",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_image_inputs_not_audit_or_test_changes: Fingerprint and classify the parameterized owned committed input edit; retain exact image-input versus audit/test/documentation expectations. Exact added call: image.fingerprint(repo, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_image_inputs_not_audit_or_test_changes",
+      "signature": "92e8952d9c8595a03064dc3064ce11e3c240d610054959b890ed06a72436ac4c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_image_inputs_not_audit_or_test_changes: Fingerprint and classify the parameterized owned committed input edit; retain exact image-input versus audit/test/documentation expectations. Exact added call: image.should_build(repo, 'push', image.fingerprint(repo, base)). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_image_scope_cli_skips_identical_inputs",
+      "signature": "79c3886614299714719fc080eadc7b4afea9b35a22a061509a6e00419dc34d4f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_image_scope_cli_skips_identical_inputs: Invoke the actual image selector entry with an owned scratch checkout and injected published fingerprint, asserting build=false output for identical Git inputs; no registry request. Exact added call: image.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_image_scope_cli_skips_identical_inputs",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_image_scope_cli_skips_identical_inputs: Invoke the actual image selector entry with an owned scratch checkout and injected published fingerprint, asserting build=false output for identical Git inputs; no registry request. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_large_pathspec_list_keeps_bounded_git_commands",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_large_pathspec_list_keeps_bounded_git_commands: Read the owned Dockerfile with 700 absent COPY paths; retain missing-input refusal and fixed-size fallback ls-tree command assertions. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_main_movement_only_supersedes_changed_image_inputs",
+      "signature": "1237c46092e3c2dce43654561e417be22d8217bb21fbabf58b0c0f1d28713375",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_main_movement_only_supersedes_changed_image_inputs: Compare an owned detached build commit against a local origin main ref after the parameterized edit; retain image-input supersession and empty-fingerprint exact-commit behavior. Exact added call: image.matches_main(repo, built_inputs). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_main_movement_only_supersedes_changed_image_inputs",
+      "signature": "4e745b66e954116db5f48ebed01f5db84abdf7739157cea441d63e210180bb56",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_main_movement_only_supersedes_changed_image_inputs: Compare an owned detached build commit against a local origin main ref after the parameterized edit; retain image-input supersession and empty-fingerprint exact-commit behavior. Exact added call: image.matches_main(repo, ''). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_main_movement_only_supersedes_changed_image_inputs",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_main_movement_only_supersedes_changed_image_inputs: Compare an owned detached build commit against a local origin main ref after the parameterized edit; retain image-input supersession and empty-fingerprint exact-commit behavior. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_history_and_fetch_failure_build",
+      "signature": "9b944b9bcf337c0fd69cc1b37e44044f6d7209fa34e9c036cc90e5fdcd73ad60",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_history_and_fetch_failure_build: Use the owned scratch checkout and injected CalledProcessError subprocess seam; preserve unknown-history None and conservative build decision without a real fetch. Exact added call: changes.changed_paths(repo, 'f' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_history_and_fetch_failure_build",
+      "signature": "e9a448e2448ae592d5aed9b8297200115a433e2a668c9b52dbf3382c1960b8df",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_history_and_fetch_failure_build: Use the owned scratch checkout and injected CalledProcessError subprocess seam; preserve unknown-history None and conservative build decision without a real fetch. Exact added call: image.should_build(repo, 'push', None). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_or_unmodelled_input_still_refuses_fingerprint",
+      "signature": "1a56f0b290dbd7d97cfdc7d550d51d619237722682aa9c9d33d6254b1299d40a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_or_unmodelled_input_still_refuses_fingerprint: Inspect the owned Dockerfile with missing/trailing-slash/wildcard COPY input; retain ValueError and conservative should-build refusal handling. Exact added call: image.should_build(repo, 'push', 'a' * 64). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_or_unmodelled_input_still_refuses_fingerprint",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_or_unmodelled_input_still_refuses_fingerprint: Inspect the owned Dockerfile with missing/trailing-slash/wildcard COPY input; retain ValueError and conservative should-build refusal handling. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_selector_source_refuses_publication",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_selector_source_refuses_publication: Inspect the owned committed checkout with selector source removed and local origin; retain --check-main exit 2 rather than publication. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_missing_selector_source_refuses_publication",
+      "signature": "fdcbb8986da477515dbec8c1d30a6e345a0fb5db4210a318cd150ce562cd2d8d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_missing_selector_source_refuses_publication: Inspect the owned committed checkout with selector source removed and local origin; retain --check-main exit 2 rather than publication. Exact added call: image.main(['--check-main']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_nul_diff_preserves_newlines_in_paths",
+      "signature": "e30adfd5d72c4a499b303a979f2af795a2c0b2bd026f47c5be94db2c49a64795",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_nul_diff_preserves_newlines_in_paths: Read the owned Git NUL-delimited diff and require the embedded-newline filename unchanged. Exact added call: changes.changed_paths(repo, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_publication_cannot_continue_when_main_cannot_be_verified",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_publication_cannot_continue_when_main_cannot_be_verified: Invoke --check-main in the owned checkout without verifiable origin main; preserve exit 2. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_publication_cannot_continue_when_main_cannot_be_verified",
+      "signature": "fdcbb8986da477515dbec8c1d30a6e345a0fb5db4210a318cd150ce562cd2d8d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_publication_cannot_continue_when_main_cannot_be_verified: Invoke --check-main in the owned checkout without verifiable origin main; preserve exit 2. Exact added call: image.main(['--check-main']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_registry_failure_does_not_suppress_build",
+      "signature": "9b0787d18f46c6eb3299e24976ecff6d0167f9ae2dc193b8ce5b57bb29637991",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_registry_failure_does_not_suppress_build: Use the injected opener raising HTTPException and the owned scratch checkout; retain unknown published fingerprint and conservative build decision, with no registry traffic. Exact added call: image.should_build(repo, 'push', image.published_fingerprint()). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_removed_renamed_and_mode_changed_copy_inputs_build",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_removed_renamed_and_mode_changed_copy_inputs_build: Compare owned committed COPY inputs after delete/rename/executable-mode mutation; retain build-required decision. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_removed_renamed_and_mode_changed_copy_inputs_build",
+      "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_removed_renamed_and_mode_changed_copy_inputs_build: Compare owned committed COPY inputs after delete/rename/executable-mode mutation; retain build-required decision. Exact added call: image.should_build(repo, 'push', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_schedule_and_release_force_security_refresh",
+      "signature": "1aa7a1ede9371c088eaf583e63b46495fb9b0f3bc5d121b346e241d72c2b94a5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_schedule_and_release_force_security_refresh: Use the owned committed input fingerprint and retain push-identical false versus schedule/manual true decisions; non-push branches do not query a registry. Exact added call: image.should_build(repo, 'workflow_dispatch', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_schedule_and_release_force_security_refresh",
+      "signature": "9fd53ad0a6f9a41aa45e443f87d870c54a358dd3e44936ede12e992b38ba9ef0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_schedule_and_release_force_security_refresh: Use the owned committed input fingerprint and retain push-identical false versus schedule/manual true decisions; non-push branches do not query a registry. Exact added call: image.should_build(repo, 'schedule', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_schedule_and_release_force_security_refresh",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_schedule_and_release_force_security_refresh: Use the owned committed input fingerprint and retain push-identical false versus schedule/manual true decisions; non-push branches do not query a registry. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_schedule_and_release_force_security_refresh",
+      "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_schedule_and_release_force_security_refresh: Use the owned committed input fingerprint and retain push-identical false versus schedule/manual true decisions; non-push branches do not query a registry. Exact added call: image.should_build(repo, 'push', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_selector_comparison_errors_refuse_publication",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_selector_comparison_errors_refuse_publication: Invoke --check-main against the local scratch origin with only git diff --quiet injected to fail 128; retain exit 2 and allow other original local Git operations. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_selector_comparison_errors_refuse_publication",
+      "signature": "fdcbb8986da477515dbec8c1d30a6e345a0fb5db4210a318cd150ce562cd2d8d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_selector_comparison_errors_refuse_publication: Invoke --check-main against the local scratch origin with only git diff --quiet injected to fail 128; retain exit 2 and allow other original local Git operations. Exact added call: image.main(['--check-main']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_selector_copied_into_image_is_still_an_image_input",
+      "signature": "924c5e0f9d71459152f2c9d0831a01b7654262ac9a9238408b31a98bca1672ac",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_selector_copied_into_image_is_still_an_image_input: Fingerprint owned commits after copying the selector into the Dockerfile and changing its content; retain build-required decision. Exact added call: image.should_build(repo, 'push', published). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_selector_copied_into_image_is_still_an_image_input",
+      "signature": "e69801a1c68b001b2f439a672eef8a4deba9d620985fbc92f6386fada0ef8a47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_selector_copied_into_image_is_still_an_image_input: Fingerprint owned commits after copying the selector into the Dockerfile and changing its content; retain build-required decision. Exact added call: image.fingerprint(repo, 'HEAD'). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_unknown_history_builds",
+      "signature": "e30adfd5d72c4a499b303a979f2af795a2c0b2bd026f47c5be94db2c49a64795",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_unknown_history_builds: Use the parameterized empty/zero/malformed/option-shaped base; retain unknown-history None and conservative image build behavior. Exact added call: changes.changed_paths(repo, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_unknown_history_builds",
+      "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_unknown_history_builds: Use the parameterized empty/zero/malformed/option-shaped base; retain unknown-history None and conservative image build behavior. Exact added call: image.should_build(repo, 'push', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
+      "scope": "test_unresolved_dockerfile_forces_build",
+      "signature": "ef728326130d13b93fe1c79451f4dd58e05a7d098877c5885d3d0694ebf2bb8a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_unresolved_dockerfile_forces_build: Read the owned committed Dockerfile with unresolved variable COPY source; retain conservative build behavior rather than omitting that input. Exact added call: image.should_build(repo, 'push', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "scope": "test_full_event_range_survives_a_moving_main",
+      "signature": "085a9a1ccc7aae5f6cc308daaf6cd41804819d587940e42fa6db19d8cd1de517",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: Existing owned scratch Git history and moving main ref exercise the complete immutable PR/merge-group range and literal filename boundaries; original Git factory/source and selection assertions remain required. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "scope": "test_lint_preserves_filename_boundaries_and_failure_status",
+      "signature": "e4a0acf7a90e9aa166f9394c3fc96d1589d0115864878922d8d4901f701821d5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_lint_preserves_filename_boundaries_and_failure_status: Existing in-process corpus selector uses injected changes and subprocess argv recorder; retain literal filename/cache arguments, cwd/check policy, diagnostic escaping and original linter status without launching the linter. Exact added call: scope.main(['--lint', '--cache-dir', 'owned cache']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "scope": "test_no_work_never_starts_linter",
+      "signature": "efbfece9b4a94c9a188089ac314126d23e677bb0978d0aee9cbd5c05be2a4ca3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_no_work_never_starts_linter: Existing empty-selection control forbids the subprocess callback and retains successful no-work behavior; no linter invocation is supplied. Exact added call: scope.main(['--lint']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "scope": "test_non_pr_events_preserve_full_selection",
+      "signature": "085a9a1ccc7aae5f6cc308daaf6cd41804819d587940e42fa6db19d8cd1de517",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_non_pr_events_preserve_full_selection: Existing scheduled/manual/unknown event controls forbid event-range lookup and preserve full selection/output; no Git lookup or linter is authorized by this fixture. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "scope": "test_deliberate_and_unrecognised_runs_keep_full_checks",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_deliberate_and_unrecognised_runs_keep_full_checks: Existing schedule/manual/unknown event control forbids changed-path lookup and preserves every full-check output flag. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "scope": "test_event_diff_and_output_append",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_event_diff_and_output_append: Existing injected changed-path callback preserves exact repository/base arguments and appends the original complete scope-output fields; no Git producer is executed by this fixture. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "_registry_step",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:_registry_step: Existing owned scratch Git registry mutation/commit helper calls the selector with the original merge-group base; retain platform/count/fallback assertions and original Git factories, without a standalone claim. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_absent_optional_summary_keeps_selection",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_absent_optional_summary_keeps_selection: Existing owned registry/change fixture preserves required selection output when the optional summary is absent; the original summary callback must not open. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_cli_always_runs_census_but_skips_unrelated_platform_work",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_cli_always_runs_census_but_skips_unrelated_platform_work: Existing owned wrapper registry and injected unrelated change retain registration validation before emitting no platform work; no wrapper/native case runs. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_merge_queue_scopes_complete_git_group",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: Existing scratch Git merge-group history retains the complete base range, both platform selections and full-fallback rules; original Git helpers and assertions remain required, with no platform/native case execution by selection. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_metadata_and_blob_reads_share_one_deadline",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_metadata_and_blob_reads_share_one_deadline: Existing private subprocess recorder and monotonic clock prove one shared metadata/blob deadline and refuse a content read after expiry; no Git process is supplied by the recorder. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_new_unregistered_caller_fails_before_any_skipping",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_new_unregistered_caller_fails_before_any_skipping: Existing synthetic unregistered wrapper source must refuse before changed-path selection; the injected lookup fails if reached and no wrapper/native case runs. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_optional_summary_io_cannot_fail_published_selection",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_optional_summary_io_cannot_fail_published_selection: Existing owned registry, injected changes and failing summary sink retain already-published selection through ordinary open/write/close I/O failures. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_optional_summary_preserves_protected_stops",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_optional_summary_preserves_protected_stops: Existing owned selector fixture preserves protected summary exception identity and the required selection output; no wrapper/native case executes. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_oversized_registry_blob_is_rejected_before_content_capture",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_oversized_registry_blob_is_rejected_before_content_capture: Existing subprocess recorder supplies object metadata only and asserts the original two-MiB blob limit before any content request; the recorder is not a Git/native admission receipt. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_registry_blob_read_uses_admitted_object_id",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_registry_blob_read_uses_admitted_object_id: Existing metadata/content recorder retains exact object-id, blob type/size, captured output and timeout checks before the content read; this is owned Git-object data, not a native resource grant. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_registry_history_read_failures_are_unavailable",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_registry_history_read_failures_are_unavailable: Existing private subprocess replacement injects spawn/timeout/status failure and preserves unavailable-history fallback; no real Git command is supplied. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_required_selection_output_failure_remains_fatal",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_required_selection_output_failure_remains_fatal: Existing owned selector fixture preserves required-output exception identity and refuses to proceed to the optional summary after that failure. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_scheduled_and_manual_runs_ignore_diff_base",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_scheduled_and_manual_runs_ignore_diff_base: Existing deliberate full-run controls forbid Git change lookup and retain both platform/full-family selections; no platform/native cases execute. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_selection_summary_escapes_changed_paths",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_selection_summary_escapes_changed_paths: Existing injected changed path and owned summary/output files retain exact selection and inert HTML escaping; no target or wrapper code executes. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_summary_close_io_cannot_replace_protected_write_stop",
+      "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_summary_close_io_cannot_replace_protected_write_stop: Existing owned summary callbacks preserve the protected write exception over ordinary close failure and retain exactly one close attempt and already-published selection. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_unreadable_registry_payload_is_unavailable",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_unreadable_registry_payload_is_unavailable: Existing private metadata/content recorder preserves object-id, bounded size, captured output and deadline checks while malformed registry payload remains unavailable. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_unverified_blob_metadata_never_reads_contents",
+      "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_unverified_blob_metadata_never_reads_contents: Existing private subprocess recorder retains the refusal to capture blob contents before original object metadata verification; no real Git command is supplied. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "scope": "test_unverified_registry_base_never_runs_git",
+      "signature": "f09edf262b9100eb69cb7bd4bfbb1c61fb47394980aa8a9d703a535189939d84",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_unverified_registry_base_never_runs_git: Existing invalid base-revision control must return unavailable without reaching the original subprocess callback; that callback fails if called. Exact added call: scope.base_registry(tmp_path, base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestRealTree.test_gate_main_rejects_bad_root",
+      "signature": "a0c7b63f1692173bbf5fb608b6fdb147fc42f5d7147f376afcfd38298b2e27a5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestRealTree.test_gate_main_rejects_bad_root: Invoke the original census entry on the literal nonexistent child of the repository and require exit 2; no standalone isolation claim. Exact added call: main([\"--root\", str(REPO / \"no-such-dir\")]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestRealTree.test_gate_main_reports_clean",
+      "signature": "b7d32d97db02a4aee03d7f03749b4d94a0aa18c00067643b9f458177677fb004",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestRealTree.test_gate_main_reports_clean: Invoke the original census entry against the actual repository and require clean status/output; this is real-tree Git/index/file inspection, not an owned synthetic-only control and not author-executed here. Exact added call: main([\"--root\", str(REPO)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd._gate",
+      "signature": "692858680f788c19e5986991de059de750cf17f0ba460d78b554a6b0941a1157",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd._gate: Invoke the original census entry against the supplied owned scratch repository and capture its original status/output; actual Git index and file-content inspection remains. Exact added call: main([\"--root\", str(repo)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_c1_and_bidi_names_fail_with_inert_output",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_c1_and_bidi_names_fail_with_inert_output: Inspect owned indexed C1/bidi filenames; retain exit 1 and escaped, terminal-inert output with no live control characters. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_clean_scratch_repo_passes",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_clean_scratch_repo_passes: Inspect the minimal owned index containing an allowed rule and empty placeholder; retain clean status/output. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_content_bearing_gitkeep_fails",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_content_bearing_gitkeep_fails: Inspect the owned indexed nonempty .gitkeep; retain violation status and content-bearing diagnostic. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_gitlink_entry_fails",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_gitlink_entry_fails: Inspect the owned fabricated 160000 Git index entry; retain gitlink refusal, without checking out or executing its target. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_non_utf8_name_fails_closed_without_traceback",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_non_utf8_name_fails_closed_without_traceback: Inspect an owned raw-byte filename under the original platform fixture; retain invalid-UTF8 refusal and no replacement-decoding success. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_poisoned_git_env_is_scrubbed",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_poisoned_git_env_is_scrubbed: Inspect the owned index while GIT_INDEX_FILE/GIT_DIR point to separate owned operands; retain detection of the planted stray rather than a false clean empty census. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_require_git_fails_a_zero_entry_census",
+      "signature": "6aadc5d16b09e4b3e01c4f79beebe6ad1acd0d188723eb3eb2e3c841506a99d8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_require_git_fails_a_zero_entry_census: Inspect an owned initialized empty repository; retain --require-git failure versus visible zero-file bare-mode success. Exact added call: main([\"--root\", str(empty)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_require_git_fails_a_zero_entry_census",
+      "signature": "93237a68b6d260a951a5ee411dbf00161fdd0611dbb9b7e5e0f67009245882d3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_require_git_fails_a_zero_entry_census: Inspect an owned initialized empty repository; retain --require-git failure versus visible zero-file bare-mode success. Exact added call: main([\"--root\", str(empty), \"--require-git\"]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_require_git_makes_the_notice_arm_fail",
+      "signature": "0af88af147153b62235c3960406bdcfffc179ce2b2cc81b823d786506f24f037",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_require_git_makes_the_notice_arm_fail: Inspect the owned invalid gitdir boundary; retain bare notice success versus --require-git error. Exact added call: main([\"--root\", str(bare)]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_require_git_makes_the_notice_arm_fail",
+      "signature": "b65f80eb70988ed348fab1a7d54b7b4d97cb56754115eca22c7095b5b100fbe1",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_require_git_makes_the_notice_arm_fail: Inspect the owned invalid gitdir boundary; retain bare notice success versus --require-git error. Exact added call: main([\"--root\", str(bare), \"--require-git\"]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_tracked_symlink_fails",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_tracked_symlink_fails: Inspect the owned indexed symlink; retain symlink violation status/output. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_check_tracked_file_census.py",
+      "scope": "TestScratchRepoEndToEnd.test_trailing_newline_name_fails",
+      "signature": "879c07e9258f0898534e5de5f9654044eccf49cf5ed6137c3583c44c0ec89e9c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_check_tracked_file_census.py:TestScratchRepoEndToEnd.test_trailing_newline_name_fails: Inspect the owned indexed trailing-newline rule name; retain violation status and escaped newline output. Exact added call: self._gate(scratch_repo, capsys). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_bad_run_metadata_never_becomes_a_download",
+      "signature": "40595219b575a06992a6e997a854705d3bc2df45c796c0a78259c0bbb989c12a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_bad_run_metadata_never_becomes_a_download: Owned API metadata recorder returns invalid run identifiers/shapes and forbids any artifact-download call; original empty timing result remains. Exact added call: timings.download_timings(\"owned/repo\", tmp_path / \"reports\", selected). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_invalid_matrix_files_do_not_trigger_network",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_invalid_matrix_files_do_not_trigger_network: Owned invalid selected-matrix values return without calling download_timings; the original callback fails if reached. Exact added call: timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_inventory_mismatch_cannot_publish_a_narrowed_matrix",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_inventory_mismatch_cannot_publish_a_narrowed_matrix: Owned timing-map and deliberately incomplete placement callback retain the exact selected-file inventory refusal and withhold output. Exact added call: timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_main_keeps_exact_selection_and_input_matrix",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_main_keeps_exact_selection_and_input_matrix: Owned download-map replacement and selected JSON retain every selected file and unchanged input bytes through the real placement component. Exact added call: timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_no_timings_leaves_scope_output_unmodified",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_no_timings_leaves_scope_output_unmodified: Owned empty timing-map replacement preserves the input matrix and leaves optional scope output unpublished. Exact added call: timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_older_main_run_can_supply_missing_current_artifacts",
+      "signature": "40595219b575a06992a6e997a854705d3bc2df45c796c0a78259c0bbb989c12a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_older_main_run_can_supply_missing_current_artifacts: Owned _gh recorder preserves current-then-older main artifact fallback and original timeout handling without contacting GitHub. Exact added call: timings.download_timings(\"owned/repo\", tmp_path / \"reports\", selected). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_placement_passes_existing_map_without_reloading_environment_file",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_placement_passes_existing_map_without_reloading_environment_file: Owned timing-map replacement forbids reloading the borrowed duration path through the environment and preserves original placement behavior. Exact added call: timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_placement_preserves_callers_duration_setting",
+      "signature": "553a8905a812840e0bf2d99f3d16020573cbc82484a68cc28f4512fd2cfb63d2",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_placement_preserves_callers_duration_setting: Owned timing-map and placement callback retain absent/present caller duration settings, unchanged hints and ordinary/protected exception identity across the original two branch call sites. Exact added call: timings.main(); timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_prefers_current_main_and_falls_back_to_nightly",
+      "signature": "40595219b575a06992a6e997a854705d3bc2df45c796c0a78259c0bbb989c12a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_prefers_current_main_and_falls_back_to_nightly: Owned _gh metadata/download recorder preserves current-main preference, selected-test matching, malformed/missing artifact fallback and exact nightly fallback patterns. Exact added call: timings.download_timings(\"owned/repo\", tmp_path / \"reports\", selected). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_ci_test_timings.py",
+      "scope": "test_protected_stops_are_not_optional_timing_failures",
+      "signature": "40595219b575a06992a6e997a854705d3bc2df45c796c0a78259c0bbb989c12a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_test_timings.py:test_protected_stops_are_not_optional_timing_failures: Owned _gh callback raises the original protected stop, which must propagate rather than be treated as an optional timing failure. Exact added call: timings.download_timings(\"owned/repo\", tmp_path / \"reports\", selected). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "_dependency_impact_json",
+      "signature": "5ae71e97183c792d9fcc7571693715a020aa668b3b2c27a3a109d74e0b2a95ad",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:_dependency_impact_json: Invoke the owned temporary-tree JSON planner through _impact_json, optionally prime the original cache, and assert authentic helper file/code origin, cache status and zero parse failures. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, changed). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "_dependency_impact_json",
+      "signature": "61f1e014b3948388ba27dff4500c82fa49f109d833dca5ef230474ac691972ed",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:_dependency_impact_json: Invoke the owned temporary-tree JSON planner through _impact_json, optionally prime the original cache, and assert authentic helper file/code origin, cache status and zero parse failures. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, ['docs/overview.md']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "_impact_json",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:_impact_json: Invoke the actual impact main in-process with explicit owned --repo/--json file inputs and capture its JSON; graph/cache resources stay under the test scratch root, with no --diff Git operation or target-source execution. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_changed_paths_decode_raw_git_names_without_creating_them",
+      "signature": "ab6cf3be07b63cb0b00f7c4e4139cec09c36fbcbccc54d95df4a58101410e98f",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_changed_paths_decode_raw_git_names_without_creating_them: Decode the injected successful CompletedProcess NUL byte stream with surrogateescape; the patched helper subprocess seam performs no Git invocation. Exact added call: test_impact.get_changed_files_from_diff(\"HEAD\"). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_command_output_refuses_unrepresentable_pytest_files",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_command_output_refuses_unrepresentable_pytest_files: Run the owned temporary-source planner with bracket-bearing filename; retain exit 2, diagnostic and absence of an emitted pytest command. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_diff_failure_remains_fatal",
+      "signature": "0b25110236ce87fb4e802e7319c04db799c26f7983bf4968c1276eadfe5edd74",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_test_impact.py:test_diff_failure_remains_fatal: Run the original Git diff reader in an initialized owned scratch repository with missing revision; retain SystemExit 1 and decoded fatal diagnostic. Exact added call: test_impact.get_changed_files_from_diff(\"missing-revision\"). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_diff_preserves_changed_filename_bytes",
+      "signature": "5702e2f7c996a92f586f1653ade194be52ab3ef7790eed7e9d726dfca0ff5149",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_test_impact.py:test_diff_preserves_changed_filename_bytes: Run actual Git diff over staged/unstaged edits in the owned scratch repository under both quotePath settings; retain exact unusual filename bytes and entry count. Exact added call: test_impact.get_changed_files_from_diff(diff_spec). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_exact_helper_path_and_changed_reference_keep_narrow_cache",
+      "signature": "06ff63a30aefbc1c1767ef0f3bd673412051ceacef52cf5a545a30442e403b0d",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_exact_helper_path_and_changed_reference_keep_narrow_cache: Plan explicit helper paths in owned inert source files; retain exact-path narrowing and source-content cache invalidation when the reference is removed. Exact added call: select(other). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_exact_helper_path_and_changed_reference_keep_narrow_cache",
+      "signature": "8bd597aaeae67afed680e02180cb4feeb3327d6019d24e8190a0e9dc5f37d79d",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_exact_helper_path_and_changed_reference_keep_narrow_cache: Plan explicit helper paths in owned inert source files; retain exact-path narrowing and source-content cache invalidation when the reference is removed. Exact added call: select(helper); select(helper). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_exact_helper_path_and_changed_reference_keep_narrow_cache.select",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_exact_helper_path_and_changed_reference_keep_narrow_cache.select: Invoke the original JSON planner on the owned inert helper/bridge/driver tree with an explicit changed path; never import or execute the planted raising helper source. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_filename_helper_dependencies_match_ci_and_survive_cache",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_filename_helper_dependencies_match_ci_and_survive_cache: Plan the owned inert filename-reference tree across basename/full-path/collision cases; retain agreement with CI dispatch, one graph build across miss/hit, and conservative equal-basename dependencies. Exact added call: test_impact.main(); test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_fixture_impact_keeps_data_and_mixed_changes",
+      "signature": "5ae71e97183c792d9fcc7571693715a020aa668b3b2c27a3a109d74e0b2a95ad",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_fixture_impact_keeps_data_and_mixed_changes: Plan explicit owned fixture-data and mixed source changes; retain expected test selection and one data-file-map construction. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, changed). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_impact_incomplete_graph_retains_candidate_tests_fresh_and_cached",
+      "signature": "176879eb5940ba17ed6a96a72899f6cee538673e50fe3247f68e3db1907b438c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_impact_incomplete_graph_retains_candidate_tests_fresh_and_cached: Plan the owned complete or deliberately unparsable bridge/consumer source tree across cache miss/hit; preserve conservative candidate retention and parse-failure reporting. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, ['core/example/model.py']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_impact_resources_keep_coverage_without_live_inventory",
+      "signature": "5ae71e97183c792d9fcc7571693715a020aa668b3b2c27a3a109d74e0b2a95ad",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_impact_resources_keep_coverage_without_live_inventory: Plan owned existing/deleted/bundled/unknown resources and mixed changes; retain package/all-test fallback coverage without executing their source. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, changed). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_json_planning_still_describes_unrepresentable_filenames",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_json_planning_still_describes_unrepresentable_filenames: Run the owned JSON planner on bracket-bearing filenames and retain exact affected path even when shell command emission would refuse it. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_malformed_cache_rebuilds_and_preserves_affected_tests",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_malformed_cache_rebuilds_and_preserves_affected_tests: Run the owned temporary-source planner with a malformed graph cache; retain rebuilt miss then hit and the exact affected test. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_nested_docs_manifests_retain_ordinary_ci_lint_routing",
+      "signature": "7f3f667374a9deabdd48bc348fdba03ed91669ea7bc4b3f8480eb27b089a2afb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_nested_docs_manifests_retain_ordinary_ci_lint_routing: Plan owned nested docs manifest changes through the fresh/cached fixture; retain ordinary CI-lint selection instead of treating nested manifests as root dependencies. Exact added call: _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_nonmanifest_changes_keep_narrow_and_legacy_impact_policy",
+      "signature": "7f3f667374a9deabdd48bc348fdba03ed91669ea7bc4b3f8480eb27b089a2afb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_nonmanifest_changes_keep_narrow_and_legacy_impact_policy: Plan owned nested manifests, ordinary source or legacy requirements-directory changes; retain the exact narrow/legacy affected-test sets across fresh and cached graphs. Exact added call: _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_printed_pytest_command_preserves_literal_file_arguments",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_printed_pytest_command_preserves_literal_file_arguments: Invoke the owned source planner on unusual filenames and validate original rendered marker/file argv; this call itself only plans, while the separate existing owned Bash printf argv-sink launch remains independently classified and must not be retired. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_private_cases_select_driver_with_fresh_or_cached_graph",
+      "signature": "f784883facc88c166621111ffd849af848d1932d3b9d303dd207a81b0fe42a8c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_private_cases_select_driver_with_fresh_or_cached_graph: Plan owned private-case/runtime/driver source data with explicit --compare inputs; retain driver resolution, fresh/cache equivalence and tier count without collecting or running those files. Exact added call: test_impact.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_python_only_impact_avoids_unused_fixture_census",
+      "signature": "574b832f8be6cc7d52b538d1f91a8dc7a7875f75534632eb6eea113a12ed6a90",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_python_only_impact_avoids_unused_fixture_census: Plan explicit owned Python/bytecode-only changes and retain exact affected tests with zero fixture-map calls. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, [changed]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_resource_fallback_is_reported_as_conservative",
+      "signature": "574b832f8be6cc7d52b538d1f91a8dc7a7875f75534632eb6eea113a12ed6a90",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_resource_fallback_is_reported_as_conservative: Plan owned missing fixture/orphan resources; retain exact owning-package/all-tests fallback labels and affected sets. Exact added call: _impact_json(tmp_path, monkeypatch, capsys, [changed]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_root_dependency_changes_retain_all_candidate_environments",
+      "signature": "7f3f667374a9deabdd48bc348fdba03ed91669ea7bc4b3f8480eb27b089a2afb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_impact.py:test_root_dependency_changes_retain_all_candidate_environments: Plan owned root lock/config/project/requirements inputs across fresh/cached graphs; retain standard/sandbox/engine candidates, slow exclusion and private-driver resolution without running any candidate. Exact added call: _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "test_workflow_rebalance_preserves_selected_cases",
+      "signature": "5a8f30edaeceec92f58935b3ad52d24d6189a2f8be13047ae66f92a754fd46ce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:test_workflow_rebalance_preserves_selected_cases: Existing workflow-source assertion calls the timing helper in-process with an injected owned duration map; retain the exact workflow timeout command and selected-file membership. The remote download callback is replaced; no standalone workflow/pytest launch is claimed. Exact added call: ci_test_timings.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     }
   ],
   "shell_routers": {
