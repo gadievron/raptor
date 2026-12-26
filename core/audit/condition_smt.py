@@ -1402,8 +1402,9 @@ def _verdict_tuple_from_child(
     fourth element is the evidence-grade oracle tag; a malformed tag
     degrades to the untagged tuple, never to a different verdict.
     """
-    if not isinstance(out, list) or len(out) not in (3, 4):
+    if not isinstance(out, list) or list.__len__(out) not in (3, 4):
         return None
+    out = list.copy(out)
     verdict, reasoning, witness = out[0], out[1], out[2]
     if verdict is not None and not isinstance(verdict, bool):
         return None
@@ -1411,7 +1412,7 @@ def _verdict_tuple_from_child(
         return None
     if witness is not None and not isinstance(witness, dict):
         witness = None
-    if len(out) == 4 and isinstance(out[3], str) and out[3]:
+    if len(out) == 4 and isinstance(out[3], str) and str.__len__(out[3]):
         return (verdict, reasoning, witness, out[3])
     return (verdict, reasoning, witness)
 
