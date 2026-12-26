@@ -59,8 +59,8 @@ def _nonfinite(value):
 
 
 def decode(payload, limit):
-    if not isinstance(payload, bytes) or len(payload) > limit:
+    if not isinstance(payload, bytes) or bytes.__len__(payload) > limit:
         raise ValueError('JSON record exceeds byte budget')
-    value = json.loads(payload.decode('utf-8'), object_pairs_hook=_unique, parse_constant=_nonfinite)  # json-budget: byte length checked above; nesting/node budget checked below.
+    value = json.loads(bytes.decode(payload, 'utf-8'), object_pairs_hook=_unique, parse_constant=_nonfinite)  # json-budget: byte length checked above; nesting/node budget checked below.
     _check_tree(value)
     return value
