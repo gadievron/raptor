@@ -244,6 +244,7 @@ class TestBuildCmd:
         """
         from packages.semgrep.runner import SCOPE_EXCLUDE_BASELINE
         assert SCOPE_EXCLUDE_BASELINE == (
+            ".git/",
             "node_modules/",
             "bower_components/",
             ".yarn/",
@@ -968,6 +969,31 @@ class TestScanScopeLive:
         assert any(f.file.endswith("vuln.py") for f in result.findings), (
             "target-shipped .gitignore suppressed an untracked source file"
         )
+
+    @pytest.mark.usefixtures('_live_tool_prerequisite_2')
+    def test_git_metadata_is_out_of_scan_scope(self, tmp_path):
+        """Git's hook examples cannot make an application scan partial."""
+        import subprocess as sp
+
+        rule = self._eval_rule(tmp_path)
+        target = tmp_path / "tgt"
+        sp.run(
+            ["git", "init", "-q", str(target)],
+            check=True, capture_output=True, timeout=60,
+        )
+        (target / "app.py").write_text('eval("app")\n', encoding="utf-8")
+        (target / ".git" / "hooks" / "vuln.py").write_text(
+            'eval("hook")\n', encoding="utf-8",
+        )
+
+        result = run_rule(target, str(rule), timeout=120, unsandboxed=True)
+        assert result.ok, result.errors
+        assert any(f.file.endswith("app.py") for f in result.findings)
+        def outside_git_metadata(path):
+            return ".git" not in path.replace("\\", "/").split("/")
+
+        assert all(outside_git_metadata(f.file) for f in result.findings)
+        assert all(outside_git_metadata(f) for f in result.files_examined)
 
     def test_tests_dirname_is_scanned(self, tmp_path):
         """Steerable-channel pin: semgrep's built-in defaults skip any
