@@ -13,6 +13,21 @@ from unittest.mock import MagicMock, patch
 
 from core.sage import rowmac
 
+from collections.abc import Iterator
+
+import pytest
+
+from core.testing.key_metadata import _owned_test_key_metadata
+
+
+@pytest.fixture
+def _owned_hook_rowmac_metadata() -> Iterator[None]:
+    assert _key_tmp is not None
+    with _owned_test_key_metadata(Path(_key_tmp.name)):
+        yield
+
+
+
 
 
 
@@ -111,6 +126,7 @@ class TestSageRecallPriors(unittest.TestCase):
         best = pick_strongest_recall_row(rows, min_confidence=0.85)
         self.assertEqual(best["content"], "high")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_infer_afl_flags_mopt_and_deterministic(self):
         from core.sage.hooks import infer_afl_fuzz_flags_from_sage_recall_row
 
@@ -123,6 +139,7 @@ class TestSageRecallPriors(unittest.TestCase):
         )
         self.assertIn("-D", flags)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_infer_afl_flags_power_schedule_explore(self):
         from core.sage.hooks import infer_afl_fuzz_flags_from_sage_recall_row
 
@@ -214,6 +231,7 @@ class TestCodeQLBuildHooks(unittest.TestCase):
 
 
 class TestInferCodeQLBuild(unittest.TestCase):
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_extracts_successful_build_command(self):
         from core.sage.hooks import infer_codeql_build_from_sage_recall_row
         row = _stamped_codeql_row(
@@ -249,6 +267,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
             hint["unverified_build_command"],
             "cmake -B build && cmake --build build")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_failed_mac_verification_demotes_to_unverified(self):
         """A stamped row whose token fails verification never yields a
         replayable command — only the unverified operator hint."""
@@ -259,6 +278,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         self.assertNotIn("build_command", hint)
         self.assertEqual(hint["unverified_build_command"], "make all")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_verified_row_has_no_unverified_key(self):
         from core.sage.hooks import infer_codeql_build_from_sage_recall_row
         row = _stamped_codeql_row(languages="cpp", cmd="make all")
@@ -266,6 +286,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         self.assertEqual(hint["build_command"], "make all")
         self.assertNotIn("unverified_build_command", hint)
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_cross_repo_replay_demotes_to_unverified(self):
         """A row MAC-minted while analysing repo A must never yield a
         replayable command for repo B: the rows live in the GLOBAL
@@ -279,6 +300,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         self.assertNotIn("build_command", hint)
         self.assertEqual(hint["unverified_build_command"], "make pwn")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_no_caller_repo_binding_demotes_to_unverified(self):
         """Without a caller repo (no repo_path, no recall annotation)
         there is nothing sound to verify against — hint only."""
@@ -288,6 +310,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         self.assertNotIn("build_command", hint)
         self.assertEqual(hint["unverified_build_command"], "make all")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_caller_repo_annotation_from_recall_verifies(self):
         """recall_context_for_codeql_build stamps _caller_repo_key on
         every returned row; the packaged caller passes rows through
@@ -348,6 +371,7 @@ class TestInferCodeQLBuild(unittest.TestCase):
         self.assertEqual(
             infer_codeql_build_from_sage_recall_row({"content": ""}), {})
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_multi_language(self):
         from core.sage.hooks import infer_codeql_build_from_sage_recall_row
         row = _stamped_codeql_row(languages="cpp, javascript", cmd="make all")
@@ -564,6 +588,7 @@ class TestSCAHooks(unittest.TestCase):
         }
         return {"content": rowmac.stamp(content, fields), "confidence": 0.75}
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_parse_verified_fields_returns_authenticated_verdict(self):
         from core.sage.hooks import parse_verified_sca_fields
         fields = parse_verified_sca_fields(self._stamped_malicious_row())
@@ -572,6 +597,7 @@ class TestSCAHooks(unittest.TestCase):
         self.assertEqual(fields["name"], "evil-pkg")
         self.assertEqual(fields["eco"], "PyPI")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_parse_verified_fields_suspect_with_forged_prose(self):
         """The MAC'd verdict is suspect even when the prose says confirmed."""
         from core.sage.hooks import parse_verified_sca_fields
@@ -581,12 +607,14 @@ class TestSCAHooks(unittest.TestCase):
         self.assertIsNotNone(fields)
         self.assertEqual(fields["verdict"], "suspect")
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_parse_verified_fields_unstamped_returns_none(self):
         from core.sage.hooks import parse_verified_sca_fields
         row = self._stamped_malicious_row()
         row["content"] = rowmac.strip(row["content"])[0]
         self.assertIsNone(parse_verified_sca_fields(row))
 
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_parse_verified_fields_tampered_returns_none(self):
         from core.sage.hooks import parse_verified_sca_fields
         row = self._stamped_malicious_row()
@@ -806,6 +834,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         return {"content": rowmac.stamp(content, fields), "confidence": 0.95}
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_matches_on_source_hash_and_verdict(self, mock_get_client):
         mock_client = MagicMock()
         mock_client.query.return_value = [self._stamped_verdict_row()]
@@ -820,6 +849,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertEqual(result["tool"], "codeql:dataflow")
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_withholds_skip_on_legacy_bare_smt(self, mock_get_client):
         from core.sage.hooks import recall_prior_finding_verdict
 
@@ -837,6 +867,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
             "finding_verdict", "smt", {"tool": "smt", "minted": "operator"}))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_withholds_skip_without_receipt(self, mock_get_client):
         """An unreceipted verdict row is hint tier — never a skip.
 
@@ -856,6 +887,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
             any("no tool receipt" in line for line in logs.output))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_withholds_skip_on_non_verification_tool(
             self, mock_get_client):
         """A model-claimed tool value earns no skip."""
@@ -873,6 +905,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
             any("not verification-grade" in line for line in logs.output))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_grafted_tool_marker(self, mock_get_client):
         """Appending ||tool=smt|| to an unreceipted row breaks the MAC.
 
@@ -896,6 +929,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertTrue(any("demoted" in line for line in logs.output))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_duplicate_tool_marker(self, mock_get_client):
         """A second, contradictory tool marker is tamper evidence."""
         row = self._stamped_verdict_row(tool="llm-claimed:smt")
@@ -911,6 +945,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNone(result)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_stripped_tool_marker(self, mock_get_client):
         """Removing the marker from a receipted row breaks the MAC
         (the token was minted over more fields)."""
@@ -927,6 +962,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNone(result)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_disabled_by_env_flag(self, mock_get_client):
         """RAPTOR_SAGE_FP_SUPPRESS=0 forces re-test of every finding."""
         import os
@@ -942,6 +978,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         mock_client.query.assert_not_called()
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_enabled_by_default(self, mock_get_client):
         import os
         mock_client = MagicMock()
@@ -957,6 +994,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNotNone(result)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_expired_ttl(self, mock_get_client):
         """A suppressible verdict older than the TTL re-tests."""
         import time as _time
@@ -1003,6 +1041,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNone(result)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_forged_fresh_timestamp(self, mock_get_client):
         """Refreshing an expired row's ts in the prose breaks the MAC."""
         import re as _re
@@ -1026,6 +1065,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertTrue(any("demoted" in line for line in logs.output))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_recall_rejects_unstamped_row(self, mock_get_client):
         """A legacy (pre-MAC) verdict row never suppresses a finding."""
         mock_client = MagicMock()
@@ -1127,6 +1167,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
             "", "false_positive"))
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_store_proposes_with_correct_fields(self, mock_get_client):
         mock_client = MagicMock()
         mock_client.propose.return_value = True
@@ -1152,6 +1193,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIn("CWE-89", kwargs["tags"])
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_store_not_exploitable_confidence(self, mock_get_client):
         mock_client = MagicMock()
         mock_client.propose.return_value = True
@@ -1165,6 +1207,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertEqual(kwargs["confidence"], 0.90)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_store_with_receipt_roundtrips_to_skip(self, mock_get_client):
         """store(evidence_tool=...) mints the marker + MAC field the
         recall gate consumes — the two sides agree by construction."""
@@ -1189,6 +1232,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertEqual(result["tool"], "smt:check-overflow")
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_store_without_receipt_roundtrips_to_hint(self, mock_get_client):
         """An unreceipted store (LLM say-so alone) writes no marker
         and its row never mechanically skips — hint tier only."""
@@ -1212,6 +1256,7 @@ class TestFindingVerdictHooks(unittest.TestCase):
         self.assertIsNone(result)
 
     @patch("core.sage.hooks._get_client")
+    @pytest.mark.usefixtures("_owned_hook_rowmac_metadata")
     def test_store_sanitises_receipt_delimiters(self, mock_get_client):
         """A receipt value can never forge extra markers."""
         mock_client = MagicMock()
