@@ -5,7 +5,7 @@ from core.llm.response_validation import (
     ValidatedResponse,
     attempt_quality_retry,
     validate_structured_response,
-    quality_retry_prompt,
+    _quality_retry_prompt,
     _coerce_value,
     _get_field_type,
     _get_properties,
@@ -958,24 +958,24 @@ class TestNestedArrayValidation:
 
 class TestQualityRetryPrompt:
     def test_incomplete_fields(self):
-        prompt = quality_retry_prompt("Analyze this.", ["reasoning", "vuln_type"], [])
+        prompt = _quality_retry_prompt("Analyze this.", ["reasoning", "vuln_type"], [])
         assert "reasoning" in prompt
         assert "vuln_type" in prompt
         assert "Missing or invalid" in prompt
         assert "Analyze this." in prompt
 
     def test_coerced_fields(self):
-        prompt = quality_retry_prompt("Analyze this.", [], ["is_exploitable"])
+        prompt = _quality_retry_prompt("Analyze this.", [], ["is_exploitable"])
         assert "is_exploitable" in prompt
         assert "type coercion" in prompt
 
     def test_both(self):
-        prompt = quality_retry_prompt("Analyze.", ["cwe_id"], ["confidence"])
+        prompt = _quality_retry_prompt("Analyze.", ["cwe_id"], ["confidence"])
         assert "cwe_id" in prompt
         assert "confidence" in prompt
 
     def test_empty_no_crash(self):
-        prompt = quality_retry_prompt("Analyze.", [], [])
+        prompt = _quality_retry_prompt("Analyze.", [], [])
         assert "Analyze." in prompt
 
 
