@@ -19,7 +19,7 @@ def test_nonfinite_count_keeps_healthy_neighbor(field, value):
     bad = {"functions": ["owned-bad"], "rank": 1, "iterations": 1}
     bad[field] = value
     good = {"functions": ["owned-good"], "rank": 2, "iterations": 3}
-    result = mod.weight_functions([bad, good])
+    result = mod._weight_functions([bad, good])
     assert set(result) == {"owned-good"}
     assert result["owned-good"].weight == 1.5
     assert result["owned-good"].best_rank == 2
@@ -27,5 +27,5 @@ def test_nonfinite_count_keeps_healthy_neighbor(field, value):
 
 
 def test_existing_numeric_text_coercion_remains():
-    result = mod.weight_functions([{"functions": ["owned"], "rank": "2", "iterations": "3"}])
+    result = mod._weight_functions([{"functions": ["owned"], "rank": "2", "iterations": "3"}])
     assert result["owned"].weight == 1.5

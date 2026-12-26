@@ -75,7 +75,7 @@ class ClusterReport:
     clusters: list[Cluster] = field(default_factory=list)
 
 
-def weight_functions(
+def _weight_functions(
     chains: Iterable[dict[str, Any]],
 ) -> dict[str, FunctionWeight]:
     """Per-function ``w = k / r`` from ranked call chains.
@@ -184,7 +184,7 @@ def rank_clusters(
     and sorted by score descending (ties: smaller cluster, then seed
     name, for determinism).
     """
-    weights = weight_functions(chains)
+    weights = _weight_functions(chains)
     report = ClusterReport(weights=weights)
     if not weights:
         return report
@@ -230,5 +230,4 @@ __all__ = [
     "DEFAULT_RADII",
     "FunctionWeight",
     "rank_clusters",
-    "weight_functions",
 ]
