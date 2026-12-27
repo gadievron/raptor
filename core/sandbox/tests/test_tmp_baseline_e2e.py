@@ -72,6 +72,19 @@ def _write_probe_script(target_file: str) -> list[str]:
     return [sys.executable, "-S", "-c", py]
 
 
+def _restricted_write_probe(target_file: str) -> list[str]:
+    """The same probe for a child whose reads are restricted.
+
+    /usr/bin/python3 on macOS is the developer-tools stub; it needs files that
+    such a child cannot use. The macOS profile always admits /bin/sh.
+    """
+    if _DARWIN:
+        return ["/bin/sh", "-c",
+                'if (printf x > "$0"); then echo WRITTEN; else echo BLOCKED; fi',
+                target_file]
+    return _write_probe_script(target_file)
+
+
 class TestTmpBaselineEnforcement:
     """Writable-baseline tests going through context.py's public API."""
 
@@ -143,7 +156,7 @@ class TestTmpBaselineEnforcement:
         ) as blocked_dir:
             probe_file = os.path.join(blocked_dir, "should_not_exist")
             r = sandbox_run(
-                _write_probe_script(probe_file),
+                _restricted_write_probe(probe_file),
                 target=str(target_dir),
                 output=str(output),
                 capture_output=True, text=True, timeout=15,
