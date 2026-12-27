@@ -24,7 +24,7 @@ import threading
 import time
 from collections import OrderedDict
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Any, Literal, NamedTuple, overload
 from uuid import uuid4
 
@@ -1753,6 +1753,9 @@ class LLMClient:
     # consumer constructs through core.llm.transcript.build_llm_client
     # or core.llm.factory.get_client.
     _transcript_seam_construction: bool = False
+    _responses_route_constraint: tuple[ModelConfig, ...] | None = None
+    _responses_route_cache_namespace: str | None = None
+    _responses_fallback_policy: tuple[bool, tuple[ModelConfig, ...]] | None = None
 
     def __init__(self, config: LLMConfig | None = None,
                  *, pinned_model: str | None = None,
@@ -2061,6 +2064,36 @@ class LLMClient:
             ):
                 raise ValueError("Model settings are outside the supplied public catalog")
 
+    def _restrict_responses_routes(self, routes: tuple[ModelConfig, ...]) -> None:
+        """Install construction-time routing limits, not custody authority."""
+        with self._stats_lock:
+            if self._responses_route_constraint is not None or getattr(self, "_admission_started", False):
+                raise ValueError("Responses routes must be fixed before admission")
+            snapshots = tuple(replace(route) for route in routes)
+            from core.json import dumps_canonical
+            policy = (self.config.enable_fallback,
+                      tuple(replace(route) for route in self.config.fallback_models))
+            namespace = sha256_string(dumps_canonical([
+                [asdict(route) for route in snapshots], policy[0],
+                [asdict(route) for route in policy[1]],
+            ]))
+            self._responses_route_constraint = snapshots
+            self._responses_route_cache_namespace = namespace
+            self._responses_fallback_policy = policy
+
+    def _check_responses_route(self, model_config: ModelConfig) -> ModelConfig:
+        routes = self._responses_route_constraint
+        if routes is None:
+            return model_config
+        if routes is not None and self._responses_fallback_policy != (
+            self.config.enable_fallback, tuple(self.config.fallback_models)
+        ):
+            raise LLMCallAdmissionRefused("Responses fallback policy changed after construction")
+        for route in routes:
+            if model_config == route:
+                return replace(route)
+        raise LLMCallAdmissionRefused("Responses experimental client cannot select another route")
+
     def _get_provider(self, model_config: ModelConfig) -> LLMProvider:
         """Get or create provider for model config.
 
@@ -2072,6 +2105,7 @@ class LLMClient:
         Provider construction is cheap (no network) so holding the
         lock across `create_provider` is fine.
         """
+        model_config = self._check_responses_route(model_config)
         self._validate_catalog_model(model_config)
         base_key = f"{model_config.provider}:{model_config.model_name}"
         socket = os.environ.get("RAPTOR_LLM_SOCKET")
@@ -2597,6 +2631,7 @@ class LLMClient:
         self, prompt: str, system_prompt: str | None, model: str,
         kwargs: dict[str, Any] | None = None,
         *, model_config: ModelConfig | None = None,
+        fallback_exclusions: set[str] | None = None,
     ) -> str:
         """Generate cache key for prompt.
 
@@ -2613,7 +2648,11 @@ class LLMClient:
         content = dumps_canonical(
             [f"v{self._CACHE_VERSION}", model, system_prompt or "",
              prompt, self._kwargs_for_cache_key(kwargs),
-             self._cache_request_identity(model_config)],
+             self._cache_request_identity(model_config),
+             *([] if self._responses_route_cache_namespace is None else
+               [["responses-routes-v1", self._responses_route_cache_namespace]]),
+             *([] if not fallback_exclusions else
+               [["fallback-exclusions-v1", sorted(fallback_exclusions)]])],
         )
         return sha256_string(content)
 
@@ -2797,6 +2836,7 @@ class LLMClient:
         model: str, schema: dict[str, Any],
         kwargs: dict[str, Any] | None = None,
         *, model_config: ModelConfig | None = None,
+        fallback_exclusions: set[str] | None = None,
     ) -> str:
         """Cache key for generate_structured. Includes schema so two callers
         who share a prompt but ask for different shapes don't collide,
@@ -2822,7 +2862,11 @@ class LLMClient:
             [f"v{self._STRUCTURED_CACHE_VERSION}", model,
              system_prompt or "", prompt, schema_json,
              self._kwargs_for_cache_key(kwargs),
-             self._cache_request_identity(model_config)],
+             self._cache_request_identity(model_config),
+             *([] if self._responses_route_cache_namespace is None else
+               [["responses-routes-v1", self._responses_route_cache_namespace]]),
+             *([] if not fallback_exclusions else
+               [["fallback-exclusions-v1", sorted(fallback_exclusions)]])],
         )
         return sha256_string(content)
 
@@ -4059,7 +4103,9 @@ class LLMClient:
         # dispatch set — which would create a duplicate (the same model
         # showing up under two slots in the model panel). Pop here so the
         # value doesn't propagate to providers via **kwargs.
-        exclude_fallback_to: set | None = kwargs.pop('exclude_fallback_to', None)
+        exclude_fallback_to: set[str] | None = kwargs.pop('exclude_fallback_to', None)
+        if exclude_fallback_to is not None:
+            exclude_fallback_to = set(exclude_fallback_to)
         # Per-call timeout retry budget — see _TIMEOUT_RETRY_CAP. Popped
         # before the cache key is computed so retry policy never splits
         # otherwise-identical prompts into separate cache entries.
@@ -4120,6 +4166,8 @@ class LLMClient:
             )
             raise RuntimeError(msg)
 
+        model_config = self._check_responses_route(model_config)
+
         # Warn if prompt likely exceeds context window (~4 chars per token)
         estimated_tokens = (len(prompt) + len(system_prompt or "")) // 4
         if estimated_tokens > model_config.max_context * 0.8:
@@ -4131,6 +4179,7 @@ class LLMClient:
         # the same prompt but different temperatures would collide.
         cache_key = self._get_cache_key(
             prompt, system_prompt, model_config.model_name, kwargs, model_config=model_config,
+            fallback_exclusions=exclude_fallback_to,
         )
         # Per-key lock dedupes concurrent identical calls: the first
         # arrival pays the provider round-trip; serial-ordered followers
@@ -4165,10 +4214,13 @@ class LLMClient:
 
             # Try models in order with fallback (same tier only: local→local, cloud→cloud)
             models_to_try = [model_config]
-            if self.config.enable_fallback:
+            policy = self._responses_fallback_policy
+            fallback_enabled = self.config.enable_fallback if policy is None else policy[0]
+            fallback_routes = self.config.fallback_models if policy is None else policy[1]
+            if fallback_enabled:
                 # Filter fallbacks to same tier as primary
                 is_local_primary = model_config.provider.lower() == "ollama"
-                for fallback in self.config.fallback_models:
+                for fallback in fallback_routes:
                     if not fallback.enabled:
                         continue
                     # Skip if different tier (don't mix local and cloud)
@@ -4284,11 +4336,17 @@ class LLMClient:
                                     f"${self.config.max_cost_per_scan:.4f} limit. "
                                     + _budget_remedy(self.config.max_cost_per_scan))
                                 raise LLMBudgetExceededError(msg)
-                            self._persist_attempt_admission(reservation, **identity)
+                            self._persist_attempt_admission(reservation,
+                                call_id=accounting_call_id, attempt_id=accounting_attempt_id,
+                                work_id=accounting_work_id, beneficiaries=accounting_beneficiaries,
+                                call_class=call_class, provider=model.provider, model=model.model_name)
                             try:
                                 response = provider.generate(prompt, system_prompt, **kwargs)
                             except Exception as error:
-                                attempt_response_started = self._fail_budget_attempt(reservation, error, **identity)
+                                attempt_response_started = self._fail_budget_attempt(reservation, error,
+                                    call_id=accounting_call_id, attempt_id=accounting_attempt_id,
+                                    work_id=accounting_work_id, beneficiaries=accounting_beneficiaries,
+                                    call_class=call_class, provider=model.provider, model=model.model_name)
                                 raise
                         duration = time.monotonic() - t_start
                         prepared_total = self._prepared_token_total(response) if prepared_mode else None
@@ -4587,6 +4645,10 @@ class LLMClient:
                         from .breaker import note_llm_outcome
                         note_llm_outcome(_disposition)
 
+                        if self._responses_route_constraint is not None:
+                            from .openai_responses import ResponsesRefusalError
+                            if isinstance(e, ResponsesRefusalError):
+                                raise
                         if _veto is not None:
                             last_error = _veto
                             break
@@ -4749,7 +4811,9 @@ class LLMClient:
         # Get appropriate model (priority: explicit model_config > task_type > primary)
         model_config = kwargs.pop('model_config', None)
         # See ``generate`` for the rationale on exclude_fallback_to.
-        exclude_fallback_to: set | None = kwargs.pop('exclude_fallback_to', None)
+        exclude_fallback_to: set[str] | None = kwargs.pop('exclude_fallback_to', None)
+        if exclude_fallback_to is not None:
+            exclude_fallback_to = set(exclude_fallback_to)
         # Per-call timeout retry budget — see ``generate``.
         timeout_retry_cap = _resolve_timeout_retry_cap(
             kwargs.pop('timeout_retry_cap', None),
@@ -4808,6 +4872,8 @@ class LLMClient:
         # the same prompt + schema + model but different temperatures
         # don't collide.
 
+        model_config = self._check_responses_route(model_config)
+
         # Warn if prompt likely exceeds context window (~4 chars per token)
         estimated_tokens = (len(prompt) + len(system_prompt or "")) // 4
         if estimated_tokens > model_config.max_context * 0.8:
@@ -4820,6 +4886,7 @@ class LLMClient:
         # identity remains in the authenticated entry for replay attribution.
         cache_key = self._get_structured_cache_key(
             prompt, system_prompt, model_config.model_name, schema, kwargs, model_config=model_config,
+            fallback_exclusions=exclude_fallback_to,
         )
         # Per-key lock dedupes concurrent identical calls (see generate()
         # for full rationale).
@@ -4895,9 +4962,12 @@ class LLMClient:
 
             # Try models in order (same tier only: local→local, cloud→cloud)
             models_to_try = [model_config]
-            if self.config.enable_fallback:
+            policy = self._responses_fallback_policy
+            fallback_enabled = self.config.enable_fallback if policy is None else policy[0]
+            fallback_routes = self.config.fallback_models if policy is None else policy[1]
+            if fallback_enabled:
                 is_local_primary = model_config.provider.lower() == "ollama"
-                for fallback in self.config.fallback_models:
+                for fallback in fallback_routes:
                     if not fallback.enabled:
                         continue
                     is_local_fallback = fallback.provider.lower() == "ollama"
@@ -5022,11 +5092,17 @@ class LLMClient:
                                 attempt_observer=accounting_attempt_observer,
                                 attempt_preparation=accounting_attempt_preparation)
                         else:
-                            self._persist_attempt_admission(reservation, **identity)
+                            self._persist_attempt_admission(reservation,
+                                call_id=accounting_call_id, attempt_id=accounting_attempt_id,
+                                work_id=accounting_work_id, beneficiaries=accounting_beneficiaries,
+                                call_class=call_class, provider=model.provider, model=model.model_name)
                             try:
                                 result_tuple = provider.generate_structured(prompt, schema, attempt_system_prompt, **provider_kwargs)
                             except Exception as error:
-                                attempt_response_started = self._fail_budget_attempt(reservation, error, **identity)
+                                attempt_response_started = self._fail_budget_attempt(reservation, error,
+                                    call_id=accounting_call_id, attempt_id=accounting_attempt_id,
+                                    work_id=accounting_work_id, beneficiaries=accounting_beneficiaries,
+                                    call_class=call_class, provider=model.provider, model=model.model_name)
                                 raise
                         duration = time.monotonic() - t_start
 
@@ -5399,6 +5475,10 @@ class LLMClient:
                         from .breaker import note_llm_outcome
                         note_llm_outcome(_disposition)
 
+                        if self._responses_route_constraint is not None:
+                            from .openai_responses import ResponsesRefusalError
+                            if isinstance(e, ResponsesRefusalError):
+                                raise
                         if _veto is not None:
                             last_error = _veto
                             break

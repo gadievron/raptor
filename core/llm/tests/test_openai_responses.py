@@ -203,10 +203,11 @@ def test_default_provider_and_other_models_are_not_adopted(responses_clients):
     assert b.state["requests"] == []
 
 
-def test_bounded_helper_refuses_cache_but_preserves_explicit_endpoint_with_dispatcher(responses_clients, monkeypatch):
+def test_helper_retains_cache_and_explicit_endpoint_with_dispatcher(responses_clients, monkeypatch):
     b = responses_clients()
-    with pytest.raises(ValueError, match="without caching"):
-        make_responses_client(replace(b.config, enable_caching=True))
+    cached = make_responses_client(replace(b.config, enable_caching=True))
+    assert cached.config.enable_caching is True and cached.providers == {}
+    assert cached._prepared_admission_enabled is True
     monkeypatch.setenv("RAPTOR_LLM_SOCKET", "/unused-offline-test.sock")
     explicit = make_responses_client(b.config)
     try:

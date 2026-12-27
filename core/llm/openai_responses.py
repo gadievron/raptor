@@ -33,6 +33,10 @@ class ResponsesOutputError(RuntimeError):
     """A received response cannot supply a completed supported text result."""
 
 
+class ResponsesRefusalError(ResponsesOutputError):
+    """A received model refusal must not select another helper route."""
+
+
 @dataclass(frozen=True)
 class _Usage:
     inputs: int = 0
@@ -64,6 +68,10 @@ def _response_usage(response: Response) -> _Usage:
 
 
 def _response_text(response: Response) -> str:
+    if (response.status == "incomplete" and response.error is None
+            and response.incomplete_details is not None
+            and response.incomplete_details.reason == "content_filter"):
+        raise ResponsesRefusalError("Responses content_filter blocked output")
     if response.status != "completed":
         raise ResponsesOutputError("Responses output incomplete; no completed result")
     chunks = []
@@ -74,7 +82,7 @@ def _response_text(response: Response) -> str:
             raise ResponsesOutputError("Responses output contains unsupported work")
         for block in item.content:
             if block.type == "refusal":
-                raise ResponsesOutputError("Responses provider refused the request")
+                raise ResponsesRefusalError("Responses model refused request")
             if block.type != "output_text" or type(block.text) is not str:
                 raise ResponsesOutputError("Responses output contains unsupported content")
             chunks.append(block.text)
@@ -217,41 +225,44 @@ class OpenAIResponsesProvider(OpenAICompatibleProvider):
 
 
 def make_responses_client(config: LLMConfig, *, reasoning_effort: str | None = None) -> LLMClient:
-    """Construct an explicitly experimental, prepared-admission-only client.
+    """Construct an opt-in prepared client through the transcript seam.
 
-    Caching and model fallback must be disabled. Automatically seeded or
-    explicit specialised routes to another model refuse when selected.
+    Original authenticated caching and text/schema transcript behavior are
+    retained. Fallbacks require explicit OpenAI Responses routes with distinct
+    model names; selecting an unconfigured route refuses before cache reads
+    or provider creation. Routing policy is fixed at construction.
     The caller owns provider/SDK cleanup, as with existing LLMClient callers.
-    This convenience factory refuses transcript replay and warns during
-    recording; it does not claim transcript adoption.
     """
-    from .client import LLMClient
+    from .transcript import _replay_client_construction, build_llm_client
 
     primary = config.primary_model
-    if (primary is None or primary.provider != "openai" or config.enable_caching
-            or config.fallback_models):
-        raise ValueError("Responses requires one explicit OpenAI model without caching or fallback routes")
+    if primary is None or primary.provider != "openai":
+        raise ValueError("Responses requires one explicit OpenAI model")
     if (reasoning_effort is not None and primary.reasoning_effort is not None
             and reasoning_effort != primary.reasoning_effort):
         raise ValueError("conflicting Responses reasoning effort")
     selected = replace(primary, openai_api="responses", reasoning_effort=(
         primary.reasoning_effort if reasoning_effort is None else reasoning_effort))
+    routes = [selected]
+    fallbacks = [replace(route) for route in config.fallback_models]
+    if config.enable_fallback:
+        names = {selected.model_name}
+        for route in fallbacks:
+            if not route.enabled:
+                continue
+            if route.provider != "openai" or route.openai_api != "responses":
+                raise ValueError("Responses fallback requires an explicit OpenAI Responses route")
+            if route.model_name in names:
+                raise ValueError("Responses fallback requires distinct model names")
+            names.add(route.model_name)
+            routes.append(route)
 
-    from .transcript import fence_unadopted_dispatch
-
-    fence_unadopted_dispatch("Responses experimental client")
-
-    class _ResponsesClient(LLMClient):
-        def _get_provider(self, model_config):
-            if model_config != selected:
-                raise LLMCallAdmissionRefused("Responses experimental client cannot select another route")
-            return super()._get_provider(model_config)
-
-    # Keep provider construction lazy in the original registry. The selected
-    # API is truthful configuration, not a manually injected alternate backend.
-    client = _ResponsesClient(replace(
+    client = build_llm_client(replace(
         config, primary_model=replace(selected),
+        fallback_models=fallbacks,
         specialized_models=dict(config.specialized_models),
     ))
+    if not _replay_client_construction(client):
+        client._restrict_responses_routes(tuple(routes))
     client.enable_prepared_admission()
     return client
