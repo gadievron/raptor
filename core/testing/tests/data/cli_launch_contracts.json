@@ -94,7 +94,7 @@
     ".github/tests/test_retry_macos_allocation.py": "4c880b343af03b91f36ab150172534766c0cfdcfa37488ff68e8f61d2fcc0329",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
-    ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
+    ".github/tests/test_sbom_checksums.py": "4375e7aecfaa318f17efccbd4bf88c996eacfc0ca9ee4c809df9c05102e465d5",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
@@ -7214,14 +7214,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned fake CLI and report data exercise the original sandbox workflow input partition; no product, KEY or native test bodies."
-    },
-    {
-      "path": ".github/tests/test_sbom_checksums.py",
-      "scope": "",
-      "signature": "a7a81063e5ce8c7e542bd78afa68c312c04e829b5b5bc466e3d641beec9d0541",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sbom_checksums.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_sca_pr_baseline.py",
@@ -53006,14 +52998,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
-    },
-    {
-      "path": ".github/tests/test_sbom_checksums.py",
-      "scope": "",
-      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sbom_checksums.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sbom_attestation_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sbom_checksums.py",

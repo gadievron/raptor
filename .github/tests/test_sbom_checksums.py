@@ -1,21 +1,33 @@
 """The signed manifest binds exact evidence bytes without following foreign paths."""
-import importlib.util
+import importlib
+import sys
 from pathlib import Path
 
 import pytest
 
 from core.hash import sha256_bytes, sha256_file
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 HASH_FILE_CODE = 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))'
-SPEC = importlib.util.spec_from_file_location("write_sbom_checksums", ROOT / ".github/scripts/write_sbom_checksums.py")
-SCRIPT = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SCRIPT)
-
-
-_YAML_SPEC = importlib.util.spec_from_file_location('sbom_attestation_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-_YAML = importlib.util.module_from_spec(_YAML_SPEC)
-_YAML_SPEC.loader.exec_module(_YAML)
+with fresh_module_tree('write_sbom_checksums'), fresh_module_tree('ci_workflow_yaml'):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(ROOT / '.github/scripts'), *_original_sys_path]
+        SCRIPT = importlib.import_module('write_sbom_checksums')
+        _YAML = importlib.import_module('ci_workflow_yaml')
+        for _module, _filename in (
+            (SCRIPT, 'write_sbom_checksums.py'),
+            (_YAML, 'ci_workflow_yaml.py'),
+        ):
+            _expected = ROOT / '.github/scripts' / _filename
+            if not isinstance(_module.__file__, str) or Path(_module.__file__).resolve() != _expected:
+                raise ImportError('SBOM test helper resolved outside script directory')
+            if (_module.__spec__ is None or not isinstance(_module.__spec__.origin, str)
+                    or Path(_module.__spec__.origin).resolve() != _expected):
+                raise ImportError('SBOM test helper has an unexpected source origin')
+    finally:
+        sys.path = _original_sys_path
 
 
 def workflow():
