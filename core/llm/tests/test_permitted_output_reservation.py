@@ -93,9 +93,9 @@ def test_disabled_dollar_tracking_keeps_existing_behavior(scripted_client):
     assert client._inflight_budget_reserve == 0
 
 
-@pytest.mark.parametrize("cached,selected,refused", [(16000, 16, True), (16, 16000, False)],
+@pytest.mark.parametrize("cached,selected,refused", [(16000, 16, False), (16, 16000, True)],
                          ids=["cached-high", "cached-low"])
-def test_default_ceiling_follows_the_actual_cached_provider(scripted_client, cached, selected, refused):
+def test_default_ceiling_follows_selected_provider_settings(scripted_client, cached, selected, refused):
     build, calls = scripted_client
     client = build(max_tokens=cached)
     provider = client.primary_provider
@@ -106,5 +106,9 @@ def test_default_ceiling_follows_the_actual_cached_provider(scripted_client, cac
         assert calls == []
     else:
         client.generate("captured", model_config=other_config)
-        assert len(calls) == 1 and calls[0]["max_tokens"] == cached
+        assert len(calls) == 1 and calls[0]["max_tokens"] == selected
+    selected_provider = client._get_provider(other_config)
+    assert selected_provider is not provider
+    assert selected_provider.config.max_tokens == selected
     assert client.primary_provider is provider
+    assert client._inflight_budget_reserve == 0
