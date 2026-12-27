@@ -20,6 +20,8 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+import pytest
+
 
 def _rows(out_dir: Path) -> list[dict[str, Any]]:
     log = out_dir / ".audit-log.jsonl"
@@ -64,6 +66,7 @@ class TestLoaderDropsTamperedRow:
         })
         append_audit_log(out_dir, {"action": "context", "key": "b"})
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_field_mutated_row_drops_neighbors_survive(
         self, tmp_path: Path,
     ):
@@ -78,6 +81,7 @@ class TestLoaderDropsTamperedRow:
         kept = load_verified_audit_log(tmp_path)
         assert [r.get("key") for r in kept] == ["a", "b"]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_token_stripped_row_drops(self, tmp_path: Path):
         from core.audit.record import load_verified_audit_log
         from core.coverage import journal_mac
@@ -96,6 +100,7 @@ class TestFailOpenSiteNotDeferredByTamperedRow:
     """A ``fail_open_check`` row edited after minting must not earn
     its CWE-252 census-site deferral (deferral SUPPRESSES the site)."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_outcome_upgrade_does_not_defer(self, tmp_path: Path):
         # Genuinely minted with a NON-granting outcome, then upgraded
         # on disk to "confirmed" — the strongest tamper shape: every
@@ -114,6 +119,7 @@ class TestFailOpenSiteNotDeferredByTamperedRow:
         )
         assert _fail_open_adjudicated_sites(tmp_path) == set()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_site_redirect_does_not_defer_either_site(
         self, tmp_path: Path,
     ):
@@ -147,6 +153,7 @@ class TestResumeNotSuppressedByTamperedRow:
     on resume (``get_reviewed_set`` drops functions from the
     workqueue)."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_status_upgrade_does_not_suppress(self, tmp_path: Path):
         # "error" rows are excluded from the reviewed set (transient,
         # must retry); upgrading one to "clean" on disk must not turn
@@ -173,6 +180,7 @@ class TestResumeNotSuppressedByTamperedRow:
         # The intact stamped row alongside still suppresses ITS key.
         assert "src/a.c:g:9" in reviewed
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_key_redirect_does_not_suppress(self, tmp_path: Path):
         # Redirecting a genuine reviewed key at an unreviewed
         # function must not suppress either function.
