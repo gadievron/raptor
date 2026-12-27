@@ -387,7 +387,7 @@ class TestRunLevelConsent:
         from core.sandbox import context as _ctx
         return _ctx.run(
             ["true"], target=str(tmp_path), output=str(tmp_path),
-            timeout=60,
+            timeout=60, restrict_reads=True,
             require_fresh_procfs=_ctx.untrusted_fresh_procfs_required())
 
     def test_flag_floor_stamped_in_posture(self, tmp_path):
@@ -562,7 +562,7 @@ class TestRunLevelConsent:
         from core.sandbox import context as _ctx
         try:
             r = _ctx.run(["true"], target=str(tmp_path),
-                         output=str(tmp_path), timeout=60)
+                         output=str(tmp_path), timeout=60, restrict_reads=True)
         except BaseException as e:  # noqa: BLE001 — host capability gate
             pytest.skip(f"sandbox lane unavailable: {e}")
         assert r.sandbox_info["floor_source"] == "default"
@@ -898,7 +898,7 @@ class TestSeccompAxisAtRunFloor:
                              logger="core.sandbox.context"):
             try:
                 r = _ctx.run(["true"], target=str(tmp_path),
-                             output=str(out), timeout=60,
+                             output=str(out), timeout=60, restrict_reads=True,
                              capture_output=True, text=True)
             except BaseException as e:  # noqa: BLE001 — host capability gate
                 pytest.skip(f"sandbox lane unavailable: {e}")
@@ -932,7 +932,8 @@ class TestSeccompAxisCapableHostParity:
                     target=str(tmp_path), output=str(out),
                     require_fresh_procfs=(
                         _ctx.untrusted_fresh_procfs_required()),
-                    capture_output=True, text=True, timeout=60)
+                    capture_output=True, text=True, timeout=60,
+                    restrict_reads=True)
             except BaseException as e:  # noqa: BLE001 — host capability gate
                 pytest.skip(f"sandbox lane unavailable: {e}")
         assert r.returncode == 0

@@ -437,8 +437,12 @@ class TestDegradeLaneWarningDedupE2E(unittest.TestCase):
     def _drive(self, tmp: str, probe_cache: str) -> str:
         driver = _FORCED_MOUNT_FAIL_PRELUDE + textwrap.dedent(f"""
             import logging, sys
-            logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
+            from core.logging import get_logger
             from core.sandbox import run, state
+            # The first launch attaches RAPTOR's own console handler. Attach
+            # it now and replace it, so each record is printed once.
+            get_logger()
+            logging.basicConfig(level=logging.DEBUG, stream=sys.stderr, force=True)
             state._pidns_fresh_proc_cache = {probe_cache}
             for i in range(3):
                 r = run(["true"], target={tmp!r}, output={tmp!r},
@@ -449,6 +453,8 @@ class TestDegradeLaneWarningDedupE2E(unittest.TestCase):
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": os.environ.get("HOME", "/tmp"),
             "RAPTOR_DIR": str(_REPO_ROOT),
+            **{name: os.environ[name] for name in ("RAPTOR_CONFIG",)
+               if name in os.environ},
         }
         import sys
         r = subprocess.run([sys.executable, "-c", driver], env=env,
@@ -461,6 +467,7 @@ class TestDegradeLaneWarningDedupE2E(unittest.TestCase):
                           f"{r.stdout} {r.stderr[-300:]}")
         return r.stderr
 
+    @pytest.mark.credential_free_process
     def test_probed_condition_warns_once_not_once_per_spawn(self):
         with tempfile.TemporaryDirectory() as tmp:
             stderr = self._drive(tmp, probe_cache="False")
@@ -480,6 +487,7 @@ class TestDegradeLaneWarningDedupE2E(unittest.TestCase):
             f"\n{stderr[-800:]}",
         )
 
+    @pytest.mark.credential_free_process
     def test_unpredicted_failure_warns_on_every_spawn(self):
         """Probe says the host CAN remount, yet the mount fails — a
         genuinely different degradation; the dedup must not hide it."""

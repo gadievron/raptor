@@ -39,8 +39,8 @@ def test_legacy_text_alias_preserves_native_result_type(tmp_path, alias, explici
 def test_conflicting_aliases_fail_before_dispatch(tmp_path, alias, explicit):
     # The nonexistent executable distinguishes validation from a dispatched
     # command without creating a process or relying on a mocked executor.
-    with sandbox(profile="none",
-            target=str(tmp_path), output=str(tmp_path), restrict_reads=True) as run:
+    with sandbox(target=str(tmp_path), output=str(tmp_path),
+                 restrict_reads=True) as run:
         with pytest.raises(subprocess.SubprocessError, match="Cannot disambiguate"):
             run(["/nonexistent-owned-text-mode-control"], text=explicit,
                 universal_newlines=alias)

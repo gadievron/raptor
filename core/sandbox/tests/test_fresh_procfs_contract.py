@@ -1107,6 +1107,7 @@ def test_pass_fds_preserves_fresh_procfs_without_waiver(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
+@pytest.mark.credential_free_process
 def test_environmental_no_sandbox_refuses_fresh_procfs_contract(
         tmp_path, monkeypatch):
     """A run carrying the resolved fresh-procfs contract on an
@@ -1156,6 +1157,7 @@ def test_environmental_no_sandbox_refuses_fresh_procfs_contract(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
+@pytest.mark.credential_free_process
 def test_environmental_no_sandbox_optin_keeps_degraded_lane(
         tmp_path, monkeypatch, caplog):
     """RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1 is exactly the consent the
@@ -1191,6 +1193,7 @@ def test_environmental_no_sandbox_optin_keeps_degraded_lane(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
+@pytest.mark.credential_free_process
 def test_environmental_no_sandbox_trusted_flow_unchanged(
         tmp_path, monkeypatch):
     """A trusted run (contract flag absent) on the same userns-less
@@ -1246,6 +1249,7 @@ def test_operator_disabled_sandbox_ignores_contract_flag(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
+@pytest.mark.credential_free_process
 def test_environmental_gate_literal_true_hint_is_honest(
         tmp_path, monkeypatch):
     """A caller passing a LITERAL require_fresh_procfs=True made an

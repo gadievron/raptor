@@ -165,7 +165,7 @@ def test_rfp_kwarg_falsy_literals_normalise_to_false(
     waived_label = _tiers.tier_label(_tiers.waived_untrusted_floor())
     try:
         r = _ctx.run(["true"], target=str(tmp_path),
-                     output=str(tmp_path), timeout=60,
+                     output=str(tmp_path), timeout=60, restrict_reads=True,
                      require_fresh_procfs=0)
     except BaseException as e:  # noqa: BLE001 — host capability gate
         pytest.skip(f"sandbox lane unavailable on this host: {e}")
@@ -174,7 +174,7 @@ def test_rfp_kwarg_falsy_literals_normalise_to_false(
 
     monkeypatch.setenv("RAPTOR_ALLOW_DEGRADED_UNTRUSTED", "1")
     r = _ctx.run(["true"], target=str(tmp_path),
-                 output=str(tmp_path), timeout=60,
+                 output=str(tmp_path), timeout=60, restrict_reads=True,
                  require_fresh_procfs=0)
     assert r.sandbox_info["floor_source"] == "env"
     assert r.sandbox_info["containment_floor"] == waived_label
@@ -472,6 +472,7 @@ def test_future_below_floor_lane_is_caught_by_the_dispatch_assert(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
+@pytest.mark.credential_free_process
 def test_mount_and_mountless_lanes_stamp_the_same_posture_surface(
         tmp_path, monkeypatch):
     """Parity contract: the mount and mountless spawn lanes produce the
@@ -571,6 +572,7 @@ def test_delivered_tier_stamps_follow_the_lane(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
+@pytest.mark.credential_free_process
 def test_skip_pid_ns_caps_spawn_lane_tier_and_warning(
         tmp_path, monkeypatch, caplog):
     """skip_pid_ns keeps the HOST procfs on both spawn lanes (the
@@ -700,7 +702,7 @@ def test_inherit_netns_drop_is_stamped_warned_and_floor_gated(
         try:
             r = _ctx.run(["true"], block_network=True,
                          inherit_netns=True, target=str(tmp_path),
-                         output=str(tmp_path), timeout=60)
+                         output=str(tmp_path), timeout=60, restrict_reads=True)
         except BaseException as e:  # noqa: BLE001 — host capability gate
             pytest.skip(f"spawn lane unavailable: {e}")
     assert r.sandbox_info["netns_inherited"] is True
@@ -710,7 +712,7 @@ def test_inherit_netns_drop_is_stamped_warned_and_floor_gated(
     # A run without the network block inherits nothing away — no stamp.
     plain = _ctx.run(["true"], block_network=False,
                      inherit_netns=True, target=str(tmp_path),
-                     output=str(tmp_path), timeout=60)
+                     output=str(tmp_path), timeout=60, restrict_reads=True)
     assert "netns_inherited" not in plain.sandbox_info
 
     # The untrusted contract refuses the drop outright (run_untrusted*
@@ -719,7 +721,7 @@ def test_inherit_netns_drop_is_stamped_warned_and_floor_gated(
     with pytest.raises(SandboxFloorError) as excinfo:
         _ctx.run(["true"], block_network=True, inherit_netns=True,
                  target=str(tmp_path), output=str(tmp_path),
-                 timeout=60, require_fresh_procfs=True)
+                 timeout=60, restrict_reads=True, require_fresh_procfs=True)
     assert "inherited away" in str(excinfo.value)
 
 
@@ -869,7 +871,7 @@ def test_unstamped_result_is_refused_at_the_epilogue(
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", ok_spawn)
     try:
         baseline = _ctx.run(["true"], target=str(tmp_path),
-                            output=str(tmp_path), timeout=60)
+                            output=str(tmp_path), timeout=60, restrict_reads=True)
     except BaseException as e:  # noqa: BLE001 — host capability gate
         pytest.skip(f"spawn lane unavailable: {e}")
     assert getattr(baseline, "_floor_checked", False) is True
@@ -890,7 +892,7 @@ def test_unstamped_result_is_refused_at_the_epilogue(
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", unstampable_spawn)
     with pytest.raises(SandboxFloorError) as excinfo:
         _ctx.run(["true"], target=str(tmp_path), output=str(tmp_path),
-                 timeout=60)
+                 timeout=60, restrict_reads=True)
     assert "checked-dispatch chokepoint" in str(excinfo.value)
 
 

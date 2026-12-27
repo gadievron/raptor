@@ -320,6 +320,7 @@ class TestExecStatusPipe:
         assert _parse_setup_status(b"X:exec: file not found")[0] == "X"
 
     @requires_landlock
+    @pytest.mark.credential_free_process
     def test_mount_failure_retries_mountless_and_runs(self, tmp_path):
         # Force the mount-ns spawn path. On a mount-capable host it
         # engages; on an AppArmor/nested host the bind tree is denied →
