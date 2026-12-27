@@ -147,7 +147,7 @@ class TestPassFdsGate(unittest.TestCase):
         path = os.path.join(self.out, "artifact.bin")
         fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
         self.addCleanup(os.close, fd)
-        with self._sandbox() as run:
+        with self._sandbox(restrict_reads=True) as run:
             r = run(["/bin/true"], pass_fds=[fd],
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -299,7 +299,8 @@ class TestSandboxContextManager(unittest.TestCase):
     @requires_landlock
     def test_basic_command(self):
         """A simple command runs and returns CompletedProcess."""
-        with sandbox() as run:
+        with TemporaryDirectory() as d, \
+                sandbox(target=d, output=d, restrict_reads=True) as run:
             result = run(["echo", "hello"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn("hello", result.stdout)
@@ -426,13 +427,16 @@ class TestSandboxContextManager(unittest.TestCase):
     @requires_landlock
     def test_timeout_works(self):
         """Python timeout still functions inside sandbox."""
-        with sandbox() as run, self.assertRaises(subprocess.TimeoutExpired):
+        with TemporaryDirectory() as d, \
+                sandbox(target=d, output=d, restrict_reads=True) as run, \
+                self.assertRaises(subprocess.TimeoutExpired):
             run(["sleep", "60"], timeout=1)
 
     @requires_landlock
     def test_multiple_commands(self):
         """Multiple run() calls work in same context."""
-        with sandbox() as run:
+        with TemporaryDirectory() as d, \
+                sandbox(target=d, output=d, restrict_reads=True) as run:
             r1 = run(["echo", "first"], capture_output=True, text=True)
             r2 = run(["echo", "second"], capture_output=True, text=True)
         self.assertIn("first", r1.stdout)
@@ -636,7 +640,8 @@ class TestLandlockEnforcement(unittest.TestCase):
     def test_write_to_output_allowed(self):
         """Writes to the output directory succeed."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
-            with sandbox(target=target, output=output) as run:
+            with sandbox(target=target, output=output,
+                         restrict_reads=True) as run:
                 result = run(
                     ["sh", "-c", f"echo allowed > {output}/test.txt"],
                     capture_output=True, text=True, timeout=5,
@@ -685,7 +690,8 @@ class TestLandlockEnforcement(unittest.TestCase):
                 # writing to that absolute path inside the sandbox is
                 # the path the bind-mount actually exposes.
                 abs_out = os.path.abspath(rel_out)
-                with sandbox(target=target_abs, output=rel_out) as run:
+                with sandbox(target=target_abs, output=rel_out,
+                             restrict_reads=True) as run:
                     result = run(
                         ["sh", "-c", f"echo ok > {abs_out}/proof.txt"],
                         capture_output=True, text=True, timeout=10,
@@ -1025,11 +1031,12 @@ class TestForkBombBounded(unittest.TestCase):
                 "    print(f'unbounded forked {forked}')\n"
             )
             result = sandbox_run(
-                ["python3", "-c", probe],
+                ["/usr/bin/python3", "-c", probe],
                 block_network=True, target=d, output=d,
                 allow_path_divergence=True,
                 limits={"nproc": 5},
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
         self.assertIn("blocked at", result.stdout,
                       f"fork bomb NOT bounded: {result.stdout!r} / {result.stderr!r}")
@@ -1078,7 +1085,7 @@ class TestPidNamespace(unittest.TestCase):
             )
         with TemporaryDirectory() as d:
             r = sandbox_run(
-                ["python3", "-c", (
+                ["/usr/bin/python3", "-c", (
                     f"import ctypes, os; "
                     f"libc = ctypes.CDLL(None, use_errno=True); "
                     f"ret = libc.kill({host_pid}, 0); "
@@ -1086,7 +1093,7 @@ class TestPidNamespace(unittest.TestCase):
                 )],
                 block_network=True, target=d, output=d,
                 allow_path_divergence=True,
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, timeout=5, restrict_reads=True,
             )
         # kill returns -1 with errno=3 (ESRCH) when the PID isn't visible.
         self.assertIn("errno 3", r.stdout)
@@ -1104,10 +1111,10 @@ class TestPidNamespace(unittest.TestCase):
         """
         with TemporaryDirectory() as d:
             r = sandbox_run(
-                ["python3", "-c", "import os; print(os.getpid())"],
+                ["/usr/bin/python3", "-c", "import os; print(os.getpid())"],
                 block_network=True, target=d, output=d,
                 allow_path_divergence=True,
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, timeout=5, restrict_reads=True,
             )
         self.assertIn(r.stdout.strip(), ("1", "2", "3"),
                       f"target pid should be 1–3 (pid-ns-local), "
@@ -1125,7 +1132,7 @@ class TestFdIsolation(unittest.TestCase):
     except via the explicit pass_fds= escape hatch."""
 
     def test_close_fds_false_rejected(self):
-        with sandbox() as run:
+        with sandbox(restrict_reads=True) as run:
             with self.assertRaises(TypeError) as cm:
                 run(["true"], close_fds=False)
             self.assertIn("close_fds=False", str(cm.exception))
@@ -1261,7 +1268,8 @@ class TestFdIsolation(unittest.TestCase):
 
     def test_custom_env_logged(self):
         """Custom env= bypasses DANGEROUS_ENV_VARS sanitizer — logged at INFO."""
-        with sandbox() as run, \
+        with TemporaryDirectory() as d, \
+                sandbox(target=d, output=d, restrict_reads=True) as run, \
                 self.assertLogs("core.sandbox", level="INFO") as cm:
             run(["true"], env={"PATH": "/usr/bin"},
                 capture_output=True, text=True, timeout=5)
@@ -1455,7 +1463,7 @@ class TestSandboxRunKwargGuard(unittest.TestCase):
     """sandbox().run() must reject per-call sandbox kwargs."""
 
     def test_run_rejects_sandbox_kwargs(self):
-        with sandbox() as run:
+        with sandbox(restrict_reads=True) as run:
             for bad in ("block_network", "target", "output",
                         "allowed_tcp_ports", "profile", "disabled",
                         "limits", "map_root"):
@@ -1564,7 +1572,7 @@ class TestSanitizerStderrBytes(unittest.TestCase):
         # Use a sandbox with Landlock engaged and a write to a non-writable
         # path so Landlock produces "Permission denied" stderr in bytes.
         with tempfile.TemporaryDirectory() as td, \
-                sandbox(target=td, output=td) as run:
+                sandbox(target=td, output=td, restrict_reads=True) as run:
             # touch outside writable dirs: Landlock blocks with EACCES.
             # Don't pass text=True → stderr is bytes.
             result = run(
@@ -2450,7 +2458,8 @@ class TestCliProfileAuthoritative(unittest.TestCase):
         # should actually engage (unshare in the command line). We can
         # introspect via sandbox_info or just verify no ValueError.
         with TemporaryDirectory() as d, \
-                sandbox(disabled=True, target=d, output=d) as run:
+                sandbox(disabled=True, target=d, output=d,
+                        restrict_reads=True) as run:
             # A command that succeeds regardless of isolation.
             result = run(["echo", "cli-wins"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
@@ -2504,8 +2513,10 @@ class TestSandboxObservability(unittest.TestCase):
     def test_normal_exit_no_crash(self):
         """A normal process gets sandbox_info without crash."""
         # Same spawn-setup wall budget as test_crash_detected above.
-        result = sandbox_run(["true"], capture_output=True, text=True,
-                             timeout=60)
+        with TemporaryDirectory() as d:
+            result = sandbox_run(["true"], capture_output=True, text=True,
+                                 timeout=60, target=d, output=d,
+                                 restrict_reads=True)
         self.assertTrue(hasattr(result, "sandbox_info"))
         self.assertFalse(result.sandbox_info.get("crashed"))
         self.assertNotIn("signal", result.sandbox_info)
@@ -2644,7 +2655,7 @@ class TestToolPathsKwarg(unittest.TestCase):
         run() means the caller misunderstands the API. Reject loudly
         per the _SANDBOX_KWARGS guard in profiles.py."""
         from core.sandbox import sandbox
-        with sandbox() as run, self.assertRaises(TypeError):
+        with sandbox(restrict_reads=True) as run, self.assertRaises(TypeError):
             run(["true"], tool_paths=["/opt/foo/bin"])
 
 
@@ -2680,7 +2691,7 @@ class TestSandboxKwargsGuard(unittest.TestCase):
         (early, clearly-messaged TypeError) instead of dropping or
         failing deep inside subprocess."""
         from core.sandbox import sandbox
-        with sandbox() as run:
+        with sandbox(restrict_reads=True) as run:
             with self.assertRaises(TypeError) as ctx:
                 run(["true"], writable_paths=["/tmp/x"])
             self.assertIn("sandbox kwargs", str(ctx.exception))
@@ -2705,26 +2716,34 @@ class TestRunCheckKwarg:
     were dead code and failures degraded silently (the binary-oracle
     corpus drivers pass check=True to gate their build steps)."""
 
-    def test_check_true_raises_on_nonzero(self):
+    def test_check_true_raises_on_nonzero(self, tmp_path):
         from core.sandbox import run as sandbox_run
         with pytest.raises(subprocess.CalledProcessError) as ei:
             sandbox_run(["false"], check=True,
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30,
+                        restrict_reads=True, target=str(tmp_path),
+                        output=str(tmp_path))
         assert ei.value.returncode != 0
 
-    def test_check_false_and_default_return_the_result(self):
+    def test_check_false_and_default_return_the_result(self, tmp_path):
         from core.sandbox import run as sandbox_run
         r = sandbox_run(["false"], check=False,
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30,
+                        restrict_reads=True, target=str(tmp_path),
+                        output=str(tmp_path))
         assert r.returncode != 0
         r = sandbox_run(["false"],
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30,
+                        restrict_reads=True, target=str(tmp_path),
+                        output=str(tmp_path))
         assert r.returncode != 0
 
-    def test_check_true_passes_on_success(self):
+    def test_check_true_passes_on_success(self, tmp_path):
         from core.sandbox import run as sandbox_run
         r = sandbox_run(["true"], check=True,
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30,
+                        restrict_reads=True, target=str(tmp_path),
+                        output=str(tmp_path))
         assert r.returncode == 0
 
 

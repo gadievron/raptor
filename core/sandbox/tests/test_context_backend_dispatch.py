@@ -114,7 +114,7 @@ def test_dispatch_picks_linux_backend_on_linux(reset_caches):
          mock.patch.object(linux_mod, "mount_ns_available",
                             return_value=True):
         from core.sandbox.context import sandbox
-        with sandbox(target="/tmp", output="/tmp") as run:
+        with sandbox(target="/tmp", output="/tmp", restrict_reads=True) as run:
             try:
                 run(["/usr/bin/true"], capture_output=True)
             except Exception:  # noqa: BLE001, S110 — the fake _spawn

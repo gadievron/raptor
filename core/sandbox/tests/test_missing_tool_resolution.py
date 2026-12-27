@@ -60,7 +60,7 @@ def test_bare_name_resolving_nowhere_raises_filenotfound(
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", counting_spawn)
     with pytest.raises(FileNotFoundError) as excinfo:
         _ctx.run([_NOWHERE, "arg"], target=str(tmp_path),
-                 output=str(tmp_path), timeout=30)
+                 output=str(tmp_path), timeout=30, restrict_reads=True)
     assert excinfo.value.errno == errno.ENOENT
     assert _NOWHERE in str(excinfo.value)
     assert not spawns, "a missing tool must not reach the spawn backend"
@@ -79,7 +79,7 @@ def test_absolute_missing_path_raises_filenotfound(tmp_path, monkeypatch):
     missing = tmp_path / "bin" / "not-here"
     with pytest.raises(FileNotFoundError):
         _ctx.run([str(missing)], target=str(tmp_path),
-                 output=str(tmp_path), timeout=30)
+                 output=str(tmp_path), timeout=30, restrict_reads=True)
 
 
 def test_child_path_only_resolution_is_honoured(tmp_path, monkeypatch):
@@ -110,7 +110,7 @@ def test_child_path_only_resolution_is_honoured(tmp_path, monkeypatch):
     env = {"PATH": f"{tool_dir}:{_os.environ.get('PATH', '/usr/bin')}"}
     r = _ctx.run([_NOWHERE], target=str(tmp_path),
                  output=str(tmp_path), timeout=30, env=env,
-                 env_caller_filtered=True)
+                 env_caller_filtered=True, restrict_reads=True)
     assert r.returncode == 0
     assert ran, "the child-PATH-resolvable tool never dispatched"
 
@@ -139,7 +139,7 @@ def test_host_resolvable_but_bind_invisible_keeps_the_loud_x_shape(
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", x_spawn)
     with pytest.raises(SandboxSetupError) as excinfo:
         _ctx.run(["true"], target=str(tmp_path),
-                 output=str(tmp_path), timeout=30)
+                 output=str(tmp_path), timeout=30, restrict_reads=True)
     assert excinfo.value.setup_category == "X"
     assert "bind-tree fallback failed" in str(excinfo.value)
 
@@ -163,7 +163,8 @@ def test_rootfs_commands_are_exempt_from_host_resolution(
     _simulate_spawn_capable_probes(monkeypatch)
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", ok_spawn)
     r = _ctx.run(["/bin/only-in-the-image"], rootfs=str(rootfs),
-                 target=str(tmp_path), output=str(tmp_path), timeout=30)
+                 target=str(tmp_path), output=str(tmp_path), timeout=30,
+                 restrict_reads=True)
     assert r.returncode == 0
     assert ran, "rootfs command never reached the spawn backend"
 

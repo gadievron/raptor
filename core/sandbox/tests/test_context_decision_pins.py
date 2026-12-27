@@ -137,6 +137,7 @@ class _SandboxOptions(TypedDict, total=False):
     profile: str
     audit: bool
     audit_run_dir: str
+    restrict_reads: bool
 
 
 class _SpawnRecorder:
@@ -198,7 +199,7 @@ def _clean_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
                **driver_kwargs: Any) -> tuple[Any, _SpawnRecorder, _Driver]:
     rec = _SpawnRecorder(statuses)
     drv = _Driver(monkeypatch, rec, **driver_kwargs)
-    skw: _SandboxOptions = {"target": str(tmp_path)}
+    skw: _SandboxOptions = {"target": str(tmp_path), "restrict_reads": True}
     skw.update(sandbox_kwargs or {})
     rkw = {"capture_output": True, "timeout": 60}
     rkw.update(run_kwargs or {})
@@ -541,7 +542,7 @@ def test_speculative_cache_hit_routes_mountless_by_resolved_path(
     monkeypatch.setitem(state._speculative_failure_cache, resolved, True)
     rec = _SpawnRecorder()
     _Driver(monkeypatch, rec)
-    with context.sandbox(target=str(tmp_path)) as run:
+    with context.sandbox(target=str(tmp_path), restrict_reads=True) as run:
         result = run(["true"], capture_output=True, timeout=60)
     assert result.returncode == 0
     assert rec.calls and rec.calls[0].get("skip_mount_ns") is True
@@ -611,7 +612,7 @@ def test_nproc_cap_counts_same_uid_task_threads(
     rec = _SpawnRecorder()
     drv = _Driver(monkeypatch, rec)
     with context.sandbox(target=str(tmp_path),
-                         limits={"nproc": 100}) as run:
+                         limits={"nproc": 100}, restrict_reads=True) as run:
         run(["/bin/true"], capture_output=True, timeout=60)
     caps = [kw.get("host_nproc_cap") for kw in drv.preexec_calls
             if "host_nproc_cap" in kw]
@@ -968,8 +969,8 @@ def test_retry_landlock_failure_fail_loud_without_pressure_claim(
         [("X", _EAGAIN_DETAIL), ("L", "landlock apply failed: EPERM")])
     _Driver(monkeypatch, rec)
     with pytest.raises(SandboxSetupError) as exc:
-        with context.sandbox(target=str(tmp_path), output=str(tmp_path)) \
-                as run:
+        with context.sandbox(target=str(tmp_path), output=str(tmp_path),
+                             restrict_reads=True) as run:
             run(["/bin/true"], capture_output=True, timeout=60)
     msg = str(exc.value)
     assert "landlock apply failed" in msg
@@ -1267,7 +1268,7 @@ def test_proxy_netns_tier_forces_fresh_netns(
     with context.sandbox(target=str(tmp_path), output=str(tmp_path),
                          use_egress_proxy=True,
                          proxy_hosts=["allowed.example"],
-                         block_network=False) as run:
+                         block_network=False, restrict_reads=True) as run:
         run(["/bin/true"], capture_output=True, timeout=60)
     assert rec.calls
     kw = rec.calls[-1]

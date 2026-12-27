@@ -94,7 +94,8 @@ def test_audited_descriptors_reach_native_dispatch_with_input(tmp_path, monkeypa
     monkeypatch.setattr(_spawn, "mount_ns_available", lambda: True)
     monkeypatch.setattr(_spawn, "run_sandboxed", native)
     try:
-        with context.sandbox(target=str(tmp_path), output=str(tmp_path)) as run:
+        with context.sandbox(target=str(tmp_path), output=str(tmp_path),
+                             restrict_reads=True) as run:
             result = run(["/usr/bin/true"], pass_fds=(descriptor,), input="witness",
                          text=True, capture_output=True, timeout=5)
         assert result.returncode == 0

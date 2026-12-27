@@ -230,7 +230,8 @@ class TestMetadataGapStamp(unittest.TestCase):
                 and _shutil.which("newuidmap")):
             self.skipTest("mount-ns unavailable on this host")
         from core.sandbox import sandbox
-        with sandbox(target=self.out, output=self.out) as run:
+        with sandbox(target=self.out, output=self.out,
+                     restrict_reads=True) as run:
             r = run(["/bin/true"], capture_output=True, text=True,
                     timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)

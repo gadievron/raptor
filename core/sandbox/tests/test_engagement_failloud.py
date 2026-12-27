@@ -56,7 +56,7 @@ class TestEngagementGateRaises:
     def test_block_network_engagement_failure_raises(self):
         # The gate probes the exact production flag-set (see _gate_flags).
         _poison(_gate_flags())
-        with sandbox(block_network=True) as run, \
+        with sandbox(block_network=True, restrict_reads=True) as run, \
                 pytest.raises(SandboxSetupError) as ei:
             run(["echo", "hi"], capture_output=True, text=True)
         assert "Operation not permitted" in str(ei.value)
@@ -64,7 +64,7 @@ class TestEngagementGateRaises:
     @requires_userns
     def test_error_names_the_escape_hatch(self):
         _poison(_gate_flags())
-        with sandbox(block_network=True) as run, \
+        with sandbox(block_network=True, restrict_reads=True) as run, \
                 pytest.raises(SandboxSetupError) as ei:
             run(["echo", "hi"], capture_output=True, text=True)
         msg = str(ei.value)
@@ -399,7 +399,8 @@ class TestExecStatusPipe:
         out.mkdir()
         tgt, out = str(tgt), str(out)
         with pytest.raises(SandboxSetupError) as ei, \
-                sandbox(block_network=True, target=tgt, output=out) as run:
+                sandbox(block_network=True, target=tgt, output=out,
+                        restrict_reads=True) as run:
             run(["/bin/echo", "x"], capture_output=True, text=True)
         assert "Landlock" in str(ei.value)
 

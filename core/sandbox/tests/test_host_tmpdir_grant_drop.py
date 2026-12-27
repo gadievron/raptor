@@ -204,7 +204,7 @@ class TestMountNsChildStderrClean(unittest.TestCase):
         with _outside_tmp_workspace() as workspace, \
                 TemporaryDirectory(dir=workspace) as target, \
                 TemporaryDirectory(dir=workspace) as output:
-            with sandbox(target=target, output=output,
+            with sandbox(target=target, output=output, restrict_reads=True,
                          block_network=True) as run:
                 result = run(
                     ["sh", "-c",
@@ -318,7 +318,7 @@ class TestGrantOpenFailureNamesPath(unittest.TestCase):
             missing = os.path.join(output, "no-such-grant-dir-e79b1c")
             with sandbox(target=target, output=output,
                          block_network=True,
-                         writable_paths=[missing]) as run:
+                         writable_paths=[missing], restrict_reads=True) as run:
                 result = run(["true"], capture_output=True, text=True,
                              timeout=60)
         self.assertIn(

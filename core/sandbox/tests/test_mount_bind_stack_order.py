@@ -58,7 +58,14 @@ def _mount_ns_usable() -> bool:
 _LIMITS = {"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300}
 
 
-def _run(cmd, *, target, output, readable_paths, writable_paths):
+def _run(cmd, *, target, output, readable_paths, writable_paths,
+         system_reads_only=True):
+    # Beside a models config the backend admits only this shape, which
+    # withholds /proc; a test that reads it opts out.
+    reads = ({"readable_paths": [*SYSTEM_READ_PATHS, *(readable_paths or ())],
+              "restrict_reads": True, "seccomp_profile": "full"}
+             if system_reads_only else
+             {"readable_paths": readable_paths, "seccomp_profile": None})
     from core.sandbox._spawn import run_sandboxed
     return run_sandboxed(
         cmd,
@@ -67,12 +74,11 @@ def _run(cmd, *, target, output, readable_paths, writable_paths):
         nproc_limit=1024,
         limits=dict(_LIMITS),
         writable_paths=writable_paths,
-        readable_paths=[*SYSTEM_READ_PATHS, *(readable_paths or ())],
-        restrict_reads=True,
         allowed_tcp_ports=None,
-        seccomp_profile="full", seccomp_block_udp=False,
+        seccomp_block_udp=False,
         env=None, cwd=None, timeout=15,
         capture_output=True, text=True,
+        **reads,
     )
 
 
@@ -185,6 +191,7 @@ class TestRwOutputUnderRoAncestorBind(unittest.TestCase):
             # Descendant first — the order that used to lose.
             readable_paths=[str(self.sibling), str(self.repo)],
             writable_paths=[str(self.outdir), "/tmp"],
+            system_reads_only=False,
         )
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         mounts = {}  # mountpoint -> (mount_id, parent_id)

@@ -269,7 +269,7 @@ def test_landlock_required_kwarg_is_refused(tmp_path):
     from core.sandbox import context as _ctx
     with pytest.raises(TypeError) as excinfo:
         _ctx.run(["true"], block_network=False, timeout=30,
-                 landlock_required=False)
+                 landlock_required=False, restrict_reads=True)
     assert "landlock_required" in str(excinfo.value)
 
 
@@ -323,7 +323,7 @@ def test_trusted_mount_lane_tolerates_landlock_absence(
 
     monkeypatch.setattr(_spawn_mod, "run_sandboxed", ok_spawn)
     r = _ctx.run(["true"], target=str(tmp_path), output=str(tmp_path),
-                 timeout=60)
+                 timeout=60, restrict_reads=True)
     assert captured["landlock_required"] is False
     assert captured["skip_mount_ns"] is False
     # The mount lane's fresh-procfs behaviour is unchanged by the
@@ -488,7 +488,7 @@ def test_trusted_tolerance_bite_warns_once(tmp_path, monkeypatch, caplog):
     out.mkdir()
     with caplog.at_level(logging.WARNING, logger="core.sandbox.context"):
         r = _ctx.run(["true"], block_network=True, output=str(out),
-                     skip_mount_ns=True, timeout=60)
+                     skip_mount_ns=True, timeout=60, restrict_reads=True)
     assert r.returncode == 0
     assert r.sandbox_info["containment_tier"] == "ns-only"
     assert any("policy" in rec.getMessage()

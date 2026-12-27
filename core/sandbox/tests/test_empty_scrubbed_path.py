@@ -47,7 +47,8 @@ def test_scrubbed_path_and_explicit_controls(prepared, monkeypatch, tmp_path, mo
     elif mode == "explicit":
         run_kwargs["env"] = {"PATH": str(tools)}
         expected = str(tools)
-    with context.sandbox(profile="full", target=str(tmp_path), **sandbox_kwargs) as run:
+    with context.sandbox(profile="full", target=str(tmp_path), **sandbox_kwargs,
+                         restrict_reads=True) as run:
         result = run(["/bin/true"], capture_output=True, timeout=1, **run_kwargs)
     assert result.returncode == 0
     assert len(recorder.calls) == 1
@@ -59,7 +60,8 @@ def test_home_only_bare_tool_refuses_changed_resolution(prepared, tmp_path):
     executable = tools / "owned-home-only-tool"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o700)
-    with context.sandbox(profile="full", target=str(tmp_path)) as run:
+    with context.sandbox(profile="full", target=str(tmp_path),
+                         restrict_reads=True) as run:
         with pytest.raises(SandboxSetupError, match="refusing to exec a different binary"):
             run([executable.name], capture_output=True, timeout=1)
     assert recorder.calls == []

@@ -294,7 +294,8 @@ class TestPostureStampE2E(unittest.TestCase):
     def _run(self):
         from core.sandbox import run
         return run(["true"], timeout=30,
-                   target=self.tmp.name, output=self.tmp.name)
+                   target=self.tmp.name, output=self.tmp.name,
+                   restrict_reads=True)
 
     @requires_landlock
     @requires_userns
@@ -334,7 +335,7 @@ class TestPostureStampE2E(unittest.TestCase):
         state._pidns_fresh_proc_cache = False  # probe disagrees
         r = run(["true"], timeout=30,
                 target=self.tmp.name, output=self.tmp.name,
-                require_fresh_procfs=True)
+                require_fresh_procfs=True, restrict_reads=True)
         self.assertEqual(r.returncode, 0)
         self.assertNotIn("pidns_proc_mount_unavailable", r.sandbox_info)
 

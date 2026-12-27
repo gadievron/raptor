@@ -702,6 +702,7 @@ class TestSandboxAuditProfile:
         with sandbox(
             target=str(tmp_path), output=str(out),
             profile="full", audit=True, audit_verbose=True,
+            restrict_reads=True,
         ) as run:
             r = run(
                 ["/usr/bin/python3", "-c",

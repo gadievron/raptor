@@ -67,7 +67,7 @@ def _audit_sandbox(audit_dir, **extra):
     return sandbox(
         audit=True, audit_run_dir=str(audit_dir),
         block_network=False, target="/tmp",
-        profile="target_run", **extra,
+        **{"profile": "target_run", "restrict_reads": True, **extra},
     )
 
 
@@ -111,7 +111,7 @@ class TestEntryValidation:
         target — the same validation must apply to it."""
         with sandbox(audit=True, output=str(tmp_path / "gone"),
                      block_network=False, target="/tmp",
-                     profile="target_run") as r:
+                     profile="target_run", restrict_reads=True) as r:
             with pytest.raises(ValueError,
                                match=r"output \(audit target fallback\)"):
                 r(["true"], capture_output=True, timeout=30)
@@ -132,7 +132,7 @@ class TestEntryValidation:
         the path unconditionally) — must not raise."""
         with sandbox(audit_run_dir=str(tmp_path / "missing"),
                      block_network=False, target="/tmp",
-                     profile="target_run") as r:
+                     profile="target_run", restrict_reads=True) as r:
             res = r(["true"], capture_output=True, timeout=60)
         assert res.returncode == 0
 
@@ -211,7 +211,7 @@ class TestEvidenceBottleneck:
         d.mkdir()
         _pr, _pw = os.pipe()
         os.close(_pw)
-        with _audit_sandbox(d) as r:
+        with _audit_sandbox(d, restrict_reads=False) as r:
             # Backend and tracer probes are disabled by the fixture;
             # audit cannot engage anywhere.
             res = r(["cat"], stdin=_pr, pass_fds=[_pr],
@@ -260,7 +260,7 @@ class TestKwargSurface:
     @requires_landlock
     def test_inner_run_rejects_audit_required(self, tmp_path):
         with sandbox(block_network=False, target="/tmp",
-                     profile="target_run") as r:
+                     profile="target_run", restrict_reads=True) as r:
             with pytest.raises(TypeError, match="audit_required"):
                 r(["true"], audit_required=True)
 

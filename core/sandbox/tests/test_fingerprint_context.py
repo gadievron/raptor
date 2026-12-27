@@ -46,7 +46,7 @@ def test_sanitise_kwarg_rejected_on_inner_run():
     """
     from core.sandbox import sandbox
     with tempfile.TemporaryDirectory() as tmp:
-        with sandbox(target=tmp, output=tmp) as run:
+        with sandbox(target=tmp, output=tmp, restrict_reads=True) as run:
             with pytest.raises(TypeError, match="sanitise_host_fingerprint"):
                 run(["true"], sanitise_host_fingerprint=True)
 
@@ -55,7 +55,7 @@ def test_sanitise_kwarg_rejected_on_inner_run():
 def test_cpu_count_rejected_on_inner_run():
     from core.sandbox import sandbox
     with tempfile.TemporaryDirectory() as tmp:
-        with sandbox(target=tmp, output=tmp) as run:
+        with sandbox(target=tmp, output=tmp, restrict_reads=True) as run:
             with pytest.raises(TypeError, match="cpu_count"):
                 run(["true"], cpu_count=4)
 
@@ -64,7 +64,7 @@ def test_cpu_count_rejected_on_inner_run():
 def test_require_sanitisation_rejected_on_inner_run():
     from core.sandbox import sandbox
     with tempfile.TemporaryDirectory() as tmp:
-        with sandbox(target=tmp, output=tmp) as run:
+        with sandbox(target=tmp, output=tmp, restrict_reads=True) as run:
             with pytest.raises(TypeError, match="require_sanitisation"):
                 run(["true"], require_sanitisation=True)
 
@@ -298,7 +298,8 @@ def test_required_sanitisation_refuses_landlock_degrade(
                        match="require_sanitisation"):
         with ctx.sandbox(target=str(tmp_path), output=str(tmp_path),
                          sanitise_host_fingerprint=True,
-                         require_sanitisation=True) as _run:
+                         require_sanitisation=True,
+                         restrict_reads=True) as _run:
             _run(["/bin/true"])
 
 
@@ -329,7 +330,7 @@ def test_required_sanitisation_accepts_input_kwarg(
     ctx = _required_sanitisation_ctx(monkeypatch, tmp_path)
     with ctx.sandbox(target=str(tmp_path), output=str(tmp_path),
                      sanitise_host_fingerprint=True,
-                     require_sanitisation=True) as _run:
+                     require_sanitisation=True, restrict_reads=True) as _run:
         r = _run(["/bin/cat", "/etc/machine-id"], input=b"unused",
                  capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
@@ -380,7 +381,8 @@ def test_required_sanitisation_refuses_speculative_cache_demotion(
                        match="require_sanitisation"):
         with ctx.sandbox(target=str(tmp_path), output=str(tmp_path),
                          sanitise_host_fingerprint=True,
-                         require_sanitisation=True) as _run:
+                         require_sanitisation=True,
+                         restrict_reads=True) as _run:
             _run(["true"])
 
 

@@ -307,7 +307,8 @@ class TestDeliveryTimeContractFailuresRecord:
             _ctx.run(["true"], target=str(tmp_path), output=str(out),
                      timeout=60,
                      require_fresh_procfs=(
-                         _ctx.untrusted_fresh_procfs_required()))
+                         _ctx.untrusted_fresh_procfs_required()),
+                     restrict_reads=True)
         assert excinfo.value.setup_category == "F"
         assert not isinstance(excinfo.value, SandboxFloorError)
         result = _summary.summarize_and_write(out)
@@ -362,7 +363,8 @@ class TestDeliveryTimeContractFailuresRecord:
             _ctx.run(["true"], target=str(tmp_path), output=str(out),
                      timeout=60,
                      require_fresh_procfs=(
-                         _ctx.untrusted_fresh_procfs_required()))
+                         _ctx.untrusted_fresh_procfs_required()),
+                     restrict_reads=True)
         assert excinfo.value.setup_category == byte
         assert not isinstance(excinfo.value, SandboxFloorError)
         result = _summary.summarize_and_write(out)
@@ -476,7 +478,8 @@ class TestDeliveryTimeContractFailuresRecord:
             _ctx.run(["true"], target=str(tmp_path), output=str(out),
                      timeout=60,
                      require_fresh_procfs=(
-                         _ctx.untrusted_fresh_procfs_required()))
+                         _ctx.untrusted_fresh_procfs_required()),
+                     restrict_reads=True)
         assert "namespace setup failed" in str(excinfo.value)
         result = _summary.summarize_and_write(out)
         assert result is not None

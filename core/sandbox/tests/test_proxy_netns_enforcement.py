@@ -543,6 +543,7 @@ class TestProxyNetnsContextWiring:
             output=self.out,
             use_egress_proxy=True,
             proxy_hosts=["example.com"],
+            restrict_reads=True,
         ) as run:
             result = run(
                 ["echo", "proxy-tier-test"],
@@ -910,7 +911,7 @@ class TestProxyNetnsContextWiring:
             target=self.out,
             output=self.out,
             use_egress_proxy=True,
-            proxy_hosts=["example.com"],
+            proxy_hosts=["example.com"], restrict_reads=True,
         ) as run:
             result = run(
                 ["echo", "fallback-test"],

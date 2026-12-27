@@ -219,7 +219,7 @@ class TestLiveIsolationMatrix:
             "assert q.get(timeout=10) == 42\n"
             "print('MP-OK')\n"
         )
-        r = self._run(tmp_path, code)
+        r = self._run(tmp_path, code, restrict_reads=True)
         if not r.sandbox_info.get("mount_ns_active"):
             pytest.skip(
                 "AF_UNIX scoping needs the bind-tree backend on this host")
@@ -236,7 +236,7 @@ class TestLiveIsolationMatrix:
                 "import os, sys\n"
                 f"sys.exit(1 if os.path.exists({host_file!r}) else 0)\n"
             )
-            r = self._run(tmp_path, code)
+            r = self._run(tmp_path, code, restrict_reads=True)
             if not r.sandbox_info.get("mount_ns_active"):
                 # Probe passed but the runtime tier still degraded
                 # (nested container / LSM): /dev/shm privacy is a
@@ -335,7 +335,8 @@ class TestScannerBindMatrix:
         r = run([os.path.realpath(str(link)), str(cfg)],
                 block_network=True, target=str(repo), output=str(out),
                 tool_paths=[str(real_dir), str(cfg_dir)],
-                capture_output=True, text=True, timeout=60)
+                capture_output=True, text=True, timeout=60,
+                restrict_reads=True)
         assert r.returncode == 0 and "rules: []" in (r.stdout or "")
 
 

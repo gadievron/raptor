@@ -457,7 +457,7 @@ class TestNamespacePathUnaffected(unittest.TestCase):
         if not (check_mount_available() and shutil.which("newuidmap")):
             self.skipTest("mount-ns unavailable")
         with tempfile.TemporaryDirectory(prefix="raptor-sweep-ns-") as out:
-            with sandbox(target=out, output=out) as run:
+            with sandbox(target=out, output=out, restrict_reads=True) as run:
                 r = run(["/bin/true"], capture_output=True, timeout=30)
         self.assertEqual(r.returncode, 0)
         if r.sandbox_info.get("mount_ns_active"):

@@ -817,7 +817,7 @@ class TestPublicObserveKwarg:
              patch("core.sandbox.context.check_mount_available",
                    return_value=True), ctx_mod.sandbox(target=str(tmp_path),
                              output=str(tmp_path),
-                             observe=True) as run:
+                             observe=True, restrict_reads=True) as run:
             run(["true"])
         assert spy.called
         assert seen_kwargs.get("audit_mode") is True, (
@@ -853,7 +853,7 @@ class TestPublicObserveKwarg:
                    return_value=True), \
              patch("core.sandbox.context.check_mount_available",
                    return_value=True), ctx_mod.sandbox(target=str(tmp_path),
-                             output=str(tmp_path)) as run:
+                             output=str(tmp_path), restrict_reads=True) as run:
             run(["true"])
         # observe_mode kwarg should default to False so non-observe
         # callers don't accidentally engage the trace-set extension.

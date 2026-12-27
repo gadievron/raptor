@@ -89,7 +89,7 @@ class TestDebuggerKwargCombo(_ConsumerE2EBase):
             profile="debug",
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
-            sanitise_host_fingerprint=True,
+            sanitise_host_fingerprint=True, restrict_reads=True,
         )
         self._assert_persona_engaged(result)
 
@@ -104,7 +104,7 @@ class TestDebuggerKwargCombo(_ConsumerE2EBase):
             profile="debug",
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
-            sanitise_host_fingerprint=True,
+            sanitise_host_fingerprint=True, restrict_reads=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), os.uname().release)
@@ -131,7 +131,7 @@ class TestCrashAnalyserKwargCombo(_ConsumerE2EBase):
                 target=self.tmp.name, output=self.tmp.name,
                 stdin=fh,
                 capture_output=True, text=True, timeout=15,
-                sanitise_host_fingerprint=True,
+                sanitise_host_fingerprint=True, restrict_reads=True,
             )
         self._assert_persona_engaged(result, "(profile=debug + stdin)")
 
@@ -146,7 +146,7 @@ class TestCrashAnalyserKwargCombo(_ConsumerE2EBase):
             block_network=True,
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
-            sanitise_host_fingerprint=True,
+            sanitise_host_fingerprint=True, restrict_reads=True,
         )
         self._assert_persona_engaged(result, "(block_network=True)")
 
@@ -171,7 +171,7 @@ class TestAflRunnerKwargCombo(_ConsumerE2EBase):
             target=self.tmp.name, output=self.tmp.name,
             readable_paths=[],
             capture_output=True, text=True, timeout=15,
-            sanitise_host_fingerprint=True,
+            sanitise_host_fingerprint=True, restrict_reads=True,
         )
         self._assert_persona_engaged(result, "(readable_paths + block_network)")
 
@@ -190,7 +190,7 @@ class TestPersonaConsistencyAcrossConsumers(_ConsumerE2EBase):
                 target=self.tmp.name, output=self.tmp.name,
                 capture_output=True, text=True, timeout=15,
                 sanitise_host_fingerprint=True,
-                **kwargs,
+                **kwargs, restrict_reads=True,
             )
             assert r.returncode == 0, r.stderr
             return r.stdout.strip()
@@ -214,7 +214,7 @@ class TestPersonaConsistencyAcrossConsumers(_ConsumerE2EBase):
                 target=self.tmp.name, output=self.tmp.name,
                 capture_output=True, text=True, timeout=15,
                 sanitise_host_fingerprint=True,
-                **kwargs,
+                **kwargs, restrict_reads=True,
             )
             assert r.returncode == 0, r.stderr
             return r.stdout.strip()
@@ -244,7 +244,7 @@ class TestCodeqlKwargCombo(_ConsumerE2EBase):
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
             sanitise_host_fingerprint=True,
-            cpu_count=HOST_CPU_COUNT,
+            cpu_count=HOST_CPU_COUNT, restrict_reads=True,
         )
         self._assert_persona_engaged(result, "(codeql kwarg combo)")
 
@@ -263,7 +263,7 @@ class TestCodeqlKwargCombo(_ConsumerE2EBase):
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
             sanitise_host_fingerprint=True,
-            cpu_count=HOST_CPU_COUNT,
+            cpu_count=HOST_CPU_COUNT, restrict_reads=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -288,7 +288,7 @@ class TestCodeqlKwargCombo(_ConsumerE2EBase):
             target=self.tmp.name, output=self.tmp.name,
             capture_output=True, text=True, timeout=15,
             sanitise_host_fingerprint=True,
-            cpu_count=HOST_CPU_COUNT,
+            cpu_count=HOST_CPU_COUNT, restrict_reads=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), _MACHINE_ID)

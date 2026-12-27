@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -73,7 +74,12 @@ class TestFingerprintEndToEnd(unittest.TestCase):
         from core.sandbox.fingerprint import build_persona
         self.persona = build_persona(Path(self.persona_dir.name), cpu_count=2)
 
-    def _spawn(self, sh_argv: str):
+    def _spawn(self, sh_argv: str, *, system_reads_only: bool = False):
+        # Beside a models config the backend admits only this shape, which
+        # withholds /proc and /sys. Tests that read those stay unrestricted.
+        reads = ({"readable_paths": SYSTEM_READ_PATHS, "restrict_reads": True,
+                  "seccomp_profile": "full"} if system_reads_only else
+                 {"readable_paths": None, "seccomp_profile": None})
         from core.sandbox._spawn import run_sandboxed
         return run_sandboxed(
             ["sh", "-c", sh_argv],
@@ -82,13 +88,12 @@ class TestFingerprintEndToEnd(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
             allowed_tcp_ports=None,
-            seccomp_profile=None,
             seccomp_block_udp=False,
             env=None, cwd=None, timeout=30,
             capture_output=True, text=True,
             persona=self.persona,
+            **reads,
         )
 
     # --- /proc/cpuinfo ---
@@ -132,42 +137,42 @@ class TestFingerprintEndToEnd(unittest.TestCase):
     # --- /etc/hostname + uname() nodename ---
 
     def test_etc_hostname_is_localhost(self):
-        r = self._spawn("cat /etc/hostname")
+        r = self._spawn("cat /etc/hostname", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), "localhost")
 
     def test_gethostname_is_localhost(self):
         """uname() nodename — what gethostname() syscall returns. Must
         match /etc/hostname so a cross-check isn't a sandbox tell."""
-        r = self._spawn("hostname")
+        r = self._spawn("hostname", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), "localhost")
 
     def test_uname_release_preserved_from_host(self):
         """Capability surface: uname -r returns the real host kernel
         release. exploit_feasibility's `uname -r` call depends on this."""
-        r = self._spawn("uname -r")
+        r = self._spawn("uname -r", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), os.uname().release)
 
     def test_uname_machine_preserved_from_host(self):
         """Capability surface: uname -m returns the real arch. Shellcode
         dispatch (pwntools context.arch) depends on this."""
-        r = self._spawn("uname -m")
+        r = self._spawn("uname -m", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), os.uname().machine)
 
     # --- /etc/{os-release,machine-id} ---
 
     def test_os_release_is_debian_12(self):
-        r = self._spawn("cat /etc/os-release")
+        r = self._spawn("cat /etc/os-release", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertIn("ID=debian", r.stdout)
         self.assertIn('VERSION_ID="12"', r.stdout)
 
     def test_machine_id_is_deterministic_pseudo_random(self):
         from core.sandbox.fingerprint import _MACHINE_ID
-        r = self._spawn("cat /etc/machine-id")
+        r = self._spawn("cat /etc/machine-id", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), _MACHINE_ID)
 
@@ -194,7 +199,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
     def test_nproc_returns_persona_cpu_count(self):
         """`nproc` reads sysconf(_SC_NPROCESSORS_ONLN) → sysfs cpu/online
         (or affinity mask). Either path should give persona.cpu_count."""
-        r = self._spawn("nproc")
+        r = self._spawn("nproc", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), "2")
 
@@ -203,8 +208,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
         set by sched_setaffinity in step 9.5. Must match cpu_count
         bits — disagreement with cpuinfo would be a cross-check tell."""
         r = self._spawn(
-            "python3 -c 'import os; print(sorted(os.sched_getaffinity(0)))'"
-        )
+            "python3 -c 'import os; print(sorted(os.sched_getaffinity(0)))'", system_reads_only=True)
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), "[0, 1]")
 

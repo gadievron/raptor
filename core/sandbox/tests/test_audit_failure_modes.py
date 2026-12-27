@@ -706,7 +706,7 @@ class TestAuditMissingOutputBehaviour:
 
     def test_explicit_kwarg_audit_no_output_raises(self):
         from core.sandbox.context import sandbox
-        with sandbox(audit=True) as run, \
+        with sandbox(audit=True, restrict_reads=True) as run, \
                 pytest.raises(ValueError, match="output="):
             run(["true"])
 
@@ -748,7 +748,7 @@ class TestAuditMissingOutputBehaviour:
         from core.sandbox.context import sandbox
         out = tmp_path / "out"
         out.mkdir()
-        with sandbox(audit=True, output=str(out)) as run:
+        with sandbox(audit=True, output=str(out), restrict_reads=True) as run:
             try:
                 run(["true"], capture_output=True, text=True, timeout=5)
             except (ValueError, RuntimeError, OSError):
@@ -861,7 +861,7 @@ class TestAuditRunDirKwarg:
         """audit=True with NEITHER output= NOR audit_run_dir= must
         still raise — that's the original case 1, unchanged."""
         from core.sandbox.context import sandbox
-        with sandbox(audit=True) as run:
+        with sandbox(audit=True, restrict_reads=True) as run:
             with pytest.raises(ValueError) as exc_info:
                 run(["true"])
             # Error message must mention BOTH options so operators
@@ -915,7 +915,8 @@ class TestAuditRunDirKwarg:
         audit_dir = tmp_path / "audit_only"
         audit_dir.mkdir()
         with ctx.sandbox(audit=True, target=str(target),
-                        audit_run_dir=str(audit_dir)) as run:
+                        audit_run_dir=str(audit_dir),
+                        restrict_reads=True) as run:
             run(["true"])
 
         wp = captured["writable_paths"]
@@ -958,7 +959,7 @@ class TestAuditRunDirKwarg:
             out = tmp_path / "out"
             out.mkdir()
             with ctx.sandbox(audit=True, target=str(target),
-                            output=str(out)) as run:
+                            output=str(out), restrict_reads=True) as run:
                 run(["true"])
             assert captured["audit_run_dir"] == str(out), (
                 "output= must still be used as the audit target when "
@@ -1064,7 +1065,7 @@ class TestAuditComposesWithDebugProfile:
         with sandbox(
             target=str(tmp_path), output=str(out),
             profile="debug",
-            audit=True, audit_verbose=True,
+            audit=True, audit_verbose=True, restrict_reads=True,
         ) as run:
             r = run(
                 ["/usr/bin/python3", "-c", "pass"],
@@ -1140,7 +1141,8 @@ class TestAuditWithExistingSandboxFlows:
         # Library code passes audit=False (default), but CLI flag wins.
         with ctx.sandbox(
             target=str(tmp_path), output=str(out),
-            profile="full",  # library doesn't request audit
+            profile="full",
+            restrict_reads=True,  # library doesn't request audit
         ) as run:
             r = run(["/usr/bin/python3", "-c", "pass"],
                     capture_output=True, text=True, timeout=15)

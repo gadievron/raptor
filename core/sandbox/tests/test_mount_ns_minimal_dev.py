@@ -216,7 +216,7 @@ class TestMinimalDevCapability:
             with open("/dev/stdout", "w") as f:
                 f.write("STDOUT-VIA-DEV OK\\n")
         """)
-        r = _run_in_mount_ns(child, tmp_path)
+        r = _run_in_mount_ns(child, tmp_path, restrict_reads=True)
         _require_mount_ns_taken(r)
         assert "STDOUT-VIA-DEV OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
@@ -230,7 +230,7 @@ class TestMinimalDevCapability:
             shm.close(); shm.unlink()
             print("SHM OK")
         """)
-        r = _run_in_mount_ns(child, tmp_path)
+        r = _run_in_mount_ns(child, tmp_path, restrict_reads=True)
         _require_mount_ns_taken(r)
         assert "SHM OK" in r.stdout, r.stdout + r.stderr
 
@@ -245,7 +245,7 @@ class TestMinimalDevCapability:
             os.close(m); os.close(s)
             print("OPENPTY OK", name)
         """)
-        r = _run_in_mount_ns(child, tmp_path)
+        r = _run_in_mount_ns(child, tmp_path, restrict_reads=True)
         _require_mount_ns_taken(r)
         if "devpts mount failed" in (r.stderr or ""):
             pytest.skip("kernel refused the userns devpts instance")
