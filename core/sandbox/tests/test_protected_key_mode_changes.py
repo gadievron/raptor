@@ -185,8 +185,11 @@ class _PastBinds(Exception):
 
 @pytest.mark.parametrize("protected", [False, True])
 @pytest.mark.parametrize("kind", ["target", "readable"])
-def test_failed_readonly_remount_is_fatal_only_under_protection(tmp_path, kind, protected):
+def test_failed_readonly_remount_is_fatal_only_under_protection(
+        tmp_path, monkeypatch, kind, protected):
     """Landlock does not mediate chmod, so it is no backstop for these binds."""
+    if not hasattr(os, "O_PATH"):  # The simulated mounts also run on macOS.
+        monkeypatch.setattr(os, "O_PATH", 0, raising=False)
     source = tmp_path / "source"
     source.mkdir()
     failed = []
