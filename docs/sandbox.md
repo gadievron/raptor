@@ -1684,9 +1684,18 @@ Joern's one-shot programs (graph build, single query, slice, binary graph) do
 run in the sandbox of this document, with the network blocked and reads
 restricted to the installation and their input. So they also work beside a
 models config. The exception is C#: its .NET helper needs `/proc`, which such a
-launch cannot read, so there is no Joern graph for C# targets there. If Joern cannot be executed there, `/audit` continues without it
-and the report says so. If isolation itself cannot engage, `/audit` stops with
-exit code 3.
+launch cannot read, so there is no Joern graph for C# targets there. That
+counts as a failed build, in the report too: C# was not swept, which is not
+the same as "no flows".
+
+Install Joern (and a private Java) in a folder of its own. A launcher that lies
+directly in your home folder, or above it, is left out with a warning, because
+its folder would open all of home; Joern then does not start. The server also
+refuses to start when any folder it would read leads to the models config or to
+the signing keys.
+
+If Joern cannot be executed, `/audit` continues without it and the report says
+so. If isolation itself cannot engage, `/audit` stops with exit code 3.
 
 Capability degradation is automatic and visible, never fatal: the
 kernel is probed before the tier engages (the verdict is cached for

@@ -901,14 +901,21 @@ class _UnixHTTPConnection(HTTPConnection):
 
 
 def _guard_read_args(extra=()) -> list[str]:
-    """What a guarded Joern process may read: the system, its installation, *extra*."""
+    """What a guarded Joern process may read: the system, its installation, *extra*.
+
+    The guard takes this list as it is, so a folder that leads to the models
+    config or a signing key is refused here (``ConfigLocationError``).
+    """
+    from core.security.config_location import refuse_credential_grant
     from .prereqs import joern_tool_paths
     arguments: list[str] = []
-    for readable in ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc",
+    readable_paths = ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc",
                      "/sys", "/proc/cpuinfo", "/proc/meminfo", "/proc/stat",
-                     *joern_tool_paths(), *extra]:
-        if Path(readable).exists():
-            arguments.extend(["--read", readable])
+                     *joern_tool_paths(), *extra]
+    readable_paths = [path for path in readable_paths if Path(path).exists()]
+    refuse_credential_grant(readable_paths)
+    for readable in readable_paths:
+        arguments.extend(["--read", readable])
     return arguments
 
 

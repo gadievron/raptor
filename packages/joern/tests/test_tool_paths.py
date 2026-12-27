@@ -8,6 +8,7 @@ root derivation and that both runner spawn sites declare it.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,49 @@ class TestJoernToolPaths:
         paths = joern_tool_paths()
         assert str(home) not in paths
         assert str(home_bin) in paths
+
+    @pytest.mark.parametrize("name", ["joern", "java"])
+    @pytest.mark.parametrize("where", ["", ".."])
+    @pytest.mark.parametrize("account", [False, True])
+    def test_launcher_directly_in_home_or_above_earns_nothing(
+            self, tmp_path, monkeypatch, caplog, name, where, account):
+        # `account`: HOME points elsewhere, the account's own home still counts.
+        home = tmp_path / "users" / "home"
+        (home / "bin").mkdir(parents=True)
+        launcher = home / where / name
+        launcher.write_text("#!/bin/sh\n")
+        patch_module_attribute(monkeypatch, prereqs, 'shutil', 'which',
+                               lambda wanted: str(launcher) if wanted == name else None)
+        if account:
+            import pwd
+            fields = list(pwd.getpwuid(os.geteuid()))
+            fields[5] = str(home)
+            entry = pwd.struct_passwd(fields)
+            monkeypatch.setattr(pwd, "getpwuid", lambda uid: entry)
+            monkeypatch.setenv("HOME", str(tmp_path / "elsewhere"))
+        else:
+            monkeypatch.setenv("HOME", str(home))
+        assert joern_tool_paths() == []
+        assert "too broad" in caplog.text
+
+    @pytest.mark.parametrize("shape", ["lib", "release"])
+    def test_account_home_is_never_climbed_to(self, tmp_path, monkeypatch, shape):
+        import pwd
+        home = tmp_path / "home"
+        (home / "bin").mkdir(parents=True)
+        (home / "lib").mkdir()
+        (home / "release").touch()
+        name = "joern" if shape == "lib" else "java"
+        launcher = home / "bin" / name
+        launcher.write_text("#!/bin/sh\n")
+        patch_module_attribute(monkeypatch, prereqs, 'shutil', 'which',
+                               lambda wanted: str(launcher) if wanted == name else None)
+        fields = list(pwd.getpwuid(os.geteuid()))
+        fields[5] = str(home)
+        entry = pwd.struct_passwd(fields)
+        monkeypatch.setattr(pwd, "getpwuid", lambda uid: entry)
+        monkeypatch.setenv("HOME", str(tmp_path / "elsewhere"))
+        assert joern_tool_paths() == [str(home / "bin")]
 
     def test_system_installs_need_no_declaration(self, monkeypatch):
         patch_module_attribute(monkeypatch, prereqs, 'shutil', 'which',

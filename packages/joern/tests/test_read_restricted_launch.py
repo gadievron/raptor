@@ -10,9 +10,12 @@ from pathlib import Path
 import pytest
 
 from core.sandbox.tests.capability import requires_landlock, requires_mount
-from packages.joern import prereqs, server
+from core.security.config_location import ConfigLocationError
+from packages.joern import client, prereqs, server
+from packages.joern.client import GraphClient
 from packages.joern.models import JoernCPG
 from packages.joern.runner import build_cpg, run_query
+from packages.joern.tunables import JoernTunables
 
 # The refusal these tests guard against marks the process.
 pytestmark = pytest.mark.fresh_process
@@ -107,3 +110,87 @@ def test_static_version_needs_no_probe(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "run_guarded_probe",
                         lambda *a: pytest.fail("the version was in the jar name"))
     assert prereqs.version() == "4.0.601"
+
+
+@pytest.fixture
+def joern_in_home(joern, tmp_path, monkeypatch):
+    """Joern's launcher is a plain file in the home folder that holds the secret."""
+    source, secret, config = joern
+    home = secret.parent
+    launcher = home / "joern"
+    launcher.write_text(Path(prereqs._joern_path()).read_text())
+    launcher.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(prereqs, "_joern_path", lambda: str(launcher))
+    monkeypatch.setattr("packages.joern.runner._joern_path", lambda: str(launcher))
+    return source, secret, launcher
+
+
+@requires_landlock
+@requires_mount
+def test_one_shot_query_never_gets_the_home_folder(joern_in_home, tmp_path):
+    source, secret, _launcher = joern_in_home
+    graph = tmp_path / "cpg.bin"
+    graph.write_bytes(b"graph")
+    result = run_query(JoernCPG(path=graph, target=source.parent, languages=["c"]),
+                       "cpg.method.l", timeout=60, heap_mb=256)
+    assert f"read {secret}" not in result.raw_output
+    assert result.errors, "a launcher that cannot be granted is not a clean run"
+
+
+@requires_landlock
+def test_server_guard_never_gets_the_home_folder(joern_in_home):
+    _source, secret, _launcher = joern_in_home
+    grants = server._guard_read_args()
+    assert not any(secret.is_relative_to(path) for path in grants if path.startswith("/"))
+    # The same guard and the same grants, with a program that can start.
+    probe = server.run_guarded_probe(["/bin/cat", str(secret)], {"PATH": "/usr/bin:/bin"})
+    assert probe.returncode != 0
+    assert "dummy" not in probe.stdout
+    assert "Permission denied" in probe.stderr
+
+
+@pytest.mark.parametrize("place", ["config", "key", "account key"])
+def test_server_refuses_a_grant_that_leads_to_a_credential(
+        joern, tmp_path, monkeypatch, place):
+    import pwd
+    _source, _secret, config = joern
+    data = tmp_path / "data"
+    account = tmp_path / "account"
+    for folder in (data, account / ".local" / "share"):
+        (folder / "raptor").mkdir(parents=True)
+    monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    entry = pwd.getpwuid(os.geteuid())
+    fields = list(entry)
+    fields[5] = str(account)
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: pwd.struct_passwd(fields))
+    granted = {"config": config.parent, "key": data,
+               "account key": account / ".local"}[place]
+    assert server._guard_read_args((str(tmp_path / "src"),))[-1] == str(tmp_path / "src")
+    with pytest.raises(ConfigLocationError, match="would give access"):
+        server._guard_read_args((str(granted),))
+    link = tmp_path / "link"
+    link.symlink_to(granted)
+    with pytest.raises(ConfigLocationError, match="would give access"):
+        server._guard_read_args((str(link),))
+
+
+def test_client_checks_the_grants_before_it_asks_for_a_server(
+        joern, monkeypatch, caplog):
+    # Only this process knows RAPTOR_CONFIG: the shared controller does not.
+    _source, _secret, config = joern
+    monkeypatch.setattr(prereqs, "joern_tool_paths", lambda: [str(config.parent)])
+    monkeypatch.setattr(client, "discover",
+                        lambda *a: pytest.fail("a controller was started"))
+    graph = GraphClient(tunables=JoernTunables(heap_mb=256))
+    with pytest.raises(ConfigLocationError, match="models config"):
+        graph.bind_graph(JoernCPG(path=config, target=config.parent))
+    assert "Joern server not used" in caplog.text
+
+
+def test_version_is_unknown_when_its_probe_is_refused(joern, monkeypatch, caplog):
+    _source, _secret, config = joern
+    monkeypatch.setattr(prereqs, "is_available", lambda: True)
+    monkeypatch.setattr(prereqs, "joern_tool_paths", lambda: [str(config.parent)])
+    assert prereqs.version() is None
+    assert "joern version not read" in caplog.text

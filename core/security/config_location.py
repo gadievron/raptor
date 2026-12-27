@@ -115,6 +115,49 @@ def config_location() -> ConfigLocation:
     return ConfigLocation(file, frozenset(places), frozenset(identities), folder, default)
 
 
+def key_folder_locations() -> tuple[ConfigLocation, ...]:
+    """The folders RAPTOR keeps its signing keys in, whether or not they exist.
+
+    Most keys follow ``XDG_DATA_HOME`` and ``HOME``; some always live under
+    the account's own home.
+    """
+    try:
+        import pwd
+        bases = [Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"),
+                 Path.home() / ".local/share",
+                 Path(pwd.getpwuid(os.geteuid()).pw_dir) / ".local/share"]
+        result = []
+        for base in dict.fromkeys(bases):
+            folder = os.path.abspath(base / "raptor")
+            places = _walk(folder)
+            identities = set()
+            for place in places:
+                try:
+                    identities.add(_identity(os.stat(place)))
+                except (FileNotFoundError, NotADirectoryError):
+                    continue
+            result.append(ConfigLocation(
+                folder, frozenset(places), frozenset(identities), folder, folder))
+    except (KeyError, OSError, RuntimeError, ValueError) as error:
+        raise ConfigLocationError(
+            "the signing key folder could not be determined "
+            f"({error.__class__.__name__}); check HOME and XDG_DATA_HOME") from error
+    return tuple(result)
+
+
+def refuse_credential_grant(paths) -> None:
+    """Refuse a read grant from which the models config or a signing key is reachable."""
+    from core.security.log_sanitisation import escape_nonprintable
+    paths = [os.fspath(path) for path in paths]
+    for what, location in (("models config", config_location()),
+                           *(("signing key folder", place) for place in key_folder_locations())):
+        for path in paths:
+            if location.covered_by(path):
+                raise ConfigLocationError(
+                    f"reading {escape_nonprintable(path)} would give access to the {what} "
+                    f"({location})")
+
+
 def refuse_config_overlap(path: str | os.PathLike, *, what: str) -> None:
     """Refuse to put or take a directory at, above or inside the config location.
 

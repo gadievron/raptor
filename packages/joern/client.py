@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 from pathlib import Path
 import tempfile
@@ -12,6 +13,8 @@ from .broker import BrokerLease, discover
 from .models import JoernCPG, JoernResult
 from .server import JoernServer
 from .tunables import JoernTunables
+
+logger = logging.getLogger(__name__)
 
 _INITIAL_BASE = os.environ.get("_RAPTOR_JOERN_TMP_BASE", os.environ.get("RAPTOR_WORK_DIR", os.environ.get("TMPDIR")))
 if _INITIAL_BASE:
@@ -67,6 +70,17 @@ class GraphClient(JoernServer):
         if timeout is not None:
             tunables = replace(tunables, import_timeout_s=timeout)
         self.stop()
+        # The controller is shared and does not know this process's
+        # RAPTOR_CONFIG, so the grants its worker will get are also checked
+        # here, before the lease.
+        from core.security.config_location import ConfigLocationError
+        from .server import _guard_read_args
+        try:
+            _guard_read_args()
+        except ConfigLocationError as error:
+            logger.warning("Joern server not used: %s", error)
+            self._last_post_error = str(error)
+            raise
         endpoint = self._endpoint or discover(Path(self._runtime) if self._runtime else runtime_base())
         self._last_post_error = ""
         try:

@@ -248,6 +248,15 @@ def _darwin_java_path() -> str | None:
     return None
 
 
+def _home_or_above(path: str) -> bool:
+    """A grant of the whole home folder, or of a folder that holds it.
+
+    The account's own home counts too: ``HOME`` may point somewhere else.
+    """
+    from core.sandbox.python_paths import _home_roots
+    return any(home.is_relative_to(path) for home in _home_roots())
+
+
 def _java_declared_root(java_real: str) -> str | None:
     """The directory a non-system ``java`` earns in the sandbox bind set.
 
@@ -264,15 +273,13 @@ def _java_declared_root(java_real: str) -> str | None:
     """
     bin_dir = os.path.realpath(str(Path(java_real).parent))
     root = os.path.realpath(str(Path(bin_dir).parent))
-    home = os.path.realpath(os.path.expanduser("~"))
-    rootp, homep = Path(root), Path(home)
+    rootp = Path(root)
     jdk_shaped = ((rootp / "release").is_file()
                   or (rootp / "jmods").is_dir()
                   or (rootp / "lib" / "modules").is_file())
-    home_or_above = root == home or homep.is_relative_to(rootp)
-    if jdk_shaped and not home_or_above:
+    if jdk_shaped and not _home_or_above(root):
         return root
-    if bin_dir == home or Path(bin_dir) in homep.parents:
+    if _home_or_above(bin_dir):
         logging.getLogger(__name__).warning(
             "joern tool_paths: java at %s resolves under a root too broad "
             "to declare (%s); not binding it — a sandboxed joern call may "
@@ -284,7 +291,7 @@ def _java_declared_root(java_real: str) -> str | None:
     return bin_dir
 
 
-def _joern_declared_root(launcher_real: str) -> str:
+def _joern_declared_root(launcher_real: str) -> str | None:
     """The directory a resolved Joern launcher earns in the sandbox bind set.
 
     Real tarball installs put launchers in ``joern-cli/bin/`` while the
@@ -296,19 +303,26 @@ def _joern_declared_root(launcher_real: str) -> str:
     assumed: the candidate must carry a Joern shape marker (``lib/``
     subdir or ``c2cpg.sh``) and must not be ``$HOME`` or an ancestor.
     When the climb isn't earned the launcher's parent dir (safe
-    fallback) is returned.
+    fallback) is returned. A launcher directly in ``$HOME``, or above it,
+    earns nothing: ``None``, loudly.
     """
     bin_dir = os.path.realpath(str(Path(launcher_real).parent))
+    if _home_or_above(bin_dir):
+        logging.getLogger(__name__).warning(
+            "joern tool_paths: launcher at %s is directly in a folder too "
+            "broad to declare (%s); not binding it — sandboxed joern calls "
+            "will fail. Install Joern in a folder of its own",
+            launcher_real, bin_dir)
+        return None
     if Path(bin_dir).name != "bin":
         return bin_dir
 
     root = os.path.realpath(str(Path(bin_dir).parent))
-    home = os.path.realpath(os.path.expanduser("~"))
-    rootp, homep = Path(root), Path(home)
+    rootp = Path(root)
 
     joern_shaped = ((rootp / "lib").is_dir()
                     or (rootp / "c2cpg.sh").is_file())
-    home_or_above = root == home or homep.is_relative_to(rootp)
+    home_or_above = _home_or_above(root)
 
     if joern_shaped and not home_or_above:
         return root
@@ -351,8 +365,9 @@ def joern_tool_paths() -> list[str]:
     """
     candidates: list[str] = []
     for launcher in (_joern_path(), _joern_parse_path()):
-        if launcher:
-            candidates.append(_joern_declared_root(launcher))
+        root = _joern_declared_root(launcher) if launcher else None
+        if root:
+            candidates.append(root)
     java = _java_path()
     if java and not _under_system_prefix(java):
         root = _java_declared_root(java)
@@ -420,6 +435,7 @@ def version() -> str | None:
     dist_version = _version_from_dist(_joern_path() or "joern")
     if dist_version:
         return dist_version
+    from core.security.config_location import ConfigLocationError
     try:
         from core.config import RaptorConfig
         from .server import run_guarded_probe
@@ -437,6 +453,9 @@ def version() -> str | None:
             stripped = line.strip()
             if re.match(r"v?\d+\.\d+", stripped):
                 return stripped
+        return None
+    except ConfigLocationError as error:
+        logging.getLogger(__name__).warning("joern version not read: %s", error)
         return None
     except (subprocess.TimeoutExpired, OSError):
         return None
