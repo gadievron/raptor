@@ -704,7 +704,39 @@ class BinaryUnderstand:
 
         t = threading.Thread(target=_run, daemon=True)
         t.start()
-        t.join(timeout_s)
+        try:
+            t.join(timeout_s)
+        except BaseException as primary:
+            # A cancelled wait still owns the child and its pipe reader.
+            # Attempt every bounded cleanup step before selecting an error.
+            cleanup_errors: list[BaseException] = []
+            proc = None
+            try:
+                proc = getattr(r2, "process", None)
+            except BaseException as error:
+                cleanup_errors.append(error)
+            if proc is not None:
+                try:
+                    proc.kill()
+                except BaseException as error:
+                    cleanup_errors.append(error)
+                try:
+                    proc.wait(timeout=2)
+                except BaseException as error:
+                    cleanup_errors.append(error)
+            try:
+                t.join(2)
+            except BaseException as error:
+                cleanup_errors.append(error)
+            protected_body = (
+                not isinstance(primary, Exception)
+                or isinstance(primary, LLMBudgetExceededError)
+            )
+            if not protected_body:
+                for cleanup in cleanup_errors:
+                    if not isinstance(cleanup, Exception) or isinstance(cleanup, LLMBudgetExceededError):
+                        raise cleanup from primary
+            raise
         if t.is_alive():
             # Kill the r2 subprocess to unblock the pipe read.
             proc = getattr(r2, "process", None)
