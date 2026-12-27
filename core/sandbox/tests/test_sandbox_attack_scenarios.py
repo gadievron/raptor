@@ -1139,6 +1139,7 @@ class TestProxyIsGlobalScreen(unittest.TestCase):
         with _patch.dict(os.environ, _scrubbed, clear=True), sandbox(
             use_egress_proxy=True, proxy_hosts=["localhost"],
             output=self.tmp.name, caller_label="is-global-test",
+            restrict_reads=True,  # Also runs beside a models config.
         ) as run:
             # Any CONNECT through the proxy to localhost forces the is_global path.
             # Generous --max-time: the budget covers the whole sandbox
