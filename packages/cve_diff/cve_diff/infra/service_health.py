@@ -88,6 +88,11 @@ def probe_anthropic() -> HealthResult:
     and no Anthropic auth, the agent loop's resolver picks Gemini
     cleanly; this health probe is informational, not gating.
     """
+    from core.llm.litellm_migration import COMMAND, migration_required
+    if migration_required() is not None:
+        return HealthResult(
+            "Anthropic API", False, 0,
+            detail=f"an old LiteLLM config has to be checked or migrated: {COMMAND}")
     # When the operator's configured primary model routes to another
     # provider entirely (models.json / env autodetect — see
     # cve_diff.llm.auth.default_model_id), Anthropic is NOT on this

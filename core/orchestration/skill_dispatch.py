@@ -1026,6 +1026,11 @@ def run_skill_dispatch(
             skipped_reason="claude CLI skipped (RAPTOR_NO_CLAUDE is set); "
             "this pass requires the Claude Code agent")
 
+    from core.llm.litellm_migration import migration_required
+    pending = migration_required()
+    if pending is not None:
+        return SkillDispatchResult(ran=False, skipped_reason=pending)
+
     # Realpath at the resolution seam: symlinked installs otherwise
     # fail the mount-ns visibility check and silently downgrade the
     # dispatch to Landlock-only (see resolve_claude_cli).

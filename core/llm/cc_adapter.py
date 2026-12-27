@@ -150,8 +150,11 @@ def resolve_claude_cli(explicit: str | None = None) -> str | None:
         explicit: caller-supplied path (wins over PATH lookup); may
             itself be a symlink and is realpath'd too.
 
-    Returns ``None`` when the CLI is not found.
+    Returns ``None`` when the CLI is not found. Stops while an old LiteLLM
+    config waits for migration: Claude Code would use another credential.
     """
+    from core.llm.litellm_migration import require_migrated
+    require_migrated()
     import os as _os
     import shutil as _shutil
     path = explicit or _shutil.which("claude")

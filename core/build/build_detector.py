@@ -1866,6 +1866,10 @@ print(f"Compiled {{ok}}/{{total}} files ({{fail}} failed)")
         - Invalid/malicious flags are silently rejected
         """
         import shutil as _shutil
+        from core.llm.litellm_migration import COMMAND, migration_required
+        if migration_required() is not None:
+            logger.info("  Skipping CC flag inference until `%s` has run", COMMAND)
+            return None
         claude_bin = _shutil.which("claude")
         if not claude_bin:
             return None

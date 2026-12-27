@@ -942,6 +942,10 @@ def _run_subprocess(
     (the working directory) resolves to openant-core rather than Raptor's repo
     root — which also contains a `core/` package and would otherwise shadow it.
     """
+    # An unmigrated config must not lead to another credential source.
+    from core.llm.litellm_migration import require_migrated
+    require_migrated()
+
     # Credential posture, decided ONCE and threaded through env build
     # and staging: the credential-isolating dispatcher gateway is the
     # DEFAULT whenever a dispatcher route exists — the child scans an

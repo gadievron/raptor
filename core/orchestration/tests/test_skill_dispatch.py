@@ -213,6 +213,14 @@ class GateOrderTests(unittest.TestCase):
         self.assertIn("transport disabled", result.skipped_reason)
         self.assertIsNone(result.run_dir)
 
+    def test_pending_migration(self):
+        with TemporaryDirectory() as tmp, \
+             patch("core.llm.litellm_migration.migration_required",
+                   return_value="Migration required"):
+            result = _run(tmp, Path(tmp) / "run")
+        self.assertFalse(result.ran)
+        self.assertEqual(result.skipped_reason, "Migration required")
+
     def test_claude_missing(self):
         # Resolution moved to cc_adapter.resolve_claude_cli (realpath
         # at the seam); missing CLI still gates the dispatch off.
