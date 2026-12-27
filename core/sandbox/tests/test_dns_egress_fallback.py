@@ -113,7 +113,7 @@ def test_network_only_unavailable_native_route_refuses_before_plain_dispatch(fal
     monkeypatch.setattr(_spawn, "run_sandboxed", fail_spawn)
     with pytest.raises(SandboxSetupError, match="UDP/DNS block"):
         context.run(["true"], block_network=True, profile="network-only",
-                    capture_output=True)
+                    capture_output=True, stdin=subprocess.PIPE)
     assert not attempts  # The owned native-capability probe refuses this route.
     # Only context construction prepared a preexec; demotion refused
     # before a weaker preexec or plain subprocess could be dispatched.
@@ -138,12 +138,12 @@ def test_runtime_demotion_rechecks_udp_filter(fallback, monkeypatch, available):
     monkeypatch.setattr(_spawn, "run_sandboxed", fail_spawn)
     monkeypatch.setattr(context, "check_seccomp_available", lambda: available)
     if available:
-        result = context.run(["true"], block_network=True, capture_output=True)
+        result = context.run(["true"], block_network=True, capture_output=True, stdin=subprocess.PIPE)
         assert result.sandbox_info["degraded_net_deny"] is True
         assert fallback[-1]["seccomp_block_udp"] is True
     else:
         with pytest.raises(SandboxSetupError, match="UDP/DNS block"):
-            context.run(["true"], block_network=True, capture_output=True)
+            context.run(["true"], block_network=True, capture_output=True, stdin=subprocess.PIPE)
 
 
 @pytest.mark.parametrize("demote", [False, True])
@@ -172,7 +172,7 @@ def test_audit_fallback_keeps_udp_enforcing(fallback, monkeypatch, tmp_path, dem
     )
     result = context.run(
         ["true"], block_network=True, audit=True, audit_run_dir=str(tmp_path),
-        capture_output=True,
+        capture_output=True, stdin=subprocess.PIPE,
     )
     assert result.sandbox_info["audit_engaged"] is True
     assert filters[-1]["block_udp"] is True
