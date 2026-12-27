@@ -19,7 +19,8 @@
       ],
       "contracts": [
         "core/binary/tests/test_additional_wrapper_contracts.py::test_small_parser_adapter_reaches_sandbox[autodetect]"
-      ]
+      ],
+      "discovery": "Delegates _has_dwarf to binary_oracle._run_status; the shared inspection runner owns sandbox dispatch, while this adapter retains its explicit contract."
     },
     {
       "source": "core/analysis/binary_oracle_cli.py",
