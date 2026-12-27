@@ -46,7 +46,7 @@ def test_explicit_codec_encodes_owned_readonly_input_spool(monkeypatch, tmp_path
     _Driver(monkeypatch, backend)
     monkeypatch.setattr(context, "_run_teardown_first_timeout", forbid_process)
     patch_module_attribute(monkeypatch, context, "subprocess", "Popen", forbid_process)
-    with context.sandbox(profile="full", target=str(tmp_path)) as run:
+    with context.sandbox(profile="full", target=str(tmp_path), restrict_reads=True) as run:
         result = run(["/bin/true"], input="owned input", encoding=encoding,
                      capture_output=True, timeout=1)
         assert result.returncode == 0

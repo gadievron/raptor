@@ -61,7 +61,7 @@ def test_writer_close_failure_cannot_be_hidden_before_dispatch(monkeypatch, tmp_
     monkeypatch.setattr(tempfile, 'TemporaryFile', Writer)
     monkeypatch.setattr(context, '_run_teardown_first_timeout', forbid_process)
     patch_module_attribute(monkeypatch, context, 'subprocess', 'Popen', forbid_process)
-    with context.sandbox(profile='full', target=str(tmp_path)) as run:
+    with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
         try:
             raise RuntimeError('unrelated caller exception')
         except RuntimeError:

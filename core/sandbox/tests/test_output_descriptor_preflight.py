@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux dispatche
 @pytest.mark.parametrize('stream', ['stdout', 'stderr'])
 @pytest.mark.parametrize('shape', ['integer', 'file'])
 def test_closed_output_refuses_before_dispatch(prepared, tmp_path, stream, shape):
-    with context.sandbox(profile='full', target=str(tmp_path)) as run:
+    with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
         handle = (tmp_path / 'closed-output').open('w+b')
         number = handle.fileno()
         handle.close()
@@ -32,7 +32,7 @@ def test_closed_output_refuses_before_dispatch(prepared, tmp_path, stream, shape
 def test_valid_output_reaches_same_dispatch(prepared, tmp_path, stream, shape):
     with (tmp_path / 'output').open('w+b') as handle:
         supplied = handle.fileno() if shape == 'integer' else handle
-        with context.sandbox(profile='full', target=str(tmp_path)) as run:
+        with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
             result = run(['/bin/true'], **{stream: supplied}, capture_output=False, timeout=1)
         assert result.returncode == 0
         assert len(prepared.calls) == 1 and prepared.calls[0][stream] == supplied
@@ -44,7 +44,7 @@ def test_valid_output_reaches_same_dispatch(prepared, tmp_path, stream, shape):
     ('stderr', subprocess.STDOUT),
 ])
 def test_output_sentinels_retain_dispatch(prepared, tmp_path, stream, value):
-    with context.sandbox(profile='full', target=str(tmp_path)) as run:
+    with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
         result = run(['/bin/true'], **{stream: value}, capture_output=False, timeout=1)
     assert result.returncode == 0 and len(prepared.calls) == 1
 

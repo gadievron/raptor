@@ -28,7 +28,7 @@ def prepared(monkeypatch, tmp_path):
 @pytest.mark.parametrize('timeout', [float('nan'), float('inf'), float('-inf')],
                          ids=['nan', 'inf', 'negative-inf'])
 def test_nonfinite_timeout_refuses_before_dispatch(prepared, tmp_path, timeout):
-    with context.sandbox(profile='full', target=str(tmp_path)) as run:
+    with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
         with pytest.raises(ValueError, match='timeout.*finite'):
             run(['/bin/true'], timeout=timeout)
     assert prepared.calls == []
@@ -36,7 +36,7 @@ def test_nonfinite_timeout_refuses_before_dispatch(prepared, tmp_path, timeout):
 
 @pytest.mark.parametrize('timeout', [None, -1, 0, 0.25])
 def test_finite_or_unbounded_timeout_reaches_dispatch(prepared, tmp_path, timeout):
-    with context.sandbox(profile='full', target=str(tmp_path)) as run:
+    with context.sandbox(profile='full', target=str(tmp_path), restrict_reads=True) as run:
         result = run(['/bin/true'], timeout=timeout)
     assert result.returncode == 0
     assert len(prepared.calls) == 1
