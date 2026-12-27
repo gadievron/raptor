@@ -374,6 +374,7 @@ def test_gomod_resolver_property_calls_helper():
 # ---------------------------------------------------------------------
 
 
+@pytest.mark.fresh_process
 @pytest.mark.skipif(
     not __import__("shutil").which("python3"),
     reason="python3 not on PATH — E2E needs a real --version-supporting binary",
