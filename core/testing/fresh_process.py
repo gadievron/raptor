@@ -8,6 +8,15 @@ child pytest with the same guards, and its original phase reports are relayed.
 The root conftest registers this module, so the marker works in every tier,
 with or without xdist. A child that dies, hangs, runs a different test, or
 fails one of its session guards is reported as a failure of the marked test.
+
+``@pytest.mark.credential_free_process`` is a separate, reviewed marker for
+tests whose subject is a launch mode that a models config rightly refuses:
+unrestricted reads, the disabled, fallback and mountless lanes, image rootfs,
+and host /proc views. Their child pytest starts with ``RAPTOR_CONFIG`` naming
+a file that never existed, so it never holds a credential and no guard is
+relaxed. The calling process keeps its config, environment and key state.
+Only tests listed in ``REVIEWED`` may use it; any other marked test fails.
+Where one worker owns a whole file, the file's marked tests share one child.
 """
 
 from __future__ import annotations
@@ -23,22 +32,44 @@ from typing import cast
 import pytest
 
 MARKER = "fresh_process"
+FREE_MARKER = "credential_free_process"
+REVIEWED = Path(__file__).with_name("credential_free_tests.json")
 _REPORTS_ENV = "RAPTOR_PYTEST_FRESH_REPORTS"
+_ABSENT_ENV = "RAPTOR_PYTEST_FRESH_ABSENT_CONFIG"
+_DIST_KEY = "raptor_fresh_dist"
 _TRIPWIRE = "core.testing.llm_tripwire"
 _TIMEOUT_SECONDS = 600
 _SEQUENCE = itertools.count()
 _REPORTS_KEY = pytest.StashKey[str]()
+_BATCHED_KEY = pytest.StashKey[dict[str, list]]()
 
 
-def _command(item: pytest.Item, basetemp: Path) -> list[str]:
-    config = item.config
+def reviewed_tests() -> dict[str, str]:
+    """Node id (test, class or file) to the reason it needs no credential."""
+    return json.loads(REVIEWED.read_text(encoding="utf-8"))
+
+
+def is_reviewed(nodeid: str, reviewed: dict[str, str]) -> bool:
+    name = nodeid.split("[", 1)[0]
+    while name not in reviewed:
+        if "::" not in name:
+            return False
+        name = name.rsplit("::", 1)[0]
+    return True
+
+
+def _command(items: list[pytest.Item], basetemp: Path, free: bool) -> list[str]:
+    config = items[0].config
     # The parent already applied marker selection; do not apply it twice.
-    command = [sys.executable, "-m", "pytest", item.nodeid, "-m", "", "-q",
+    command = [sys.executable, "-m", "pytest", *(item.nodeid for item in items),
+               "-m", "", "-q",
                "-p", "no:cacheprovider", "--durations=0",
                f"--rootdir={config.rootpath}", f"--basetemp={basetemp}"]
     if config.getoption("run_crash_tests", False):
         command.append("--run-crash-tests")
-    if config.pluginmanager.has_plugin(_TRIPWIRE):
+    # The tripwire publishes a models config. A credential-free child inherits
+    # the caller's tripwire address instead, so a stray request still trips it.
+    if config.pluginmanager.has_plugin(_TRIPWIRE) and not free:
         command += ["-p", _TRIPWIRE]
         for option in ("--llm-tripwire-dir", "--llm-tripwire-host-dir"):
             value = config.getoption(option, None)
@@ -47,13 +78,15 @@ def _command(item: pytest.Item, basetemp: Path) -> list[str]:
     return command
 
 
-def _environment(reports: Path) -> dict[str, str]:
+def _environment(reports: Path, absent: Path | None) -> dict[str, str]:
     # The child is a session of its own, not one of the caller's workers, and
     # its tier's session budget is not the caller's.
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("PYTEST_XDIST_")
                    and name != "RAPTOR_MAX_SESSION_SECONDS"}
     environment[_REPORTS_ENV] = str(reports)
+    if absent is not None:
+        environment["RAPTOR_CONFIG"] = environment[_ABSENT_ENV] = str(absent)
     return environment
 
 
@@ -63,24 +96,28 @@ def _failure(item: pytest.Item, message: str) -> pytest.TestReport:
         outcome="failed", longrepr=message, when="call")
 
 
-def _run(item: pytest.Item) -> list:
-    factory = cast(pytest.TempPathFactory, getattr(item.config, "_tmp_path_factory"))
+def _run(items: list[pytest.Item], *, free: bool = False) -> dict[str, list]:
+    """Run the items in one child and return each one's reports."""
+    first = items[0]
+    factory = cast(pytest.TempPathFactory, getattr(first.config, "_tmp_path_factory"))
     base = factory.getbasetemp()
     stem = f"fresh-{next(_SEQUENCE)}"
     path = base / f"{stem}.jsonl"
     path.touch(mode=0o600)
+    absent = base / f"{stem}-absent-models.json" if free else None
     status: int | str
     try:
         child = subprocess.run(
-            _command(item, base / stem), cwd=item.config.rootpath,
-            env=_environment(path), stdin=subprocess.DEVNULL,
+            _command(items, base / stem, free), cwd=first.config.rootpath,
+            env=_environment(path, absent), stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             timeout=_TIMEOUT_SECONDS, check=False)
         status, output = child.returncode, child.stdout
     except subprocess.TimeoutExpired as error:
         status, output = "timeout", error.stdout or b""
     text = output.decode("utf-8", errors="replace")
-    reports = []
+    results: dict[str, list] = {item.nodeid: [] for item in items}
+    foreign: list[pytest.TestReport | pytest.CollectReport] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             data = json.loads(line)
@@ -88,26 +125,60 @@ def _run(item: pytest.Item) -> list:
             break  # Torn by a dying child; the phase check below reports it.
         if data.get("outcome") == "skipped" and isinstance(data["longrepr"], list):
             data["longrepr"] = tuple(data["longrepr"])  # JSON has no tuple.
-        reports.append(item.config.hook.pytest_report_from_serializable(
-            config=item.config, data=data))
-    phases = [report.when for report in reports if type(report) is pytest.TestReport]
-    complete = (phases in (["setup", "call", "teardown"], ["setup", "teardown"])
-                and all(report.nodeid == item.nodeid for report in reports))
-    if not complete:
-        return [*reports, _failure(
-            item, f"fresh process ended early (status {status}, phases {phases})\n{text}")]
-    failed = any(report.failed for report in reports)
-    if status != (1 if failed else 0):
+        report = first.config.hook.pytest_report_from_serializable(
+            config=first.config, data=data)
+        results.get(report.nodeid, foreign).append(report)
+    failed = any(report.failed for reports in results.values() for report in reports)
+    complete = not foreign
+    for item in items:
+        reports = results[item.nodeid]
+        phases = [report.when for report in reports if type(report) is pytest.TestReport]
+        if foreign or phases not in (["setup", "call", "teardown"], ["setup", "teardown"]):
+            complete = False
+            reports.append(_failure(
+                item, f"fresh process ended early (status {status}, phases {phases})\n{text}"))
+    if complete and status != (1 if failed else 0):
         # Session guards (egress, slow test, tripwire, drift) speak only here.
-        reports.append(_failure(
-            item, f"fresh process exited with status {status}\n{text}"))
-    return reports
+        results[first.nodeid].append(_failure(
+            first, f"fresh process exited with status {status}\n{text}"))
+    return results
+
+
+def _owns_whole_files(config: pytest.Config) -> bool:
+    worker = getattr(config, "workerinput", None)
+    return worker is None or worker.get(_DIST_KEY) == "loadfile"
+
+
+def _run_credential_free(item: pytest.Item) -> list:
+    batched = item.config.stash.setdefault(_BATCHED_KEY, {})
+    if item.nodeid not in batched:
+        reviewed = reviewed_tests()
+        if not is_reviewed(item.nodeid, reviewed):
+            return [_failure(item, f"{FREE_MARKER} is limited to the tests in {REVIEWED}")]
+        batch = [item]
+        if _owns_whole_files(item.config):
+            batch += [other for other in item.session.items
+                      if other is not item and other.path == item.path
+                      and other.nodeid not in batched
+                      and other.get_closest_marker(FREE_MARKER) is not None
+                      and is_reviewed(other.nodeid, reviewed)]
+        batched.update(_run(batch, free=True))
+    return batched[item.nodeid]
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node) -> None:
+    node.workerinput[_DIST_KEY] = node.config.getoption("dist", "no")
 
 
 def pytest_configure(config: pytest.Config) -> None:
     # Consumed here so a pytest started by the test itself is not taken for
     # the relaying child.
     path = os.environ.pop(_REPORTS_ENV, None)
+    absent = os.environ.pop(_ABSENT_ENV, None)
+    if absent is not None and (os.environ.get("RAPTOR_CONFIG") != absent
+                               or os.path.lexists(absent)):
+        raise pytest.UsageError("a credential-free process must start without a models config")
     if path is not None:
         config.stash[_REPORTS_KEY] = path
         config.pluginmanager.register(ChildReporter(config, path))
@@ -115,11 +186,14 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
-    if item.get_closest_marker(MARKER) is None or _REPORTS_KEY in item.config.stash:
+    free = item.get_closest_marker(FREE_MARKER) is not None
+    if (_REPORTS_KEY in item.config.stash
+            or not free and item.get_closest_marker(MARKER) is None):
         return None
     hook = item.ihook
     hook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
-    for report in _run(item):
+    reports = _run_credential_free(item) if free else _run([item])[item.nodeid]
+    for report in reports:
         hook.pytest_runtest_logreport(report=report)
     # This process set nothing up for the item, but still owes the teardown of
     # any wider fixture that the next item does not share.

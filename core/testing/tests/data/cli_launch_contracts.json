@@ -1375,7 +1375,7 @@
     "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py": "10eef03fd4b6f7cf0ffb8a34020a88de5f3f52362911b16622f60b6f2b5a2721",
     "packages/exploit_feasibility/tests/test_bugfixes.py": "27cdee104356ad4652b44ce0213f4b99887924e99334ec5db05e462384fbf321",
     "packages/llm_analysis/tests/test_patch_gate_beside_config.py": "e6447b075faa43efb52c89af0bc2496c812c6f47854bb6ec7c53b5ebd1ab7934",
-    "core/testing/fresh_process.py": "b0af25f9085ddff4f7b2e4274cd35680a41bbbdcbc008f89cfe3add4ca5aebb1",
+    "core/testing/fresh_process.py": "8488eb1e203abb0549b117f630632c65306298f119d4bc55f074771f1da21486",
     "core/analysis/tests/test_r2_edges_beside_config.py": "61aaf9398363d5ae4f08b6c0877bf3d1d50bf435b8b0a4f68519a205e1ef806c",
     "packages/fuzzing/tests/test_afl_probe_beside_config.py": "97208d19e9ce0c0ae25670bf76c84434ab9579c79ba9c8a6f73a6605554ccacb",
     "core/audit/tests/test_tool_launches_beside_config.py": "e5d86b39892d461ef79b65c2f582f8dae5467e14436f18770c25f72b4a63ce33",
