@@ -60,24 +60,56 @@ Use the examples below to choose a scope and budget.
 
 In-session reviews save each result with `raptor-audit record`. On Linux that
 command works only after the account has registered where its journal lives.
-Run this once, from the RAPTOR directory in your own terminal:
+Close every RAPTOR session first, then run this once from the RAPTOR directory
+in your own terminal:
 
 ```bash
 _RAPTOR_TRUSTED=1 libexec/raptor-audit register
 ```
 
-It creates `~/.config/raptor/journal-owner.json` (mode 0600) and, if missing,
-the journal key in `~/.local/share/raptor`. The home directory comes from the
-system account file, not `HOME`. The registration stops a changed environment
-variable from pointing `record` at a different journal key.
+It lists every file and directory that it will create, and creates them only
+after you type `register`. These are `~/.config/raptor/journal-owner.json` and,
+if they do not exist yet, the journal key and its lock file in
+`~/.local/share/raptor`. The home directory comes from the system account file,
+not `HOME`. The registration stops a changed environment variable from pointing
+`record` at a different journal key.
 
+- Close other RAPTOR sessions because a program that one of them already started
+  is not prevented from reading a key created later.
 - If you set `XDG_DATA_HOME`, name it: `register --data-home "$XDG_DATA_HOME"`.
-  Later sessions must keep the same value.
-- `register --check` verifies the registration and creates nothing.
-- An existing registration is never replaced. To move the journal, remove the
-  file yourself and register again.
-- `~/.config/raptor` must have mode 0700; the command reports it but does not
-  change permissions.
+  Later sessions must keep the same value. A custom directory must already exist.
+- `register --check` runs the checks that `record` runs when it starts, reads the
+  key, and creates nothing. It needs no terminal.
+- Nothing is registered if `record` would refuse the result. The data
+  directory's `raptor` folder and `~/.config/raptor` must have mode 0700, and
+  everything in the data folder must belong to you, with no group or other access
+  and no second hard link. The command reports a problem but does not change
+  permissions. An ordinary RAPTOR session may already have created
+  `~/.local/share/raptor` with mode 0755; if so, run
+  `chmod 700 ~/.local/share/raptor` first.
+- An existing registration is never replaced. To move the journal, copy the
+  `raptor` folder with its key to the new data home, remove
+  `~/.config/raptor/journal-owner.json` yourself, and register again.
+- A lost journal key is not replaced either, because results signed with it could
+  no longer be verified. `register` refuses if the account is already registered,
+  or if a signed result is in RAPTOR's output folder or a known project. Restore
+  the key from a backup, or follow the error message if it is gone for good.
+  Results kept anywhere else are not found, so the prompt also says when the key
+  will be new.
+- If the machine stops while `register` runs, no partial registration file is
+  left. Run the command again.
+
+The confirmation is read from the terminal, not from standard input, and no
+option or environment variable skips it. This stops a program that can only send
+input through a pipe. It does not stop a program that runs under your account and
+opens a pseudo-terminal of its own to type the answer, or one that writes the
+file directly.
+
+`record` does not work in a session started with `--protect-install`, whether or
+not the account is registered. Inside that session the system account file no
+longer appears to belong to root, so `record` and `register --check` refuse with
+`file permission policy refused: owner`. Use an ordinary session for in-session
+reviews.
 
 ### Flags
 

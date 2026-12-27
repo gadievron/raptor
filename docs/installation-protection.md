@@ -100,6 +100,11 @@ an independent process outside the protected tree or a kernel compromise.
 Services outside the tree, including user services started through IPC, can
 still act on behalf of a compromised process; this mode does not isolate IPC.
 
+In-session `/audit` reviews cannot save results in this mode: `raptor-audit
+record` refuses because the system account file no longer appears to belong to
+root inside the protected session. Use an ordinary session for them. See
+[journal registration](audit.md#one-time-journal-registration-linux).
+
 Protected session lists are local to that launch; project definitions and the
 active project bookmark remain shared.
 
