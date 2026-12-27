@@ -44,7 +44,7 @@ def _ok_probe():
     with (
         mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
         mock.patch(
-            "core.build.build_detector._run_trusted",
+            "core.build.build_detector._run_tool_probe",
             return_value=SimpleNamespace(returncode=0),
         ) as run,
     ):
@@ -118,7 +118,7 @@ def test_detected_system_tool_missing_reports_unvalidated(
     assert bs is not None and bs.type == expected_type
 
     with mock.patch(
-        "core.build.build_detector._run_trusted",
+        "core.build.build_detector._run_tool_probe",
         side_effect=FileNotFoundError(expected_probe[0]),
     ):
         assert detector.validate_build_command(bs) is False

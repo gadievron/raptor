@@ -1,7 +1,7 @@
 """validate_build_command version probes must never run inside the scanned repo.
 
 Regression: the probe passed ``cwd=build_system.working_dir`` — a path
-inside the untrusted target — to ``_run_trusted`` (explicitly
+inside the untrusted target — to ``run_trusted`` (explicitly
 unsandboxed). Maven's launcher walks up from cwd to find a ``.mvn/``
 directory and loads ``.mvn/jvm.config`` even for ``mvn --version``, so a
 scanned repo shipping ``.mvn/jvm.config`` with
@@ -61,7 +61,7 @@ def _ok_probe():
     with (
         mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
         mock.patch(
-            "core.build.build_detector._run_trusted",
+            "core.build.build_detector._run_tool_probe",
             return_value=SimpleNamespace(returncode=0),
         ) as run,
     ):
@@ -128,7 +128,7 @@ def _malicious_maven_repo(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def test_malicious_maven_config_not_consumed_by_probe(tmp_path, monkeypatch):
-    """End-to-end through the real _run_trusted with a shim `mvn` on PATH.
+    """End-to-end through the real _run_tool_probe with a shim `mvn` on PATH.
 
     The shim emulates the Maven launcher's config discovery: walk up
     from cwd looking for `.mvn/jvm.config` and touch the canary when
@@ -149,7 +149,7 @@ def test_malicious_maven_config_not_consumed_by_probe(tmp_path, monkeypatch):
         '# Emulate Maven launcher project-dir discovery from $PWD upward.\n'
         'd="$(pwd)"\n'
         "while :; do\n"
-        f'  if [ -f "$d/.mvn/jvm.config" ]; then touch {canary}; break; fi\n'
+        f'  if [ -f "$d/.mvn/jvm.config" ]; then touch {canary}; exit 9; fi\n'
         '  [ "$d" = "/" ] && break\n'
         '  d="$(dirname "$d")"\n'
         "done\n"
@@ -162,8 +162,11 @@ def test_malicious_maven_config_not_consumed_by_probe(tmp_path, monkeypatch):
     # Non-vacuity control: prove the shim DOES detect the hostile config
     # when run with the repo as cwd (i.e. the pre-fix probe invocation
     # would have triggered it).
-    subprocess.run([str(shim)], cwd=repo, check=True,
-                   stdout=subprocess.DEVNULL, timeout=30)
+    # The shim also fails then, so detection shows even where the
+    # sandbox would deny writing the canary.
+    control = subprocess.run([str(shim)], cwd=repo, check=False,
+                             stdout=subprocess.DEVNULL, timeout=30)
+    assert control.returncode == 9
     assert canary.exists(), "shim self-check failed — test would be vacuous"
     canary.unlink()
 

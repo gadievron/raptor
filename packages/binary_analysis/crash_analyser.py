@@ -1477,6 +1477,11 @@ class CrashAnalyser:
         # tool exists only on macOS, where the Linux mount-ns/Landlock
         # stack degrades to this posture anyway.
         try:
+            if platform.system() != "Darwin":
+                # Skip straight to readelf: beside a live models config
+                # this launch is refused, not reported as a missing tool.
+                msg = "otool"
+                raise FileNotFoundError(msg)
             result = _run_trusted(
                 ["otool", "-hv", str(self.binary)],  # macOS
                 capture_output=True,
@@ -1677,6 +1682,8 @@ class CrashAnalyser:
             # Check for ASan runtime library dependencies. otool under
             # run_trusted: documented darwin-only sandbox seam — see
             # macho._run_readonly_tool.
+            if platform.system() != "Darwin":
+                return False
             result = _run_trusted(  # type: ignore[assignment]
                 ["otool", "-L", str(self.binary)],
                 capture_output=True,

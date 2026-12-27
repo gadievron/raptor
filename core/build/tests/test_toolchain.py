@@ -132,7 +132,7 @@ class TestDetectRustupHome(unittest.TestCase):
             stderr="",
         )
         with mock_module_attribute(_mock_owner('core.build.toolchain'), 'shutil', 'which', return_value="/usr/local/bin/rustup"), \
-             patch("core.sandbox.run_trusted", return_value=stub), \
+             patch("core.build.tool_probe.run_tool_probe", return_value=stub), \
              mock_module_attribute(_mock_owner('core.build.toolchain'), 'os.path', 'isdir', lambda p: p == '/home/user/.rustup'):
             self.assertEqual(
                 toolchain.detect_RUSTUP_HOME(),

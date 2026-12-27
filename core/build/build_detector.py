@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 
-# _run_trusted: read-only tools (--version checks) — no namespace overhead.
+# _run_tool_probe: read-only tools (--version checks), read-restricted.
 # Build-detection work compiles/executes untrusted content: each call site
 # passes target=output=<repo_path> so Landlock engages alongside seccomp +
 # namespace net block (full sandbox).
@@ -22,10 +22,10 @@ from shlex import quote
 from typing import Any, ClassVar
 
 from core.build.artifacts import cleanup_build_paths
+from core.build.tool_probe import run_tool_probe as _run_tool_probe
 from core.logging import get_logger
 from core.sandbox import SandboxSetupError
 from core.sandbox import run as _sandbox_run
-from core.sandbox import run_trusted as _run_trusted
 from core.sandbox.context import untrusted_fresh_procfs_required
 
 logger = get_logger()
@@ -888,7 +888,7 @@ class BuildDetector:
     # honour a locally planted `/tmp/.mvn`. With argv a RAPTOR
     # constant, env from get_safe_env(), and cwd neutralised, the
     # probe has no attacker-controlled input — which is what the
-    # _run_trusted doctrine requires.
+    # _run_tool_probe doctrine requires.
     _PROBE_CWD: ClassVar[str] = os.sep
 
     # Build type → tool-availability probe. Class-level (not a local)
@@ -955,7 +955,7 @@ class BuildDetector:
         # gradle installed) would fail validation with "gradle not found
         # in PATH" although the actual build command works. Do NOT
         # execute the wrapper here: it is untrusted repo code and
-        # _run_trusted is reserved for system tools. Validate what the
+        # _run_tool_probe is reserved for system tools. Validate what the
         # wrapper actually needs instead: the script itself (exists +
         # executable) and a JVM on PATH.
         if build_system.type == "gradle" and str(build_system.command).strip().startswith("./gradlew"):
@@ -1024,16 +1024,17 @@ class BuildDetector:
                 os.path.join(self._PROBE_CWD, entry)
                 for entry in os.get_exec_path()
             )
-            if shutil.which(validation_cmd[0], path=search_path) is None:
+            tool = shutil.which(validation_cmd[0], path=search_path)
+            if tool is None:
                 logger.warning(
                     "✗ %s not found in PATH (probe: %s)",
                     build_system.type, validation_cmd[0],
                 )
                 return False
-            result = _run_trusted(  # --version checks only
+            result = _run_tool_probe(  # --version checks only
                 validation_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                tool=tool,
+                search_path=search_path,
                 timeout=timeout,
                 # SECURITY: neutral cwd — never the scanned repo.
                 # With cwd inside the target, `mvn --version` loaded

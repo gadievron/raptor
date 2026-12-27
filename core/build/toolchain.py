@@ -186,15 +186,19 @@ def detect_RUSTUP_HOME() -> str | None:
     rustup_bin = shutil.which("rustup")
     if rustup_bin:
         try:
-            # Trusted-probe doctrine: safe env + neutral cwd.
-            from core.sandbox import run_trusted
-            r = run_trusted(
-                [rustup_bin, "show", "home"],
-                capture_output=True, text=True, timeout=5,
-                cwd=os.sep,
+            # Trusted-probe doctrine: safe env + neutral cwd. rustup
+            # reports a path under HOME, so it keeps the real value, but
+            # can read only its own state there.
+            from core.build.tool_probe import run_tool_probe
+            home_dir = os.environ.get("HOME") or os.path.expanduser("~")
+            state = os.path.join(home_dir, ".rustup")
+            r = run_tool_probe(
+                [rustup_bin, "show", "home"], tool=rustup_bin, timeout=5,
+                home=home_dir,
+                home_reads=(state,) if os.path.isdir(state) else (),
             )
             if r.returncode == 0 and r.stdout.strip():
-                candidate = r.stdout.strip()
+                candidate = os.fsdecode(r.stdout.strip())
                 if os.path.isdir(candidate):
                     return candidate
         except (OSError, subprocess.SubprocessError):

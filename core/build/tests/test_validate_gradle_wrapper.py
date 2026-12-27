@@ -28,7 +28,7 @@ def _ok_probe():
     with (
         mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
         mock.patch(
-            "core.build.build_detector._run_trusted",
+            "core.build.build_detector._run_tool_probe",
             return_value=SimpleNamespace(returncode=0),
         ) as run,
     ):

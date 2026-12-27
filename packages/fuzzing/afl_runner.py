@@ -13,7 +13,7 @@ import signal
 import subprocess
 import threading
 
-# _run_trusted: RAPTOR-chosen tool probes only (afl-fuzz --help
+# _run_probe, _run_trusted: RAPTOR-chosen tool probes only (afl-fuzz --help
 # checks) — no namespace overhead. Tools that PARSE the target's
 # bytes (strings) go through core.binary.inspect (full sandbox).
 # Full sandbox for afl-showmap AND the afl-fuzz campaign itself (both
@@ -40,6 +40,7 @@ from core.sandbox import SandboxSetupError
 from core.sandbox import run as _sandbox_run
 from core.sandbox import run_trusted as _run_trusted
 from core.sandbox.context import untrusted_fresh_procfs_required
+from core.sandbox.probe_run import run_probe as _run_probe
 from core.sandbox.python_paths import python_tool_paths
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular
@@ -658,12 +659,9 @@ class AFLRunner:
         """Validate that AFL command works with basic arguments."""
         try:
             # Test AFL with --help flag (should exit cleanly)
-            result = _run_trusted(
-                [self.afl_fuzz, "--help"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
+            # Read-restricted, since a models config refuses run_trusted.
+            # input="": never hand the child the operator's terminal.
+            result = _run_probe([self.afl_fuzz, "--help"], timeout=10, input="")
             if result.returncode not in [0, 1]:  # AFL --help typically returns 1
                 logger.warning("AFL validation returned unexpected exit code: %s", result.returncode)
                 if result.stderr:
