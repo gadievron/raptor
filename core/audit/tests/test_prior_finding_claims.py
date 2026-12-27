@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.audit.context import format_context_for_prompt
 from core.audit.orchestrator import (
     OrchestratorConfig,
@@ -50,6 +52,7 @@ def _config(tmp_path, **kw) -> OrchestratorConfig:
 
 
 class TestBuildPriorFindingAnalyses:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reads_prior_journal_dirs(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
@@ -64,6 +67,7 @@ class TestBuildPriorFindingAnalyses:
         assert claim["cwe"] == "CWE-89"
         assert claim["body"] == "scanner said so"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reads_project_index(self, tmp_path):
         project = tmp_path / "project"
         run = project / "agentic_1"
@@ -75,6 +79,7 @@ class TestBuildPriorFindingAnalyses:
         claims = _build_prior_finding_analyses(config, project)
         assert claims and "src/a.c:f" in claims
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_function_grade_and_error_entries_excluded(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
@@ -84,6 +89,7 @@ class TestBuildPriorFindingAnalyses:
 
         assert _build_prior_finding_analyses(config, None) is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_newest_first_and_capped(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
@@ -184,6 +190,7 @@ class TestPromptRendering:
 
 
 class TestTunables:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_cap_zero_disables_injection(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
@@ -194,6 +201,7 @@ class TestTunables:
         )
         assert _build_prior_finding_analyses(config, None) is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_cap_honoured(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
@@ -208,6 +216,7 @@ class TestTunables:
         assert len(group) == 2
         assert group[0]["body"] == "claim 3"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_bodies_excerpted_at_collection(self, tmp_path):
         run = tmp_path / "agentic_run"
         run.mkdir()
