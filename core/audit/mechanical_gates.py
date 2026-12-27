@@ -424,7 +424,7 @@ _DANGEROUS_CALLS_PYTHON = frozenset({
 })
 
 
-def detect_constant_dangerous_calls(
+def _detect_constant_dangerous_calls(
     source: str,
     file_path: str,
 ) -> list[dict[str, Any]]:
@@ -501,7 +501,7 @@ def _collect_module_constants(tree: ast.Module) -> dict[str, Any]:
     (``CMD = input()``), a tuple/list unpacking, a function-local
     shadow, a for/with/walrus binder, a parameter, an import alias,
     or a global/nonlocal declaration all invalidate — keeping the
-    first literal let detect_constant_dangerous_calls report a
+    first literal let _detect_constant_dangerous_calls report a
     tainted call as all-constant ("definitively not
     attacker-controllable"), a false-suppression hint. Deliberately
     scope-blind: refusing the hint costs nothing, minting it wrongly
@@ -700,7 +700,7 @@ def _normalise_call_site(site: str) -> str:
 # ── E-3: Universal precondition detection ───────────────────────────
 
 
-def detect_universal_preconditions(
+def _detect_universal_preconditions(
     callers: list[dict[str, Any]],
     taint_summaries: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:

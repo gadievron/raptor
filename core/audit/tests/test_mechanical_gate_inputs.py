@@ -15,12 +15,12 @@ import ast
 from pathlib import Path
 
 from core.audit.mechanical_gates import (
-    detect_constant_dangerous_calls,
+    _detect_constant_dangerous_calls,
     _extract_type_constraints,
 )
 
 _ORCH = Path(__file__).resolve().parents[1] / "orchestrator.py"
-_GATES = ("detect_constant_dangerous_calls", "_extract_type_constraints")
+_GATES = ("_detect_constant_dangerous_calls", "_extract_type_constraints")
 
 
 def _gate_calls() -> dict[str, list[ast.Call]]:
@@ -81,8 +81,8 @@ class TestNumberedSourceNeverFeedsAstGates:
         numbered = "\n".join(
             f"{i + 1:4d}  {ln}" for i, ln in enumerate(raw.splitlines())
         )
-        assert detect_constant_dangerous_calls(numbered, "a.py") == []
-        hits = detect_constant_dangerous_calls(raw, "a.py")
+        assert _detect_constant_dangerous_calls(numbered, "a.py") == []
+        hits = _detect_constant_dangerous_calls(raw, "a.py")
         assert hits and hits[0]["call"] == "os.system"
 
     def test_type_constraint_gate_needs_parseable_source(self):

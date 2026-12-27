@@ -12,8 +12,8 @@ from core.audit.mechanical_gates import (
     _build_provenance_map,
     _build_security_decision_set,
     _dedup_callers,
-    detect_constant_dangerous_calls,
-    detect_universal_preconditions,
+    _detect_constant_dangerous_calls,
+    _detect_universal_preconditions,
     _extract_type_constraints,
     format_callee_defenses,
     _format_provenance_for_context,
@@ -319,7 +319,7 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             x = eval("1 + 2")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert results[0]["call"] == "eval"
         assert results[0]["line"] == 1
@@ -328,7 +328,7 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             x = eval(user_input)
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
     def test_module_constant(self):
@@ -336,7 +336,7 @@ class TestDetectConstantDangerousCalls:
             CMD = "ls -la"
             result = eval(CMD)
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert "'ls -la'" in results[0]["args"][0]
 
@@ -345,7 +345,7 @@ class TestDetectConstantDangerousCalls:
             import subprocess
             subprocess.run(["echo", "hello"])
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert "subprocess.run" in results[0]["call"]
 
@@ -353,27 +353,27 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             f = open("/etc/hostname", "r")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
 
     def test_mixed_args_not_detected(self):
         src = textwrap.dedent("""\
             f = open(user_path, "r")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
     def test_non_python_skipped(self):
-        results = detect_constant_dangerous_calls("eval('x')", "test.c")
+        results = _detect_constant_dangerous_calls("eval('x')", "test.c")
         assert results == []
 
     def test_syntax_error_handled(self):
-        results = detect_constant_dangerous_calls("def (broken", "test.py")
+        results = _detect_constant_dangerous_calls("def (broken", "test.py")
         assert results == []
 
     def test_no_args_skipped(self):
         src = "exec()\n"
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
 
@@ -505,7 +505,7 @@ class TestDetectUniversalPreconditions:
             "a.py:fn2": _FakeSummary("fn2", [_FakePrecondition("path", ["valid path"])]),
             "a.py:fn3": _FakeSummary("fn3", [_FakePrecondition("path", ["no .."])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 1
         assert result[0]["param"] == "path"
         assert result[0]["n_callers"] == "3"
@@ -521,7 +521,7 @@ class TestDetectUniversalPreconditions:
             "a.py:fn2": _FakeSummary("fn2"),
             "a.py:fn3": _FakeSummary("fn3", [_FakePrecondition("x", ["check"])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 0
 
     def test_single_caller_not_universal(self):
@@ -529,15 +529,15 @@ class TestDetectUniversalPreconditions:
         summaries = {
             "a.py:fn1": _FakeSummary("fn1", [_FakePrecondition("x", ["check"])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 0
 
     def test_no_summaries(self):
         callers = [{"file": "a.py", "name": "fn1"}]
-        assert detect_universal_preconditions(callers, None) == []
+        assert _detect_universal_preconditions(callers, None) == []
 
     def test_no_callers(self):
-        assert detect_universal_preconditions([], {}) == []
+        assert _detect_universal_preconditions([], {}) == []
 
 
 class TestFormatUniversalPreconditions:
@@ -891,7 +891,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(buf, n)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(data, m)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
         text = _format_universal_preconditions(result)
@@ -903,7 +903,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(size, buf)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(size, data)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "true"
         text = _format_universal_preconditions(result)
@@ -914,7 +914,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1"},
             {"file": "a.py", "name": "fn2"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
         assert "CANNOT" not in _format_universal_preconditions(result)
@@ -925,7 +925,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(obj.size)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(obj.size)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert result[0]["arg_verified"] == "false"
 
     def test_one_unverified_caller_downgrades_all(self):
@@ -933,7 +933,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(size, buf)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(data, m)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert result[0]["arg_verified"] == "false"
 
 
@@ -1016,7 +1016,7 @@ class TestConstantScopeHoles:
             "    CMD = user_input\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_tuple_rebind_invalidates(self):
         src = (
@@ -1024,7 +1024,7 @@ class TestConstantScopeHoles:
             "CMD, OTHER = get_user_input(), 2\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_for_binder_invalidates(self):
         src = (
@@ -1033,7 +1033,7 @@ class TestConstantScopeHoles:
             "    pass\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_walrus_invalidates(self):
         src = (
@@ -1041,7 +1041,7 @@ class TestConstantScopeHoles:
             "if (CMD := input()):\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_parameter_shadow_invalidates(self):
         src = (
@@ -1049,7 +1049,7 @@ class TestConstantScopeHoles:
             "def f(CMD):\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_import_alias_invalidates(self):
         src = (
@@ -1057,16 +1057,16 @@ class TestConstantScopeHoles:
             "import evil as CMD\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_plain_rebind_still_invalidates(self):
         # The landed plain-rebind invalidation keeps working.
         src = "CMD = 'ls -l'\nCMD = input()\nos.system(CMD)\n"
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_unshadowed_constant_still_detected(self):
         src = "CMD = 'ls -l'\nos.system(CMD)\n"
-        hits = detect_constant_dangerous_calls(src, "a.py")
+        hits = _detect_constant_dangerous_calls(src, "a.py")
         assert hits and hits[0]["call"] == "os.system"
 
 
@@ -1084,7 +1084,7 @@ class TestUniversalPreconditionUniverseGate:
             "a.c:c1": _FakeSummary("c1", [_FakePrecondition("buf", ["buf != NULL"])]),
             "a.c:c2": _FakeSummary("c2", [_FakePrecondition("buf", ["buf != NULL"])]),
         }
-        assert detect_universal_preconditions(callers, summaries) == []
+        assert _detect_universal_preconditions(callers, summaries) == []
 
 
 class TestCalleeDefenseSemantics:

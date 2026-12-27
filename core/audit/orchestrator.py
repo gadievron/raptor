@@ -3771,9 +3771,9 @@ def _review_one_function_impl(
 
     if _gate_raw_src and gap.get("file", "").endswith(".py"):
         with contextlib.suppress(*_ENRICH_ERRORS):
-            from .mechanical_gates import detect_constant_dangerous_calls
+            from .mechanical_gates import _detect_constant_dangerous_calls
 
-            const_calls = detect_constant_dangerous_calls(
+            const_calls = _detect_constant_dangerous_calls(
                 _gate_raw_src,
                 gap["file"],
             )
@@ -3784,7 +3784,7 @@ def _review_one_function_impl(
         with contextlib.suppress(*_ENRICH_ERRORS):
             from .mechanical_gates import (
                 _dedup_callers,
-                detect_universal_preconditions,
+                _detect_universal_preconditions,
                 _sort_callers_by_constraint,
             )
 
@@ -3798,7 +3798,7 @@ def _review_one_function_impl(
                 taint_summary_results or None,
             )
             if taint_summary_results:
-                up = detect_universal_preconditions(
+                up = _detect_universal_preconditions(
                     ctx["callers"], taint_summary_results,
                 )
                 if up:
