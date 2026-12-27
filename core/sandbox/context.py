@@ -3173,12 +3173,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 and (target or output) and rootfs is None):
             from core.security.mac_key import (
                 ExistingKeyRefused, _normal_key_context_mount_required,
+                launch_refusal_remedy,
             )
             try:
                 _known_key_mount_attempt = _normal_key_context_mount_required()
             except (ExistingKeyRefused, OSError) as planning_error:
                 raise _errors.SandboxSetupError(
-                    "live key context planning could not be admitted") from planning_error
+                    "live key context planning could not be admitted",
+                    launch_refusal_remedy()) from planning_error
         # Already registered material requires the kernel own-ID mapper,
         # not privileged uidmap helpers. Plan the guarded attempt before
         # deriving policies; actual setup and delivered-floor checks decide

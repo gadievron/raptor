@@ -1236,6 +1236,7 @@ _NORMAL_DENIAL_CALLBACK = None
 _NORMAL_DENIAL_GENERATION = 0
 _NORMAL_DENIAL_ACTIVE = None
 _NORMAL_DENIAL_SEAL = object()
+_NORMAL_DENIAL_REMEDY = ""
 _NORMAL_DENIAL_CAP = 16
 _NORMAL_DENIAL_COMPONENT_CAP = 32
 
@@ -1245,6 +1246,30 @@ def _normal_denial_process():
     # cannot reset/discard inherited protection or silently start a new epoch.
     if os.getpid() != _NORMAL_DENIAL_PID:
         raise ExistingKeyRefused("fork child has no original key launch epoch")
+
+
+def _refuse_private_parent(path, info):
+    """Refuse an exposed credential directory, keeping an actionable reason.
+
+    Registration faults become a sticky generic refusal, so later launches
+    would otherwise never say which directory the operator has to fix.
+    """
+    global _NORMAL_DENIAL_REMEDY
+    import shlex
+    directory = os.path.dirname(path)
+    if info.st_uid != os.geteuid():
+        remedy = f"{directory} holds a protected credential but belongs to another user"
+    else:
+        remedy = (f"{directory} holds a protected credential but is open to other users "
+                  f"(mode {stat.S_IMODE(info.st_mode):04o}). "
+                  f"Run: chmod 700 {shlex.quote(directory)}, then start RAPTOR again")
+    _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or remedy
+    raise ExistingKeyRefused("normal key private parent is unavailable: " + remedy)
+
+
+def launch_refusal_remedy() -> str:
+    """Operator action for the recorded refusal; empty when none is known."""
+    return _NORMAL_DENIAL_REMEDY if _NORMAL_DENIAL_FAILURE else ""
 
 
 def _normal_key_metadata(info):
@@ -1383,7 +1408,7 @@ class _NormalKeyDenialRecord:
                                _retained_fd_identity(os.fstat(parent))))
         parent_info = os.fstat(parent)
         if parent_info.st_uid != os.geteuid() or stat.S_IMODE(parent_info.st_mode) & 0o077:
-            raise ExistingKeyRefused("normal key private parent is unavailable")
+            _refuse_private_parent(raw, parent_info)
         self.parent_fd = parent
         # Duplicate the actual validated input/winner FD, not a path reopen.
         self.key_fd = _acquire_key_fd_record(self.records, lambda: os.dup(source_fd))
@@ -1832,7 +1857,8 @@ def _guard_key_launch(execute):
                 lease = normal_key_launch_epoch()
                 lease.__enter__()
         except (ExistingKeyRefused, OSError) as error:
-            raise SandboxSetupError("original key launch protection is unavailable") from error
+            raise SandboxSetupError("original key launch protection is unavailable",
+                                    launch_refusal_remedy()) from error
         # A CompletedProcess is not an all-descendant terminal receipt. Do not
         # authorize new keys merely because this synchronous call later ends.
         retirement_prior_sealed = _NORMAL_DENIAL_SEALED
