@@ -7,7 +7,7 @@ import pytest
 from core.audit import arithmetic_claim as claims, sweep
 from core.audit.condition_smt import disprove_integer_overflow
 from core.audit.probe_function_scope import source_binding, source_for_function
-from core.audit.smt_promotion_gate import receipt_preconditions
+from core.audit.smt_promotion_gate import _receipt_preconditions
 
 pytestmark = pytest.mark.usefixtures("overflow_disproof_unit_worker")
 
@@ -60,7 +60,7 @@ def test_work_limits_decline_the_complete_claim_instead_of_truncating(text):
 @pytest.mark.parametrize("mechanism", ["integer overflow in `Value + size`", "integer overflow in `Value` + `size`",
                                        "integer overflow in Value + size"])
 def test_caller_gate_reads_the_same_explicit_operands(mechanism):
-    contracts = receipt_preconditions("check-overflow", mechanism, ["Value", "size"],
+    contracts = _receipt_preconditions("check-overflow", mechanism, ["Value", "size"],
                                      "unsigned Read(unsigned Value, unsigned size) { return Value + size; }")
     assert {contract.param for contract in contracts} == {"Value", "size"}
 

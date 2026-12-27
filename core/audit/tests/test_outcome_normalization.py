@@ -364,7 +364,7 @@ class TestCallerGateSkippedExclusion:
         ]
         contract = SimpleNamespace(describe=lambda: "len > 0")
         monkeypatch.setattr(
-            gate_mod, "receipt_preconditions",
+            gate_mod, "_receipt_preconditions",
             lambda *a, **kw: [contract] * len(results),
         )
         it = iter(results)

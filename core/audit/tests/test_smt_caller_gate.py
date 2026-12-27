@@ -22,7 +22,7 @@ from core.audit.orchestrator import (
 )
 from core.audit.smt_promotion_gate import (
     evaluate_caller_gate,
-    receipt_preconditions,
+    _receipt_preconditions,
 )
 
 _CALLEE = (
@@ -44,7 +44,7 @@ _FIELD_CALLEE = "int fire(struct ctx *c, cb_t cb)\n{\n    return c->cb(c);\n}\n"
 
 class TestReceiptPreconditions:
     def test_overflow_binds_parameter_operands(self):
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "check-overflow", _MECHANISM,
             ["max_size", "count"], _CALLEE,
         )
@@ -52,7 +52,7 @@ class TestReceiptPreconditions:
         assert all(c.kind == "bounded" for c in contracts)
 
     def test_smt_prefixed_verb_accepted(self):
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "smt:check-overflow", _MECHANISM,
             ["max_size", "count"], _CALLEE,
         )
@@ -61,13 +61,13 @@ class TestReceiptPreconditions:
     def test_non_parameter_operands_bind_nothing(self):
         # The wrap is driven by locals the caller cannot influence
         # by argument choice — no caller-checkable precondition.
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "check-overflow", _MECHANISM, ["other_param"], _CALLEE,
         )
         assert contracts == []
 
     def test_null_deref_binds_pointer_parameter(self):
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "check-null-deref", _NULL_MECHANISM, ["r"], _NULL_CALLEE,
         )
         assert len(contracts) == 1
@@ -77,7 +77,7 @@ class TestReceiptPreconditions:
     def test_field_access_operand_never_binds_same_named_param(self):
         # ``c->cb`` names a field; a same-named parameter must not be
         # adjudicated in its place.
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "check-null-deref",
             "`c->cb` is NULL until registration - NULL dereference",
             ["c", "cb"], _FIELD_CALLEE,
@@ -87,7 +87,7 @@ class TestReceiptPreconditions:
     def test_bare_operand_still_binds_next_to_member_mentions(self):
         # A bare mention anywhere in the mechanism keeps the binding
         # even when a member access of the same name also appears.
-        contracts = receipt_preconditions(
+        contracts = _receipt_preconditions(
             "check-null-deref",
             "`cb` is NULL (also reachable via c->cb) — NULL call",
             ["c", "cb"], _FIELD_CALLEE,
@@ -102,13 +102,13 @@ class TestReceiptPreconditions:
             "check-lock-discipline", "check-integer-narrowing",
             "validate-path",
         ):
-            assert receipt_preconditions(
+            assert _receipt_preconditions(
                 verb, "lock not released on error path",
                 ["max_size"], _CALLEE,
             ) == []
 
     def test_no_parameters_bind_nothing(self):
-        assert receipt_preconditions(
+        assert _receipt_preconditions(
             "check-overflow", _MECHANISM, [], _CALLEE,
         ) == []
 
@@ -872,12 +872,12 @@ class TestCallerGateContainment:
     "c -> `cb`", "c . 'cb'", 'c -> "cb"',
 ], ids=["arrow", "dot", "tab", "newline", "qualified", "backtick", "single-quote", "double-quote"])
 def test_spaced_member_receipt_never_binds_an_unrelated_parameter(access):
-    assert receipt_preconditions("check-null-deref", access + " is NULL", ["c", "cb"], _FIELD_CALLEE) == []
+    assert _receipt_preconditions("check-null-deref", access + " is NULL", ["c", "cb"], _FIELD_CALLEE) == []
 
 
 @pytest.mark.parametrize("access", ["c -> cb", "c . cb", "callbacks :: cb"], ids=["arrow", "dot", "qualified"])
 def test_independent_bare_pointer_mention_still_produces_its_own_contract(access):
-    contracts = receipt_preconditions(
+    contracts = _receipt_preconditions(
         "check-null-deref", '`cb` is NULL; separately ' + access,
         ["c", "cb"], _FIELD_CALLEE,
     )
@@ -905,12 +905,12 @@ def test_member_only_receipt_is_held_without_borrowing_callback_argument(tmp_pat
 ], ids=["block-comment", "line-comment", "qualified-comment", "lf-splice",
         "split-arrow", "split-scope", "crlf-splice", "comment-decoy", "spliced-line-comment"])
 def test_preprocessing_trivia_does_not_make_members_into_parameters(access):
-    assert receipt_preconditions("check-null-deref", access + " is NULL", ["cb"], _FIELD_CALLEE) == []
+    assert _receipt_preconditions("check-null-deref", access + " is NULL", ["cb"], _FIELD_CALLEE) == []
 
 
 @pytest.mark.parametrize("access", ["c->/*field*/cb", "c->\\\ncb"], ids=["comment", "splice"])
 def test_bare_contract_remains_available_next_to_preprocessed_members(access):
-    contracts = receipt_preconditions(
+    contracts = _receipt_preconditions(
         "check-null-deref", '`cb` is NULL; separately ' + access,
         ["cb"], _FIELD_CALLEE,
     )
@@ -922,15 +922,15 @@ def test_normalisation_does_not_create_new_bare_operand_authority():
     # The candidate appears raw only as a field. Joining another split
     # token into a bare name must not expand the raw adapter's authority.
     mechanism = "c->cb is NULL; c\\\nb"
-    assert receipt_preconditions("check-null-deref", mechanism, ["cb"], _FIELD_CALLEE) == []
+    assert _receipt_preconditions("check-null-deref", mechanism, ["cb"], _FIELD_CALLEE) == []
 
 
 def test_unterminated_comment_cannot_supply_a_pointer_contract():
-    assert receipt_preconditions("check-null-deref", "c->/* cb is NULL", ["cb"], _FIELD_CALLEE) == []
+    assert _receipt_preconditions("check-null-deref", "c->/* cb is NULL", ["cb"], _FIELD_CALLEE) == []
 
 
 def test_quoted_comment_markers_preserve_an_independent_bare_contract():
-    contracts = receipt_preconditions(
+    contracts = _receipt_preconditions(
         "check-null-deref", '`cb` is NULL; literal "/* explanation */"',
         ["cb"], _FIELD_CALLEE,
     )
@@ -945,4 +945,4 @@ def test_ambiguous_comment_refuses_even_when_a_bare_operand_survives():
     view = sanitized_view_with_status(mechanism, language="cpp", keep_strings=True)
     assert "`cb` is NULL" in view.text
     assert view.ambiguous
-    assert receipt_preconditions("check-null-deref", mechanism, ["cb"], _FIELD_CALLEE) == []
+    assert _receipt_preconditions("check-null-deref", mechanism, ["cb"], _FIELD_CALLEE) == []

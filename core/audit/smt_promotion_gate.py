@@ -127,7 +127,7 @@ def _bare_occurrence_in_text(operand: str, text: str) -> bool:
     return False
 
 
-def receipt_preconditions(
+def _receipt_preconditions(
     verb: str,
     mechanism: str,
     param_names: list[str],
@@ -299,7 +299,7 @@ def _evaluate_caller_gate(
         _parse_param_names(defining_source, function_name)
         if defining_source else []
     )
-    contracts = receipt_preconditions(verb, mechanism, param_names, source)
+    contracts = _receipt_preconditions(verb, mechanism, param_names, source)
     if not contracts:
         return _hold(
             f"caller-contract gate: the {verb} receipt binds no "

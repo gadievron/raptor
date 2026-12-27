@@ -8,7 +8,7 @@ from core.audit import evidence_grade as grade, orchestrator as orch, sweep
 from core.audit.hypothesis_mapping import hypothesis_to_smt_verb
 from core.audit.probe_function_scope import source_binding, source_for_function
 from core.audit.refutation_source import SourceIdentity
-from core.audit.smt_promotion_gate import receipt_preconditions
+from core.audit.smt_promotion_gate import _receipt_preconditions
 from core.audit.verification_results import ClaimRefutation, ProbeOutcome, ToolChainResult
 
 SOURCE = "int Read(int Index) { int Data[4]={0}; if(Index >= 0 && Index <= 4) return Data[Index]; return 0; }"
@@ -140,7 +140,7 @@ def test_an_unsupported_object_keeps_the_existing_diagnostic_fallback(prerequisi
 def test_dispatch_and_caller_obligations_use_the_access_parameter():
     assert hypothesis_to_smt_verb(HYPOTHESIS) == "check-array-bounds"
     assert hypothesis_to_smt_verb("buffer overflow via memcpy") == "check-oob"
-    contracts = receipt_preconditions("check-array-bounds", HYPOTHESIS, ["Index"], SOURCE)
+    contracts = _receipt_preconditions("check-array-bounds", HYPOTHESIS, ["Index"], SOURCE)
     assert len(contracts) == 1 and contracts[0].param == "Index" and contracts[0].kind == "bounded"
 
 
