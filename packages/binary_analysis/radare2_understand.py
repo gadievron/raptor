@@ -78,7 +78,10 @@ from core.function_taxonomy import (
 )
 from core.analysis.cfg_metrics import cyclomatic_number
 from core.json import save_json
-from core.llm.budget_errors import LLMBudgetExceededError
+from core.llm.budget_errors import (
+    LLMBudgetExceededError,
+    is_budget_exceeded_error as _is_budget_exceeded_error,
+)
 from core.source.streams import preserving_stream_error
 from core.security.log_sanitisation import escape_nonprintable
 from core.security._retirement_exception import exception_state as _exception_state
@@ -2268,6 +2271,10 @@ class BinaryUnderstand:
             )
             priorities = (result or {}).get("priorities") or []
         except Exception as e:  # noqa: BLE001 — heuristic fallback path
+            # A run-terminal stop must reach the caller, rather than look
+            # like a completed heuristic prioritisation.
+            if _is_budget_exceeded_error(e):
+                raise
             logger.debug("LLM prioritisation failed: %s", e)
             self._heuristic_prioritise(ctx)
             return
