@@ -166,6 +166,17 @@ def test_native_fixture_restores_borrowed_alias(case, state, marker, outcome, tm
 _COLLECTION = _SITES['collection'] + _SITES['scoped_imports']
 
 
+@pytest.fixture(autouse=True)
+def _owned_collection_reader_dependency(request):
+    case = getattr(getattr(request.node, 'callspec', None), 'params', {}).get('case')
+    if case is None or case['file'] != '.github/scripts/tests/test_repo_invariant_scope.py':
+        yield
+        return
+    with registry.module_registry_scope('ci_workflow_yaml') as modules:
+        modules.pop('ci_workflow_yaml', None)
+        yield
+
+
 def _collection_files(root, hook, outcome):
     paths = [
         'packages/static-analysis/compiler_scan.py',
@@ -173,11 +184,12 @@ def _collection_files(root, hook, outcome):
         '.github/scripts/report_sbom_licenses.py', '.github/scripts/ci_change_scope.py',
         '.github/scripts/dockerhub_scope.py', '.github/scripts/repo_invariant_scope.py',
         '.github/scripts/update_published_image_docs.py',
+        '.github/scripts/ci_workflow_yaml.py',
     ]
     for file in paths:
         path = root / file
         path.parent.mkdir(parents=True, exist_ok=True)
-        source = _script(hook, outcome)
+        source = _script(hook, 'normal' if file.endswith('ci_workflow_yaml.py') else outcome)
         if file.endswith('cargo_notice_inventory.py'):
             source += 'import debian_cargo_notices; RELATED = debian_cargo_notices.Record\n'
         if file.endswith('dockerhub_scope.py'):
