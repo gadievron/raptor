@@ -316,10 +316,18 @@ def learned_state_fields(
     invariant_refs, provenance, receipt}) — parsed channel-locally,
     ``llm_prior`` excluded (the DomainVocabulary provenance rule)."""
     out: dict[str, dict[str, Any]] = {}
-    for entry in (domain_model or {}).get("state_fields") or []:
+    raw_fields = (domain_model or {}).get("state_fields") or []
+    try:
+        field_entries = iter(raw_fields)
+    except TypeError:
+        return out
+    for entry in field_entries:
         if not isinstance(entry, dict):
             continue
-        name = str(entry.get("field") or "").strip()
+        raw_name = entry.get("field")
+        if not isinstance(raw_name, str):
+            continue
+        name = str.__str__(raw_name).strip()
         if not name:
             continue
         if str(entry.get("provenance") or "") == "llm_prior":
