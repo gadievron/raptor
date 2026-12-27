@@ -8,7 +8,7 @@ from core.audit import evidence_grade as grade
 from core.audit import orchestrator as orch
 from core.audit import sweep
 from core.audit.refutation_source import SourceIdentity
-from core.audit.smt_evidence import scope_smt_feasibility
+from core.audit.smt_evidence import _scope_smt_feasibility
 from core.audit.verification_results import ClaimRefutation, ProbeOutcome, ToolChainResult
 
 
@@ -67,8 +67,8 @@ def test_old_worker_cannot_restore_source_unbound_authority(monkeypatch, verdict
 def test_scoped_results_survive_repeated_worker_admission(feasible):
     original = "confirmed" if feasible else "inconclusive"
     details = {"oracle_scope": "supplied-predicates", "feasible": feasible}
-    once = scope_smt_feasibility("validate-path", original, details)
-    assert scope_smt_feasibility("validate-path", *once) == once
+    once = _scope_smt_feasibility("validate-path", original, details)
+    assert _scope_smt_feasibility("validate-path", *once) == once
     assert once[1]["feasible"] is feasible
 
 

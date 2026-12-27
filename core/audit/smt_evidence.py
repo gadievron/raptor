@@ -5,14 +5,14 @@ _PREDICATE_ONLY_RULES = frozenset({
 })
 
 
-def is_predicate_only_smt_rule(rule_id: str) -> bool:
+def _is_predicate_only_smt_rule(rule_id: str) -> bool:
     if not isinstance(rule_id, str):
         return False
     part = rule_id.removeprefix("smt:").split(":", 1)[0]
     return part in _PREDICATE_ONLY_RULES
 
 
-def scope_smt_feasibility(verb: str, outcome: str, data: dict) -> tuple[str, dict]:
+def _scope_smt_feasibility(verb: str, outcome: str, data: dict) -> tuple[str, dict]:
     """Predicate satisfiability does not refute a source-level claim."""
     if verb != "validate-path":
         return outcome, {}
@@ -69,7 +69,7 @@ def is_diagnostic_smt_rule(rule_id: str) -> bool:
         return part != "check-overflow:literal-call"
     if verb in {"check-array-bounds", "check-alloc-bounds", "check-loop-bounds", "check-integer-division", "check-shift-count"} and part != verb:
         return True  # this source producer mints only the exact bare receipt
-    return is_predicate_only_smt_rule(rule_id) or verb in _DIAGNOSTIC_ORACLE_SCOPES
+    return _is_predicate_only_smt_rule(rule_id) or verb in _DIAGNOSTIC_ORACLE_SCOPES
 
 
 def is_non_refuting_smt_rule(rule_id: str) -> bool:
@@ -100,7 +100,7 @@ def scope_smt_observation(verb: str, outcome: str, data: dict) -> tuple[str, dic
         details = dict(data)
         details["oracle_scope"] = _DIAGNOSTIC_ORACLE_SCOPES[verb]
         return ("confirmed" if outcome == "confirmed" else "inconclusive"), details
-    return scope_smt_feasibility(verb, outcome, data)
+    return _scope_smt_feasibility(verb, outcome, data)
 
 
 LEGACY_GUARD_MODEL_NAMESPACES = frozenset({
