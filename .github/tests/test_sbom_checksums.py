@@ -195,10 +195,7 @@ def test_uv_signature_result_is_required_before_reporting_authenticated_origin()
 ])
 def test_owned_attestation_fields_preserve_evidence_and_token_roles(tmp_path, monkeypatch, variant, accepted):
     import json
-    spec = importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
-    source = reader.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
+    source = _YAML.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
     build = source['jobs']['build-push']
     steps = build['steps']
     ids = {'Make audit artifacts readable': 'audit_readable',

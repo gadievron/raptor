@@ -92,7 +92,7 @@
     ".github/tests/test_retry_macos_allocation.py": "4c880b343af03b91f36ab150172534766c0cfdcfa37488ff68e8f61d2fcc0329",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
-    ".github/tests/test_sbom_checksums.py": "4375e7aecfaa318f17efccbd4bf88c996eacfc0ca9ee4c809df9c05102e465d5",
+    ".github/tests/test_sbom_checksums.py": "f7677efb57e2418cc2c5ba1ff213fe265f7785671300690bf6186dfb81cf741d",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
@@ -52981,14 +52981,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_sbom_checksums.py:test_checksum_step_exports_the_digest_of_the_original_manifest: Execute shipped checksum Bash against owned SBOM/evidence files and compare original manifest digest; no image publication, signature, registry, or product execution."
-    },
-    {
-      "path": ".github/tests/test_sbom_checksums.py",
-      "scope": "test_owned_attestation_fields_preserve_evidence_and_token_roles",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sbom_checksums.py:test_owned_attestation_fields_preserve_evidence_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",
