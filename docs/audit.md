@@ -94,16 +94,24 @@ not `HOME`. The registration stops a changed environment variable from pointing
   no longer be verified. `register` refuses if the account is already registered,
   or if a signed result is in RAPTOR's output folder or a known project. Restore
   the key from a backup, or follow the error message if it is gone for good.
-  Results kept anywhere else are not found, so the prompt also says when the key
-  will be new.
-- If the machine stops while `register` runs, no partial registration file is
-  left. Run the command again.
+  `register` also refuses if it cannot read one of those folders or a project
+  record. The prompt lists known result folders that do not exist, for example on
+  a disk that is not mounted. Results kept anywhere else are not found, so the
+  prompt also says when the key will be new.
+- If `register` is interrupted, the disk is full or the machine stops, no partial
+  registration file is left, but a partial journal key may be. `register` then
+  refuses and names the file and its size. It never replaces the key. If there is
+  no backup, close every RAPTOR session, remove that file yourself, and run the
+  command again. In every other case, just run the command again.
+- `record` accepts at most 128 files and folders in the data folder. If there are
+  more, the error names the folder that holds the most. Move what you no longer
+  need elsewhere, but never a file whose name ends in `.key`.
 
 The confirmation is read from the terminal, not from standard input, and no
 option or environment variable skips it. This stops a program that can only send
-input through a pipe. It does not stop a program that runs under your account and
-opens a pseudo-terminal of its own to type the answer, or one that writes the
-file directly.
+input through a pipe. A coding agent, or any other tool that can allocate a
+terminal, can type the word itself. Nor does this stop a program that runs under
+your account and writes the file directly.
 
 `record` does not work in a session started with `--protect-install`, whether or
 not the account is registered. Inside that session the system account file no
