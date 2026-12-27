@@ -18,10 +18,18 @@ never holds a credential and no guard is relaxed. The calling process keeps
 its config, environment and key state.
 Only tests listed in ``REVIEWED`` may use it; any other marked test fails.
 Where one worker owns a whole file, the file's marked tests share one child.
+
+An entry of the form ``{"without_mount_namespace": reason}`` needs no marker.
+It applies only in a lane that sets ``RAPTOR_PYTEST_NO_MOUNT_NAMESPACE=1`` and
+whose host really has no mount namespace. There a models config rightly refuses
+every sandboxed command, so these tests check the weaker lane without one.
+Everywhere else, also on a host that lost its namespaces by accident, the test
+runs normally beside the config and fails if it is refused.
 """
 
 from __future__ import annotations
 
+import functools
 import itertools
 import json
 import os
@@ -40,6 +48,8 @@ _ABSENT_ENV = "RAPTOR_PYTEST_FRESH_ABSENT_CONFIG"
 # Not below pytest's own folders: those are often under the shared /tmp, which
 # the mountless lanes may write to, and no child may write above the config.
 _ABSENT_FOLDER = Path("/nonexistent")
+LANE_ENV = "RAPTOR_PYTEST_NO_MOUNT_NAMESPACE"
+LANE_KEY = "without_mount_namespace"
 _DIST_KEY = "raptor_fresh_dist"
 _TRIPWIRE = "core.testing.llm_tripwire"
 _TIMEOUT_SECONDS = 600
@@ -48,9 +58,34 @@ _REPORTS_KEY = pytest.StashKey[str]()
 _BATCHED_KEY = pytest.StashKey[dict[str, list]]()
 
 
+def _entries() -> dict[str, str | dict[str, str]]:
+    return json.loads(REVIEWED.read_text(encoding="utf-8"))
+
+
 def reviewed_tests() -> dict[str, str]:
     """Node id (test, class or file) to the reason it needs no credential."""
-    return json.loads(REVIEWED.read_text(encoding="utf-8"))
+    return {name: reason for name, reason in _entries().items()
+            if isinstance(reason, str)}
+
+
+def reviewed_lane_tests() -> dict[str, str]:
+    """The same for tests that need it only without a mount namespace."""
+    return {name: entry[LANE_KEY] for name, entry in _entries().items()
+            if isinstance(entry, dict)}
+
+
+@functools.cache
+def _lane_tests() -> dict[str, str]:
+    """The lane entries in force here: none unless the lane says so and is right."""
+    if os.environ.get(LANE_ENV) != "1":
+        return {}
+    from core.sandbox.probes import check_mount_available
+    return {} if check_mount_available() else reviewed_lane_tests()
+
+
+def _is_free(item: pytest.Item) -> bool:
+    return (item.get_closest_marker(FREE_MARKER) is not None
+            or is_reviewed(item.nodeid, _lane_tests()))
 
 
 def is_reviewed(nodeid: str, reviewed: dict[str, str]) -> bool:
@@ -156,7 +191,7 @@ def _owns_whole_files(config: pytest.Config) -> bool:
 def _run_credential_free(item: pytest.Item) -> list:
     batched = item.config.stash.setdefault(_BATCHED_KEY, {})
     if item.nodeid not in batched:
-        reviewed = reviewed_tests()
+        reviewed = {**_lane_tests(), **reviewed_tests()}
         if not is_reviewed(item.nodeid, reviewed):
             return [_failure(item, f"{FREE_MARKER} is limited to the tests in {REVIEWED}")]
         batch = [item]
@@ -164,7 +199,7 @@ def _run_credential_free(item: pytest.Item) -> list:
             batch += [other for other in item.session.items
                       if other is not item and other.path == item.path
                       and other.nodeid not in batched
-                      and other.get_closest_marker(FREE_MARKER) is not None
+                      and _is_free(other)
                       and is_reviewed(other.nodeid, reviewed)]
         batched.update(_run(batch, free=True))
     return batched[item.nodeid]
@@ -190,9 +225,10 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
-    free = item.get_closest_marker(FREE_MARKER) is not None
-    if (_REPORTS_KEY in item.config.stash
-            or not free and item.get_closest_marker(MARKER) is None):
+    if _REPORTS_KEY in item.config.stash:
+        return None
+    free = _is_free(item)
+    if not free and item.get_closest_marker(MARKER) is None:
         return None
     hook = item.ihook
     hook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)

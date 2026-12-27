@@ -53,6 +53,12 @@ fi
 # RAPTOR's egress code reads these, so they must not leak into the tier)
 unset http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY || true
 export RAPTOR_MAX_TEST_SECONDS=10
+# Stock docker has no mount namespace, so every sandboxed command beside the
+# session's models config is refused. The tests listed for such a host in
+# core/testing/credential_free_tests.json run without that config instead.
+if [ "$LANE" = default ]; then
+    export RAPTOR_PYTEST_NO_MOUNT_NAMESPACE=1
+fi
 PATH="$VENV/bin:$PATH"
 export PATH
 

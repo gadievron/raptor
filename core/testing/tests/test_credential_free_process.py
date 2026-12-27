@@ -44,7 +44,7 @@ def test_caller_after():
 '''
 
 
-def _run(tmp_path, body, reviewed, *args):
+def _run(tmp_path, body, reviewed, *args, lane=None):
     case = tmp_path / "test_owned_cases.py"
     case.write_text(body, encoding="utf-8")
     listing = tmp_path / "reviewed.json"
@@ -63,8 +63,10 @@ def _run(tmp_path, body, reviewed, *args):
         "[pytest]\nmarkers =\n    fresh_process: owned\n    credential_free_process: owned\n",
         encoding="utf-8")
     environment = {name: value for name, value in os.environ.items()
-                   if not name.startswith(("PYTEST_", "OWNED_"))}
+                   if not name.startswith(("PYTEST_", "OWNED_")) and name != fresh_process.LANE_ENV}
     environment.update(PYTHONPATH=str(ROOT), RAPTOR_CONFIG=str(config))
+    if lane is not None:
+        environment[fresh_process.LANE_ENV] = lane
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-v", "-rA",
          f"--basetemp={tmp_path / 'base'}", *args, str(case)],
@@ -122,6 +124,44 @@ def test_child_refuses_to_start_when_a_config_exists(tmp_path):
 
 # --- The reviewed list and the marks must agree -------------------------------
 
+LANE_CASES = """
+import os
+import pytest
+from core.sandbox import probes
+
+probes.check_mount_available = lambda: MOUNTS
+
+def test_listed():
+    assert ("absent-models" in os.environ["RAPTOR_CONFIG"]) is FREE
+    assert os.path.lexists(os.environ["RAPTOR_CONFIG"]) is not FREE
+
+def test_unlisted_keeps_the_config():
+    assert os.path.exists(os.environ["RAPTOR_CONFIG"])
+"""
+
+
+@pytest.mark.wall_budget(30.0)  # Starts a pytest, and one more for the lane entry.
+@pytest.mark.parametrize("lane, mounts, free", [
+    pytest.param("1", False, True, id="the-lane"),
+    pytest.param("1", True, False, id="lane-with-mounts"),
+    pytest.param(None, False, False, id="host-that-lost-its-mounts"),
+    pytest.param("0", False, False, id="lane-switched-off"),
+])
+def test_lane_entry_applies_only_in_a_lane_without_mounts(tmp_path, lane, mounts, free):
+    body = LANE_CASES.replace("MOUNTS", str(mounts)).replace("FREE", str(free))
+    result = _run(tmp_path, body, {"test_owned_cases.py::test_listed": {
+        fresh_process.LANE_KEY: "its launch needs a private view"}}, lane=lane)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "2 passed" in result.stdout
+
+
+def test_lane_entry_does_not_admit_a_marked_test(tmp_path):
+    body = "import pytest\n@pytest.mark.credential_free_process\ndef test_x():\n    pass\n"
+    result = _run(tmp_path, body, {"test_owned_cases.py::test_x": {
+        fresh_process.LANE_KEY: "its launch needs a private view"}})
+    assert result.returncode == 1 and "is limited to the tests in" in result.stdout
+
+
 def _is_mark(node):
     return (isinstance(node, ast.Attribute) and node.attr == MARKER
             and isinstance(node.value, ast.Attribute) and node.value.attr == "mark")
@@ -168,7 +208,9 @@ def _names(tree, path):
     return names
 
 
-def _disagreements(root, reviewed):
+def _disagreements(root, entries):
+    reviewed = {name: reason for name, reason in entries.items() if not isinstance(reason, dict)}
+    lane = {name: entry for name, entry in entries.items() if isinstance(entry, dict)}
     marked, problems, names = set(), [], set()
     for top in ("core", "packages", "engine", "test", ".github"):
         for file in sorted((root / top).rglob("test_*.py")):
@@ -188,7 +230,17 @@ def _disagreements(root, reviewed):
             file.is_file() and name in _names(
                 ast.parse(file.read_text(encoding="utf-8")), name.split("::")[0]))
         problems.append(f"reviewed but {'not marked' if exists else 'does not exist'}: {name}")
-    problems += [f"needs a one-line reason: {name}" for name, reason in reviewed.items()
+    for name, entry in lane.items():
+        file = root / name.split("::")[0]
+        if "::test_" not in name:
+            problems.append(f"lane entry must name one test: {name}")
+        elif not file.is_file() or name not in _names(
+                ast.parse(file.read_text(encoding="utf-8")), name.split("::")[0]):
+            problems.append(f"reviewed but does not exist: {name}")
+        if list(entry) != [fresh_process.LANE_KEY]:
+            problems.append(f"unknown condition: {name}")
+    problems += [f"needs a one-line reason: {name}" for name, reason in [
+                     *reviewed.items(), *((name, next(iter(entry.values()), None)) for name, entry in lane.items())]
                  if not isinstance(reason, str) or len(reason.split()) < 4 or "\n" in reason]
     return problems
 
@@ -201,7 +253,7 @@ def test_marked_and_reviewed_tests_agree():
     text = fresh_process.REVIEWED.read_text(encoding="utf-8")
     pairs = json.loads(text, object_pairs_hook=list)
     assert [name for name, _ in pairs] == sorted({name for name, _ in pairs})
-    assert _disagreements(ROOT, dict(pairs)) == []
+    assert _disagreements(ROOT, json.loads(text)) == []
 
 
 def test_lint_reports_each_kind_of_disagreement(tmp_path):
@@ -216,12 +268,18 @@ def test_lint_reports_each_kind_of_disagreement(tmp_path):
     reason = "its subject is the disabled lane"
     problems = _disagreements(tmp_path, {
         "core/test_x.py::TestGood": reason, "core/test_x.py::test_unmarked": reason,
-        "core/test_x.py::test_gone": reason, "core/test_gone.py": "short"})
+        "core/test_x.py::test_gone": reason, "core/test_gone.py": "short",
+        "core/test_x.py::TestGood::test_y": {fresh_process.LANE_KEY: reason},
+        "core/test_x.py::TestGood::test_z": {fresh_process.LANE_KEY: reason},
+        "core/test_x.py": {"always": reason}})
     assert problems == [
         "core/test_x.py:14: mark a test, a class or the module",
         "marked but not reviewed: core/test_x.py::test_unlisted",
         "reviewed but does not exist: core/test_gone.py",
         "reviewed but does not exist: core/test_x.py::test_gone",
         "reviewed but not marked: core/test_x.py::test_unmarked",
+        "reviewed but does not exist: core/test_x.py::TestGood::test_z",
+        "lane entry must name one test: core/test_x.py",
+        "unknown condition: core/test_x.py",
         "needs a one-line reason: core/test_gone.py",
     ]
