@@ -314,6 +314,10 @@ def extract_invariants(*texts: str) -> list[str]:
             # or an unsupported literal suffix into a different identifier
             # or integer. Inspect actual neighbors outside that window too.
             if ((start and _invariant_token_continuation(segment[start - 1]))
+                    or (start > 1 and segment[start - 1] in "\"'"
+                        and _invariant_token_continuation(segment[start - 2]))
+                    or (end + 1 < len(segment) and segment[end] in "\"'"
+                        and _invariant_token_continuation(segment[end + 1]))
                     or (end < len(segment) and _invariant_token_continuation(segment[end]))):
                 continue
             before, after = segment[:start].rstrip(), segment[end:].lstrip()
