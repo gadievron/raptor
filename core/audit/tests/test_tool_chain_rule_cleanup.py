@@ -11,6 +11,9 @@ from core.audit import orchestrator
 from core.testing.module_views import module_function_view
 
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
 def _run_owned_rule(tmp_path, primary, cleanup, *, generated=True):
     source = tmp_path / 'owned.c'
     source.write_text('int owned(void) { return 0; }\n')
