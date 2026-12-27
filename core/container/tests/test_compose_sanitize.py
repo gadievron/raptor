@@ -441,6 +441,7 @@ def _compose_available() -> bool:
     return probe.returncode == 0
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.usefixtures('_live_tool_prerequisite_0')
 def test_real_resolver_defeats_interpolation_bypass(tmp_path: Path) -> None:
     """End-to-end inversion of the critical PoC: ``privileged:
