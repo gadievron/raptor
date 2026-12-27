@@ -129,6 +129,22 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
             os.close(self.fd)
             return False
 
+    class _SourceStreamLifetime(_CopyStreamLifetime):
+        def __init__(self, path):
+            self.path = path
+            self.resource = None
+
+        def __enter__(self):
+            self.resource = open_regular(self.path, "rb")
+            if self.resource is None:
+                raise ValueError("binary module unavailable before copy")
+            try:
+                return super().__enter__()
+            except BaseException as error:
+                trace = BaseException.__traceback__.__get__(error, BaseException)
+                self.__exit__(type(error), error, trace)
+                raise
+
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     with scratch_dir("raptor-native-binary-", dir=destination,
@@ -140,12 +156,9 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
         raw_dir = work / "raw"
         raw_dir.mkdir()
         raw = raw_dir / module.path.name
-        stream = open_regular(module.path, "rb")
-        if stream is None:
-            raise ValueError("binary module unavailable before copy")
-        digest = sha256()
-        copied = 0
-        with _CopyStreamLifetime(stream):
+        with _SourceStreamLifetime(module.path) as stream:
+            digest = sha256()
+            copied = 0
             if _version(os.fstat(stream.fileno())) != module.version:
                 raise ValueError("binary module changed before copy")
             with _CopyStreamLifetime(_OwnedTargetDescriptor(raw)) as target_fd:
