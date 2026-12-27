@@ -213,7 +213,10 @@ per-entry `aws_profile` pin outranks both — an entry-pinned profile
 also **forces SigV4 for that entry** even when a bearer token is
 present (the pin chooses which identity signs; a bearer has no
 identity choice). All credential resolution and signing happen in the
-dispatcher parent; workers never hold AWS credentials.
+dispatcher parent, which removes AWS keys and the bearer token from the
+environment before it starts workers. Workers still receive `AWS_PROFILE` and the
+locations of the AWS files. If the dispatcher cannot start, workers may receive the
+keys too, or the keys may be missing; see [Credential Isolation](#credential-isolation).
 
 ### Minimal Configuration
 
@@ -691,13 +694,15 @@ at run end.
 
 ## Credential Isolation
 
-The LLM dispatcher (`core/llm/dispatcher/`) holds API keys in the parent process only.
-Worker processes communicate via Unix domain socket (`RAPTOR_LLM_SOCKET`). The parent's
-`CredentialStore` reads and removes sensitive environment variables so sandboxed workers
-never see them.
-
-This is automatic when running via `bin/raptor`. Direct `python3 raptor.py` invocations
-hold keys in-process.
+`raptor.py` starts the LLM dispatcher (`core/llm/dispatcher/`), and worker processes
+communicate with it via Unix domain socket (`RAPTOR_LLM_SOCKET`). The parent's
+`CredentialStore` reads and removes the credentials the dispatcher can route, so workers
+do not inherit those. By default workers still receive some other provider credentials;
+`RAPTOR_LLM_WORKER_KEYLESS=1` withholds them from workers started through the dispatcher.
+If the dispatcher cannot start, the run continues without it. Depending on where startup
+failed, workers may then receive any configured provider credential from the environment,
+and routable keys may be missing. The exact list is in
+[process and credential isolation](agent-security.md#process-and-credential-isolation).
 
 ## Ollama (Offline / Airgapped)
 

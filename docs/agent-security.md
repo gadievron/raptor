@@ -123,13 +123,37 @@ Landlock and seccomp. macOS uses a Seatbelt profile. Read restrictions remain
 enabled when Linux falls back to Landlock-only mode, because the mount namespace
 is no longer hiding the rest of the filesystem.
 
-The LLM dispatcher keeps provider credentials in the parent process. Workers
-communicate with it over a Unix socket and do not receive the API keys in their
-environment. Pure-LLM Claude children also run without internal tools or MCP
-servers, from a private neutral working directory.
+`raptor.py` starts an LLM dispatcher and its analysis workers reach it over a
+Unix socket. The dispatcher takes the credentials it can route (Anthropic,
+OpenAI and Gemini API keys, AWS keys and the Bedrock bearer token, model broker
+keys) out of the parent environment, so workers do not inherit those. **By
+default this is not complete.** Workers can still receive provider credentials
+in their environment:
 
-Direct `python3 raptor.py` use does not provide the dispatcher's process-level
-credential separation. Use `bin/raptor` when that boundary matters.
+- Credentials the dispatcher does not take over: `ANTHROPIC_AUTH_TOKEN`,
+  `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS`, `MISTRAL_API_KEY`,
+  `COHERE_API_KEY`, `AZURE_OPENAI_API_KEY` and the path in
+  `GOOGLE_APPLICATION_CREDENTIALS`.
+- `AWS_PROFILE`, `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE`. These hold
+  no secret, but name files that can.
+
+If the dispatcher cannot start, the run continues without it and prints a
+downgrade warning. A run with an output directory also records this in
+`credential-posture.json` there. Depending on where startup failed, workers may
+receive any configured provider credential from the environment, and the keys
+that the dispatcher routes may be missing.
+
+`RAPTOR_LLM_WORKER_KEYLESS=1` withholds provider credentials from the
+environment of workers started through the dispatcher, except the three AWS
+variables above. It does not apply to the fallback for a dispatcher that cannot
+start. A worker can still read keys stored in `models.json` and in AWS
+credential files.
+
+An analysis script that is run directly, such as `raptor_agentic.py`, has no
+such parent process and holds the credentials itself.
+
+Pure-LLM Claude children run without internal tools or MCP servers, from a
+private neutral working directory.
 
 ### Cross-session messages
 

@@ -764,10 +764,13 @@ Declared in `core/config/__init__.py`. Deliberately **not** in the
 subprocess allowlist: untrusted-code subprocesses (CodeQL builds, fuzz
 harnesses) never see credentials. `RaptorConfig.get_llm_env()` layers
 them onto the sanitised base env only for RAPTOR's own LLM-calling
-children; under the credential-isolation dispatcher, workers hold no
-keys at all (secrets are injected per request over the dispatcher
-socket), and `AWS_BEARER_TOKEN_BEDROCK` is popped out of the parent's
-`os.environ` into the in-memory store at dispatcher start.
+children. The credential-isolation dispatcher pops the keys it can route
+(including `AWS_BEARER_TOKEN_BEDROCK`) out of the parent's `os.environ`
+into its in-memory store at start, and injects them per request over its
+socket. Workers still receive the remaining credentials below unless
+`RAPTOR_LLM_WORKER_KEYLESS=1` is set. If the dispatcher cannot start, the
+run continues without it: depending on where startup failed, workers may
+receive any of them, and the routable keys may be missing.
 
 **Direct providers** — first-party API keys for providers RAPTOR
 calls natively.

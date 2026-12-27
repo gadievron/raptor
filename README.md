@@ -128,9 +128,10 @@ RAPTOR addresses those surfaces with several boundaries:
   home instead of exposing the operator's normal home directory.
 - **Controlled egress.** Tool policies block networking or route it through an
   allowlisted proxy. Networked investigators also have agent-specific URL gates.
-- **Credential separation.** The launcher-managed LLM dispatcher holds provider
-  credentials in the parent process; workers use its socket without receiving
-  API keys. Direct Python CLI use does not provide that same dispatcher boundary.
+- **Credential separation.** The LLM dispatcher holds the provider keys it can
+  route in the parent process, and workers use its socket. By default some other
+  provider credentials still reach workers, and any can if the dispatcher cannot
+  start; see [process and credential isolation](docs/agent-security.md#process-and-credential-isolation).
 - **Startup and configuration checks.** Launcher preflights inspect repository
   hooks, MCP configuration, and dangerous environment settings. Environment
   sanitisation and isolated interpreter startup protect the launcher chain.
