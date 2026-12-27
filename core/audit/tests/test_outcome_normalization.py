@@ -373,7 +373,7 @@ class TestCallerGateSkippedExclusion:
             lambda *a, **kw: next(it),
         )
         monkeypatch.setattr(
-            gate_mod, "parse_param_names", lambda *a, **kw: ["len"],
+            gate_mod, "_parse_param_names", lambda *a, **kw: ["len"],
         )
         return gate_mod._evaluate_caller_gate(
             Path("/nonexistent"), "a.c", "f", "check-oob", "m",

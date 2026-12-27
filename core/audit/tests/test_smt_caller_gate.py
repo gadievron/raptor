@@ -264,7 +264,7 @@ class TestEvaluateCallerGate:
         def _boom(*a, **k):
             raise ValueError("evaluation crashed")
 
-        monkeypatch.setattr(spg, "parse_param_names", _boom)
+        monkeypatch.setattr(spg, "_parse_param_names", _boom)
         decision = evaluate_caller_gate(
             target, "lib.c", "compute",
             "check-overflow", _MECHANISM,

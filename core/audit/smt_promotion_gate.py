@@ -52,7 +52,7 @@ from .api_boundary import (
     ApiBoundaryResult,
     Contract,
     adjudicate_contract,
-    parse_param_names,
+    _parse_param_names,
 )
 from .arithmetic_claim import parse_arithmetic_claim
 from .sweep import (
@@ -296,7 +296,7 @@ def _evaluate_caller_gate(
     from core.source import read_contained
     defining_source = read_contained(target_path, file_path) or ""
     param_names = (
-        parse_param_names(defining_source, function_name)
+        _parse_param_names(defining_source, function_name)
         if defining_source else []
     )
     contracts = receipt_preconditions(verb, mechanism, param_names, source)

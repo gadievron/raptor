@@ -371,7 +371,7 @@ def api_boundary_applicable(cwe: str, hypothesis: str = "") -> bool:
 # ── contract extraction ─────────────────────────────────────────────
 
 
-def parse_param_names(defining_source: str, function_name: str) -> list[str]:
+def _parse_param_names(defining_source: str, function_name: str) -> list[str]:
     """Parameter names of ``function_name``'s definition, in order.
     Empty list when the definition cannot be found/parsed."""
     pattern = re.compile(rf"\b{re.escape(function_name)}\s*\(")
@@ -1718,7 +1718,7 @@ def run_api_boundary_check(
         )
 
     param_names = (
-        parse_param_names(defining_source, function_name)
+        _parse_param_names(defining_source, function_name)
         if defining_source else []
     )
     contract = _extract_contract(hypothesis, param_names)

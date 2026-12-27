@@ -23,7 +23,7 @@ from core.audit.api_boundary import (
     is_caller_conditional_hypothesis,
     is_caller_contract_hypothesis,
     is_single_call_hypothesis,
-    parse_param_names,
+    _parse_param_names,
     run_api_boundary_check,
 )
 
@@ -91,7 +91,7 @@ class TestContractExtraction:
 
 class TestParamParsing:
     def test_parses_definition_params(self):
-        assert parse_param_names(DEFINITION, "bio_lookup_ex") == [
+        assert _parse_param_names(DEFINITION, "bio_lookup_ex") == [
             "host", "port", "family",
         ]
 
@@ -100,7 +100,7 @@ class TestParamParsing:
             "int f(const char *host, int port);\n"
             "int f(const char *h2, int p2)\n{\n    return 0;\n}\n"
         )
-        assert parse_param_names(src, "f") == ["h2", "p2"]
+        assert _parse_param_names(src, "f") == ["h2", "p2"]
 
 
 HYP_NULL = (
@@ -321,7 +321,7 @@ int b(void) {
         # A planted over-long CALL before the definition must not
         # stop the parser from reaching the real definition.
         src = _overlong_call("bio_lookup_ex") + DEFINITION
-        assert parse_param_names(src, "bio_lookup_ex") == [
+        assert _parse_param_names(src, "bio_lookup_ex") == [
             "host", "port", "family",
         ]
 
@@ -331,7 +331,7 @@ int b(void) {
         # never a wrong binding.
         params = ", ".join(f"int arg_{i:04d}" for i in range(600))
         src = f"int f({params})\n{{\n    return 0;\n}}\n"
-        assert parse_param_names(src, "f") == []
+        assert _parse_param_names(src, "f") == []
 
 
 # Field exemplar (caller-proof FP family): the review asserts a
