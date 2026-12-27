@@ -509,7 +509,12 @@ def _constraints_for_guard(
     raw = _extract_bounds_constraints(guard)
     if not raw:
         return None  # No complete supported conjunction, never a partial proof.
-    if not respect_polarity or guard.polarity not in (
+    if not respect_polarity:
+        return raw
+    polarity = guard.polarity
+    if isinstance(polarity, str):
+        polarity = str.__str__(polarity)
+    if polarity not in (
         "excluded", "negated_guard",
     ):
         return raw
