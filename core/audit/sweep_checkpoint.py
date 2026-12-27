@@ -79,6 +79,7 @@ from typing import Any
 
 from core.json.utils import dumps_canonical
 from core.security import mac_key
+from core.security._late_key import load_under_launch_custody
 
 from .sweep import SweepResult
 from .sweep_memo import SweepMemo
@@ -179,10 +180,14 @@ def _usable_mac_key() -> bytes | None:
     data dir — the caller then disables the checkpoint rather than
     crash the run or persist/adopt unauthenticated records."""
     try:
-        return mac_key.load_or_create_key(
-            _mac_key_path(), key_len=_MAC_KEY_LEN,
-            warn=_warn_once_suspect_key,
-            recreate_hint="a fresh key is created on the next record",
+        # Often first needed at the first checkpointed sweep, after a launch.
+        return load_under_launch_custody(
+            _mac_key_path(),
+            lambda path: mac_key.load_or_create_key(
+                path, key_len=_MAC_KEY_LEN,
+                warn=_warn_once_suspect_key,
+                recreate_hint="a fresh key is created on the next record",
+            ),
         )
     except OSError:
         return None
