@@ -237,7 +237,9 @@ def _optional_object(text: Any) -> dict[str, Any]:
     return result
 
 
-def _decode_wire_presence(value: Any, schema: dict[str, Any], *, json_optionals: bool = False) -> Any:
+def _decode_wire_presence(value: Any, schema: dict[str, Any], *,
+                          json_optionals: bool = False,
+                          embedded_json: bool = False) -> Any:
     """Decode only machine presence slots; original field validation follows.
 
     Raw-coordinate leaf values deliberately remain untouched even when a
@@ -254,19 +256,29 @@ def _decode_wire_presence(value: Any, schema: dict[str, Any], *, json_optionals:
             result = dict(value)
             required = schema.get('required', [])
             optional = set(schema['properties']) - set(required)
+            if embedded_json and _JSON_SLOT not in result:
+                for key, child in schema['properties'].items():
+                    if key in result:
+                        result[key] = _decode_wire_presence(
+                            result[key], child, json_optionals=True,
+                            embedded_json=True)
+                return result
             extra = _optional_object(result.pop(_JSON_SLOT, None)) if optional else {}
             if _JSON_SLOT in result or set(extra) - optional or set(result) & optional:
                 raise ValueError('foreign, duplicated or required key in optional transport object')
             for key in required:
                 if key in result:
                     result[key] = _decode_wire_presence(
-                        result[key], schema['properties'][key], json_optionals=True)
+                        result[key], schema['properties'][key],
+                        json_optionals=True, embedded_json=embedded_json)
             for key, child_value in extra.items():
                 child_type = schema['properties'][key].get('type')
                 child_types = child_type if type(child_type) is list else [child_type]
                 if child_value is None and 'null' not in child_types:
                     raise ValueError('native optional value is not nullable: ' + key)
-                result[key] = child_value
+                result[key] = _decode_wire_presence(
+                    child_value, schema['properties'][key],
+                    json_optionals=True, embedded_json=True)
             return result
         result = dict(value)
         required = schema.get('required', [])
@@ -293,7 +305,9 @@ def _decode_wire_presence(value: Any, schema: dict[str, Any], *, json_optionals:
             result[key] = _decode_wire_presence(child_value, child, json_optionals=json_optionals)
         return result
     if 'array' in kinds and type(value) is list:
-        return [_decode_wire_presence(row, schema['items'], json_optionals=json_optionals) for row in value]
+        return [_decode_wire_presence(
+            row, schema['items'], json_optionals=json_optionals,
+            embedded_json=embedded_json) for row in value]
     return value
 
 
