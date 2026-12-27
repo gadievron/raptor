@@ -109,3 +109,72 @@ def test_owned_metadata_retirement_preserves_original_refusals(tmp_path, mode):
                             cwd=ROOT, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout) == {"mode": mode, "pass": True}
+
+
+HEALTHY_SCRIPT = r'''
+import json, os, sys, threading
+from pathlib import Path
+from core.testing.key_metadata import _healthy_test_key_metadata
+root = Path(sys.argv[1])
+mode = sys.argv[2]
+with _healthy_test_key_metadata(root / "owned"):
+    pass
+assert "core.security.mac_key" not in sys.modules, "cleanup imported the key module"
+from core.security import mac_key as mac
+def key(home):
+    os.environ["XDG_DATA_HOME"] = str(home)
+    path = home / "raptor" / "fixture.key"
+    result = mac.load_or_create_key(path, key_len=32, warn=lambda *args: None)
+    assert type(result) is bytes and len(result) == 32
+    return path
+owned = root / "owned"
+if mode == "healthy":
+    for index in range(mac._NORMAL_DENIAL_CAP + 4):
+        with _healthy_test_key_metadata(owned):
+            key(owned / str(index))
+        assert mac._NORMAL_METADATA_SCOPE is None and not mac._NORMAL_DENIAL_RECORDS
+    assert mac._NORMAL_DENIAL_FAILURE is False and mac._NORMAL_DENIAL_SEALED is False
+    error = RuntimeError("owned body")
+    try:
+        with _healthy_test_key_metadata(owned):
+            key(owned / "raised")
+            raise error
+    except RuntimeError as caught:
+        assert caught is error
+    assert not mac._NORMAL_DENIAL_RECORDS
+else:
+    if mode == "incoming":
+        key(owned / "incoming")
+    with _healthy_test_key_metadata(owned):
+        if mode == "foreign":
+            key(root / "foreign")
+        elif mode == "thread":
+            thread = threading.Thread(target=key, args=(owned / "thread",))
+            thread.start(); thread.join()
+        elif mode != "incoming":
+            path = key(owned / "0")
+        if mode == "dirty":
+            mac._NORMAL_DENIAL_FAILURE = True
+        elif mode == "sealed":
+            mac._NORMAL_DENIAL_SEALED = True
+        elif mode == "drift":
+            path.chmod(0o644)
+        scope = mac._NORMAL_METADATA_SCOPE
+        before = dict(mac._NORMAL_DENIAL_RECORDS)
+    assert len(before) == 1 and mac._NORMAL_DENIAL_RECORDS == before
+    assert mac._NORMAL_METADATA_SCOPE is scope and not scope.closed
+    owner = next(iter(before.values()))
+    assert all(not record["attempted"] and os.fstat(record["fd"]) for record in owner.records)
+    assert mac._NORMAL_DENIAL_FAILURE is (mode == "dirty")
+    assert mac._NORMAL_DENIAL_SEALED is (mode == "sealed")
+print(json.dumps({"mode": mode, "pass": True}))
+'''
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux original process metadata")
+@pytest.mark.parametrize("mode", ["healthy", "incoming", "foreign", "thread", "dirty", "sealed", "drift"])
+def test_healthy_metadata_cleanup_leaves_all_other_state_alone(tmp_path, mode):
+    result = subprocess.run([sys.executable, "-c", HEALTHY_SCRIPT, str(tmp_path), mode],
+                            cwd=ROOT, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout) == {"mode": mode, "pass": True}

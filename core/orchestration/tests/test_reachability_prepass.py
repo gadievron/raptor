@@ -206,6 +206,7 @@ def test_duration_recorded(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fresh_process  # Threads own the key records; no one can retire them.
 def test_mark_unreachable_concurrent_writer_markers_survive(
     tmp_path, monkeypatch,
 ):

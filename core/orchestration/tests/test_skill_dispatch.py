@@ -223,6 +223,7 @@ class GateOrderTests(unittest.TestCase):
         self.assertFalse(result.ran)
         self.assertIn("claude not on PATH", result.skipped_reason)
 
+    @pytest.mark.fresh_process  # Real calibration probe seals the process.
     def test_symlinked_claude_dispatches_via_realpath(self):
         # The mount-ns visibility check realpaths cmd[0]; execing the
         # symlink silently downgraded isolation. The dispatch must

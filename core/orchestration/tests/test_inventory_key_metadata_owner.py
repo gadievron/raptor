@@ -12,6 +12,7 @@ from core.security import mac_key
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux denial metadata")
 
 
+@pytest.mark.fresh_process  # Leaves failed or foreign key state on purpose.
 def test_owned_frame_metadata_refuses_incoming_registration_failure(tmp_path):
     assert mac_key._NORMAL_DENIAL_FAILURE is False
     assert mac_key._NORMAL_METADATA_SCOPE is None
@@ -25,6 +26,7 @@ def test_owned_frame_metadata_refuses_incoming_registration_failure(tmp_path):
     assert not mac_key._NORMAL_DENIAL_RECORDS
 
 
+@pytest.mark.fresh_process  # Leaves failed or foreign key state on purpose.
 def test_owned_frame_metadata_leaves_prior_owner_untouched(tmp_path):
     assert mac_key._NORMAL_METADATA_SCOPE is None
     assert not mac_key._NORMAL_DENIAL_RECORDS
@@ -50,6 +52,7 @@ def test_owned_frame_metadata_leaves_prior_owner_untouched(tmp_path):
     assert mac_key._NORMAL_DENIAL_FAILURE is False
 
 
+@pytest.mark.fresh_process  # Leaves failed or foreign key state on purpose.
 def test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt(tmp_path):
     assert mac_key._NORMAL_METADATA_SCOPE is None
     assert not mac_key._NORMAL_DENIAL_RECORDS

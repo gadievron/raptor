@@ -176,6 +176,7 @@ if _conftest_dir not in sys.path:
     sys.path.insert(0, _conftest_dir)
 
 # Pytest consults this hook only when a case has no explicit ID.
+from core.testing import fresh_process as _fresh_process  # noqa: E402
 from core.testing.param_ids import (  # noqa: E402
     pytest_make_parametrize_id as pytest_make_parametrize_id,
 )
@@ -325,6 +326,22 @@ else:
 
 
 @pytest.fixture(autouse=True)
+def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
+    """Stop healthy test keys accumulating to the process registry's cap.
+
+    Every key a test mints is recorded for the life of the process. After 16
+    of them registration fails for good, and each later launch or key use on
+    that worker refuses. Declared first so it retires after the test's other
+    fixtures. Sealed or failed state is never touched.
+    """
+    from core.testing.key_metadata import _healthy_test_key_metadata
+
+    # Both roots belong to this pytest process and outlive every test.
+    with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _ambient_git_config_escape(request):
     """Escape hatch: restore the operator's git env for tests marked
     ``@pytest.mark.ambient_git_config``; re-pin afterwards."""
@@ -407,7 +424,7 @@ def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
         os.environ["TMPDIR"] = str(session_tmp)
         tempfile.tempdir = str(session_tmp)
         try:
-            yield
+            yield session_tmp
         finally:
             # Multiprocessing roots its PROCESS-LIFETIME temp dir
             # (``pymp-*`` — the forkserver socket lives there) under
@@ -1185,6 +1202,7 @@ def pytest_configure(config):
     if probe_cleanup is not None:
         config.add_cleanup(probe_cleanup)
     _apply_platform_emulation(config)
+    config.pluginmanager.register(_fresh_process, "raptor-fresh-process")
     _sweep_dead_session_scratch(config)
     global _egress_leak_dir, _egress_leak_dir_owner
     if getattr(config, "workerinput", None) is not None:
