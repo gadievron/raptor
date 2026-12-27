@@ -184,6 +184,13 @@ class VerifiedOutcome:
 # ---------------------------------------------------------------------------
 
 
+# ``outcome_detail`` fields copied onto a projected outcome's evidence. The
+# mitigation pair travels with ``signal`` so a SIGABRT raised by a C library
+# protection is not read as a plain crash.
+_OUTCOME_DETAIL_EVIDENCE_KEYS = (
+    "signal", "sanitizer", "stack_hash", "mitigation", "mitigation_effect",
+)
+
 _LA_SUCCESS_OUTCOMES: frozenset[str] = frozenset({
     # WitnessOutcome string values that indicate the trigger fired.
     "sanitizer_report", "exit_signal", "flag_captured",
@@ -232,7 +239,7 @@ def from_labeled_attempt(la: LabeledAttempt) -> VerifiedOutcome | None:
             "bytes_hash": se.bytes_hash,
             "bytes_len": se.bytes_len,
         }
-        for k in ("signal", "sanitizer", "stack_hash"):
+        for k in _OUTCOME_DETAIL_EVIDENCE_KEYS:
             v = (se.outcome_detail or {}).get(k)
             if v is not None:
                 evidence[k] = v
@@ -395,7 +402,7 @@ def from_witness(witness: Witness) -> VerifiedOutcome:
         "source": witness.source.value,
         "bytes_len": witness.bytes_len,
     }
-    for k in ("signal", "sanitizer", "stack_hash"):
+    for k in _OUTCOME_DETAIL_EVIDENCE_KEYS:
         if k in detail:
             evidence[k] = detail[k]
     if witness.target_binary_hash:
@@ -811,7 +818,7 @@ def _render_one(scored: ScoredOutcome) -> str:
     obs = o.evidence.get("observed_outcome")
     if obs:
         evidence_bits.append(_safe_prompt(obs))
-    evidence_bits.extend(f"{k}={_safe_prompt(o.evidence[k])}" for k in ("signal", "sanitizer") if o.evidence.get(k))
+    evidence_bits.extend(f"{k}={_safe_prompt(o.evidence[k])}" for k in ("signal", "sanitizer", "mitigation_effect") if o.evidence.get(k))
     evidence = ", ".join(evidence_bits) or "no detail"
     repro = (
         "reproducible" if o.reproducible

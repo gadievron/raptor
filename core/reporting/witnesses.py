@@ -30,6 +30,13 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# ``outcome_detail["mitigation_effect"]`` values written by
+# packages/llm_analysis/exploit_verify.py → operator wording.
+_MITIGATION_EFFECT_TEXT = {
+    "attack_stopped": "Attack stopped by a C library protection",
+    "corruption_detected": "Memory corruption caught by a C library protection",
+}
+
 
 def build_witness_summary(
     witnesses_dir: Path | None,
@@ -48,6 +55,9 @@ def build_witness_summary(
                               # explicit environment-refusal UNKNOWN
           "compiled": int,    # how many had compiled=True in
                               # outcome_detail (LLM-emit-run only)
+          "by_mitigation_effect": {<effect>: int, ...},
+                              # runs ended by a C library protection;
+                              # present only when there are any
         }``
 
     Failed store opening or interrupted iteration adds ``enumeration_incomplete``
@@ -88,6 +98,7 @@ def build_witness_summary(
     by_outcome: dict[str, int] = {}
     executed = 0
     compiled = 0
+    by_mitigation_effect: dict[str, int] = {}
     incomplete = False
 
     try:
@@ -105,6 +116,10 @@ def build_witness_summary(
             if src == "llm_emit_run" and isinstance(w.outcome_detail, dict) \
                     and w.outcome_detail.get("compiled") is True:
                 compiled += 1
+            effect = (w.outcome_detail.get("mitigation_effect")
+                      if isinstance(w.outcome_detail, dict) else None)
+            if isinstance(effect, str) and effect in _MITIGATION_EFFECT_TEXT:
+                by_mitigation_effect[effect] = by_mitigation_effect.get(effect, 0) + 1
     except Exception as e:  # noqa: BLE001 — best-effort iteration
         incomplete = True
         logger.warning(
@@ -119,6 +134,7 @@ def build_witness_summary(
         "by_outcome": by_outcome,
         "executed": executed,
         "compiled": compiled,
+        **({"by_mitigation_effect": by_mitigation_effect} if by_mitigation_effect else {}),
         **({"enumeration_incomplete": True} if incomplete else {}),
     }
 
@@ -174,5 +190,7 @@ def render_witness_summary(
         out.append(
             f"{indent}Executed: {s['executed']}/{s['total']}"
         )
+    for effect, cnt in sorted(s.get("by_mitigation_effect", {}).items()):
+        out.append(f"{indent}{_MITIGATION_EFFECT_TEXT[effect]}: {cnt}")
 
     return "\n".join(out)

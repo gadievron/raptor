@@ -498,6 +498,24 @@ seccomp + namespaces + network block).  The observed outcome
 (`EXIT_SIGNAL`, `SANITIZER_REPORT`, `NO_OBVIOUS_EFFECT`, etc.) is threaded
 into the recorded Witness.
 
+`evidence_grade` in the outcome detail is `mechanical` when the sandbox
+supervisor saw the kernel report a fatal signal (and, for a sanitizer report,
+the sanitizer was really compiled in), otherwise `heuristic`. It describes the
+generated exploit's run, not proof against the target.
+
+If glibc printed a protection message as its last line and the kernel reported
+SIGABRT, the detail also says which protection ended the run:
+
+| `mitigation` | `mitigation_effect` | Grade |
+|---|---|---|
+| `fortify_percent_n`, `fortify_positional_format` | `attack_stopped`: the format-string attack was refused | lowered to `heuristic` |
+| `fortify_buffer_overflow`, `stack_protector` | `corruption_detected`: the bug is real evidence, exploitation was blocked | unchanged |
+
+The program under test can print these messages itself, so the label never
+raises a grade. The signal and a `stderr_tail` stay in the detail, and the run
+summary counts both effects. Heap checks such as `free(): invalid pointer` are
+not labelled.
+
 ## Env Build-on-Demand (source trees)
 
 A source tree with no fuzzable binary can be built AFL-instrumented on

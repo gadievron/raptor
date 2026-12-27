@@ -524,6 +524,15 @@ def _reproduce_source(
             observed.append(
                 outcome.value if outcome is not None else "none")
             grades.append(str((detail or {}).get("evidence_grade") or ""))
+            if (detail or {}).get("mitigation"):
+                # Otherwise a run a C library protection stopped reads
+                # as a bare "exit_signal".
+                details.append({
+                    "run": i + 1, "outcome": observed[-1],
+                    **{key: detail[key] for key in (
+                        "signal", "mitigation", "mitigation_effect",
+                        "evidence_grade") if key in detail},
+                })
             break
 
     result = _finalize(expected, observed, n, grades=grades,
