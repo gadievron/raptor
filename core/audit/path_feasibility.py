@@ -179,6 +179,9 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
     if text[left + 1:word_end].lower() in {"and", "or", "not", "unless", "xor"}:
         return False
 
+    if (end + 1 < len(text) and text[end] == "'"
+            and (text[end + 1].isalnum() or text[end + 1] == "_")):
+        return False
     right = end
     while right < len(text) and text[right].isspace():
         right += 1
