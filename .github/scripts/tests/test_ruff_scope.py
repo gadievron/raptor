@@ -1,23 +1,26 @@
 """Prove Ruff job savings retain changed inputs and conservative fallbacks."""
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
-import os
-import shutil
 from pathlib import Path
-import subprocess
 import sys
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 SCRIPTS = Path(__file__).resolve().parents[1]
-with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
-    spec = importlib.util.spec_from_file_location('ruff_scope_under_test', SCRIPTS / 'ruff_scope.py')
-    scope = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(scope)
+with fresh_module_tree('ruff_scope'):
+    with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+        scope = importlib.import_module('ruff_scope')
+    _expected_helper = SCRIPTS / 'ruff_scope.py'
+    if not isinstance(scope.__file__, str) or Path(scope.__file__).resolve() != _expected_helper:
+        raise ImportError('Ruff scope helper resolved outside script directory')
+    if (scope.__spec__ is None or not isinstance(scope.__spec__.origin, str)
+            or Path(scope.__spec__.origin).resolve() != _expected_helper):
+        raise ImportError('Ruff scope helper has an unexpected source origin')
 
 
 @pytest.fixture
@@ -105,73 +108,14 @@ def test_symlink_cannot_hide_python_inputs_behind_a_different_extension(repo):
     assert scope.plan(repo, ['link.txt'], ['pyproject.toml'])['mode'] == 'full'
 
 
-@pytest.mark.parametrize('event', ['pull_request', 'push', 'merge_group'])
-def test_cli_uses_current_event_base_and_small_boolean_output(repo, monkeypatch, event):
-    monkeypatch.chdir(repo)
-    monkeypatch.setenv('EVENT', event)
-    monkeypatch.setenv('BASE_SHA', 'b' * 40)
-    output = repo / 'output'
-    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
-    observed = []
-
-    def changed(root, base):
-        observed.append((root, base))
-        return [write(repo, 'notes.txt')]
-
-    monkeypatch.setattr(scope, 'changed_paths', changed)
-    monkeypatch.setattr(scope, 'tracked_configs', lambda _: ['pyproject.toml'])
-    assert scope.main([]) == 0
-    assert observed == [(repo, 'b' * 40)]
-    assert output.read_text() == 'ruff_run=false\n'
 
 
-@pytest.mark.parametrize('event', ['schedule', 'workflow_dispatch', 'unexpected'])
-def test_deliberate_and_unknown_events_run_full_tree(repo, monkeypatch, event):
-    monkeypatch.chdir(repo)
-    monkeypatch.setenv('EVENT', event)
-    monkeypatch.setenv('GITHUB_OUTPUT', str(repo / 'output'))
-    monkeypatch.setattr(scope, 'changed_paths', lambda *_: pytest.fail('full run asked for a diff'))
-    monkeypatch.setattr(scope, 'tracked_configs', lambda _: ['pyproject.toml'])
-    files = repo / 'files.nul'
-    assert scope.main(['--files-out', str(files)]) == 0
-    assert files.read_bytes() == b'./.\0'
-    assert (repo / 'output').read_text() == 'ruff_run=true\n'
 
 
-def test_filename_handoff_preserves_whitespace_options_and_argfile_markers(repo, monkeypatch):
-    names = ['with spaces.py', 'with\nnewline.py', '-options.py', '@arguments.py']
-    for name in names:
-        write(repo, name)
-    monkeypatch.chdir(repo)
-    monkeypatch.setenv('EVENT', 'pull_request')
-    monkeypatch.setenv('GITHUB_OUTPUT', str(repo / 'output'))
-    monkeypatch.setattr(scope, 'changed_paths', lambda *_: names)
-    monkeypatch.setattr(scope, 'tracked_configs', lambda _: ['pyproject.toml'])
-    files = repo / 'files.nul'
-    assert scope.main(['--files-out', str(files)]) == 0
-    assert files.read_bytes().split(b'\0')[:-1] == [('./' + name).encode() for name in sorted(names)]
-    assert (repo / 'output').read_text() == 'ruff_run=true\n'
 
 
-def test_config_inventory_keeps_nul_delimited_paths_and_bounded_git_call(repo, monkeypatch):
-    calls = []
-
-    def execute(command, **kwargs):
-        calls.append((command, kwargs))
-        return SimpleNamespace(stdout=b'pyproject.toml\0nested dir/pyproject.toml\0')
-
-    monkeypatch.setattr(scope, 'subprocess', SimpleNamespace(run=execute, SubprocessError=subprocess.SubprocessError))
-    assert scope.tracked_configs(repo) == ['pyproject.toml', 'nested dir/pyproject.toml']
-    assert calls == [(['git', 'ls-files', '-z', '--', '*.toml'],
-                      dict(cwd=repo, capture_output=True, check=True, timeout=10))]
 
 
-def test_git_inventory_failure_remains_unknown(repo, monkeypatch):
-    def fail(*args, **kwargs):
-        raise OSError('owned git failure')
-
-    monkeypatch.setattr(scope, 'subprocess', SimpleNamespace(run=fail, SubprocessError=subprocess.SubprocessError))
-    assert scope.tracked_configs(repo) is None
 
 
 def test_ruff_jobs_depend_on_existing_scope_without_new_runner_job():
@@ -208,38 +152,6 @@ def test_unrecognised_config_shapes_keep_full_linting(repo, text):
     assert scope.plan(repo, [write(repo, 'notes.txt')], ['pyproject.toml'])['mode'] == 'full'
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(sys.platform != 'linux', reason='the lint workflow uses Ubuntu xargs')
-@pytest.mark.parametrize('lint_code', [0, 1])
-def test_real_workflow_command_bounds_large_argv_and_preserves_failure(tmp_path, lint_code):
-    if shutil.which('xargs') is None:
-        pytest.skip('xargs is required by this workflow integration test')
-    binary = tmp_path / 'bin'
-    binary.mkdir()
-    records = tmp_path / 'calls.jsonl'
-    spy = binary / 'ruff'
-    spy.write_text('#!' + sys.executable + '\n' + """import json, os, sys
-with open(os.environ['OWNED_RUFF_RECORDS'], 'a') as output:
-    output.write(json.dumps(sys.argv[1:]) + '\\n')
-raise SystemExit(int(os.environ['OWNED_RUFF_CODE']))
-""")
-    spy.chmod(0o700)
-    names = ['./with spaces.py', './with\nnewline.py', './-options.py', './@arguments.py']
-    names += ['./' + 'long-directory-name/' * 8 + str(index) + '.py' for index in range(4000)]
-    payload = b''.join(name.encode() + b'\0' for name in names)
-    assert len(payload) > 512 * 1024
-    (tmp_path / 'ruff-files.nul').write_bytes(payload)
-    workflow = (SCRIPTS.parent / 'workflows/lint.yml').read_text()
-    command = next(line.strip() for line in workflow.splitlines() if line.strip().startswith('xargs '))
-    env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ.get('PATH', os.defpath),
-               RUNNER_TEMP=str(tmp_path), OWNED_RUFF_RECORDS=str(records), OWNED_RUFF_CODE=str(lint_code))
-    result = subprocess.run(['/bin/bash', '-e', '-c', command], env=env, cwd=tmp_path,
-                            capture_output=True, text=True, timeout=10)
-    assert result.returncode == (0 if lint_code == 0 else 123), result.stderr
-    calls = [json.loads(line) for line in records.read_text().splitlines()]
-    assert len(calls) > 1
-    assert all(call[:3] == ['check', '--output-format=github', '--'] for call in calls)
-    assert [name for call in calls for name in call[3:]] == names
 
 
 

@@ -40,7 +40,6 @@
     ".github/scripts/tests/test_hide_modules.py": "f019f3f04c6cd6d2ad7f4b43a2353d59645d97219877cdce3819b6e28d1eaa4c",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
-    ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
@@ -84,7 +83,7 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
-    ".github/tests/test_scheduled_ci_provisioning.py": "7984a69ccece090b9d30bc3bf2418f4607ea05ea2394fe4b219566eb895589d7",
+    ".github/tests/test_scheduled_ci_provisioning.py": "be3be76ec5930936fa36cc101ab05469cf48cd56921fcbe362115fd65638bca3",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -3463,20 +3462,20 @@
       "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_ruff_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "",
       "signature": "8671f52d2b5fc628d70e67e93b73ad99adaa788de0ff43d3daaa28bd714d9ab0",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ruff_scope.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/scripts/tests/test_ruff_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_workflow_command_bounds_large_argv_and_preserves_failure",
       "signature": "36573859b1280245bb7fa63090df10208fa59fb252af16eede431897bd2fe1af",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_ruff_scope.py:test_real_workflow_command_bounds_large_argv_and_preserves_failure: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_workflow_command_bounds_large_argv_and_preserves_failure: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
