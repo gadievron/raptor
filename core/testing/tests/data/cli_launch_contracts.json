@@ -39,8 +39,7 @@
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
-    ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
-    ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
+    ".github/scripts/tests/test_update_published_image_docs.py": "98a04f0503c8a18fc89d9fc34556389cfb246560f02fbb53e84c143110e0a1d7",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
@@ -3889,36 +3888,36 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_stamp_release_docs.py",
+      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "stamp",
       "signature": "f5954f2df685820bdb21bc7b2acc141d0e3dcf43bd45319aaebba80a8570f43e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_stamp_release_docs.py:stamp: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:stamp: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_stamp_release_docs.py",
+      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "test_malformed_local_lock_record_fails_release",
       "signature": "2b48936a602d7af1283b44517855691b7216fe6c765392ba2b7eb4d22cdb84e8",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_stamp_release_docs.py:test_malformed_local_lock_record_fails_release: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:test_malformed_local_lock_record_fails_release: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_stamp_release_docs.py",
+      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "test_missing_release_marker_fails_instead_of_silently_leaving_stale_docs",
       "signature": "2b48936a602d7af1283b44517855691b7216fe6c765392ba2b7eb4d22cdb84e8",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_stamp_release_docs.py:test_missing_release_marker_fails_instead_of_silently_leaving_stale_docs: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:test_missing_release_marker_fails_instead_of_silently_leaving_stale_docs: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_stamp_release_docs.py",
+      "path": ".github/scripts/tests/test_update_published_image_docs.py",
       "scope": "test_release_updates_all_operator_tags_without_changing_tools_or_examples",
       "signature": "df08cea77d583be8a18f0332379cf2418d819f60be37613510b2a8ffa6f01303",
       "count": 2,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_stamp_release_docs.py:test_release_updates_all_operator_tags_without_changing_tools_or_examples: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_update_published_image_docs.py:test_release_updates_all_operator_tags_without_changing_tools_or_examples: delegates through reviewed helper(s) stamp; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/scripts/tests/test_update_published_image_docs.py",
