@@ -363,6 +363,16 @@ still defaults to Mantle — select Runtime explicitly via `bedrock_api` or
 Location: `~/.config/raptor/models.json` (override with `RAPTOR_CONFIG`). Supports
 `//` line comments.
 
+Keep the folder and the file closed to other users. RAPTOR refuses sandboxed
+launches while others can read the folder:
+
+```bash
+mkdir -p -m 700 ~/.config/raptor
+chmod 700 ~/.config/raptor                # if the folder existed already
+touch ~/.config/raptor/models.json
+chmod 600 ~/.config/raptor/models.json    # then add your models
+```
+
 ```json
 {
   "models": [

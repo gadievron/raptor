@@ -230,6 +230,21 @@ residual of choosing to run without the sandbox — project files carry
 no integrity protection, so treat degraded-mode runs of untrusted
 targets as able to assert their own trust.
 
+### Private folders and shared results
+
+RAPTOR creates its own config, key and registry folders with mode 0700,
+whatever your umask is: the `raptor` folder in `$XDG_DATA_HOME` (default
+`~/.local/share`) and `~/.raptor/projects`. Missing folders above them are
+created with the same mode. RAPTOR does not change the mode of an existing
+`~/.config` or `~/.local/share`. If `~/.config/raptor` or a key folder is open to
+other users, launches that depend on it refuse, and the message contains the
+command to run, for example `chmod 700 ~/.local/share/raptor`.
+
+Reports and other output are ordinary files that follow your umask. Colleagues can
+read them if every folder above them allows it. `bin/raptor` removes write
+permission for group and others from new files. Each user needs their own config
+and keys: do not share those folders with a group.
+
 ## Agent Capabilities and the Rule of Two
 
 Agent boundaries, tool inventories, dispatch gates and the Rule of Two
