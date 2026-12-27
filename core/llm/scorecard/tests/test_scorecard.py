@@ -1393,6 +1393,7 @@ def test_reset_full_still_removes_timestampless_cells(tmp_path):
     assert sc.get_stats() == []
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_short_circuit_uses_own_reads_trust_verdict(tmp_path, monkeypatch):
     """The key-unusable clamp must act on THIS read's integrity
     verdict. ``_last_read_trusted`` is instance state overwritten by

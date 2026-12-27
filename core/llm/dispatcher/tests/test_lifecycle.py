@@ -162,6 +162,7 @@ class TestEnsureInprocessDispatcherEnv:
 
 
 class TestConcurrentFirstCallers:
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_concurrent_first_callers_construct_one_dispatcher(
         self, monkeypatch,
     ):

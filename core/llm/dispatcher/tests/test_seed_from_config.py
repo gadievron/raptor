@@ -207,6 +207,7 @@ def test_silent_on_missing_file(tmp_path, monkeypatch):
     assert creds.get("gemini") is None
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_silent_on_malformed_json(tmp_path, monkeypatch):
     config = tmp_path / "models.json"
     config.write_text("{ this is not json")
@@ -283,6 +284,7 @@ _perm_bits = pytest.mark.skipif(
 )
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_world_readable_with_inline_keys_refuses(tmp_path, monkeypatch):
     """A group/other-readable models.json that carries inline API keys
@@ -309,6 +311,7 @@ def test_world_readable_with_inline_keys_refuses(tmp_path, monkeypatch):
     assert creds.get("gemini") is None
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_group_readable_also_refuses(tmp_path, monkeypatch):
     """Group-readable (0640) counts — another UID in the group can
@@ -326,6 +329,7 @@ def test_group_readable_also_refuses(tmp_path, monkeypatch):
         seed_from_config(creds)
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_override_env_loads_with_loud_warning(tmp_path, monkeypatch,
                                               caplog):
@@ -351,6 +355,7 @@ def test_override_env_loads_with_loud_warning(tmp_path, monkeypatch,
     assert "AIza-exposed" not in warned       # never the key value
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_override_env_requires_exact_one(tmp_path, monkeypatch):
     """The consent value must be exactly "1" — truthy-looking values
@@ -366,6 +371,7 @@ def test_override_env_requires_exact_one(tmp_path, monkeypatch):
         seed_from_config(creds)
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_world_readable_without_keys_only_warns(tmp_path, monkeypatch,
                                                 caplog):
@@ -392,6 +398,7 @@ def test_world_readable_without_keys_only_warns(tmp_path, monkeypatch,
     assert "chmod 600" in warned
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @_perm_bits
 def test_ensure_route_for_client_surfaces_the_refusal(tmp_path,
                                                       monkeypatch,

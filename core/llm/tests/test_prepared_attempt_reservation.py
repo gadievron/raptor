@@ -355,6 +355,7 @@ def test_interrupted_known_settlement_does_not_become_a_second_charge(sdk_client
     assert b.client._governed_tokens == 6 and b.client.pending_usage_reservations == []
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_unknown_writer_cannot_resurrect_a_settled_hold(sdk_clients, tmp_path, monkeypatch):
     b = sdk_clients(run_dir=tmp_path / "run", usage="missing")
     _generate(b)
@@ -612,6 +613,7 @@ def test_closed_owned_scope_refuses_after_sdk_preparation_before_wire(sdk_client
 
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @pytest.mark.parametrize("structured", [False, True], ids=["text", "structured"])
 def test_owned_validity_refuses_after_signed_admission_before_wire(sdk_clients, tmp_path, monkeypatch, structured):
     from core.llm.budget_errors import is_budget_exceeded_error
@@ -954,6 +956,7 @@ def test_prepared_fallback_prices_each_identified_attempt_once(sdk_clients, tmp_
         alternate.client.close()
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @pytest.mark.parametrize("structured", [False, True], ids=["text", "structured"])
 @pytest.mark.parametrize("reason", ["closed", "deadline"])
 def test_runtime_validity_after_signed_admission_before_wire(sdk_clients, tmp_path, monkeypatch, structured, reason):

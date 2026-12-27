@@ -12,6 +12,7 @@ import pytest
 from core.testing.module_bindings import patch_module_attribute
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize(
     "operation,after,position,error",
     [("start", after, position, error)
