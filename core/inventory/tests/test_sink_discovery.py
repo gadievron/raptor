@@ -452,9 +452,11 @@ class TestDiscoveryWalkBounds:
 
     def test_iter_source_files_skips_symlinked_files(self, tmp_path):
         from core.inventory.sink_discovery import _iter_source_files
-        (tmp_path / "real.py").write_text("x = 1\n")
-        (tmp_path / "link.py").symlink_to(tmp_path / "real.py")
-        names = {p.name for p in _iter_source_files(tmp_path)}
+        target = tmp_path / "source-tree"
+        target.mkdir()
+        (target / "real.py").write_text("x = 1\n")
+        (target / "link.py").symlink_to(target / "real.py")
+        names = {p.name for p in _iter_source_files(target)}
         assert names == {"real.py"}
 
 
@@ -744,6 +746,7 @@ class TestDiscoverySummaryLog:
         # args: direct, transitive, framework, pool, eligible, blocked
         _d, _t, _f, pool, eligible, blocked = record.args
         assert pool == eligible + blocked
+        assert result.unreachable_eligible is not None
         assert pool == len(result.unreachable_eligible)
         assert eligible == sum(
             1 for v in result.unreachable_eligible.values() if v.eligible
