@@ -108,22 +108,117 @@ def test_main_thread_then_worker_then_main(tmp_path, config):
     ''', tmp_path, config) == [0, 0, 0]
 
 
-def test_launches_that_meet_leave_the_process_usable(tmp_path, config):
-    # They take turns or, if they meet just before the lock, one is refused.
-    # Either way the process is not poisoned.
-    met, later = _fresh('''
-        attempt("/bin/true")
-        gate = threading.Barrier(4)
+def test_overlapping_threads(tmp_path, config):
+    assert _fresh('''
+        gate = threading.Barrier(6)
         def work():
             gate.wait(60)
-            return attempt("/bin/sleep", "0.5")
-        met = finish([in_thread(work) for _ in range(4)])
+            return attempt("/bin/sleep", "0.1")
+        results = finish([in_thread(work) for _ in range(6)])
         custody_is_clean()
-        print(json.dumps([met, attempt("/bin/true")]))
+        print(json.dumps(results))
+    ''', tmp_path, config) == [0] * 6
+
+
+def test_prepared_sandbox_waits_for_a_launch_in_another_thread(tmp_path, config):
+    # The scanner's shape: the sandbox is built first and run while another
+    # thread's child is alive.
+    first, second, overlapped = _fresh('''
+        folder = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+        with core.sandbox.sandbox(target=folder, output=folder, block_network=True,
+                                  restrict_reads=True) as run:
+            other = in_thread(lambda: attempt("/bin/sleep", "1.5"))
+            deadline = time.monotonic() + 60
+            while mac._NORMAL_DENIAL_ACTIVE is None:
+                assert time.monotonic() < deadline
+                time.sleep(0.005)
+            overlapped = mac._NORMAL_DENIAL_ACTIVE.thread != threading.get_ident()
+            try:
+                second = run(["/bin/true"]).returncode
+            except Exception as error:
+                second = f"{type(error).__name__}: {error.__cause__}"
+        first, = finish([other])
+        custody_is_clean()
+        print(json.dumps([first, second, overlapped]))
     ''', tmp_path, config)
-    refusal = "complete-lifetime normal key launch epoch required"
-    assert 0 in met and all(result == 0 or refusal in result for result in met), met
-    assert later == 0
+    assert (first, second, overlapped) == (0, 0, True)
+
+
+def test_failed_launch_in_one_thread_does_not_stop_the_others(tmp_path, config):
+    results = _fresh('''
+        gate = threading.Barrier(3)
+        def good():
+            gate.wait(60)
+            return attempt("/bin/true")
+        def bad():
+            gate.wait(60)
+            return attempt("/bin/true", timeout=float("nan"))
+        results = finish([in_thread(good), in_thread(bad), in_thread(good)])
+        results.append(attempt("/bin/true"))
+        custody_is_clean()
+        print(json.dumps(results))
+    ''', tmp_path, config)
+    assert results[0] == results[2] == results[3] == 0
+    assert "ValueError: timeout must be finite" in results[1]
+
+
+@pytest.mark.parametrize("config", ["config"], indirect=True)
+def test_uncertain_custody_in_one_thread_still_stops_every_launch(tmp_path, config):
+    results = _fresh('''
+        real = os.close
+        assert attempt("/bin/true") == 0
+        def uncertain():
+            # The close happens but its outcome is reported as unknown.
+            def close(descriptor):
+                caller = sys._getframe(1).f_code.co_name
+                real(descriptor)
+                if caller == "_retire_key_fd_records":
+                    raise OSError("synthetic uncertain close")
+            mac.os.close = close
+            try:
+                return attempt("/bin/true")
+            finally:
+                mac.os.close = real
+        results = finish([in_thread(uncertain)])
+        results.append(attempt("/bin/true"))
+        results += finish([in_thread(lambda: attempt("/bin/true"))])
+        assert mac._NORMAL_DENIAL_FAILURE is True and descriptors._UNCERTAIN is True
+        print(json.dumps(results))
+    ''', tmp_path, config)
+    assert all(isinstance(result, str) and "SandboxSetupError" in result for result in results)
+
+
+def test_threads_leave_no_descriptors_behind(tmp_path, config):
+    before, after, results = _fresh('''
+        def batch():
+            return finish([in_thread(lambda: attempt("/bin/true")) for _ in range(4)])
+        results = batch()
+        def owned():
+            scope = mac._NORMAL_METADATA_SCOPE
+            return [len(os.listdir("/proc/self/fd")), len(scope.records) if scope else 0]
+        before = owned()
+        results += batch() + batch()
+        print(json.dumps([before, owned(), results]))
+    ''', tmp_path, config)
+    assert results == [0] * 12
+    assert before == after
+
+
+@pytest.mark.parametrize("config", ["config"], indirect=True)
+def test_child_of_any_thread_cannot_read_the_config(tmp_path, config):
+    results = _fresh('''
+        path = os.environ["RAPTOR_CONFIG"]
+        script = 'cat "$1" /proc/self/fd/* 2>/dev/null; ls "$1" 2>/dev/null; echo done'
+        def read():
+            done = launch("/bin/sh", "-c", script, "sh", path)
+            return [done.returncode, done.stdout]
+        with open(path) as handle:
+            assert "synthetic-config-marker" in handle.read()
+        results = [read()] + finish([in_thread(read) for _ in range(3)])
+        custody_is_clean()
+        print(json.dumps(results))
+    ''', tmp_path, config)
+    assert results == [[0, "done\n"]] * 4
 
 
 def test_other_threads_need_the_launch_lock_and_never_own_a_foreign_token(tmp_path, config):

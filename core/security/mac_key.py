@@ -1973,7 +1973,6 @@ def _guard_key_launch(execute):
 
     @wraps(execute)
     def guarded(*args, **kwargs):
-        global _NORMAL_DENIAL_SEALED
         if sys.platform == "linux":
             try:
                 _normal_denial_process()  # Refuse before any inherited mutex.
@@ -1988,6 +1987,14 @@ def _guard_key_launch(execute):
             except (ExistingKeyRefused, OSError) as error:
                 raise SandboxSetupError("original key launch protection is unavailable") from error
             return execute(*args, **kwargs)  # Ordinary unselected platform compatibility.
+        # One launch at a time, from admission to its last bookkeeping. Without
+        # the lock a thread mistook another thread's live epoch for its own
+        # and refused, or began a launch before the previous one was recorded.
+        with _NORMAL_DENIAL_LOCK:
+            return exclusive(*args, **kwargs)
+
+    def exclusive(*args, **kwargs):
+        global _NORMAL_DENIAL_SEALED
         try:
             _normal_denial_process()
             nested = _NORMAL_DENIAL_ACTIVE is not None
