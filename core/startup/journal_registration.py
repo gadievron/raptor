@@ -3,24 +3,38 @@
 ``raptor-audit record`` trusts only ``<account home>/.config/raptor/
 journal-owner.json`` to say which data home holds the journal key, so that an
 environment variable alone can never move it. This module is the only product
-code that writes that file, and only for an explicit ``raptor-audit register``.
-The strict reader is unchanged: it never creates, repairs or falls back.
+code that writes that file, and only for an explicit ``raptor-audit register``
+confirmed at the caller's controlling terminal. The strict reader is unchanged:
+it never creates, repairs or falls back.
 
 An existing registration is never replaced, whatever its state. "Absent" means
 ENOENT inside an opened, checked directory; every other error propagates.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import stat
 import sys
+import termios
+import time
+from pathlib import Path
 
 from core.config._journal_account_location import select_local_account_location
-from core.config._journal_root_store import RetainedRootStore, RootStoreRefused, _absolute
+from core.config._journal_root_store import (
+    RetainedRootStore, RootStoreRefused, _absolute, _environment_absolute,
+)
+from core.security.log_sanitisation import sanitise_for_terminal
 
 _NAME = "journal-owner.json"
+_KEY = "journal-mac.key"
+_LOCK = ".journal-mac.lock"
 _DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+_ANSWER = "register"
+# A competing register holds the lock only for file work, never while its
+# operator is being asked, so a long wait means something else is wrong.
+_LOCK_WAIT_SECONDS = 10.0
 
 
 class JournalRegistrationRefused(RuntimeError):
@@ -38,22 +52,30 @@ def make_default_data_home_explicit() -> None:
         os.environ["XDG_DATA_HOME"] = os.path.join(home, ".local", "share")
 
 
-def _open_directory(path, uid, *, create_below=None, private=False):
+def _open_directory(path, uid, *, create_below=None, private=False, missing=None):
     """Open each component without following links; return the last descriptor.
 
     Missing components are created 0700, and only strictly below create_below.
+    With a ``missing`` list nothing is created: the absent components are added
+    to it and None is returned.
     """
+    parts = _absolute(path).split("/")[1:]
     current = os.open("/", _DIRECTORY)
     try:
-        walked = ""
-        for name in ["", *_absolute(path).split("/")[1:]]:
-            if name:
-                parent, walked = current, walked + "/" + name
+        for depth in range(len(parts) + 1):
+            walked = "/" + "/".join(parts[:depth])
+            if depth:
+                parent, name = current, parts[depth - 1]
                 try:
                     child = os.open(name, _DIRECTORY, dir_fd=parent)
                 except FileNotFoundError:
                     if create_below is None or not walked.startswith(create_below + "/"):
-                        raise
+                        raise JournalRegistrationRefused(f"{walked} does not exist") from None
+                    if missing is not None:
+                        missing.extend("/" + "/".join(parts[:end])
+                                       for end in range(depth, len(parts) + 1))
+                        os.close(current)
+                        return None
                     try:
                         os.mkdir(name, 0o700, dir_fd=parent)
                     except FileExistsError:
@@ -64,10 +86,11 @@ def _open_directory(path, uid, *, create_below=None, private=False):
             info = os.fstat(current)
             if info.st_uid not in (0, uid) or stat.S_IMODE(info.st_mode) & 0o6022:
                 raise JournalRegistrationRefused(
-                    f"{walked or '/'} must belong to you or root and not be group/other-writable")
+                    f"{walked} must belong to you or root and not be group/other-writable")
         info = os.fstat(current)
         if private and (info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700):
-            raise JournalRegistrationRefused(f"{path} must belong to you with mode 0700")
+            raise JournalRegistrationRefused(
+                f"{path} must belong to you with mode 0700. If it is yours, `chmod 700` it")
         return current
     except BaseException:
         os.close(current)
@@ -82,6 +105,14 @@ def _account():
     return account
 
 
+def _present(name, directory):
+    try:
+        os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _verify(account):
     """Ask the strict reader itself; it also requires XDG to equal the root."""
     store = RetainedRootStore(account.home, account.uid, owner_gid=account.gid)
@@ -94,10 +125,141 @@ def _verify(account):
             raise faults[0]
 
 
+def _missing_key(root, reason):
+    return JournalRegistrationRefused(
+        f"{reason}, but the journal key {root}/raptor/{_KEY} is missing. Results signed with it "
+        "can no longer be verified, so no replacement was created. Restore the key from a "
+        "backup. If it is gone for good, move the earlier results out of RAPTOR's output "
+        "folders, remove any journal-owner.json registration yourself, then run "
+        "`raptor-audit register` again; RAPTOR will have to review them again")
+
+
+def _signed_results():
+    """Return one result file signed with a journal key, or None.
+
+    Looks in the output folder and the projects RAPTOR knows: a run, or a
+    project and its runs. Results moved elsewhere cannot be found.
+    """
+    from core.audit.record import AUDIT_LOG_FILENAME
+    from core.config import RaptorConfig
+    from core.coverage.journal import INDEX_FILENAME, JOURNAL_FILENAME
+    from core.json import load_json
+    from core.project.registry_home import projects_dir
+    out = RaptorConfig.get_out_dir()
+    folders = [out, *out.glob("projects/*")]
+    # Not ProjectManager: constructing one creates the registry directory.
+    for record in projects_dir().glob("*.json"):
+        project = load_json(record)
+        if isinstance(project, dict) and isinstance(project.get("output_dir"), str):
+            folders.append(Path(project["output_dir"]))
+    for folder in dict.fromkeys(folders):
+        # A trail split into several files always keeps the first name.
+        for name in (JOURNAL_FILENAME, INDEX_FILENAME, AUDIT_LOG_FILENAME):
+            for path in (*folder.glob(name), *folder.glob(f"*/{name}")):
+                if not stat.S_ISREG(path.lstat().st_mode):
+                    continue
+                with path.open("rb") as stream:
+                    if any(b'"integrity"' in line for line in stream):
+                        return path
+    return None
+
+
+def _survey(account, root, below):
+    """Look at what exists, create nothing, and return (registered, absent paths)."""
+    absent = []
+    registered = False
+    config = account.home + "/.config/raptor"
+    directory = _open_directory(
+        config, account.uid, create_below=account.home, private=True, missing=absent)
+    if directory is not None:
+        try:
+            registered = _present(_NAME, directory)
+        finally:
+            os.close(directory)
+    if registered:
+        try:
+            _verify(account)
+        except FileNotFoundError:
+            pass  # Valid and matching; the missing directories are reported below.
+
+    store = f"{root}/raptor"
+    key = lock = False
+    directory = _open_directory(
+        store, account.uid, create_below=below, private=True, missing=absent)
+    if directory is not None:
+        try:
+            key, lock = _present(_KEY, directory), _present(_LOCK, directory)
+        finally:
+            os.close(directory)
+    if not key:
+        # The lock proves nothing: RAPTOR's other keys share it.
+        if registered:
+            raise _missing_key(root, "this account is already registered")
+        signed = _signed_results()
+        if signed is not None:
+            raise _missing_key(root, f"{signed} was signed with an earlier key")
+        absent.append(f"{store}/{_KEY}")
+    if not lock:
+        absent.append(f"{store}/{_LOCK}")
+    if not registered:
+        absent.append(f"{config}/{_NAME}")
+    return registered, absent
+
+
 def check_registration() -> str:
     """Return the registered root, or raise. Creates nothing."""
     make_default_data_home_explicit()
     return _verify(_account())
+
+
+def _confirm(root, paths):
+    """Get a typed answer from the controlling terminal, never from stdin.
+
+    This stops a caller that has only pipes. It cannot stop a program that
+    allocates its own pseudo-terminal and types the answer into it.
+    """
+    try:
+        terminal = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY | os.O_CLOEXEC)
+    except OSError as error:
+        raise JournalRegistrationRefused(
+            "register must be confirmed by a person at a terminal, and this process has none. "
+            "Nothing was created. Run it yourself in a terminal window") from error
+    try:
+        if os.tcgetpgrp(terminal) != os.getpgrp():
+            raise JournalRegistrationRefused(
+                "register must run in the foreground of its terminal. Nothing was created")
+        lines = ["This registers where `raptor-audit record` keeps this account's journal key.",
+                 f"Data home: {sanitise_for_terminal(root, max_len=4096)}", "It will create:"]
+        lines += [f"  {sanitise_for_terminal(path, max_len=4096)}" for path in paths]
+        if f"{root}/raptor/{_KEY}" in paths:
+            lines += ["The journal key is new. Results signed with any earlier key will need "
+                      "review again.", "Continue only with no RAPTOR session active."]
+        lines.append(f"Type {_ANSWER} to continue, anything else to stop: ")
+        termios.tcflush(terminal, termios.TCIFLUSH)  # Only answers typed after the question.
+        prompt = "\n".join(lines).encode("utf-8", "backslashreplace")
+        while prompt:
+            prompt = prompt[os.write(terminal, prompt):]
+        answer = os.read(terminal, 256)
+    except (OSError, termios.error) as error:
+        raise JournalRegistrationRefused(
+            "the terminal could not be used for confirmation. Nothing was created") from error
+    finally:
+        os.close(terminal)
+    if answer.strip() != _ANSWER.encode():
+        raise JournalRegistrationRefused("not confirmed. Nothing was created")
+
+
+def _serialise(directory):
+    """Let one register at a time create; closing the descriptor releases it."""
+    deadline = time.monotonic() + _LOCK_WAIT_SECONDS
+    while True:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise JournalRegistrationRefused("another register is still running") from None
+            time.sleep(0.05)
 
 
 def _publish(directory, root):
@@ -127,41 +289,46 @@ def register_journal_root(data_home: str | None = None) -> tuple[str, bool]:
     account = _account()
     default = account.home + "/.local/share"
     root = default if data_home is None else _absolute(data_home)
+    _environment_absolute(os.environ.get("HOME"))  # The strict reader needs it too.
     make_default_data_home_explicit()
     current = os.environ.get("XDG_DATA_HOME")
     if current != root:
         raise JournalRegistrationRefused(
             f"this session's data home is {current!r}, not {root!r}. Unset XDG_DATA_HOME to use "
             "the default, or name a custom location with --data-home")
+    # A custom root must already exist; only its raptor/ leaf is created.
+    below = account.home if root == default else root
+    registered, approved = _survey(account, root, below)
+    if not approved:
+        return root, False
+    _confirm(root, approved)
 
-    directory = _open_directory(account.home + "/.config/raptor", account.uid,
-                                create_below=account.home, private=True)
+    directory = None
+    mask = os.umask(0o077)  # A stricter one would create files record refuses.
     try:
-        try:
-            os.stat(_NAME, dir_fd=directory, follow_symlinks=False)
-            absent = False
-        except FileNotFoundError:
-            absent = True
-        if not absent:
-            try:
-                return _verify(account), False
-            except FileNotFoundError:
-                pass  # Valid and matching, but its data directories are missing.
-        # A custom root must already exist; only its raptor/ leaf is created.
-        os.close(_open_directory(root + "/raptor", account.uid, private=True,
-                                 create_below=account.home if root == default else root))
-        # record refuses to create its key, so use the ordinary creator here.
-        # It reads an existing key and never replaces one.
-        from core.coverage import journal_mac
-        if not journal_mac.key_usable():
-            raise JournalRegistrationRefused(f"the journal key in {root}/raptor is not usable")
+        directory = _open_directory(account.home + "/.config/raptor", account.uid,
+                                    create_below=account.home, private=True)
+        _serialise(directory)
+        # The answer covers only what was shown; look again now that no other
+        # register can change it.
+        registered, absent = _survey(account, root, below)
+        if not set(absent) <= set(approved):
+            raise JournalRegistrationRefused(
+                "the files changed while waiting for confirmation; run register again")
+        os.close(_open_directory(root + "/raptor", account.uid, private=True, create_below=below))
         if absent:
-            try:
-                _publish(directory, root)
-            except FileExistsError:
-                absent = False  # Another registration won; verify that one.
+            # record refuses to create its key, so use the ordinary creator
+            # here. It reads an existing key and never replaces one.
+            from core.coverage import journal_mac
+            if not journal_mac.key_usable():
+                raise JournalRegistrationRefused(
+                    f"the journal key in {root}/raptor is not usable; it was not replaced")
+        if not registered:
+            _publish(directory, root)
     finally:
-        os.close(directory)
+        os.umask(mask)
+        if directory is not None:
+            os.close(directory)
     if _verify(account) != root:
         raise RootStoreRefused("registered journal root differs from the requested one")
-    return root, absent
+    return root, not registered

@@ -3126,7 +3126,7 @@ def cmd_register(args: argparse.Namespace) -> int:
             root, created = register_journal_root(args.data_home)
             state = "registered now" if created else "already registered"
     except (OSError, RuntimeError, ValueError) as error:
-        print(f"ERROR: journal root not usable: {sanitise_for_terminal(str(error), max_len=500)}",
+        print(f"ERROR: journal root not usable: {sanitise_for_terminal(str(error), max_len=1500)}",
               file=sys.stderr)
         if args.check and isinstance(error, FileNotFoundError):
             print(_REGISTER_HINT, file=sys.stderr)
@@ -5067,8 +5067,9 @@ def main() -> int:
 
     # register
     p_register = sub.add_parser(
-        "register",
-        help="One-time Linux setup: register where this account's journal lives")
+        "register", allow_abbrev=False,
+        help="One-time Linux setup: register where this account's journal lives "
+             "(asks for confirmation at the terminal)")
     p_register_mode = p_register.add_mutually_exclusive_group()
     p_register_mode.add_argument(
         "--data-home", default=None,
