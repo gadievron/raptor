@@ -14,11 +14,20 @@ from core.source import ReadBudgetExceededError, read_text_gated
 RULE_MAX_BYTES = 1 * 1024 * 1024
 _EMITTED_RULE_ID_RE = re.compile(r'''["']rule["']\s*:\s*["']([A-Za-z0-9_.:-]+)["']''')
 _ROLE_RE = re.compile(r"^//\s*@role:\s*(\w+)")
+_REQUIRES_DEFINES_RE = re.compile(r"^//[ \t]*@requires-defines:[ \t]*(\S.*)$", re.MULTILINE)
 
 
 def emitted_rule_ids(rule_text: str) -> set[str]:
     """Literal report IDs, using the execution demultiplexer's grammar."""
     return set(_EMITTED_RULE_ID_RE.findall(rule_text))
+
+
+def required_defines(rule_text: str) -> frozenset[str]:
+    """Virtual identifiers a parametric rule needs bound before it can run."""
+    return frozenset(
+        name for match in _REQUIRES_DEFINES_RE.finditer(rule_text)
+        for name in re.split(r"[\s,]+", match[1]) if name
+    )
 
 
 def role_from_header(lines: Iterable[str]) -> str:

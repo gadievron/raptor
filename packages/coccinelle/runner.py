@@ -34,6 +34,7 @@ from typing import Any
 from core.analysis.coccinelle_metadata import (
     RULE_MAX_BYTES as _RULE_MAX_BYTES,
     emitted_rule_ids as _emitted_rule_ids,
+    required_defines,
 )
 from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal, version_tuple as _release_version
 from core.config import RaptorConfig
@@ -1027,6 +1028,19 @@ def run_rule(
         )
 
 
+def _lacks_defines(rule_path: Path, defines: dict[str, str] | None) -> bool:
+    """True for a readable parametric rule whose bindings were not supplied."""
+    try:
+        text = read_text_gated(rule_path, _RULE_MAX_BYTES, encoding="utf-8")
+    except (ReadBudgetExceededError, OSError, ValueError):
+        return False  # run_rule reports the unreadable rule itself
+    missing = required_defines(text) - set(defines or {})
+    if missing:
+        logger.info("Coccinelle rule %s needs %s; not part of this run",
+                    rule_path.stem, ", ".join(sorted(missing)))
+    return bool(missing)
+
+
 def run_rules(
     target: Path,
     rules_dir: Path,
@@ -1057,6 +1071,10 @@ def run_rules(
 
     ``exclude_rules`` omits explicitly unconfigured rule stems.
 
+    A rule that declares ``@requires-defines`` is omitted unless ``defines``
+    binds every name: its caller supplies them, and spatch rejects the rule
+    without them, which would mark the whole scan incomplete.
+
     ``jobs`` is forwarded to every run_rule invocation: when > 1 and
     the target is a directory, each spatch parallelises internally via
     parmap (see run_rule). The rules themselves still run one after
@@ -1079,6 +1097,9 @@ def run_rules(
             rule="coccinelle", rule_path=str(rules_dir), returncode=-1,
             errors=[f"Coccinelle rules directory could not be enumerated: {type(exc).__name__}"],
         )]
+    exclude_rules = exclude_rules | {
+        path.stem for path in rule_paths if _lacks_defines(path, defines)
+    }
     if not any(path.stem not in exclude_rules for path in rule_paths):
         return []
 
