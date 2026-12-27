@@ -426,7 +426,8 @@ def _load_or_create_key() -> bytes | None:
         # concurrent creator makes it fail FileExistsError, whose retry
         # loop below rides out the mid-write window instead of
         # mis-flagging a suspect key.
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        from core.security.private_folder import ensure_private_folder
+        ensure_private_folder(path.parent)
         key = secrets.token_bytes(_KEY_LEN)
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL,

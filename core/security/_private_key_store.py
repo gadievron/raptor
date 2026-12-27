@@ -11,6 +11,7 @@ import sys
 
 from core.security import mac_key as _mac
 from core.security._journal_refusal import JournalProtectionRefused
+from core.security.private_folder import open_folder_remedy
 
 _STORE = None
 _FAILURE = False
@@ -65,15 +66,22 @@ class _SelectedStoreDenial:
                 or self.environment != (os.environ.get("HOME"), os.environ.get("XDG_DATA_HOME"))):
             _deny("selected private-store owner/environment changed")
 
-    def _ancestor(self, info):
+    def _ancestor(self, info, path=None):
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, self.uid)
                 or stat.S_IMODE(info.st_mode) & 0o6022):
-            _deny("unsafe selected private-store ancestor")
+            _deny("unsafe selected private-store ancestor"
+                  + self._remedy(path, info, shared=path != self.store_path))
 
-    def _private_directory(self, info):
+    @staticmethod
+    def _remedy(path, info, *, shared=False):
+        if path is None or not stat.S_ISDIR(info.st_mode):
+            return ""
+        return ": " + open_folder_remedy(path, info, shared=shared)
+
+    def _private_directory(self, info, path=None):
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != self.uid
                 or stat.S_IMODE(info.st_mode) & 0o6077):
-            _deny("selected private-store directory is not private")
+            _deny("selected private-store directory is not private" + self._remedy(path, info))
 
     def _private_file(self, info):
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != self.uid
@@ -99,14 +107,16 @@ class _SelectedStoreDenial:
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
         parent = self._open("/", flags)
         self.root_fd = parent
-        self._ancestor(os.fstat(parent))
+        self._ancestor(os.fstat(parent), "/")
+        path = ""
         for name in parts:
             child = self._open(name, flags, parent)
             info = os.fstat(child)
-            self._ancestor(info)
+            path += "/" + name
+            self._ancestor(info, path)
             self.links.append((parent, name, child, _identity(info)))
             parent = child
-        self._private_directory(os.fstat(parent))
+        self._private_directory(os.fstat(parent), self.store_path)
         self.store_fd = parent
         self._inventory(parent)
         self.require_current()
@@ -114,15 +124,15 @@ class _SelectedStoreDenial:
     def _inventory(self, parent):
         """Metadata walk only; enrollment still requires original acquire()."""
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-        pending = [(parent, 0)]
+        pending = [(parent, 0, self.store_path)]
         entries = directories = 0
         scheduled_directories = 1  # Includes the store root already queued.
         while pending:
-            directory, depth = pending.pop()
+            directory, depth, path = pending.pop()
             if depth > _DEPTH_CAP:
                 _deny("selected private-store depth exceeds bound")
             before = os.fstat(directory)
-            self._private_directory(before)
+            self._private_directory(before, path)
             directories += 1
             if directories > _DIRECTORY_CAP:
                 _deny("selected private-store directory count exceeds bound")
@@ -140,7 +150,7 @@ class _SelectedStoreDenial:
                     info = os.fstat(fd)
                     self.links.append((directory, name, fd, _identity(info)))
                     if stat.S_ISDIR(info.st_mode):
-                        self._private_directory(info)
+                        self._private_directory(info, path + "/" + name)
                         # Charge before acquiring a second directory FD or
                         # adding pending work, not only when work is popped.
                         scheduled_directories += 1
@@ -150,7 +160,7 @@ class _SelectedStoreDenial:
                         if _identity(os.fstat(child)) != _identity(info):
                             _deny("selected private-store directory changed during pin")
                         self.links.append((directory, name, child, _identity(info)))
-                        pending.append((child, depth + 1))
+                        pending.append((child, depth + 1, path + "/" + name))
                     else:
                         self._private_file(info)
                         self.files.append((fd, _identity(info)))

@@ -579,7 +579,8 @@ def _ensure_dir() -> bool:
         # 0700: which project each session works on is operator
         # telemetry — not for other local users. chmod covers a dir
         # created looser by an older writer.
-        _sessions_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
+        from core.security.private_folder import ensure_private_folder
+        ensure_private_folder(_sessions_dir())
         _sessions_dir().chmod(0o700)
     except OSError:
         return False

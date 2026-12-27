@@ -22,7 +22,7 @@ def test_protection_bootstrap_skips_environment_site_hooks(tmp_path):
         f'import pathlib; pathlib.Path({str(marker)!r}).write_text("executed")\n')
     install = tmp_path / 'install'
     for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh',
-                 'core/security/launch_scratch.py', 'core/security/scratch_lifecycle.py',
+                 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py',
                  'core/security/log_sanitisation.py'):
         destination = install / name
@@ -63,7 +63,7 @@ def test_install_protection_is_explicit_opt_in(tmp_path, args, blocked, request)
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
         (install / folder).mkdir(parents=True)
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/launch_scratch.py', 'core/security/scratch_lifecycle.py',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py', 'core/startup/install_guard.py', 'core/startup/_install_namespace.py'):
         shutil.copyfile(ROOT / name, install / name)
     (install / 'source.py').write_text('VALUE = 1\n')
@@ -118,7 +118,7 @@ def test_protected_reexec_preserves_frontend_arguments(tmp_path, extra):
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'core/startup', 'libexec'):
         (install / folder).mkdir(parents=True)
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/launch_scratch.py', 'core/security/scratch_lifecycle.py',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/launch_scratch.py', 'core/security/private_folder.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py', 'core/security/cgroup_scope.py', 'core/security/log_sanitisation.py'):
         shutil.copyfile(ROOT / name, install / name)
     scratch_module = install / 'core/security/launch_scratch.py'

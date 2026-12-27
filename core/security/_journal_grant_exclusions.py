@@ -12,6 +12,7 @@ import stat
 import sys
 
 from core.llm.budget_errors import LLMBudgetExceededError
+from core.security.private_folder import open_folder_remedy
 from core.security._journal_refusal import (
     JournalProtectionRefused, original_journal_protection_check,
 )
@@ -245,7 +246,9 @@ def _capture_owned(origin, journal_mac, *, _owner_handles=None):
                     parent_info = os.fstat(parent)
                     _directory(parent_info, origin.uid)
                     if parent_info.st_uid != origin.uid or stat.S_IMODE(parent_info.st_mode) != 0o700:
-                        raise OriginalGrantExclusionRefused("private fixed registration parent required")
+                        raise OriginalGrantExclusionRefused(
+                            "private fixed registration parent required: " + open_folder_remedy(
+                                "/" + "/".join(config_parts[:-1]), parent_info))
                     config_parent = _identity(parent_info)
                     config_dirs.append(config_parent)
                     config_fd = _scratch_open(scope, tokens, config_parts[-1], flags, parent=parent)

@@ -107,11 +107,13 @@ def request_title(directory: Path, frontend: str, session_id: str, desired: str,
     if (not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', frontend)
             or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session_id)):
         raise ValueError('invalid frontend session identity')
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    from core.security.private_folder import ensure_private_folder, open_folder_remedy
+    ensure_private_folder(directory)
     info = directory.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
             or info.st_mode & 0o077):
-        raise PermissionError('title state directory must be private')
+        raise PermissionError(
+            'title state directory must be private: ' + open_folder_remedy(directory, info))
     # Hash the frontend-native identity; never choose another session by mtime,
     # project bookmark, process-name matching, or a shared current-session file.
     key = hashlib.sha256(session_id.encode('ascii')).hexdigest()

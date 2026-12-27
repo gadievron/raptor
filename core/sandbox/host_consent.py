@@ -524,7 +524,8 @@ def write_marker() -> Path:
             "is_wsl": evidence["is_wsl"],
         },
     }
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from core.security.private_folder import ensure_private_folder
+    ensure_private_folder(path.parent)
     payload = json.dumps(record, indent=2, sort_keys=True) + "\n"
     fd: int | None
     fd, tmp_name = tempfile.mkstemp(

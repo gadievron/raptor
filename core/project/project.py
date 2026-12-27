@@ -972,7 +972,8 @@ class ProjectManager:
 
     def __init__(self, projects_dir: Path | None = None) -> None:
         self.projects_dir = projects_dir or _projects_dir()
-        self.projects_dir.mkdir(parents=True, exist_ok=True)
+        from core.security.private_folder import ensure_private_folder
+        ensure_private_folder(self.projects_dir)
 
     # Reserved names that cannot be used as project names
     RESERVED_NAMES: ClassVar[set] = {"none"}

@@ -90,6 +90,7 @@ _ORIGINAL_DESCRIPTOR_MODULE: _OriginalModuleType | None = None
 _ORIGINAL_DESCRIPTOR_GETTER: object | None = None
 
 from core.security.file_policy import FilePermissionRefused, validate_file_permissions
+from core.security.private_folder import ensure_private_folder, open_folder_remedy
 from core.security._retirement_exception import exception_state
 
 if TYPE_CHECKING:
@@ -369,10 +370,9 @@ def _legacy_load_or_create_key(
         # the same wrong-length warning (and refuses without the poll
         # once it ages past the window).
 
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # ``exist_ok=True`` accepts a PRE-EXISTING leaf directory with no
-    # owner or mode check (``mode=`` applies only when this call
-    # creates it). The key FILE defends its own content (O_EXCL 0600
+    ensure_private_folder(path.parent)
+    # A PRE-EXISTING leaf directory is accepted here with no owner or
+    # mode check. The key FILE defends its own content (O_EXCL 0600
     # create, O_NOFOLLOW + fstat read), but a foreign-owned or
     # group/other-WRITABLE parent lets another uid delete the key file
     # and re-plant the path wholesale — so hold the leaf directory to
@@ -413,7 +413,7 @@ def _legacy_load_or_create_key(
                 "key directory mode "
                 f"{stat.S_IMODE(parent_st.st_mode):04o} grants "
                 "group/other write",
-                f"chmod go-w {path.parent}",
+                f"chmod 700 {path.parent}",
             )
         return None
     key = secrets.token_bytes(key_len)
@@ -635,7 +635,9 @@ class _RetainedExistingKey:
                 parent = fd
             info = os.fstat(parent)
             if info.st_uid != self._uid or stat.S_IMODE(info.st_mode) & 0o077:
-                raise ExistingKeyRefused("existing key private parent refused")
+                raise ExistingKeyRefused(
+                    "existing key private parent refused: "
+                    + open_folder_remedy(self._path.parent, info))
             self._parent_fd = parent
             self._key_fd = self._open_owned(
                 parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
@@ -1000,10 +1002,9 @@ def _strict_load_or_create_key(
         # the same wrong-length warning (and refuses without the poll
         # once it ages past the window).
 
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # ``exist_ok=True`` accepts a PRE-EXISTING leaf directory with no
-    # owner or mode check (``mode=`` applies only when this call
-    # creates it). The key FILE defends its own content (O_EXCL 0600
+    ensure_private_folder(path.parent)
+    # A PRE-EXISTING leaf directory is accepted here with no owner or
+    # mode check. The key FILE defends its own content (O_EXCL 0600
     # create, O_NOFOLLOW + fstat read), but a foreign-owned or
     # group/other-WRITABLE parent lets another uid delete the key file
     # and re-plant the path wholesale — so hold the leaf directory to
@@ -1044,7 +1045,7 @@ def _strict_load_or_create_key(
                 "key directory mode "
                 f"{stat.S_IMODE(parent_st.st_mode):04o} grants "
                 "group/other write",
-                f"chmod go-w {path.parent}",
+                f"chmod 700 {path.parent}",
             )
         return None
     key = secrets.token_bytes(key_len)
@@ -1298,6 +1299,12 @@ def _refuse_private_parent(path, info):
 def launch_refusal_remedy() -> str:
     """Operator action for the recorded refusal; empty when none is known."""
     return _NORMAL_DENIAL_REMEDY if _NORMAL_DENIAL_FAILURE else ""
+
+
+def _live_launch_refusal():
+    text = "live or uncertain launch cannot supply material custody"
+    remedy = launch_refusal_remedy()
+    return ParentDataExclusionRefused(f"{text}: {remedy}" if remedy else text)
 
 
 def _normal_key_metadata(info):
@@ -2144,7 +2151,7 @@ class _original_normal_custody:
             return current
         if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_FAILURE):
-            raise ParentDataExclusionRefused("live or uncertain launch cannot supply material custody")
+            raise _live_launch_refusal()
         module = sys.modules.get("core.coverage.journal_mac")
         if module is not None and module._JOURNAL_MATERIAL.get() is not None:
             raise ParentDataExclusionRefused("NORMAL custody must precede original material")
@@ -2160,7 +2167,7 @@ class _original_normal_custody:
             # publishing custody; the except path releases the acquired lock.
             if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING
                     or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_FAILURE):
-                raise ParentDataExclusionRefused("live or uncertain launch cannot supply material custody")
+                raise _live_launch_refusal()
             self.token = _NORMAL_MATERIAL_CUSTODY.set(self)
             return self
         except BaseException as primary:

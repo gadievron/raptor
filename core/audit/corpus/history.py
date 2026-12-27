@@ -349,7 +349,11 @@ def _append_records(path: Path, records: list[dict[str, Any]]) -> None:
     it (``record_run`` is a warn-and-return-False wrapper, the CLI
     ``import`` command fails loudly).
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    from core.security.private_folder import ensure_private_folder
+    if path.parent == Path.home() / ".local" / "share" / "raptor":
+        ensure_private_folder(path.parent)  # The key folder shares this place.
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
     for rec in records:
         append_jsonl(path, rec, sort_keys=True)
 

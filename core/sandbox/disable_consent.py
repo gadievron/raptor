@@ -379,7 +379,8 @@ def _mint_nonce(consents_dir: Path | None = None) -> str:
     outside runtime source (core/sandbox/scripts/, tests conftest).
     """
     d = consents_dir if consents_dir is not None else _consents_dir()
-    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from core.security.private_folder import ensure_private_folder
+    ensure_private_folder(d)
     _sweep_expired(d)
     nonce = secrets.token_hex(NONCE_HEX_LEN // 2)
     path = d / _nonce_filename(nonce)

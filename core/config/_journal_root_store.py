@@ -15,7 +15,8 @@ import sys
 import threading
 from pathlib import Path
 
-from core.security.file_policy import validate_file_permissions
+from core.security.file_policy import FilePermissionRefused, validate_file_permissions
+from core.security.private_folder import open_folder_remedy
 
 
 class RootStoreRefused(RuntimeError):
@@ -219,7 +220,9 @@ class RetainedRootStore:
             self._config_parent_fd = directory
             if (os.fstat(directory).st_uid != self._uid
                     or stat.S_IMODE(os.fstat(directory).st_mode) != 0o700):
-                raise RootStoreRefused("private account registration parent required")
+                raise RootStoreRefused(
+                    "private account registration parent required: " + open_folder_remedy(
+                        self._account_home + "/.config/raptor", os.fstat(directory)))
             self._config_fd = self._open(
                 "journal-owner.json",
                 os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
@@ -249,7 +252,11 @@ class RetainedRootStore:
             leaf = self._directory(self._root + "/raptor")
             self._leaf_fd = leaf
             info = os.fstat(leaf)
-            validate_file_permissions(info, owner_uid=self._uid, forbidden_mode_bits=0o6077)
+            try:
+                validate_file_permissions(info, owner_uid=self._uid, forbidden_mode_bits=0o6077)
+            except FilePermissionRefused as error:
+                error.args = (f"{error}: {open_folder_remedy(self._root + '/raptor', info)}",)
+                raise
             self._config_stamp = before
             self._config_bytes = content
             self._state = "active"

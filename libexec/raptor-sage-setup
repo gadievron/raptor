@@ -1557,7 +1557,7 @@ ensure_rowmac_key() {
         echo "SAGE row-MAC key already present: $ROWMAC_KEY"
         return 0
     fi
-    mkdir -p "$(dirname "$ROWMAC_KEY")"
+    (umask 077; mkdir -p "$(dirname "$ROWMAC_KEY")")
     chmod 700 "$(dirname "$ROWMAC_KEY")"
     local tmp
     tmp=$(mktemp "$(dirname "$ROWMAC_KEY")/.tmp.rowmac.XXXXXX"); _RAPTOR_TMP_FILES+=("$tmp")

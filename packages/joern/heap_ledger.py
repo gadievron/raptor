@@ -32,6 +32,7 @@ from pathlib import Path
 from core.json import save_json
 from core.atomic_fs.fs_lock import artifact_lock
 from core.security.file_policy import validate_file_permissions
+from core.security.private_folder import ensure_private_folder
 from core.source.gated import open_regular_gated
 from .resource_lifetime import Lifetime, discard, held
 
@@ -375,6 +376,7 @@ def _admit_locked(
     """Return the admitted heap and its kernel-held lifetime."""
     granted = requested_mb
     lifetime = None
+    ensure_private_folder(path.parent)  # The lock would use the umask.
     with artifact_lock(path, subject="joern JVM heap ledger", required=True):
         rows = []
         for row in _read_rows(path, required=require_capacity):

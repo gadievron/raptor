@@ -948,7 +948,8 @@ if [ -n "${RAPTOR_REGISTRY_HOME:-}" ]; then
 fi
 _sessions_dir="$_sessions_base/sessions.d"
 RAPTOR_SESSION_TOKEN=""
-if _rp mkdir -p -m 700 "$_sessions_dir" 2>/dev/null; then
+# -m applies to the last folder only; the umask covers the ones above it.
+if (umask 077; _rp mkdir -p -m 700 "$_sessions_dir") 2>/dev/null; then
     _rp chmod 700 "$_sessions_dir" 2>/dev/null || true
 
     # Identity stamps for $$ (sentinels off-Linux, matching the

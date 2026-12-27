@@ -694,8 +694,12 @@ def prepare_session_registry(frontend: str | None, *, owned_root: Path | None = 
     sessions = Path(original) if original else home / ".local/share/raptor"
     base = (owned_root / "tmp" / "protected-sessions" if owned_root is not None
             else sessions / "protected-sessions")
-    base.mkdir(mode=0o700, parents=True, exist_ok=True)
-    projects.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folders = _security_module("private_folder")
+    try:
+        folders.ensure_private_folder(base)
+        folders.ensure_private_folder(projects)
+    except PermissionError as error:
+        raise ProtectionError(str(error)) from error
     # exist_ok adopts pre-existing paths: vet both dirs before wiring
     # this launch's RAPTOR_REGISTRY_HOME (and the trust-marker-bearing
     # projects registry) through them.

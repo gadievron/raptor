@@ -257,7 +257,7 @@ class TestKeyDirectoryPosture:
         assert got is None
         assert not key_path.exists()
         assert "grants group/other write" in warn_calls[0][1]
-        assert "chmod go-w" in warn_calls[0][2]
+        assert "chmod 700" in warn_calls[0][2]
 
     def test_group_other_read_on_directory_is_tolerated(
             self, key_path: Path, warn_calls: list[tuple]) -> None:

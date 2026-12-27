@@ -15,7 +15,8 @@ import sys
 import threading
 import time
 
-from core.security.file_policy import validate_file_permissions
+from core.security.file_policy import FilePermissionRefused, validate_file_permissions
+from core.security.private_folder import open_folder_remedy
 from core.security._journal_refusal import JournalProtectionRefused
 
 _MAX_PATH_BYTES = 4096
@@ -178,11 +179,17 @@ class JournalMaterialLock:
                 pass
         return self._open(name, flags, parent=parent)
 
-    def _directory(self, fd):
+    def _directory(self, fd, path=None):
         info = os.fstat(fd)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid not in {0, self._uid}:
             raise JournalMaterialLockRefused("safe original directory required")
-        validate_file_permissions(info, forbidden_mode_bits=0o6022)
+        try:
+            validate_file_permissions(info, forbidden_mode_bits=0o6022)
+        except FilePermissionRefused as error:
+            if path is not None:
+                shared = path != self._root + "/raptor"
+                error.args = (f"{error}: {open_folder_remedy(path, info, shared=shared)}",)
+            raise
 
     def _lock_file(self):
         info = os.fstat(self._lock_fd)
@@ -210,17 +217,19 @@ class JournalMaterialLock:
                 raise JournalMaterialLockRefused("reviewed Linux lock backend required")
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
             parent = self._open("/", flags)
-            self._directory(parent)
+            self._directory(parent, "/")
+            path = ""
             for name in self._root.split("/")[1:]:
                 child = self._directory_open(name, flags, parent=parent)
-                self._directory(child)
+                path += "/" + name
+                self._directory(child, path)
                 self._links.append((parent, name, child))
                 parent = child
             self._root_fd = parent
             if os.fstat(parent).st_uid != self._uid:
                 raise JournalMaterialLockRefused("account-owned selected root required")
             self._journal_fd = self._directory_open("raptor", flags, parent=parent)
-            self._directory(self._journal_fd)
+            self._directory(self._journal_fd, self._root + "/raptor")
             if os.fstat(self._journal_fd).st_uid != self._uid:
                 raise JournalMaterialLockRefused("account-owned journal directory required")
             self._links.append((parent, "raptor", self._journal_fd))

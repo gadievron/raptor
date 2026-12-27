@@ -103,6 +103,8 @@ class FuzzingMemory:
         """
         if memory_file is None:
             memory_file = Path.home() / ".raptor" / "fuzzing_memory.json"
+            from core.security.private_folder import ensure_private_folder
+            ensure_private_folder(memory_file.parent)  # Also holds the projects registry.
 
         self.memory_file = Path(memory_file)
         self.memory_file.parent.mkdir(parents=True, exist_ok=True)

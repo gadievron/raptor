@@ -350,7 +350,8 @@ def _append_lines(path: Path, records: list[dict[str, object]]) -> bool:
         for r in records
     ).encode("utf-8")
     try:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        from core.security.private_folder import ensure_private_folder
+        ensure_private_folder(path.parent)
         fd = os.open(
             path,
             os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
