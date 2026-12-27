@@ -17,6 +17,7 @@ import json
 # canonical probe sites.
 import logging as _logging
 import math
+import os
 import re
 import sys
 import threading
@@ -2056,13 +2057,40 @@ class LLMClient:
         lock across `create_provider` is fine.
         """
         self._validate_catalog_model(model_config)
-        key = f"{model_config.provider}:{model_config.model_name}"
+        base_key = f"{model_config.provider}:{model_config.model_name}"
+        socket = os.environ.get("RAPTOR_LLM_SOCKET")
+        selected = replace(model_config)
 
         with self._stats_lock:
-            if key not in self.providers:
-                logger.debug("Creating provider: %s", key)
-                self.providers[key] = create_provider(model_config)
-            return self.providers[key]
+            settings = getattr(self, "_provider_settings", None)
+            if settings is None:
+                self._provider_settings: dict[str, tuple[ModelConfig, str | None]] = {}
+                settings = self._provider_settings
+            for key, provider in self.providers.items():
+                snapshot = settings.get(key)
+                if snapshot is None:
+                    bound = getattr(provider, "config", None)
+                    if isinstance(bound, ModelConfig):
+                        snapshot = (replace(bound), socket)
+                    elif key == base_key:
+                        # Preserve explicitly injected legacy providers once;
+                        # later settings still require this captured identity.
+                        snapshot = (replace(selected), socket)
+                    else:
+                        continue
+                    settings[key] = snapshot
+                if snapshot == (selected, socket):
+                    return provider
+            key = base_key
+            ordinal = 2
+            while key in self.providers:
+                key = f"{base_key}#settings-{ordinal}"
+                ordinal += 1
+            logger.debug("Creating provider: %s", key)
+            provider = create_provider(selected)
+            self.providers[key] = provider
+            settings[key] = (replace(selected), socket)
+            return provider
 
     @property
     def primary_provider(self) -> LLMProvider:
@@ -2528,11 +2556,31 @@ class LLMClient:
     # resolution logic, evidence grading) so cached verdicts from the
     # prior interpretation are not replayed.  Same convention as
     # _STRUCTURED_CACHE_VERSION and the SCA/reach/binary-oracle caches.
-    _CACHE_VERSION = 1
+    _CACHE_VERSION = 2
+
+    @staticmethod
+    def _cache_request_identity(model_config: ModelConfig | None):
+        if model_config is None:
+            return None
+        # Only the enclosing digest reaches the cache filename. Credentials
+        # and socket locators must never appear in cache entries or logs.
+        credential = model_config.api_key
+        socket = os.environ.get("RAPTOR_LLM_SOCKET")
+        return {
+            "provider": model_config.provider,
+            "endpoint": model_config.api_base,
+            "credential": sha256_string(credential) if credential else None,
+            "dispatcher": sha256_string(socket) if socket else None,
+            "surface": getattr(model_config, "openai_api", "chat_completions"),
+            "reasoning_effort": getattr(model_config, "reasoning_effort", None),
+            "max_tokens": model_config.max_tokens,
+            "temperature": model_config.temperature,
+        }
 
     def _get_cache_key(
         self, prompt: str, system_prompt: str | None, model: str,
         kwargs: dict[str, Any] | None = None,
+        *, model_config: ModelConfig | None = None,
     ) -> str:
         """Generate cache key for prompt.
 
@@ -2548,7 +2596,8 @@ class LLMClient:
         from core.json import dumps_canonical
         content = dumps_canonical(
             [f"v{self._CACHE_VERSION}", model, system_prompt or "",
-             prompt, self._kwargs_for_cache_key(kwargs)],
+             prompt, self._kwargs_for_cache_key(kwargs),
+             self._cache_request_identity(model_config)],
         )
         return sha256_string(content)
 
@@ -2706,12 +2755,13 @@ class LLMClient:
 
     # Bump when schema-to-Pydantic conversion changes behaviour so
     # cached results validated under old rules are not replayed.
-    _STRUCTURED_CACHE_VERSION = 3  # v3: nested schema recursion
+    _STRUCTURED_CACHE_VERSION = 4  # v4: effective request settings
 
     def _get_structured_cache_key(
         self, prompt: str, system_prompt: str | None,
         model: str, schema: dict[str, Any],
         kwargs: dict[str, Any] | None = None,
+        *, model_config: ModelConfig | None = None,
     ) -> str:
         """Cache key for generate_structured. Includes schema so two callers
         who share a prompt but ask for different shapes don't collide,
@@ -2736,7 +2786,8 @@ class LLMClient:
         content = dumps_canonical(
             [f"v{self._STRUCTURED_CACHE_VERSION}", model,
              system_prompt or "", prompt, schema_json,
-             self._kwargs_for_cache_key(kwargs)],
+             self._kwargs_for_cache_key(kwargs),
+             self._cache_request_identity(model_config)],
         )
         return sha256_string(content)
 
@@ -4044,7 +4095,7 @@ class LLMClient:
         # are part of the cache key — without that, two callers with
         # the same prompt but different temperatures would collide.
         cache_key = self._get_cache_key(
-            prompt, system_prompt, model_config.model_name, kwargs,
+            prompt, system_prompt, model_config.model_name, kwargs, model_config=model_config,
         )
         # Per-key lock dedupes concurrent identical calls: the first
         # arrival pays the provider round-trip; serial-ordered followers
@@ -4745,7 +4796,7 @@ class LLMClient:
         # Pinned to the configured first-choice model for lookup. Serving
         # identity remains in the authenticated entry for replay attribution.
         cache_key = self._get_structured_cache_key(
-            prompt, system_prompt, model_config.model_name, schema, kwargs,
+            prompt, system_prompt, model_config.model_name, schema, kwargs, model_config=model_config,
         )
         # Per-key lock dedupes concurrent identical calls (see generate()
         # for full rationale).
