@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import importlib
-import os
-import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -34,15 +31,6 @@ def hm():
     return mod
 
 
-def _run_py(code: str, pythonpath: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PYTHONPATH": pythonpath}
-    return subprocess.run(
-        [sys.executable, "-c", code],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
 
 
 class TestWriteStubs:
@@ -68,51 +56,6 @@ class TestWriteStubs:
         assert not (tmp_path / "stubs").exists()
 
 
-class TestShadowing:
-    """The stub must win over a really-installed package on sys.path."""
-
-    def test_stub_shadows_installed_package(self, hm, tmp_path):
-        # pytest is installed in every environment that runs this test,
-        # so hiding it proves PYTHONPATH-stub-over-site-packages.
-        dest = hm.write_stubs(tmp_path / "stubs", ["pytest"])
-        proc = _run_py("import pytest", str(dest))
-        assert proc.returncode != 0
-        assert "ModuleNotFoundError" in proc.stderr
-        assert "hidden by the CI preflight" in proc.stderr
-
-    def test_importorskip_turns_stub_into_skip(self, hm, tmp_path):
-        # A real module later on PYTHONPATH imports fine; once the stub
-        # dir is prepended, pytest.importorskip must SKIP, not error.
-        real = tmp_path / "real"
-        real.mkdir()
-        (real / "preflight_demo_mod.py").write_text(
-            "VALUE = 1\n", encoding="utf-8"
-        )
-        dest = hm.write_stubs(tmp_path / "stubs", ["preflight_demo_mod"])
-        code = textwrap.dedent(
-            """
-            import pytest
-            from _pytest.outcomes import Skipped
-            try:
-                pytest.importorskip("preflight_demo_mod")
-            except Skipped:
-                print("SKIPPED_OK")
-            else:
-                print("IMPORTED")
-            """
-        )
-        without_stub = _run_py(code, str(real))
-        assert without_stub.returncode == 0, without_stub.stderr
-        assert "IMPORTED" in without_stub.stdout
-        with_stub = _run_py(code, f"{dest}{os.pathsep}{real}")
-        assert with_stub.returncode == 0, with_stub.stderr
-        assert "SKIPPED_OK" in with_stub.stdout
-
-    def test_submodule_import_also_raises(self, hm, tmp_path):
-        dest = hm.write_stubs(tmp_path / "stubs", ["preflight_demo_mod"])
-        proc = _run_py("import preflight_demo_mod.sub", str(dest))
-        assert proc.returncode != 0
-        assert "ModuleNotFoundError" in proc.stderr
 
 
 class TestNamedSets:

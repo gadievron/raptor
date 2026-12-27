@@ -44,6 +44,7 @@ Prints the stub directory path — the value to prepend to PYTHONPATH.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import re
 import sys
 import tomllib
@@ -83,7 +84,7 @@ def tree_sitter_modules(repo_root: Path = REPO_ROOT) -> tuple[str, ...]:
     return tuple(names)
 
 
-NAMED_SETS = {
+NAMED_SETS: dict[str, Callable[[], tuple[str, ...]]] = {
     "optional-deps": lambda: OPTIONAL_DEP_MODULES,
     "tree-sitter": tree_sitter_modules,
 }

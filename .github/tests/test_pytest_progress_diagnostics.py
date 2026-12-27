@@ -1,5 +1,6 @@
 """Bounded failure metadata survives genuine serial and xdist reporting."""
 
+import importlib
 import json
 import re
 import textwrap
@@ -11,6 +12,8 @@ import sys
 from _pytest._code.code import ExceptionChainRepr, ReprExceptionInfo, ReprFileLocation, ReprTraceback
 from _pytest.reports import TestReport as Report
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 from core.testing import pytest_progress as progress
 
@@ -384,4 +387,85 @@ def test_empty_selection_with_zero_collectable_cases_fails(tmp_path):
     assert "collected zero cases" in result.stderr
     assert "No default-tier cases" not in result.stdout
     assert len(calls) == 2
+
+
+
+_SCRIPT = ROOT / ".github/scripts/hide_modules.py"
+
+
+@pytest.fixture(scope="module")
+def hm():
+    with fresh_module_tree("hide_modules"):
+        _original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPT.parent), *_original_sys_path]
+            mod = importlib.import_module("hide_modules")
+            if not isinstance(mod.__file__, str) or Path(mod.__file__).resolve() != _SCRIPT:
+                raise ImportError("hidden-dependency helper resolved outside script directory")
+            if (mod.__spec__ is None or not isinstance(mod.__spec__.origin, str)
+                    or Path(mod.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("hidden-dependency helper has an unexpected source origin")
+        finally:
+            sys.path = _original_sys_path
+    return mod
+
+
+
+def _run_py(code: 'str', pythonpath: 'str') -> 'subprocess.CompletedProcess':
+    env = {**os.environ, "PYTHONPATH": pythonpath}
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+
+class TestShadowing:
+    """The stub must win over a really-installed package on sys.path."""
+
+    def test_stub_shadows_installed_package(self, hm, tmp_path):
+        # pytest is installed in every environment that runs this test,
+        # so hiding it proves PYTHONPATH-stub-over-site-packages.
+        dest = hm.write_stubs(tmp_path / "stubs", ["pytest"])
+        proc = _run_py("import pytest", str(dest))
+        assert proc.returncode != 0
+        assert "ModuleNotFoundError" in proc.stderr
+        assert "hidden by the CI preflight" in proc.stderr
+
+    def test_importorskip_turns_stub_into_skip(self, hm, tmp_path):
+        # A real module later on PYTHONPATH imports fine; once the stub
+        # dir is prepended, pytest.importorskip must SKIP, not error.
+        real = tmp_path / "real"
+        real.mkdir()
+        (real / "preflight_demo_mod.py").write_text(
+            "VALUE = 1\n", encoding="utf-8"
+        )
+        dest = hm.write_stubs(tmp_path / "stubs", ["preflight_demo_mod"])
+        code = textwrap.dedent(
+            """
+            import pytest
+            from _pytest.outcomes import Skipped
+            try:
+                pytest.importorskip("preflight_demo_mod")
+            except Skipped:
+                print("SKIPPED_OK")
+            else:
+                print("IMPORTED")
+            """
+        )
+        without_stub = _run_py(code, str(real))
+        assert without_stub.returncode == 0, without_stub.stderr
+        assert "IMPORTED" in without_stub.stdout
+        with_stub = _run_py(code, f"{dest}{os.pathsep}{real}")
+        assert with_stub.returncode == 0, with_stub.stderr
+        assert "SKIPPED_OK" in with_stub.stdout
+
+    def test_submodule_import_also_raises(self, hm, tmp_path):
+        dest = hm.write_stubs(tmp_path / "stubs", ["preflight_demo_mod"])
+        proc = _run_py("import preflight_demo_mod.sub", str(dest))
+        assert proc.returncode != 0
+        assert "ModuleNotFoundError" in proc.stderr
 
