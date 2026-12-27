@@ -52,8 +52,7 @@
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
-    ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
-    ".github/tests/test_codeql_source_scope.py": "3ad7728f0e5f363a7aead6e6fe1d41ab82c5a9b8587428902f526afa12ce26a1",
+    ".github/tests/test_codeql_source_scope.py": "87c641f2c73bbb9fce6414ff6a1ea8ad8df5e1565005025cd6c481d80e2a94fb",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
@@ -4873,12 +4872,12 @@
       "purpose": ".github/tests/test_check_tracked_file_census.py:scratch_repo: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_codeql_cli_version_anchor.py",
+      "path": ".github/tests/test_codeql_source_scope.py",
       "scope": "TestCliVersionAnchor.test_host_cli_not_newer_than_verified_anchor",
       "signature": "be30024e1ace6d9e3119d0ca60c2c09d3101c34226632863b3ee359188a591c3",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_codeql_cli_version_anchor.py:TestCliVersionAnchor.test_host_cli_not_newer_than_verified_anchor: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_codeql_source_scope.py:TestCliVersionAnchor.test_host_cli_not_newer_than_verified_anchor: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_codeql_source_scope.py",
