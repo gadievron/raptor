@@ -36,7 +36,10 @@ from core.smt_solver._validation import require_bool
 from core.smt_solver.call_arguments import _lexeme_at
 
 logger = logging.getLogger(__name__)
-_PREDICATE_JOIN_RE = re.compile(r"(?:and|or|unless|xor)\b", re.IGNORECASE)
+_PREDICATE_JOIN_RE = re.compile(
+    r"(?:and|or|unless|xor|(?-i:bitand|bitor|and_eq|or_eq|xor_eq|not_eq|compl))\b",
+    re.IGNORECASE,
+)
 
 
 def _require_condition_text(text: Any) -> str:
@@ -179,7 +182,9 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
     word_end = left + 1
     while left >= 0 and (text[left].isalnum() or text[left] == "_"):
         left -= 1
-    if text[left + 1:word_end].lower() in {"and", "or", "not", "unless", "xor"}:
+    word = text[left + 1:word_end]
+    if (word.lower() in {"and", "or", "not", "unless", "xor"}
+            or word in {"compl", "bitand", "bitor", "and_eq", "or_eq", "xor_eq", "not_eq"}):
         return False
 
     if (end + 1 < len(text) and text[end] == "'"
@@ -194,6 +199,14 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
         right += 1
         while right < len(text) and text[right].isspace():
             right += 1
+    if right < len(text) and (text[right].isalnum() or text[right] == "_"):
+        operand_start = end
+        while operand_start > start and (
+            text[operand_start - 1].isalnum() or text[operand_start - 1] == "_"
+        ):
+            operand_start -= 1
+        if text[operand_start:end] in {"not", "compl"}:
+            return False
     if right < len(text) and (
         text[right] in "+-*/%&|^<>=!~?:[()]\\" or _unicode_category(text[right]) in {"Sm", "Mn", "Mc", "Me", "Cf"}
     ):
