@@ -131,6 +131,7 @@
     "libexec/raptor-audit::main::project": 1,
     "libexec/raptor-audit::main::raptor-audit": 1,
     "libexec/raptor-audit::main::record": 1,
+    "libexec/raptor-audit::main::register": 1,
     "libexec/raptor-audit::main::regrade": 1,
     "libexec/raptor-audit::main::reimport": 1,
     "libexec/raptor-audit::main::reindex": 1,
