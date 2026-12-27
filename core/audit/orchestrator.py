@@ -24493,14 +24493,29 @@ def _run_tool_chain(
     _probed_language = _inventory_language_hint(config, file_path)
 
     if domain_vocab is None and config.out_dir:
-        with contextlib.suppress(OSError):
-            from .condition_smt import DomainVocabulary
-            dm = _load_domain_model(config)
-            domain_vocab = DomainVocabulary.from_domain_model(
-                dm, target_path=effective_target,
+        # Only these channels consume project vocabulary. Keep the original
+        # pre-loop snapshot for consumers and nonstandard step shapes.
+        plain_nonconsumer_chain = (
+            type(chain) is list
+            and all(
+                type(step) is dict
+                and all(type(key) is str for key in step)
+                and type(step.get("type")) is str
+                and type(step.get("config")) is dict
+                and all(type(key) is str for key in step["config"])
+                and step["type"] not in ("ptr_lifecycle", "lock_region", "coccinelle")
+                for step in chain
             )
-            if not domain_vocab.has_content:
-                domain_vocab = None
+        )
+        if not plain_nonconsumer_chain:
+            with contextlib.suppress(OSError):
+                from .condition_smt import DomainVocabulary
+                dm = _load_domain_model(config)
+                domain_vocab = DomainVocabulary.from_domain_model(
+                    dm, target_path=effective_target,
+                )
+                if not domain_vocab.has_content:
+                    domain_vocab = None
 
     _early_exit_enabled = (
         early_exit_check is not None
