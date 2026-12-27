@@ -39,7 +39,11 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     from core.inventory.call_graph import FileCallGraph
 
-from core.inventory.call_graph import build_reverse_edges
+from core.inventory.call_graph import (
+    _normalise_scoped_import_channel,
+    _scoped_import_rows_match,
+    build_reverse_edges,
+)
 from core.source import read_bytes_capped
 
 logger = logging.getLogger(__name__)
@@ -634,6 +638,46 @@ def _is_language_builtin(target: str) -> bool:
 FuncKey = tuple[str, str]  # (file, function)
 
 
+def _scoped_sink_bindings(graph: FileCallGraph) -> tuple[dict[int, str | None], bool]:
+    """Read direct import names only after the existing channel checks.
+
+    Empty, relative and function-copy bindings need more context than this
+    consumer has. Keep them unknown rather than restoring the raw spelling.
+    A malformed channel also cannot support a sink-unreachable conclusion.
+    """
+    if (isinstance(graph.scoped_import_calls, list)
+            and not graph.scoped_import_calls
+            and graph.scoped_import_receipt is None
+            and graph.scoped_import_loss is False):
+        return {}, False  # Legacy graphs have no additive binding channel.
+    channel = {
+        "scoped_import_calls": graph.scoped_import_calls,
+        "scoped_import_receipt": graph.scoped_import_receipt,
+        "scoped_import_loss": graph.scoped_import_loss,
+    }
+    sites, receipt, loss = _normalise_scoped_import_channel(channel)
+    raw_calls = [{"line": call.line, "chain": call.chain,
+                  "caller": call.caller, "receiver_class": call.receiver_class}
+                 for call in graph.calls]
+    if (receipt is None or loss or graph.parse_errors is not False
+            or graph.unresolved_parse_incomplete is not False
+            or not _scoped_import_rows_match(sites, raw_calls)):
+        return {}, True
+    bindings: dict[int, str | None] = {}
+    for site in sites:
+        target = site["import_target"]
+        call = graph.calls[site["call_index"]]
+        direct_receiver = (call.receiver_unbound is False
+                           and call.receiver_class is None
+                           and call.receiver_parameter is None
+                           and call.receiver_type is None)
+        bindings[site["call_index"]] = (
+            target if target and not target.startswith(".") and direct_receiver
+            and site.get("binding_kind", "import") == "import" else None
+        )
+    return bindings, False
+
+
 def discover_sinks(
     call_graphs: dict[str, FileCallGraph],
     *,
@@ -676,8 +720,12 @@ def discover_sinks(
     target_callers: dict[str, set[FuncKey]] = defaultdict(set)
     target_files: dict[str, set[str]] = defaultdict(set)
 
+    unavailable_import_files: set[str] = set()
     for filepath, graph in call_graphs.items():
-        for call in graph.calls:
+        bindings, invalid_channel = _scoped_sink_bindings(graph)
+        if invalid_channel:
+            unavailable_import_files.add(filepath)
+        for call_index, call in enumerate(graph.calls):
             caller = call.caller or "<module>"
             caller_key: FuncKey = (filepath, caller)
             dotted = ".".join(call.chain)
@@ -686,7 +734,17 @@ def discover_sinks(
                 target_callers[dotted].add(caller_key)
                 target_files[dotted].add(filepath)
 
-            danger = _is_dangerous(call.chain)
+            if invalid_channel:
+                danger = None
+            elif call_index in bindings:
+                target = bindings[call_index]
+                if target is None:
+                    unavailable_import_files.add(filepath)
+                    danger = None
+                else:
+                    danger = _is_dangerous(target.split("."))
+            else:
+                danger = _is_dangerous(call.chain)
             if danger:
                 direct_sinks.append(SinkInfo(
                     file=filepath,
@@ -796,6 +854,18 @@ def discover_sinks(
 
     reachable_keys = set(visited.keys())
 
+    # An unknown callee also prevents absence claims by its resolved callers.
+    # Reuse the same reverse edges, without changing the source graphs.
+    unavailable_paths = {
+        key for key in all_func_keys if key[0] in unavailable_import_files
+    }
+    pending_unavailable = list(unavailable_paths)
+    for callee in pending_unavailable:
+        for ancestor_key in reverse_edges.get(callee, ()):
+            if ancestor_key not in unavailable_paths:
+                unavailable_paths.add(ancestor_key)
+                pending_unavailable.append(ancestor_key)
+
     file_has_indirection: dict[str, set[str]] = {}
     for filepath, graph in call_graphs.items():
         if graph.indirection:
@@ -846,6 +916,14 @@ def discover_sinks(
         if key in reachable_keys:
             continue
         filepath, funcname = key
+        if key in unavailable_paths:
+            unreachable_eligible[key] = UnreachableVerdict(
+                file=filepath,
+                function=funcname,
+                eligible=False,
+                reason="unavailable scoped import on a reachable call path",
+            )
+            continue
         indir = file_has_indirection.get(filepath)
         if indir:
             unreachable_eligible[key] = UnreachableVerdict(
