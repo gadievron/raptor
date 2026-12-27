@@ -3289,7 +3289,7 @@ jobs:
         # ``repo-invariants`` job on every PR, main push and merge queue;
         # miswiring-scan.yml offers the same checks on demand.
         run: |
-          python -m pytest .github/tests .github/scripts/tests \
+          python -m pytest .github/tests .github/scripts/tests -n 2 --dist loadfile --no-loadscope-reorder \
             --durations=20 \
             --ignore=.github/tests/test_redos_idiom_census.py \
             --junitxml="$RUNNER_TEMP/ci-lint.xml"

@@ -1738,6 +1738,21 @@ def test_ci_lint_job_installs_its_test_subject_tools() -> None:
         REPO / ".github" / "tests" / "test_contact_gate_tiers.py"
     ).read_text(encoding="utf-8")
 
+    # Keep one bounded file-grouped invocation, with its original complete
+    # selection and report. Later census and release owners stay separate.
+    import shlex
+    parsed = _WORKFLOW_SOURCE.load_mapping(text)["jobs"]["ci-lint-tests"]
+    assert parsed["timeout-minutes"] == "5"
+    owners = [step for step in parsed["steps"] if step.get("id") == "ci_tests"]
+    assert len(owners) == 1
+    argv = shlex.split(owners[0]["run"].replace("\\\n", " "))
+    assert argv == [
+        "python", "-m", "pytest", ".github/tests", ".github/scripts/tests",
+        "-n", "2", "--dist", "loadfile", "--no-loadscope-reorder",
+        "--durations=20", "--ignore=.github/tests/test_redos_idiom_census.py",
+        "--junitxml=$RUNNER_TEMP/ci-lint.xml",
+    ]
+
 
 def test_source_invariant_sweep_is_manual_with_per_change_coverage() -> None:
     sweep = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/miswiring-scan.yml')).get('on')
