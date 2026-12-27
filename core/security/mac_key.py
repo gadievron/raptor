@@ -286,6 +286,31 @@ def _legacy_read_existing_key(
 
 
 
+def _register_created_key(path, fd):
+    """Register a key file this call just created; remove it if refused.
+
+    Registration comes before any key byte is written, so a refused creation
+    is an empty file, which every later run would refuse as a bad key. Only
+    that file may go: still empty, and still the object behind *fd*. Anything
+    else at *path*, including an empty key from an earlier run, stays for the
+    operator. The refusal itself is raised unchanged.
+    """
+    try:
+        _normal_register_consumed_key(path, fd)
+    except BaseException as refusal:
+        try:
+            created = os.fstat(fd)
+            current = os.stat(path, follow_symlinks=False)
+            if (created.st_size == 0
+                    and _retained_fd_identity(created) == _retained_fd_identity(current)):
+                os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            refusal.add_note(f"the empty key file at {path} could not be removed: {error}")
+        raise
+
+
 def _legacy_load_or_create_key(
     path: Path,
     *,
@@ -418,7 +443,7 @@ def _legacy_load_or_create_key(
             )
         return None
     with _owned_key_fd(fd):
-        _normal_register_consumed_key(path, fd)
+        _register_created_key(path, fd)
         # Write to completion: os.write may legally write fewer bytes
         # than asked, and an unchecked short write would leave a torn
         # key that every later load refuses until an operator rm.
@@ -1064,7 +1089,7 @@ def _strict_load_or_create_key(
     if child is not None:
         owner_options["child_token"] = child
     with _strict_owned_key_fd(fd, **owner_options):
-        _normal_register_consumed_key(path, fd)
+        _register_created_key(path, fd)
         # Write to completion: os.write may legally write fewer bytes
         # than asked, and an unchecked short write would leave a torn
         # key that every later load refuses until an operator rm.
