@@ -543,23 +543,23 @@ class TestDecompSafeMarker:
     def test_uncurated_paths_never_opt_in(self, tmp_path):
         """An LLM-authored tempfile rule cannot opt itself onto the
         decomp-tree surface, marker or not."""
-        from core.audit.sweep import is_decomp_safe_rule
+        from core.audit.sweep import _is_decomp_safe_rule
         rule = tmp_path / "sneaky.yaml"
         rule.write_text("# raptor: decomp-safe\nrules: []\n")
-        assert not is_decomp_safe_rule(str(rule))
-        assert not is_decomp_safe_rule("")
+        assert not _is_decomp_safe_rule(str(rule))
+        assert not _is_decomp_safe_rule("")
 
     def test_real_enumeration_is_curated_and_marked(self):
         from core.audit.sweep import (
             _CURATED_SEMGREP_RULES_DIR,
             decomp_safe_curated_rules,
-            is_decomp_safe_rule,
+            _is_decomp_safe_rule,
         )
         rules = decomp_safe_curated_rules()
         assert rules == sorted(rules)
         for r in rules:
             assert r.resolve().is_relative_to(_CURATED_SEMGREP_RULES_DIR)
-            assert is_decomp_safe_rule(str(r))
+            assert _is_decomp_safe_rule(str(r))
 
     def test_marker_cache_is_per_marker(self, tmp_path, monkeypatch):
         import core.audit.sweep as sweep
@@ -568,14 +568,14 @@ class TestDecompSafeMarker:
         monkeypatch.setattr(sweep, "_RULE_MARKER_CACHE", {})
         rule = tmp_path / "r.yaml"
         rule.write_text("# raptor: decomp-safe\nrules: []\n")
-        assert sweep.is_decomp_safe_rule(str(rule))
+        assert sweep._is_decomp_safe_rule(str(rule))
         # Per-(path, marker) keys: the decomp-safe hit must not leak
         # into the confirm-only role for the same file.
         assert not sweep._is_confirm_only_rule(str(rule))
         # Process-lifetime memo: a rewrite is not re-read (documented
         # staleness class shared with confirm-only).
         rule.write_text("rules: []\n")
-        assert sweep.is_decomp_safe_rule(str(rule))
+        assert sweep._is_decomp_safe_rule(str(rule))
 
 
 class TestConfidenceCapMechanism:

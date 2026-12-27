@@ -223,7 +223,7 @@ def is_confirm_only_coccinelle_rule(rule_path: str) -> bool:
     )
 
 
-def is_decomp_safe_rule(rule_path: str) -> bool:
+def _is_decomp_safe_rule(rule_path: str) -> bool:
     """True when a CURATED rule file declares the decomp-safe marker
     (see :func:`_curated_rule_has_marker` for the scoping rules)."""
     return _curated_rule_has_marker(rule_path, _DECOMP_SAFE_MARKER)
@@ -243,7 +243,7 @@ def decomp_safe_curated_rules() -> "list[Path]":
         return []
     out = []
     for path in sorted(_CURATED_SEMGREP_RULES_DIR.rglob("*.yaml")):
-        if path.is_file() and is_decomp_safe_rule(str(path)):
+        if path.is_file() and _is_decomp_safe_rule(str(path)):
             out.append(path)
     return out
 
