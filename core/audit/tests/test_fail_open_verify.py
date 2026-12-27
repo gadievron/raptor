@@ -1958,6 +1958,7 @@ class TestJoernFlowEscalator:
         res = self._confirm(tmp_path, joern_server=object())
         assert res.outcome == "confirmed"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_run_tool_chain_passes_server_and_persists_stamp(
         self, tmp_path, monkeypatch,
     ):
