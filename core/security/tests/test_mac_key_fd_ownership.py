@@ -57,7 +57,11 @@ def key_io(tmp_path, monkeypatch):
     try:
         yield state
     finally:
-        for fd in tuple(state['live']):
+        # The process key records own theirs. The root fixture retires those
+        # with their records; closing them here would fail every later key test.
+        held = {record['fd'] for owner in mac_key._NORMAL_DENIAL_RECORDS.values()
+                for record in owner.records}
+        for fd in tuple(state['live'] - held):
             os.close(fd)
             state['live'].remove(fd)
 
