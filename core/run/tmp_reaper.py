@@ -106,6 +106,7 @@ _DIR_PREFIXES = (
     "raptor-probe-",
     "raptor-corpus-tool-",
     "raptor-semgrep-version-",
+    "raptor-codeql-resolve-",
     "raptor-llm-",
     "raptor-cc-cwd-",
     "raptor-joern-ws-",
