@@ -59,8 +59,7 @@
     ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
-    ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "9df98508883c0db58c84056587226cfdfdb0e2c4d656b2ea2520a20f671e8d2f",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "5387325715a7ee72e28c84b33eb6ddc62dd07141bcda5c046ce10edbb3983afa",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -5687,20 +5686,12 @@
       "purpose": ".github/tests/test_contact_gate_tiers.py:test_tier3_census_trip_names_unit_and_gate: delegates through reviewed helper(s) run_gate; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_container_python_notices.py",
-      "scope": "",
-      "signature": "29494f4d426d64d6fa1cb66e06c0eb95bf3e66c84f623a777e0d88a9aa885bf0",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_container_python_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_container_python_notices.py",
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "TerminalWarningTests.test_build_helper_needs_only_the_standard_library",
       "signature": "9851500f4796412101d3f7926fa437a60ff4f54bae7c34911274c32eeb62a286",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_container_python_notices.py:TerminalWarningTests.test_build_helper_needs_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:TerminalWarningTests.test_build_helper_needs_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",

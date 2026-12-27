@@ -2,6 +2,8 @@
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import unittest
 
 import pytest
 
@@ -427,3 +429,22 @@ def test_publication_gate_covers_every_evidence_producing_step():
     for env_var, step_id in CHAIN_STEP_IDS.items():
         assert publish.get('env', {}).get(env_var) == '${{ steps.' + step_id + '.outcome }}'
         assert f'"${env_var}" == success' in command(publish)
+
+
+# The real build-helper dependency check stays with process-bearing publication controls.
+HERE = ROOT / ".devcontainer"
+
+
+class TerminalWarningTests(unittest.TestCase):
+    def test_build_helper_needs_only_the_standard_library(self):
+        import os
+        import subprocess
+        import sys
+
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        with tempfile.TemporaryDirectory() as empty:
+            result = subprocess.run([sys.executable, "-S", str(HERE / "install-python-notices.py"), "--help"],
+                                    cwd=empty, env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+

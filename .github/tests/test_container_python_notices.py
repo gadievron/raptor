@@ -1,17 +1,28 @@
 """Offline checks for version-scoped Python notice additions."""
 from copy import deepcopy
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import shutil
 import tempfile
+import sys
+from unittest.mock import patch
 import unittest
+
+from core.testing.module_registry import fresh_module_tree
 
 
 HERE = Path(__file__).resolve().parents[2] / ".devcontainer"
-SPEC = importlib.util.spec_from_file_location("install_python_notices", HERE / "install-python-notices.py")
-INSTALLER = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(INSTALLER)
+with fresh_module_tree("install-python-notices"):
+    with patch.object(sys, "path", [str(HERE), *sys.path]):
+        INSTALLER = importlib.import_module("install-python-notices")
+    _expected = HERE / "install-python-notices.py"
+    if INSTALLER.__file__ is None or Path(INSTALLER.__file__).resolve() != _expected.resolve():
+        raise ImportError("Python notice helper belongs to a different source tree")
+    if (INSTALLER.__spec__ is None or INSTALLER.__spec__.origin is None
+            or Path(INSTALLER.__spec__.origin).resolve() != _expected.resolve()):
+        raise ImportError("Python notice helper has a foreign import origin")
+
 
 
 class PythonNoticeTests(unittest.TestCase):
@@ -210,17 +221,6 @@ class TerminalWarningTests(unittest.TestCase):
                 self.assertTrue(all(32 <= ord(c) < 127 for c in rendered))
                 self.assertIsInstance(json.loads(rendered), str)
 
-    def test_build_helper_needs_only_the_standard_library(self):
-        import os
-        import subprocess
-        import sys
-
-        env = dict(os.environ)
-        env.pop("PYTHONPATH", None)
-        with tempfile.TemporaryDirectory() as empty:
-            result = subprocess.run([sys.executable, "-S", str(HERE / "install-python-notices.py"), "--help"],
-                                    cwd=empty, env=env, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
