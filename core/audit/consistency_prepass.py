@@ -41,7 +41,7 @@ from core.json import save_json
 from .callsite_consistency import (
     CalleeCensus,
     build_return_census,
-    census_to_dict,
+    _census_to_dict,
 )
 from .prep_cache import (
     load_prep_cache,
@@ -1832,7 +1832,7 @@ def run_consistency_prepass(
             # operator tooling parse this artifact, and a torn
             # write must surface as the previous file or none —
             # never as truncated JSON.
-            save_json(path, census_to_dict(census))
+            save_json(path, _census_to_dict(census))
             logger.info(
                 "return census: %d callees, %d LLM-free confirmations "
                 "(%d promote-capable), %d leads → %s",

@@ -44,10 +44,10 @@
     {
       "qualified_name": "core/audit/callsite_consistency.py:format_callsite_deviations_for_prompt",
       "import_name": "core.audit.callsite_consistency.format_callsite_deviations_for_prompt",
-      "current_module_sha256": "73ad3b12602aa66e6605f55683cf1184742eca35a299405aaf263f4a042e2799",
+      "current_module_sha256": "a6b53038f445c40e2793848def29917f46c3f5238edaa90863b275b45bc989f1",
       "documentation_path": "core/audit/callsite_consistency.py",
       "documentation_line": 1443,
-      "documentation_sha256": "73ad3b12602aa66e6605f55683cf1184742eca35a299405aaf263f4a042e2799",
+      "documentation_sha256": "a6b53038f445c40e2793848def29917f46c3f5238edaa90863b275b45bc989f1",
       "evidence_quote": "# Public API",
       "exact_symbol_declaration_line": 1590,
       "symbol_declaration_quote": "def format_callsite_deviations_for_prompt(",

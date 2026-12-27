@@ -28,7 +28,7 @@ from core.audit.callsite_consistency import (
     CallSite,
     _extract_callsites_cpg,
     build_return_census,
-    census_to_dict,
+    _census_to_dict,
     clear_parse_cache,
     detect_callsite_deviations,
     parse_source_cached,
@@ -371,7 +371,7 @@ class TestCensusAggregate:
                 return 0;
             }
         """)
-        d = census_to_dict(build_return_census({"a.c": src}))
+        d = _census_to_dict(build_return_census({"a.c": src}))
         row = d["do_work"]
         assert row["sites"] == 1
         assert row["counts"]["discarded"] == 1

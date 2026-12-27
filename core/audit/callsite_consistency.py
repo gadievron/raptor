@@ -1370,7 +1370,7 @@ def build_return_census(
     return by_callee
 
 
-def census_to_dict(census: dict[str, CalleeCensus]) -> dict[str, Any]:
+def _census_to_dict(census: dict[str, CalleeCensus]) -> dict[str, Any]:
     """Serializable form of the census (``return-census.json``)."""
     return {callee: c.to_dict() for callee, c in sorted(census.items())}
 
