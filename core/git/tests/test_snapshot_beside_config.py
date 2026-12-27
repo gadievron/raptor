@@ -1,10 +1,12 @@
 """Non-git targets get a scannable commit with and without a models config."""
 
 import shutil
+import subprocess
 import sys
 
 import pytest
 
+from core.git.snapshot import commit_snapshot
 from core.testing.config_pair import reports_with_and_without_config
 
 _WORKER = r'''
@@ -35,3 +37,22 @@ def test_snapshot_beside_config(tmp_path):
     beside, without = reports_with_and_without_config(_WORKER, tmp_path, str(tmp_path))
     # The second commit has nothing to record, which git reports as 1.
     assert beside == without == [0, [".gitattributes", "a.c"], 1]
+
+
+@pytest.mark.parametrize(("codes", "expected"), [((0, 0, 0), 3), ((0, 7, 0), 2)])
+def test_every_git_step_is_confined_to_the_copy(tmp_path, monkeypatch, codes, expected):
+    calls = []
+
+    def run(command, **options):
+        calls.append((command, options))
+        return subprocess.CompletedProcess(command, codes[len(calls) - 1], "", "")
+
+    monkeypatch.setattr("core.sandbox.run", run)
+    env = {"PATH": "/usr/bin"}
+    result = commit_snapshot(tmp_path, env)
+    assert len(calls) == expected and result.returncode == codes[expected - 1]
+    for (command, options), step in zip(calls, ("init", "add", "commit")):
+        assert command[0] == "git" and step in command
+        assert options["block_network"] is True and options["restrict_reads"] is True
+        assert options["target"] == options["output"] == options["cwd"] == str(tmp_path)
+        assert options["env"] is env and not options.get("readable_paths")

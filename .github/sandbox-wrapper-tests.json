@@ -191,7 +191,12 @@
       ],
       "contracts": [
         "core/build/tests/test_tool_probe_beside_config.py::test_tools_outside_system_directories_validate"
-      ]
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "core/build/tests/test_validate_probe_cwd.py::test_malicious_maven_config_not_consumed_by_probe"
+        ]
+      }
     },
     {
       "source": "core/container/compose.py",
@@ -262,8 +267,14 @@
         "commit_snapshot"
       ],
       "contracts": [
-        "core/git/tests/test_snapshot_beside_config.py::test_snapshot_beside_config"
-      ]
+        "core/git/tests/test_snapshot_beside_config.py::test_snapshot_beside_config",
+        "core/git/tests/test_snapshot_beside_config.py::test_every_git_step_is_confined_to_the_copy"
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "core/git/tests/test_snapshot_beside_config.py::test_every_git_step_is_confined_to_the_copy"
+        ]
+      }
     },
     {
       "source": "core/inventory/binary_oracle_corpora/_sandbox_exec.py",
