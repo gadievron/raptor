@@ -542,7 +542,7 @@ class RaptorConfig:
         "HOME", "SHELL", "PWD",
         # XDG base dirs — modern tools expect these. Same residual redirect
         # risk as HOME; accepted.
-        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
         "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "XDG_SESSION_TYPE",
         # Locale — without LANG/LC_* set, glibc uses POSIX locale and many
         # tools break on non-ASCII input. grep complains, python may emit
