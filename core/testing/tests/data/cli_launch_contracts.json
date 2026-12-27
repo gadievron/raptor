@@ -60,7 +60,6 @@
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_duration_artifact_scope.py": "f46d3ca29e92c8f3fd750410ab62239b3ba8467a96b32c562a15455bfed5c6a5",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
@@ -1369,7 +1368,7 @@
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
     ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
-    ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904",
+    ".github/tests/test_ci_test_timings.py": "2b5847fdde3fb347e28cb381f71b474bcf04c7d12ba0ea1df3bf11ab0560d62f",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
@@ -5789,12 +5788,12 @@
       "purpose": ".github/tests/test_dispatcher_h2_hermeticity.py:TestDispatcherH2Hermeticity.test_opted_in_h2_hidden_skips_gated_and_passes_rest: delegates through reviewed helper(s) self._run_leg; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_duration_artifact_scope.py",
+      "path": ".github/tests/test_ci_test_timings.py",
       "scope": "test_real_duration_step_fetches_only_for_multiple_batches",
       "signature": "7477a0a4b847d2f3b8c0cf70f2f69e245cf63fdbd5ba3ba9b65560870845f039",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_duration_artifact_scope.py:test_real_duration_step_fetches_only_for_multiple_batches: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_ci_test_timings.py:test_real_duration_step_fetches_only_for_multiple_batches: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_empty_selection_floors.py",
