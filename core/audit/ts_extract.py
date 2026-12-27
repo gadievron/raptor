@@ -33,7 +33,7 @@ try:
     from .condition_extraction import (
         _FUNCTION_TYPES,
         _get_parser,
-        language_for_file,
+        _language_for_file,
     )
     _TS_AVAILABLE = True
 except ImportError:
@@ -42,7 +42,7 @@ except ImportError:
     def _get_parser(_lang: str) -> None:  # type: ignore[misc]
         return None
 
-    def language_for_file(_filepath: str) -> str | None:  # type: ignore[misc]
+    def _language_for_file(_filepath: str) -> str | None:  # type: ignore[misc]
         return None
 
     _FUNCTION_TYPES: dict[str, tuple] = {}  # type: ignore[no-redef]
@@ -473,7 +473,7 @@ def _parse_file(file_path: str, source: str):
     calling this. Successful parses are cached per (path, content
     hash); the cache is transparent to consumers.
     """
-    lang = language_for_file(file_path)
+    lang = _language_for_file(file_path)
     if lang is None:
         return None
     parser = _get_parser(lang)

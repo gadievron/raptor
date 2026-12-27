@@ -17,7 +17,7 @@ from .arithmetic_operation import ArithmeticOperation, bind_arithmetic_operation
 from .claim_adjudication import ClaimContext, ClaimContract, FactEvent
 from .claim_support_contracts import ConclusionSignature, ExecutedSupportBinding, PreparedTargetBinding
 from .claims import ClaimRevision
-from .condition_extraction import language_for_file
+from .condition_extraction import _language_for_file
 from .integer_abi import IntegerABIInput, integer_abi_key, integer_abi_record, resolve_integer_abi
 from .integer_witness import source_model_scope, validate_overflow_result
 from .smt_claim_contracts import (
@@ -163,7 +163,7 @@ def prepare_overflow_claim_context(
     expected_source_binding = source_binding(source, scope.function, verb="check-overflow",
                                              integer_abi=integer_abi, hypothesis=scope.hypothesis)
     operation = bind_arithmetic_operation(source, claim.operands, claim.operator,
-                                         language=language_for_file(scope.file), integer_abi=integer_abi)
+                                         language=_language_for_file(scope.file), integer_abi=integer_abi)
     if (operation.status != "bound" or operation.type_status != "bound"
             or operation.guard_status == "unavailable"):
         return PreparationUnavailable("source-operation-unavailable")
@@ -179,7 +179,7 @@ def prepare_overflow_claim_context(
                 or actual.errors or (actual.file_path, actual.function_name) != (scope.file, scope.function)):
             return False
         rebound = bind_arithmetic_operation(source, claim.operands, claim.operator,
-                                            language=language_for_file(scope.file), integer_abi=integer_abi)
+                                            language=_language_for_file(scope.file), integer_abi=integer_abi)
         if rebound != operation:
             return False
         details = actual.details if isinstance(actual.details, dict) else {}

@@ -39,8 +39,8 @@ def test_typescript_variants_share_existing_javascript_pattern_library(file):
                                           ('source.mts', 'typescript'), ('source.cts', 'typescript'),
                                           ('source.PY', 'python'), ('source.scala', None)])
 def test_guard_frontend_uses_canonical_routing_without_claiming_unsupported_languages(file, expected):
-    from core.audit.condition_extraction import language_for_file
-    assert language_for_file(file) == expected
+    from core.audit.condition_extraction import _language_for_file
+    assert _language_for_file(file) == expected
 
 
 @pytest.mark.parametrize('file,source', [

@@ -15,7 +15,7 @@ from core.audit.condition_extraction import (  # noqa: E402
     SinkGuard,
     extract_guards_for_files,
     extract_sink_guards,
-    language_for_file,
+    _language_for_file,
 )
 from core.testing.treesitter import requires_ts  # noqa: E402
 
@@ -27,51 +27,51 @@ from core.testing.treesitter import requires_ts  # noqa: E402
 
 class TestLanguageForFile:
     def test_python(self):
-        assert language_for_file("src/main.py") == "python"
+        assert _language_for_file("src/main.py") == "python"
 
     def test_c(self):
-        assert language_for_file("src/auth.c") == "c"
-        assert language_for_file("include/auth.h") == "c"
+        assert _language_for_file("src/auth.c") == "c"
+        assert _language_for_file("include/auth.h") == "c"
 
     def test_cpp(self):
-        assert language_for_file("src/main.cpp") == "cpp"
-        assert language_for_file("src/main.cc") == "cpp"
+        assert _language_for_file("src/main.cpp") == "cpp"
+        assert _language_for_file("src/main.cc") == "cpp"
 
     def test_go(self):
-        assert language_for_file("cmd/server.go") == "go"
+        assert _language_for_file("cmd/server.go") == "go"
 
     def test_rust(self):
-        assert language_for_file("src/main.rs") == "rust"
+        assert _language_for_file("src/main.rs") == "rust"
 
     def test_java(self):
-        assert language_for_file("src/Main.java") == "java"
+        assert _language_for_file("src/Main.java") == "java"
 
     def test_javascript(self):
-        assert language_for_file("src/app.js") == "javascript"
+        assert _language_for_file("src/app.js") == "javascript"
 
     def test_typescript(self):
-        assert language_for_file("src/app.ts") == "typescript"
-        assert language_for_file("src/App.tsx") == "tsx"
+        assert _language_for_file("src/app.ts") == "typescript"
+        assert _language_for_file("src/App.tsx") == "tsx"
 
     def test_ruby(self):
-        assert language_for_file("app/models/user.rb") == "ruby"
+        assert _language_for_file("app/models/user.rb") == "ruby"
 
     def test_php(self):
-        assert language_for_file("src/Controller.php") == "php"
+        assert _language_for_file("src/Controller.php") == "php"
 
     def test_kotlin(self):
-        assert language_for_file("src/Main.kt") == "kotlin"
-        assert language_for_file("build.gradle.kts") == "kotlin"
+        assert _language_for_file("src/Main.kt") == "kotlin"
+        assert _language_for_file("build.gradle.kts") == "kotlin"
 
     def test_swift(self):
-        assert language_for_file("Sources/App/main.swift") == "swift"
+        assert _language_for_file("Sources/App/main.swift") == "swift"
 
     def test_csharp(self):
-        assert language_for_file("src/Program.cs") == "csharp"
+        assert _language_for_file("src/Program.cs") == "csharp"
 
     def test_unknown(self):
-        assert language_for_file("Makefile") is None
-        assert language_for_file("data.json") is None
+        assert _language_for_file("Makefile") is None
+        assert _language_for_file("data.json") is None
 
 
 # ---------------------------------------------------------------------------

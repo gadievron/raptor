@@ -229,9 +229,9 @@ def _check_source(
             error="z3 not installed",
         )
 
-    from .condition_extraction import language_for_file
+    from .condition_extraction import _language_for_file
 
-    language = language_for_file(file_path) if file_path else "c"
+    language = _language_for_file(file_path) if file_path else "c"
     if file_path or function_name is not None:
         from .probe_function_scope import source_for_function
 

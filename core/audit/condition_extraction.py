@@ -193,7 +193,7 @@ _EXT_TO_LANG = {extension: language for extension, language in _INVENTORY_LANGUA
                 if language in _SUPPORTED_GUARD_LANGUAGES}
 
 
-def language_for_file(filepath: str) -> str | None:
+def _language_for_file(filepath: str) -> str | None:
     """Canonical language if a guard frontend exists, otherwise unknown."""
     from core.inventory.languages import detect_language
     language = detect_language(filepath)
@@ -875,7 +875,7 @@ def extract_sink_guards(
     Returns:
         List of SinkGuard instances, one per discovered sink call.
     """
-    lang = language_for_file(filepath)
+    lang = _language_for_file(filepath)
     if lang is None:
         return []
 

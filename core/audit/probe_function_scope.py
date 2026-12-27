@@ -138,9 +138,9 @@ def go_function_scope(source: str, function_name: str) -> FunctionScope:
 def source_for_function(source: str, file_path: str, function_name: str):
     """Return a selected scope and raw function source, or no probe source."""
     try:
-        from .condition_extraction import _get_parser, language_for_file
+        from .condition_extraction import _get_parser, _language_for_file
 
-        language = language_for_file(file_path)
+        language = _language_for_file(file_path)
         parser = _get_parser(language) if language else None
         data = source.encode("utf-8")
         root = parser.parse(data).root_node if parser is not None else None

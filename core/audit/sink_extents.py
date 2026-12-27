@@ -311,11 +311,11 @@ def _size_signedness(func, call, size_name, data, occurrences):
 
 def sink_copy_facts(source, guards, *, file_path, integer_abi=None):
     """Map sink_line to exact SinkCopyFacts for modeled copy sinks."""
-    from .condition_extraction import _get_parser, language_for_file
+    from .condition_extraction import _get_parser, _language_for_file
 
     if not guards or not isinstance(source, str) or len(source) > _MAX_SOURCE_CHARS:
         return {}
-    language = language_for_file(file_path)
+    language = _language_for_file(file_path)
     if language not in {"c", "cpp"}:
         return {}
     parser = _get_parser(language)

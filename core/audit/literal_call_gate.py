@@ -1,7 +1,7 @@
 """Confined literal-call evidence for source arithmetic promotion gates."""
 
 import re
-from .condition_extraction import language_for_file
+from .condition_extraction import _language_for_file
 from .integer_abi import resolve_integer_abi
 from .literal_call import MAX_SOURCE_CHARS, literal_call_binding, literal_call_witness_valid
 from .probe_function_scope import source_for_function
@@ -37,7 +37,7 @@ def evaluate_literal_caller_gate(file_path, function_name, verb, mechanism, *,
         return CallerGateDecision(action="hold", reason="literal caller gate: " + reason,
                                   channel_outcome="inconclusive", site_count=count, details=details or {})
 
-    language = language_for_file(file_path)
+    language = _language_for_file(file_path)
     if language not in {"c", "cpp"} or not source:
         return hold("source model or supported language unavailable")
     if len(defining_source) > MAX_SOURCE_CHARS or len(source) > MAX_SOURCE_CHARS:

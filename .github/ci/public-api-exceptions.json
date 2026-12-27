@@ -26,10 +26,10 @@
     {
       "qualified_name": "core/audit/block_sibling_analysis.py:format_block_sibling_findings_for_prompt",
       "import_name": "core.audit.block_sibling_analysis.format_block_sibling_findings_for_prompt",
-      "current_module_sha256": "6fbb5a5e138c79cd7b60a8d2b9369902273e77f79176c84fc48979ec7192914c",
+      "current_module_sha256": "69ad3ef4d5e0fa2b0d82bd2927108d3306f79416387a5e9d12f31d7e9feb7650",
       "documentation_path": "core/audit/block_sibling_analysis.py",
       "documentation_line": 522,
-      "documentation_sha256": "6fbb5a5e138c79cd7b60a8d2b9369902273e77f79176c84fc48979ec7192914c",
+      "documentation_sha256": "69ad3ef4d5e0fa2b0d82bd2927108d3306f79416387a5e9d12f31d7e9feb7650",
       "evidence_quote": "# Public API",
       "exact_symbol_declaration_line": 553,
       "symbol_declaration_quote": "def format_block_sibling_findings_for_prompt(",

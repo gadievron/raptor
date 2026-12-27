@@ -117,7 +117,7 @@ def analyze_hook_payload(
         from core.audit.condition_adequacy import assess_guard_adequacy
         from core.audit.condition_extraction import (
             extract_sink_guards,
-            language_for_file,
+            _language_for_file,
         )
     except ImportError:
         logger.debug(
@@ -125,7 +125,7 @@ def analyze_hook_payload(
         )
         return None
 
-    lang = language_for_file(filepath)
+    lang = _language_for_file(filepath)
     if lang is None:
         return None
 

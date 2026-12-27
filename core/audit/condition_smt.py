@@ -7208,8 +7208,8 @@ def check_toctou(source: str, *, file_path: str | None = None) -> TocTouResult:
 
     refiner = None
     if file_path is not None:
-        from .condition_extraction import language_for_file
-        if language_for_file(file_path) in ("c", "cpp"):
+        from .condition_extraction import _language_for_file
+        if _language_for_file(file_path) in ("c", "cpp"):
             try:
                 from .toctou_order import ToctouRefiner
                 refiner = ToctouRefiner(source)

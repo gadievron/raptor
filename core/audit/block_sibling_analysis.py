@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 try:
-    from .condition_extraction import _get_parser, language_for_file
+    from .condition_extraction import _get_parser, _language_for_file
     from .ts_extract import (
         _CASE_TYPES,
         _SWITCH_TYPES,
@@ -249,7 +249,7 @@ def _collect_branches_ts(
     if not _TS_AVAILABLE:
         return []
 
-    lang = language_for_file(file_path)
+    lang = _language_for_file(file_path)
     if not lang:
         return []
     parser = _get_parser(lang)

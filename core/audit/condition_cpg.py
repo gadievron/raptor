@@ -816,7 +816,7 @@ def _fallback_interprocedural(
 
     import re
 
-    from .condition_extraction import extract_sink_guards, language_for_file
+    from .condition_extraction import extract_sink_guards, _language_for_file
 
     call_pattern = re.compile(
         rf"\b{re.escape(function_name)}\s*\(",
@@ -829,7 +829,7 @@ def _fallback_interprocedural(
     for fp, source in source_map.items():
         if fp == file_path:
             continue
-        lang = language_for_file(fp)
+        lang = _language_for_file(fp)
         if not lang:
             continue
 

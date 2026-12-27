@@ -3072,72 +3072,72 @@ def _run_smt_verb_on_source(
     try:
         if verb == "check-integer-update":
             from .integer_update import check_integer_update
-            from .condition_extraction import language_for_file
-            details = check_integer_update(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_integer_update(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-unary-negation":
             from .integer_negation import check_integer_negation
-            from .condition_extraction import language_for_file
-            details = check_integer_negation(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_integer_negation(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-integer-conversion":
             from .integer_conversion import check_integer_conversion
-            from .condition_extraction import language_for_file
-            details = check_integer_conversion(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_integer_conversion(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("value_loss") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-integer-comparison":
             from .integer_comparison import check_integer_comparison
-            from .condition_extraction import language_for_file
-            details = check_integer_comparison(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_integer_comparison(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("matches_claim") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-shift-count":
             from .integer_shift import check_shift_count
-            from .condition_extraction import language_for_file
-            details = check_shift_count(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_shift_count(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-integer-division":
             from .integer_division import check_integer_division
-            from .condition_extraction import language_for_file
-            details = check_integer_division(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_integer_division(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-array-bounds":
             from .array_bounds import check_array_bounds
-            from .condition_extraction import language_for_file
-            details = check_array_bounds(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_array_bounds(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-alloc-bounds":
             from .alloc_bounds import check_alloc_bounds
-            from .condition_extraction import language_for_file
-            details = check_alloc_bounds(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            from .condition_extraction import _language_for_file
+            details = check_alloc_bounds(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
                                matches=[details] if outcome == "confirmed" else [])
         elif verb == "check-loop-bounds":
-            from .condition_extraction import language_for_file
+            from .condition_extraction import _language_for_file
             from .loop_bounds import check_loop_bounds
-            details = check_loop_bounds(source, hypothesis, language=language_for_file(file_path), integer_abi=integer_abi)
+            details = check_loop_bounds(source, hypothesis, language=_language_for_file(file_path), integer_abi=integer_abi)
             outcome = "confirmed" if details.get("violation") is True else "inconclusive"
             return SweepResult(tool="smt", file_path=file_path, function_name=function_name,
                                rule_id=f"smt:{verb}", outcome=outcome, details=details,
@@ -3181,9 +3181,9 @@ def _run_smt_verb_on_source(
                 )
             operands, op = list(claim.operands), claim.operator
             from .arithmetic_operation import bind_arithmetic_operation
-            from .condition_extraction import language_for_file
+            from .condition_extraction import _language_for_file
             operation = bind_arithmetic_operation(
-                source, operands, op, language=language_for_file(file_path), integer_abi=integer_abi,
+                source, operands, op, language=_language_for_file(file_path), integer_abi=integer_abi,
             )
             if operation.status != "bound":
                 return SweepResult(
@@ -3306,10 +3306,10 @@ def _run_smt_verb_on_source(
                     function_name=function_name, outcome="inconclusive",
                     rule_id=f"smt:{verb}",
                 )
-            from .condition_extraction import language_for_file
+            from .condition_extraction import _language_for_file
             narr_result = check_integer_narrowing(
                 source, function_name=function_name,
-                language=language_for_file(file_path) or "c",
+                language=_language_for_file(file_path) or "c",
             )
             verdict = "confirmed" if narr_result.narrowing_found else _negative_outcome(narr_result)
             verdict, details = _scope_smt_observation(verb, verdict, narr_result.to_dict())

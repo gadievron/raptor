@@ -150,7 +150,7 @@ def analyze_version_diff_sinks(
     try:
         from core.audit.condition_extraction import (
             extract_sink_guards,
-            language_for_file,
+            _language_for_file,
         )
     except ImportError:
         logger.debug(
@@ -178,7 +178,7 @@ def analyze_version_diff_sinks(
         files_to_check = set(old_files) | set(new_files)
 
     parseable = {
-        f for f in files_to_check if language_for_file(f) is not None
+        f for f in files_to_check if _language_for_file(f) is not None
     }
 
     old_sinks: dict[str, list] = {}
