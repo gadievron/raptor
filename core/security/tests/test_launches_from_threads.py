@@ -203,3 +203,62 @@ def test_a_fork_child_is_not_admitted_by_its_copy_of_the_lock(tmp_path, config):
             scope = mac._original_process_metadata_scope()
         print(json.dumps(finish([in_thread(work)])))
     ''', tmp_path, config) == [7]
+
+
+def test_the_installer_cannot_sweep_another_threads_new_descriptor(tmp_path, config):
+    refused, state, usable, faults, closed = _fresh('''
+        folder = os.environ["CASE_ROOT"]
+        with mac._NORMAL_DENIAL_LOCK:
+            scope = mac._original_process_metadata_scope()
+        opened, swept, tokens = threading.Event(), threading.Event(), []
+        def work():
+            with mac._NORMAL_DENIAL_LOCK:
+                token = scope.open(folder, os.O_RDONLY)
+                tokens.append(token)
+                opened.set()
+                assert swept.wait(60)
+                usable = os.path.samestat(os.fstat(token.fd), os.stat(folder))
+                scope.adopt(token)
+                scope.begin_original_close(token)
+                os.close(token.fd)
+                scope.finish_original_close(token)
+                return usable
+        started = in_thread(work)
+        assert opened.wait(60)
+        refused = []
+        for sweep in (scope.flush_unadopted, scope.retire):
+            try:
+                refused.append(repr(sweep()))
+            except descriptors.DescriptorCustodyRefused as error:
+                refused.append(str(error))
+        state = [tokens[0].state, tokens[0].close_attempted, scope.closed]
+        swept.set()
+        usable = finish([started])[0]
+        custody_is_clean()
+        # Nothing of another owner is open now, so the installer may retire it.
+        print(json.dumps([refused, state, usable, scope.retire(), scope.closed]))
+    ''', tmp_path, config)
+    assert refused == ["original descriptor token owner required"] * 2
+    assert state == ["open", False, False] and usable
+    assert faults == [] and closed
+
+
+def test_fixture_cleanup_leaves_a_workers_key_alone(tmp_path, config):
+    # The test helper retires only what its own thread opened.
+    assert _fresh('''
+        from core.coverage import journal_mac
+        from core.llm import cache_integrity
+        from core.testing.key_metadata import _healthy_test_key_metadata
+        data = os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+        with _healthy_test_key_metadata(data):
+            assert journal_mac.mint_row({"row": 1})
+            assert finish([in_thread(cache_integrity.key_usable)]) == [True]
+            before = dict(mac._NORMAL_DENIAL_RECORDS)
+        scope = mac._NORMAL_METADATA_SCOPE
+        custody_is_clean()
+        print(json.dumps([
+            len(before), mac._NORMAL_DENIAL_RECORDS == before,
+            scope is not None and not scope.closed and scope in descriptors._ACTIVE,
+            all(record["child_token"].state == "open"
+                for owner in before.values() for record in owner.records)]))
+    ''', tmp_path, config) == [2, True, True, True]

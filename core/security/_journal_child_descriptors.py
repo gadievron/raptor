@@ -516,7 +516,17 @@ class _ProcessMetadataScope(DescriptorScope):
     process-wide launch lock. Another thread may therefore use the scope only
     while it holds that lock, and never from an asyncio task. Each token still
     belongs to whoever opened it: nobody else can adopt or close it, lock or no
-    lock. Retiring the scope itself stays with the thread that installed it.
+    lock. Retiring the scope itself stays with the thread that installed it, and
+    refuses while someone else's token is not adopted yet.
+
+    Limits:
+    - An asyncio task other than the installer cannot use the scope. If it is
+      the first to use a key, the process is still marked as failed.
+    - After a launch, a key not used before loads only on the thread that
+      launched last. Elsewhere it is refused, and that marks the process as
+      failed.
+    - Launches do not overlap. Threads that launch at the same moment can still
+      be refused, often most of them. That leaves the process usable.
     """
     def require_cleanup_owner(self):
         if _FORK_CHILD or os.getpid() != self.pid:
@@ -531,7 +541,13 @@ class _ProcessMetadataScope(DescriptorScope):
 
     def flush_unadopted(self):
         DescriptorScope.require_cleanup_owner(self)
-        return super().flush_unadopted()
+        with _MUTATION_LOCK:  # Reentrant: check and sweep are one step.
+            if any(record.state != "closed" and not record.adopted
+                   and (record.owner[0] != threading.get_ident()
+                        or record.owner[1] is not _task())
+                   for record in self.records):
+                raise DescriptorCustodyRefused("original descriptor token owner required")
+            return super().flush_unadopted()
 
     def enter(self):
         self._owner()
