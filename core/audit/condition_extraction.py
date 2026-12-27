@@ -921,7 +921,7 @@ def extract_sink_guards(
     # Extract guards for each call site
     results: list[SinkGuard] = []
 
-    from .condition_classifier import classify_condition
+    from .condition_classifier import _classify_condition
 
     for sink_line, sink_api, call_node in call_sites:
         # Preserve each call's identity even when several share a line.
@@ -940,7 +940,7 @@ def extract_sink_guards(
         for _cond_node, cond_text, polarity in conditionals:
             if not cond_text:
                 continue
-            category = classify_condition(cond_text, lang)
+            category = _classify_condition(cond_text, lang)
             guards.append(GuardCondition(
                 text=cond_text,
                 category=category,

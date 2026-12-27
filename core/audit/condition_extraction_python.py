@@ -17,7 +17,7 @@ import logging
 import re
 from typing import Any
 
-from .condition_classifier import classify_condition
+from .condition_classifier import _classify_condition
 from .condition_extraction import GuardCondition, SinkGuard
 
 logger = logging.getLogger(__name__)
@@ -295,7 +295,7 @@ def _find_preceding_guard_clauses_ast(
         # This is a guard clause — the NEGATED condition protects
         # everything after it.
         cond_text = ast.unparse(stmt.test)
-        category = classify_condition(cond_text)
+        category = _classify_condition(cond_text)
         resolvable, concrete = _try_resolve_condition(cond_text, constants)
         results.append(GuardCondition(
             text=cond_text,
@@ -385,7 +385,7 @@ def extract_sink_guards_python(
         if func_node is not None:
             decorators = _extract_decorators(func_node)
             for dec in decorators:
-                category = classify_condition(dec)
+                category = _classify_condition(dec)
                 if category != "unknown":
                     guards.append(GuardCondition(
                         text=dec,
@@ -399,7 +399,7 @@ def extract_sink_guards_python(
             call_node, parents, func_node, max_depth=max_guard_depth,
         )
         for _if_node, cond_text, polarity in enclosing:
-            category = classify_condition(cond_text)
+            category = _classify_condition(cond_text)
             resolvable, concrete = _try_resolve_condition(cond_text, constants)
             guards.append(GuardCondition(
                 text=cond_text,

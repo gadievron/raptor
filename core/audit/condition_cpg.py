@@ -787,8 +787,8 @@ def _parse_scala_list(raw: str) -> list | None:
 def _classify_guard_text(text: str) -> str:
     """Quick classification of guard text from CPG query results."""
     try:
-        from .condition_classifier import classify_condition
-        return classify_condition(text)
+        from .condition_classifier import _classify_condition
+        return _classify_condition(text)
     except ImportError:
         return "unknown"
 
