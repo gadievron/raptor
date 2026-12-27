@@ -44,25 +44,30 @@ class TestSignednessAmbiguousDemotion:
         assert "signedness-ambiguous" in result.reasoning
         assert result.witness is None
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_negative_equality_dead_path_is_demoted(self):
         # unsigned x: ``x == -1`` is ``x == MAX`` — live with ``x > 10``.
         result = check_path_feasibility([_guard("x == -1"), _guard("x > 10")])
         assert result.feasible is None
         assert "signedness-ambiguous" in result.reasoning
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_dead_under_both_readings_keeps_refuting(self):
         # unsigned x: ``x < MAX-4 && x > MAX`` is still empty.
         result = check_path_feasibility([_guard("x < -5"), _guard("x > -1")])
         assert result.feasible is False
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_nonnegative_contradiction_keeps_refuting(self):
         result = check_path_feasibility([_guard("x > 20"), _guard("x < 10")])
         assert result.feasible is False
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_satisfiable_negative_bounds_unaffected(self):
         result = check_path_feasibility([_guard("x > -5"), _guard("x < 5")])
         assert result.feasible is True
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_one_robustly_dead_variable_certifies_the_path(self):
         # y is dead under BOTH readings, so the conjunction is dead for
         # every signedness assignment even though x's part is
@@ -73,6 +78,7 @@ class TestSignednessAmbiguousDemotion:
         ])
         assert result.feasible is False
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_mixed_assignment_liveness_is_respected(self):
         # Uniform all-signed (x dead) and all-unsigned (y dead) readings
         # are both unsat, but x-unsigned with y-signed is live — the
@@ -83,6 +89,7 @@ class TestSignednessAmbiguousDemotion:
         assert result.feasible is None
         assert "signedness-ambiguous" in result.reasoning
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_large_hex_literal_dead_path_is_demoted(self):
         # signed x: ``0xFFFFFFF0`` is unsigned int, the comparison goes
         # unsigned and ``x = -1`` re-reads as the type maximum — live.
@@ -92,6 +99,7 @@ class TestSignednessAmbiguousDemotion:
         assert "signedness-ambiguous" in result.reasoning
         assert result.witness is None
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_large_decimal_literal_dead_path_is_demoted(self):
         # Decimal literals stay signed-typed, but the extracted bound
         # is spelling-blind and width-ambiguous (on a 32-bit long the
@@ -101,6 +109,7 @@ class TestSignednessAmbiguousDemotion:
         assert result.feasible is None
         assert "signedness-ambiguous" in result.reasoning
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_large_literal_zero_bound_demotes_without_negatives(self):
         # No negative literal anywhere: the old gate never engaged.
         result = check_path_feasibility([_guard("x > 0x80000000"),
@@ -108,6 +117,7 @@ class TestSignednessAmbiguousDemotion:
         assert result.feasible is None
         assert "signedness-ambiguous" in result.reasoning
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_beyond_unsigned_range_literal_keeps_refuting(self):
         # Genuinely dead for every C type of x: a 32-bit x compares
         # against ``0x100000000`` in the literal's wider type with its

@@ -589,6 +589,7 @@ def test_e2e_all_known_exfil_shapes_blocked_before_gcc(tmp_path):
         assert result.exploit_path is None, f"{name}: unexpected binary"
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_e2e_validate_and_refine_loop_handles_source_scan_rejection(tmp_path, owned_poc_compile_policy):
     """Exercise the iterative-refinement loop: malicious PoC enters
     iter 1, source-scan blocks, refiner is asked to fix, returns a

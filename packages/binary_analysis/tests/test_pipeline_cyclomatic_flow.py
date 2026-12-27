@@ -83,6 +83,7 @@ class TestPipelinePlumbing:
                 for fn in twin["interesting_functions"]} == {
             "parse_frame": 3, "helper": 0}
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_quick_run_does_not_request_cfgs_and_omits_field(self, tmp_path: Path) -> None:
         binary = _write_binary(tmp_path / "sample")
         out = tmp_path / "out"
@@ -104,6 +105,7 @@ class TestPipelinePlumbing:
         for fn in _artifact_functions(out):
             assert "cyclomatic" not in fn
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_per_function_failure_degrades_to_absent_field(self, tmp_path: Path) -> None:
         # One function's CFG extraction failed (cyclomatic None, matching
         # _extract_function_cfgs isolation); the pipeline must complete

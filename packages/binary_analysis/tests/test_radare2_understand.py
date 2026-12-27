@@ -229,6 +229,7 @@ class TestBinaryUnderstand(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             BinaryUnderstand(Path("/nonexistent/raptor_probe_binary"))
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @patch("packages.binary_analysis.radare2_understand.probe_capability")
     def test_analyse_pipeline_with_mocked_r2(self, mock_probe):
         mock_probe.return_value = {"available": True, "decompiler": "pdc",
@@ -369,6 +370,7 @@ class TestSandboxWiring(unittest.TestCase):
         ):
             return BinaryUnderstand(tmp_path, llm=None)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @patch("packages.binary_analysis.radare2_understand.logger")
     def test_analyse_sets_r2pipe_r2_to_wrapper(self, _mock_logger):
         """Inside analyse(), r2pipe.open is called WITH R2PIPE_R2 pointing
@@ -413,6 +415,7 @@ class TestSandboxWiring(unittest.TestCase):
         # Trust marker required by the wrapper's gate.
         self.assertEqual(captured_env["_RAPTOR_TRUSTED"], "1")
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @patch("packages.binary_analysis.radare2_understand.logger")
     def test_analyse_restores_env_on_exit(self, _mock_logger):
         """Env vars set for the wrapper must be cleaned up after
@@ -434,6 +437,7 @@ class TestSandboxWiring(unittest.TestCase):
                 f"before={v!r}, after={os.environ.get(k)!r}",
             )
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @patch("packages.binary_analysis.radare2_understand.logger")
     def test_analyse_restores_env_on_exception(self, _mock_logger):
         """If r2pipe / r2 raises mid-analysis, env restoration must
@@ -601,6 +605,7 @@ class TestTimeoutDegradation(unittest.TestCase):
                 max_decompile=0, max_strings=0, quick=quick,
             )
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_single_timeout_recorded_and_analysis_continues(self):
         """One pathological function must cost exactly its own result:
         a degradation note is recorded, r2 restarts, and the remaining
@@ -633,6 +638,7 @@ class TestTimeoutDegradation(unittest.TestCase):
         # A recovered run is still a full-depth analysis.
         self.assertEqual(ctx.analysis_depth, "full")
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_session_lost_stamps_partial_with_loud_warning(self):
         """When r2 keeps dying past the restart budget, the analysis
         must complete with analysis_depth='partial' and a WARNING note
@@ -660,6 +666,7 @@ class TestTimeoutDegradation(unittest.TestCase):
             ["parse_a", "parse_b", "parse_c"],
         )
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_quick_mode_session_loss_keeps_metadata_only(self):
         """Quick mode is stamped metadata_only up front; a session
         loss must not RELABEL it 'partial' — that overstated the
@@ -1354,6 +1361,7 @@ class TestStringAnchors(unittest.TestCase):
         self.assertIn("\\x1b", sample)
         self.assertIn("Fatal: bad header", sample)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_analyse_flag_skips_the_pass(self):
         for flag, expected_calls in ((True, 1), (False, 0)):
             understand = _make_understand_for(

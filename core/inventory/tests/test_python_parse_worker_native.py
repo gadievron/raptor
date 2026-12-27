@@ -6,6 +6,7 @@ import pytest
 from core.inventory.python_parse_worker import parse_captured_python
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.linux_native
 def test_owned_parser_executes_with_enforced_limits_without_target_import(tmp_path, monkeypatch):
     if not sys.platform.startswith("linux"):
