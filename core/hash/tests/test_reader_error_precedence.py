@@ -13,7 +13,9 @@ from core.testing.module_views import scoped_function_imports
 
 @pytest.fixture
 def reader_case(tmp_path, monkeypatch):
-    source = tmp_path / 'owned.bin'
+    input_root = tmp_path / 'hash-input'
+    input_root.mkdir()
+    source = input_root / 'owned.bin'
     source.write_bytes(b'owned hash bytes\n')
     native_fdopen, native_close = os.fdopen, os.close
     streams, identities, closes = [], [], []
@@ -77,7 +79,7 @@ def reader_case(tmp_path, monkeypatch):
             imports.os.fdopen = adopt
             imports.os.close = close
             return hashes.sha256_tree(
-                tmp_path, max_file_size=1 if skip else 1024, chunk_size=4096,
+                input_root, max_file_size=1 if skip else 1024, chunk_size=4096,
             )
 
     yield run, streams, identities, closes
