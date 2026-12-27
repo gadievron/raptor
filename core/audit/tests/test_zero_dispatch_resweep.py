@@ -479,4 +479,4 @@ def test_retired_bounds_demotion_can_be_reswept_and_promoted(tmp_path, monkeypat
     assert result.outcomes[0].status == 'suspicious'
     _promote_suspicious(result, config)
     assert result.outcomes[0].status == 'finding'
-    assert result.outcomes[0].evidence_tool == 'smt:check'
+    assert result.outcomes[0].evidence_tool == 'smt:check-overflow'
