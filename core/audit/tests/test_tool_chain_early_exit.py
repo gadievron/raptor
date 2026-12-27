@@ -15,6 +15,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 import core.audit.orchestrator as orch
 from core.audit.orchestrator import (
     _EARLY_EXIT_SKIPPABLE_TYPES,
@@ -77,6 +79,7 @@ def _run(cfg, chain, *, check=None, skipped=None):
     )
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 class TestEarlyExitFires:
     def test_subprocess_steps_skipped_after_qualifying_confirm(
         self, tmp_path, monkeypatch,
@@ -207,10 +210,17 @@ class TestEarlyExitFires:
             return _sg_result()
 
         monkeypatch.setattr(orch, "run_semgrep_sweep", sg_stub)
+        cocci_calls = []
+        monkeypatch.setattr(
+            orch, "run_coccinelle_file_sweep",
+            lambda **kw: cocci_calls.append(kw),
+        )
         _run(cfg, _chain(rule, cocci), check=_promotion_grade_receipt)
         assert len(sg_calls) == 1
+        assert not cocci_calls
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 class TestFullChainRuns:
     def test_flag_off_runs_full_chain(self, tmp_path, monkeypatch):
         rule, cocci = _write_tree(tmp_path)
