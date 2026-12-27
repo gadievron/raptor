@@ -115,6 +115,7 @@ class TestConcurrentFuzzAppend:
             fuzz_dirs.append(fd)
         return binary, fuzz_dirs
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_concurrent_appends_keep_both_evidence_records(
             self, tmp_path, monkeypatch):
         """Two real append_fuzz_evidence_to_run calls race; only the
