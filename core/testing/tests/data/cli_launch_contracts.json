@@ -1322,7 +1322,6 @@
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
     "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
-    ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
     ".github/tests/test_witness_writer_process_isolation.py": "addc210667f3d6139ed6d94880afd6ea86e03745191a45e327e0cdfa54b010e8",
@@ -1354,7 +1353,7 @@
     ".github/scripts/runtime_universe.py": "32e40a045708a19a6c797454398c674e3a7baf7a7ffb1c0088b0a04010d544f8",
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
-    ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
+    ".github/scripts/tests/test_ci_changed_files.py": "c95a4f9a4832251b43401b67f7394bd7dd81c76ac070274aa78f3694fa998d86",
     ".github/tests/test_ci_test_timings.py": "2b5847fdde3fb347e28cb381f71b474bcf04c7d12ba0ea1df3bf11ab0560d62f",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "f40c2f5395349e1e9bf56c54b71d68d181c881fba91e2ed30b88cff1fa7d6c8e",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
@@ -53356,7 +53355,7 @@
     {
       "contract": "owned-in-process",
       "count": 1,
-      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "purpose": "Load the adjacent temporary-placement helper for Linux-only descriptor and environment controls.",
       "scope": "CITemporaryDirectories.setUpClass",
       "signature": "674e70ebf1fe6d3a057daa3eda2baac108381842526583ba679e555ff497af11"
@@ -53364,7 +53363,7 @@
     {
       "contract": "owned-custom-launch",
       "count": 1,
-      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "purpose": "Run the exact interpreter without site initialization in a bounded temporary-placement control, preserving TMPDIR observation with no key or native backend use.",
       "scope": "CITemporaryDirectories.test_no_site_interpreter_observes_admitted_tmp_before_registry_lookup",
       "signature": "dbd431843acf23e5ccbb9d008bff4fafe4c2634afc547959c88bea6c3dd20c64"
@@ -53372,26 +53371,26 @@
     {
       "contract": "owned-custom-launch",
       "count": 1,
-      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "purpose": "Run the exact interpreter in a bounded temporary-placement control, with explicit child arguments and environment and no key or native backend use.",
       "scope": "CITemporaryDirectories.test_isolated_bootstrap_publishes_without_tempfile_or_site_initialization",
       "signature": "c12ca7b9c65e64b5b4f8fceab4d8c66200cc4a3cfd2bedd957cc4b513b2f813a"
     },
     {
-      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "_owned_parent_action_command",
       "signature": "4e586443bc25347351bd5310cc49959e6347d3383079b3e2bf4b589c39feb02c",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_ci_safe_temp.py:_owned_parent_action_command: Owned Bash/Python command recorder only: checks action argv and failure propagation without real helper, host lookup, chmod, job authority or admitted roots."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:_owned_parent_action_command: Owned Bash/Python command recorder only: checks action argv and failure propagation without real helper, host lookup, chmod, job authority or admitted roots."
     },
     {
-      "path": ".github/scripts/tests/test_ci_safe_temp.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_action_passes_isolated_parent_argv_and_preserves_refusal",
       "signature": "8c72f8cecdc5d0bd03a42dc87446a9e136c18904bb3b0b75822eadfa20712e8b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_ci_safe_temp.py:test_action_passes_isolated_parent_argv_and_preserves_refusal: Delegates to the owned recorder for isolated flags, quoted parent, locator failure and helper-refusal statuses. No actual helper or CI authority."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_action_passes_isolated_parent_argv_and_preserves_refusal: Delegates to the owned recorder for isolated flags, quoted parent, locator failure and helper-refusal statuses. No actual helper or CI authority."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
