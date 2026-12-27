@@ -1161,8 +1161,15 @@ class BinaryUnderstand:
             # as a fact and mint stable wrong identities (see the
             # field's rationale).
             if isinstance(bin_info, dict) and "baddr" in bin_info:
-                ctx.image_base = int(bin_info.get("baddr") or 0)
-                ctx.image_base_recorded = True
+                recorded_base = bin_info["baddr"]
+                # JSON null, booleans and fractional values are not observed
+                # addresses. Keep integer strings supported without inventing
+                # a zero base for missing or malformed metadata.
+                if isinstance(recorded_base, (int, str)) and not isinstance(
+                    recorded_base, bool
+                ):
+                    ctx.image_base = int(recorded_base)
+                    ctx.image_base_recorded = True
         except R2SessionLost:
             raise
         except Exception as e:  # noqa: BLE001 — r2 output is hostile; degrade

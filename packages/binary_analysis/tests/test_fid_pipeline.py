@@ -250,9 +250,9 @@ class TestExtractMetadataRecordedGuard:
             BinaryUnderstand,
         )
         bu = BinaryUnderstand.__new__(BinaryUnderstand)
-        bu._cmd_deg = lambda *_a, **_k: payload  # type: ignore[method-assign]
         ctx = BinaryContextMap(binary_path=tmp_path / "missing.bin")
-        bu._extract_metadata(None, ctx)
+        with patch.object(bu, "_cmd_deg", return_value=payload):
+            bu._extract_metadata(None, ctx)
         return ctx
 
     def test_baddr_present_records(self, tmp_path):
@@ -271,6 +271,16 @@ class TestExtractMetadataRecordedGuard:
             ' "baddr": 0}}',
         )
         assert ctx.image_base == 0
+        assert ctx.image_base_recorded is True
+
+    def test_invalid_baddr_does_not_record_an_image_base(self, tmp_path):
+        for value in (None, False, True, "", [], {}, 1.5):
+            ctx = self._extract(tmp_path, json.dumps({"bin": {"baddr": value}}))
+            assert ctx.image_base_recorded is False, value
+
+    def test_integer_string_baddr_still_records(self, tmp_path):
+        ctx = self._extract(tmp_path, '{"bin": {"baddr": "4194304"}}')
+        assert ctx.image_base == 0x400000
         assert ctx.image_base_recorded is True
 
     def test_bin_block_without_baddr_records_nothing(self, tmp_path):
