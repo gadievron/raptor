@@ -1683,7 +1683,8 @@ and its private copy of the graph, and writes only its private workspace. The
 Joern's one-shot programs (graph build, single query, slice, binary graph) do
 run in the sandbox of this document, with the network blocked and reads
 restricted to the installation and their input. So they also work beside a
-models config. If Joern cannot be executed there, `/audit` continues without it
+models config. The exception is C#: its .NET helper needs `/proc`, which such a
+launch cannot read, so there is no Joern graph for C# targets there. If Joern cannot be executed there, `/audit` continues without it
 and the report says so. If isolation itself cannot engage, `/audit` stops with
 exit code 3.
 
