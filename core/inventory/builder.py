@@ -858,6 +858,12 @@ def build_inventory(
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     checklist_file = output_path / 'checklist.json'
+    # This operation writes inventory frames after extraction. Prepare their
+    # original material before any parser or pool can enter guarded execution.
+    # False retains unavailable-key behavior; preparation is no launch grant.
+    from .checklist_frame_mac import prepare_frame_key
+
+    prepare_frame_key()
     # Accessor read (not a raw load_json): the prior inventory may be
     # stored in the sharded checklist/ layout, and the stat/sha
     # carry-forward below must keep working against it. read_checklist
