@@ -31,3 +31,13 @@ def test_shared_fixture_leaves_no_record_but_its_key_still_works(shared_key):
     assert mac_key.load_or_create_key(
         shared_key, key_len=32, warn=lambda *args: None) == original
     assert len(mac_key._NORMAL_DENIAL_RECORDS) == 1
+
+
+@pytest.mark.parametrize("use", [1, 2])
+def test_session_models_config_never_outlives_the_test_that_registered_it(use):
+    """One leftover record stops every later test on the worker from retiring its own."""
+    from core.security import mac_key
+
+    assert not mac_key._NORMAL_DENIAL_RECORDS and mac_key._NORMAL_METADATA_SCOPE is None
+    mac_key._normal_register_models_configuration()
+    assert len(mac_key._NORMAL_DENIAL_RECORDS) == 1

@@ -93,6 +93,7 @@ os.environ["RAPTOR_DIR"] = _conftest_dir
 # an explicitly exported RAPTOR_CONFIG remains untouched, even if empty.
 _pytest_models_missing = str(Path(_conftest_dir) / ".pytest-no-operator-models.json")
 _pytest_models_default = "RAPTOR_CONFIG" not in os.environ
+_pytest_models_roots = ()  # The private folder of the default config made below.
 os.environ.setdefault("RAPTOR_CONFIG", _pytest_models_missing)
 if _pytest_models_default and os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
     # Keep the prior non-operator sentinel if creation fails. Publish the
@@ -105,6 +106,7 @@ if _pytest_models_default and os.environ.get("RAPTOR_CONFIG") == _pytest_models_
         _pytest_models_stream.write('{"models": []}\n')
     if os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
         os.environ["RAPTOR_CONFIG"] = _pytest_models_path
+        _pytest_models_roots = (Path(_pytest_models_dir),)
     # The controller/worker/native-child lifetime may outlast fixtures.
     # Retain this pid-owned resource for existing scratch retirement;
     # do not unlink it from a test teardown or manufacture a receipt.
@@ -337,7 +339,8 @@ def pytest_fixture_setup(fixturedef, request):
         return (yield)
     from core.testing.key_metadata import _healthy_test_key_metadata
 
-    with _healthy_test_key_metadata(request.config._tmp_path_factory.getbasetemp(), scratch):
+    with _healthy_test_key_metadata(
+            request.config._tmp_path_factory.getbasetemp(), scratch, *_pytest_models_roots):
         return (yield)
 
 
@@ -353,8 +356,11 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     from core.testing.key_metadata import _healthy_test_key_metadata
 
     before, stranded = _key_state_poisoned(), _key_records_held()
-    # Both roots belong to this pytest process and outlive every test.
-    with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
+    # These roots belong to this pytest process and outlive every test. Without
+    # the last one, a test that registers the session's own models config would
+    # stop all later retirement on this worker.
+    with _healthy_test_key_metadata(
+            tmp_path_factory.getbasetemp(), _contained_system_tmp, *_pytest_models_roots):
         yield
     if not before and _key_state_poisoned():
         # Read-only: names the cause of any later refusal on this worker.
