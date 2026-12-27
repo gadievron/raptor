@@ -501,7 +501,7 @@
     "core/sandbox/tests/test_default_exec_path.py": "f5ebe2379c8941fed1fcec78b4a88f754a2d31e410771cda53b572de16a214c6",
     "core/sandbox/tests/test_disable_attribution.py": "19ede63970028600fb75e4e4a58336189591c80e72bd1f06dc51b4d008342a37",
     "core/sandbox/tests/test_disable_consent.py": "4b0a37b6a27b650cd2b96900a9a206d09a2caa3ab8936cf075acde5ab4656115",
-    "core/sandbox/tests/test_disable_consent_read_io.py": "af4be9075bf5f6df2ff5569576a4b73dfa7e92a9f3cf01766f8a69c33b36295b",
+    "core/sandbox/tests/test_disable_consent_read_io.py": "4d4705074c0fae1f0eefe558224691b7d653103d5eb77194dfd3b3216c9e957e",
     "core/sandbox/tests/test_e2e_sandbox.py": "925b4e3c482945dc0b8a18031e8486dd3207998b929d349b670986dda28f5463",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "601be89b5c5b3f8c63edf263620899bfa4ed263b1f78a00bae8489717f50b30b",
     "core/sandbox/tests/test_engagement_failloud.py": "f82d470e3c1e78cc8663c13f81176ff10f066374029f813c4e6a1a5d6d018d21",
@@ -549,10 +549,10 @@
     "core/sandbox/tests/test_pass_fds_socketpair.py": "3be594efd8ae86089761875d173e9678b74c4d96fc15ee80955b522f0491e907",
     "core/sandbox/tests/test_pidns_proc_mount.py": "3d0073b0ad5b2640e4b6a80b491a0d3f9c87b26637a2b2fa45bda848ca9a8d48",
     "core/sandbox/tests/test_preexec_oom.py": "e8a59c805817ef71d25c5ece651c8d2ca8380929f99eaa41c7ae6fad00f5f80c",
-    "core/sandbox/tests/test_proxy_netns_enforcement.py": "1084aa57b3503a100d85e5769336583d463a322f95bd05a534b95e081387e30c",
+    "core/sandbox/tests/test_proxy_netns_enforcement.py": "b709677e4d9e1a501cfd56874a8428cb996187432374c28c6cae5bb2994d51ef",
     "core/sandbox/tests/test_proxy_sigterm.py": "ffdfd39cb28f8fba35b3697cdd920ea298dc79a9946086b616b26cf50e15bad1",
     "core/sandbox/tests/test_python_child_bytecode_policy.py": "85f479734024fea5019d33dd44de8d4779a2a98ffa089a5917ea6b989101529e",
-    "core/sandbox/tests/test_r2_sandboxed_wrapper.py": "5353f9eaab8762f98df0c1209f98c0cdfbc6a8f2ea0fdf8d4ff366736c8a49fd",
+    "core/sandbox/tests/test_r2_sandboxed_wrapper.py": "f686189a2603fb5f2b3db0777b8106dfe783bccdb86510b8e7c3ef345d395987",
     "core/sandbox/tests/test_readonly_tmp_routing.py": "f48e94ecba6d6a6826623ede05344947bba9dbb5ab4678bc6a9b2e08f14603d3",
     "core/sandbox/tests/test_relative_cwd.py": "993b35034afbc945fe98773e9e1039802f7ec7ed9322c55d8eb4b8810c15db44",
     "core/sandbox/tests/test_rootfs_mode.py": "64851082933c73eae6c2fae86512dd244feaa1fd8ce992802b2536dd5187328e",
@@ -561,7 +561,7 @@
     "core/sandbox/tests/test_run_sandboxed_args.py": "d061fd7126190cac4468919e03a86bd1f1efc21e9326e4566929bac52adbe3cb",
     "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "c57543e8ac47b19d2f726f6cc5319b4cd22c1a9eb2518a033ff4c47ec7947478",
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "2e2f71e591981af3dd738490531af5fc02e90e606a61a2ba175fb95f29990c66",
-    "core/sandbox/tests/test_sandbox.py": "ac0423c537229a33f46bbe72406dd73919579961c5737f608aff7199f0630771",
+    "core/sandbox/tests/test_sandbox.py": "28e00510646127cd7929924bdc3a9f1adae9a6c7759d7dfb0a4eee84f54ffd34",
     "core/sandbox/tests/test_sandbox_attack_scenarios.py": "d19216c8760dfd191c053b701b91bd7c54325c29a825836d514c9d640255b27e",
     "core/sandbox/tests/test_scan_preflight.py": "da09f80672b41f8334f04529de6094243a5c2733b0c5739679c7c673f84a0511",
     "core/sandbox/tests/test_seatbelt.py": "1c81b6a4685b2e452bda4be3ef8afa1ff093c6c63487211870d239bd7eff740d",
@@ -1227,7 +1227,7 @@
     "packages/sca/tests/test_compromise_report_parity.py": "19b5dbd8b74d690f65b406a2a7182fc9964c58c7fea6f7a614ca5ac6fd077a51",
     "packages/sca/tests/test_distro_matching.py": "8f96d90a7aea1a9d6d1a6a06d83dabd7c9422c7047556ceb51845a736d089865",
     "packages/sca/tests/test_error_path_e2e.py": "89470155a29f61d4f3802b2befe7113306c3a34112bb7d9b58369dcc6cb124f9",
-    "packages/sca/tests/test_harden_planner.py": "c74203422e7dcd2eac1a08bbcf842d6764328d2d36899da588d0a22f5c6d9c4e",
+    "packages/sca/tests/test_harden_planner.py": "6f6cc30889229130a8b642a173c1977b57bbee6993ed132df23be84132dbe70a",
     "packages/sca/tests/test_harden_self_test_sandbox.py": "30a9d7152f9b90d736e0453dfbeaf6140f4ba2089d1ac9027b8c1cb2fb34ad4f",
     "packages/sca/tests/test_hash_pin.py": "572372e0fad5666f57dc66f02896add2885590df0b2e5ebfb73d8fba6f9f0b9c",
     "packages/sca/tests/test_mixed_ecosystem_e2e.py": "567df85bab6555ad2dd4320189629cc6b1d91b46880bc1bda919cdc421a706f1",
@@ -1346,7 +1346,7 @@
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
     ".github/scripts/tests/test_ci_changed_files.py": "e4a6d93f99b826d1d7a3ce315811ca676caaddc3e9281d3faa819abfedc84a2b",
     ".github/tests/test_ci_test_timings.py": "946f42390297dc976f518a56ef50af5c87ebc15e9f3a0818fcd28972c58c4176",
-    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "722a8868ee29cba01d61406480b45ba7eac03172d7f4e39ed4f8b0583ce94e1c",
+    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "ca0e8a7e2230824bb5e581635d195aa71da064106269af6b46376d8b4fa4928c",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "2ad7c17cf6b1fef66982ff7e703c4f0f6ab3dd496da896a23761b4ed2bdbcc69",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
@@ -1360,7 +1360,7 @@
     "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py": "10eef03fd4b6f7cf0ffb8a34020a88de5f3f52362911b16622f60b6f2b5a2721",
     "packages/exploit_feasibility/tests/test_bugfixes.py": "27cdee104356ad4652b44ce0213f4b99887924e99334ec5db05e462384fbf321",
     "packages/llm_analysis/tests/test_patch_gate_beside_config.py": "e6447b075faa43efb52c89af0bc2496c812c6f47854bb6ec7c53b5ebd1ab7934",
-    "core/testing/fresh_process.py": "65194df4170f7b22dfb0beb6c7cef90ba1aa8d84818b97767b9109030e658286",
+    "core/testing/fresh_process.py": "1cd8b3fc095917983b1e8ae3e2623a34dc756578f5a88c540f639266b5f1ce01",
     "core/analysis/tests/test_r2_edges_beside_config.py": "61aaf9398363d5ae4f08b6c0877bf3d1d50bf435b8b0a4f68519a205e1ef806c",
     "packages/fuzzing/tests/test_afl_probe_beside_config.py": "97208d19e9ce0c0ae25670bf76c84434ab9579c79ba9c8a6f73a6605554ccacb",
     "core/audit/tests/test_tool_launches_beside_config.py": "e5d86b39892d461ef79b65c2f582f8dae5467e14436f18770c25f72b4a63ce33",
@@ -1372,7 +1372,7 @@
     "packages/autonomous/tests/test_exploit_validator_sandbox.py": "2a158cee3a03118ef0c168141577ea05892efee7ace19fd22e13f00434ad394d",
     "packages/llm_analysis/tests/test_exploit_verify_mitigation.py": "3daf6889d867355bd026fc1da54e603d4f75c0e46c0c51cc26155a503a128db6",
     "core/inventory/tests/test_corpora_tools_beside_config.py": "de6a7d923feec4c25611f368350fa69184b06ee1e2069bec8b89a00414a1a0e5",
-    "core/testing/tests/test_credential_free_process.py": "aa37017c197e0e4f84fde8f4879b503a65ef4f85b15c1016f45a308f3e05e2c1",
+    "core/testing/tests/test_credential_free_process.py": "097145e651bd959bb08b99c562322b36717124b31c04596eec34cf025b81cfd1",
     "core/audit/tests/test_generation_import_order.py": "e39ce246d634b1e925ab2aa64f8e8fba3fba7bbb9a7f6e94e4db4d00b4bad48e",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
     "core/sandbox/tests/test_proxy_beside_live_keys.py": "677517ff35bc0dc54480f8de86f834d7593ff76d76f55210a0c0d2e30496cb7b",
@@ -1386,7 +1386,9 @@
     "core/testing/record_account.py": "3d034c8519a6c0b3aae3e156c269508cdf614d52b5a07858483cf908f7288eaf",
     "core/testing/tests/test_key_metadata_shared_fixtures.py": "cf7f6399ace117030c123cb05cb1088912fac5d0fb5741271249cbe10f3dbb8f",
     "packages/codeql/tests/test_cache_key_after_launch.py": "39bc2faa19df016ef5d8fa19d616f0cdcafdc69b14b23f3a04b4bf83a25f9c8b",
-    "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286"
+    "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
+    "core/audit/tests/test_journal_key_before_codeql_build.py": "429c07d09da288563d38736eb6c0403d409252575048e924286b534d89e58267",
+    "core/startup/tests/test_journal_registration_cli.py": "b518f9d5190c8880c3400dd466146aa22b06afa609cf21043152e871f44cc9ab"
   },
   "sites": [
     {
@@ -55972,6 +55974,102 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Replace the CodeQL agent child with a fixed python -c stub that prints one line and exits, and pass every other launch through unchanged; no CodeQL, signing key or provider is involved."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "_start",
+      "signature": "120e66e40e83e5b00afa878d0d1923e0c34085d769a1e2a27732a3121a83b234",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real audit command in a fresh process with a planted models config, data home and target; its build is one owned sandboxed child and its pipeline stops at the first journal row."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "test_another_new_key_is_still_refused",
+      "signature": "88c94414c548fcb543e3f84876999411d028405077c956a3fe9ed9857e51e1f3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned audit launch helper to check that another new key stays refused during and after the build."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "test_failed_preparation_stops_the_audit_before_the_build",
+      "signature": "88c94414c548fcb543e3f84876999411d028405077c956a3fe9ed9857e51e1f3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned audit launch helper to check that a failed preparation stops the audit before any build."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "test_key_is_prepared_and_protected_before_the_build",
+      "signature": "2a071af122b3f43ec0049a38f9fa1a7eaa6f20315bceffa87166dce83fbcc945",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned audit launch helper to check that the key is prepared first and hidden from the build's child."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "test_two_audit_processes_prepare_before_their_builds",
+      "signature": "f31dd2b344dd05012fe430f8e6bd337b44555b32dcae5a23854f2acfe05c8c69",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned audit launch helper to check that two audit processes prepare before their builds."
+    },
+    {
+      "path": "core/audit/tests/test_journal_key_before_codeql_build.py",
+      "scope": "test_two_audits_in_one_process_prepare_before_their_builds",
+      "signature": "f4ac4082dfba31d2d009054f3f85dbb410db00de2c0c149cdd827ff52602f8e9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned audit launch helper to check that two audits in one process prepare before their builds."
+    },
+    {
+      "path": "core/startup/tests/test_journal_registration_cli.py",
+      "scope": "Account.record",
+      "signature": "ccd6291cdd5ab911ba3d9a864f0aa72a4beec7fe74de689029369c30aea043ca",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed Account.run owner in this file for one real record call."
+    },
+    {
+      "path": "core/startup/tests/test_journal_registration_cli.py",
+      "scope": "Account.run",
+      "signature": "a566bf3a8fe114bfb60f1f2fdde5094b0641d4a6b905e5eafae686c2ae5c01ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real raptor-audit CLI on a temporary stand-in account home with planted folders, through the reviewed test-account child entry; bounded, no provider, no network, never the real account."
+    },
+    {
+      "path": "core/startup/tests/test_journal_registration_cli.py",
+      "scope": "Terminal.__init__",
+      "signature": "680392421eb0eb039394b600a2a63da65580c5a391f06cd531f2f0c4fe79c38a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real register command on a test-owned pseudo-terminal and stand-in account, to answer or interrupt its question; closed by the fixture."
+    },
+    {
+      "path": "core/startup/tests/test_journal_registration_cli.py",
+      "scope": "account",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Fixture: build one temporary stand-in account and hand out the reviewed Account owner."
+    },
+    {
+      "path": "core/testing/tests/test_credential_free_process.py",
+      "scope": "test_lane_entry_applies_only_in_a_lane_without_mounts",
+      "signature": "8afc9208769d6d7f3e6f5ed029b64c08f4a31129f8923ec9c5aa8b8caca55080",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed owned-suite runner to check that a lane entry applies only in a lane without mounts."
+    },
+    {
+      "path": "core/testing/tests/test_credential_free_process.py",
+      "scope": "test_lane_entry_does_not_admit_a_marked_test",
+      "signature": "79176e910d793147b2c856d60731699296d0cca76d0ef0abebbe42c6b1deee6f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed owned-suite runner to check that a lane entry does not admit a marked test."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
