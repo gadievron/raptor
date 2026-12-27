@@ -1,6 +1,7 @@
 """A refused key creation leaves no empty key file, and removes nothing else."""
 
 import os
+import signal
 import sys
 
 import pytest
@@ -86,3 +87,22 @@ def test_failed_removal_does_not_hide_the_refusal(load, monkeypatch):
     with pytest.raises(mac_key.ExistingKeyRefused) as caught:
         load()
     assert "could not be removed" in caught.value.__notes__[0]
+
+
+def test_interrupted_registration_leaves_no_file(load, monkeypatch):
+    monkeypatch.setattr(mac_key, "_normal_register_consumed_key",
+                        lambda path, fd: signal.raise_signal(signal.SIGINT))
+    with pytest.raises(KeyboardInterrupt):
+        load()
+    assert os.listdir(load.path.parent) == []
+
+
+def test_file_with_content_is_kept(load, monkeypatch):
+    def fill_then_refuse(path, fd):
+        os.write(fd, b"K" * 32)
+        raise mac_key.ExistingKeyRefused("refused")
+
+    monkeypatch.setattr(mac_key, "_normal_register_consumed_key", fill_then_refuse)
+    with pytest.raises(mac_key.ExistingKeyRefused):
+        load()
+    assert load.path.read_bytes() == b"K" * 32
