@@ -2,6 +2,7 @@
 import ast
 import copy
 from functools import lru_cache
+import inspect
 import itertools
 import importlib
 from contextlib import contextmanager
@@ -271,6 +272,20 @@ def _fixture(file, name, namespace):
     return namespace[name]
 
 
+def _home_root(home, tmp_path):
+    """Give the fixture tmp_path, or a factory that allocates inside it."""
+    if "tmp_path" in inspect.signature(home).parameters:
+        return tmp_path
+
+    class Factory:
+        @staticmethod
+        def mktemp(name):
+            (tmp_path / name).mkdir()
+            return tmp_path / name
+
+    return Factory
+
+
 def _calls(spec):
     return list(dict.fromkeys(ast.unparse(n.func) for n in ast.walk(ast.parse(spec["condition"], mode="eval")) if isinstance(n, ast.Call)))
 
@@ -377,7 +392,7 @@ def test_native_probe_home_restores_inherited_state(file, inherited, exit_mode, 
         caught = None
         try:
             with pytest.MonkeyPatch.context() as scope:
-                home(tmp_path, scope)
+                home(_home_root(home, tmp_path), scope)
                 for key in _KEYS:
                     directory = Path(os.environ[key])
                     assert directory.is_dir() and directory.is_relative_to(tmp_path / "live-tool-state")
