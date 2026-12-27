@@ -101,6 +101,11 @@ _DIR_PREFIXES = (
     # Native installation-namespace probe; TemporaryDirectory normally
     # removes it, but SIGKILL/OOM can strand the probe's scratch tree.
     "raptor-native-ns-probe-",
+    # Working directories of short-lived tool, version and corpus-tool
+    # runs; TemporaryDirectory cleans them, a killed run leaves one behind.
+    "raptor-probe-",
+    "raptor-corpus-tool-",
+    "raptor-semgrep-version-",
     "raptor-llm-",
     "raptor-cc-cwd-",
     "raptor-joern-ws-",
