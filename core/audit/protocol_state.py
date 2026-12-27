@@ -456,7 +456,10 @@ def _invariant_receipt(
             break
         else:
             continue
-        provenance = str(entry.get("provenance") or "")
+        raw_provenance = entry.get("provenance")
+        if not isinstance(raw_provenance, str):
+            continue
+        provenance = str(raw_provenance or "")
         if provenance in ("", "llm_prior"):
             continue
         if not entry.get("receipt"):
