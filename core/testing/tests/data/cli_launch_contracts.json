@@ -1346,7 +1346,7 @@
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
     "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
-    ".github/scripts/tests/test_console_gate_source.py": "bbdbe6dc7938b5a4c23ad9554975c0f18c62dc0db102473f07b5be22702591f1",
+    ".github/scripts/tests/test_console_gate_source.py": "710e07cf4e6372e8997af60ad8891878c095d01a510efbd9010b852c5daa25d7",
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "2fd75ca07b7eb9bea69e4b5d3151f51cc0cf2e02a11ea5e4960f246d0093fbf0",
@@ -53482,35 +53482,11 @@
     },
     {
       "path": ".github/scripts/tests/test_console_gate_source.py",
-      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper.genuine_namespace",
-      "signature": "f86075370b01319566cfe894db802334f87bcc15255238597246d9b40b3872c4",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Execute the fixed installed console_audit.py in a fresh runpy namespace, retaining actual detector functions and source origins. Only its local subprocess transport is replaced by the owned Git-response seam; no audited target package executes and no kernel/native authority is claimed."
-    },
-    {
-      "path": ".github/scripts/tests/test_console_gate_source.py",
       "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Execute only the fixed installed console checker in an unpublished private module object with an import facade. Preserve exact original exception identities and caller sys.path/argv; audited fixture source remains inert."
-    },
-    {
-      "path": ".github/scripts/tests/test_console_gate_source.py",
-      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
-      "signature": "96223f60e33bcb60cff0a94840334a0e10b42c56c8e7cf713149ec42df553b1c",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Obtain the genuine installed detector namespace through the reviewed local helper before invoking the checker. The test owns only Git-response and import-observation seams; no process/native grant or fake eligibility."
-    },
-    {
-      "path": ".github/scripts/tests/test_console_gate_source.py",
-      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper.installed_source",
-      "signature": "96223f60e33bcb60cff0a94840334a0e10b42c56c8e7cf713149ec42df553b1c",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "The private runpy facade checks its path equals the installed detector, propagates original load failures, and calls the reviewed genuine_namespace helper. No global runpy, import-state or process eligibility replacement."
     },
     {
       "contract": "owned-in-process",

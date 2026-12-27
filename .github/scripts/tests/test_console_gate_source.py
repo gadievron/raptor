@@ -3,13 +3,14 @@
 import builtins
 import importlib.util
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "check_console_chokepoint.py"
@@ -53,7 +54,15 @@ def test_console_gate_preserves_import_state_and_uses_installed_helper(tmp_path,
         return subprocess.CompletedProcess(command, 0, stdout=raw, stderr=b"")
 
     def genuine_namespace():
-        namespace = runpy.run_path(str(AUDIT))
+        with fresh_module_tree("console_audit"):
+            with patch.object(sys, "path", [str(AUDIT.parent), *sys.path]):
+                installed = importlib.import_module("console_audit")
+            if installed.__file__ is None or Path(installed.__file__).resolve() != AUDIT.resolve():
+                raise ImportError("Console detector belongs to a different source tree")
+            if (installed.__spec__ is None or installed.__spec__.origin is None
+                    or Path(installed.__spec__.origin).resolve() != AUDIT.resolve()):
+                raise ImportError("Console detector has a foreign import origin")
+            namespace = vars(installed)
         function = namespace["_runtime_console_offences"]
         assert Path(function.__code__.co_filename).resolve() == AUDIT
         assert function.__globals__["_candidates"].__globals__ is function.__globals__
