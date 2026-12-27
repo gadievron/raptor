@@ -350,7 +350,9 @@ def _invariant_receipt(
     for entry in (domain_model or {}).get("invariants") or []:
         if not isinstance(entry, dict):
             continue
-        statement = str(entry.get("statement") or "")
+        statement = entry.get("statement")
+        if not isinstance(statement, str):
+            continue
         if not bounded.search(_STATE_WHITESPACE_RE.sub("", statement)):
             continue
         provenance = str(entry.get("provenance") or "")
@@ -1461,7 +1463,9 @@ def run_protocol_state_prepass(
                 break
             if not isinstance(entry, dict):
                 continue
-            statement = str(entry.get("statement") or "")
+            statement = entry.get("statement")
+            if not isinstance(statement, str):
+                continue
             cands = extract_invariants(statement)
             if len(cands) != 1:
                 continue
