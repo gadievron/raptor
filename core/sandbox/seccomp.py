@@ -240,6 +240,7 @@ _OBSERVE_EXTRA_TRACE_SYSCALLS = (
 
 
 # libseccomp comparison ops (scmp_compare)
+_SCMP_CMP_NE = 1         # not equal: arg != datum_a (raw u64)
 _SCMP_CMP_EQ = 4         # equal to: arg == datum_a
 _SCMP_CMP_GE = 5         # greater or equal: arg >= datum_a (raw u64)
 
@@ -397,9 +398,9 @@ _SECCOMP_BLOCK_UNLESS_DEBUG = (
 # wall. So the deny keys on the write wall itself, not just the read
 # posture: any lane promising "writes confined to these paths" gets
 # it, trusted read-everywhere lanes included (macOS parity — seatbelt
-# denies ipc-sysv* on every hardened-profile build). Nothing in the
-# sandboxed tool population uses SysV IPC (POSIX shm is open()-based
-# and Landlock-governed), so an IPC-namespaced or wall-confined
+# denies ipc-sysv* on every hardened-profile build). Of the sandboxed
+# tools only AFL++ uses SysV IPC, and it has its own carve-out below
+# (POSIX shm is open()-based and Landlock-governed), so any other
 # child loses nothing it should have. The legacy `ipc` multiplexer
 # rides along — on arches that kept it (s390x) it wraps the whole
 # family in one syscall whose real arguments live in user memory;
@@ -412,6 +413,30 @@ _SECCOMP_BLOCK_SYSV_IPC = (
     "semget", "semop", "semtimedop", "semctl",
     "ipc",  # legacy multiplexer: one syscall wraps the whole family
 )
+
+# The one carve-out from that family (``private_sysv_shm``). AFL++ hands
+# its coverage map to the target through a System V segment and has no
+# other transport in the packaged Linux builds, so a wholesale deny stops
+# afl-fuzz and afl-showmap before the first execution. Only the exact
+# operations that hand-off needs are admitted, and the rest of the family
+# keeps its EPERM:
+#
+#   shmget  only with key IPC_PRIVATE (0): a new segment, never a lookup
+#           of an existing one by key;
+#   shmctl  only IPC_RMID (0): no IPC_STAT/SHM_INFO listing, no IPC_SET;
+#   shmat, shmdt  by id, unfiltered (ids are namespace-scoped).
+#
+# A BPF filter cannot see which IPC namespace it runs in, so this is safe
+# only behind a private one. ``_spawn.run_sandboxed`` is the only builder
+# that passes the flag, and its child proves the namespace before exec.
+# The value is the argument index that must be zero, or None for no
+# argument condition.
+_SECCOMP_PRIVATE_SYSV_SHM = {
+    "shmget": 0,
+    "shmctl": 1,
+    "shmat": None,
+    "shmdt": None,
+}
 
 # Escape-primitive subset that stays HARD-DENIED (SCMP_ACT_ERRNO)
 # even under audit mode. Audit mode exists to OBSERVE what a workload
@@ -840,6 +865,7 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                           block_ns_creation: bool = False,
                           deny_fd_exec: bool = False,
                           deny_sysv_ipc: bool = False,
+                          private_sysv_shm: bool = False,
                           deny_metadata_mutation: bool = False,
                           allow_mode_changes: bool = False):
     """Create a preexec_fn that installs the seccomp filter for `profile`.
@@ -964,6 +990,11 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
     audit mode too — cross-process shared-memory access against
     same-UID host processes is an escape primitive, not an
     observable.
+
+    ``private_sysv_shm=True`` narrows that deny for a child whose private
+    IPC namespace the caller has proved: see _SECCOMP_PRIVATE_SYSV_SHM.
+    It never lifts msg*/sem*/``ipc`` and has no effect on a filter that
+    does not carry the SysV deny.
 
     FRIDA-PROFILE CARVE-OUT (threat model, stated): under
     ``profile == "frida"`` the memfd_create arm is NOT installed; the
@@ -1579,9 +1610,22 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                 for _si_name, _si_num in sysv_ipc_syscalls:
                     if _si_num < 0:
                         continue
-                    null_args = ctypes.POINTER(_ScmpArgCmp)()
+                    _si_count = 0
+                    _si_args = ctypes.POINTER(_ScmpArgCmp)()
+                    if (private_sysv_shm
+                            and _si_name in _SECCOMP_PRIVATE_SYSV_SHM):
+                        _si_zero = _SECCOMP_PRIVATE_SYSV_SHM[_si_name]
+                        if _si_zero is None:
+                            continue
+                        # Deny unless the argument is exactly zero. The
+                        # compare is 64-bit, so junk in the upper half of
+                        # an int argument is refused, never admitted.
+                        _si_count = 1
+                        _si_args = (_ScmpArgCmp * 1)(_ScmpArgCmp(
+                            arg=_si_zero, op=_SCMP_CMP_NE,
+                            datum_a=0, datum_b=0))
                     ret = lib.seccomp_rule_add_array(
-                        ctx, hard_deny, _si_num, 0, null_args,
+                        ctx, hard_deny, _si_num, _si_count, _si_args,
                     )
                     if ret < 0:
                         _os_write(2, b"sandbox: seccomp SysV IPC rule"

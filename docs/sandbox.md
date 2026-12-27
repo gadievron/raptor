@@ -496,6 +496,12 @@ that fixes the denial, never `$HOME` itself. Paths are validated at
 parse time; the flags are rejected alongside `--sandbox none` /
 `--no-sandbox` (no allowlist to extend).
 
+**Shared memory:** System V shared memory is denied in every sandbox that
+confines the filesystem. AFL++ needs it, so the AFL++ launches alone may use
+new private segments (`shmget` with `IPC_PRIVATE`, `shmat`, `shmdt` and
+`IPC_RMID`), and only in the namespace backend, whose child first proves that
+it has its own IPC namespace. Other backends refuse the launch.
+
 **Tool visibility:** the mount-namespace sandbox bind-mounts a fixed
 set of system dirs; a tool installed anywhere else (`~/.local/bin/`,
 `/opt/homebrew/bin/`) would be invisible (exit 127). The sandbox retries

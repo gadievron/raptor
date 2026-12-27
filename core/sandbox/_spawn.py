@@ -410,6 +410,24 @@ def _pipe_readable_until(fd: int, deadline: float) -> bool:
             continue
 
 
+def _ipc_ns_identity() -> tuple[int, int]:
+    """This process's IPC namespace. Raises OSError when unreadable."""
+    st = os.stat("/proc/self/ns/ipc")
+    return st.st_dev, st.st_ino
+
+
+def _require_private_ipc_ns(caller_ipc_ns: tuple[int, int]) -> None:
+    """Refuse unless this child has left ``caller_ipc_ns``.
+
+    System V ids and keys are resolved in the current IPC namespace only,
+    so this is what keeps an admitted shmat() away from host segments.
+    """
+    if _ipc_ns_identity() == caller_ipc_ns:
+        msg = ("private System V shared memory needs an IPC namespace "
+               "separate from the caller's")
+        raise RuntimeError(msg)
+
+
 def _write_setup_status(fd: int, category: bytes, reason: str = "") -> None:
     """Fork-safe write of a typed setup-failure status to the exec-status
     pipe.
@@ -2841,6 +2859,7 @@ def run_sandboxed(
     require_fresh_procfs: bool = False,
     key_private_procfs: bool = False,
     pidns_attest: bool = False,
+    private_sysv_shm: bool = False,
     landlock_required: bool = True,
     proxy_unix_socket: str | None = None,
     proxy_forwarder_port: int | None = None,
@@ -2863,6 +2882,11 @@ def run_sandboxed(
     the child's mountinfo). Mount-ns lane only; the mountless and
     skip_mount_ns lanes have no private root to stage into and ignore
     both.
+
+    private_sysv_shm: admit private System V shared memory (see
+    seccomp._SECCOMP_PRIVATE_SYSV_SHM) for a restricted-reads child. The
+    child proves it left the caller's IPC namespace before it can exec;
+    without that proof the launch aborts (status byte 'C').
 
     pidns_attest: opt-in pid-ns quiescence attestation. The in-ns init
     reports over a private pipe whether any process beyond the
@@ -3017,6 +3041,18 @@ def run_sandboxed(
         raise SandboxSetupError("live key exec custody is unavailable") from error
     _minimal_procfs = False
     _bridge_proxy_env: dict[str, str] = {}
+    _caller_ipc_ns = None
+    if private_sysv_shm:
+        if not restrict_reads or seccomp_profile != "full":
+            raise SandboxSetupError(
+                "private System V shared memory is only available to a "
+                "restricted-reads launch under the full seccomp profile")
+        try:
+            _caller_ipc_ns = _ipc_ns_identity()
+        except OSError as error:
+            raise SandboxSetupError(
+                "the caller's IPC namespace cannot be identified, so private "
+                "System V shared memory cannot be isolated from it") from error
     if _key_launch_exclusions and (not restrict_reads or not landlock_required):
         raise SandboxSetupError("live keys require enforced read-restricted Landlock")
     if _key_launch_exclusions:
@@ -4047,6 +4083,7 @@ def run_sandboxed(
                 # memfd_create — consented instrumentation; see
                 # _make_seccomp_preexec's carve-out.)
                 deny_fd_exec=bool(restrict_reads),
+                private_sysv_shm=private_sysv_shm,
                 deny_metadata_mutation=_require_key_metadata,
                 allow_mode_changes=_allow_mode_changes,
             )
@@ -4449,6 +4486,13 @@ def run_sandboxed(
             _scrub_env_image_values(_env_image_scrub_names)
 
             os.unshare(ns_flags)
+            if _caller_ipc_ns is not None:
+                # Before the filter that relies on it is installed, and
+                # reported as 'C' so the parent fails the launch instead
+                # of trying a lane that shares the caller's namespace.
+                _status_step = b"C"
+                _require_private_ipc_ns(_caller_ipc_ns)
+                _status_step = b"U"
 
             # Step 3.5: bring lo up in the fresh netns. A new netns has
             # loopback DOWN — bind() works but self-connect fails

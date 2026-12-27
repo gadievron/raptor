@@ -1351,6 +1351,29 @@ _LANE_TIERS: "dict[str, _tiers.ContainmentTier]" = {
     "Landlock-only subprocess": _tiers.ContainmentTier.LANDLOCK_ONLY,
 }
 
+#: Lanes whose child always gets its own IPC namespace (_spawn unshares
+#: CLONE_NEWIPC and proves it before exec).
+_PRIVATE_IPC_LANES = frozenset({
+    "mount-ns spawn", "mountless namespace backend"})
+
+
+def _require_private_ipc_lane(lane: str, detail: str,
+                              cause: BaseException | None) -> None:
+    """Refuse a ``private_sysv_shm`` call on a lane sharing the host's IPC."""
+    if lane in _PRIVATE_IPC_LANES:
+        return
+    raise _errors.SandboxSetupError(
+        "this command needs System V shared memory (AFL++ keeps its "
+        "coverage map there), and the sandbox allows that only in a private "
+        f"IPC namespace. The {lane} lane shares the host's"
+        + (f" ({detail})" if detail else "") + ".",
+        "Enable unprivileged user namespaces so the namespace backend can "
+        "engage; `raptor doctor` reports what is missing. System shared "
+        "memory limits are not the problem, so afl-system-config will not "
+        "help.",
+    ) from cause
+
+
 #: Per-file /etc grants substituted for the wholesale "/etc" read grant
 #: under ``omit_etc_reads=True``: what the dynamic loader and TLS stacks
 #: need to run a tool, and nothing that names the host or its users.
@@ -4515,6 +4538,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # the result attribute off, which reads as unattested —
         # consumers requiring attestation refuse those lanes by design.
         _pidns_attest = bool(kwargs.pop("pidns_attest", False))
+        # AFL++ passes its coverage map in a System V segment. The spawn
+        # backend admits that behind a proven private IPC namespace; every
+        # other seccomp lane shares the host's, so _dispatch_floor_check
+        # refuses the call there instead of widening the filter.
+        _private_sysv_shm = bool(kwargs.pop("private_sysv_shm", False))
         # Kept separate from require_fresh_procfs: the operator's degraded
         # untrusted opt-in relaxes the fresh-procfs requirement, but it must
         # not erase the fact that the workload is untrusted. The waived
@@ -5008,6 +5036,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 # the typed refusal propagate unchanged.
                 _note_floor_refusal(_floor_exc)
                 raise
+            if _private_sysv_shm and seccomp_profile and not effectively_disabled:
+                _require_private_ipc_lane(lane, detail, cause)
             if (_landlock_tolerated
                     and _floor_source not in _tiers.CONSENT_FLOOR_SOURCES
                     and delivered <= _tiers.ContainmentTier.NS_NOMOUNT
@@ -7017,6 +7047,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 inherit_netns=_inherit_netns,
                                 skip_pid_ns=_skip_pid_ns,
                                 pidns_attest=_pidns_attest,
+                                private_sysv_shm=(
+                                    _private_sysv_shm
+                                    and not effectively_disabled),
                                 skip_mount_ns=skip_mount,
                                 # The ported ns-only mode hard-requires
                                 # the fresh procfs mount ('F' fail-

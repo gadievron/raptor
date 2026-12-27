@@ -3,6 +3,7 @@
 
 import logging
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -520,7 +521,11 @@ class TestSandboxedCampaign:
         assert crashes == 0
         assert len(calls) == 2
         for cmd, kwargs in calls:
-            assert Path(cmd[0]).name == "afl-fuzz"
+            # AFL's own settings are bound in argv ahead of the tool.
+            assert cmd[:2] == ["/bin/sh", "-c"]
+            assert Path(cmd[cmd.index("--") + 1]).name == "afl-fuzz"
+            assert "AFL_NO_AFFINITY=1" in cmd[:cmd.index("--")]
+            assert kwargs["private_sysv_shm"] is (sys.platform == "linux")
             assert kwargs["block_network"] is True
             assert kwargs["target"] == str(runner.output_dir)
             assert kwargs["output"] == str(runner.output_dir)

@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 
 # _run_probe, _run_trusted: RAPTOR-chosen tool probes only (afl-fuzz --help
@@ -135,6 +136,26 @@ from packages.fuzzing.env_hygiene import scrub_identity_env  # noqa: E402
 from packages.fuzzing.output_hygiene import strip_terminal_controls  # noqa: E402
 
 
+def _bind_tool_env(cmd: list[str], env: dict) -> list[str]:
+    """Run ``cmd`` with AFL++'s own settings exported for that one exec.
+
+    Launches beside a live credential keep only allowlisted environment
+    names, so ``AFL_*`` and ``ASAN_OPTIONS`` in ``env`` are dropped there:
+    AFL_PATH (binary-only tracers), the fork server timeout and the ASAN
+    memory cap would silently vanish. Bind these non-secret values in argv
+    and leave the credential filter intact. They are positional arguments,
+    never shell text.
+    """
+    bound = [f"{name}={value}" for name, value in env.items()
+             if name.startswith("AFL_") or name == "ASAN_OPTIONS"]
+    if not bound:
+        return list(cmd)
+    return ["/bin/sh", "-c",
+            'while [ "$1" != -- ]; do export "$1"; shift; done; '
+            'shift; exec "$@"',
+            "sh", *bound, "--", *cmd]
+
+
 class _SandboxedAFLInstance:
     """One afl-fuzz instance: a blocking ``core.sandbox.run`` call on a
     supervising thread.
@@ -221,11 +242,12 @@ class _SandboxedAFLInstance:
                     extra["rootfs"] = str(self.rootfs)
                 fresh_procfs = untrusted_fresh_procfs_required()
                 self.result = _sandbox_run(
-                    self.cmd,
+                    _bind_tool_env(self.cmd, self.env),
                     block_network=True,
                     require_fresh_procfs=fresh_procfs,
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
+                    private_sysv_shm=sys.platform == "linux",
                     target=str(self.output_dir),
                     output=str(self.output_dir),
                     readable_paths=self.readable_paths,
@@ -1701,6 +1723,23 @@ class AFLRunner:
         if (
             "shmget() failed" in lowered
             or "shmat() failed" in lowered
+        ) and "operation not permitted" in lowered:
+            # EPERM is never a limit: too-small limits give EINVAL, ENOSPC
+            # or ENOMEM. afl-fuzz prints its afl-system-config advice for
+            # every shmget() failure, so do not repeat it here.
+            logger.error("=" * 70)
+            logger.error("AFL SHARED MEMORY BLOCKED BY THE SANDBOX")
+            logger.error("=" * 70)
+            logger.error(
+                "The sandbox refused the System V shared memory AFL++ keeps "
+                "its coverage map in. This is not a system limit, and "
+                "afl-system-config will not change it. Please report it "
+                "with the instance logs."
+            )
+            logger.error("=" * 70)
+        elif (
+            "shmget() failed" in lowered
+            or "shmat() failed" in lowered
             or "no space left on device" in lowered
             or "cannot allocate memory" in lowered
         ):
@@ -2084,6 +2123,7 @@ class AFLRunner:
                     require_fresh_procfs=fresh_procfs,
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
+                    private_sysv_shm=sys.platform == "linux",
                     target=str(self.output_dir),
                     output=str(self.output_dir),
                     readable_paths=readable_paths,

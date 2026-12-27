@@ -77,7 +77,9 @@ python3 raptor.py fuzz --binary /path/to/project --fuzz-target com.example.Parse
 
 ## macOS Shared Memory Fix
 
-If fuzzing fails with "shmget() failed", run:
+On macOS only, if fuzzing fails with "shmget() failed", run the command below.
+On Linux this error is not a system limit: the sandbox blocks shared memory
+unless it has a private IPC namespace, so read RAPTOR's own message instead.
 ```bash
 sudo afl-system-config
 ```

@@ -755,6 +755,11 @@ def run_sandboxed(cmd: list[str], *,
                   # profile). macOS sandbox-exec doesn't use mount-ns;
                   # accepted + ignored for signature parity.
                   skip_mount_ns=False,
+                  # private_sysv_shm: Linux-only. macOS has no IPC
+                  # namespace to prove; context.py refuses the request
+                  # before this backend and Seatbelt keeps ipc-sysv*
+                  # denied.
+                  private_sysv_shm=False,
                   # require_fresh_procfs: Linux-only — makes the
                   # pid-ns-local /proc mount mandatory (abort instead
                   # of host-procfs degrade). macOS has no procfs;
