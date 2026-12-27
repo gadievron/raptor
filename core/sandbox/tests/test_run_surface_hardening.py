@@ -27,6 +27,7 @@ from unittest.mock import patch
 
 import pytest
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -91,7 +92,7 @@ class TestCaptureCeiling(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240,
                     "cpu_seconds": 300},
-            readable_paths=None, allowed_tcp_ports=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True, allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=120,
             capture_output=True, text=False,
@@ -129,7 +130,7 @@ class TestCaptureCeiling(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240,
                     "cpu_seconds": 300},
-            readable_paths=None, allowed_tcp_ports=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True, allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=120,
             capture_output=True, text=False,

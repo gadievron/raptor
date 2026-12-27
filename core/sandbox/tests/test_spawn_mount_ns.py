@@ -50,6 +50,7 @@ import tempfile  # noqa: E402
 import unittest  # noqa: E402
 from pathlib import Path  # noqa: E402
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -151,9 +152,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
-            seccomp_profile=None,
+            seccomp_profile="full",
             seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             capture_output=True, text=True,
@@ -182,9 +183,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             capture_output=True, text=True,
         )
@@ -206,9 +207,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             capture_output=True, text=True,
         )
@@ -245,9 +246,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
                 nproc_limit=1024,
                 limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
                 writable_paths=[self.tmp.name, "/tmp"],
-                readable_paths=None,
+                readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
-                seccomp_profile=None, seccomp_block_udp=False,
+                seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=15,
                 capture_output=True, text=True,
             )
@@ -284,9 +285,11 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
             # One file under the target bind, one duplicate, and the
             # parent dir under the same bind — every shape that used
             # to hit the O_EXCL stub open.
-            readable_paths=[str(helper), str(helper), str(helper.parent)],
+            readable_paths=[*SYSTEM_READ_PATHS, str(helper), str(helper),
+                            str(helper.parent)],
+            restrict_reads=True,
             allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             capture_output=True, text=True,
         )
@@ -321,9 +324,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             capture_output=True, text=True,
         )
@@ -377,9 +380,9 @@ class TestRunSandboxedSmokeTest(unittest.TestCase):
                 limits={"memory_mb": 0, "max_file_mb": 10240,
                         "cpu_seconds": 300},
                 writable_paths=[self.tmp.name, "/tmp"],
-                readable_paths=None,
+                readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
-                seccomp_profile=None, seccomp_block_udp=False,
+                seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=15,
                 capture_output=False, text=False,
             )

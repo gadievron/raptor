@@ -39,6 +39,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 from core.sandbox.tests.capability import (  # noqa: E402
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -66,9 +67,10 @@ def _run(cmd, *, target, output, readable_paths, writable_paths):
         nproc_limit=1024,
         limits=dict(_LIMITS),
         writable_paths=writable_paths,
-        readable_paths=readable_paths,
+        readable_paths=[*SYSTEM_READ_PATHS, *(readable_paths or ())],
+        restrict_reads=True,
         allowed_tcp_ports=None,
-        seccomp_profile=None, seccomp_block_udp=False,
+        seccomp_profile="full", seccomp_block_udp=False,
         env=None, cwd=None, timeout=15,
         capture_output=True, text=True,
     )

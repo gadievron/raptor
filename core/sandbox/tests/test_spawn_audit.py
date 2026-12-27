@@ -34,7 +34,7 @@ from core.sandbox import (
 )
 from core.sandbox import tracer as tracer_mod
 from core.sandbox._spawn import run_sandboxed
-from core.sandbox.tests.capability import requires_landlock, requires_userns
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS, requires_landlock, requires_userns
 
 # One pytestmark assignment only: a second module-level assignment
 # REBINDS the name and silently drops earlier marks (this module once
@@ -102,7 +102,7 @@ class TestAuditPreflightDecision:
                 ["true"],
                 target="/tmp", output="/tmp",
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -146,7 +146,7 @@ class TestAuditPreflightDecision:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -190,7 +190,7 @@ class TestAuditPreflightDecision:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -218,7 +218,7 @@ class TestAuditModeRequiresRunDir:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -248,7 +248,7 @@ class TestAuditModeBasicFlow:
             ["true"],
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
-            writable_paths=[str(tmp_path)], readable_paths=None,
+            writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=10,
@@ -291,15 +291,15 @@ class TestAuditModeBasicFlow:
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
             writable_paths=[str(tmp_path)],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
             audit_mode=True, audit_run_dir=str(run_dir),
             # verbose=True so /etc/hostname (in the system allowlist)
             # still gets logged. Filtered audit would correctly drop
-            # it because under restrict_reads=False, that read
-            # wouldn't have been blocked anyway.
+            # it: /etc is granted, so enforcement would not have
+            # blocked that read anyway.
             audit_verbose=True,
         )
         # Target should run to completion.
@@ -359,7 +359,7 @@ class TestAuditModeBasicFlow:
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
             writable_paths=[str(tmp_path)],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
@@ -433,7 +433,7 @@ class TestAuditModeBasicFlow:
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
             writable_paths=[str(tmp_path)],
-            readable_paths=None,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=15,
@@ -501,7 +501,7 @@ for _ in range(3):
             ["/usr/bin/python3", "-c", code],
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
-            writable_paths=[str(tmp_path)], readable_paths=None,
+            writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=20,
@@ -758,7 +758,7 @@ class TestAuditModeDegradesWhenPtraceBlocked:
             ["true"],
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
-            writable_paths=[str(tmp_path)], readable_paths=None,
+            writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=10,

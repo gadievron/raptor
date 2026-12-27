@@ -183,3 +183,10 @@ requires_network_block_backend = pytest.mark.skipif(
            "Landlock ABI v4+): the default profile's block_network=True "
            "is refused (by design) when neither deny lane can engage",
 )
+
+# The system directories core.sandbox.context grants every read-restricted
+# run, for tests that call the spawn backend directly. The backend refuses an
+# unrestricted launch while a models config exists.
+SYSTEM_READ_PATHS = tuple(
+    path for path in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc")
+    if os.path.exists(path))

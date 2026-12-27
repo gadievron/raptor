@@ -25,7 +25,7 @@ from core.sandbox import proxy as proxy_mod
 from core.sandbox import tracer as tracer_mod
 from core.sandbox._spawn import run_sandboxed
 from core.sandbox.context import sandbox
-from core.sandbox.tests.capability import requires_landlock
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS, requires_landlock
 
 pytestmark = [
     pytest.mark.skipif(
@@ -94,7 +94,7 @@ class TestBackToBackAuditSandboxes:
                     ["true"],
                     target=str(tmp_path), output=str(tmp_path),
                     block_network=False, nproc_limit=0, limits={},
-                    writable_paths=[str(tmp_path)], readable_paths=None,
+                    writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                     allowed_tcp_ports=None,
                     seccomp_profile="full", seccomp_block_udp=False,
                     env=None, cwd=None, timeout=10,
@@ -118,7 +118,7 @@ class TestAuditRunDirFailures:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -148,7 +148,7 @@ class TestAuditWithoutPtraceAvailable:
             ["true"],
             target=str(tmp_path), output=str(tmp_path),
             block_network=False, nproc_limit=0, limits={},
-            writable_paths=[str(tmp_path)], readable_paths=None,
+            writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=10,
@@ -379,7 +379,7 @@ class TestZombieReapingOnFailure:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[], readable_paths=None,
+                writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=5,
@@ -406,7 +406,7 @@ class TestZombieReapingOnFailure:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[str(tmp_path)], readable_paths=None,
+                writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=10,
@@ -670,7 +670,7 @@ class TestAuditConfigWriteFailureHandling:
                 ["true"],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=False, nproc_limit=0, limits={},
-                writable_paths=[str(tmp_path)], readable_paths=None,
+                writable_paths=[str(tmp_path)], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=10,

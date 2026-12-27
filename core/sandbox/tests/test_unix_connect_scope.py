@@ -36,6 +36,9 @@ from unittest.mock import patch
 
 import pytest
 
+from core.sandbox.landlock import check_landlock_available
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS
+
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns spawn path is Linux-only",
 )
@@ -64,7 +67,7 @@ def _scope_usable() -> bool:
 _SPAWN_DEFAULTS = dict(
     nproc_limit=1024,
     limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
-    readable_paths=None,
+    readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
     allowed_tcp_ports=None,
     seccomp_profile="full",
     seccomp_block_udp=False,
@@ -77,9 +80,10 @@ _SPAWN_DEFAULTS = dict(
     # Landlock-less kernel the backend then runs without the Landlock
     # layer instead of fail-closing the whole spawn (which would leave
     # the connect-scoping battery untested exactly on those hosts).
-    # On Landlock-capable kernels the flag is inert — the tolerance is
-    # scoped strictly to kernel absence and Landlock still engages.
-    landlock_required=False,
+    # On Landlock-capable kernels the layer is required, as it must be
+    # beside a models config: the tolerance is scoped strictly to
+    # kernel absence.
+    landlock_required=check_landlock_available(),
 )
 
 

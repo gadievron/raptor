@@ -41,19 +41,21 @@ _PROBE = """
 import os, sys, tempfile
 from core.sandbox import _spawn
 from core.sandbox.errors import SandboxSetupError
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS
 
 if not _spawn.mount_ns_available():
     print("SKIP-NO-MOUNT-NS")
     sys.exit(0)
 
+work = tempfile.mkdtemp()
 hostile = tempfile.TemporaryFile()
 hostile.close()  # fileno() now raises ValueError in the forked child
 
 try:
     _spawn.run_sandboxed(
         ["/usr/bin/true"],
-        target=None, output=None,
-        writable_paths=[], readable_paths=None,
+        target=work, output=work,
+        writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
         allowed_tcp_ports=None,
         block_network=True, nproc_limit=1024,
         limits={"memory_mb": 0, "max_file_mb": 10240,

@@ -40,6 +40,7 @@ from pathlib import Path
 
 import pytest
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -673,8 +674,9 @@ class TestPinTimeFailureNeverDegrades(unittest.TestCase):
             limits={"memory_mb": 0, "max_file_mb": 10240,
                     "cpu_seconds": 300},
             writable_paths=[out, "/tmp"],
-            readable_paths=None, allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
+            allowed_tcp_ports=None,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=30,
             capture_output=True, text=True,
         )
@@ -786,8 +788,9 @@ class TestAttackRegressionE2E(unittest.TestCase):
             limits={"memory_mb": 0, "max_file_mb": 10240,
                     "cpu_seconds": 300},
             writable_paths=[str(self.out), "/tmp"],
-            readable_paths=None, allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
+            allowed_tcp_ports=None,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=30,
             capture_output=True, text=True,
         )
@@ -906,7 +909,7 @@ class TestAttackRegressionE2E(unittest.TestCase):
             return fds
 
         kwargs = self._spawn_kwargs()
-        kwargs["readable_paths"] = [str(ghost)]
+        kwargs["readable_paths"] = [*SYSTEM_READ_PATHS, str(ghost)]
         with patch.object(_spawn, "_pin_bind_sources",
                           side_effect=pin_then_plant):
             r = run_sandboxed(
@@ -941,7 +944,7 @@ class TestAttackRegressionE2E(unittest.TestCase):
             return fds
 
         kwargs = self._spawn_kwargs()
-        kwargs["readable_paths"] = [str(ro)]
+        kwargs["readable_paths"] = [*SYSTEM_READ_PATHS, str(ro)]
         with patch.object(_spawn, "_pin_bind_sources",
                           side_effect=pin_then_swap):
             r = run_sandboxed(["cat", str(ro / "token")], **kwargs)
@@ -1164,8 +1167,9 @@ class TestBindViewGrantContractE2E(unittest.TestCase):
             limits={"memory_mb": 0, "max_file_mb": 10240,
                     "cpu_seconds": 300},
             writable_paths=[str(out), "/tmp"],
-            readable_paths=None, allowed_tcp_ports=None,
-            seccomp_profile=None, seccomp_block_udp=False,
+            readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
+            allowed_tcp_ports=None,
+            seccomp_profile="full", seccomp_block_udp=False,
             env=None, cwd=None, timeout=30,
             capture_output=True, text=True,
         )
