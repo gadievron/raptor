@@ -332,12 +332,35 @@ def _codeql_missing(metrics: dict) -> str:
     return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
 
-def _codeql_phase(enabled: bool, metrics: dict | None) -> dict:
+def _codeql_problem(metrics: dict | None) -> str:
+    """Why a CodeQL run does not count as a full scan; empty only for ``ok``.
+
+    A run that exited non-zero, or left no readable report, has no metrics.
+    """
+    if not metrics:
+        return "CodeQL failed. It has no results in this scan"
+    status = metrics.get("execution_status")
+    if status == "ok":
+        return ""
+    if status == "partial":
+        return f"CodeQL is incomplete. {_codeql_missing(metrics)}"
+    return f"CodeQL did not report success. {_codeql_missing(metrics)}"
+
+
+def _print_codeql_tick(ran: bool, metrics: dict | None) -> None:
+    """The CodeQL line of the closing "RAPTOR has autonomously" list."""
+    if ran:
+        problem = _codeql_problem(metrics)
+        print(f"   ⚠ {problem}" if problem else "   ✓ Scanned with CodeQL")
+
+
+def _codeql_phase(enabled: bool, metrics: dict | None, *, ran: bool) -> dict:
     """The CodeQL part of the scanning phase in the final report.
 
-    CodeQL exits 0 when only some languages or query passes failed. The error recorded here
-    is what turns the completed phase into a partial stage.
+    The scanning phase counts as completed when Semgrep has results. The error
+    recorded here is what makes it partial when CodeQL ran and was not ``ok``.
     """
+    problem = _codeql_problem(metrics) if ran else ""
     metrics = metrics or {}
     phase: dict = {"codeql": {
         "enabled": enabled,
@@ -346,14 +369,15 @@ def _codeql_phase(enabled: bool, metrics: dict | None) -> dict:
         "execution_status": metrics.get("execution_status", "unknown"),
         "lost_languages": metrics.get("lost_languages", []),
     }}
-    if metrics.get("execution_status") == "partial":
-        phase["error"] = f"CodeQL is incomplete. {_codeql_missing(metrics)}"
+    if problem:
+        phase["error"] = problem
     return phase
 
 
 def _print_codeql_outcome(metrics: dict, codeql_stderr: str) -> None:
-    if metrics.get("execution_status") == "partial":
-        print(f"\n⚠️  CodeQL scan partial. {_codeql_missing(metrics)}", file=sys.stderr)
+    problem = _codeql_problem(metrics)
+    if problem:
+        print(f"\n⚠️  {problem}", file=sys.stderr)
         _print_codeql_stderr_tail(codeql_stderr)
     else:
         print("\n✓ CodeQL scan complete:")
@@ -5792,7 +5816,7 @@ def main() -> int:
                     "enabled": not args.codeql_only,
                     "findings": semgrep_metrics.get('total_findings', 0) if semgrep_metrics else 0,
                 },
-                **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics),
+                **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics, ran=run_codeql),
             },
             "threat_model": threat_model_phase,
             "sca": {
@@ -6310,13 +6334,9 @@ def main() -> int:
         print("   ✓ Scanned with Semgrep")
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
-    if codeql_metrics:
-        if codeql_metrics.get("execution_status", "ok") == "ok":
-            print("   ✓ Scanned with CodeQL")
-        else:
-            print(f"   ⚠ CodeQL scan incomplete. {_codeql_missing(codeql_metrics)}")
-        if codeql_metrics.get('total_findings', 0) > 0:
-            print("   ✓ Validated dataflow paths")
+    _print_codeql_tick(run_codeql, codeql_metrics)
+    if codeql_metrics.get('total_findings', 0) > 0:
+        print("   ✓ Validated dataflow paths")
     if sca_metrics:
         print(f"   ✓ Analysed {sca_metrics.get('deps_analysed', 0)} dependencies (SCA)")
     if validation_result:

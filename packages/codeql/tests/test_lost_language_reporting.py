@@ -9,6 +9,7 @@ import pytest
 
 import raptor
 import raptor_agentic
+from core.reporting.adapters import context_from_sarif, stages_from_phases
 from packages.codeql.agent import CodeQLAgent, CodeQLWorkflowResult
 from packages.codeql.database_manager import DatabaseResult
 from packages.codeql.language_detector import LanguageInfo
@@ -62,15 +63,31 @@ def test_summary_and_report(tmp_path, monkeypatch, capsys, outcomes, status, los
     agent.repo_path, agent.out_dir = tmp_path, tmp_path/"out"
     agent.out_dir.mkdir()
     monkeypatch.setattr(agent, "_run_autonomous_analysis", lambda **kwargs: result)
+    stages = []
+    def capture(paths, **kwargs):
+        stages.extend(kwargs["stages"])
+        return context_from_sarif(paths, **kwargs)
+    monkeypatch.setattr("core.reporting.adapters.context_from_sarif", capture)
+    # A reused output directory: this run replaces the older report.
+    (agent.out_dir/"codeql_report.json").write_text('{"execution_status": "ok"}')
     agent.run_autonomous_analysis()
+    assert [stage.state for stage in stages] == [
+        {"ok": "completed", "partial": "partial", "error": "failed"}[status]]
     agent.print_summary(result)
     shown = capsys.readouterr().out
     assert f"Outcome: {state}" in shown
     assert all(lang in shown for lang in lost)
     assert (result.execution_status, result.lost_languages) == (status, lost)
-    agent._save_report(result)
     report = json.loads((agent.out_dir/"codeql_report.json").read_text())
     assert (report["execution_status"], report["lost_languages"]) == (status, lost)
+    # The minimal report, written when the full one cannot be.
+    with monkeypatch.context() as broken:
+        broken.setattr(CodeQLWorkflowResult, "to_dict", lambda self: {}["unserialisable"])
+        agent._save_report(result)
+    report = json.loads((agent.out_dir/"codeql_report.json").read_text())
+    assert report["schema_version"] == "minimal-fallback"
+    assert (report["execution_status"], report["lost_languages"]) == (status, lost)
+    assert report["missing_coverage"] == result.missing_coverage
     # The plain summary, printed when reporting is unavailable.
     agent._reporting_result = None
     agent.query_runner = SimpleNamespace(get_sarif_summary=lambda *a, **k: {})
@@ -84,7 +101,7 @@ def test_agentic_reports_the_lost_language(capsys):
     metrics = {"execution_status": "partial", "missing_coverage": "No results for: java",
                "lost_languages": ["java"],
                "languages_detected": {"python": {}, "java": {}}, "total_findings": 2}
-    phase = raptor_agentic._codeql_phase(True, metrics)
+    phase = raptor_agentic._codeql_phase(True, metrics, ran=True)
     assert phase["codeql"]["execution_status"] == "partial"
     assert (phase["codeql"]["lost_languages"], phase["codeql"]["findings"]) == (["java"], 2)
     assert phase["error"] == "CodeQL is incomplete. No results for: java"
@@ -94,10 +111,29 @@ def test_agentic_reports_the_lost_language(capsys):
     assert "complete" not in shown.out
 
     metrics["execution_status"], metrics["lost_languages"] = "ok", []
-    assert "error" not in raptor_agentic._codeql_phase(True, metrics)
+    assert "error" not in raptor_agentic._codeql_phase(True, metrics, ran=True)
     raptor_agentic._print_codeql_outcome(metrics, "")
     assert "scan complete" in capsys.readouterr().out
-    assert "error" not in raptor_agentic._codeql_phase(False, None)
+
+
+@pytest.mark.parametrize("ran,metrics,state,line", [
+    (True, {"execution_status": "ok"}, "completed", "✓ Scanned with CodeQL"),
+    (True, {"execution_status": "partial", "missing_coverage": "No results for: java"},
+     "partial", "⚠ CodeQL is incomplete. No results for: java"),
+    (True, {"execution_status": "error"}, "partial", "⚠ CodeQL did not report success. unknown"),
+    (True, {"execution_status": "new-word"}, "partial", "⚠ CodeQL did not report success. unknown"),
+    (True, {"total_findings": 3}, "partial", "⚠ CodeQL did not report success. unknown"),
+    (True, {}, "partial", "⚠ CodeQL failed. It has no results in this scan"),
+    (False, {}, "completed", ""),
+])
+def test_agentic_scan_stage_and_closing_line(capsys, ran, metrics, state, line):
+    """Only an ``ok`` CodeQL run leaves the scanning stage completed."""
+    scanning = {"completed": True, **raptor_agentic._codeql_phase(True, metrics, ran=ran)}
+    [stage] = stages_from_phases({"scanning": scanning}, producer="agentic")
+    assert stage.state == state
+    raptor_agentic._print_codeql_tick(ran, metrics)
+    assert capsys.readouterr().out.strip() == line
+    assert stage.reason == (line[2:] if state == "partial" else "")
 
 
 @pytest.mark.parametrize("status,lost,code,run_status", [
@@ -180,5 +216,5 @@ def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch,
     [main] = [entry for entry in reached.traceback if entry.name == "main"]
     assert main.locals["all_sarif_files"] == [codeql/"codeql_python.sarif"]
     shown = capsys.readouterr()
-    assert "CodeQL scan partial. No results for: java" in shown.err
+    assert "CodeQL is incomplete. No results for: java" in shown.err
     assert "SARIF files: 1" in shown.out

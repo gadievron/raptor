@@ -388,8 +388,10 @@ with `--no-learned-models`.
 
 The agent writes `codeql_report.json` containing language detection
 results, database creation status, per-language finding counts, SARIF
-file paths, timing, and any errors. A report file always lands on
-disk, even when full serialisation fails.
+file paths, timing, and any errors. A failed analysis writes it too, for
+example when no database could be created, and so does a run whose full
+report cannot be serialised. A run stopped because the sandbox could not
+engage (exit status 3) writes none.
 
 Its `execution_status` is `ok`, `partial` or `error`. A scan is `partial`
 when it has no results for one of its languages, or when an enabled IRIS or

@@ -958,8 +958,10 @@ def test_codeql_agent_failure_retains_execution_diagnostic(tmp_path, with_findin
         assert str(report) in paths
 
 
-@pytest.mark.parametrize("fresh", [True, False])
-def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
+@pytest.mark.parametrize("fresh,status,code", [
+    (True, "partial", 0), (False, "partial", 0), (True, "ok", 0), (True, "partial", 1),
+])
+def test_codeql_lost_language_makes_the_scan_partial(tmp_path, caplog, fresh, status, code):
     """The agent exits 0 after losing one language; only its own report counts."""
     import json
     from core.reporting.scan_coverage import scan_execution_status
@@ -968,7 +970,7 @@ def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
     out = tmp_path / "out"
     out.mkdir()
     agent_report = out / "codeql_report.json"
-    partial = json.dumps({"execution_status": "partial", "missing_coverage": "No results for: java"})
+    partial = json.dumps({"execution_status": status, "missing_coverage": "No results for: java"})
     if not fresh:
         agent_report.write_text(partial)
     def complete(**kwargs):
@@ -978,14 +980,19 @@ def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
         return "", ""
     with mock_module_attribute(codeql, "shutil", "which", return_value="/owned/codeql"), \
          mock_module_attribute(_scanner_mod, "subprocess", "Popen", return_value=_fake_popen(
-             returncode=0, communicate_side_effect=complete)):
+             returncode=code, communicate_side_effect=complete)):
         paths = run_codeql(tmp_path, out)
     assert str(out / "codeql_python.sarif") in paths
-    assert scan_execution_status(generate_scan_metrics(paths)) == ("partial" if fresh else "ok")
+    diagnosed = fresh and (status == "partial" or code != 0)
+    assert scan_execution_status(generate_scan_metrics(paths)) == ("partial" if diagnosed else "ok")
     diagnostic = out / "codeql_stage_diagnostics.sarif"
-    assert diagnostic.exists() is fresh
-    if fresh:
-        assert "No results for: java" in diagnostic.read_text()
+    assert diagnostic.exists() is diagnosed
+    assert ("CodeQL is incomplete" in caplog.text) is (fresh and status == "partial" and code == 0)
+    if diagnosed:
+        expected = "exited with code 1" if code else "No results for: java"
+        assert expected in diagnostic.read_text()
+        [invocation] = json.loads(diagnostic.read_text())["runs"][0]["invocations"]
+        assert invocation["executionSuccessful"] is False
 
 
 def test_codeql_diagnostic_write_failure_retains_recovered_report(tmp_path, monkeypatch, caplog):

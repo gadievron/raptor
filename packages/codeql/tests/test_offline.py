@@ -306,7 +306,8 @@ def test_offline_workflow_rejects_partial_coverage(monkeypatch, offline_mode, fa
 
 
 @pytest.mark.parametrize('offline_mode', [True, False])
-def test_agent_reports_missing_iris_coverage(tmp_path, monkeypatch, offline_mode):
+@pytest.mark.parametrize('label', ['IRIS', 'curated'])
+def test_agent_reports_missing_query_pass(tmp_path, monkeypatch, offline_mode, label):
     import time
     from unittest.mock import MagicMock
     from packages.codeql.agent import CodeQLAgent
@@ -324,9 +325,9 @@ def test_agent_reports_missing_iris_coverage(tmp_path, monkeypatch, offline_mode
         'python': SimpleNamespace(success=True, database_path=tmp_path / 'db', errors=[], cached=False)}
     agent.query_runner.analyze_all_databases.return_value = {
         'python': SimpleNamespace(success=True, sarif_path=agent.out_dir / 'standard.sarif', findings_count=0)}
-    agent.query_runner.analyze_iris_packs.return_value = {
-        'python': SimpleNamespace(success=False, sarif_path=None, errors=['missing codeql/python-all'])}
-    agent.query_runner.analyze_curated_packs.return_value = {}
+    failed = {'python': SimpleNamespace(success=False, sarif_path=None, errors=['missing codeql/python-all'])}
+    agent.query_runner.analyze_iris_packs.return_value = failed if label == 'IRIS' else {}
+    agent.query_runner.analyze_curated_packs.return_value = failed if label == 'curated' else {}
     for name in ('_run_source_summaries_pass', '_run_taint_pack_models_pass', '_run_learned_models_pass'):
         monkeypatch.setattr(agent, name, lambda *args, **kwargs: None)
     monkeypatch.setattr(agent, '_save_report', lambda *args: None)
@@ -335,8 +336,8 @@ def test_agent_reports_missing_iris_coverage(tmp_path, monkeypatch, offline_mode
     result = agent.run_autonomous_analysis(languages=['python'])
     assert result.success is not offline_mode
     assert result.execution_status == ('error' if offline_mode else 'partial')
-    assert result.missing_coverage == 'Failed query passes: IRIS (python)'
-    assert any('IRIS analysis failed for python' in error for error in result.errors)
+    assert result.missing_coverage == f'Failed query passes: {label} (python)'
+    assert any(f'{label} analysis failed for python' in error for error in result.errors)
     assert 'missing codeql/python-all' in result.errors
 
 

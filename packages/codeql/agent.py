@@ -390,6 +390,9 @@ class CodeQLAgent:
             force_db_creation=force_db_creation, use_extended=use_extended,
             min_files=min_files, traced_build=traced_build,
         )
+        # Also for a run that failed early: it must not leave an older
+        # report in a reused output directory.
+        self._save_report(result)
         from core.reporting.adapters import context_from_sarif
         from core.reporting.document import StageEnvelope
         from core.reporting.service import complete_reporting
@@ -913,9 +916,6 @@ class CodeQLAgent:
 
             if workflow_result.missing_coverage:
                 logger.warning("⚠ Incomplete scan. %s", workflow_result.missing_coverage)
-
-            # Save report
-            self._save_report(workflow_result)
 
             return workflow_result
 
