@@ -230,14 +230,14 @@ def _invariant_top_level_statements(text):
             if end < 0:
                 return
             end += 1
-            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in (";", "\r", "\n"))
+            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in ";\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029")
             index = end
             continue
         end, opaque = _lexeme_at(text, index)
         if opaque is not None:
             if not opaque.closed:
                 return
-            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in (";", "\r", "\n"))
+            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in ";\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029")
             index = end
             continue
         if end > index + 1:
