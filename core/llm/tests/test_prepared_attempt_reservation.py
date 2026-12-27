@@ -275,6 +275,7 @@ def test_anthropic_cache_tokens_are_governed_once(sdk_clients):
     assert response.input_tokens == response.output_tokens == 3
 
 
+@pytest.mark.fresh_process  # Leaves key records this process cannot retire.
 def test_pipeline_lifecycle_binding_requires_prepared_sdk_admission(sdk_clients, tmp_path, monkeypatch):
     from core.audit import pipeline
     from core.llm import transcript
@@ -496,6 +497,7 @@ def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_
     assert ledger.total_failed_attempts_cost_usd == pytest.approx(paid * attempts)
 
 
+@pytest.mark.fresh_process  # The cancelled write leaves key state failed.
 @pytest.mark.parametrize("secondary", [KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize("usage", ["known", "missing"])
 def test_paid_validation_preserves_protected_telemetry_cancellation(
