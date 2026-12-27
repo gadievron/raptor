@@ -16,11 +16,13 @@ no_path_from_entry witness where the grammar is present.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
 from core.analysis.reach_audit import audit_corpus, classify_reachability, set_joern_server
+from core.testing.key_metadata import _owned_test_key_metadata
 
 
 def _write(root: Path, rel: str, body: str) -> None:
@@ -212,36 +214,39 @@ class TestJoernCallerOverride:
             return build_inventory(str(tmp_path), td)
 
     def test_not_called_without_joern(self, tmp_path):
-        inv = self._make_inventory(tmp_path)
-        verdict = classify_reachability(
-            inv, "src/handler.py", "orphan", 4, "src.handler",
-        )
-        assert verdict in ("not_called", "uncertain")
-
-    def test_joern_override_rescues_not_called(self, tmp_path):
-        inv = self._make_inventory(tmp_path)
-        stdout = 'JOERN_CALLER:{"caller":"main","file":"src/main.py","line":10,"code":"orphan()"}'
-        server = _FakeJoernServer(raw_output=stdout)
-        set_joern_server(server)
-        try:
-            verdict = classify_reachability(
-                inv, "src/handler.py", "orphan", 4, "src.handler",
-            )
-            assert verdict == "called"
-        finally:
-            set_joern_server(None)
-
-    def test_joern_no_callers_stays_not_called(self, tmp_path):
-        inv = self._make_inventory(tmp_path)
-        server = _FakeJoernServer(raw_output="")
-        set_joern_server(server)
-        try:
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            inv = self._make_inventory(tmp_path)
             verdict = classify_reachability(
                 inv, "src/handler.py", "orphan", 4, "src.handler",
             )
             assert verdict in ("not_called", "uncertain")
-        finally:
-            set_joern_server(None)
+
+    def test_joern_override_rescues_not_called(self, tmp_path):
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            inv = self._make_inventory(tmp_path)
+            stdout = 'JOERN_CALLER:{"caller":"main","file":"src/main.py","line":10,"code":"orphan()"}'
+            server = _FakeJoernServer(raw_output=stdout)
+            set_joern_server(server)
+            try:
+                verdict = classify_reachability(
+                    inv, "src/handler.py", "orphan", 4, "src.handler",
+                )
+                assert verdict == "called"
+            finally:
+                set_joern_server(None)
+
+    def test_joern_no_callers_stays_not_called(self, tmp_path):
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            inv = self._make_inventory(tmp_path)
+            server = _FakeJoernServer(raw_output="")
+            set_joern_server(server)
+            try:
+                verdict = classify_reachability(
+                    inv, "src/handler.py", "orphan", 4, "src.handler",
+                )
+                assert verdict in ("not_called", "uncertain")
+            finally:
+                set_joern_server(None)
 
     def test_set_clear_lifecycle(self):
         server = _FakeJoernServer()
