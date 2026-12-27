@@ -506,7 +506,7 @@ class _RetiredProof:
         _require(seal is _SEAL, "original retired proof constructor required")
         self.entry = entry
         self.identity = entry.dispatch.identity
-        self.generation = entry.dispatch.generation
+        self.generation = _GENERATION
         self.mac_generation = mac_generation
         self.records = records
 
@@ -563,9 +563,10 @@ def _finish_original_dispatch(entry, primary, cleanup):
             if valid:
                 records = _normal_metadata_current()
                 # A proof speaks for every launch so far, so none may be live.
+                # An uncovered one would have left the history unknown. The
+                # last to finish need not be the last to have started.
                 if (not _DISPATCHES and not _NATIVES
-                        and mac_key._NORMAL_DENIAL_ACTIVE is None
-                        and owner.generation == _GENERATION):
+                        and mac_key._NORMAL_DENIAL_ACTIVE is None):
                     proof = _RetiredProof(_SEAL, entry, records,
                                           mac_key._NORMAL_DENIAL_GENERATION)
                     _PROOFS.add(proof)

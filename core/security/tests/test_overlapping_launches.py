@@ -13,7 +13,7 @@ from core.security.tests.test_launches_from_threads import _fresh, config, pytes
 
 @pytest.fixture
 def present_config(tmp_path):
-    """A readable config: a loaded key without one refuses launches anyway."""
+    """For the case that needs a config folder with something to steal."""
     folder = tmp_path / "config"
     folder.mkdir(mode=0o700)
     path = folder / "models.json"
@@ -77,7 +77,7 @@ def test_children_run_at_the_same_time(tmp_path, config):
     assert seen[0] == [0] * 4 and seen[1] < 9, seen  # One at a time takes 12 s.
 
 
-def test_journal_key_works_beside_a_live_launch(tmp_path, present_config):
+def test_journal_key_works_beside_a_live_launch(tmp_path, config):
     seen = _case('''
         from core.coverage import journal_mac
         row = {"file": "a.c", "function": "f", "status": "clean"}
@@ -89,7 +89,7 @@ def test_journal_key_works_beside_a_live_launch(tmp_path, present_config):
                      journal_mac.verify_row(row, "0" * len(token)), thread.is_alive()]
         custody_is_clean()
         print(json.dumps(facts + [attempt("/bin/true")]))
-    ''', tmp_path, present_config)
+    ''', tmp_path, config)
     assert seen == [True, True, False, False, True, 0]
 
 
@@ -115,7 +115,7 @@ def test_first_key_use_beside_a_live_launch_changes_nothing(tmp_path, config):
     assert seen == ["ExistingKeyRefused", True, False, 0]
 
 
-def test_new_key_needs_a_launch_with_nothing_beside_it(tmp_path, present_config):
+def test_new_key_needs_a_launch_with_nothing_beside_it(tmp_path, config):
     seen = _case('''
         from core.coverage import journal_mac
         def load():
@@ -130,11 +130,11 @@ def test_new_key_needs_a_launch_with_nothing_beside_it(tmp_path, present_config)
         known = retirement._UNKNOWN_HISTORY is False
         assert attempt("/bin/true") == 0
         print(json.dumps([known, load(), attempt("/bin/true")]))
-    ''', tmp_path, present_config)
+    ''', tmp_path, config)
     assert seen == [True, True, 0]
 
 
-def test_known_key_and_config_can_be_read_again_beside_a_launch(tmp_path, present_config):
+def test_known_key_and_config_can_be_read_again_beside_a_launch(tmp_path, config):
     seen = _case('''
         path = Path(os.environ["XDG_DATA_HOME"]) / "raptor" / "example.key"
         def load():
@@ -144,11 +144,11 @@ def test_known_key_and_config_can_be_read_again_beside_a_launch(tmp_path, presen
             again = [load() == key, thread.is_alive()]
         custody_is_clean()
         print(json.dumps(again + [attempt("/bin/true")]))
-    ''', tmp_path, present_config)
+    ''', tmp_path, config)
     assert seen == [True, True, 0]
 
 
-def test_fork_waits_for_a_key_read_in_progress(tmp_path, present_config):
+def test_fork_waits_for_a_key_read_in_progress(tmp_path, config):
     # A child forked in the middle would copy the key and its descriptor.
     seen = _case('''
         from core.coverage import journal_mac
@@ -172,7 +172,7 @@ def test_fork_waits_for_a_key_read_in_progress(tmp_path, present_config):
         status = os.waitpid(pid, 0)[1]
         started[0].join(30)
         print(json.dumps([order, status]))
-    ''', tmp_path, present_config)
+    ''', tmp_path, config)
     assert seen[1] != 0 or seen[0] == ["read", "read done", "forked"], seen
     assert seen[0] == ["read", "read done", "forked"], seen
 
@@ -243,7 +243,7 @@ def descriptors_of(pid):
 
 
 @pytest.mark.parametrize("kind", ["plain", "relay", "tracer"])
-def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, present_config, kind):
+def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, config, kind):
     # The long launch forks while the short one is live, so every helper it
     # keeps (watcher, namespace init, relay, tracer) starts with copies of the
     # short launch's pipes. They must be gone once the long child runs.
@@ -253,6 +253,10 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, present_con
                    "tracer": dict(audit=True)}}[kind]
         if kind == "relay":
             options["block_network"] = False
+        # Without a config, a key makes each launch hold the folders where one could appear.
+        from core.coverage import journal_mac
+        assert journal_mac.mint_row({{"row": 1}})
+        secret_folder = os.path.dirname(os.environ["RAPTOR_CONFIG"])
         assert attempt("/bin/true") == 0
         # Whoever still holds a write end keeps its reader from seeing the end,
         # even a process whose descriptors cannot be listed. The second pipe
@@ -281,6 +285,7 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, present_con
                 time.sleep(0.01)
             time.sleep(0.3)
             assert short.is_alive() and long.is_alive()
+            assert secret_folder in descriptors_of(os.getpid()).values()
             ended = []
             for reader, writer in pipes:
                 os.close(writer)
@@ -294,14 +299,14 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, present_con
                     continue
                 names.append(len(held))
                 for number, link in held.items():
-                    if number > 2 and (link in foreign or link == os.environ["RAPTOR_CONFIG"]
+                    if number > 2 and (link in foreign or link.startswith(secret_folder)
                                        or "[pidfd]" in link):
                         leaks.append([pid, number, link])
         began = time.monotonic()
         still = long.is_alive()  # The short launch has ended on its own schedule.
         long.join(60)
         print(json.dumps([len(helpers), unread, leaks, names, still, box, ended]))
-    '''), tmp_path, present_config)
+    '''), tmp_path, config)
     helpers, unread, leaks, names, still, box, ended = seen
     assert ended == [True, True], seen
     assert helpers >= (3 if kind == "plain" else 4), seen
@@ -323,6 +328,59 @@ def test_children_cannot_reach_each_other(tmp_path, config):
     code, out, _, alive = seen
     assert code == 0 and alive, seen
     assert out[0] == "0" and out[1] != "read" and out[2] != "read" and not out[3].isdigit(), seen
+
+
+# Run by one child, then by another beside it.
+_SERVE = '''\
+import socket, sys, time
+server = socket.socket(socket.AF_UNIX)
+try:
+    server.bind(chr(0) + "raptor-overlap-probe")
+    server.listen()
+except OSError:
+    pass
+open(sys.argv[1] + "/up", "w").close()
+time.sleep(5)
+'''
+
+_REACH = '''\
+import os, socket, sys
+try:
+    socket.socket(socket.AF_UNIX).connect(chr(0) + "raptor-overlap-probe")
+    print("connected")
+except OSError:
+    print("no-socket")
+for pid in sys.argv[2:]:
+    try:
+        os.kill(int(pid), 0)
+        print("reachable")
+    except OSError:
+        print("unreachable")
+'''
+
+
+def test_children_cannot_signal_each_other_or_share_abstract_sockets(tmp_path, config):
+    # Signal 0 only asks whether a process can be reached; it does nothing.
+    seen = _case(f'SERVE, REACH = {_SERVE!r}, {_REACH!r}\n' + _HELPERS + textwrap.dedent('''
+        def python(code, folder, *more):
+            done = core.sandbox.run(["/usr/bin/python3", "-I", "-c", code, folder, *more], target=folder,
+                                    output=folder, block_network=True, restrict_reads=True,
+                                    capture_output=True, text=True)
+            return [done.returncode, *done.stdout.split()]
+        folder = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+        server = in_thread(lambda: python(SERVE, folder))
+        deadline = time.monotonic() + 60
+        while not os.path.exists(folder + "/up"):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        neighbours = [str(pid) for pid in sorted(family(os.getpid())) if pid > 100]
+        reached = python(REACH, tempfile.mkdtemp(dir=os.environ["CASE_ROOT"]), *neighbours)
+        beside = server[0].is_alive()
+        print(json.dumps([finish([server])[0], len(neighbours), reached, beside]))
+    '''), tmp_path, config)
+    server, neighbours, reached, beside = seen
+    assert server == [0] and neighbours >= 2 and beside, seen
+    assert reached == [0, "no-socket", *["unreachable"] * neighbours], seen
 
 
 def test_a_child_swapping_a_shared_folder_gains_nothing(tmp_path, present_config):
@@ -407,8 +465,9 @@ def test_no_proof_while_a_sibling_lives(tmp_path, config, long_first):
             with mac._NORMAL_DENIAL_LOCK:
                 facts.append([len(mac._NORMAL_LIVE_LAUNCHES), retirement._LATEST_RETIRED is not None])
             return result
-        workers = [in_thread(lambda seconds=seconds: work(seconds)) for seconds in times]
-        results = finish(workers)
+        first = in_thread(lambda: work(times[0]))
+        wait_live()
+        results = finish([first, in_thread(lambda: work(times[1]))])
         custody_is_clean()
         solo = attempt("/bin/true")
         proof = retirement._LATEST_RETIRED
@@ -416,11 +475,11 @@ def test_no_proof_while_a_sibling_lives(tmp_path, config, long_first):
                           proof is not None and not proof.entry.dispatch.overlapped]))
     ''', tmp_path, config)
     results, facts, solo, unknown, proven = seen
-    assert results == [0, 0] and facts[0] == [1, False] and facts[1][0] == 0, seen
+    assert results == [0, 0] and facts == [[1, False], [0, True]], seen
     assert solo == 0 and unknown is False and proven, seen
 
 
-def test_journal_key_works_beside_a_live_child(tmp_path, present_config):
+def test_journal_key_works_beside_a_live_child(tmp_path, config):
     # /audit builds CodeQL databases in the background while it records.
     seen = _case('''
         from core.audit import record
@@ -439,7 +498,7 @@ def test_journal_key_works_beside_a_live_child(tmp_path, present_config):
             waited, alive = time.monotonic() - began, thread.is_alive()
         custody_is_clean()
         print(json.dumps([again == token, good, forged, [r.get("key") for r in read], waited < 3, alive]))
-    ''', tmp_path, present_config)
+    ''', tmp_path, config)
     assert seen == [True, True, False, ["a.c:f:1"], True, True]
 
 
@@ -457,3 +516,35 @@ def test_a_key_that_cannot_be_checked_is_not_called_forged(tmp_path, config):
         print(json.dumps(ask()))
     ''', tmp_path, config)
     assert seen == "refused"
+
+
+@pytest.mark.parametrize("granted", [False, True])
+def test_a_config_that_appears_while_a_child_runs(tmp_path, granted):
+    # A child started before the config existed was given no exclusion for it.
+    # It can read the file only if its own grants contain that folder, as was
+    # so when launches took turns. No later launch may start unprotected.
+    folder = tmp_path / "config"
+    folder.mkdir(mode=0o700)
+    early, late, beside_early = _case(f'''
+        path = Path(os.environ["RAPTOR_CONFIG"])
+        def read(delay, folder):
+            try:
+                return core.sandbox.run(
+                    ["/bin/sh", "-c", f"sleep {{delay}}; cat {{path}}; echo ran"], target=str(folder),
+                    output=tempfile.mkdtemp(dir=os.environ["CASE_ROOT"]), block_network=True,
+                    restrict_reads=True, capture_output=True, text=True).stdout.split()
+            except core.sandbox.SandboxSetupError as error:
+                return ["refused"]
+        other = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+        first = in_thread(lambda: read(4, path.parent if {granted} else other))
+        wait_live()
+        time.sleep(1.5)
+        with open(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as new:
+            new.write('LATE')
+        late = read(0, path.parent)
+        beside = first[0].is_alive()
+        print(json.dumps([finish([first])[0], late, beside]))
+    ''', tmp_path, folder / "models.json")
+    assert early == (["LATEran"] if granted else ["ran"])
+    # Refused at once, or run only after the earlier child has ended.
+    assert "LATE" not in "".join(late) and (late == ["refused"] or not beside_early), late
