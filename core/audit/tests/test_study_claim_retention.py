@@ -208,6 +208,7 @@ def test_detection_grade_frida_prior_cannot_hold_claims(study_case):
                 if e.get("action") == "study_reassessment"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_assessment_write_failure_preserves_prior_and_spend(study_case, monkeypatch, caplog):
     def fail_write(*args, **kwargs):
         raise OSError("scripted assessment write failure")
@@ -224,27 +225,38 @@ def _knowledge_reassess(case, candidate, *, during_review=None, verify=False, re
     case["config"].immediate_verify = verify
     runtime = AuditKnowledgeRuntime(case["config"].target_path, orch.StudyQueue(),
                                     deadline=float("inf"), window=0)
-    source = (case["config"].target_path / "owned.c").read_text().rstrip("\n")
-    ctx = {"file": "owned.c", "function": "f", "line_start": 1,
-           "source": source, "language": "c"}
-    runtime._register(runtime._origin(ctx), ctx, {
-        "language_reference_requests": [{"topic": "integer promotion"}]})
-    reservation, = runtime.ready_continuations(admission=lambda: True)
+    try:
+        source = (case["config"].target_path / "owned.c").read_text().rstrip("\n")
+        ctx = {"file": "owned.c", "function": "f", "line_start": 1,
+               "source": source, "language": "c"}
+        runtime._register(runtime._origin(ctx), ctx, {
+            "language_reference_requests": [{"topic": "integer promotion"}]})
+        reservation, = runtime.ready_continuations(admission=lambda: True)
 
-    def review(context, config):
-        if during_review is not None:
-            during_review()
-        return review_fn(context, config) if review_fn is not None else candidate
+        def review(context, config):
+            if during_review is not None:
+                during_review()
+            return review_fn(context, config) if review_fn is not None else candidate
 
-    if getattr(review_fn, "_knowledge_observed_client_contract", None) is True:
-        setattr(review, "_knowledge_observed_client_contract", True)
-    with isolated_audit_shutdown(orch):
-        orch._re_review_study_enriched(case["result"], case["config"], review,
-            case["checklist"], None, {}, None, set(), {("owned.c", "f", 1)}, monotonic(), None,
-            max_workers=1, knowledge_runtime=runtime, knowledge_reservation=reservation)
-    return runtime
+        if getattr(review_fn, "_knowledge_observed_client_contract", None) is True:
+            setattr(review, "_knowledge_observed_client_contract", True)
+        with isolated_audit_shutdown(orch):
+            orch._re_review_study_enriched(case["result"], case["config"], review,
+                case["checklist"], None, {}, None, set(), {("owned.c", "f", 1)}, monotonic(), None,
+                max_workers=1, knowledge_runtime=runtime, knowledge_reservation=reservation)
+        return runtime
+    except BaseException as primary:
+        try:
+            runtime.close("owned_test_failed")
+        except BaseException as cleanup:
+            if isinstance(primary, Exception) and not isinstance(cleanup, Exception):
+                raise
+            BaseException.add_note(primary,
+                "Study runtime cleanup also failed: " + type(cleanup).__name__)
+        raise
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_study_retains_new_independent_hypotheses(study_case):
     case = study_case
     case["config"].immediate_verify = False  # isolate publication, not checker correctness
@@ -253,13 +265,16 @@ def test_same_status_study_retains_new_independent_hypotheses(study_case):
         line=1, hypothesis=mechanism, cost_usd=0.2,
         hypotheses=[{"mechanism": mechanism, "confidence": "medium", "cwe": "CWE-416"}],
         review_result={"status": "suspicious", "hypothesis": mechanism, "cwe": "CWE-416"})
-    _knowledge_reassess(case, fresh)
-    canonical = case["result"].outcomes[0]
-    assert mechanism in {h["mechanism"] for h in canonical.hypotheses}
-    assert canonical.hypothesis == "length overflows before validation"
-    assert canonical.body == "Prior concerns" and not canonical.evidence_tool
-    assert case["result"].reviewed == case["result"].suspicious == 1
-    assert case["result"].total_cost_usd == 0.7
+    runtime = _knowledge_reassess(case, fresh)
+    try:
+        canonical = case["result"].outcomes[0]
+        assert mechanism in {h["mechanism"] for h in canonical.hypotheses}
+        assert canonical.hypothesis == "length overflows before validation"
+        assert canonical.body == "Prior concerns" and not canonical.evidence_tool
+        assert case["result"].reviewed == case["result"].suspicious == 1
+        assert case["result"].total_cost_usd == 0.7
+    finally:
+        runtime.close("owned_test_complete")
 
 
 def _new_suspicion():
@@ -270,41 +285,49 @@ def _new_suspicion():
         review_result={"hypothesis": mechanism, "cwe": "CWE-416"})
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_candidates_survive_journal_and_next_context(study_case):
     from core.coverage.journal import load_entries
 
     case = study_case
     fresh = _new_suspicion()
-    _knowledge_reassess(case, fresh)
-    canonical = case["result"].outcomes[0]
-    entries = load_entries(case["config"].out_dir, fresh=True)
-    assert entries[-1].hypotheses == canonical.hypotheses
-    assert entries[-1].cost_usd == canonical.cost_usd == 0.7
-    assert canonical.review_result["hypotheses"] == canonical.hypotheses
-    assert fresh.hypothesis in {h["mechanism"] for h in orch._prior_hypotheses_for(canonical)}
-    assert canonical.hypotheses[-1]["confidence"] == "medium"
-    first_attempts = {intake["review"]["attempt_id"]
-                      for intake in entries[-1].review_claims["intakes"] if intake.get("review")}
-    _knowledge_reassess(case, _new_suspicion())
-    later = case["result"].outcomes[0]
-    later_entries = load_entries(case["config"].out_dir, fresh=True)
-    assert len(later_entries) == len(entries) + 1
-    assert later.hypotheses == canonical.hypotheses and len(later.hypotheses) == 3
-    assert [row["mechanism"] for row in later.hypotheses].count(fresh.hypothesis) == 1
-    assert (later.status, later.body, later.hypothesis, later.evidence_tool) == (
-        canonical.status, canonical.body, canonical.hypothesis, canonical.evidence_tool)
-    assert not later.claim_refutations
-    assert later_entries[-1].verdict == "suspicious"
-    assert later_entries[-1].hypotheses == later.hypotheses
-    assert later_entries[-1].review_claims == later.review_result["review_claims"]
-    assert later.review_result["review_claims"]["complete"] is False
-    later_attempts = {intake["review"]["attempt_id"]
-                      for intake in later_entries[-1].review_claims["intakes"] if intake.get("review")}
-    assert first_attempts < later_attempts
-    assert case["result"].reviewed == case["result"].suspicious == 1
-    assert case["result"].total_cost_usd == later.cost_usd == pytest.approx(0.9)
+    runtime = _knowledge_reassess(case, fresh)
+    try:
+        canonical = case["result"].outcomes[0]
+        entries = load_entries(case["config"].out_dir, fresh=True)
+        assert entries[-1].hypotheses == canonical.hypotheses
+        assert entries[-1].cost_usd == canonical.cost_usd == 0.7
+        assert canonical.review_result["hypotheses"] == canonical.hypotheses
+        assert fresh.hypothesis in {h["mechanism"] for h in orch._prior_hypotheses_for(canonical)}
+        assert canonical.hypotheses[-1]["confidence"] == "medium"
+        first_attempts = {intake["review"]["attempt_id"]
+                          for intake in entries[-1].review_claims["intakes"] if intake.get("review")}
+        later_runtime = _knowledge_reassess(case, _new_suspicion())
+        try:
+            later = case["result"].outcomes[0]
+            later_entries = load_entries(case["config"].out_dir, fresh=True)
+            assert len(later_entries) == len(entries) + 1
+            assert later.hypotheses == canonical.hypotheses and len(later.hypotheses) == 3
+            assert [row["mechanism"] for row in later.hypotheses].count(fresh.hypothesis) == 1
+            assert (later.status, later.body, later.hypothesis, later.evidence_tool) == (
+                canonical.status, canonical.body, canonical.hypothesis, canonical.evidence_tool)
+            assert not later.claim_refutations
+            assert later_entries[-1].verdict == "suspicious"
+            assert later_entries[-1].hypotheses == later.hypotheses
+            assert later_entries[-1].review_claims == later.review_result["review_claims"]
+            assert later.review_result["review_claims"]["complete"] is False
+            later_attempts = {intake["review"]["attempt_id"]
+                              for intake in later_entries[-1].review_claims["intakes"] if intake.get("review")}
+            assert first_attempts < later_attempts
+            assert case["result"].reviewed == case["result"].suspicious == 1
+            assert case["result"].total_cost_usd == later.cost_usd == pytest.approx(0.9)
+        finally:
+            later_runtime.close("owned_test_complete")
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_copy_preserves_prior_and_excludes_fresh_proof_fields(study_case):
     from copy import deepcopy
 
@@ -319,23 +342,27 @@ def test_same_status_copy_preserves_prior_and_excludes_fresh_proof_fields(study_
     fresh.review_result["immediate_verified"] = True
     fresh.hypotheses[0]["evidence_tool"] = "smt:unrelated"
     fresh.hypotheses[0]["claim_refutations"] = ["forged"]
-    _knowledge_reassess(case, fresh)
-    canonical = case["result"].outcomes[0]
-    assert canonical is not case["prior"]
-    assert canonical.tokens_in == 15 and case["prior"].tokens_in == 10
-    assert case["prior"].hypotheses == before
-    assert canonical.hypotheses[:2] == before
-    assert canonical.tools_dispatched == canonical.tools_inconclusive == {"semgrep"}
-    assert not canonical.evidence_tool and not canonical.claim_refutations
-    assert "immediate_verified" not in canonical.review_result
-    assert set(canonical.hypotheses[-1]) == {"mechanism", "cwe", "confidence"}
-    fresh.hypotheses[0]["mechanism"] = "mutated"
-    case["prior"].review_result["study_receipts"][0]["locations"].append("mutated")
-    assert canonical.hypotheses[-1]["mechanism"] == "new independent candidate"
-    assert canonical.review_result["study_receipts"][0]["locations"] == ["prior-only"]
+    runtime = _knowledge_reassess(case, fresh)
+    try:
+        canonical = case["result"].outcomes[0]
+        assert canonical is not case["prior"]
+        assert canonical.tokens_in == 15 and case["prior"].tokens_in == 10
+        assert case["prior"].hypotheses == before
+        assert canonical.hypotheses[:2] == before
+        assert canonical.tools_dispatched == canonical.tools_inconclusive == {"semgrep"}
+        assert not canonical.evidence_tool and not canonical.claim_refutations
+        assert "immediate_verified" not in canonical.review_result
+        assert set(canonical.hypotheses[-1]) == {"mechanism", "cwe", "confidence"}
+        fresh.hypotheses[0]["mechanism"] = "mutated"
+        case["prior"].review_result["study_receipts"][0]["locations"].append("mutated")
+        assert canonical.hypotheses[-1]["mechanism"] == "new independent candidate"
+        assert canonical.review_result["study_receipts"][0]["locations"] == ["prior-only"]
+    finally:
+        runtime.close("owned_test_complete")
 
 
 @pytest.mark.parametrize("fault", ["prior_verified", "fresh_verified", "wrong_occurrence", "source_changed"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_unsafe_candidate_merge_is_refused(study_case, monkeypatch, fault):
     case = study_case
     fresh = _new_suspicion()
@@ -356,16 +383,20 @@ def test_same_status_unsafe_candidate_merge_is_refused(study_case, monkeypatch, 
         path = case["config"].target_path / "owned.c"
         callback = lambda: path.write_text(path.read_text() + "/* changed */\n")
     selected = _selected_assessment_snapshot(case["prior"])
-    _knowledge_reassess(case, fresh, during_review=callback,
+    owned_runtime = _knowledge_reassess(case, fresh, during_review=callback,
                         verify=fault in ("fresh_verified", "wrong_occurrence"))
-    if fault in ("prior_verified", "fresh_verified"):
-        canonical, _entry = _assert_prior_assessment_history_snapshot(case, selected)
-        assert fresh.hypothesis not in {item["mechanism"] for item in canonical.hypotheses}
-    else:
-        _retained(case)
-    assert case["result"].suspicious == 1
+    try:
+        if fault in ("prior_verified", "fresh_verified"):
+            canonical, _entry = _assert_prior_assessment_history_snapshot(case, selected)
+            assert fresh.hypothesis not in {item["mechanism"] for item in canonical.hypotheses}
+        else:
+            _retained(case)
+        assert case["result"].suspicious == 1
+    finally:
+        owned_runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_failed_journal_does_not_publish_candidates(study_case, monkeypatch):
     case = study_case
 
@@ -374,17 +405,25 @@ def test_same_status_failed_journal_does_not_publish_candidates(study_case, monk
 
     monkeypatch.setattr("core.audit.collector.append_journal_for_outcome", refuse)
     runtime = _knowledge_reassess(case, _new_suspicion())
-    _retained(case)
-    assert any(e.get("reason") == "candidate_journal_write_failed" for e in runtime.events())
+    try:
+        _retained(case)
+        assert any(e.get("reason") == "candidate_journal_write_failed" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_requires_actual_journal_acknowledgement(study_case, monkeypatch):
     monkeypatch.setattr("core.audit.collector.append_journal_for_outcome", lambda **kwargs: None)
     runtime = _knowledge_reassess(study_case, _new_suspicion())
-    _retained(study_case)
-    assert any(e.get("reason") == "candidate_journal_write_failed" for e in runtime.events())
+    try:
+        _retained(study_case)
+        assert any(e.get("reason") == "candidate_journal_write_failed" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_changed_canonical_is_not_written(study_case, monkeypatch):
     from dataclasses import replace
 
@@ -394,11 +433,15 @@ def test_same_status_changed_canonical_is_not_written(study_case, monkeypatch):
     monkeypatch.setattr("core.audit.collector.append_journal_for_outcome", lambda **kwargs: calls.append(kwargs))
     runtime = _knowledge_reassess(case, _new_suspicion(),
         during_review=lambda: case["result"].outcomes.__setitem__(0, newer))
-    assert case["result"].outcomes == [newer] and not calls
-    assert any(e.get("reason") == "canonical_outcome_changed" for e in runtime.events())
-    assert case["result"].total_cost_usd == 0.7
+    try:
+        assert case["result"].outcomes == [newer] and not calls
+        assert any(e.get("reason") == "canonical_outcome_changed" for e in runtime.events())
+        assert case["result"].total_cost_usd == 0.7
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_journal_writer_holds_canonical_ownership(study_case, monkeypatch):
     from core.audit.collector import append_journal_for_outcome
 
@@ -415,21 +458,29 @@ def test_same_status_journal_writer_holds_canonical_ownership(study_case, monkey
 
     monkeypatch.setattr(orch, "_merge_unverified_study_candidates", owned_merge)
     monkeypatch.setattr("core.audit.collector.append_journal_for_outcome", owned_write)
-    _knowledge_reassess(study_case, _new_suspicion())
-    assert study_case["result"].outcomes[0] is not study_case["prior"]
+    runtime = _knowledge_reassess(study_case, _new_suspicion())
+    try:
+        assert study_case["result"].outcomes[0] is not study_case["prior"]
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_status_finalized_run_refuses_candidate_publication(study_case, monkeypatch):
     calls = []
     monkeypatch.setattr("core.audit.collector.append_journal_for_outcome", lambda **kwargs: calls.append(kwargs))
     runtime = _knowledge_reassess(study_case, _new_suspicion(),
         during_review=lambda: setattr(study_case["config"], "_verdicts_finalized", True))
-    _retained(study_case)
-    assert not calls
-    assert any(e.get("reason") == "verdicts_finalized" for e in runtime.events())
+    try:
+        _retained(study_case)
+        assert not calls
+        assert any(e.get("reason") == "verdicts_finalized" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
 @pytest.mark.parametrize("multi_model,passes,expected", [(False, 1, 0), (True, 1, 1), (False, 2, 1)])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_study_preserves_requested_review_mode(study_case, monkeypatch, multi_model, passes, expected):
     case = study_case
     case["config"].models = ["first", "second"]
@@ -443,12 +494,16 @@ def test_study_preserves_requested_review_mode(study_case, monkeypatch, multi_mo
         return review(context, config)
 
     monkeypatch.setattr(orch, "_multi_pass_review", panel_dispatch)
-    _knowledge_reassess(case, _new_suspicion())
-    assert len(dispatched) == expected
-    width = len(case["config"].models) if multi_model else passes
-    assert not dispatched or dispatched == [width]
+    owned_runtime = _knowledge_reassess(case, _new_suspicion())
+    try:
+        assert len(dispatched) == expected
+        width = len(case["config"].models) if multi_model else passes
+        assert not dispatched or dispatched == [width]
+    finally:
+        owned_runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_requires_journal_acknowledgement(study_case, monkeypatch):
     from core.audit import collector
 
@@ -458,12 +513,15 @@ def test_status_change_requires_journal_acknowledgement(study_case, monkeypatch)
     case["result"].clean, case["result"].suspicious = 1, 0
     monkeypatch.setattr(collector, "append_journal_for_outcome", lambda **kwargs: None)
     runtime = _knowledge_reassess(case, _new_suspicion())
-    assert case["result"].outcomes == [case["prior"]]
-    assert case["result"].outcomes[0] is case["prior"]
-    assert case["result"].clean == 1 and case["result"].suspicious == 0
-    assert case["result"].total_cost_usd == 0.7
-    assert not orch.get_reviewed_set(case["config"].out_dir)
-    assert any(e.get("reason") == "study_journal_write_failed" for e in runtime.events())
+    try:
+        assert case["result"].outcomes == [case["prior"]]
+        assert case["result"].outcomes[0] is case["prior"]
+        assert case["result"].clean == 1 and case["result"].suspicious == 0
+        assert case["result"].total_cost_usd == 0.7
+        assert not orch.get_reviewed_set(case["config"].out_dir)
+        assert any(e.get("reason") == "study_journal_write_failed" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
 def _clean_prior(case):
@@ -472,6 +530,7 @@ def _clean_prior(case):
     case["result"].clean, case["result"].suspicious = 1, 0
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_publication_keeps_journal_and_counters_together(study_case):
     from core.coverage.journal import load_entries
 
@@ -479,15 +538,19 @@ def test_status_change_publication_keeps_journal_and_counters_together(study_cas
     _clean_prior(case)
     fresh = _new_suspicion()
     runtime = _knowledge_reassess(case, fresh)
-    assert case["result"].outcomes == [fresh]
-    assert case["result"].clean == 0 and case["result"].suspicious == 1
-    assert case["result"].reviewed == 1 and case["result"].total_cost_usd == 0.7
-    entry, = load_entries(case["config"].out_dir, fresh=True)
-    assert entry.verdict == "suspicious" and entry.hypotheses[0]["mechanism"] == fresh.hypothesis
-    assert any(e.get("published_status") == "suspicious" for e in runtime.events())
+    try:
+        assert case["result"].outcomes == [fresh]
+        assert case["result"].clean == 0 and case["result"].suspicious == 1
+        assert case["result"].reviewed == 1 and case["result"].total_cost_usd == 0.7
+        entry, = load_entries(case["config"].out_dir, fresh=True)
+        assert entry.verdict == "suspicious" and entry.hypotheses[0]["mechanism"] == fresh.hypothesis
+        assert any(e.get("published_status") == "suspicious" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
 @pytest.mark.parametrize("fault", ["canonical_replaced", "finalized", "source_during_hash", "wrong_ack", "exception"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_publication_refuses_unowned_or_unacknowledged_updates(study_case, monkeypatch, fault):
     from core.audit import collector, record
     from core.coverage.journal import load_entries
@@ -517,14 +580,18 @@ def test_status_change_publication_refuses_unowned_or_unacknowledged_updates(stu
             raise OSError("owned append failure")
         monkeypatch.setattr(collector, "append_journal_for_outcome", fail)
     runtime = _knowledge_reassess(case, fresh, during_review=callback)
-    expected = replacement if fault == "canonical_replaced" else case["prior"]
-    assert case["result"].outcomes[0] is expected
-    assert case["result"].clean == 1 and case["result"].suspicious == 0
-    assert case["result"].total_cost_usd == 0.7
-    assert not load_entries(case["config"].out_dir, fresh=True)
-    assert not any(e.get("published_status") == "suspicious" for e in runtime.events())
+    try:
+        expected = replacement if fault == "canonical_replaced" else case["prior"]
+        assert case["result"].outcomes[0] is expected
+        assert case["result"].clean == 1 and case["result"].suspicious == 0
+        assert case["result"].total_cost_usd == 0.7
+        assert not load_entries(case["config"].out_dir, fresh=True)
+        assert not any(e.get("published_status") == "suspicious" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_publication_holds_canonical_lock_until_ack(study_case, monkeypatch):
     from threading import Thread
     from core.audit import collector
@@ -545,10 +612,14 @@ def test_status_change_publication_holds_canonical_lock_until_ack(study_case, mo
         assert not thread.is_alive()
         return original(**kwargs)
     monkeypatch.setattr(collector, "append_journal_for_outcome", append)
-    _knowledge_reassess(case, _new_suspicion())
-    assert ownership == [False]
+    owned_runtime = _knowledge_reassess(case, _new_suspicion())
+    try:
+        assert ownership == [False]
+    finally:
+        owned_runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_cancellation_retains_prior_and_books_completed_call(study_case, monkeypatch):
     from core.audit import collector
 
@@ -564,6 +635,7 @@ def test_status_change_cancellation_retains_prior_and_books_completed_call(study
     assert case["result"].total_cost_usd == 0.7
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_source_drift_after_append_cannot_replace_canonical(study_case, monkeypatch):
     from core.audit import collector
     from core.coverage.journal import load_entries
@@ -579,16 +651,20 @@ def test_status_change_source_drift_after_append_cannot_replace_canonical(study_
         return acknowledgement
     monkeypatch.setattr(collector, "append_journal_for_outcome", append_then_change)
     runtime = _knowledge_reassess(case, _new_suspicion())
-    assert case["result"].outcomes[0] is case["prior"]
-    assert case["result"].clean == 1 and case["result"].suspicious == 0
-    assert case["result"].total_cost_usd == 0.7
-    # The acknowledged row remains historical and source-bound, not rolled back.
-    assert len(load_entries(case["config"].out_dir, fresh=True)) == 1
-    assert any(e.get("reason") == "source_changed" for e in runtime.events())
+    try:
+        assert case["result"].outcomes[0] is case["prior"]
+        assert case["result"].clean == 1 and case["result"].suspicious == 0
+        assert case["result"].total_cost_usd == 0.7
+        # The acknowledged row remains historical and source-bound, not rolled back.
+        assert len(load_entries(case["config"].out_dir, fresh=True)) == 1
+        assert any(e.get("reason") == "source_changed" for e in runtime.events())
+    finally:
+        runtime.close("owned_test_complete")
 
 
 @pytest.mark.parametrize("stage", ["untally", "tally"])
 @pytest.mark.parametrize("prior_state", ["clean", "error", "reused"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_retally_cancellation_rolls_back_without_double_spend(study_case, monkeypatch, stage, prior_state):
     case = study_case
     _clean_prior(case)
@@ -633,6 +709,7 @@ def test_status_change_retally_cancellation_rolls_back_without_double_spend(stud
     assert case["result"].total_cost_usd == 0.7
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_status_change_cancel_after_commit_keeps_one_spend_and_committed_state(study_case, monkeypatch):
     case = study_case
     _clean_prior(case)
@@ -650,6 +727,7 @@ def test_status_change_cancel_after_commit_keeps_one_spend_and_committed_state(s
 
 
 @pytest.mark.parametrize("fault", ["none", "journal_unacknowledged", "history_ack_stripped", "source_changed", "wrong_id", "mechanical_support", "unknown_caller", "validation_cancelled"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_explicit_source_grounded_model_withdrawal_uses_owned_journal_publication(study_case, monkeypatch, fault):
     import re
     from dataclasses import replace
@@ -669,7 +747,20 @@ def test_explicit_source_grounded_model_withdrawal_uses_owned_journal_publicatio
     prior.review_result = {"cwe": "CWE-195"}
     source = (config.target_path / "owned.c").read_text()
     ctx = {"file": "owned.c", "function": "f", "line_start": 1, "source": source}
-    origin = AuditKnowledgeRuntime(config.target_path, orch.StudyQueue(), deadline=float("inf"))._origin(ctx)
+    origin_runtime = AuditKnowledgeRuntime(config.target_path, orch.StudyQueue(), deadline=float("inf"))
+    try:
+        origin = origin_runtime._origin(ctx)
+    except BaseException as primary:
+        try:
+            origin_runtime.close("owned_test_failed")
+        except BaseException as cleanup:
+            if isinstance(primary, Exception) and not isinstance(cleanup, Exception):
+                raise
+            BaseException.add_note(primary,
+                "Origin runtime cleanup also failed: " + type(cleanup).__name__)
+        raise
+    else:
+        origin_runtime.close("owned_test_complete")
     revisions = [ClaimRevision(h, pass_id="owned-intake", file="owned.c", function="f", line_start=1)
                  for h in orch._extract_all_hypotheses(prior)]
     prior.review_result["review_claims"] = record_intake(begin_review(origin, "first-review"), revisions)
@@ -717,50 +808,54 @@ def test_explicit_source_grounded_model_withdrawal_uses_owned_journal_publicatio
         return
     selected = _selected_assessment_snapshot(prior)
     runtime = _knowledge_reassess(case, None, review_fn=make_review_fn(Client(), escalate_clean=False))
-    assert len(calls) == 1
-    result = case["result"]
-    assert result.total_cost_usd == 0.7 and result.reviewed == 1
-    if fault == "none":
-        assert result.clean == 1 and result.suspicious == 0
-        assert result.outcomes[0].status == "clean" and result.outcomes[0] is not prior
-        assert not result.outcomes[0].claim_refutations and not result.outcomes[0].evidence_tool
-        entry, = load_entries(config.out_dir, fresh=True)
-        assert entry.review_claims["assessment_basis"] == "model_judgment_withdrawal"
-        assert entry.review_claims["withdrawal_decisions"]["accepted"][0]["adjudication"] == "model_withdrawn"
-        assert entry.evidence_tools == []
-        assert any(e.get("published_status") == "clean" for e in runtime.events())
-    elif fault in ("unknown_caller", "wrong_id", "mechanical_support"):
-        canonical, entry = _assert_prior_assessment_history_snapshot(case, selected)
-        definitions = [row for intake in entry.review_claims["intakes"] for row in intake["claims"]]
-        assert any(row["reference"] == reference and row["hypothesis"] == revisions[0].hypothesis
-                   for row in definitions)
-        event, = [row for row in load_verified_audit_log(config.out_dir)
-                  if row.get("action") == "study_reassessment"]
-        assert event["adjudication"] == "unverified" and event["prior_retained"] is True
-        decision = event["model_withdrawal"]
-        assert decision["admissible"] is False
-        if fault == "mechanical_support":
-            assert decision["reason"] == "prior_mechanical_support"
-            assert canonical.evidence_tool == prior.evidence_tool == "frida:sanitizer-crash"
-            assert entry.evidence_tools == ["frida:sanitizer-crash"]
-        else:
-            reason = "remaining_unknowns" if fault == "unknown_caller" else "claim_definition_unavailable"
-            assert reason in {row["reason"] for row in decision["rejected"]}
-            assert not canonical.evidence_tool
-        assert not canonical.claim_refutations
-        assert not any(row.get("event") == "continuation_completed"
-                       and row.get("published_status") == "clean" for row in runtime.events())
-    else:
-        assert result.outcomes[0] is prior and result.clean == 0 and result.suspicious == 1
-        if fault == "history_ack_stripped":
-            # Actual row remains historical when its acknowledgement fails.
+    try:
+        assert len(calls) == 1
+        result = case["result"]
+        assert result.total_cost_usd == 0.7 and result.reviewed == 1
+        if fault == "none":
+            assert result.clean == 1 and result.suspicious == 0
+            assert result.outcomes[0].status == "clean" and result.outcomes[0] is not prior
+            assert not result.outcomes[0].claim_refutations and not result.outcomes[0].evidence_tool
             entry, = load_entries(config.out_dir, fresh=True)
-            assert entry.review_claims["withdrawal_decisions"]
-            assert any(e.get("reason") == "study_history_ack_mismatch" for e in runtime.events())
+            assert entry.review_claims["assessment_basis"] == "model_judgment_withdrawal"
+            assert entry.review_claims["withdrawal_decisions"]["accepted"][0]["adjudication"] == "model_withdrawn"
+            assert entry.evidence_tools == []
+            assert any(e.get("published_status") == "clean" for e in runtime.events())
+        elif fault in ("unknown_caller", "wrong_id", "mechanical_support"):
+            canonical, entry = _assert_prior_assessment_history_snapshot(case, selected)
+            definitions = [row for intake in entry.review_claims["intakes"] for row in intake["claims"]]
+            assert any(row["reference"] == reference and row["hypothesis"] == revisions[0].hypothesis
+                       for row in definitions)
+            event, = [row for row in load_verified_audit_log(config.out_dir)
+                      if row.get("action") == "study_reassessment"]
+            assert event["adjudication"] == "unverified" and event["prior_retained"] is True
+            decision = event["model_withdrawal"]
+            assert decision["admissible"] is False
+            if fault == "mechanical_support":
+                assert decision["reason"] == "prior_mechanical_support"
+                assert canonical.evidence_tool == prior.evidence_tool == "frida:sanitizer-crash"
+                assert entry.evidence_tools == ["frida:sanitizer-crash"]
+            else:
+                reason = "remaining_unknowns" if fault == "unknown_caller" else "claim_definition_unavailable"
+                assert reason in {row["reason"] for row in decision["rejected"]}
+                assert not canonical.evidence_tool
+            assert not canonical.claim_refutations
+            assert not any(row.get("event") == "continuation_completed"
+                           and row.get("published_status") == "clean" for row in runtime.events())
         else:
-            assert load_entries(config.out_dir, fresh=True) == []
+            assert result.outcomes[0] is prior and result.clean == 0 and result.suspicious == 1
+            if fault == "history_ack_stripped":
+                # Actual row remains historical when its acknowledgement fails.
+                entry, = load_entries(config.out_dir, fresh=True)
+                assert entry.review_claims["withdrawal_decisions"]
+                assert any(e.get("reason") == "study_history_ack_mismatch" for e in runtime.events())
+            else:
+                assert load_entries(config.out_dir, fresh=True) == []
+    finally:
+        runtime.close("owned_test_complete")
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_label_only_negative_cannot_withdraw_distinct_prior_assumptions(study_case):
     case = study_case
     primary = case['prior'].hypothesis
@@ -777,6 +872,7 @@ def test_label_only_negative_cannot_withdraw_distinct_prior_assumptions(study_ca
     _diagnostic(case)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_same_label_distinct_material_survives_candidate_journal(study_case):
     from core.coverage.journal import load_entries
 
@@ -790,16 +886,19 @@ def test_same_label_distinct_material_survives_candidate_journal(study_case):
     fresh = orch.ReviewOutcome('owned.c', 'f', 'suspicious', 'New assumption',
         line=1, hypothesis=prior.hypothesis, hypotheses=[changed], cost_usd=0.2,
         review_result={'hypothesis': prior.hypothesis, 'cwe': 'CWE-20'})
-    _knowledge_reassess(case, fresh)
-    canonical = case['result'].outcomes[0]
-    matching = [h for h in canonical.hypotheses if h['mechanism'] == prior.hypothesis]
-    assert [h['assumed_property'] for h in matching] == ['local declaration', 'caller declaration']
-    assert [h['confidence'] for h in matching] == ['high', 'medium']
-    assert load_entries(case['config'].out_dir, fresh=True)[-1].hypotheses == canonical.hypotheses
-    assert canonical.hypothesis == prior.hypothesis and canonical.body == prior.body
-    assert not canonical.evidence_tool and not canonical.claim_refutations
-    assert case['result'].suspicious == 1 and case['result'].clean == 0
-    assert case['result'].total_cost_usd == pytest.approx(0.7)
+    owned_runtime = _knowledge_reassess(case, fresh)
+    try:
+        canonical = case['result'].outcomes[0]
+        matching = [h for h in canonical.hypotheses if h['mechanism'] == prior.hypothesis]
+        assert [h['assumed_property'] for h in matching] == ['local declaration', 'caller declaration']
+        assert [h['confidence'] for h in matching] == ['high', 'medium']
+        assert load_entries(case['config'].out_dir, fresh=True)[-1].hypotheses == canonical.hypotheses
+        assert canonical.hypothesis == prior.hypothesis and canonical.body == prior.body
+        assert not canonical.evidence_tool and not canonical.claim_refutations
+        assert case['result'].suspicious == 1 and case['result'].clean == 0
+        assert case['result'].total_cost_usd == pytest.approx(0.7)
+    finally:
+        owned_runtime.close("owned_test_complete")
 
 
 @pytest.mark.usefixtures("_owned_audit_key_metadata")
