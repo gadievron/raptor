@@ -71,7 +71,10 @@ def test_startup_setup_failure_releases_owned_resources(
 def test_workspace_marker_failure_does_not_leak_allocation(
     tmp_path, monkeypatch, error
 ):
-    monkeypatch.setattr("packages.joern.client.runtime_base", lambda: tmp_path)
+    # Enumerate only the workspace allocator's scratch root.
+    runtime_root = tmp_path / "runtime"
+    runtime_root.mkdir()
+    monkeypatch.setattr("packages.joern.client.runtime_base", lambda: runtime_root)
     failure = error("marker failed")
 
     def fail(*args):
@@ -81,7 +84,7 @@ def test_workspace_marker_failure_does_not_leak_allocation(
     with pytest.raises(error) as caught:
         server._new_workspace()
     assert caught.value is failure
-    assert not list(tmp_path.iterdir())
+    assert not list(runtime_root.iterdir())
 
 
 @pytest.mark.parametrize("mode", [0, 0o500, 0o555])
