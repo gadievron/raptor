@@ -101,7 +101,7 @@ class SandboxSetupError(BaseException):
 
 
 class LiveKeyModeRefused(SandboxSetupError):
-    """A models config is present and the call leaves its reads unrestricted.
+    """A models config or signing key is present and the call leaves its reads unrestricted.
 
     Same refusal as any other setup error. The type only lets a caller that
     needs such a mode by design say what the operator can do instead.

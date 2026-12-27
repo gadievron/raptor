@@ -53,7 +53,8 @@ def probe_case(request, tmp_path, monkeypatch):
         if request.param in {"version", "sanitizer", "afl"}:
             assert env["TMPDIR"] == str(root)
         if request.param == "toolprobe":
-            assert all(Path(env[key]).is_dir() for key in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"))
+            assert all(Path(env[key]).is_dir() for key in (
+                "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"))
         nested = root / "restricted"
         nested.mkdir()
         (nested / "intermediate.o").write_bytes(b"partial")

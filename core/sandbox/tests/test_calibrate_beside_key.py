@@ -38,11 +38,14 @@ def probe(tmp_path, monkeypatch):
     calibrated_hosts.reset_cache_for_tests()
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 def test_calibration_is_refused_with_advice(probe):
     program, marker, cache = probe
     with pytest.raises(LiveKeyModeRefused) as refusal:
         calibrate.calibrate_binary(program, probe_args=(str(marker),), timeout=15)
-    assert "models config is present" in refusal.value.reason
+    assert "beside a models config or signing key" in refusal.value.reason
+    # The host files replace the built-in list, so the advice must say so.
+    assert "together with the built-in hosts" in refusal.value.instructions
     assert "sca-proxy-hosts.json" in refusal.value.instructions
     assert "codeql-proxy-hosts.json" in refusal.value.instructions
     # Pointing RAPTOR elsewhere would leave the real file readable.
@@ -50,18 +53,20 @@ def test_calibration_is_refused_with_advice(probe):
     assert not marker.exists() and not list(cache.rglob("*.json"))
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 def test_command_reports_the_refusal(probe, capsys):
     program, marker, cache = probe
     status = _cli_main(["--bin", str(program), "--probe-args", str(marker), "--json"])
     output = capsys.readouterr()
     assert status == SANDBOX_ENGAGE_EXIT_CODE
     assert output.out == ""
-    assert "models config is present" in output.err and "Scans are not blocked" in output.err
+    assert "beside a models config or signing key" in output.err and "Scans are not blocked" in output.err
     assert "live key custody" not in output.err
-    assert "without a models config." in output.err  # Not cut off by the length limit.
+    assert "use an account without either." in output.err  # Not cut off by the length limit.
     assert not marker.exists() and not list(cache.rglob("*.json"))
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 def test_scans_keep_their_built_in_hosts(probe):
     program, marker, _ = probe
     assert calibrated_hosts.calibrated_profile(
@@ -69,6 +74,7 @@ def test_scans_keep_their_built_in_hosts(probe):
     assert not marker.exists()
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 def test_saved_profile_is_still_used(probe):
     program, marker, _ = probe
     saved = calibrate.SandboxProfile(
@@ -81,6 +87,7 @@ def test_saved_profile_is_still_used(probe):
     assert profile.paths_read == ["/etc/owned"] and not marker.exists()
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 def test_other_setup_errors_keep_their_own_text(probe, monkeypatch):
     program, marker, _ = probe
 

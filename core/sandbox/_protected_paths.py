@@ -147,8 +147,7 @@ def require_config_outside_writable(paths, *, descriptors=()) -> None:
         "could replace that config",
         "choose an output folder that does not contain the config, for example a "
         "subfolder of your home directory such as ~/raptor-out. If the folder named "
-        "above is the temporary folder, set TMPDIR to another one, or point "
-        "RAPTOR_CONFIG outside it")
+        "above is the temporary folder, set TMPDIR to another one")
 
 
 def models_config_read_paths() -> tuple[str, ...]:

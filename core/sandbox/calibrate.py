@@ -341,10 +341,9 @@ def _probe_env(env_keys: Iterable[str]) -> dict | None:
 
 
 _KEY_ADVICE = (
-    "Scans are not blocked: saved profiles and built-in host lists stay in "
-    "use. To allow another host, add it to sca-proxy-hosts.json or "
-    "codeql-proxy-hosts.json in ~/.config/raptor. To calibrate, use an "
-    "account without a models config."
+    "Scans are not blocked. To allow another host, list it together with the built-in hosts in "
+    "sca-proxy-hosts.json or codeql-proxy-hosts.json (~/.config/raptor); "
+    "the file replaces that list. To calibrate, use an account without either."
 )
 
 
@@ -410,8 +409,8 @@ def _spawn_probe(
             )
         except LiveKeyModeRefused as exc:
             raise LiveKeyModeRefused(
-                "calibration is not available while a models config is present: "
-                "it lets the probed program read any file, API keys included",
+                "calibration is not available beside a models config or signing key: "
+                "the program could read any file",
                 _KEY_ADVICE) from exc
         nonce = result.sandbox_info.get("observe_nonce")  # type: ignore[attr-defined]
         # current_run=True: this parse reads a run THIS process just

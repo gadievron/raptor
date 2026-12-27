@@ -137,6 +137,8 @@ filesystem made from outside.
 folder, RAPTOR does not notice, and the child can write to it there. If your
 home folder is reached through a symbolic link and there is no models config,
 launches with a live signing key are refused; set `HOME` to the real path.
+Hiding a config from reads covers the one in use. While `RAPTOR_CONFIG` points
+elsewhere, do not scan a target that contains `~/.config/raptor`.
 
 A child that asks for a fresh procfs (`require_fresh_procfs=True`) gets its own
 minimal `/proc` instead: only its sandbox's processes, with no kernel-wide
@@ -946,12 +948,13 @@ feature: by the time behaviour is observed, the binary has already
 executed once. The programmatic API (`calibrate_binary`,
 `load_or_calibrate`, `clear_cache`) lives in `core.sandbox.calibrate`.
 
-A new calibration is refused (exit code 3) while a models config is present,
-because the probed program could read any file, API keys included. Saved
-profiles and the built-in host lists stay in use. To allow another host, add
-it to `sca-proxy-hosts.json` or `codeql-proxy-hosts.json` in
-`~/.config/raptor`; to calibrate, use an account or machine without a models
-config.
+A new calibration is refused (exit code 3) beside a models config or signing
+key, because the probed program could read any file, API keys included. Saved
+profiles and the built-in host lists stay in use. To allow another host,
+list it in `sca-proxy-hosts.json` or `codeql-proxy-hosts.json` in
+`~/.config/raptor` together with the built-in hosts you still need: the file
+replaces the built-in list. To calibrate, use an account or machine without a
+models config and signing keys.
 
 ---
 

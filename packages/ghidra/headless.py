@@ -310,6 +310,7 @@ def _jvm_scoped_env(work_path: Path) -> dict:
         TMPDIR=str(jvm_tmp),
         XDG_CONFIG_HOME=str(work_path / ".config"),
         XDG_CACHE_HOME=str(work_path / ".cache"),
+        XDG_STATE_HOME=str(work_path / ".local/state"),
         JAVA_TOOL_OPTIONS=(
             env.get("JAVA_TOOL_OPTIONS", "")
             + f" -Duser.home={work_path}"

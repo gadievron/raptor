@@ -4324,9 +4324,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             )
         if _key_launch_exclusions and map_root:
             raise _errors.SandboxSetupError(
-                "map_root is not available beside a models config: a protected "
+                "map_root is not available beside a models config or signing key: a protected "
                 "launch always runs as an ordinary user",
-                "Call without map_root, or run where no models config exists.")
+                "Call without map_root, or run where neither exists.")
 
         _call_read_paths = effective_read_paths
         if _key_launch_exclusions:
