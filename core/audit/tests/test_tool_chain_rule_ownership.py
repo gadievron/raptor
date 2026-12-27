@@ -30,14 +30,16 @@ def _owned_chain_builder(tmp_path):
 
 
 def test_curated_chain_does_not_orphan_generated_rule(tmp_path):
-    private, generated = _owned_chain_builder(tmp_path)
+    rule_dir = tmp_path / "generated-rules"
+    rule_dir.mkdir()
+    private, generated = _owned_chain_builder(rule_dir)
     try:
         chain = private._hypothesis_to_tool_chain('xss', 'owned.php', 'CWE-79')
         semgrep = [entry for entry in chain if entry['type'] == 'semgrep']
         assert len(semgrep) == 1
         assert semgrep[0]['config']['rule'].endswith('php/attr-xss.yaml')
         assert not generated, 'generated rule acquired without an entry to own it'
-        assert list(tmp_path.iterdir()) == []
+        assert list(rule_dir.iterdir()) == []
     finally:
         # The failing baseline leaves only test-owned paths; retire them here.
         for path in generated:
@@ -72,8 +74,10 @@ def test_language_rejected_curated_rule_keeps_generated_fallback(tmp_path):
 
 
 def test_unmatched_text_acquires_no_rule(tmp_path):
-    private, generated = _owned_chain_builder(tmp_path)
+    rule_dir = tmp_path / "generated-rules"
+    rule_dir.mkdir()
+    private, generated = _owned_chain_builder(rule_dir)
     chain = private._hypothesis_to_tool_chain('no matching keyword', 'owned.php')
     assert not [entry for entry in chain if entry['type'] == 'semgrep']
     assert generated == []
-    assert list(tmp_path.iterdir()) == []
+    assert list(rule_dir.iterdir()) == []
