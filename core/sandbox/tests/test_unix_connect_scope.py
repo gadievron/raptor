@@ -83,6 +83,11 @@ _SPAWN_DEFAULTS = dict(
 )
 
 
+def _short_directory(prefix):
+    """Keep socket paths inside sun_path however long TMPDIR is."""
+    return tempfile.TemporaryDirectory(prefix=prefix, dir="/tmp")
+
+
 class _Base(unittest.TestCase):
     def setUp(self):
         if not _mount_ns_usable():
@@ -90,7 +95,7 @@ class _Base(unittest.TestCase):
         if not _scope_usable():
             self.skipTest("seccomp user-notify connect scoping "
                           "unavailable on this host")
-        self._out = tempfile.TemporaryDirectory(prefix="raptor-uscope-")
+        self._out = _short_directory("raptor-uscope-")
         self.addCleanup(self._out.cleanup)
         self.out = os.path.realpath(self._out.name)
 
@@ -339,7 +344,7 @@ class TestPrivateTmpfsPinning(unittest.TestCase):
     """
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(prefix="raptor-pin-")
+        self._tmp = _short_directory("raptor-pin-")
         self.addCleanup(self._tmp.cleanup)
         root = Path(os.path.realpath(self._tmp.name))
         # The child's view after the rebind: root/tmp is on the SAME
@@ -657,7 +662,7 @@ class TestFailClosedDowngrade(unittest.TestCase):
     def test_af_unix_blocked_when_supervisor_unavailable(self):
         if not _mount_ns_usable():
             self.skipTest("mount-ns unusable here")
-        out = tempfile.TemporaryDirectory(prefix="raptor-uscope-dg-")
+        out = _short_directory("raptor-uscope-dg-")
         self.addCleanup(out.cleanup)
         prog = textwrap.dedent("""
             import socket

@@ -98,7 +98,10 @@ class TestPassFdsGate(unittest.TestCase):
         covered in test_pass_fds_socketpair.py — so the refusal
         fixture here is the reachable shape the gate exists for: a
         client connected to a pathname AF_UNIX listener.)"""
-        peer_path = os.path.join(self.out, "peer.sock")
+        # Under /tmp, not self.out: a long TMPDIR overflows sun_path.
+        sock_dir = tempfile.TemporaryDirectory(prefix="raptor-fdgate-", dir="/tmp")
+        self.addCleanup(sock_dir.cleanup)
+        peer_path = os.path.join(sock_dir.name, "peer.sock")
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.addCleanup(listener.close)
         listener.bind(peer_path)
