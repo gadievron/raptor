@@ -53,8 +53,7 @@
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
-    ".github/tests/test_codeql_job_scope.py": "b3ee8487a3c4ca07732fed5cfbe81e91428b4547a71e672d74450c63e00ed509",
-    ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
+    ".github/tests/test_codeql_source_scope.py": "3ad7728f0e5f363a7aead6e6fe1d41ab82c5a9b8587428902f526afa12ce26a1",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
@@ -4882,7 +4881,7 @@
       "purpose": ".github/tests/test_codeql_cli_version_anchor.py:TestCliVersionAnchor.test_host_cli_not_newer_than_verified_anchor: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_codeql_job_scope.py",
+      "path": ".github/tests/test_codeql_source_scope.py",
       "scope": "test_cleanup_measurement_keeps_all_roots_and_status",
       "signature": "fff44ec8ae42a3a46942e908f4ad4c40dc6bd838f803ab47ae3dd21f54d69e22",
       "count": 1,
@@ -52882,12 +52881,12 @@
       "purpose": ".github/tests/test_changed_files_step.py:test_pull_request_cap_never_publishes_a_truncated_list: Execute actual changed-files helper against owned GH pagination/cap fixture, requiring no truncated-list publication; custom source-bound CI script launch, no real provider traffic claim."
     },
     {
-      "path": ".github/tests/test_codeql_job_scope.py",
+      "path": ".github/tests/test_codeql_source_scope.py",
       "scope": "test_required_status_accepts_intentional_skips_and_refuses_failures",
       "signature": "fec27f3524bf9d4cbbd1441e7b318b1d40da0a94f1a4559e495967ff91d427e1",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_codeql_job_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: Execute actual CodeQL required-status shell with owned result variables for success/skipped/failure, preserving job-gate semantics; no CodeQL analysis or product CLI qualification."
+      "purpose": ".github/tests/test_codeql_source_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: Execute actual CodeQL required-status shell with owned result variables for success/skipped/failure, preserving job-gate semantics; no CodeQL analysis or product CLI qualification."
     },
     {
       "path": ".github/tests/test_codeql_source_scope.py",
