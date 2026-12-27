@@ -283,6 +283,10 @@ def extract_invariants(*texts: str) -> list[str]:
                 continue
             if rhs_raw.strip() in {"not", "compl"} and after and (after[0].isalnum() or after[0] == "_"):
                 continue  # do not keep only a unary operator as a new variable
+            if (end < len(segment) and segment[end] in "\"'"
+                    and re.search(r"(?<![\w.])(?:u8R|uR|UR|LR|u8|u|U|L|R)$", rhs_raw)
+                    and not before.endswith(segment[end])):
+                continue
             numeric_tail = re.search(r"(?<![\w.])[0-9]+$", rhs_raw) is not None
             if ((after.startswith(".") and (numeric_tail or re.match(r"\.\s*\w", after)))
                     or (end < len(segment) and segment[end] == "'" and numeric_tail)):
