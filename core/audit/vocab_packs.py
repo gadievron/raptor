@@ -92,6 +92,10 @@ def _build_vocabulary(raw: dict, vocab_cls: type) -> DomainVocabulary:
     lock_raw = raw.get("lock_pairs", [])
     if not isinstance(lock_raw, list):
         raise _MalformedPack("lock_pairs must be a list of pairs")
+    for pair in lock_raw:
+        if isinstance(pair, (list, tuple)) and len(pair) == 2:
+            if not all(isinstance(name, str) for name in pair):
+                raise _MalformedPack("lock_pairs names must be strings")
     lock_pairs = frozenset(
         (str(a), str(r))
         for a, r in (
