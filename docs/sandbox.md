@@ -105,14 +105,26 @@ path, or any other doubt refuses the launch. If the file appears after a child
 was started, the next launch is refused until RAPTOR is started again, so that
 the new file is protected from the start.
 
-On every Linux tier, with or without a key, RAPTOR also refuses to let a child
-write to the config folder or to any folder above it, because the child could
-then choose the config of later runs. `--output-dir ~` is refused; a subfolder
-of home, such as `$RAPTOR/out/<name>`, is not. Only the mount tier's private
-`/tmp` and `/dev/shm` are exempt. `raptor project` commands refuse the same
-folders, and folders inside `~/.config/raptor`, as an output folder or as the
-destination of a move. Isolation that has been switched off (`--sandbox none`
-or `network-only`) restricts no writes, so there is nothing to refuse there.
+On every Linux tier, with or without a key, RAPTOR also refuses to grant a
+child write access to a folder that is the config folder or lies above it,
+because the child could then choose the config of later runs. The default
+location, `~/.config/raptor/models.json`, always counts, also while
+`RAPTOR_CONFIG` points elsewhere: the next run may be started without the
+variable. `--output-dir ~` is refused; a subfolder of home, such as
+`$RAPTOR/out/<name>`, is not. Only the mount tier's private `/tmp` and
+`/dev/shm` are exempt.
+
+`raptor project` commands refuse to use the config folder, a folder above it or
+a folder inside `~/.config/raptor` as an output folder, and refuse a move whose
+result would be one of these. An ordinary run can be moved into home itself.
+`raptor-clone-repo` and the Ghidra export refuse the same destinations; they
+give the child only a private folder beside the destination.
+
+This check covers the folders RAPTOR grants, not every child. A launch that
+names no target, output or writable folder and does not restrict reads has no
+write limits at all, so there is no grant to refuse. The same is true when
+isolation has been switched off (`--sandbox none` or `network-only`). Such a
+child can write to the config.
 
 **Assumption.** These checks cover what RAPTOR grants and what its sandboxed
 children can do. A program outside the sandbox that may change your files is
@@ -120,6 +132,11 @@ trusted. If one renames a folder that a running child was already given into
 the config's location, or puts a link there, that child can read a config
 written there. RAPTOR does not protect against arbitrary changes to the
 filesystem made from outside.
+
+**Limits.** If you bind-mount the config folder somewhere below an output
+folder, RAPTOR does not notice, and the child can write to it there. If your
+home folder is reached through a symbolic link and there is no models config,
+launches with a live signing key are refused; set `HOME` to the real path.
 
 A child that asks for a fresh procfs (`require_fresh_procfs=True`) gets its own
 minimal `/proc` instead: only its sandbox's processes, with no kernel-wide
