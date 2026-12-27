@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 from core.source.lines import split_lines
 from typing import Any
 
+from core.smt_solver.call_arguments import _lexeme_at
 from core.smt_solver.session import check_solver, new_solver, query_budget, scoped, solver_reason_unknown
 from .invariant_outcomes import aggregate_verdicts
 
@@ -195,12 +196,49 @@ def _invariant_math_operator(char):
 
 
 def _invariant_top_level_statements(text):
-    """Keep nested statement separators attached to their external wrapper."""
+    """Keep nested and opaque separators attached to their whole statement."""
     closing = {"(": ")", "[": "]", "{": "}"}
     stack: list[str] = []
-    start = 0
-    nested_separator = False
-    for index, character in enumerate(text):
+    start = index = 0
+    blocked_segment = False
+    while index < len(text):
+        character = text[index]
+        if character == "'" and index and _invariant_token_continuation(text[index - 1]):
+            literal_prefix = next((
+                prefix for prefix in ("u8R", "uR", "UR", "LR", "u8", "u", "U", "L", "R")
+                if index >= len(prefix) and text[index - len(prefix):index] == prefix
+                and (index == len(prefix) or not _invariant_token_continuation(text[index - len(prefix) - 1]))
+            ), None)
+            if not literal_prefix:
+                index += 1
+                continue
+            _, quoted = _lexeme_at(text, index)
+            if quoted is None or not quoted.closed:
+                before_prefix = index - len(literal_prefix) - 1
+                while before_prefix >= start and text[before_prefix].isspace():
+                    before_prefix -= 1
+                if before_prefix >= start and text[before_prefix] in "=<>!+-*/%&|^~":
+                    return
+                index += 1
+                continue
+        if character == "`":
+            end = text.find("`", index + 1)
+            if end < 0:
+                return
+            end += 1
+            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in (";", "\r", "\n"))
+            index = end
+            continue
+        end, opaque = _lexeme_at(text, index)
+        if opaque is not None:
+            if not opaque.closed:
+                return
+            blocked_segment = blocked_segment or any(separator in text[index:end] for separator in (";", "\r", "\n"))
+            index = end
+            continue
+        if end > index + 1:
+            index = end
+            continue
         if character in closing:
             stack.append(closing[character])
         elif character in ")]}":
@@ -208,13 +246,14 @@ def _invariant_top_level_statements(text):
                 return
         elif character == ";":
             if stack:
-                nested_separator = True
+                blocked_segment = True
             else:
-                if not nested_separator:
+                if not blocked_segment:
                     yield text[start:index]
-                start = index + 1
-                nested_separator = False
-    if not stack and not nested_separator:
+                start = end
+                blocked_segment = False
+        index = end
+    if not stack and not blocked_segment:
         yield text[start:]
 
 
