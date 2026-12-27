@@ -66,6 +66,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import sys
 from pathlib import Path
 
 from core.json.utils import dumps_canonical
@@ -114,7 +115,7 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
 _DEFAULT_READ_EXISTING_KEY = _read_existing_key
 
 
-def _load_or_create_key() -> bytes | None:
+def _load_key_at_original_path(path: Path) -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key` (race-loser
@@ -122,9 +123,55 @@ def _load_or_create_key() -> bytes | None:
     file exists but is unusable — the suspect key is never used,
     never replaced."""
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
                        else _read_existing_key))
+
+
+def _a_launch_has_begun() -> bool:
+    # Preparing: another thread is starting the first launch right now.
+    return (mac_key._NORMAL_DENIAL_SEALED or mac_key._NORMAL_DENIAL_PREPARING
+            or mac_key._NORMAL_DENIAL_ACTIVE is not None)
+
+
+def _is_registered(path: Path) -> bool:
+    """Whether the file at *path* is a key the launch guard already excludes.
+
+    Only chooses between refusing now and asking the plain loader, which
+    repeats the check on the file it opens.
+    """
+    try:
+        found = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return False
+    return mac_key._retained_fd_identity(found) in mac_key._NORMAL_DENIAL_RECORDS
+
+
+def _load_or_create_key() -> bytes | None:
+    """Load the key under the launch custody when that can be had.
+
+    A scan first needs this key after ``codeql database create``, a guarded
+    launch. A new key may then be registered only by the holder of the
+    custody, and only if the retirement check accepts every earlier launch.
+
+    The custody refuses at once while a launch is live. A key registered
+    earlier is excluded from every child, so the plain loader may wait for
+    that launch and use it. A key that is not registered stays refused here:
+    waiting could not admit it without the custody, and the refused attempt
+    would stop every later launch as well.
+    """
+    path = _key_path()
+    if sys.platform != "linux":
+        return _load_key_at_original_path(path)
+    entered = False
+    try:
+        with mac_key._original_normal_custody():
+            entered = True
+            return _load_key_at_original_path(path)
+    except mac_key.ParentDataExclusionRefused:
+        if entered or (_a_launch_has_begun() and not _is_registered(path)):
+            raise
+    return _load_key_at_original_path(path)
 
 
 def key_usable() -> bool:

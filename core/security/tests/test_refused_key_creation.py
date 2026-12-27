@@ -90,10 +90,15 @@ def test_failed_removal_does_not_hide_the_refusal(load, monkeypatch):
 
 
 def test_interrupted_registration_leaves_no_file(load, monkeypatch):
+    # A background shell job starts with this signal ignored.
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
     monkeypatch.setattr(mac_key, "_normal_register_consumed_key",
                         lambda path, fd: signal.raise_signal(signal.SIGINT))
-    with pytest.raises(KeyboardInterrupt):
-        load()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            load()
+    finally:
+        signal.signal(signal.SIGINT, previous)
     assert os.listdir(load.path.parent) == []
 
 
