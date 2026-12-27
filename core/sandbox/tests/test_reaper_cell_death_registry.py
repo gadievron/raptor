@@ -39,6 +39,7 @@ _SYS_PY = "/usr/bin/python3"
 
 
 @requires_landlock
+@_pytest.mark.fresh_process
 def test_plain_lane_death_w_registered_while_run_in_flight(
         tmp_path: Path) -> None:
     """Mid-flight, the run's death_w must be in the registry (so a
