@@ -418,7 +418,7 @@ class _SandboxedAFLInstance:
         ``_host_pid_handle`` (pidfd, or (pid, starttime) re-verified
         at kill time) — never a bare cmdline-scanned pid.
         """
-        self._stop.set()  # A launch still waiting its turn never starts.
+        self._stop.set()  # A launch still waiting to start never does.
         if not self.is_running():
             return
         handle = self._host_pid_handle()

@@ -137,10 +137,12 @@ class SandboxDisableRefusedError(SandboxSetupError):
 
 
 class SandboxBusyError(SandboxSetupError):
-    """The launch gave up waiting for its turn; the target never executed.
+    """The launch gave up waiting to start; the target never executed.
 
-    Launches in one process take turns. This says only that the wait ended.
-    Isolation was not tried and did not fail, so trying again later is safe.
+    Launches in one process overlap, but one that would protect a new or
+    changed models config first waits for the others to end. This says only
+    that the wait ended. Isolation was not tried and did not fail, so trying
+    again later is safe.
     """
 
 

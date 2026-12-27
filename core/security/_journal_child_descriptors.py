@@ -46,6 +46,10 @@ _FORK_DEPTH = 0
 _FORK_LOCKED = False
 _FORK_UNSAFE = False
 _FORK_THREAD = None
+# Per thread: whether its current fork holds the launch lock.
+_FORK_TURN = threading.local()
+# A fork that cannot get that lock in time goes ahead, but its child stops.
+_FORK_TURN_LIMIT_S = 30.0
 # Complete/capture the stdlib task dependency BEFORE any descriptor opens.
 # Its source/import/platform profile still needs qualification; unavailable
 # capability is an import failure, never invented proof that no task exists.
@@ -131,11 +135,19 @@ def _before_fork():
         if not ready:
             _UNCERTAIN = True
         return
+    # Launches overlap, so another thread may be reading a key right now under
+    # the launch lock. Its descriptors and bytes must not be copied here. The
+    # lock order is always launch lock first, then this ledger's lock.
+    turn = False
     try:
+        turn = _mac_key._NORMAL_DENIAL_LOCK.acquire(timeout=_FORK_TURN_LIMIT_S)
         _INSTALL_LOCK.acquire()
     except BaseException:
+        if turn:
+            _mac_key._NORMAL_DENIAL_LOCK.release()
         _UNCERTAIN = True
         return
+    _FORK_TURN.depth = getattr(_FORK_TURN, "depth", 0) + bool(turn)
     _FORK_UNSAFE = True
     # Concurrent fork callers serialize here. Only the same thread can
     # reenter the RLock while an earlier fork callback is still armed.
@@ -146,7 +158,7 @@ def _before_fork():
         _FORK_UNSAFE = True
         return
     _FORK_THREAD = threading.get_ident()
-    _FORK_UNSAFE = bool(_MUTATION_DEPTH or not _HOOK_READY or _UNCERTAIN)
+    _FORK_UNSAFE = bool(not turn or _MUTATION_DEPTH or not _HOOK_READY or _UNCERTAIN)
 
 
 def _after_parent():
@@ -161,6 +173,16 @@ def _after_parent():
         if not ready:
             _UNCERTAIN = True
         return
+    try:
+        _finish_parent_fork()
+    finally:
+        if getattr(_FORK_TURN, "depth", 0):
+            _FORK_TURN.depth -= 1
+            _mac_key._NORMAL_DENIAL_LOCK.release()
+
+
+def _finish_parent_fork():
+    global _FORK_DEPTH, _FORK_LOCKED, _FORK_UNSAFE, _FORK_THREAD, _UNCERTAIN
     if (_FORK_DEPTH < 1 or not _FORK_LOCKED
             or _FORK_THREAD != threading.get_ident()):
         _UNCERTAIN = True
@@ -255,6 +277,17 @@ def _ensure_hook():
                            after_in_child=_after_child) is not None:
         raise DescriptorCustodyRefused("original hook registration acknowledgement refused")
     _HOOK_READY = True
+
+
+def ensure_fork_hook():
+    """Install the fork hook before the first guarded launch is live.
+
+    Installing it later could fall inside another thread's fork, whose child
+    would then see half of the fork protocol and stop.
+    """
+    if not _HOOK_READY:
+        with _MUTATION_LOCK:
+            _ensure_hook()
 
 
 def _task():
@@ -527,8 +560,8 @@ class _ProcessMetadataScope(DescriptorScope):
       and only if every earlier child is proven gone. Most key loaders do not
       take that custody, so they are refused on every thread. A refusal from
       ``_normal_register_consumed_key`` marks the process as failed.
-    - Launches do not overlap. Threads that launch at the same moment can still
-      be refused, often most of them. That leaves the process usable.
+    - Launches overlap, but each is admitted and completed under the lock, so
+      their descriptors are opened and closed one launch at a time.
     """
     def require_cleanup_owner(self):
         if _FORK_CHILD or os.getpid() != self.pid:

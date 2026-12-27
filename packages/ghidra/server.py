@@ -342,8 +342,9 @@ class GhidraServer:
                 # The JVM parses attacker-controlled project data:
                 # network denied, reads restricted, writes scoped to
                 # the work dir (project lock + saves + socket).
-                # The worker stays up for the whole session, so another
-                # launch must not sit waiting for it to end.
+                # The worker stays up for the whole session. Launches run
+                # beside it, but a new key or config, which needs every child
+                # gone, must not sit waiting for it to end.
                 with launch_turn_policy(long_running="the Ghidra server"):
                     proc = _sandbox_run(
                         cmd,

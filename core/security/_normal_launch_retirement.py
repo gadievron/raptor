@@ -29,6 +29,10 @@ _LATEST_RETIRED = None
 _PROOFS: set["_RetiredProof"] = set()
 _ENTRIES: set["_DispatchEntry"] = set()
 _SEAL = object()
+# The first tracked launch began before the process was sealed. Together with
+# _UNKNOWN_HISTORY, which every uncovered or untracked launch sets for good,
+# this says whether all launches so far, live ones included, are accounted for.
+_HISTORY_ANCHORED = False
 
 
 class NativeRetirementRefused(RuntimeError):
@@ -49,6 +53,12 @@ def _identity():
         task = None
     credentials = (os.getuid(), os.geteuid(), os.getgid(), os.getegid())
     return (_PID, threading.get_ident(), task, credentials)
+
+
+def _lock():
+    """The launch lock. Call only after _identity() refused a fork child."""
+    from core.security import mac_key
+    return mac_key._NORMAL_DENIAL_LOCK
 
 
 def _fd_identity(fd):
@@ -143,14 +153,14 @@ class _Dispatch:
         self.coverage = "UNKNOWN"
         self.history_known = history_known
         self.uncertain = not history_known
+        self.overlapped = False  # Another launch was live at some point.
 
     def require_cleanup_owner(self):
         current = _identity()
         _require(type(self) is _Dispatch and self in _DISPATCHES
                  and self.alive and _CURRENT.get() is self
                  and current[:2] == self.identity[:2]
-                 and current[2] is self.identity[2]
-                 and self.generation == _GENERATION,
+                 and current[2] is self.identity[2],
                  "original live dispatch owner required")
         return current
 
@@ -161,11 +171,12 @@ class _Dispatch:
                        ("HOME", "XDG_DATA_HOME", "RAPTOR_CONFIG")) == self.environment,
                  "dispatch purpose environment changed")
         from core.security import mac_key
-        _require(mac_key._NORMAL_DENIAL_ACTIVE is self.epoch,
-                 "dispatch epoch changed")
-        mac_key._normal_key_launch_exclusions(self.epoch)
-        _require(not mac_key._NORMAL_DENIAL_PREPARING,
-                 "dispatch metadata preparation is incomplete")
+        with _lock():  # Another launch's admission is never seen half done.
+            _require(mac_key._own_normal_launch() is self.epoch,
+                     "dispatch epoch changed")
+            mac_key._normal_key_launch_exclusions(self.epoch)
+            _require(not mac_key._NORMAL_DENIAL_PREPARING,
+                     "dispatch metadata preparation is incomplete")
 
     def require_metadata_current(self):
         self.require_current()
@@ -208,8 +219,9 @@ class _Native:
         _require(self.fd is None and not self.close_attempted
                  and not self.cleanup_complete and self.failure is None,
                  "native pidfd attachment is not fresh")
-        _require(not any(item.fd == fd for item in _NATIVES),
-                 "pidfd already owned by another native record")
+        with _lock():
+            _require(not any(item.fd == fd for item in _NATIVES),
+                     "pidfd already owned by another native record")
         identity = _fd_identity(fd)
         _pidfd_current(fd, identity, live_init=True,
                        terminal_type=self.dispatch.terminal_type)
@@ -255,7 +267,8 @@ class _Native:
         self.cleanup_complete = True
         self.subtree_terminal = True
         self.alive = False
-        _NATIVES.remove(self)
+        with _lock():
+            _NATIVES.remove(self)
 
     def fail_native_cleanup(self, error):
         _require(type(self) is _Native and self in _NATIVES and self.alive,
@@ -270,7 +283,8 @@ class _Native:
         except BaseException as fault:
             cleanup = fault
         self.alive = False
-        _NATIVES.remove(self)
+        with _lock():
+            _NATIVES.remove(self)
         # Record the caller's primary without raising it a second time; only
         # an additional close fault is propagated to original owner selection.
         if cleanup is not None:
@@ -358,9 +372,10 @@ class _DispatchEntry:
 
 
 def _begin_original_dispatch(epoch, credentials, terminal_type):
-    global _GENERATION, _LATEST_RETIRED
+    global _GENERATION, _LATEST_RETIRED, _HISTORY_ANCHORED
     _identity()
     from core.security import mac_key
+    _require(mac_key._NORMAL_DENIAL_LOCK._is_owned(), "launch lock required")
     mac_key._normal_key_launch_exclusions(epoch)
     _require(credentials == mac_key._normal_launch_credentials(),
              "original dispatch credentials required")
@@ -393,12 +408,9 @@ def _begin_original_dispatch(epoch, credentials, terminal_type):
     if capture is None and mac_key._NORMAL_DENIAL_SEALED is False:
         captured = True
         prior_sealed = False
-    tracked_previous = (
-        type(_LAST_CLOSED_FACTS) is dict
-        and _LAST_CLOSED_FACTS.get("generation") == _GENERATION
-        and _LAST_CLOSED_FACTS.get("coverage") == "FULLY_COVERED"
-        and _LAST_CLOSED_FACTS.get("uncertain") is False
-    )
+    # Every earlier launch is either live and tracked here or closed as covered.
+    tracked_previous = _HISTORY_ANCHORED and all(
+        live.history_known and not live.uncertain for live in _DISPATCHES)
     history_known = (captured and not _UNKNOWN_HISTORY
                      and not mac_key._NORMAL_DENIAL_FAILURE
                      and (not prior_sealed or tracked_previous))
@@ -409,6 +421,11 @@ def _begin_original_dispatch(epoch, credentials, terminal_type):
     _GENERATION += 1
     owner = _Dispatch(_SEAL, epoch, credentials, _GENERATION, terminal_type,
                       history_known)
+    _HISTORY_ANCHORED = _HISTORY_ANCHORED or history_known
+    if _DISPATCHES:
+        owner.overlapped = True
+        for live in _DISPATCHES:
+            live.overlapped = True
     _DISPATCHES.add(owner)
     token = _CURRENT.set(owner)
     return _DispatchEntry(owner, token, True)
@@ -423,8 +440,9 @@ def _current_native_owner():
     current.require_current()
     _require(len(current.records) < _NATIVE_CAP, "native record bound exceeded")
     value = _Native(_SEAL, current)
-    current.records.append(value)
-    _NATIVES.add(value)
+    with _lock():
+        current.records.append(value)
+        _NATIVES.add(value)
     return value
 
 
@@ -509,9 +527,8 @@ def _acknowledge_original_lease_retirement(entry):
     from core.security import mac_key
     _require(entry.owned and not entry.dispatch.alive
              and identity[3] == entry.dispatch.identity[3]
-             and entry.dispatch.generation == _GENERATION
              and not entry.dispatch.epoch.active
-             and mac_key._NORMAL_DENIAL_ACTIVE is None,
+             and entry.dispatch.epoch not in mac_key._NORMAL_LIVE_LAUNCHES.values(),
              "actual original outer epoch retirement required")
     entry.lease_acknowledged = True
 
@@ -528,12 +545,13 @@ def _finish_original_dispatch(entry, primary, cleanup):
     with mac_key._NORMAL_DENIAL_LOCK:
         valid = (
             primary is None and not cleanup and entry.lease_acknowledged
-            and identity[3] == owner.identity[3]
-            and owner.generation == _GENERATION and not owner.alive
+            and identity[3] == owner.identity[3] and not owner.alive
             and owner.coverage == "PENDING_LEASE" and not owner.uncertain
             and not _UNKNOWN_HISTORY and _CURRENT.get() is None
-            and not _DISPATCHES and not _NATIVES
-            and not owner.epoch.active and mac_key._NORMAL_DENIAL_ACTIVE is None
+            and owner not in _DISPATCHES
+            and not any(record in _NATIVES for record in owner.records)
+            and not owner.epoch.active
+            and owner.epoch not in mac_key._NORMAL_LIVE_LAUNCHES.values()
             and not mac_key._NORMAL_DENIAL_FAILURE
             and not mac_key._NORMAL_DENIAL_IMPORT_PENDING
             and not mac_key._NORMAL_DENIAL_PREPARING
@@ -544,10 +562,14 @@ def _finish_original_dispatch(entry, primary, cleanup):
         try:
             if valid:
                 records = _normal_metadata_current()
-                proof = _RetiredProof(_SEAL, entry, records,
-                                      mac_key._NORMAL_DENIAL_GENERATION)
-                _PROOFS.add(proof)
-                _LATEST_RETIRED = proof
+                # A proof speaks for every launch so far, so none may be live.
+                if (not _DISPATCHES and not _NATIVES
+                        and mac_key._NORMAL_DENIAL_ACTIVE is None
+                        and owner.generation == _GENERATION):
+                    proof = _RetiredProof(_SEAL, entry, records,
+                                          mac_key._NORMAL_DENIAL_GENERATION)
+                    _PROOFS.add(proof)
+                    _LATEST_RETIRED = proof
                 owner.coverage = "FULLY_COVERED"
                 if (_LAST_CLOSED_FACTS is not None
                         and _LAST_CLOSED_FACTS["generation"] == owner.generation):
@@ -594,6 +616,19 @@ def _publication_custody():
     return identity
 
 
+def _proof_covers_caller(proof, identity):
+    """Who may load a new key once every launch is proven gone.
+
+    Only the thread whose launch completed the proof, and only if nothing ran
+    beside that launch: after an overlap, which thread finishes last is chance.
+    The proof itself holds for the whole process, so admitting another thread
+    would change this rule alone.
+    """
+    return (not proof.entry.dispatch.overlapped
+            and identity[:2] == proof.identity[:2]
+            and identity[2] is proof.identity[2])
+
+
 def _publication_owner():
     identity = _publication_custody()
     if identity is None:
@@ -601,8 +636,7 @@ def _publication_owner():
     proof = _LATEST_RETIRED
     if (type(proof) is not _RetiredProof or proof not in _PROOFS
             or proof.generation != _GENERATION
-            or identity[:2] != proof.identity[:2]
-            or identity[2] is not proof.identity[2]
+            or not _proof_covers_caller(proof, identity)
             or identity[3] != proof.identity[3]
             or proof.entry.dispatch.epoch.active
             or not proof.entry.lease_acknowledged):

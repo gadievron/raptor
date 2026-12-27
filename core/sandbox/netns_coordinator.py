@@ -314,12 +314,19 @@ def _spec_isolation_problem(role: str, spec: dict[str, Any]) -> str | None:
     )
 
 
+#: Longer than any setup deadline of the sandbox: a target still alive after
+#: this has started, on a backend that does not report when.
+_START_GRACE_S = 30.0
+
+
 class _ChildResult:
     __slots__ = (
         "_lock",
+        "ended",
         "error",
         "returncode",
         "sandbox_info",
+        "started",
         "stderr",
         "stdout",
         "wallclock_s",
@@ -339,6 +346,19 @@ class _ChildResult:
         # actually happened.
         self.sandbox_info: dict[str, Any] | None = None
         self.error: str | None = None
+        self.started = threading.Event()
+        self.ended = threading.Event()
+
+    def wait_started(self) -> bool:
+        """Wait until the command has started. False if it never did."""
+        deadline = time.monotonic() + _START_GRACE_S
+        while not self.started.wait(0.02):
+            if self.ended.is_set():
+                with self._lock:
+                    return self.started.is_set() or self.returncode is not None
+            if time.monotonic() >= deadline:
+                break
+        return True
 
     def to_dict(self) -> dict[str, Any]:
         with self._lock:
@@ -352,13 +372,20 @@ class _ChildResult:
             }
 
 
-def _run_child(role: str, spec: dict[str, Any], result: _ChildResult) -> None:
+def _run_child(role: str, spec: dict[str, Any], result: _ChildResult,
+               after: _ChildResult | None = None) -> None:
     """Run one sandbox.run command as a child of THIS process. The fork
     inside sandbox.run inherits our user-ns + net-ns, which is the
     architectural point — target and exploit land in the same netns
-    without setns and without an external fd."""
+    without setns and without an external fd.
+
+    With *after*, that child's command is started first. Both then run at
+    once. If it never starts, this one is not run and says why."""
     t0 = time.monotonic()
     try:
+        if after is not None and not after.wait_started():
+            msg = "not run: the target did not start"
+            raise RuntimeError(f"{msg} ({after.error})" if after.error else msg)
         # Import inside the try so a missing import surfaces as a
         # structured error rather than a hard ImportError at module
         # load time (or a raw traceback on the coordinator's stderr).
@@ -497,9 +524,7 @@ def _run_child(role: str, spec: dict[str, Any], result: _ChildResult) -> None:
             # silently running against the host.
             kwargs["rootfs"] = rootfs
         from core.security._launch_turn import launch_turn_policy
-        # The target must outlive the exploit. Launches take turns, so the
-        # exploit cannot start while the target runs: say so at once instead
-        # of reporting a failed exploit after the target has timed out.
+        kwargs["exec_pid_callback"] = lambda _pid: result.started.set()
         with launch_turn_policy(long_running="the target" if role == "target" else None):
             r = sandbox_run(cmd, **kwargs)
         with result._lock:
@@ -532,6 +557,7 @@ def _run_child(role: str, spec: dict[str, Any], result: _ChildResult) -> None:
     finally:
         with result._lock:
             result.wallclock_s = time.monotonic() - t0
+        result.ended.set()
 
 
 def _wait_listen_port(port: int, timeout: float) -> bool:
@@ -677,7 +703,9 @@ def main() -> None:
         if wait_port > 0 else True
     )
 
-    _run_child("exploit", exploit_spec, exploit_result)
+    # Without a port to watch, a target still being set up would look like an
+    # exploit that failed, so the exploit waits for the target to start.
+    _run_child("exploit", exploit_spec, exploit_result, after=target_result)
 
     # Give target a brief window to finish post-exploit (e.g. flush an
     # ASan report after a crash). It will usually exit on its own once

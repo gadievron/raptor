@@ -76,6 +76,7 @@ import sys
 import threading as _retained_threading
 import time
 import weakref as _retained_weakref
+from functools import partial as _partial
 from contextlib import contextmanager as _contextmanager
 from contextvars import ContextVar as _ParentContextVar
 from types import ModuleType as _OriginalModuleType
@@ -172,8 +173,14 @@ def _owned_key_fd(fd: int) -> Iterator[int]:
                 raise
 
 
-def _serialize_normal_key_operation(execute):
-    """Exclude key FD acquisition/publication from the entire child lifetime."""
+def _serialize_normal_key_operation(execute, *, creates=False):
+    """Keep key FD acquisition/publication apart from launches that lack it.
+
+    A registered key is already excluded from every live child, so it may be
+    used beside them. A new one needs all launches finished: outside original
+    custody this waits for them; inside, where the lock is held, it refuses
+    before touching the key, and nothing becomes uncertain.
+    """
     from functools import wraps
 
     @wraps(execute)
@@ -182,14 +189,66 @@ def _serialize_normal_key_operation(execute):
         if sys.platform != "linux":
             return execute(*args, **kwargs)  # Ordinary unowned platform compatibility.
         _normal_denial_process()
-        with _NORMAL_DENIAL_LOCK:
-            if _NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING:
+        subject = args[0] if args else kwargs.get("path")
+        path = getattr(subject, "_path", subject)
+        with _key_operation_turn(path, creates):
+            if _own_normal_launch() is not None or _NORMAL_DENIAL_IMPORT_PENDING:
                 _NORMAL_DENIAL_FAILURE = True
                 raise ExistingKeyRefused("key operation during protected child lifetime")
             if _NORMAL_DENIAL_SEALED and _NORMAL_DENIAL_FAILURE:
                 raise ExistingKeyRefused("sealed key publication is uncertain")
+            if _NORMAL_DENIAL_ACTIVE is not None and _key_path_is_new(path, creates):
+                raise ExistingKeyRefused(
+                    "a key not used before cannot be loaded while sandboxed commands run")
             return execute(*args, **kwargs)
     return serialized
+
+
+def _key_path_is_new(path, creates):
+    """Whether using this path would register an object no child excludes yet.
+
+    The caller holds the lock. Metadata only, and never an approval: the
+    registration checks the opened object itself.
+    """
+    try:
+        identity = _retained_fd_identity(os.stat(path, follow_symlinks=False))
+    except FileNotFoundError:
+        return creates  # A plain read finds no key and registers nothing.
+    except (OSError, TypeError, ValueError):
+        return True
+    if identity in _NORMAL_DENIAL_RECORDS:
+        return False
+    from core.security._private_key_store import selected_store_launch_exclusions
+    return identity not in selected_store_launch_exclusions()
+
+
+@_contextmanager
+def _launches_finished():
+    """Hold the lock with no launch live, or refuse with nothing changed."""
+    from core.sandbox.errors import SandboxBusyError
+    from core.security._launch_turn import alone
+    turn = alone(_NORMAL_DENIAL_LOCK, _NORMAL_LIVE_LAUNCHES.values)
+    try:
+        turn.__enter__()
+    except SandboxBusyError as error:
+        raise ExistingKeyRefused(f"new key registration {error}") from error
+    try:
+        yield
+    finally:
+        turn.__exit__(None, None, None)
+
+
+@_contextmanager
+def _key_operation_turn(path, creates):
+    if not _NORMAL_DENIAL_LOCK._is_owned() and _own_normal_launch() is None:
+        with _NORMAL_DENIAL_LOCK:
+            wait = _NORMAL_DENIAL_ACTIVE is not None and _key_path_is_new(path, creates)
+        if wait:
+            with _launches_finished():
+                yield
+            return
+    with _NORMAL_DENIAL_LOCK:
+        yield
 
 
 def _serialize_retained_acquisition(execute):
@@ -1131,7 +1190,7 @@ def read_existing_key(path: Path, *, key_len: int,
     return result
 
 
-@_serialize_normal_key_operation
+@_partial(_serialize_normal_key_operation, creates=True)
 def load_or_create_key(path: Path, *, key_len: int,
                        warn: Callable[[Path, str, str], None],
                        read_existing: Callable[[Path], bytes | Refused | None] | None = None,
@@ -1203,8 +1262,9 @@ def _normal_key_context_mount_required() -> bool:
         if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_CALLBACK is not None):
             raise ExistingKeyRefused("normal key context planning is unavailable")
-        if _NORMAL_DENIAL_ACTIVE is not None:
-            return bool(_normal_key_launch_exclusions(_NORMAL_DENIAL_ACTIVE))
+        own = _own_normal_launch()
+        if own is not None:
+            return bool(_normal_key_launch_exclusions(own))
         retained = tuple(_RETAINED_KEYS)
         for owner in retained:
             owner._owner()
@@ -1232,23 +1292,30 @@ def existing_key_launch_exclusions(*, normal_epoch=None) -> frozenset[tuple[int,
         if selected_store_launch_exclusions():
             raise ExistingKeyRefused("process key launch protection requires Linux")
         return frozenset()  # Legacy unowned mode, never a protection assertion.
-    if normal_epoch is None:
-        normal_epoch = _NORMAL_DENIAL_ACTIVE
-    identities = set(_normal_key_launch_exclusions(normal_epoch))
-    absence = normal_epoch.absence
-    if absence is not None and absence.missing is not None:
-        absence.require_current()  # Setup only: never re-run once the child may run.
-    for value in tuple(_RETAINED_KEYS):
-        # A foreign thread's scope is a launch refusal, not permission to
-        # fault or otherwise mutate that thread's custody state.
-        value._owner()
-        value.require_current()
-        for record in value._records:
-            identity = record["identity"]
-            if identity is None or record["attempted"] or record["unknown"]:
-                value._fail(ExistingKeyRefused("key launch custody is uncertain"))
-            identities.add(identity)
-    return frozenset(identities)
+    _normal_denial_process()  # Never touch an inherited mutex first.
+    with _NORMAL_DENIAL_LOCK:
+        if normal_epoch is None:
+            normal_epoch = _own_normal_launch()
+        identities = set(_normal_key_launch_exclusions(normal_epoch))
+        absence = normal_epoch.absence
+        if absence is not None and absence.missing is not None:
+            absence.require_current()  # Setup only: never re-run once the child may run.
+        for value in tuple(_RETAINED_KEYS):
+            if (value._thread != normal_epoch.thread
+                    and not any(value is held for held in normal_epoch.retained)):
+                # Opened by another thread after this launch was admitted. That
+                # needs a registered key, which this launch already excludes.
+                continue
+            # A foreign thread's scope is a launch refusal, not permission to
+            # fault or otherwise mutate that thread's custody state.
+            value._owner()
+            value.require_current()
+            for record in value._records:
+                identity = record["identity"]
+                if identity is None or record["attempted"] or record["unknown"]:
+                    value._fail(ExistingKeyRefused("key launch custody is uncertain"))
+                identities.add(identity)
+        return frozenset(identities)
 
 
 # Process-wide DENIAL metadata only. It never authenticates an owner, exposes
@@ -1264,7 +1331,11 @@ _NORMAL_DENIAL_IMPORT_PENDING = False
 _NORMAL_DENIAL_PREPARING = False
 _NORMAL_DENIAL_CALLBACK = None
 _NORMAL_DENIAL_GENERATION = 0
+# Launches run side by side, one record per thread, changed only under the lock.
+# ACTIVE is one of the live records, or None when there is none: it answers "is
+# any launch live", never "which launch is mine".
 _NORMAL_DENIAL_ACTIVE = None
+_NORMAL_LIVE_LAUNCHES: dict[int, _NormalKeyLaunchEpoch] = {}
 _NORMAL_DENIAL_SEAL = object()
 _NORMAL_DENIAL_REMEDY = ""
 _NORMAL_DENIAL_CAP = 16
@@ -1276,6 +1347,11 @@ def _normal_denial_process():
     # cannot reset/discard inherited protection or silently start a new epoch.
     if os.getpid() != _NORMAL_DENIAL_PID:
         raise ExistingKeyRefused("fork child has no original key launch epoch")
+
+
+def _own_normal_launch():
+    """This thread's live launch record, never another thread's."""
+    return _NORMAL_LIVE_LAUNCHES.get(_retained_threading.get_ident())
 
 
 def _refuse_private_parent(path, info):
@@ -1485,14 +1561,39 @@ def _normal_require_retained_key_descriptor(path, fd):
     read/create/acquire entrypoints remain serialized against child execution.
     No new identity or caller-supplied epoch can be enrolled here.
     """
-    if _NORMAL_DENIAL_ACTIVE is None:
+    own = _own_normal_launch()
+    if own is None:
         _normal_register_consumed_key(path, fd)
         return
     from core.security._private_key_store import require_selected_key_descriptor_if_installed
     require_selected_key_descriptor_if_installed(fd)
-    identities = _normal_key_launch_exclusions(_NORMAL_DENIAL_ACTIVE)
+    identities = _normal_key_launch_exclusions(own)
     if _normal_key_metadata(os.fstat(fd)) not in identities:
         raise ExistingKeyRefused("retained descriptor is outside the original launch epoch")
+
+
+def _normal_key_is_new(source_fd):
+    """Whether registering this object would extend the protected set.
+
+    Decides only whether to wait for live launches. The registration itself
+    checks the object again and refuses a new one while any launch is live.
+    """
+    with _NORMAL_DENIAL_LOCK:
+        try:
+            return _normal_key_metadata(os.fstat(source_fd)) not in _NORMAL_DENIAL_RECORDS
+        except (ExistingKeyRefused, OSError):
+            return True
+
+
+@_contextmanager
+def _normal_registration_turn(source_fd, enrolled):
+    if (enrolled or _NORMAL_DENIAL_LOCK._is_owned() or _own_normal_launch() is not None
+            or not _normal_key_is_new(source_fd)):
+        with _NORMAL_DENIAL_LOCK:
+            yield
+        return
+    with _launches_finished():
+        yield
 
 
 def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
@@ -1512,15 +1613,16 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
         from core.security._private_key_store import require_selected_key_descriptor_if_installed
         enrolled = require_selected_key_descriptor_if_installed(source_fd)
     _normal_denial_process()
-    with _NORMAL_DENIAL_LOCK:
+    with _normal_registration_turn(source_fd, enrolled):
         # A nested registration must not overwrite/clear the outer import's
         # pending flag. Refuse before any pending mutation or dependency import.
         if _NORMAL_DENIAL_IMPORT_PENDING:
             _NORMAL_DENIAL_FAILURE = True
             raise ExistingKeyRefused("key registration during an incomplete import")
         # A reentrant same-thread publication cannot race an already frozen
-        # launch epoch. Other threads wait until its complete child lifetime.
-        if _NORMAL_DENIAL_ACTIVE is not None:
+        # launch epoch. Other threads waited above, unless every live launch
+        # already excludes the object.
+        if _own_normal_launch() is not None:
             _NORMAL_DENIAL_FAILURE = True
             raise ExistingKeyRefused("key publication during a live launch epoch")
         if _NORMAL_DENIAL_FAILURE:
@@ -1551,6 +1653,9 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
             if identity in _NORMAL_DENIAL_RECORDS:
                 _NORMAL_DENIAL_RECORDS[identity].require_current()
                 return
+            if _NORMAL_DENIAL_ACTIVE is not None:
+                # Live children were not told to exclude this object.
+                raise ExistingKeyRefused("key publication during a live launch epoch")
             retired_publication = False
             if _NORMAL_DENIAL_SEALED:
                 if not _normal_key_publication_available():
@@ -1778,94 +1883,164 @@ class _NormalKeyLaunchEpoch:
         self.generation = _NORMAL_DENIAL_GENERATION
         self.identities = identities
         self.absence = None
+        self.retained = ()
+        self.long_running = None
         self.active = True
 
 
 def normal_key_launch_epoch():
-    """Prepared original context; acquire and revalidate on entry.
+    """Prepared original context that runs alone; revalidated on entry.
 
     Retained readers reread their key for consistency during preparation.
 
     The ORIGINAL synchronous/asynchronous launch owner must hold the context
     until every child is terminal and all final cleanup is complete. A Popen
     return is insufficient. No existing caller is silently migrated here.
+    Ordinary guarded launches use _admit_normal_launch and may overlap.
     """
     return _normal_key_launch_epoch_context()
 
 
+def _admit_normal_launch(credentials):
+    """Freeze the protected set for one launch. The caller holds the lock.
+
+    Live launches share one unchanging set of keys and config: preparation may
+    confirm what is already registered, but a new object refuses while any of
+    them is live. A missing config is pinned for each launch separately, and
+    stays pinned until that launch has ended.
+    """
+    global _NORMAL_DENIAL_ACTIVE, _NORMAL_DENIAL_FAILURE, _NORMAL_DENIAL_PREPARING
+    if not _NORMAL_DENIAL_LOCK._is_owned():
+        raise ExistingKeyRefused("launch admission requires the launch lock")
+    if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
+            or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_CALLBACK is not None
+            or _own_normal_launch() is not None):
+        raise ExistingKeyRefused("normal key launch epoch is unavailable")
+    identities = set()
+    absence = _NormalConfigAbsence()
+    retained = tuple(_RETAINED_KEYS)
+    _NORMAL_DENIAL_PREPARING = True
+    try:
+        # The first admission installs the descriptor fork hook while no other
+        # guarded launch can be forking.
+        from core.security._journal_child_descriptors import ensure_fork_hook
+        ensure_fork_hook()
+        from core.security._launch_turn import long_running_name
+        from core.security._private_key_store import selected_store_launch_exclusions
+        identities.update(selected_store_launch_exclusions())
+        for material_owner in retained:
+            material_owner._owner()
+            material_owner.require_current()
+            _normal_register_consumed_key(material_owner._path, material_owner._key_fd)
+        _normal_register_models_configuration(
+            absence=(absence if identities or retained or _NORMAL_DENIAL_RECORDS
+                     else None))
+        if _NORMAL_DENIAL_FAILURE:
+            raise ExistingKeyRefused("key launch registration is uncertain")
+        for value in _NORMAL_DENIAL_RECORDS.values():
+            value.require_current()
+            identities.update(record["identity"] for record in value.records)
+        identities.update(absence.identities())
+        epoch = _NormalKeyLaunchEpoch(_NORMAL_DENIAL_SEAL, frozenset(identities))
+        epoch.retained = retained
+        epoch.absence = absence
+        epoch.long_running = long_running_name()
+        if epoch.credentials != credentials:
+            raise ExistingKeyRefused("protected launch credentials changed during preparation")
+    except BaseException as error:
+        _NORMAL_DENIAL_FAILURE = True
+        fault = absence.retire()
+        if fault is not None and isinstance(error, Exception):
+            raise fault from error
+        raise
+    finally:
+        _NORMAL_DENIAL_PREPARING = False
+    _NORMAL_LIVE_LAUNCHES[epoch.thread] = epoch
+    if _NORMAL_DENIAL_ACTIVE is None:
+        _NORMAL_DENIAL_ACTIVE = epoch
+    return epoch
+
+
+def _end_normal_launch(epoch):
+    """Retire one launch record, once its children are terminal. Lock held."""
+    global _NORMAL_DENIAL_ACTIVE
+    epoch.active = False
+    if _NORMAL_LIVE_LAUNCHES.get(epoch.thread) is epoch:
+        del _NORMAL_LIVE_LAUNCHES[epoch.thread]
+    if _NORMAL_DENIAL_ACTIVE is epoch:
+        _NORMAL_DENIAL_ACTIVE = next(iter(_NORMAL_LIVE_LAUNCHES.values()), None)
+    # Never another launch's: each holds its own descriptors.
+    fault = epoch.absence.retire()
+    if fault is not None:
+        raise fault
+
+
 @_contextmanager
 def _normal_key_launch_epoch_context():
-    global _NORMAL_DENIAL_ACTIVE, _NORMAL_DENIAL_FAILURE, _NORMAL_DENIAL_PREPARING
     if sys.platform != "linux":
         raise ExistingKeyRefused("process key launch protection requires Linux")
     _normal_denial_process()
     credentials = _normal_launch_credentials()
-    from core.security._launch_turn import launch_turn
-    with launch_turn(_NORMAL_DENIAL_LOCK):
-        if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
-                or _NORMAL_DENIAL_PREPARING
-                or _NORMAL_DENIAL_CALLBACK is not None
-                or _NORMAL_DENIAL_ACTIVE is not None):
+    from core.security._launch_turn import alone
+    if _NORMAL_DENIAL_LOCK._is_owned() or _own_normal_launch() is not None:
+        turn = _NORMAL_DENIAL_LOCK  # Waiting here would be waiting for itself.
+    else:
+        turn = alone(_NORMAL_DENIAL_LOCK, _NORMAL_LIVE_LAUNCHES.values)
+    with turn:
+        if _NORMAL_DENIAL_ACTIVE is not None:
             raise ExistingKeyRefused("normal key launch epoch is unavailable")
-        identities = set()
-        absence = _NormalConfigAbsence()
-        retained = tuple(_RETAINED_KEYS)
-        _NORMAL_DENIAL_PREPARING = True
-        try:
-            from core.security._private_key_store import selected_store_launch_exclusions
-            identities.update(selected_store_launch_exclusions())
-            for material_owner in retained:
-                material_owner._owner()
-                material_owner.require_current()
-                _normal_register_consumed_key(material_owner._path, material_owner._key_fd)
-            _normal_register_models_configuration(
-                absence=(absence if identities or retained or _NORMAL_DENIAL_RECORDS
-                         else None))
-            if _NORMAL_DENIAL_FAILURE:
-                raise ExistingKeyRefused("key launch registration is uncertain")
-            for value in _NORMAL_DENIAL_RECORDS.values():
-                value.require_current()
-                identities.update(record["identity"] for record in value.records)
-            identities.update(absence.identities())
-            epoch = _NormalKeyLaunchEpoch(_NORMAL_DENIAL_SEAL, frozenset(identities))
-            epoch.retained = retained
-            epoch.absence = absence
-            if epoch.credentials != credentials:
-                raise ExistingKeyRefused("protected launch credentials changed during preparation")
-        except BaseException as error:
-            _NORMAL_DENIAL_FAILURE = True
-            fault = absence.retire()
-            if fault is not None and isinstance(error, Exception):
-                raise fault from error
-            raise
-        finally:
-            _NORMAL_DENIAL_PREPARING = False
-        _NORMAL_DENIAL_ACTIVE = epoch
+        epoch = _admit_normal_launch(credentials)
         try:
             yield epoch
         finally:
-            epoch.active = False
-            _NORMAL_DENIAL_ACTIVE = None
-            # Held until every child of this launch is terminal.
-            fault = absence.retire()
-            if fault is not None:
-                raise fault
+            _end_normal_launch(epoch)
+
+
+def _launch_would_register_config():
+    """Whether admission would add the current config to the protected set.
+
+    Metadata only. An unexpected fault answers yes: running alone is always
+    allowed, and the registration itself then judges the config.
+    """
+    from core.llm.detection import _models_config_path
+    try:
+        info = os.stat(_models_config_path(), follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return _retained_fd_identity(info) not in _NORMAL_DENIAL_RECORDS
+
+
+@_contextmanager
+def _launch_admission_turn():
+    """The launch lock for one admission, alone if it must register a config."""
+    from core.security._launch_turn import alone, launch_turn
+    with launch_turn(_NORMAL_DENIAL_LOCK):
+        if (_NORMAL_DENIAL_ACTIVE is None or _NORMAL_DENIAL_FAILURE
+                or not _launch_would_register_config()):
+            yield
+            return
+    with alone(_NORMAL_DENIAL_LOCK, _NORMAL_LIVE_LAUNCHES.values):
+        yield
 
 
 def _normal_key_launch_exclusions(epoch):
     _normal_denial_process()
     # Never acquire a permission from an unleased frozenset snapshot. This
-    # also refuses the empty-registry first-publication/fork race.
-    if (type(epoch) is not _NormalKeyLaunchEpoch
-            or epoch is not _NORMAL_DENIAL_ACTIVE or not epoch.active
-            or epoch.pid != os.getpid()
-            or epoch.thread != _retained_threading.get_ident()
-            or epoch.credentials != _normal_launch_credentials()
-            or epoch.generation != _NORMAL_DENIAL_GENERATION
-            or _NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
-            or _NORMAL_DENIAL_CALLBACK is not None):
-        raise ExistingKeyRefused("complete-lifetime normal key launch epoch required")
-    return epoch.identities
+    # also refuses the empty-registry first-publication/fork race. The lock
+    # keeps another launch's unfinished admission out of view.
+    with _NORMAL_DENIAL_LOCK:
+        if (type(epoch) is not _NormalKeyLaunchEpoch
+                or epoch is not _own_normal_launch() or not epoch.active
+                or epoch.pid != os.getpid()
+                or epoch.thread != _retained_threading.get_ident()
+                or epoch.credentials != _normal_launch_credentials()
+                or epoch.generation != _NORMAL_DENIAL_GENERATION
+                or _NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
+                or _NORMAL_DENIAL_CALLBACK is not None):
+            raise ExistingKeyRefused("complete-lifetime normal key launch epoch required")
+        return epoch.identities
 
 
 def _normal_call_original_reader(path, reader):
@@ -1989,83 +2164,92 @@ def _guard_key_launch(execute):
             except (ExistingKeyRefused, OSError) as error:
                 raise SandboxSetupError("original key launch protection is unavailable") from error
             return execute(*args, **kwargs)  # Ordinary unselected platform compatibility.
-        # One launch at a time, from admission to its last bookkeeping. Without
-        # the lock a thread mistook another thread's live epoch for its own
-        # and refused, or began a launch before the previous one was recorded.
-        # The wait for the lock is bounded; see _launch_turn.
-        from core.security._launch_turn import (
-            announced_holder, launch_turn, require_not_cancelled,
-        )
-        with launch_turn(_NORMAL_DENIAL_LOCK):
-            if _NORMAL_DENIAL_ACTIVE is not None:
-                return exclusive(*args, **kwargs)  # Nested in this thread's launch.
-            with announced_holder(kwargs.get("timeout")):
-                require_not_cancelled()
-                return exclusive(*args, **kwargs)
+        return launch(*args, **kwargs)
 
-    def exclusive(*args, **kwargs):
+    def launch(*args, **kwargs):
+        """Admit under the lock, run without it, complete under it."""
         global _NORMAL_DENIAL_SEALED
+        from core.security import _launch_turn
+        epoch = own = dispatch = result = primary = None
+        cleanup = []
+        # Everything a launch shares with others is changed in the two locked
+        # steps. Nested calls reuse this thread's own record.
+        turn = _launch_admission_turn()
         try:
             _normal_denial_process()
-            nested = _NORMAL_DENIAL_ACTIVE is not None
-            if nested:
-                _normal_key_launch_exclusions(_NORMAL_DENIAL_ACTIVE)
-            else:
-                lease = normal_key_launch_epoch()
-                lease.__enter__()
+            own = _own_normal_launch()
+            if own is not None:
+                turn = _NORMAL_DENIAL_LOCK
+            turn.__enter__()
         except (ExistingKeyRefused, OSError) as error:
             raise SandboxSetupError("original key launch protection is unavailable",
                                     launch_refusal_remedy()) from error
-        # A CompletedProcess is not an all-descendant terminal receipt. Do not
-        # authorize new keys merely because this synchronous call later ends.
-        retirement_prior_sealed = _NORMAL_DENIAL_SEALED
-        _NORMAL_DENIAL_SEALED = True
-        primary = None
-        cleanup = []
-        dispatch = None
-        result = None
         try:
-            if not nested:
+            try:
+                if own is not None:
+                    _normal_key_launch_exclusions(own)
+                else:
+                    epoch = own = _admit_normal_launch(_normal_launch_credentials())
+            except (ExistingKeyRefused, OSError) as error:
+                raise SandboxSetupError("original key launch protection is unavailable",
+                                        launch_refusal_remedy()) from error
+            # A CompletedProcess is not an all-descendant terminal receipt. Do
+            # not authorize new keys merely because this call later ends.
+            retirement_prior_sealed = _NORMAL_DENIAL_SEALED
+            _NORMAL_DENIAL_SEALED = True
+            if epoch is not None:
                 # Source-owned pre-seal history, never caller permission.
-                # All fallible bookkeeping stays inside original retirement.
-                _NORMAL_DENIAL_ACTIVE._normal_retirement_guard_start = (
-                    _NORMAL_DENIAL_ACTIVE,
+                epoch._normal_retirement_guard_start = (
+                    epoch,
                     (*_parent_owner_state()[:3], _normal_launch_credentials()),
                     retirement_prior_sealed,
-                    _NORMAL_DENIAL_ACTIVE.generation,
-                    _NORMAL_DENIAL_ACTIVE.identities,
+                    epoch.generation,
+                    epoch.identities,
                 )
             from core.security import _normal_launch_retirement as retirement
             dispatch = retirement._begin_original_dispatch(
-                _NORMAL_DENIAL_ACTIVE, _normal_launch_credentials(),
-                LLMBudgetExceededError)
-            result = execute(*args, **kwargs)
+                own, _normal_launch_credentials(), LLMBudgetExceededError)
         except BaseException as error:
             primary = error
-        # Native facts retire while the original epoch is still alive. This
-        # bookkeeping grants no late key publication or closed-world coverage.
-        if dispatch is not None:
+            if own is None:  # Interrupted between admission and its return.
+                epoch = _own_normal_launch()
+        finally:
+            # Children run side by side: nothing below needs the lock.
             try:
-                dispatch.close(primary)
+                turn.__exit__(None, None, None)
             except BaseException as error:
-                cleanup.append(error)
-        # No foreign body traceback setter participates in lease retirement.
-        if not nested:
+                primary = error if primary is None else primary
+        if primary is None:
             try:
-                lease.__exit__(None, None, None)
+                result = execute(*args, **kwargs)
             except BaseException as error:
-                cleanup.append(error)
-            else:
-                if dispatch is not None and dispatch.owned:
+                primary = error
+        if epoch is not None or dispatch is not None:
+            with _launch_turn.completion(_NORMAL_DENIAL_LOCK, cleanup):
+                # Native facts retire while the original epoch is still alive.
+                # This bookkeeping grants no late key publication.
+                if dispatch is not None:
                     try:
-                        retirement._acknowledge_original_lease_retirement(dispatch)
+                        dispatch.close(primary)
                     except BaseException as error:
                         cleanup.append(error)
-        if dispatch is not None:
-            try:
-                retirement._finish_original_dispatch(dispatch, primary, cleanup)
-            except BaseException as error:
-                cleanup.append(error)
+                if epoch is not None:
+                    try:
+                        _end_normal_launch(epoch)
+                    except BaseException as error:
+                        cleanup.append(error)
+                    else:
+                        if dispatch is not None and dispatch.owned:
+                            try:
+                                retirement._acknowledge_original_lease_retirement(dispatch)
+                            except BaseException as error:
+                                cleanup.append(error)
+                if dispatch is not None:
+                    try:
+                        retirement._finish_original_dispatch(dispatch, primary, cleanup)
+                    except BaseException as error:
+                        cleanup.append(error)
+        # No foreign body traceback setter participates in retirement above.
         selected = primary
         for cleanup_error in cleanup:
             if selected is None or (terminal(cleanup_error) and not terminal(selected)):
@@ -2167,16 +2351,18 @@ class _original_normal_custody:
             if (_NORMAL_DENIAL_IMPORT_PENDING or _NORMAL_DENIAL_PREPARING
                     or _NORMAL_DENIAL_FAILURE):
                 raise ParentDataExclusionRefused("uncertain launch cannot supply material custody")
-            if _NORMAL_DENIAL_ACTIVE is not None:
-                if current.metadata_epoch is not _NORMAL_DENIAL_ACTIVE:
+            own = _own_normal_launch()
+            if own is not None:
+                if current.metadata_epoch is not own:
                     raise ParentDataExclusionRefused("unrelated active epoch cannot supply material custody")
                 _normal_key_launch_exclusions(current.metadata_epoch)
             elif current.metadata_epoch is not None:
                 raise ParentDataExclusionRefused("original metadata epoch retired")
             self.borrowed = current
             return current
-        if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING
-                or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_FAILURE):
+        # The transient flags of another thread's admission are judged below,
+        # under the lock, where they can only mean uncertainty.
+        if _launches_refuse_custody() or _NORMAL_DENIAL_FAILURE:
             raise _live_launch_refusal()
         module = loaded_original_module("core.coverage.journal_mac")
         if module is not None and module._JOURNAL_MATERIAL.get() is not None:
@@ -2191,7 +2377,7 @@ class _original_normal_custody:
             # Waiting for the actual mutex may expose a failure/phase that
             # arose after the first no-lock refusal check. Recheck before
             # publishing custody; the except path releases the acquired lock.
-            if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING
+            if (_launches_refuse_custody() or _NORMAL_DENIAL_IMPORT_PENDING
                     or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_FAILURE):
                 raise _live_launch_refusal()
             self.token = _NORMAL_MATERIAL_CUSTODY.set(self)
@@ -2304,10 +2490,13 @@ class _original_parent_data_exclusion:
             self.borrowed = current
             return current
         with _parent_protection_check():
-            if _NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_PREPARING:
+            if _launches_refuse_custody() or _NORMAL_DENIAL_PREPARING:
                 raise ParentDataExclusionRefused("parent DATA cannot borrow a launch epoch")
             if _NORMAL_DENIAL_FAILURE:
                 raise ParentDataExclusionRefused("parent DATA denial metadata is uncertain")
+            if _NORMAL_DENIAL_ACTIVE is not None and _launch_would_register_config():
+                raise ParentDataExclusionRefused(
+                    "a new models config cannot be protected while sandboxed commands run")
             from core.llm.detection import _models_config_path
             self.path = _models_config_path()
             try:
@@ -2328,7 +2517,7 @@ class _original_parent_data_exclusion:
 
     def _current_ids(self):
         self.require_owner()
-        if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_ACTIVE is not None
+        if (_NORMAL_DENIAL_FAILURE or _launches_refuse_custody()
                 or _NORMAL_DENIAL_IMPORT_PENDING):
             raise ParentDataExclusionRefused("parent DATA denial metadata is uncertain")
         from core.llm.detection import _models_config_path
@@ -2390,6 +2579,16 @@ def _original_parent_data_file_identities():
     return current.identities()
 
 
+def _launches_refuse_custody():
+    """Material custody never belongs to a launching thread, nor beside a live
+    record this module did not admit. Another thread's admitted launch is no
+    obstacle: it excludes every registered key, and a new key still refuses.
+    """
+    return (_own_normal_launch() is not None or _NORMAL_DENIAL_ACTIVE is not None
+            and not any(_NORMAL_DENIAL_ACTIVE is value
+                        for value in _NORMAL_LIVE_LAUNCHES.values()))
+
+
 def _original_metadata_material_active():
     current = _NORMAL_MATERIAL_CUSTODY.get()
     return (type(current) is _original_normal_custody
@@ -2421,7 +2620,7 @@ class _original_metadata_material_custody:
             if module is None or (module._EXISTING_VERIFICATION.get() is not None
                                   or module._JOURNAL_MATERIAL.get() is not None):
                 raise ParentDataExclusionRefused("fresh keyless metadata preparation required")
-            self.epoch = _NORMAL_DENIAL_ACTIVE
+            self.epoch = _own_normal_launch()
             if self.epoch is None:
                 self.marker = _original_normal_custody()
                 return self.marker.__enter__()
