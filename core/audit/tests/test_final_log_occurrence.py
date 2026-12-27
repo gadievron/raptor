@@ -1,5 +1,6 @@
 """Owned verified-log identity; no verdict assurance."""
 import json
+from collections.abc import Callable
 
 import pytest
 
@@ -7,8 +8,16 @@ from core.audit import orchestrator as orch
 from core.audit.record import append_audit_log, load_verified_audit_log
 
 
-def test_verified_sibling_status_cannot_hide_another_occurrence_correction(tmp_path, monkeypatch):
+@pytest.fixture
+def _start_owned_occurrence_key_metadata(_isolated_mac_keys, request: pytest.FixtureRequest) -> Callable[[], None]:
+    def start() -> None:
+        request.getfixturevalue("_owned_audit_key_metadata")
+    return start
+
+
+def test_verified_sibling_status_cannot_hide_another_occurrence_correction(tmp_path, monkeypatch, _start_owned_occurrence_key_metadata):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    _start_owned_occurrence_key_metadata()
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
@@ -32,8 +41,9 @@ def test_verified_sibling_status_cannot_hide_another_occurrence_correction(tmp_p
 
 @pytest.mark.parametrize("mode", ["bare_only", "bare_with_sibling", "bare_with_zero", "multiple_current",
                                  "canonical_zero_only", "zero_with_sibling"])
-def test_legacy_fallback_is_separate_from_canonical_occurrence_history(tmp_path, monkeypatch, mode):
+def test_legacy_fallback_is_separate_from_canonical_occurrence_history(tmp_path, monkeypatch, mode, _start_owned_occurrence_key_metadata):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    _start_owned_occurrence_key_metadata()
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
@@ -60,8 +70,9 @@ def test_legacy_fallback_is_separate_from_canonical_occurrence_history(tmp_path,
         assert rows[-1]["status"] == "suspicious" and "strategies" not in rows[-1]
 
 
-def test_unverified_positioned_row_cannot_disable_signed_legacy_fallback(tmp_path, monkeypatch):
+def test_unverified_positioned_row_cannot_disable_signed_legacy_fallback(tmp_path, monkeypatch, _start_owned_occurrence_key_metadata):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    _start_owned_occurrence_key_metadata()
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
