@@ -11,6 +11,8 @@ reviewable verdict.
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -68,7 +70,17 @@ def _result(**kw) -> dict:
     return base
 
 
+@pytest.fixture
+def _owned_positive_journal_metadata(
+    _registry_paths: object, tmp_path: Path,
+) -> Iterator[None]:
+    """Retire the selected writer's healthy records before registry cleanup."""
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield
+
+
 class TestJournalOrchestratedResults:
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_analysed_result_journaled_finding_grade(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
@@ -92,6 +104,7 @@ class TestJournalOrchestratedResults:
         assert not is_function_grade(entry)
         assert entry.source_hash
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_verdict_mapping(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
@@ -121,6 +134,7 @@ class TestJournalOrchestratedResults:
             out, target, results, checklist=_checklist(target)) == 0
         assert load_entries(out) == []
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_status_less_record_requires_boolean_verdict(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
@@ -135,6 +149,7 @@ class TestJournalOrchestratedResults:
         assert journal_orchestrated_results(
             out, target, results, checklist=_checklist(target)) == 1
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_checklist_auto_loaded_from_out_dir(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
