@@ -23,12 +23,13 @@ class PreparedQuote:
 
 _CHAT_PATHS = frozenset({"/chat/completions", "/v1/chat/completions",
                          "/openai/v1/chat/completions"})
+_RESPONSES_PATHS = frozenset({"/responses", "/v1/responses", "/openai/v1/responses"})
 _MESSAGE_PATHS = frozenset({"/messages", "/v1/messages", "/anthropic/v1/messages"})
 _FIELDS = frozenset({
     "model", "messages", "system", "max_tokens", "max_completion_tokens", "temperature",
     "top_p", "top_k", "stop", "stop_sequences", "tools", "tool_choice", "response_format",
     "parallel_tool_calls", "thinking", "metadata", "output_config", "betas", "stream",
-    "seed", "user", "logprobs", "top_logprobs", "n",
+    "seed", "user", "logprobs", "top_logprobs", "n", "reasoning_effort",
 })
 
 
@@ -169,6 +170,55 @@ def _tools(value) -> None:
         _local_schema_references(tool)
 
 
+def _responses_payload(payload, provider, body_len):
+    """Only explicitly selected, stateless buffered Responses text requests."""
+    if (getattr(provider, "_responses_api_enabled", False) is not True
+            or provider.config.provider != "openai"):
+        _unavailable("Responses integration not enabled")
+    allowed = {"model", "input", "max_output_tokens", "store", "background", "reasoning", "text", "temperature"}
+    if (not isinstance(payload, dict) or set(payload) - allowed
+            or payload.get("model") != provider.config.model_name
+            or type(payload.get("model")) is not str
+            or payload.get("store") is not False
+            or payload.get("background") is not False):
+        _unavailable("unsupported Responses envelope")
+    output = payload.get("max_output_tokens")
+    if type(output) is not int or output <= 0:
+        _unavailable("Responses output ceiling missing")
+    inputs = payload.get("input")
+    if not isinstance(inputs, list) or not inputs:
+        _unavailable("Responses text input missing")
+    for item in inputs:
+        if (not isinstance(item, dict) or set(item) != {"role", "content"}
+                or item["role"] not in ("system", "developer", "user", "assistant")
+                or type(item["content"]) is not str):
+            _unavailable("unsupported Responses input")
+    if "reasoning" in payload:
+        value = payload["reasoning"]
+        if (not isinstance(value, dict) or set(value) != {"effort"}
+                or value["effort"] not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")):
+            _unavailable("unsupported Responses reasoning")
+    if "temperature" in payload:
+        value = payload["temperature"]
+        if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 2:
+            _unavailable("unsupported Responses temperature")
+    actual_effort = payload.get("reasoning", {}).get("effort")
+    if actual_effort != getattr(provider, "_responses_effort", None):
+        _unavailable("Responses reasoning effort mismatch")
+    if "text" in payload:
+        value = payload["text"]
+        if not isinstance(value, dict) or set(value) != {"format"}:
+            _unavailable("unsupported Responses format")
+        form = value["format"]
+        if (not isinstance(form, dict) or set(form) != {"type", "name", "schema", "strict"}
+                or form["type"] != "json_schema" or type(form["name"]) is not str
+                or not form["name"] or not isinstance(form["schema"], dict)
+                or form["strict"] is not True):
+            _unavailable("unsupported Responses schema")
+        _local_schema_references(form["schema"])
+    return payload, body_len, output
+
+
 def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
     try:
         body = request.content
@@ -176,7 +226,9 @@ def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
         method, query, fragment = request.method, request.url.query, request.url.fragment
     except (AttributeError, RuntimeError, TypeError) as error:
         raise LLMCallAdmissionRefused("prepared request unavailable: unbuffered request") from error
-    if method != "POST" or path not in _CHAT_PATHS | _MESSAGE_PATHS or query or fragment:
+    if method != "POST" or path not in _CHAT_PATHS | _MESSAGE_PATHS | _RESPONSES_PATHS or query or fragment:
+        _unavailable("unsupported route")
+    if path in _RESPONSES_PATHS and getattr(provider, "_responses_api_enabled", False) is not True:
         _unavailable("unsupported route")
     if not isinstance(body, bytes):
         _unavailable("unbuffered request")
@@ -185,6 +237,8 @@ def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
                              parse_constant=_nonfinite_json, parse_float=_finite_float)
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
         raise LLMCallAdmissionRefused("prepared request unavailable: invalid JSON") from error
+    if path in _RESPONSES_PATHS:
+        return _responses_payload(payload, provider, len(body))
     if not isinstance(payload, dict) or set(payload) - _FIELDS:
         _unavailable("unsupported envelope fields")
     if (not isinstance(payload.get("model"), str)
@@ -200,6 +254,17 @@ def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
     output = max(ceilings)
     if path in _MESSAGE_PATHS and "max_completion_tokens" in payload:
         _unavailable("unsupported messages ceiling")
+    if "reasoning_effort" in payload:
+        effort = payload["reasoning_effort"]
+        if (path not in _CHAT_PATHS or provider.config.provider != "openai"
+                or type(effort) is not str
+                or effort not in {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+                or effort != getattr(provider.config, "reasoning_effort", None)):
+            _unavailable("reasoning effort mismatch")
+    if (path in _CHAT_PATHS and provider.config.provider == "openai"
+            and getattr(provider.config, "reasoning_effort", None) is not None
+            and "reasoning_effort" not in payload):
+        _unavailable("reasoning effort missing")
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         _unavailable("messages missing")

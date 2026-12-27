@@ -707,6 +707,7 @@ class ToolUseLoop:
             messages.append(Message(
                 role="assistant",
                 content=list(response.content),
+                provider_continuation=response.provider_continuation,
             ))
             per_turn_tokens.append(
                 (int(response.input_tokens), int(response.output_tokens)),
@@ -1243,6 +1244,7 @@ class ToolUseLoop:
         in_text = False
         input_tokens = output_tokens = cache_read = cache_write = 0
         stop = StopReason.ERROR
+        final_response = None
 
         for chunk in self._provider.turn_stream(
             messages,
@@ -1253,6 +1255,7 @@ class ToolUseLoop:
             **self._provider_specific,
         ):
             if chunk.type in (
+                "response_started",
                 "text_delta", "tool_call_start",
                 "tool_call_delta", "tool_call_end",
                 # ``usage`` counts as consumed too: its StreamDelta
@@ -1342,8 +1345,18 @@ class ToolUseLoop:
 
             elif chunk.type == "done":
                 stop = chunk.stop_reason or StopReason.ERROR
+                if chunk.final_response is not None:
+                    final_response = chunk.final_response
 
         self._flush_text(text_parts, content_blocks)
+        if final_response is not None:
+            if (final_response.stop_reason != stop
+                    or final_response.input_tokens != input_tokens
+                    or final_response.output_tokens != output_tokens
+                    or final_response.cache_read_tokens != cache_read
+                    or final_response.cache_write_tokens != cache_write):
+                raise ValueError("native stream final accounting mismatch")
+            return final_response
 
         return TurnResponse(
             content=content_blocks,
@@ -1492,6 +1505,13 @@ class ToolUseLoop:
     def _estimate_message_tokens(self, m: Message) -> int:
         """Estimate of one message's contribution to a request."""
         total = 0
+        if m.provider_continuation is not None:
+            reasoning = m.provider_continuation.reasoning_tokens
+            if type(reasoning) is not int or reasoning < 0:
+                raise ValueError("invalid continuation reasoning token estimate")
+            # Prior reported reasoning is an additive context estimate only.
+            # Billing and total-token caps already include it on the response.
+            total += reasoning
         for block in m.content:
             if isinstance(block, TextBlock):
                 total += self._provider.estimate_tokens(block.text)

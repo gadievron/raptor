@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 from core.json import dumps_display
 from core.logging import get_logger
 
+from .budget_errors import LLMCallAdmissionRefused
 from .cc_adapter import strip_json_fences
 from .config import ModelConfig, _openai_uses_dispatcher
 from .response_validation import _llm_truncation_error as _llm_truncation_error
@@ -1820,6 +1821,7 @@ def _openai_sampling_kwargs(
     model_name: str,
     max_tokens: int,
     temperature: float | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Return the correct token-limit (+ optional temperature) kwargs for an
     OpenAI chat.completions call, branching on the reasoning-model contract.
@@ -1828,11 +1830,23 @@ def _openai_sampling_kwargs(
     only). Classic models → ``max_tokens`` and the requested temperature.
     """
     if _is_openai_reasoning_model(model_name):
-        return {"max_completion_tokens": max_tokens}
+        result: dict[str, Any] = {"max_completion_tokens": max_tokens}
+        if reasoning_effort is not None:
+            result["reasoning_effort"] = reasoning_effort
+        return result
+    if reasoning_effort is not None:
+        raise ValueError("reasoning_effort requires a supported OpenAI reasoning model")
     kw: dict[str, Any] = {"max_tokens": max_tokens}
     if temperature is not None:
         kw["temperature"] = temperature
     return kw
+
+
+def _chat_native_tools_unavailable(config: ModelConfig) -> bool:
+    # Exact documented model contracts only; do not infer capabilities for
+    # arbitrary compatibility gateways or future model-name lookalikes.
+    return (config.provider == "openai" and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
+            and config.reasoning_effort != "none")
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -1901,7 +1915,12 @@ class OpenAICompatibleProvider(LLMProvider):
                 "OpenAICompatibleProvider: direct SDK (no dispatcher) provider=%s", config.provider
             )
 
-        self._init_instructor(lambda: _instructor_for_use().from_openai(self.client))
+        def instructor_client():
+            instructor = _instructor_for_use()
+            if _chat_native_tools_unavailable(config):
+                return instructor.from_openai(self.client, mode=instructor.Mode.JSON_SCHEMA)
+            return instructor.from_openai(self.client)
+        self._init_instructor(instructor_client)
 
         # Flips on first detection that this provider's bound model
         # rejects function-calling (older Ollama models, smaller
@@ -1938,6 +1957,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     self.config.model_name,
                     kwargs.get("max_tokens", self.config.max_tokens),
                     kwargs.get("temperature", self.config.temperature),
+                    self.config.reasoning_effort,
                 ),
             )
             duration = time.monotonic() - t_start
@@ -2073,6 +2093,7 @@ class OpenAICompatibleProvider(LLMProvider):
                         self.config.model_name,
                         kwargs.get("max_tokens", self.config.max_tokens),
                         temperature,
+                        self.config.reasoning_effort,
                     ),
                 )
                 duration = time.monotonic() - t_start
@@ -2099,7 +2120,7 @@ class OpenAICompatibleProvider(LLMProvider):
                 tokens_used = input_tokens + output_tokens + thinking_tokens
                 cost = self._calculate_cost_split(input_tokens, output_tokens, thinking_tokens)
                 self.track_usage(
-                    tokens_used, cost, input_tokens, output_tokens, duration,
+                    tokens_used, cost, input_tokens, output_tokens + thinking_tokens, duration,
                     cache_read_tokens=cache_read_tokens,
                 )
 
@@ -2115,7 +2136,9 @@ class OpenAICompatibleProvider(LLMProvider):
                     tokens_used=tokens_used,
                     duration=duration,
                     input_tokens=input_tokens,
-                    output_tokens=output_tokens,
+                    # StructuredResponse has no separate thinking field;
+                    # retain every billed output token in its output split.
+                    output_tokens=output_tokens + thinking_tokens,
                     cache_read_tokens=cache_read_tokens,
                     resolved_model=_extract_resolved_model(completion),
                     usage_reported=_sdk_usage_reported(completion.usage, "prompt_tokens", "completion_tokens"),
@@ -2169,7 +2192,7 @@ class OpenAICompatibleProvider(LLMProvider):
     def supports_tool_use(self) -> bool:
         # Flips after a runtime-detected tool-rejection from the
         # bound model — see ``turn()``.
-        return not self._tool_use_unsupported
+        return not self._tool_use_unsupported and not _chat_native_tools_unavailable(self.config)
     def supports_prompt_caching(self) -> bool: return False
     def supports_parallel_tools(self) -> bool: return True
 
@@ -2199,6 +2222,9 @@ class OpenAICompatibleProvider(LLMProvider):
         (per-instance state). Models that natively support function
         calling never hit this path.
         """
+        if tools and _chat_native_tools_unavailable(self.config):
+            raise LLMCallAdmissionRefused(
+                "native tools with this reasoning effort require openai_api=responses or reasoning_effort=none")
         if _unused:
             logger.debug(
                 "OpenAICompatibleProvider.turn: ignoring unrecognised kwargs: %s", sorted(_unused)
@@ -2238,7 +2264,7 @@ class OpenAICompatibleProvider(LLMProvider):
         kwargs: dict[str, Any] = {
             "model": self.config.model_name,
             "messages": wire_messages,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(self.config.model_name, max_tokens, reasoning_effort=self.config.reasoning_effort),
         }
         if tool_schemas:
             kwargs["tools"] = tool_schemas
@@ -2459,6 +2485,9 @@ class OpenAICompatibleProvider(LLMProvider):
         **_unused: Any,
     ) -> Iterator[StreamChunk]:
         """Streaming turn via OpenAI ``stream=True``."""
+        if tools and _chat_native_tools_unavailable(self.config):
+            raise LLMCallAdmissionRefused(
+                "native tools with this reasoning effort require openai_api=responses or reasoning_effort=none")
         if _unused:
             logger.debug(
                 "OpenAICompatibleProvider.turn_stream: ignoring "
@@ -2497,7 +2526,7 @@ class OpenAICompatibleProvider(LLMProvider):
             "model": self.config.model_name,
             "messages": wire_messages,
             "stream": True,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(self.config.model_name, max_tokens, reasoning_effort=self.config.reasoning_effort),
         }
         # Without include_usage the OpenAI streaming API sends NO
         # usage payload at all — every streamed turn recorded zero
@@ -2887,6 +2916,8 @@ def _message_to_openai_wire(m: Message) -> list[dict[str, Any]]:
     OpenAI requires tool messages to immediately follow the prior
     assistant's ``tool_calls`` (text in between breaks the link).
     """
+    if m.provider_continuation is not None:
+        raise ValueError("native Responses continuation cannot be converted to Chat Completions")
     if m.role == "assistant":
         text_parts: list[str] = []
         tool_calls: list[dict[str, Any]] = []
@@ -5782,6 +5813,9 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         LLMProvider instance
     """
     provider = config.provider.lower()
+    if provider == "openai" and config.openai_api == "responses":
+        from .openai_responses import OpenAIResponsesProvider
+        return OpenAIResponsesProvider(config)
     if provider in (
         "claudecode-resumable",
         "claude_code_resumable",

@@ -22,11 +22,14 @@ Workers don't need a custom SDK shim — the LLM SDKs sit on top of
 from __future__ import annotations
 
 import logging
+import hashlib
 import os
 import threading
 import time
 
 import httpx
+
+from core.json import dumps_canonical
 
 _logger = logging.getLogger(__name__)
 
@@ -427,7 +430,7 @@ def _make_httpx_client(
 
     transport = httpx.HTTPTransport(uds=socket_path)
     request_timeout = timeout if timeout is not None else 60.0
-    return httpx.Client(
+    http = httpx.Client(
         transport=transport,
         headers={_TOKEN_HEADER: token},
         auth=_TokenRenewalAuth(token, socket_path),
@@ -441,6 +444,11 @@ def _make_httpx_client(
             "response": [_note_attempt_state],
         },
     )
+    # Opaque continuation identity from the actual resolved transport binding.
+    # This is metadata only: it neither grants authority nor changes headers.
+    namespace = hashlib.sha256(dumps_canonical([socket_path, token]).encode("utf-8")).hexdigest()
+    setattr(http, "_raptor_dispatcher_route_namespace", namespace)
+    return http
 
 
 def _resolve_socket_and_token(

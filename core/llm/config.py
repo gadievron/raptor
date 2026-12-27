@@ -284,6 +284,8 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                                 temperature=0.7,
                                 cost_per_1k_tokens=cost_per_1k,
                                 role=entry_role or None,
+                                openai_api=model_entry.get("openai_api", "chat_completions"),
+                                reasoning_effort=model_entry.get("reasoning_effort"),
                             )
                         break
 
@@ -1199,6 +1201,8 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         bedrock_api=bedrock_api,
         aws_profile=aws_profile,
         aws_region=aws_region,
+        openai_api=entry.get("openai_api", "chat_completions"),
+        reasoning_effort=entry.get("reasoning_effort"),
     )
 
 
@@ -1226,21 +1230,15 @@ def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
     # rather than inventing a price for a hardwired fast tier.
     cost_per_1k = avg_cost_per_1k(fast_name, default_per_1k=0.0)
 
-    # Same Ollama-host fix as the cold-start + user-config paths —
-    # inherit ``primary.api_base`` for Ollama since the primary was
-    # built with the operator-configured ``OLLAMA_HOST`` already, and
-    # the localhost default in ``PROVIDER_ENDPOINTS`` would override
-    # it. For other providers ``PROVIDER_ENDPOINTS`` is correct
-    # (api.openai.com etc.).
-    if primary.provider == "ollama":
-        api_base = primary.api_base
-    else:
-        api_base = PROVIDER_ENDPOINTS.get(primary.provider) or primary.api_base
+    # A credential belongs to the selected endpoint. Automatic tier
+    # selection must not send a custom gateway's key to a public default.
+    api_base = primary.api_base or PROVIDER_ENDPOINTS.get(primary.provider)
     return ModelConfig(
         provider=primary.provider,
         model_name=fast_name,
         api_key=primary.api_key,
         api_base=api_base,
+        openai_api=primary.openai_api,
         # Fast-tier work (verdicts, classification) is short-output by
         # design — no need to inherit the primary's max_tokens, which
         # may be sized for code-generation. Use the catalog default,
@@ -1701,6 +1699,20 @@ class ModelConfig:
     # ``region`` in ``models.json`` or globally via
     # ``RAPTOR_BEDROCK_REGION``.
     aws_region: str | None = None
+    # OpenAI API selection is explicit; existing configurations retain Chat.
+    openai_api: str = "chat_completions"
+    reasoning_effort: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.openai_api not in ("chat_completions", "responses"):
+            raise ConfigError("openai_api must be chat_completions or responses")
+        if self.provider != "openai" and (self.openai_api != "chat_completions" or self.reasoning_effort is not None):
+            raise ConfigError("OpenAI API settings require the openai provider")
+        if self.reasoning_effort is not None and (
+            type(self.reasoning_effort) is not str or self.reasoning_effort not in
+            {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+        ):
+            raise ConfigError("unsupported OpenAI reasoning effort")
 
     def __repr__(self) -> str:
         """Dataclass-shaped repr with API keys and endpoint credentials masked.
@@ -2046,6 +2058,8 @@ class LLMConfig:
                 bedrock_api=best.bedrock_api,
                 aws_profile=best.aws_profile,
                 aws_region=best.aws_region,
+                openai_api=best.openai_api,
+                reasoning_effort=best.reasoning_effort,
             )
         return ModelConfig(provider=provider, model_name=routing_model_id(model_id))
 

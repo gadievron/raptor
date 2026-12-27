@@ -1641,6 +1641,22 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     max_tokens = known_max_output or 4096
     max_context = limits.get("max_context", 32000)
 
+    # An exact configured model owns its transport and API surface. Do not
+    # replace it with an ambient provider's endpoint or another row's key.
+    from core.llm.config import _model_config_from_entry, ConfigError
+    for entry in _get_configured_models():
+        if (not isinstance(entry, dict) or entry.get("provider") != provider
+                or entry.get("model") != model_name):
+            continue
+        configured_model = _model_config_from_entry(entry)
+        output = configured_model.max_tokens
+        if type(output) is not int or output <= 0:
+            raise ConfigError("configured max_output must be a positive integer")
+        if known_max_output is not None:
+            output = min(output, known_max_output)
+        return LLMConfig(primary_model=replace(configured_model, role="code", max_tokens=output),
+                         fallback_models=[])
+
     builder = _PROVIDER_BUILDERS.get(provider)
     base = (builder() if builder is not None
             and not (offline and provider in _NETWORK_PROBING_PROVIDERS) else None)

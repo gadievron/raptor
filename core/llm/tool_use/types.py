@@ -38,7 +38,7 @@ without context:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Literal, Union, TYPE_CHECKING
 
@@ -185,6 +185,20 @@ class TextBlock:
 
 
 @dataclass(frozen=True)
+class ProviderContinuation:
+    """Opaque native output for replay on the same provider route.
+
+    This carries provider data, not an authorization or executable capability.
+    Providers validate the route and visible content before replaying it.
+    """
+
+    route: str
+    content_sha256: str
+    items_json: str = field(repr=False)
+    reasoning_tokens: int = 0
+
+
+@dataclass(frozen=True)
 class Message:
     """One turn of conversation history.
 
@@ -206,6 +220,7 @@ class Message:
 
     role: Literal["user", "assistant"]
     content: list[TextBlock | ToolCall | ToolResult]
+    provider_continuation: ProviderContinuation | None = field(default=None, repr=False)
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +257,7 @@ class TurnResponse:
     cache_write_tokens: int = 0
     cost_usd: float | None = None
     error_message: str | None = None
+    provider_continuation: ProviderContinuation | None = field(default=None, repr=False)
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +295,7 @@ class StreamChunk:
     """
 
     type: Literal[
+        "response_started",
         "text_delta",
         "tool_call_start",
         "tool_call_delta",
@@ -295,6 +312,7 @@ class StreamChunk:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    final_response: TurnResponse | None = field(default=None, repr=False)
 
 
 # ---------------------------------------------------------------------------
