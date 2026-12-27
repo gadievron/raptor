@@ -18,6 +18,7 @@ import pytest
 from core.llm import detection
 from core.llm.detection import _read_config_models, looks_like_analysis_settings
 from core.llm.dispatcher.auth import seed_from_config
+from core.testing.key_metadata import _owned_test_key_metadata
 from packages.exploit_feasibility.config import AnalysisConfig, load_config
 
 _ANALYSIS_SETTINGS = {
@@ -74,23 +75,25 @@ class TestDetectionReader:
         path = tmp_path / "config.json"
         path.write_text(json.dumps(_ANALYSIS_SETTINGS))
         monkeypatch.setenv("RAPTOR_CONFIG", str(path))
-        with caplog.at_level(logging.ERROR, logger="raptor"):
-            assert _read_config_models() == []
-        msgs = [r.getMessage() for r in caplog.records
-                if r.levelno >= logging.ERROR]
-        assert any("exploit_feasibility" in m and "models" in m
-                   for m in msgs), msgs
+        with _owned_test_key_metadata(tmp_path):
+            with caplog.at_level(logging.ERROR, logger="raptor"):
+                assert _read_config_models() == []
+            msgs = [r.getMessage() for r in caplog.records
+                    if r.levelno >= logging.ERROR]
+            assert any("exploit_feasibility" in m and "models" in m
+                       for m in msgs), msgs
 
     def test_error_logged_once_per_path(self, tmp_path, monkeypatch, caplog):
         path = tmp_path / "config.json"
         path.write_text(json.dumps(_ANALYSIS_SETTINGS))
         monkeypatch.setenv("RAPTOR_CONFIG", str(path))
-        with caplog.at_level(logging.ERROR, logger="raptor"):
-            _read_config_models()
-            _read_config_models()
-        errors = [r for r in caplog.records
-                  if "exploit_feasibility" in r.getMessage()]
-        assert len(errors) == 1
+        with _owned_test_key_metadata(tmp_path):
+            with caplog.at_level(logging.ERROR, logger="raptor"):
+                _read_config_models()
+                _read_config_models()
+            errors = [r for r in caplog.records
+                      if "exploit_feasibility" in r.getMessage()]
+            assert len(errors) == 1
 
     def test_models_config_still_loads_without_error(
         self, tmp_path, monkeypatch, caplog,
@@ -98,11 +101,12 @@ class TestDetectionReader:
         path = tmp_path / "models.json"
         path.write_text(json.dumps(_MODELS_CONFIG))
         monkeypatch.setenv("RAPTOR_CONFIG", str(path))
-        with caplog.at_level(logging.ERROR, logger="raptor"):
-            models = _read_config_models()
-        assert models and models[0]["provider"] == "openai"
-        assert not [r for r in caplog.records
-                    if "exploit_feasibility" in r.getMessage()]
+        with _owned_test_key_metadata(tmp_path):
+            with caplog.at_level(logging.ERROR, logger="raptor"):
+                models = _read_config_models()
+            assert models and models[0]["provider"] == "openai"
+            assert not [r for r in caplog.records
+                        if "exploit_feasibility" in r.getMessage()]
 
 
 class TestCredentialSeeder:
