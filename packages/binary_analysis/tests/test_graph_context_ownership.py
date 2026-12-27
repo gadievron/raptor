@@ -9,57 +9,62 @@ from packages.binary_analysis import graph_store as module
 
 @pytest.fixture
 def transaction_io(tmp_path, monkeypatch):
-    path = tmp_path / "owned.sqlite"
-    setup = sqlite3.connect(path)
-    try:
-        setup.execute("CREATE TABLE owned_probe(value TEXT)")
-        setup.commit()
-    finally:
-        setup.close()
-    state = {"path": path, "connection": None, "armed": False,
-             "commits": 0, "rollbacks": 0, "closes": 0,
-             "commit_error": None, "rollback_error": None, "close_error": None}
-    native_open = module.open_graph
+    from core.testing.key_metadata import _owned_test_key_metadata
 
-    class Connection(sqlite3.Connection):
-        def commit(self):
-            sqlite3.Connection.commit(self)
-            if state["armed"]:
-                state["commits"] += 1
-                if state["commit_error"] is not None:
-                    raise state["commit_error"]
+    case_data = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_DATA_HOME", str(case_data))
+    with _owned_test_key_metadata(case_data, tmp_path):
+        path = tmp_path / "owned.sqlite"
+        setup = sqlite3.connect(path)
+        try:
+            setup.execute("CREATE TABLE owned_probe(value TEXT)")
+            setup.commit()
+        finally:
+            setup.close()
+        state = {"path": path, "connection": None, "armed": False,
+                 "commits": 0, "rollbacks": 0, "closes": 0,
+                 "commit_error": None, "rollback_error": None, "close_error": None}
+        native_open = module.open_graph
 
-        def rollback(self):
-            sqlite3.Connection.rollback(self)
-            if state["armed"]:
-                state["rollbacks"] += 1
-                if state["rollback_error"] is not None:
-                    raise state["rollback_error"]
+        class Connection(sqlite3.Connection):
+            def commit(self):
+                sqlite3.Connection.commit(self)
+                if state["armed"]:
+                    state["commits"] += 1
+                    if state["commit_error"] is not None:
+                        raise state["commit_error"]
 
-        def close(self):
-            sqlite3.Connection.close(self)
-            if state["armed"]:
-                state["closes"] += 1
-                if state["close_error"] is not None:
-                    raise state["close_error"]
+            def rollback(self):
+                sqlite3.Connection.rollback(self)
+                if state["armed"]:
+                    state["rollbacks"] += 1
+                    if state["rollback_error"] is not None:
+                        raise state["rollback_error"]
 
-    def connected(*args, **kwargs):
-        connection = sqlite3.connect(*args, **kwargs, factory=Connection)
-        state["connection"] = connection
-        return connection
+            def close(self):
+                sqlite3.Connection.close(self)
+                if state["armed"]:
+                    state["closes"] += 1
+                    if state["close_error"] is not None:
+                        raise state["close_error"]
 
-    def opened(path):
-        connection = native_open(path)
-        state["armed"] = True
-        return connection
+        def connected(*args, **kwargs):
+            connection = sqlite3.connect(*args, **kwargs, factory=Connection)
+            state["connection"] = connection
+            return connection
 
-    monkeypatch.setattr(module, "sqlite3", SimpleNamespace(**{**vars(sqlite3), "connect": connected}))
-    monkeypatch.setattr(module, "open_graph", opened)
-    try:
-        yield state
-    finally:
-        if state["connection"] is not None:
-            sqlite3.Connection.close(state["connection"])
+        def opened(path):
+            connection = native_open(path)
+            state["armed"] = True
+            return connection
+
+        monkeypatch.setattr(module, "sqlite3", SimpleNamespace(**{**vars(sqlite3), "connect": connected}))
+        monkeypatch.setattr(module, "open_graph", opened)
+        try:
+            yield state
+        finally:
+            if state["connection"] is not None:
+                sqlite3.Connection.close(state["connection"])
 
 
 def _assert_retired(state, *, commits, rollbacks, rows):
