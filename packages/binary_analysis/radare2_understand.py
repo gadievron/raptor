@@ -78,6 +78,7 @@ from core.function_taxonomy import (
 )
 from core.analysis.cfg_metrics import cyclomatic_number
 from core.json import save_json
+from core.llm.budget_errors import LLMBudgetExceededError
 from core.source.streams import preserving_stream_error
 from core.security.log_sanitisation import escape_nonprintable
 
@@ -187,15 +188,35 @@ class _R2Session:
                 old.quit()
             except Exception:  # noqa: BLE001, S110 — the old handle's process was already killed by _cmd_t; quit() failure surface is uncontracted r2pipe internals
                 pass
+        handle = None
         try:
             handle = self._spawn()
             if self.analysed:
                 BinaryUnderstand._cmd_t(
                     handle, "aaa", self._reanalyse_timeout_s,
                 )
-        except Exception:  # noqa: BLE001 — any respawn/reanalyse failure means the session is unrecoverable
-            logger.warning("r2 session restart failed", exc_info=True)
+        except BaseException as error:
             self.dead = True
+            # The replacement is not installed until replay succeeds. Retire
+            # it here: quit() cannot find a handle still owned by this attempt.
+            cleanup = None
+            if handle is not None:
+                try:
+                    handle.quit()
+                except BaseException as cleanup_error:
+                    cleanup = cleanup_error
+            # Cancellation and budget stops must survive ordinary cleanup;
+            # a protected cleanup stop also outranks an ordinary replay error.
+            if not isinstance(error, Exception) or isinstance(error, LLMBudgetExceededError):
+                raise
+            if cleanup is not None:
+                if not isinstance(cleanup, Exception) or isinstance(cleanup, LLMBudgetExceededError):
+                    raise cleanup from error
+                logger.warning(
+                    "r2 replacement session cleanup failed",
+                    exc_info=(type(cleanup), cleanup, cleanup.__traceback__),
+                )
+            logger.warning("r2 session restart failed", exc_info=True)
             return False
         self._handle = handle
         logger.info(
