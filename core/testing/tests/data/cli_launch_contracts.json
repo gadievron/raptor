@@ -38,7 +38,6 @@
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "f019f3f04c6cd6d2ad7f4b43a2353d59645d97219877cdce3819b6e28d1eaa4c",
-    ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
@@ -83,7 +82,7 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
-    ".github/tests/test_scheduled_ci_provisioning.py": "be3be76ec5930936fa36cc101ab05469cf48cd56921fcbe362115fd65638bca3",
+    ".github/tests/test_scheduled_ci_provisioning.py": "ea742b5e1adf9464fc08bc457b57809426417e8b97ae8d46d0c254eb2d6709dd",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -3270,124 +3269,124 @@
       "purpose": ".github/scripts/tests/test_hide_modules.py:_run_py: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "ps",
       "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:ps: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:ps: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "41dccdbaf5189828cc2847cbb7a3044c4872f4d6bf24c354670b24764bd1d39c",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "4c7547347744d34fa0e48ce6090a7bc73703d25816d5aed43cd6d3bade18f263",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "a64aae35a3b8e7ebdd19bc5eca0c33e4c36cf2da4d0688dfe9257dc3b66575c2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
       "count": 3,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_git_scope_uses_complete_range_and_preserves_filenames",
       "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_git_scope_uses_complete_range_and_preserves_filenames: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_import_preserves_borrowed_path",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_import_preserves_borrowed_path: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_import_preserves_borrowed_path: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "159706a69303f8c0fdb473d36696e0903cb0100049232ce99fd1b3306e6f397e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
       "count": 2,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "c3342811a1ccc97fb964cd5217e90ed369018ba23004e2f86a756f76fe120c8b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_real_cli_runs_whitespace_paths_and_propagates_pytest_status",
       "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/scripts/tests/test_check_skip_budget.py",
@@ -52758,68 +52757,68 @@
       "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "_preflight_job",
       "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:_preflight_job: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:_preflight_job: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
       "signature": "98623ef72d1fefa21897cf7eeee20643e5e1636328c73e4751bd2a354dc5918e",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
       "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_owned_preflight_source_layout_and_policy",
       "signature": "c6fabd77fb2cfd1a6bed784b03df9508b50d92aa7b9c08cbf9d32409e3489322",
       "count": 2,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_owned_preflight_source_layout_and_policy: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_owned_preflight_source_layout_and_policy: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
       "signature": "5659a52360179eb876724ddc1a521a83607f1ce9474b2661fa55da1274aaf689",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
       "signature": "5ccb02d9e43a638531275aa9dade65b2340f1ad3df97da2907659b74160d1a44",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
     },
     {
-      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
       "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
     },
     {
       "path": ".github/tests/test_aggregate_gate_diagnostics.py",
