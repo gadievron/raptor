@@ -129,6 +129,7 @@ def _keyed_config(tmp_path, mode: int):
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_refuses_world_readable_keyed(tmp_path,
                                                     monkeypatch):
     """0644 + inline keys → the direct loader refuses with the same
@@ -151,6 +152,7 @@ def test_direct_loader_refuses_world_readable_keyed(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_group_readable_also_refuses(tmp_path,
                                                    monkeypatch):
     config = _keyed_config(tmp_path, 0o640)
@@ -164,6 +166,7 @@ def test_direct_loader_group_readable_also_refuses(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_override_env_loads_with_warning(tmp_path,
                                                        monkeypatch,
                                                        caplog):
@@ -184,6 +187,7 @@ def test_direct_loader_override_env_loads_with_warning(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_override_requires_exact_one(tmp_path,
                                                    monkeypatch):
     config = _keyed_config(tmp_path, 0o644)
@@ -195,6 +199,7 @@ def test_direct_loader_override_requires_exact_one(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_keyless_loose_only_warns(tmp_path, monkeypatch,
                                                 caplog):
     """A loose-mode routing-only config (no inline keys) still loads —
@@ -234,6 +239,7 @@ def test_direct_loader_private_file_loads_silently(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_direct_loader_symlink_to_loose_target_refuses(tmp_path,
                                                        monkeypatch):
     """The gate stats through symlinks — the verdict is about the
@@ -252,6 +258,7 @@ def test_direct_loader_symlink_to_loose_target_refuses(tmp_path,
 
 
 @_perm_bits
+@pytest.mark.fresh_process
 def test_compose_hole_closed_both_loaders_refuse(tmp_path,
                                                  monkeypatch):
     """The fix3×fix4 compose pin: when the dispatcher seeder refuses a
