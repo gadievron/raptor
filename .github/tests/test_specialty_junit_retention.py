@@ -1,12 +1,8 @@
 """Specialty phases retain separate reports without changing what pytest runs."""
 
 from pathlib import Path
-import os
 import re
 import shlex
-import subprocess
-import sys
-import textwrap
 
 import pytest
 
@@ -71,38 +67,6 @@ def test_phase_guard_receipt_is_owned_and_attempt_bound(job, name, phase, origin
         assert "${{ matrix.group }}" in attempt
 
 
-@pytest.mark.parametrize("job,name,phase,original", PHASES, ids=[p[2] for p in PHASES])
-@pytest.mark.parametrize("pytest_exit", [0, 1, 5])
-def test_shell_preserves_pytest_status(tmp_path, job, name, phase, original, pytest_exit):
-    step = step_body(job, name)
-    run = re.search(r"^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", step, re.M)
-    assert run
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "activate").write_text(":\n")
-    python = tools / "python"
-    python.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''
-        import os, sys
-        if sys.argv[1:3] == ["-m", "pytest"]:
-            # A collection backstop succeeds: rc5 is accepted only for an
-            # empty split/emulation partition, not an empty whole selection.
-            sys.exit(0 if "--collect-only" in sys.argv else int(os.environ["OWNED_PYTEST_EXIT"]))
-        assert sys.argv[1] == ".github/scripts/pytest_workers.py"
-        print("2")
-    '''))
-    python.chmod(0o700)
-    command = textwrap.dedent(run[1]).replace("${{ matrix.groups }}", "4")
-    command = command.replace("${{ matrix.group }}", "1")
-    env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
-               VENV_PATH=str(tmp_path), RUNNER_TEMP=str(tmp_path),
-               SANDBOX_FILES="owned.py", EXPLOIT_FILES="owned.py", SCA_FILES="owned.py",
-               OWNED_PYTEST_EXIT=str(pytest_exit))
-    # Execute only the workflow shell and the owned CLI stub above; no
-    # sandbox/product tests, toolchains or target code are invoked.
-    result = subprocess.run(["bash", "-e", "-c", command], env=env,
-                            capture_output=True, text=True, timeout=5)
-    accepted_empty_partition = pytest_exit == 5 and phase in {"sca", "sandbox-emulated"}
-    assert result.returncode == (0 if accepted_empty_partition else pytest_exit), result.stderr
 
 
 @pytest.mark.parametrize("job", sorted({p[0] for p in PHASES}))

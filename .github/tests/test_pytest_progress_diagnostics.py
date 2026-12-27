@@ -1,6 +1,8 @@
 """Bounded failure metadata survives genuine serial and xdist reporting."""
 
 import json
+import re
+import textwrap
 import os
 from pathlib import Path
 import subprocess
@@ -184,3 +186,71 @@ def test_healthy():
     assert all("failure_kind" not in r for r in rows if r.get("outcome") == "passed")
     assert sum(r["event"] == "configure" for r in rows) == 1
     assert next(r for r in rows if r["event"] == "sessionfinish")["exitstatus"] == 1
+
+
+WORKFLOW = ROOT / ".github/workflows/tests.yml"
+PHASES = [
+    ("python-unit-tests-sca", "Run SCA tests (group ${{ matrix.group }} of ${{ matrix.groups }})", "sca",
+     '-n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} '
+     '--durations-path packages/sca/test-durations.json $SCA_FILES || rc=$?'),
+    ("python-unit-tests-sandbox", "Run sandbox tests", "sandbox",
+     '-n "$workers" --dist loadfile $SANDBOX_FILES --deselect=$disabled_node ${fd_deselect[@]+"${fd_deselect[@]}"} ${stdin_deselect[@]+"${stdin_deselect[@]}"} || bulk_rc=$?'),
+    ("python-unit-tests-sandbox", "Run sandbox tests (emulated darwin platform)", "sandbox-emulated",
+     '-n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?'),
+    ("python-unit-tests-sandbox", "Run sandbox slow/integration tier", "sandbox-native",
+     '-n 2 --dist loadfile -m "slow or integration" core/sandbox packages/exploit_feasibility'),
+    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility integration tests", "exploit",
+     '-n "$workers" --dist loadfile $EXPLOIT_FILES'),
+    ("python-unit-tests-exploit-feasibility", "Run exploit_feasibility slow/integration tier", "exploit-native",
+     '-n 2 --dist loadfile -m "slow or integration" packages/exploit_feasibility'),
+    ("python-prompt-audit", "Run prompt-envelope audit", "prompt-audit",
+     'core/security/tests/test_prompt_envelope_audit.py -q'),
+]
+
+
+
+def job_body(name):
+    body = WORKFLOW.read_text().split(f"  {name}:\n", 1)[1]
+    return re.split(r"^  [a-z][a-z0-9_-]*:\n", body, maxsplit=1, flags=re.M)[0]
+
+
+
+def step_body(job, name):
+    body = job_body(job).split(f"      - name: {name}\n", 1)[1]
+    return re.split(r"^      - ", body, maxsplit=1, flags=re.M)[0]
+
+
+
+@pytest.mark.parametrize("job,name,phase,original", PHASES, ids=[p[2] for p in PHASES])
+@pytest.mark.parametrize("pytest_exit", [0, 1, 5])
+def test_shell_preserves_pytest_status(tmp_path, job, name, phase, original, pytest_exit):
+    step = step_body(job, name)
+    run = re.search(r"^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", step, re.M)
+    assert run
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "activate").write_text(":\n")
+    python = tools / "python"
+    python.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''
+        import os, sys
+        if sys.argv[1:3] == ["-m", "pytest"]:
+            # A collection backstop succeeds: rc5 is accepted only for an
+            # empty split/emulation partition, not an empty whole selection.
+            sys.exit(0 if "--collect-only" in sys.argv else int(os.environ["OWNED_PYTEST_EXIT"]))
+        assert sys.argv[1] == ".github/scripts/pytest_workers.py"
+        print("2")
+    '''))
+    python.chmod(0o700)
+    command = textwrap.dedent(run[1]).replace("${{ matrix.groups }}", "4")
+    command = command.replace("${{ matrix.group }}", "1")
+    env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
+               VENV_PATH=str(tmp_path), RUNNER_TEMP=str(tmp_path),
+               SANDBOX_FILES="owned.py", EXPLOIT_FILES="owned.py", SCA_FILES="owned.py",
+               OWNED_PYTEST_EXIT=str(pytest_exit))
+    # Execute only the workflow shell and the owned CLI stub above; no
+    # sandbox/product tests, toolchains or target code are invoked.
+    result = subprocess.run(["bash", "-e", "-c", command], env=env,
+                            capture_output=True, text=True, timeout=5)
+    accepted_empty_partition = pytest_exit == 5 and phase in {"sca", "sandbox-emulated"}
+    assert result.returncode == (0 if accepted_empty_partition else pytest_exit), result.stderr
+
