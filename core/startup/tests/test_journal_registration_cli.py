@@ -193,7 +193,38 @@ def test_any_other_answer_creates_nothing(account, answer):
     assert account.tree() == {}
 
 
-@pytest.mark.parametrize("option", ["--che", "--data=/x", "--yes", "--force"])
+def test_interrupt_at_the_question_creates_nothing(account):
+    with Terminal(account) as terminal:
+        terminal.read(_PROMPT)
+        os.write(terminal.controller, b"\x03")
+        status, output = terminal.finish()
+    assert status == 1 and "interrupted. Nothing was created" in output
+    assert "Traceback" not in output and account.tree() == {}
+
+
+def test_interrupt_after_the_answer_says_what_may_have_happened(account):
+    config = account.registration.parent
+    for directory in (config.parent, config):
+        directory.mkdir(mode=0o700)
+    held = os.open(config, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)  # Makes the confirmed command wait.
+        with Terminal(account) as terminal:
+            terminal.read(_PROMPT)
+            terminal.answer("register")
+            opened, deadline = Path(f"/proc/{terminal.process.pid}/fd"), time.monotonic() + 9
+            while str(config) not in [os.readlink(fd) for fd in opened.iterdir() if fd.is_symlink()]:
+                assert time.monotonic() < deadline
+                time.sleep(0.02)
+            os.write(terminal.controller, b"\x03")
+            status, output = terminal.finish()
+    finally:
+        os.close(held)
+    assert status == 130 and "register was interrupted" in output
+    assert "Traceback" not in output and not account.registration.exists()
+
+
+@pytest.mark.parametrize("option", ["--che", "--data=/x", "--yes", "--force", "--confirmer=x"])
 def test_no_abbreviation_or_bypass_option(account, option):
     result = account.run("register", option)
     assert result.returncode == 2 and "unrecognized arguments" in result.stderr
@@ -208,13 +239,21 @@ def test_registered_account_needs_no_terminal(account):
     assert account.tree() == state
 
 
-@pytest.mark.parametrize("kind", ["hard link", "readable subfolder", "key deleted"])
+@pytest.mark.parametrize("kind", [
+    "hard link", "readable subfolder", "key deleted", "key cut short", "readable store",
+    "readable configuration"])
 def test_check_and_register_refuse_whatever_record_refuses(account, kind):
     account.provision()
     if kind == "hard link":
         (account.home / "second").hardlink_to(account.store / "journal-mac.key")
     elif kind == "key deleted":
         (account.store / "journal-mac.key").unlink()
+    elif kind == "key cut short":
+        (account.store / "journal-mac.key").write_bytes(b"k" * 16)
+    elif kind == "readable store":
+        account.store.chmod(0o755)
+    elif kind == "readable configuration":
+        account.registration.parent.chmod(0o755)
     else:
         (account.store / "projects").mkdir()
         (account.store / "projects").chmod(0o755)
@@ -222,8 +261,18 @@ def test_check_and_register_refuse_whatever_record_refuses(account, kind):
     results = [account.record(), account.run("register", "--check"), account.run("register")]
     assert [result.returncode for result in results] == [1, 1, 1]
     assert all("ERROR" in result.stderr and not result.stdout for result in results)
-    if kind == "key deleted":
-        assert all("journal-mac.key is missing" in result.stderr for result in results[1:])
+    expected = {
+        "hard link": f"{account.store}/journal-mac.key has 2 hard links",
+        "readable subfolder": f"Run `chmod 700 {account.store}/projects`",
+        "key deleted": f"{account.store}/journal-mac.key is missing",
+        "key cut short": f"{account.store}/journal-mac.key has 16 bytes instead of 32",
+        "readable store": f"{account.store} has mode 0755",
+        "readable configuration": f"{account.registration.parent} has mode 0755",
+    }[kind]
+    for result in results[:3 if kind not in ("readable store", "readable configuration") else 2]:
+        assert result.stderr.count(expected) == 1, result.stderr
+    if kind.startswith("readable"):
+        assert "chmod 700" in results[2].stderr
     assert account.tree() == state and account.rows() == []
 
 
@@ -258,3 +307,12 @@ def test_two_registers_at_once_make_one_registration(account):
     assert sum("registered now" in output for _, output in results) == 1
     assert sum("already registered" in output for _, output in results) == 1
     assert os.listdir(account.registration.parent) == ["journal-owner.json"]
+
+
+def test_check_joins_the_material_lock_like_record(account):
+    account.provision()
+    with (account.store / ".journal-mac.lock").open() as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # As a program that is changing the key does.
+        busy = account.run("register", "--check")
+    assert busy.returncode == 1 and "ERROR" in busy.stderr, busy.stdout
+    assert account.run("register", "--check").returncode == 0

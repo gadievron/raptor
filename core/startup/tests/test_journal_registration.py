@@ -11,11 +11,13 @@ import stat
 import sys
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from core.config._journal_root_store import RootStoreRefused
+from core.coverage import journal_mac
 from core.security.file_policy import FilePermissionRefused
 from core.startup import journal_registration as registration
 from core.testing.record_account import redirect_account
@@ -52,7 +54,7 @@ def account(tmp_path, monkeypatch):
 def asked(account, monkeypatch):
     """Answer yes, and keep the paths that each question listed."""
     questions = []
-    monkeypatch.setattr(registration, "_confirm", lambda root, paths: questions.append(
+    monkeypatch.setattr(registration, "_confirm", lambda root, paths, *_, **__: questions.append(
         [path.removeprefix(f"{account}/") for path in paths]))
     return questions
 
@@ -119,7 +121,7 @@ def test_fresh_account_registers_default_once(account, asked):
 
 
 def test_refused_confirmation_creates_nothing(account, monkeypatch):
-    def refuse(root, paths):
+    def refuse(root, paths, *_, **__):
         raise Refused("no")
     monkeypatch.setattr(registration, "_confirm", refuse)
     with pytest.raises(Refused, match="no"):
@@ -138,7 +140,7 @@ def test_confirmation_needs_the_foreground(monkeypatch):
     os.write(controller, b"register\n")
     try:
         with pytest.raises(Refused, match="foreground"):
-            registration._confirm("/root", ["/root/raptor"])
+            registration._typed_at_terminal("question")
     finally:
         os.close(controller)
         os.close(terminal)
@@ -155,7 +157,7 @@ def test_inherited_environment_cannot_choose_the_root(account, asked, tmp_path, 
 
 def test_other_home_does_not_match_the_account(account, asked, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(Refused, match="data home"):
+    with pytest.raises(Refused, match="home directory is"):
         registration.register_journal_root()
     assert tree(account) == {} and asked == []
 
@@ -294,13 +296,140 @@ def test_linked_ancestor_refuses(account, asked, tmp_path, name, dangling):
     assert outside.exists() is not dangling
 
 
-def test_unusable_key_blocks_publication_and_survives(account, asked):
+def test_unusable_key_blocks_publication_and_survives(account, asked, monkeypatch):
+    def unreadable(**_):
+        raise OSError("unreadable")
     key = material(account)
-    key.write_bytes(b"short")
-    with pytest.raises(Refused, match="key"):
+    key.write_bytes(b"\xff" * 32)
+    key.chmod(0o400)
+    monkeypatch.setattr("core.coverage.journal_mac.existing_key_verification", unreadable)
+    with pytest.raises(OSError, match="unreadable"):
         registration.register_journal_root()
-    assert key.read_bytes() == b"short"
+    assert key.read_bytes() == b"\xff" * 32
     assert not (account / ".config/raptor/journal-owner.json").exists()
+
+
+@pytest.mark.parametrize("size", [0, 16, 33])
+@pytest.mark.parametrize("already", [False, True])
+def test_key_of_the_wrong_length_is_refused_before_asking(account, asked, size, already):
+    # What a kill or a full disk leaves while the key is being written.
+    key = material(account)
+    key.write_bytes(b"k" * size)
+    if already:
+        registered(account)
+    before = tree(account)
+    with pytest.raises(Refused, match=f"has {size} bytes instead of 32") as refusal:
+        registration.register_journal_root()
+    assert str(key) in str(refusal.value) and "backup" in str(refusal.value)
+    assert tree(account) == before and asked == []
+    key.unlink()  # The remedy works, unless a registration says the key is lost.
+    if not already:
+        assert registration.register_journal_root()[1] is True
+
+
+def test_key_cut_short_during_creation_is_reported_with_its_size(account, asked, monkeypatch):
+    def cut():
+        private_file(store(account) / "journal-mac.key", b"k" * 16)
+        return False
+    monkeypatch.setattr("core.coverage.journal_mac.key_usable", cut)
+    with pytest.raises(Refused, match="has 16 bytes instead of 32"):
+        registration.register_journal_root()
+    assert list((account / ".config/raptor").iterdir()) == []
+
+
+def test_everything_is_on_disk_before_the_registration(account, asked, monkeypatch):
+    synced, fsync, publish = [], os.fsync, registration._publish
+
+    def record_fsync(fd):
+        synced.append(os.readlink(f"/proc/self/fd/{fd}"))
+        fsync(fd)
+
+    def check(directory, root):
+        # After the last write to the key, and children before their parents.
+        names = [str(account / name) for name in (
+            ".local/share/raptor/journal-mac.key", ".local/share/raptor", ".local/share",
+            ".local", "", ".config/raptor", ".config", "")]
+        assert synced[-len(names):] == [name.rstrip("/") for name in names]
+        publish(directory, root)
+        synced.append("published")
+
+    monkeypatch.setattr(os, "fsync", record_fsync)
+    monkeypatch.setattr(registration, "_publish", check)
+    assert registration.register_journal_root()[1] is True
+    assert synced[-1] == "published"
+
+
+def test_failed_sync_publishes_nothing(account, asked, monkeypatch):
+    def fail(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError(5, "I/O error")
+    monkeypatch.setattr(os, "fsync", fail)
+    with pytest.raises((OSError, Refused)):
+        registration.register_journal_root()
+    assert list((account / ".config/raptor").iterdir()) == []
+
+
+@pytest.mark.parametrize("existing", ["", ".config", ".config/raptor"])
+def test_file_system_without_unnamed_files_is_refused_before_asking(
+        account, asked, monkeypatch, existing):
+    if existing:
+        private_directory(account / existing)
+    before, real = tree(account), os.open
+
+    def unsupported(path, flags, *args, **kwargs):
+        if flags & os.O_TMPFILE == os.O_TMPFILE:
+            raise OSError(95, "Operation not supported")
+        return real(path, flags, *args, **kwargs)
+    monkeypatch.setattr(os, "open", unsupported)
+    with pytest.raises(Refused, match="O_TMPFILE") as refusal:
+        registration.register_journal_root()
+    assert f"in {account / existing} (" in str(refusal.value)
+    assert tree(account) == before and asked == []
+
+
+def test_key_that_vanishes_during_the_question_is_not_created(account, monkeypatch):
+    key = material(account)
+    (key.parent / ".journal-mac.lock").unlink()
+    use, writers = journal_mac._journal_material_use, []
+
+    def vanish(*args, writer, **kwargs):
+        # After the second look, just before the lock is created.
+        if writer:
+            writers.append(1)
+            key.unlink()
+        return use(*args, writer=writer, **kwargs)
+    monkeypatch.setattr(registration, "_confirm", lambda *_, **__: None)
+    monkeypatch.setattr(journal_mac, "_journal_material_use", vanish)
+    with pytest.raises(OSError):
+        registration.register_journal_root()
+    assert writers == [1] and not key.exists()
+    assert list((account / ".config/raptor").iterdir()) == []
+
+
+@pytest.mark.parametrize("answer", [True, False, None, "register", 1])
+def test_only_an_internal_confirmer_that_returns_true_approves(account, answer):
+    questions = []
+
+    def confirmer(question):
+        questions.append(question)
+        assert tree(account) == {}
+        return answer
+    if answer is True:
+        assert registration.register_journal_root(confirmer=confirmer)[1] is True
+    else:
+        with pytest.raises(Refused, match="not confirmed. Nothing was created"):
+            registration.register_journal_root(confirmer=confirmer)
+        assert tree(account) == {}
+    [question] = questions
+    assert f"  {account}/.config/raptor/journal-owner.json" in question.splitlines()
+
+
+def test_interrupted_question_creates_nothing(account):
+    def interrupt(question):
+        raise KeyboardInterrupt
+    with pytest.raises(Refused, match="interrupted. Nothing was created"):
+        registration.register_journal_root(confirmer=interrupt)
+    assert tree(account) == {}
 
 
 def damage(home, kind):
@@ -327,7 +456,7 @@ def test_store_that_record_refuses_is_refused_before_asking(account, asked, kind
 @pytest.mark.parametrize("kind", ["hard link", "readable subfolder"])
 def test_store_damaged_during_the_question_is_not_registered(account, monkeypatch, kind):
     material(account)
-    monkeypatch.setattr(registration, "_confirm", lambda root, paths: damage(account, kind))
+    monkeypatch.setattr(registration, "_confirm", lambda *_, **__: damage(account, kind))
     with pytest.raises(Refused, match="record would refuse"):
         registration.register_journal_root()
     assert list((account / ".config/raptor").iterdir()) == []
@@ -378,9 +507,106 @@ def test_shared_lock_and_unsigned_results_do_not_block_a_first_key(account, aske
     assert ".local/share/raptor/.journal-mac.lock" not in asked[0]
 
 
-def test_looking_for_signed_results_creates_nothing(account, tmp_path):
+@pytest.fixture
+def unreadable():
+    """Take all access from a path until the test ends."""
+    changed = []
+
+    def lock(path):
+        changed.append((path, path.stat().st_mode))
+        path.chmod(0)
+    yield lock
+    for path, mode in changed:
+        path.chmod(stat.S_IMODE(mode))
+
+
+@pytest.mark.parametrize("place", [
+    "out", "out/run", "out/projects", "out/projects/p", "out/run/review-journal.jsonl", "own",
+    "own/run", "registry/projects", "registry/projects/own.json"])
+def test_unreadable_results_never_count_as_none(account, asked, tmp_path, unreadable, place):
+    for folder in ("out/run", "out/projects/p", "own/run", "registry/projects"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "out/run/review-journal.jsonl").write_text('{"verdict": "clean"}\n')
+    (tmp_path / "registry/projects/own.json").write_text(
+        json.dumps({"output_dir": str(tmp_path / "own")}))
+    unreadable(tmp_path / place)
+    with pytest.raises(Refused, match="could not be checked for results") as refusal:
+        registration.register_journal_root()
+    assert str(tmp_path / place) in str(refusal.value)
+    assert tree(account) == {} and asked == []
+
+
+def test_folder_that_can_be_entered_but_not_listed_never_counts_as_empty(
+        account, asked, tmp_path, unreadable):
+    projects = tmp_path / "out/projects"
+    projects.mkdir(parents=True)
+    unreadable(projects)
+    projects.chmod(0o300)
+    with pytest.raises(Refused, match="could not be checked for results") as refusal:
+        registration.register_journal_root()
+    assert str(projects) in str(refusal.value) and tree(account) == {} and asked == []
+
+
+@pytest.mark.parametrize("content", ["{", "[]", "{}", '{"output_dir": ""}', '{"output_dir": 1}'])
+def test_corrupt_project_record_is_refused(account, asked, tmp_path, content):
+    record = tmp_path / "registry/projects/own.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(content)
+    with pytest.raises(Refused, match="could not be checked for results") as refusal:
+        registration.register_journal_root()
+    assert str(record) in str(refusal.value) and tree(account) == {} and asked == []
+
+
+@pytest.mark.parametrize("kind", ["fifo", "symlink", "directory"])
+def test_results_that_are_not_regular_files_are_refused(account, asked, tmp_path, kind):
+    path = tmp_path / "out/run/review-journal.jsonl"
+    path.parent.mkdir(parents=True)
+    if kind == "fifo":
+        os.mkfifo(path)
+        # With a writer attached, reading it by mistake would not hang.
+        writer = os.open(path, os.O_RDWR)
+        os.write(writer, b"{}\n")
+    elif kind == "symlink":
+        path.symlink_to(tmp_path / "elsewhere")
+    else:
+        path.mkdir()
+    with pytest.raises(Refused, match="is not a regular file"):
+        registration.register_journal_root()
+    assert tree(account) == {} and asked == []
+
+
+def test_missing_result_folders_are_named_in_the_question(account, tmp_path):
+    projects = tmp_path / "registry/projects"
+    projects.mkdir(parents=True)
+    (projects / "gone.json").write_text(json.dumps({"output_dir": str(tmp_path / "gone")}))
+    (projects / "near.json").write_text(json.dumps({"output_dir": "somewhere"}))
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/unmounted").symlink_to(tmp_path / "disk")
+    questions = []
+    with pytest.raises(Refused, match="not confirmed"):
+        registration.register_journal_root(confirmer=questions.append)
+    lines = questions[0].splitlines()
+    for expected in (str(tmp_path / "gone"), str(tmp_path / "out/unmounted"),
+                     f"somewhere (from {projects / 'near.json'})"):
+        assert f"  {expected}" in lines
+    assert tree(account) == {}
+
+
+def test_result_folder_that_goes_missing_during_the_question_refuses(account, tmp_path):
+    projects, own = tmp_path / "registry/projects", tmp_path / "own"
+    projects.mkdir(parents=True)
+    own.mkdir()
+    (projects / "own.json").write_text(json.dumps({"output_dir": str(own)}))
+    with pytest.raises(Refused, match="changed while waiting"):
+        registration.register_journal_root(confirmer=lambda _: own.rmdir() is None)
+    assert not (account / ".local").exists()
+
+
+def test_looking_for_signed_results_creates_nothing(account, tmp_path, monkeypatch):
     before = sorted(tmp_path.iterdir())
-    assert registration._signed_results() is None
+    monkeypatch.delenv("RAPTOR_OUT_DIR")
+    monkeypatch.setattr("core.config.RaptorConfig.BASE_OUT_DIR", tmp_path / "out")
+    assert registration._signed_results() == (None, [])
     assert sorted(tmp_path.iterdir()) == before
 
 
@@ -404,7 +630,7 @@ def test_missing_lock_is_the_only_thing_created(account, asked):
 def test_only_the_listed_paths_are_created(account, monkeypatch):
     key = material(account)
     lock = key.parent / ".journal-mac.lock"
-    monkeypatch.setattr(registration, "_confirm", lambda root, paths: lock.unlink())
+    monkeypatch.setattr(registration, "_confirm", lambda *_, **__: lock.unlink())
     with pytest.raises(Refused, match="changed while waiting"):
         registration.register_journal_root()
     assert not lock.exists()
@@ -535,6 +761,76 @@ def test_register_waits_for_another_one_then_gives_up(account, asked, directory,
     assert sorted(tree(account)) == [".config", ".config/raptor"]
     fcntl.flock(directory, fcntl.LOCK_UN)
     assert registration.register_journal_root()[1] is True
+
+
+def test_refusals_name_the_item_and_its_remedy(account, monkeypatch):
+    root = str(account / ".local/share")
+    monkeypatch.setenv("XDG_DATA_HOME", root)
+    key = material(account)
+    path = registered(account)
+    explain = registration.explain_refusal
+    # main passes the Path that the strict reader selected.
+    assert explain(root) is None and explain(Path(root)) is None
+
+    def explained(target, mode, command):
+        before = stat.S_IMODE(target.stat().st_mode)
+        target.chmod(mode)
+        for selected in (root, None):
+            text = explain(selected)
+            assert f"{target} has mode {mode:04o}" in text
+            assert f"`{command} {target}`" in text
+        target.chmod(before)
+    explained(path.parent, 0o755, "chmod 700")
+    explained(path.parent, 0o500, "chmod 700")
+    explained(path, 0o644, "chmod 600")
+    explained(account / ".config", 0o770, "chmod ug-s,go-w")
+    explained(account / ".local", 0o702, "chmod ug-s,go-w")
+    explained(key.parent, 0o755, "chmod 700")
+    explained(key.parent, 0o2700, "chmod ug-s,u=rwx,go=")
+    explained(key, 0o640, "chmod 600")
+
+    second = account / "second"
+    second.hardlink_to(key)
+    assert f"{key} has 2 hard links" in explain(root)
+    second.unlink()
+    link = key.parent / "link"
+    link.symlink_to(key)
+    assert f"{link} is a symbolic link" in explain(root)
+    link.unlink()
+    key.write_bytes(b"")
+    assert f"{key} has 0 bytes" in explain(Path(root)) and explain(None) is None
+    key.unlink()
+    assert "journal-mac.key is missing" in explain(root)
+
+
+@pytest.mark.parametrize("kind", ["files", "folders", "depth"])
+def test_too_large_a_store_gets_advice_that_fits(account, asked, kind):
+    material(account)
+    many = store(account) / "sessions.d"
+    many.mkdir(mode=0o700)
+    if kind == "depth":
+        private_directory(many / "/".join("abcdefghi"))
+    for index in range({"files": 126, "folders": 63, "depth": 0}[kind]):
+        path = many / str(index)
+        path.mkdir(mode=0o700) if kind == "folders" else private_file(path)
+    with pytest.raises(Refused, match={
+            "files": "holds 129 files and folders, and record accepts at most 128",
+            "folders": "holds 65 folders, and record accepts at most 64",
+            "depth": "more than 8 folders deep"}[kind]) as refusal:
+        registration.register_journal_root()
+    text = str(refusal.value)
+    assert "chmod" not in text and "hard link" not in text and asked == []
+    if kind != "depth":
+        assert f"Most are in {many} (" in text
+
+
+def test_wrong_home_without_a_data_home_is_explained(account, asked, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with pytest.raises(Refused) as refusal:
+        registration.register_journal_root()
+    text = str(refusal.value)
+    assert f"Set HOME={account} " in text and "XDG_DATA_HOME" not in text and asked == []
+    assert registration.explain_refusal(None) in text
 
 
 @pytest.mark.parametrize("value", ["", "relative", "/elsewhere"])

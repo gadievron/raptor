@@ -3118,16 +3118,36 @@ def cmd_register(args: argparse.Namespace) -> int:
 
     ``main`` then runs record's own startup checks, as ``--check`` does alone.
     """
-    from core.startup.journal_registration import register_journal_root
+    from core.startup.journal_registration import (
+        JournalRegistrationRefused, explain_refusal, register_journal_root,
+    )
     try:
         root, created = register_journal_root(args.data_home)
     except (OSError, RuntimeError, ValueError) as error:
         print(f"ERROR: journal root not registered: "
               f"{sanitise_for_terminal(str(error), max_len=1500)}", file=sys.stderr)
+        if not isinstance(error, JournalRegistrationRefused):  # Those name the path.
+            _print_refusal_reason(explain_refusal(None), error)
         return 1
+    except KeyboardInterrupt:
+        print(f"\n{_REGISTER_INTERRUPTED}", file=sys.stderr)
+        return 130
     print(f"journal root {'registered now' if created else 'already registered'}: "
           f"{sanitise_for_terminal(root, max_len=500)}")
     return 0
+
+
+def _print_refusal_reason(reason, error) -> None:
+    """Add the path and remedy to a startup refusal that names neither."""
+    if reason is not None and reason not in str(error):
+        print(f"Reason: {sanitise_for_terminal(reason, max_len=1500)}", file=sys.stderr)
+
+
+_REGISTER_INTERRUPTED = (
+    "ERROR: register was interrupted. Nothing that already existed was changed. If you had "
+    "confirmed, some of the listed files may exist now. `raptor-audit register --check` shows "
+    "whether `record` can work, and `raptor-audit register` can be run again."
+)
 
 
 _REGISTER_HINT = (
@@ -5844,7 +5864,8 @@ def main() -> int:
         from core.llm.budget_errors import LLMBudgetExceededError
         from core.startup._journal_initial_origin import original_journal_invocation
         from core.startup.journal_registration import (
-            check_registered_key, make_default_data_home_explicit, registration_absent,
+            check_registered_key, explain_refusal, make_default_data_home_explicit,
+            registration_absent,
         )
         from core.startup.journal_owner import (
             select_original_record_owner, require_original_record_source_preconditions,
@@ -5872,8 +5893,14 @@ def main() -> int:
                 )
         except LLMBudgetExceededError:
             raise
+        except KeyboardInterrupt:
+            if not registering:
+                raise
+            print(f"\n{_REGISTER_INTERRUPTED}", file=sys.stderr)
+            return 130
         except (OSError, RuntimeError, ValueError) as error:
             print(f"ERROR: {sanitise_for_terminal(str(error), max_len=1500)}", file=sys.stderr)
+            _print_refusal_reason(explain_refusal(selected_root), error)
             if registering or selected_root is None:
                 hint = (_REGISTER_HINT if registration_absent() else
                         'See "One-time journal registration" in docs/audit.md.')
