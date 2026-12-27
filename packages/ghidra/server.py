@@ -322,6 +322,7 @@ class GhidraServer:
 
         def _serve() -> None:
             from core.sandbox import run as _sandbox_run
+            from core.security._launch_turn import launch_turn_policy
             extra: Dict[str, Any] = {}
             if child_sock is not None:
                 # Socketpair transport: the child half rides into the
@@ -341,20 +342,23 @@ class GhidraServer:
                 # The JVM parses attacker-controlled project data:
                 # network denied, reads restricted, writes scoped to
                 # the work dir (project lock + saves + socket).
-                proc = _sandbox_run(
-                    cmd,
-                    block_network=True,
-                    target=str(self._work_dir),
-                    output=str(self._work_dir),
-                    restrict_reads=True,
-                    readable_paths=readable,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.lifetime_s + _SHUTDOWN_GRACE_S,
-                    env=env,
-                    env_caller_filtered=True,
-                    **extra,
-                )
+                # The worker stays up for the whole session, so another
+                # launch must not sit waiting for it to end.
+                with launch_turn_policy(long_running="the Ghidra server"):
+                    proc = _sandbox_run(
+                        cmd,
+                        block_network=True,
+                        target=str(self._work_dir),
+                        output=str(self._work_dir),
+                        restrict_reads=True,
+                        readable_paths=readable,
+                        capture_output=True,
+                        text=True,
+                        timeout=self.lifetime_s + _SHUTDOWN_GRACE_S,
+                        env=env,
+                        env_caller_filtered=True,
+                        **extra,
+                    )
                 self._result["returncode"] = proc.returncode
                 self._result["stderr"] = (proc.stderr or "")[-2000:]
             except BaseException as e:  # noqa: BLE001 — thread edge

@@ -37,12 +37,13 @@ from core.atomic_fs import (
 )
 from core.binary.inspect import inspect_binary as _inspect_binary
 from core.logging import get_logger
-from core.sandbox import SandboxSetupError
+from core.sandbox import SandboxLaunchCancelledError, SandboxSetupError
 from core.sandbox import run as _sandbox_run
 from core.sandbox import run_trusted as _run_trusted
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.probe_run import run_probe as _run_probe
 from core.sandbox.python_paths import python_tool_paths
+from core.security._launch_turn import launch_turn_policy
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular
 from packages.fuzzing.seed_corpus import prepare_builtin_seed_corpus
@@ -213,6 +214,7 @@ class _SandboxedAFLInstance:
         self.rootfs = rootfs
         self.result: subprocess.CompletedProcess | None = None
         self.error: BaseException | None = None
+        self._stop = threading.Event()
         self._thread = threading.Thread(
             target=self._run, name=f"afl-{name}", daemon=True,
         )
@@ -241,31 +243,35 @@ class _SandboxedAFLInstance:
                 if self.rootfs is not None:
                     extra["rootfs"] = str(self.rootfs)
                 fresh_procfs = untrusted_fresh_procfs_required()
-                self.result = _sandbox_run(
-                    _bind_tool_env(self.cmd, self.env),
-                    block_network=True,
-                    require_fresh_procfs=fresh_procfs,
-                    omit_proc_reads=not fresh_procfs,
-                    restrict_reads=True,
-                    private_sysv_shm=sys.platform == "linux",
-                    target=str(self.output_dir),
-                    output=str(self.output_dir),
-                    readable_paths=self.readable_paths,
-                    tool_paths=python_tool_paths(self.cmd[0]) if self.rootfs is None else None,
-                    cwd=str(self.output_dir),
-                    env=self.env,
-                    stdout=stdout_fp,
-                    stderr=stderr_fp,
-                    timeout=self.timeout_s,
-                    caller_label=f"afl-fuzz-{self.name}",
-                    # The target can read /proc/cpuinfo, /etc/os-release
-                    # etc. — overlay the generic persona so the real
-                    # host fingerprint never reaches attacker code
-                    # (matches the afl-showmap call; smoke-verified in
-                    # image-rootfs mode).
-                    sanitise_host_fingerprint=True,
-                    **extra,  # type: ignore[arg-type]
-                )
+                with launch_turn_policy(cancelled=self._stop.is_set,
+                                        long_running=f"AFL instance {self.name}"):
+                    self.result = _sandbox_run(
+                        _bind_tool_env(self.cmd, self.env),
+                        block_network=True,
+                        require_fresh_procfs=fresh_procfs,
+                        omit_proc_reads=not fresh_procfs,
+                        restrict_reads=True,
+                        private_sysv_shm=sys.platform == "linux",
+                        target=str(self.output_dir),
+                        output=str(self.output_dir),
+                        readable_paths=self.readable_paths,
+                        tool_paths=python_tool_paths(self.cmd[0]) if self.rootfs is None else None,
+                        cwd=str(self.output_dir),
+                        env=self.env,
+                        stdout=stdout_fp,
+                        stderr=stderr_fp,
+                        timeout=self.timeout_s,
+                        caller_label=f"afl-fuzz-{self.name}",
+                        # The target can read /proc/cpuinfo, /etc/os-release
+                        # etc. — overlay the generic persona so the real
+                        # host fingerprint never reaches attacker code
+                        # (matches the afl-showmap call; smoke-verified in
+                        # image-rootfs mode).
+                        sanitise_host_fingerprint=True,
+                        **extra,  # type: ignore[arg-type]
+                    )
+        except SandboxLaunchCancelledError:
+            logger.info("AFL instance %s stopped before it started", self.name)
         except BaseException as exc:  # noqa: BLE001 — surfaced by the monitor loop
             self.error = exc
 
@@ -412,9 +418,15 @@ class _SandboxedAFLInstance:
         ``_host_pid_handle`` (pidfd, or (pid, starttime) re-verified
         at kill time) — never a bare cmdline-scanned pid.
         """
+        self._stop.set()  # A launch still waiting its turn never starts.
         if not self.is_running():
             return
         handle = self._host_pid_handle()
+        deadline = time.monotonic() + self._JOIN_GRACE_S
+        while handle is None and self.is_running() and time.monotonic() < deadline:
+            # The launch may be past its last stop check with no process yet.
+            self._thread.join(0.2)
+            handle = self._host_pid_handle()
         signalled = False
         try:
             if handle is not None:

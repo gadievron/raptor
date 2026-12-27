@@ -1198,7 +1198,8 @@ def _normal_key_context_mount_required() -> bool:
     Material first appearing after construction is not admitted by this plan.
     """
     _normal_denial_process()
-    with _NORMAL_DENIAL_LOCK:
+    from core.security._launch_turn import launch_turn
+    with launch_turn(_NORMAL_DENIAL_LOCK):
         if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_CALLBACK is not None):
             raise ExistingKeyRefused("normal key context planning is unavailable")
@@ -1799,7 +1800,8 @@ def _normal_key_launch_epoch_context():
         raise ExistingKeyRefused("process key launch protection requires Linux")
     _normal_denial_process()
     credentials = _normal_launch_credentials()
-    with _NORMAL_DENIAL_LOCK:
+    from core.security._launch_turn import launch_turn
+    with launch_turn(_NORMAL_DENIAL_LOCK):
         if (_NORMAL_DENIAL_FAILURE or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_PREPARING
                 or _NORMAL_DENIAL_CALLBACK is not None
@@ -1990,8 +1992,16 @@ def _guard_key_launch(execute):
         # One launch at a time, from admission to its last bookkeeping. Without
         # the lock a thread mistook another thread's live epoch for its own
         # and refused, or began a launch before the previous one was recorded.
-        with _NORMAL_DENIAL_LOCK:
-            return exclusive(*args, **kwargs)
+        # The wait for the lock is bounded; see _launch_turn.
+        from core.security._launch_turn import (
+            announced_holder, launch_turn, require_not_cancelled,
+        )
+        with launch_turn(_NORMAL_DENIAL_LOCK):
+            if _NORMAL_DENIAL_ACTIVE is not None:
+                return exclusive(*args, **kwargs)  # Nested in this thread's launch.
+            with announced_holder(kwargs.get("timeout")):
+                require_not_cancelled()
+                return exclusive(*args, **kwargs)
 
     def exclusive(*args, **kwargs):
         global _NORMAL_DENIAL_SEALED

@@ -352,7 +352,7 @@ class _ChildResult:
             }
 
 
-def _run_child(_role: str, spec: dict[str, Any], result: _ChildResult) -> None:
+def _run_child(role: str, spec: dict[str, Any], result: _ChildResult) -> None:
     """Run one sandbox.run command as a child of THIS process. The fork
     inside sandbox.run inherits our user-ns + net-ns, which is the
     architectural point — target and exploit land in the same netns
@@ -496,7 +496,12 @@ def _run_child(_role: str, spec: dict[str, Any], result: _ChildResult) -> None:
             # can't plumb) surfaces as result.error rather than
             # silently running against the host.
             kwargs["rootfs"] = rootfs
-        r = sandbox_run(cmd, **kwargs)
+        from core.security._launch_turn import launch_turn_policy
+        # The target must outlive the exploit. Launches take turns, so the
+        # exploit cannot start while the target runs: say so at once instead
+        # of reporting a failed exploit after the target has timed out.
+        with launch_turn_policy(long_running="the target" if role == "target" else None):
+            r = sandbox_run(cmd, **kwargs)
         with result._lock:
             result.returncode = r.returncode
             result.stdout = r.stdout or b""

@@ -735,8 +735,10 @@ from .context import (
 )
 from .errors import (
     SANDBOX_ENGAGE_EXIT_CODE,
+    SandboxBusyError,
     SandboxDisableRefusedError,
     SandboxFloorError,
+    SandboxLaunchCancelledError,
     SandboxSetupError,
 )
 from .exec_stage import executable_stage
@@ -812,6 +814,8 @@ __all__ = [
     # Containment-floor refusal (typed subtype with achievable/floor)
     "SandboxFloorError",
     # Engagement-failure signal (fail-loud, never silently degrade)
+    "SandboxBusyError",
+    "SandboxLaunchCancelledError",
     "SandboxSetupError",
     # Containment-tier lattice (the floor contract's vocabulary)
     "ContainmentTier",

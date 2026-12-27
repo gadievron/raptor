@@ -136,6 +136,18 @@ class SandboxDisableRefusedError(SandboxSetupError):
     """
 
 
+class SandboxBusyError(SandboxSetupError):
+    """The launch gave up waiting for its turn; the target never executed.
+
+    Launches in one process take turns. This says only that the wait ended.
+    Isolation was not tried and did not fail, so trying again later is safe.
+    """
+
+
+class SandboxLaunchCancelledError(SandboxSetupError):
+    """The caller withdrew the launch before its target executed."""
+
+
 class SandboxFloorError(SandboxSetupError):
     """Containment floor could not be met — the target never executed.
 

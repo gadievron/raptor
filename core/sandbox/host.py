@@ -355,8 +355,13 @@ class SandboxHost:
                         if host._closed:
                             host._cleanup_owned_output()
 
+            def _serve():
+                from core.security._launch_turn import launch_turn_policy
+                with launch_turn_policy(long_running="a sandbox host"):
+                    _worker()
+
             thread = threading.Thread(
-                target=_worker, name="sandbox-host-daemon", daemon=True,
+                target=_serve, name="sandbox-host-daemon", daemon=True,
             )
             host = cls(
                 _thread=thread,
