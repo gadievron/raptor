@@ -63,15 +63,6 @@
           "cs"
         ]
       ]
-    },
-    {
-      "file": ".github/tests/test_report_sbom_licenses.py",
-      "bindings": [
-        [
-          "SPEC.name",
-          "tool"
-        ]
-      ]
     }
   ],
   "scoped_imports": [
@@ -125,6 +116,15 @@
         [
           "update_published_image_docs",
           "module"
+        ]
+      ]
+    },
+    {
+      "file": ".github/tests/test_report_sbom_licenses.py",
+      "bindings": [
+        [
+          "report_sbom_licenses",
+          "tool"
         ]
       ]
     }

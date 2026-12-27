@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write inspectable, non-blocking container license and notice coverage reports."""
-from __future__ import annotations
+from __future__ import annotations as _future_annotations
 
 import argparse
 from dataclasses import asdict

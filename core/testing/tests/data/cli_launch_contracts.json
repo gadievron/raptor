@@ -48,7 +48,7 @@
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
-    ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
+    ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
@@ -59,7 +59,7 @@
     ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "5387325715a7ee72e28c84b33eb6ddc62dd07141bcda5c046ce10edbb3983afa",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "cfe6b8381c7906a3b1ca04aa373a05f91921ca362e02a6b6e4577a6b735e2392",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -89,7 +89,6 @@
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
-    ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
     ".github/tests/test_retry_macos_allocation.py": "4c880b343af03b91f36ab150172534766c0cfdcfa37488ff68e8f61d2fcc0329",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
@@ -6744,36 +6743,28 @@
       "purpose": ".github/tests/test_replay_workflow_inputs.py:test_native_discovery_reuses_the_lane_case_contract: delegates through reviewed helper(s) run_discovery; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_report_sbom_licenses.py",
-      "scope": "",
-      "signature": "ec6e4cbacb91b9e97dcb4c1e4585ce21f65af5c79fa7af33c96402193bd4ed33",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_report_sbom_licenses.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_report_sbom_licenses.py",
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "test_cli_returns_success_and_emits_downloadable_unavailable_report",
       "signature": "e151c93c0e1c9ba8d7af3c6b9a9112544d5d4f4192772432da298ebc27206210",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_report_sbom_licenses.py:test_cli_returns_success_and_emits_downloadable_unavailable_report: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_cli_returns_success_and_emits_downloadable_unavailable_report: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_report_sbom_licenses.py",
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "test_failed_preparation_cannot_reuse_a_clean_report",
       "signature": "8c01d9f4b0eb74ec1dccb8863cb847167a186a185bd578336cbf25105657da1d",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_report_sbom_licenses.py:test_failed_preparation_cannot_reuse_a_clean_report: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_failed_preparation_cannot_reuse_a_clean_report: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_report_sbom_licenses.py",
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "test_report_import_requires_only_the_standard_library",
       "signature": "210b232031d4802e549b6ffc01ec95b6849966a1c43218d55796f4af3b277c32",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_report_sbom_licenses.py:test_report_import_requires_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_report_import_requires_only_the_standard_library: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_review_carry_recon.py",

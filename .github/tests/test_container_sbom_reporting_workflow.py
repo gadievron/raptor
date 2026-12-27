@@ -1,5 +1,6 @@
 """Publication cannot bypass verification or switch images after the audit."""
 from pathlib import Path
+import json
 import subprocess
 import sys
 import tempfile
@@ -447,4 +448,47 @@ class TerminalWarningTests(unittest.TestCase):
             result = subprocess.run([sys.executable, "-S", str(HERE / "install-python-notices.py"), "--help"],
                                     cwd=empty, env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+
+@pytest.fixture
+def inputs(sbom_license_data):
+    return sbom_license_data[0]
+
+
+def test_report_import_requires_only_the_standard_library():
+    result = subprocess.run(
+        [sys.executable, '-I', '-S', '-c',
+         'import runpy, sys; sys.path.insert(0, sys.argv[1]); '
+         'runpy.run_path(sys.argv[2], run_name="sbom_report_import_check"); '
+         'assert "core.http.egress_backend" not in sys.modules; '
+         'assert "urllib3" not in sys.modules',
+         str(ROOT), str(ROOT / '.github/scripts/report_sbom_licenses.py')],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+
+def test_cli_returns_success_and_emits_downloadable_unavailable_report(tmp_path):
+    result = subprocess.run([sys.executable, str(ROOT / ".github/scripts/report_sbom_licenses.py"),
+                             "--audit-dir", str(tmp_path), "--image-digest", "sha256:" + "a" * 64,
+                             "--emit-annotations"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "::warning" in result.stdout
+    report = json.loads((tmp_path / "license-report.json").read_text())
+    assert report["status"] == "unavailable" and report["metrics"] is None
+    assert (tmp_path / "license-report.md").exists()
+
+
+
+def test_failed_preparation_cannot_reuse_a_clean_report(tmp_path, inputs):
+    _, _, digest = inputs(tmp_path)
+    result = subprocess.run([sys.executable, str(ROOT / ".github/scripts/report_sbom_licenses.py"),
+                             "--audit-dir", str(tmp_path), "--image-digest", digest,
+                             "--audit-status", "failure", "--emit-annotations"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((tmp_path / "license-report.json").read_text())
+    assert report["status"] == "unavailable" and report["metrics"] is None
+    assert "Evidence preparation outcome: failure" in result.stdout
 

@@ -2,24 +2,27 @@
 import base64
 from dataclasses import asdict
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
-import subprocess
 import sys
+from unittest.mock import patch
 
 import pytest
 
-from core.testing.module_registry import module_registry_scope
+from core.testing.module_registry import fresh_module_tree, module_registry_scope
 
-from core.oci.evidence import subject
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("container_license_report", ROOT / ".github/scripts/report_sbom_licenses.py")
-with module_registry_scope(SPEC.name) as modules:
-    tool = importlib.util.module_from_spec(SPEC)
-    modules[SPEC.name] = tool
-    SPEC.loader.exec_module(tool)
+with fresh_module_tree("report_sbom_licenses"):
+    with patch.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
+        import report_sbom_licenses as tool
+    _expected = ROOT / ".github/scripts/report_sbom_licenses.py"
+    if tool.__file__ is None or Path(tool.__file__).resolve() != _expected.resolve():
+        raise ImportError("Licence report helper belongs to a different source tree")
+    if (tool.__spec__ is None or tool.__spec__.origin is None
+            or Path(tool.__spec__.origin).resolve() != _expected.resolve()):
+        raise ImportError("Licence report helper has a foreign import origin")
+    SPEC = tool.__spec__
 
 @pytest.fixture(scope="module", autouse=True)
 def _registered_helpers():
@@ -30,45 +33,15 @@ def _registered_helpers():
 
 
 
-def test_report_import_requires_only_the_standard_library():
-    result = subprocess.run(
-        [sys.executable, '-I', '-S', '-c',
-         'import runpy, sys; sys.path.insert(0, sys.argv[1]); '
-         'runpy.run_path(sys.argv[2], run_name="sbom_report_import_check"); '
-         'assert "core.http.egress_backend" not in sys.modules; '
-         'assert "urllib3" not in sys.modules',
-         str(ROOT), str(ROOT / '.github/scripts/report_sbom_licenses.py')],
-        capture_output=True, text=True, timeout=10,
-    )
-    assert result.returncode == 0, result.stderr
 
 
-def sha(data):
-    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def inputs(tmp_path):
-    config = json.dumps({"os": "linux", "architecture": "amd64", "rootfs": {"type": "layers", "diff_ids": ["sha256:" + "a" * 64]}}).encode()
-    manifest = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json", "config": {"digest": sha(config), "size": len(config)},
-                           "layers": [{"digest": "sha256:" + "b" * 64, "size": 1, "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip"}]}).encode()
-    native = {"schema": {"version": "16.1.11"}, "source": {"type": "image", "name": "example/image", "version": sha(manifest), "metadata": {"manifestDigest": sha(manifest), "imageID": sha(config),
-              "manifest": base64.b64encode(manifest).decode(), "config": base64.b64encode(config).decode()}},
-              "descriptor": {"configuration": {"search": {"scope": "squashed"}}},
-              "files": [{"location": {"path": "/usr/bin/known"}}], "artifacts": [{"id": "package", "name": "example", "version": "1", "type": "npm", "licenses": [{"value": "MIT"}]}]}
-    raw = json.dumps(native).encode()
-    provenance = {"inputs": [{"sha256": hashlib.sha256(raw).hexdigest()}], "packages": [{"id": "package", "name": "example", "gaps": []}],
-                  "notice_evidence": {"subject": subject(native)[0], "packages": [{"id": "package", "status": "notice_candidate_captured", "files": [{"path": "/LICENSE", "catalogue_layer_diff_id": "layer", "sha256": "c" * 64, "content_kind": "notice_candidate"}], "gaps": []}]}}
-    (tmp_path / "prepared").mkdir()
-    (tmp_path / "syft.json").write_bytes(raw)
-    save(tmp_path, provenance)
-    return native, provenance, sha(manifest)
 
 
-def save(root, provenance):
-    (root / "prepared/provenance.json").write_text(json.dumps(provenance))
 
 
-def test_complete_report_has_counts_and_no_warning(tmp_path):
+def test_complete_report_has_counts_and_no_warning(tmp_path, inputs):
     _, _, digest = inputs(tmp_path)
     report = tool.collect(tmp_path, digest)
     assert report.status == "complete_for_catalogued_packages"
@@ -79,7 +52,7 @@ def test_complete_report_has_counts_and_no_warning(tmp_path):
     assert asdict(report)["schema_version"] == 1
 
 
-def test_notice_gaps_and_source_gaps_remain_separate(tmp_path):
+def test_notice_gaps_and_source_gaps_remain_separate(tmp_path, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     record = provenance["notice_evidence"]["packages"][0]
     record.update(status="metadata_only", gaps=["missing notice"])
@@ -96,7 +69,7 @@ def test_notice_gaps_and_source_gaps_remain_separate(tmp_path):
 
 
 @pytest.mark.parametrize("change", ["missing", "wrong_image", "stale_inventory", "omitted", "duplicate", "empty", "hidden_gap", "malformed"])
-def test_incomplete_or_unbound_audits_have_unknown_coverage(tmp_path, change):
+def test_incomplete_or_unbound_audits_have_unknown_coverage(tmp_path, change, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     if change == "missing":
         (tmp_path / "prepared/provenance.json").unlink()
@@ -125,15 +98,6 @@ def test_incomplete_or_unbound_audits_have_unknown_coverage(tmp_path, change):
     assert tool.annotations(report)[0].startswith("::warning")
 
 
-def test_cli_returns_success_and_emits_downloadable_unavailable_report(tmp_path):
-    result = subprocess.run([sys.executable, str(ROOT / ".github/scripts/report_sbom_licenses.py"),
-                             "--audit-dir", str(tmp_path), "--image-digest", "sha256:" + "a" * 64,
-                             "--emit-annotations"], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert "::warning" in result.stdout
-    report = json.loads((tmp_path / "license-report.json").read_text())
-    assert report["status"] == "unavailable" and report["metrics"] is None
-    assert (tmp_path / "license-report.md").exists()
 
 
 def test_annotation_commands_and_markdown_are_escaped_and_bounded():
@@ -147,18 +111,9 @@ def test_annotation_commands_and_markdown_are_escaped_and_bounded():
     assert "&#124;" in tool.markdown(report)
 
 
-def test_failed_preparation_cannot_reuse_a_clean_report(tmp_path):
-    _, _, digest = inputs(tmp_path)
-    result = subprocess.run([sys.executable, str(ROOT / ".github/scripts/report_sbom_licenses.py"),
-                             "--audit-dir", str(tmp_path), "--image-digest", digest,
-                             "--audit-status", "failure", "--emit-annotations"], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    report = json.loads((tmp_path / "license-report.json").read_text())
-    assert report["status"] == "unavailable" and report["metrics"] is None
-    assert "Evidence preparation outcome: failure" in result.stdout
 
 
-def test_inventory_budget_refusal_is_reported_as_unknown(tmp_path, monkeypatch):
+def test_inventory_budget_refusal_is_reported_as_unknown(tmp_path, monkeypatch, inputs):
     _, _, digest = inputs(tmp_path)
     monkeypatch.setattr(tool, "MAX_BYTES", 64)
     report = tool.collect(tmp_path, digest)
@@ -166,7 +121,7 @@ def test_inventory_budget_refusal_is_reported_as_unknown(tmp_path, monkeypatch):
     assert tool.annotations(report)[0].startswith("::warning")
 
 
-def test_uncatalogued_executables_warn_without_inventing_package_license_gaps(tmp_path):
+def test_uncatalogued_executables_warn_without_inventing_package_license_gaps(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     native["files"] = [{"location": {"path": "/usr/local/bin/uv", "layerID": "layer"},
                         "unknowns": ["unknowns-labeler: no package identified in executable file"]},
@@ -184,7 +139,7 @@ def test_uncatalogued_executables_warn_without_inventing_package_license_gaps(tm
     assert "/usr/local/bin/uv" in tool.markdown(report)
 
 
-def test_missing_executable_inventory_is_unknown(tmp_path):
+def test_missing_executable_inventory_is_unknown(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     del native["files"]
     raw = json.dumps(native).encode()
@@ -201,7 +156,7 @@ def test_missing_executable_inventory_is_unknown(tmp_path):
 @pytest.mark.parametrize("status,retain_text", [("unavailable", False), ("release_notice_candidates_captured", True),
                                                ("release_notice_candidates_captured", False)])
 @pytest.mark.parametrize("origin", ["release_file", "source_header", "upstream_commit"])
-def test_native_collection_receipts_require_captured_text(tmp_path, status, retain_text, origin):
+def test_native_collection_receipts_require_captured_text(tmp_path, status, retain_text, origin, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     text = b"upstream release notice"
     text_sha = hashlib.sha256(text).hexdigest()
@@ -233,7 +188,7 @@ def test_native_collection_receipts_require_captured_text(tmp_path, status, reta
         assert bool(tool.annotations(report)) == (status == "unavailable")
 
 
-def test_empty_file_inventory_does_not_report_zero_unidentified_executables(tmp_path):
+def test_empty_file_inventory_does_not_report_zero_unidentified_executables(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     native["files"] = []
     raw = json.dumps(native).encode()
@@ -306,7 +261,7 @@ def test_insufficient_or_conflicting_evidence_never_hides_candidates(change, rea
     assert pending[0]["ownership_gap"] == reason
 
 
-def test_report_keeps_raw_count_and_checksum_proof_after_resolving_warning(tmp_path):
+def test_report_keeps_raw_count_and_checksum_proof_after_resolving_warning(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     claim, candidates = ownership_fixture()
     artifact = claim["artifacts"][0]
@@ -336,7 +291,7 @@ def test_pipeline_collects_sha256_for_files_outside_package_catalogue():
 
 
 @pytest.mark.parametrize("kind", ["source_sbom", "notice_candidate"])
-def test_larger_upstream_sbom_is_bounded_separately_from_notice_text(tmp_path, kind):
+def test_larger_upstream_sbom_is_bounded_separately_from_notice_text(tmp_path, kind, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     source = json.dumps({"spdxVersion": "SPDX-2.3", "padding": "x" * (600 * 1024)}).encode()
     source_sha = hashlib.sha256(source).hexdigest()
@@ -359,7 +314,7 @@ def test_larger_upstream_sbom_is_bounded_separately_from_notice_text(tmp_path, k
     assert bool(report.inventory_errors) == (kind != "source_sbom")
 
 
-def test_report_matches_native_receipt_only_after_notice_bytes_are_validated(tmp_path):
+def test_report_matches_native_receipt_only_after_notice_bytes_are_validated(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     binary_sha = "a" * 64
     native["files"] = [{"location": {"path": path, "layerID": "layer"},
@@ -398,7 +353,7 @@ def test_report_matches_native_receipt_only_after_notice_bytes_are_validated(tmp
     assert report.inventory_errors
 
 
-def test_report_grades_build_declarations_and_rejects_changed_install_metadata(tmp_path):
+def test_report_grades_build_declarations_and_rejects_changed_install_metadata(tmp_path, inputs, save):
     native, provenance, digest = inputs(tmp_path)
     layer = "layer"
     metadata = {"/usr/lib/python/config/Makefile": b"declared modules", "/usr/include/python/patchlevel.h": b"3.14.10"}
@@ -457,7 +412,7 @@ def test_report_grades_build_declarations_and_rejects_changed_install_metadata(t
     ("verified_source_payload", 173, "Python sources and signed driver matched"),
     ("verified_publisher_release_binary", 1, "Binary matches publisher-signed release"),
 ])
-def test_source_assessments_are_visible_without_reclassifying_license_gaps(tmp_path, status, count, label):
+def test_source_assessments_are_visible_without_reclassifying_license_gaps(tmp_path, status, count, label, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     row = provenance["packages"][0]
     row.update(version="1", source_check={"status": status, "files": [{}] * count,
@@ -473,7 +428,7 @@ def test_source_assessments_are_visible_without_reclassifying_license_gaps(tmp_p
     assert tool.annotations(report) == []
 
 
-def test_expected_node_build_limit_is_a_notice_without_license_gaps(tmp_path):
+def test_expected_node_build_limit_is_a_notice_without_license_gaps(tmp_path, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     provenance["packages"][0].update(gaps=["exact binary-to-source build correspondence is not attested"],
         source_check={"status": "verified_publisher_release_binary", "binary": {"path": "/usr/bin/node"}})
@@ -485,7 +440,7 @@ def test_expected_node_build_limit_is_a_notice_without_license_gaps(tmp_path):
     assert "not attested" in tool.markdown(report)
 
 
-def test_failed_source_check_is_an_actionable_warning(tmp_path):
+def test_failed_source_check_is_an_actionable_warning(tmp_path, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     provenance["packages"][0].update(gaps=["source check unavailable"], source_check={"status": "unverified"})
     save(tmp_path, provenance)
@@ -504,7 +459,7 @@ def test_source_summary_escapes_package_names_and_warnings():
     assert "&#124;" in text and "&lt;script&gt;" in text
 
 
-def test_malformed_source_proof_cannot_produce_successful_coverage(tmp_path):
+def test_malformed_source_proof_cannot_produce_successful_coverage(tmp_path, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     provenance["packages"][0]["source_check"] = "broken"
     save(tmp_path, provenance)
@@ -514,7 +469,7 @@ def test_malformed_source_proof_cannot_produce_successful_coverage(tmp_path):
 
 
 @pytest.mark.parametrize('unavailable', [0, 1])
-def test_cargo_candidate_summary_does_not_change_installed_coverage(tmp_path, unavailable):
+def test_cargo_candidate_summary_does_not_change_installed_coverage(tmp_path, unavailable, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     counts = dict(candidates=3, captured=2-unavailable, metadata_only=1, unavailable=unavailable)
     receipt = dict(name='uv', version='0.7.22', status='unavailable', files=[], dependency_notices=counts)
@@ -543,7 +498,7 @@ def test_cargo_candidate_summary_does_not_change_installed_coverage(tmp_path, un
 
 
 @pytest.mark.parametrize('status', ['release_library_notices_captured','unavailable','invalid'])
-def test_rust_notice_summary_keeps_collection_separate_from_installed_packages(tmp_path, status):
+def test_rust_notice_summary_keeps_collection_separate_from_installed_packages(tmp_path, status, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     receipt = dict(name='uv', version='0.7.22', status='unavailable', files=[],
                    toolchain_notices=dict(status=status, version='1.88.0', notice_files=4))
@@ -567,7 +522,7 @@ def test_rust_notice_summary_keeps_collection_separate_from_installed_packages(t
 
 
 @pytest.mark.parametrize('distributor', [3,4,'3'])
-def test_distributor_notice_count_is_separate_and_validated(tmp_path, distributor):
+def test_distributor_notice_count_is_separate_and_validated(tmp_path, distributor, inputs, save):
     _, provenance, digest = inputs(tmp_path)
     receipt = dict(name='uv', version='0.7.22', status='unavailable', files=[], dependency_notices=dict(
         candidates=3, captured=3, distributor_notices=distributor, metadata_only=0, unavailable=0))
@@ -589,3 +544,13 @@ def test_distributor_notice_count_is_separate_and_validated(tmp_path, distributo
         assert report.metrics.packages == 1 and report.metrics.notice_gap_packages == 0
     else:
         assert report.inventory_errors and not report.native_notice_collections
+
+
+@pytest.fixture
+def inputs(sbom_license_data):
+    return sbom_license_data[0]
+
+
+@pytest.fixture
+def save(sbom_license_data):
+    return sbom_license_data[1]
