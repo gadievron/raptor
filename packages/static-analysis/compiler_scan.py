@@ -283,6 +283,7 @@ def _suppression_vet(
         proc = sandbox_run(
             pp_cmd,
             block_network=True,
+            restrict_reads=True,
             target=str(target_path),
             output=str(workdir),
             cwd=str(workdir),

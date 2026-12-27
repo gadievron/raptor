@@ -562,6 +562,7 @@ def expand_translation_unit(
             proc = sandbox_run(
                 cmd,
                 block_network=True,
+                restrict_reads=True,
                 target=str(target_path),
                 output=str(workdir),
                 cwd=str(workdir),

@@ -73,7 +73,8 @@ def _has_dwarf(binary_path: Path | None) -> bool:
         result = _sandbox_run(
             [readelf, "--debug-dump=info", "--dwarf-depth=1",
              "--", str(resolved)],
-            block_network=True, target=str(resolved.parent),
+            block_network=True, restrict_reads=True,
+            target=str(resolved.parent),
             capture_output=True, timeout=30,
         )
         stdout = result.stdout

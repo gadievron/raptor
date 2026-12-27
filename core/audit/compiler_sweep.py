@@ -2374,6 +2374,7 @@ def run_compiler_analyzer_sweep(
                     proc = sandbox_run(
                         pp_cmd,
                         block_network=True,
+                        restrict_reads=True,
                         target=str(target_path),
                         output=str(ppdir),
                         cwd=str(ppdir),

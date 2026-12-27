@@ -42,7 +42,7 @@ def _run_binutil(argv, binary_path: Path, timeout: int = 30):
     target = str(Path(binary_path).resolve().parent)
     try:
         return _sandbox_run(
-            argv, block_network=True, target=target,
+            argv, block_network=True, restrict_reads=True, target=target,
             capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:

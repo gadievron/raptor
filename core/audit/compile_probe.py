@@ -366,6 +366,7 @@ def _compile_tu(
         proc = sandbox_run(
             cmd,
             block_network=True,
+            restrict_reads=True,
             target=str(source_root),
             output=str(workdir),
             cwd=str(workdir),

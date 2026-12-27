@@ -3355,55 +3355,19 @@ def main() -> int:
             })
             # Disable hooks and filters — a malicious .gitattributes filter
             # directive would otherwise execute arbitrary commands during
-            # git add. The canonical per-invocation pins live in
-            # core.git._SAFE_GIT_OVERRIDES (hooksPath, diff.external,
-            # gpg.*, askPass, fsmonitor, credential.helper, ...) — build
-            # the argv via safe_git_command so this site stops drifting
-            # behind core's list, and layer the site-specific extras
-            # (LFS filter neutralisation + identity for the snapshot
-            # commit) on top. git honours the LAST -c for a key, so the
-            # extras win where they overlap.
-            from core.git import safe_git_command as _safe_git_command
-            git_extra = ["-c", "filter.lfs.clean=true",
-                         "-c", "filter.lfs.smudge=true",
-                         "-c", "filter.lfs.process=true",
-                         "-c", "user.name=raptor",
-                         "-c", "user.email=raptor@local"]
+            # git add. commit_snapshot layers its overrides on
+            # core.git._SAFE_GIT_OVERRIDES.
             # Suppress per-call sandbox INFO lines for internal git
             # housekeeping — the operator already sees the "Creating a
             # temporary copy" message; 3 repeated sandbox lines are noise.
             import logging as _logging
 
-            from core.sandbox import run as sandbox_run
+            from core.git.snapshot import commit_snapshot
             _sb_log = _logging.getLogger("core.sandbox.context")
             _sb_prev = _sb_log.level
             _sb_log.setLevel(_logging.WARNING)
             try:
-                result = sandbox_run(
-                    _safe_git_command(*git_extra, "init"), block_network=True,
-                    cwd=temp_repo, capture_output=True, text=True, timeout=30,
-                    env=env, env_caller_filtered=True,
-                )
-                if result.returncode == 0:
-                    add_result = sandbox_run(
-                        _safe_git_command(*git_extra, "add", "."),
-                        block_network=True,
-                        cwd=temp_repo, capture_output=True, text=True, timeout=60,
-                        env=env, env_caller_filtered=True,
-                    )
-                    if add_result.returncode != 0:
-                        result = add_result
-                    else:
-                        commit_result = sandbox_run(
-                            _safe_git_command(
-                                *git_extra, "commit", "-m",
-                                "RAPTOR scan snapshot"),
-                            block_network=True,
-                            cwd=temp_repo, capture_output=True, text=True, timeout=60,
-                            env=env, env_caller_filtered=True,
-                        )
-                        if commit_result.returncode != 0:
-                            result = commit_result
+                result = commit_snapshot(temp_repo, env)
             finally:
                 _sb_log.setLevel(_sb_prev)
             if result.returncode == 0:

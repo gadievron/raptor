@@ -787,7 +787,7 @@ def _run_objdump(binary: Path, lo: int, hi: int) -> tuple[str, bool]:
     ]
     try:
         proc = _sandbox_run(
-            argv, block_network=True,
+            argv, block_network=True, restrict_reads=True,
             target=str(binary.resolve().parent),
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
