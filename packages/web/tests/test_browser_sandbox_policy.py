@@ -225,6 +225,7 @@ def test_cli_waiver_requires_browser(monkeypatch):
     assert raised.value.code == 2
 
 
+@pytest.mark.fresh_process  # The refused launch seals this process.
 @pytest.mark.parametrize('override', [dict(skip_mount_ns=True), dict(skip_pid_ns=True),
                                      dict(landlock_required=False), dict(rootfs='/owned/image')])
 def test_browser_backend_refuses_host_proc_and_fallback_lanes(tmp_path, monkeypatch, override):

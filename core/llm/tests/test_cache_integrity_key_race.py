@@ -49,6 +49,7 @@ def _lose_creation_race(monkeypatch):
     patch_module_attribute(monkeypatch, mac_key, "time", "sleep", lambda s: None)
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_race_loser_retries_through_empty_read(
         monkeypatch, warn_calls, _lose_creation_race) -> None:
     """First re-read sees the winner's 0-byte file, second sees the
@@ -63,6 +64,7 @@ def test_race_loser_retries_through_empty_read(
     assert warn_calls == []
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_persistent_wrong_length_warns_after_retries(
         monkeypatch, warn_calls, _lose_creation_race) -> None:
     """A key file that STAYS short is genuinely suspect: the loop runs
