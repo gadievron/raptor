@@ -26,7 +26,7 @@ def lock_case(tmp_path, monkeypatch):
     validate = fs_lock.validate_lock_fd
     acquire = fs_lock.acquire_flock_bounded
 
-    def make(*, stage=None, error=None, create=True):
+    def make(*, stage=None, error=None, create=True, directory=None):
         def checked(fd, path):
             info = os.fstat(fd)
             descriptors.append((fd, (info.st_dev, info.st_ino)))
@@ -41,7 +41,8 @@ def lock_case(tmp_path, monkeypatch):
 
         monkeypatch.setattr(fs_lock, "validate_lock_fd", checked)
         monkeypatch.setattr(fs_lock, "acquire_flock_bounded", locked)
-        lock = inventory._checklist_lock(tmp_path / "checklist.json", create=create)
+        root = tmp_path if directory is None else directory
+        lock = inventory._checklist_lock(root / "checklist.json", create=create)
         locks.append(lock)
         return lock, descriptors
 
@@ -107,9 +108,11 @@ def test_unlock_failure_still_closes_and_preserves_active_body(
 
 
 def test_read_without_existing_lock_creates_no_artifact(lock_case, tmp_path):
-    lock, descriptors = lock_case(create=False)
+    directory = tmp_path / "checklist-data"
+    directory.mkdir()
+    lock, descriptors = lock_case(create=False, directory=directory)
     with lock:
-        assert not list(tmp_path.iterdir())
+        assert not list(directory.iterdir())
     assert descriptors == []
 
 
