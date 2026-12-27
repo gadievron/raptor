@@ -325,16 +325,20 @@ else:
     os.environ[_AMBIENT_GIT_ENV_HANDOFF] = _json.dumps(_ambient_git_env)
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _healthy_module_key_metadata(tmp_path_factory, _contained_system_tmp):
-    """The same, for keys minted by a module's or class's shared fixtures.
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    """The same, for keys minted while a class, module or session fixture runs.
 
-    The per-test owner below leaves those alone: the test did not mint them.
+    No single test owns those records, and a per-test owner refuses to start
+    while they exist. The key files stay; the next use records them again.
     """
+    scratch = request.config.stash.get(_SESSION_SCRATCH_KEY, None)
+    if fixturedef.scope == "function" or scratch is None:
+        return (yield)
     from core.testing.key_metadata import _healthy_test_key_metadata
 
-    with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
-        yield
+    with _healthy_test_key_metadata(request.config._tmp_path_factory.getbasetemp(), scratch):
+        return (yield)
 
 
 @pytest.fixture(autouse=True)
@@ -407,8 +411,11 @@ def _ambient_git_config_escape(request):
 # Sites that must NOT be contained (AF_UNIX 108-char path cap) already
 # pass ``dir="/tmp"`` explicitly and are unaffected.
 
+_SESSION_SCRATCH_KEY = pytest.StashKey[Path]()
+
+
 @pytest.fixture(autouse=True, scope="session")
-def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
+def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory, pytestconfig):
     import tempfile
 
     from core.run import tmp_reaper
@@ -439,9 +446,11 @@ def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
         # Every test gets its own data home. Module and class fixtures run
         # before that, and would sign with keys in the operator's real one.
         os.environ["XDG_DATA_HOME"] = str(session_tmp / "session-xdg-data")
+        pytestconfig.stash[_SESSION_SCRATCH_KEY] = session_tmp
         try:
             yield session_tmp
         finally:
+            del pytestconfig.stash[_SESSION_SCRATCH_KEY]
             # Multiprocessing roots its PROCESS-LIFETIME temp dir
             # (``pymp-*`` — the forkserver socket lives there) under
             # whatever tempdir is current at first use, i.e. inside
