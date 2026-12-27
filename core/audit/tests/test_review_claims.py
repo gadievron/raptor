@@ -1,6 +1,7 @@
 """Historical claim transport is bounded and carries no receipt authority."""
 
 from dataclasses import asdict
+from collections.abc import Callable
 import json
 
 import pytest
@@ -98,7 +99,14 @@ def test_prompt_budget_preserves_full_statements_or_discloses_their_omission():
     assert len(value["intakes"][0]["claims"]) == 12
 
 
-def test_review_to_ihv_journal_reuse_and_prompt_keeps_exact_refs_without_receipts(tmp_path, monkeypatch):
+@pytest.fixture
+def _start_owned_review_claims_metadata(_isolated_mac_keys, request: pytest.FixtureRequest) -> Callable[[], None]:
+    def start() -> None:
+        request.getfixturevalue("_owned_audit_key_metadata")
+    return start
+
+
+def test_review_to_ihv_journal_reuse_and_prompt_keeps_exact_refs_without_receipts(tmp_path, monkeypatch, _start_owned_review_claims_metadata):
     from core.audit import collector, orchestrator as orch
     from core.audit.context import format_context_for_prompt
     from core.audit.knowledge_runtime import AuditKnowledgeRuntime
@@ -107,6 +115,7 @@ def test_review_to_ihv_journal_reuse_and_prompt_keeps_exact_refs_without_receipt
     from core.coverage.journal import load_entries
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    _start_owned_review_claims_metadata()
     source = "int f(void) { return 0; }\n"
     (tmp_path / "a.c").write_text(source)
     run = tmp_path / "run"
