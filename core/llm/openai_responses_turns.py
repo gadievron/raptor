@@ -209,7 +209,7 @@ def turn_stream(provider, messages, tools, **kwargs):
     """
     import sys
     import time
-    from .providers import _attach_billed_usage
+    from .providers import _attach_billed_usage, _protected_stream_failure
     from .openai_responses import _response_usage
     from .tool_use.types import StreamChunk
 
@@ -299,10 +299,14 @@ def turn_stream(provider, messages, tools, **kwargs):
                 raise ResponsesOutputError("Responses stream error")
         raise ResponsesOutputError("Responses stream ended without final response")
     except Exception as error:
+        primary_error = _protected_stream_failure(error)
+        selected_error = error if primary_error is None else primary_error
         if final is not None:
-            provider._failed(error, _response_usage(response), final.cost_usd or 0.0)
-        elif not hasattr(error, "_llm_usage_reported"):
-            _attach_billed_usage(error, cost_usd=0.0, tokens_in=0, tokens_out=0, usage_reported=False)
+            provider._failed(selected_error, _response_usage(response), final.cost_usd or 0.0)
+        elif not hasattr(selected_error, "_llm_usage_reported"):
+            _attach_billed_usage(selected_error, cost_usd=0.0, tokens_in=0, tokens_out=0, usage_reported=False)
+        if primary_error is not None:
+            raise primary_error
         raise
     finally:
         primary = sys.exc_info()[0]

@@ -132,6 +132,36 @@ def _attach_billed_usage(
     err.billed_tokens_total = total  # type: ignore[attr-defined]
 
 
+def _protected_stream_failure(error: BaseException) -> BaseException | None:
+    """Find original control-flow/budget failures masked by SDK cleanup.
+
+    Inspect exception objects, never message text. Builtin descriptors retain
+    causal context even when a cleanup error suppresses traceback rendering.
+    The bounded walk is cycle-safe and does not read or alter resource state.
+    """
+    from .budget_errors import LLMBudgetExceededError, _exception_chain, is_budget_exceeded_error
+
+    pending = [error]
+    seen: set[int] = set()
+    while pending and len(seen) < 32:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if not isinstance(current, Exception):
+            return current
+        for name in ("__cause__", "__context__"):
+            linked = BaseException.__dict__[name].__get__(current, BaseException)
+            if isinstance(linked, BaseException):
+                pending.append(linked)
+    # Budget stops obey the original visible chain and its task/shape barriers.
+    # Require a typed candidate before consulting the legacy text fallback.
+    for candidate in _exception_chain(error):
+        if isinstance(candidate, LLMBudgetExceededError):
+            return candidate if is_budget_exceeded_error(error) else None
+    return None
+
+
 def _instructor_truncation_stop(exc: Exception) -> str | None:
     """Stop reason when an instructor failure is really output truncation.
 
@@ -828,6 +858,9 @@ class LLMProvider(ABC):
         ``TransportRelayError`` so that corroboration survives the
         re-shaping — the classifiers' message arms are transport-gated.
         """
+        primary = _protected_stream_failure(exc)
+        if primary is not None:
+            raise primary
         from core.security.log_sanitisation import sanitise_for_terminal
         from core.security.redaction import redact_secrets
         detail = sanitise_for_terminal(redact_secrets(_redact_endpoint(
