@@ -13,12 +13,15 @@ apply the same discrimination when the re-record downgrades.
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from core.testing.record_account import run_registered_cli
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _CLI_PATH = _REPO_ROOT / "libexec" / "raptor-audit"
@@ -55,6 +58,9 @@ def _run(cli, monkeypatch, *argv: str) -> int:
 
 
 def _record(cli, monkeypatch, target, out, status, **extra):
+    # As in real use, each record is its own process: one process keeps the
+    # first registered journal store it selects. Its output is passed on, so
+    # that capsys sees it.
     argv = ["record", "--out", str(out), "--target", str(target),
             "--file", "app.py", "--function", "f",
             "--status", status, "--body", "probe"]
@@ -62,7 +68,13 @@ def _record(cli, monkeypatch, target, out, status, **extra):
         argv += ["--hypothesis", "eval of user input"]
     for k, v in extra.items():
         argv += [f"--{k.replace('_', '-')}", v]
-    return _run(cli, monkeypatch, *argv)
+    result = run_registered_cli(
+        [sys.executable, "-B", str(_CLI_PATH), *argv],
+        env=dict(os.environ, _RAPTOR_TRUSTED="1"), data_home=os.environ["XDG_DATA_HOME"],
+        capture_output=True, text=True, check=False)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    return result.returncode
 
 
 def _seed_suspicious(cli, monkeypatch, target, out):
