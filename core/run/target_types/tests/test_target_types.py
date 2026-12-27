@@ -460,9 +460,12 @@ class TestBinaryDominant:
     def test_minimum_examined_floor_decisive(self, tmp_path):
         # Two compiled files ALONE satisfy the strict majority
         # (2/2) — ONLY the minimum-examined floor refuses here.
-        (tmp_path / "a").write_bytes(_ELF_HEAD)
-        (tmp_path / "b").write_bytes(_PE_HEAD)
-        assert binary_dominant(tmp_path) is False
+        # Keep classifier inputs separate from case-owned configuration files.
+        target = tmp_path / "binary-target"
+        target.mkdir()
+        (target / "a").write_bytes(_ELF_HEAD)
+        (target / "b").write_bytes(_PE_HEAD)
+        assert binary_dominant(target) is False
 
     def test_source_veto_decisive_at_floor(self, tmp_path):
         # 10 compiled / 13 examined is a strict majority — ONLY the
