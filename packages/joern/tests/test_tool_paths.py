@@ -217,6 +217,7 @@ class TestRunnerDeclaresToolPaths:
         build_cpg(target, subprocess_runner=self._recording_runner(seen))
         assert seen.get("tool_paths") == [
             str(tmp_path / "joern-install" / "joern-cli")]
+        assert seen["restrict_reads"] is True
 
     def test_run_query_passes_tool_paths(self, tmp_path, monkeypatch):
         launchers = _fake_install(tmp_path)
@@ -231,3 +232,4 @@ class TestRunnerDeclaresToolPaths:
         )
         assert seen.get("tool_paths") == [
             str(tmp_path / "joern-install" / "joern-cli")]
+        assert seen["restrict_reads"] is True

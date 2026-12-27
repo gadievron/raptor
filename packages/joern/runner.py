@@ -218,7 +218,8 @@ def _default_sandbox_runner():
             output = kwargs.pop("output", None)
             if output is not None:
                 kwargs.setdefault("cwd", output)
-            for key in ("target", "block_network", "tool_paths", "limits", "readable_paths"):
+            for key in ("target", "block_network", "tool_paths", "limits", "readable_paths",
+                        "restrict_reads"):
                 kwargs.pop(key, None)
             return subprocess.run(cmd, **kwargs)
 
@@ -935,6 +936,7 @@ def _build_cpg_into(
             target=str(target),
             output=str(output_dir),
             block_network=True,
+            restrict_reads=True,
             tool_paths=joern_tool_paths(),
             # The sandbox's standing RLIMIT_CPU counts CPU across all
             # JVM threads and can fire long before this wall on large
@@ -1308,10 +1310,13 @@ def _run_query_admitted(
                     timeout=timeout,
                     pass_fds=reservation_fds(),
                     readable_paths=reservation_paths(),
-                    target=str(cpg.target),
+                    # The script loads only the pinned graph copy, which
+                    # lives in the scratch dir. The source is not needed.
+                    target=str(query_dir),
                     output=str(query_dir),
                     cwd=str(query_dir),
                     block_network=True,
+                    restrict_reads=True,
                     tool_paths=joern_tool_paths(),
                     # This single wall covers importCpg + the query solve,
                     # both multi-threaded JVM work: keep RLIMIT_CPU (which
