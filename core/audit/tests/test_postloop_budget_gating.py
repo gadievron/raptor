@@ -96,6 +96,7 @@ class TestDarkVerificationBudgetPolling:
         assert calls == []
         assert result.terminated_by == "sigterm"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_healthy_budget_still_verifies(self, tmp_path):
         """Budget headroom permits diagnostic observation, not promotion."""
         src = tmp_path / "math_util.py"
@@ -221,6 +222,7 @@ class TestCalleeContractBudgetPolling:
         assert len(calls) == 1
         assert n == 1
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_parallel_path_polls_budget(self, tmp_path, _light_context):
         """The thread-pool path checks the rails per item too."""
         config, start = _exhausted_config(tmp_path)

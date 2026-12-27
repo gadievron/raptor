@@ -622,6 +622,7 @@ def _contract_result() -> OrchestratorResult:
 
 
 class TestCalleeContractGate:
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     @pytest.mark.parametrize("workers", [1, 4])
     def test_concluded_guard_skips_all_re_reviews(
         self, tmp_path, workers, _light_context,
@@ -1211,6 +1212,7 @@ class TestRunLevelGateBindings:
 
 
 class TestStudyConsumerGate:
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_pause_defers_batch_and_conclusion_stops_drain(
         self, tmp_path,
     ):
@@ -1386,6 +1388,7 @@ class TestStudyConsumerPreBatchGate:
                 assert not t.is_alive(), "pre-batch test worker survived cleanup"
 
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_stop_during_prebatch_pause_skips_the_batch(
         self, tmp_path, monkeypatch,
     ):
@@ -1400,6 +1403,7 @@ class TestStudyConsumerPreBatchGate:
         )
         assert not study_ran.is_set()
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_conclusion_during_prebatch_pause_books_and_stops(
         self, tmp_path, monkeypatch,
     ):
@@ -1413,6 +1417,7 @@ class TestStudyConsumerPreBatchGate:
         assert result.terminated_by == "environment"
         assert result.environment_fault == guard.conclude_reason
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_healthy_gate_still_dispatches_the_batch(
         self, tmp_path, monkeypatch,
     ):

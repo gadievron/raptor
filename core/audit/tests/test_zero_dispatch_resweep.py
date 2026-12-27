@@ -275,6 +275,7 @@ class TestParallelDispatch:
         monkeypatch.setattr(conc, "run_parallel", fake_run_parallel)
         return seen
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_parallel_pass_sweeps_everything_with_records(
         self, tmp_path, monkeypatch,
     ):

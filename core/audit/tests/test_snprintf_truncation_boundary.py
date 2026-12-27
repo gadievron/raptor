@@ -148,6 +148,7 @@ class TestRuleBehaviour:
         assert not result.errors, result.errors
         return result.matches
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_wrong_boundary_matches(self, tmp_path):
         matches = self._run(tmp_path, _POSITIVE_C)
         lines = {m.line for m in matches}
@@ -155,5 +156,6 @@ class TestRuleBehaviour:
         assert 14 in lines   # vsnprintf: n > sizeof(tmp)
         assert 24 in lines   # snprintf, flipped: cap < r
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_correct_boundaries_do_not_match(self, tmp_path):
         assert self._run(tmp_path, _NEGATIVE_C) == []

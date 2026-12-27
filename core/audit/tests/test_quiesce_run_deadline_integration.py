@@ -17,6 +17,7 @@ from core.coverage.journal import JOURNAL_FILENAME, load_entries
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @pytest.mark.parametrize("expire", [False, True], ids=["quiescent", "deadline"])
 def test_actual_quiesce_run_deadline_preserves_committed_work(tmp_path, monkeypatch, expire):
     out = tmp_path / "out"

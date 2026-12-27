@@ -565,6 +565,7 @@ def test_bridge_changed_inputs_preserve_unknown(adapter_case, change):
     assert bridge(case, **overrides).semantic == "unknown"
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_bridge_accepts_one_actual_existing_arithmetic_dispatch(tmp_path, adapter_case):
     from dataclasses import asdict
     import json

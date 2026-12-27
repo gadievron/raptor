@@ -203,6 +203,7 @@ def prep_with_binary_edges(tmp_path, monkeypatch):
 
 
 class TestBinaryEdgePeerGroupWiring:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_l1_binary_co_callee_group_formed(self, prep_with_binary_edges):
         groups = prep_with_binary_edges["peer_groups"]
         l1 = [

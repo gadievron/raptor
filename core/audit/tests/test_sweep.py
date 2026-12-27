@@ -96,6 +96,7 @@ class TestRunSemgrepSweep:
         assert result.outcome == "error"
         assert any("not found" in e for e in result.errors)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_file_exists_no_semgrep(self, tmp_path: Path, monkeypatch):
         from core.audit.sweep import run_semgrep_sweep
 
@@ -468,6 +469,7 @@ class TestPathContainment:
         assert result.outcome == "error"
         assert any("escapes" in e for e in result.errors)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_normal_path_allowed(self, tmp_path: Path):
         from core.audit.sweep import run_semgrep_sweep
 

@@ -13,6 +13,7 @@ from core.audit.tests.test_executor_floor import _owned_loop
 from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize("workers", [1, 2], ids=["serial", "async"])
 @pytest.mark.parametrize("error_type", [
     _RequiredStudySourceFailure,
