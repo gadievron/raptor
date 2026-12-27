@@ -388,6 +388,28 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
             "test on this worker may fail because of it.", stacklevel=1)
 
 
+_OPERATOR_LITELLM_CONFIG = Path(os.path.expanduser("~/.config/litellm/config.yaml"))
+
+
+@pytest.fixture(autouse=os.path.lexists(_OPERATOR_LITELLM_CONFIG))
+def _no_operator_litellm_migration(monkeypatch):
+    """The developer's own old LiteLLM config must not stop LLM tests.
+
+    Active only when that file exists. Tests that set their own HOME still get
+    the real answer, and the file stays hidden from sandboxed commands.
+    """
+    from core.llm import litellm_migration
+
+    required = litellm_migration.migration_required
+
+    def pending():
+        if litellm_migration.legacy_config_path() == _OPERATOR_LITELLM_CONFIG:
+            return None
+        return required()
+
+    monkeypatch.setattr(litellm_migration, "migration_required", pending)
+
+
 def _key_state_poisoned() -> bool:
     mac = sys.modules.get("core.security.mac_key")
     return mac is not None and (mac._NORMAL_DENIAL_SEALED or mac._NORMAL_DENIAL_FAILURE)

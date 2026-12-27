@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -104,6 +105,18 @@ def test_commands_with_their_own_provider_choice_stop_too(
     choose = getattr(importlib.import_module(module), function)
     with pytest.raises(migration.ModelsConfigMigrationRequired):
         choose("claude-opus-4-7")
+
+
+def test_developers_own_old_config_does_not_stop_tests(home):
+    # The outer file is the developer's; the named test plants its own.
+    tests = ("core/llm/tests/test_budget_terminal.py",
+             "core/llm/tests/test_litellm_migration.py::"
+             "test_commands_with_their_own_provider_choice_stop_too")
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-n0", "-p", "no:cacheprovider", *tests],
+        cwd=_ROOT, env={**os.environ, "HOME": str(home), "RAPTOR_CONFIG": str(home / "absent.json")},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-3000:]
 
 
 def test_startup_reports_the_pending_migration(home, monkeypatch):
@@ -403,7 +416,6 @@ _ROOT = Path(__file__).resolve().parents[3]
 
 def _command(home, *arguments, terminal):
     import pty
-    import subprocess
     environment = {"HOME": str(home), "PATH": os.environ["PATH"],
                    "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home.parent)}
     command = [str(_ROOT / "bin/raptor"), "migrate-config", *arguments]
