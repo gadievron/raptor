@@ -16,8 +16,9 @@ def probe(tmp_path, monkeypatch):
     path.write_text('{"seq": 1}\n')
     state = {'root': tmp_path, 'path': path, 'primary': None, 'cleanup': None,
              'live': set(), 'closes': 0, 'parsed': 0, 'opens': []}
-    from core import atomic_fs, json as json_io
-    real_load = json_io.load_jsonl
+    from core import atomic_fs
+    from core.json import jsonl
+    real_load = jsonl.load_jsonl_disclosed
 
     def open_probe(*args, **kwargs):
         fd = os.open(*args, **kwargs)
@@ -59,10 +60,10 @@ def probe(tmp_path, monkeypatch):
         **{**vars(os), 'fstat': fstat, 'close': close}))
     with scoped_function_imports(
         record, ('load_audit_log_disclosed',),
-        {'core.atomic_fs': atomic_fs, 'core.json': json_io},
+        {'core.atomic_fs': atomic_fs, 'core.json.jsonl': jsonl},
     ) as imports:
         getattr(imports, 'core.atomic_fs').open_hardened_read = open_hardened_probe
-        getattr(imports, 'core.json').load_jsonl = load
+        getattr(imports, 'core.json.jsonl').load_jsonl_disclosed = load
         try:
             yield state
         finally:

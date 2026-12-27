@@ -12,6 +12,7 @@ def _identity(fd):
     return info.st_dev, info.st_ino
 
 
+@pytest.mark.fresh_process  # Needs an interpreter that never held a key.
 def test_owned_registry_partition_preserves_outer_fd(tmp_path_factory):
     from core.security import _journal_child_descriptors as descriptors
 

@@ -2,7 +2,10 @@
 import json
 import os
 
+import pytest
 
+
+@pytest.mark.fresh_process  # Needs an interpreter that never held a key.
 def test_original_atomic_payload_uses_outer_ledger(tmp_path):
     from core.security import _journal_child_descriptors as descriptors
     from core.json import save_json
