@@ -284,7 +284,7 @@ def build_caller_contract_digest(
             mirroring the graph path's test exclusion
     """
     try:
-        from .api_boundary import enumerate_call_sites_with_report
+        from .api_boundary import _enumerate_call_sites_with_report
 
         def_end = line_end
         if line_start and not def_end:
@@ -292,7 +292,7 @@ def build_caller_contract_digest(
                 Path(target_path), file_path, line_start,
             )
         def_span = (line_start, def_end or line_start) if line_start else None
-        sites, report = enumerate_call_sites_with_report(
+        sites, report = _enumerate_call_sites_with_report(
             Path(target_path),
             function_name,
             def_file=file_path,

@@ -87,7 +87,7 @@ def test_api_boundary_fallback_retains_graph_loss(tmp_path, monkeypatch):
     with scoped_function_imports(api_boundary, ('_caller_files_from_inventory',),
                                  {'core.analysis.reachability': reachability}) as imports:
         monkeypatch.setattr(getattr(imports, 'core.analysis.reachability'), 'callers_of', observe)
-        sites, report = api_boundary.enumerate_call_sites_with_report(tmp_path, 'target',
+        sites, report = api_boundary._enumerate_call_sites_with_report(tmp_path, 'target',
             def_file='owned.c', def_span=(1, 2), inventory=_INVENTORY)
     assert sites
     assert report['method'] == 'tree-scan'

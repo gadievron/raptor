@@ -225,7 +225,7 @@ def test_write_cwe_cannot_mint_a_finding_from_a_read_only_obligation(tmp_path, m
 def test_literal_proof_does_not_enumerate_the_project(tmp_path, monkeypatch):
     from core.audit import api_boundary
     source, _ = fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(api_boundary, "enumerate_call_sites_with_report", lambda *a, **kw: pytest.fail("literal proof scanned the project"))
+    monkeypatch.setattr(api_boundary, "_enumerate_call_sites_with_report", lambda *a, **kw: pytest.fail("literal proof scanned the project"))
     decision = gate(tmp_path, source, inventory={"deliberately": "unrelated snapshot"})
     assert decision.action == "promote", decision.reason
     assert decision.site_count == 1

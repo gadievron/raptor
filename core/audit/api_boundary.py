@@ -1036,7 +1036,7 @@ def _scan_file_for_calls(
     return sites, freport
 
 
-def enumerate_call_sites_with_report(
+def _enumerate_call_sites_with_report(
     target_path: Path,
     function_name: str,
     *,
@@ -1769,7 +1769,7 @@ def adjudicate_contract(
     hypothesis; verdict and honesty semantics are identical (see
     module docstring)."""
     target_path = Path(target_path)
-    sites, report = enumerate_call_sites_with_report(
+    sites, report = _enumerate_call_sites_with_report(
         target_path,
         function_name,
         def_file=file_path,
