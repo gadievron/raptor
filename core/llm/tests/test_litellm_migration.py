@@ -107,6 +107,34 @@ def test_commands_with_their_own_provider_choice_stop_too(
         choose("claude-opus-4-7")
 
 
+def test_openant_does_not_take_a_key_from_the_environment(home, monkeypatch, tmp_path):
+    from packages.openant import scanner
+    monkeypatch.setenv("ANTHROPIC_API_KEY", _KEY)
+    monkeypatch.setattr(scanner, "_spawn_and_collect", lambda *_: pytest.fail("started"))
+    settings = scanner.OpenAntConfig(core_path=tmp_path, direct_credential_consent=True)
+    with pytest.raises(migration.ModelsConfigMigrationRequired):
+        scanner.run_openant_scan(tmp_path, tmp_path / "out", settings)
+
+
+def test_claude_code_is_not_used_instead(home, monkeypatch, tmp_path):
+    from core.build.build_detector import BuildDetector
+    from core.llm.cc_adapter import resolve_claude_cli
+    with pytest.raises(migration.ModelsConfigMigrationRequired):
+        resolve_claude_cli("/bin/true")
+    monkeypatch.setattr("shutil.which", lambda _name: pytest.fail("looked for claude"))
+    assert BuildDetector(tmp_path)._cc_suggest_flags([{"file": "a", "error": "b"}], "cpp") is None
+
+
+def test_health_check_sends_no_key(home, monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    monkeypatch.syspath_prepend(str(root / "packages/cve_diff"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", _KEY)
+    health = importlib.import_module("cve_diff.infra.service_health")
+    monkeypatch.setattr(health, "_client", lambda: pytest.fail("request sent"))
+    result = health.probe_anthropic()
+    assert not result.ok and migration.COMMAND in result.detail
+
+
 def test_developers_own_old_config_does_not_stop_tests(home):
     # The outer file is the developer's; the named test plants its own.
     tests = ("core/llm/tests/test_budget_terminal.py",
@@ -158,7 +186,13 @@ def test_unreadable_old_location_counts_as_present(home, monkeypatch):
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(migration.os, "stat", denied)
-    assert migration.migration_required()
+    message = migration.migration_required()
+    # Nobody knows that the file exists, so the message must not say it.
+    assert "cannot check" in message and "exists" not in message
+    assert str(_old(home)) in message
+    _new(home).parent.mkdir()
+    _new(home).write_text("{}")
+    assert migration.migration_required() is None
 
 
 # Conversion --------------------------------------------------------------
@@ -190,6 +224,14 @@ def test_convert_keeps_provider_model_key_and_endpoint():
     ({"model": "openai/m", "api_key": _KEY, "api_base": f"os.environ/{_KEY}"}, False),
     ({"model": "openai/m", "api_key": f"os.environ/{_KEY}"}, True),
     ({"model": "openai/m", "api_key": [_KEY]}, True),
+    ({"model": "openai/m", "api_key": _KEY, "custom_llm_provider": "azure",
+      "api_version": _KEY}, False),
+    ({"model": "openai/m", "api_key": _KEY, "extra_headers": {"x": _KEY}}, False),
+    ({"model": "bedrock/m", "aws_bedrock_runtime_endpoint": _KEY}, False),
+    ({"model": "openai/m", "api_key": _KEY, "a_new_setting": _KEY}, False),
+    ({"model": "openai/m", "api_key": _KEY, "api_base": "https://a.example",
+      "base_url": f"https://{_KEY}"}, False),
+    ({"model": "openai/m", "api_key": _KEY, _KEY: 1}, False),
 ])
 def test_notes_never_quote_the_old_config(entry, kept):
     good = {"model": "anthropic/claude-opus-4-6"}
@@ -197,6 +239,42 @@ def test_notes_never_quote_the_old_config(entry, kept):
     assert len(models) == (2 if kept else 1)
     assert len(notes) == 1 and "Entry 2" in notes[0] and _KEY not in notes[0]
     assert not any("api_key" in model for model in models)
+
+
+@pytest.mark.parametrize("section", [
+    {"litellm_settings": {"api_base": f"https://{_KEY}"}},
+    {"router_settings": {"default_litellm_params": {"timeout": 3}}},
+    {"environment_variables": {"OPENAI_API_BASE": _KEY}},
+    {"environment_variables": {"ANTHROPIC_BASE_URL": _KEY}},
+    {"general_settings": [{"deeper": {"custom_llm_provider": "azure"}}]},
+])
+def test_an_endpoint_elsewhere_applies_to_entries_without_their_own(section):
+    entries = [
+        {"litellm_params": {"model": "openai/a", "api_key": _KEY}},
+        {"litellm_params": {"model": "openai/b", "api_base": "https://b.example"}}]
+    models, notes = migration.convert(json.dumps({"model_list": entries, **section}).encode())
+    assert [model["model"] for model in models] == ["b"]
+    assert len(notes) == 1 and "Entry 1" in notes[0] and _KEY not in notes[0]
+
+
+def test_an_endpoint_beside_the_parameters_leaves_the_entry_out():
+    entry = {"model_name": "x", "api_base": "https://a.example",
+             "litellm_params": {"model": "openai/a", "api_key": _KEY}}
+    with pytest.raises(migration.OldConfigUnusable):
+        migration.convert(json.dumps({"model_list": [entry]}).encode())
+
+
+def test_harmless_settings_do_not_stop_an_entry():
+    models, notes = migration.convert(b"""
+model_list:
+  - model_name: one
+    model_info: {id: one, base_model: gpt-5.2}
+    litellm_params: {model: openai/a, rpm: 5, temperature: 0, api_base: null, api_version: null}
+litellm_settings: &loop {drop_params: true, callbacks: [langfuse], again: *loop}
+general_settings: {master_key: dummy, database_url: dummy}
+environment_variables: {LANGFUSE_HOST: dummy}
+""")
+    assert models == [{"provider": "openai", "model": "a"}] and notes == []
 
 
 def test_usual_environment_variable_needs_no_key_or_note(monkeypatch):
@@ -228,6 +306,7 @@ def test_missing_yaml_parser_is_refused(home):
 
 # Publication -------------------------------------------------------------
 
+@pytest.mark.fresh_process  # It reads a config, which an earlier launch would prevent.
 @pytest.mark.parametrize("unnamed", [True, False])
 def test_migrate_creates_a_private_complete_file(home, monkeypatch, unnamed):
     if not unnamed:

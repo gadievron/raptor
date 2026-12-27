@@ -12,6 +12,7 @@ credential can sit in any of its fields. Entries are named by position.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import stat
 from pathlib import Path
@@ -24,6 +25,20 @@ _SUPPORTED_PROVIDERS = frozenset({
     "anthropic", "openai", "gemini", "mistral", "ollama", "claudecode",
     "bedrock",
 })
+# Settings that cannot change where a key is sent. LiteLLM has many more, and
+# new ones appear, so an entry with any other setting is not converted.
+_HARMLESS_SETTINGS = frozenset({
+    "model", "api_key", "api_base", "base_url",
+    "rpm", "tpm", "weight", "order", "timeout", "stream_timeout", "max_retries",
+    "num_retries", "cooldown_time", "temperature", "top_p", "top_k", "n", "seed",
+    "stop", "stream", "max_tokens", "max_completion_tokens", "drop_params",
+    "input_cost_per_token", "output_cost_per_token",
+})
+# The same decision for the rest of the file, which mostly has settings of
+# LiteLLM's own server. These names, anywhere in it, can set an endpoint.
+_ENDPOINT_SETTING = re.compile(
+    r"api_?base|(^|_)base_?url|api_?version|api_?type|(^|_)endpoint$|(^|_)proxy$"
+    r"|custom_llm_provider|default_litellm_params", re.IGNORECASE)
 _MAX_OLD_CONFIG_BYTES = 1024 * 1024
 _TEMPORARY_NAME = ".models.json.migrating"
 
@@ -66,17 +81,27 @@ def migration_required() -> str | None:
         new = _models_config_path()
     except RuntimeError:
         return None  # No home directory, so no default location either.
+    uncertain = None
     try:
         os.stat(old)
     except (FileNotFoundError, NotADirectoryError):
         return None
-    except OSError:
-        pass  # It cannot be ruled out, so it counts as present.
+    except OSError as error:
+        uncertain = error  # It cannot be ruled out, so it counts as present.
     try:
         os.stat(new)
         return None
     except OSError:
         pass
+    if uncertain is not None:
+        return (
+            "RAPTOR cannot check whether an old LiteLLM config has to be migrated.\n"
+            f"  Location: {_shown(old)}\n"
+            f"  Reason:   {uncertain.strerror or type(uncertain).__name__}\n"
+            "Until that is certain, RAPTOR does not use other credentials.\n"
+            "Make that location accessible to you, or write "
+            f"{_shown(new)} yourself (docs/llm.md)."
+        )
     return (
         "Migration required: an old LiteLLM config exists and there is no "
         "models.json.\n"
@@ -183,6 +208,24 @@ def _read_old_config(path: Path) -> bytes:
     return data
 
 
+def _sets_endpoint(section: object) -> bool:
+    """Whether a setting anywhere in ``section`` can redirect requests."""
+    pending, seen = [section], set()
+    while pending:
+        value = pending.pop()
+        if not isinstance(value, (dict, list)) or id(value) in seen:
+            continue  # YAML aliases can make a value contain itself.
+        seen.add(id(value))
+        if isinstance(value, dict):
+            if any(setting and _ENDPOINT_SETTING.search(str(name))
+                   for name, setting in value.items()):
+                return True
+            pending.extend(value.values())
+        else:
+            pending.extend(value)
+    return False
+
+
 def convert(text: bytes) -> tuple[list[dict], list[str]]:
     """Convert LiteLLM YAML to models.json entries, plus notes to print."""
     try:
@@ -197,6 +240,8 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         raise OldConfigUnusable("The old config is not valid YAML.") from None
 
     entries = data.get("model_list") if isinstance(data, dict) else None
+    elsewhere = isinstance(data, dict) and _sets_endpoint(
+        {name: value for name, value in data.items() if name != "model_list"})
     models: list[dict] = []
     notes: list[str] = []
     for number, entry in enumerate(entries if isinstance(entries, list) else [], 1):
@@ -212,7 +257,23 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         converted = {"provider": provider, "model": name}
 
         # Without its endpoint, an entry would send its key somewhere else.
-        base = params.get("api_base") or params.get("base_url")
+        outside = {name: value for name, value in entry.items() if name != "litellm_params"}
+        if (any(value is not None and name not in _HARMLESS_SETTINGS
+                for name, value in params.items()) or _sets_endpoint(outside)):
+            notes.append(
+                f"Entry {number} was left out: it has settings that RAPTOR does not "
+                "know, and they can change where its key is sent. Add it by hand.")
+            continue
+        bases = [params[name] for name in ("api_base", "base_url") if params.get(name)]
+        if len(bases) == 2 and bases[0] != bases[1]:
+            notes.append(f"Entry {number} was left out: it has two different endpoints.")
+            continue
+        base = bases[0] if bases else None
+        if elsewhere and not base:
+            notes.append(
+                f"Entry {number} was left out: another part of the old config sets an "
+                "endpoint that can apply to it. Add it by hand.")
+            continue
         if base:
             if not isinstance(base, str) or not base.startswith(("http://", "https://")):
                 notes.append(f"Entry {number} was left out: its api_base is not a plain URL.")
