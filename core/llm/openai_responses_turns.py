@@ -168,17 +168,57 @@ def _options(provider: OpenAIResponsesProvider, messages: Sequence[Message], too
     return options
 
 
+def _terminal_text(items, *, incomplete):
+    """Retain received text, never executable calls, from a terminal turn."""
+    content = []
+    for item in items:
+        if item.get("type") == "reasoning":
+            # A terminal turn has no replayable function continuation.
+            continue
+        if (item.get("type") != "message" or item.get("role") != "assistant"
+                or item.get("status") not in (("completed", "incomplete") if incomplete else ("completed",))
+                or not isinstance(item.get("content"), list)):
+            raise ResponsesOutputError("unsupported terminal Responses output")
+        for block in item["content"]:
+            if not isinstance(block, dict):
+                raise ResponsesOutputError("unsupported terminal Responses content")
+            if block.get("type") == "output_text" and type(block.get("text")) is str:
+                content.append(TextBlock(block["text"]))
+            elif block.get("type") == "refusal" and type(block.get("refusal")) is str:
+                continue
+            else:
+                raise ResponsesOutputError("unsupported terminal Responses content")
+    return content
+
+
 def _finish(provider, response, tools, started):
     usage, cost, _ = provider._received(response, started)
     try:
         if not usage.reported:
             raise ResponsesOutputError("native turn usage unavailable")
-        if response.status != "completed":
-            raise ResponsesOutputError("native turn incomplete")
         items = [item.model_dump(mode="json", exclude_none=True) for item in response.output]
         encoded = _json(items)
         if len(encoded.encode()) > _LIMIT:
             raise ResponsesOutputError("native continuation exceeds limit")
+        terminal = None
+        if response.status == "incomplete" and response.error is None:
+            reason = getattr(response.incomplete_details, "reason", None)
+            if reason == "max_output_tokens":
+                terminal = StopReason.MAX_TOKENS
+            elif reason == "content_filter":
+                terminal = StopReason.REFUSED
+        elif response.status == "completed" and response.error is None:
+            if any(item.get("type") == "message" and isinstance(item.get("content"), list) and any(
+                    isinstance(block, dict) and block.get("type") == "refusal"
+                    for block in item["content"]) for item in items):
+                terminal = StopReason.REFUSED
+        if terminal is not None:
+            content = _terminal_text(items, incomplete=response.status == "incomplete")
+            return TurnResponse(content, terminal, usage.inputs, usage.outputs, usage.cached,
+                                cost_usd=cost, error_message=(
+                                    "Responses provider refused the request" if terminal is StopReason.REFUSED else None))
+        if response.status != "completed" or response.error is not None:
+            raise ResponsesOutputError("native turn incomplete or failed")
         content = _decode_output(items, {tool.name for tool in tools})
         if not content:
             raise ResponsesOutputError("native turn has no result")
@@ -196,6 +236,8 @@ def _finish(provider, response, tools, started):
 
 def turn(provider, messages, tools, **kwargs):
     import time
+    from .transcript import fence_unadopted_dispatch
+    fence_unadopted_dispatch("Responses native tool turn")
     options = _options(provider, messages, tools, **kwargs)
     started = time.monotonic()
     response = provider.client.responses.create(**options)
@@ -210,6 +252,8 @@ def turn_stream(provider, messages, tools, **kwargs):
     """
     import sys
     import time
+    from .transcript import fence_unadopted_dispatch
+    fence_unadopted_dispatch("Responses native streaming tool turn")
     from .providers import _attach_billed_usage, _protected_stream_failure
     from .openai_responses import _response_usage
     from .tool_use.types import StreamChunk
