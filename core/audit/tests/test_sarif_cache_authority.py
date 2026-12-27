@@ -4,10 +4,9 @@ The prior-scan SARIF cache is file-keyed and rule-blind. It may only
 substitute for the per-hypothesis semgrep sweep on the CONFIRM path
 (cached results that correlate with the hypothesis). Empty-in-range or
 uncorrelated cache content proves nothing about the hypothesis — the
-per-hypothesis rule must still run and record a real outcome. And
-because the cache is positive-only, absence of alerts may only resolve
-a file as "sarif clean" when the producing scan declared it analysed
-the file (``runs[].artifacts`` coverage).
+    per-hypothesis rule must still run and record a real outcome. The
+    cache's declared file coverage can count silent files for telemetry,
+    but silence does not resolve their functions as clean.
 """
 
 from __future__ import annotations
@@ -259,8 +258,8 @@ class TestScannedFilesCoverage:
         assert set(cache._by_file) == {"src/a.c"}
 
 
-class TestSarifCleanRequiresCoverage:
-    """Absence of alerts is only 'clean' with declared coverage."""
+class TestSarifSilenceRequiresCoverage:
+    """Count silence only when the scanner declared file coverage."""
 
     def _checklist(self):
         return {"files": [
@@ -269,36 +268,29 @@ class TestSarifCleanRequiresCoverage:
             {"path": "src/never_scanned.c"},
         ]}
 
-    def test_unscanned_files_are_not_clean(self):
-        from core.audit.orchestrator import _sarif_clean_files_from_cache
+    def test_unscanned_files_are_not_silent(self):
+        from core.audit.orchestrator import _sarif_silent_files_from_cache
 
         cache = _cache("r1", file="src/a.c")
         cache.scanned_files = {"src/a.c", "src/b.c"}
-        clean = _sarif_clean_files_from_cache(cache, self._checklist())
-        assert clean == {"src/b.c"}, (
-            "only files with declared scan coverage and zero alerts "
-            "may resolve as sarif-clean"
-        )
+        silent = _sarif_silent_files_from_cache(cache, self._checklist())
+        assert silent == {"src/b.c"}
 
-    def test_no_declared_coverage_yields_no_clean_files(self):
-        from core.audit.orchestrator import _sarif_clean_files_from_cache
+    def test_no_declared_coverage_yields_no_silent_files(self):
+        from core.audit.orchestrator import _sarif_silent_files_from_cache
 
         cache = _cache("r1", file="src/a.c")  # positive-only, no artifacts
-        clean = _sarif_clean_files_from_cache(cache, self._checklist())
-        assert clean == set(), (
-            "a positive-only cache must not convert absence of alerts "
-            "into authoritative clean"
-        )
+        assert _sarif_silent_files_from_cache(cache, self._checklist()) == set()
 
-    def test_empty_cache_yields_no_clean_files(self):
-        from core.audit.orchestrator import _sarif_clean_files_from_cache
+    def test_empty_cache_yields_no_silent_files(self):
+        from core.audit.orchestrator import _sarif_silent_files_from_cache
 
         from core.audit.sweep import SarifCache
 
-        assert _sarif_clean_files_from_cache(
+        assert _sarif_silent_files_from_cache(
             SarifCache(), self._checklist(),
         ) == set()
-        assert _sarif_clean_files_from_cache(
+        assert _sarif_silent_files_from_cache(
             None, self._checklist(),
         ) == set()
 

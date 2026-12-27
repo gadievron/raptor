@@ -3023,7 +3023,7 @@ def _context_staleness(
 #: PRE-FIELD row (no ``clean_basis``) can carry of that derivation:
 #: the gate-demotion markers the resolver keeps (it prepends nothing
 #: to a gate-demoted row), the marker it prepends to a resolved plain
-#: suspicious, the sarif-clean gate's body, and the in-loop
+#: suspicious, the retired sarif-clean gate's body, and the in-loop
 #: suspicious-demotion gate's body (that gate, the class-blind
 #: ancestor of gate resolution, has since been removed, so only legacy
 #: rows carry it). Matched at the START of the body only: these are
@@ -3286,7 +3286,7 @@ def _reuse_ineligibility(
       never finalized (interrupted before the confirming post-loop
       pass): unsettled, so it is re-reviewed rather than imported.
     * ``clean_basis`` — a clean minted from tool SILENCE (gate
-      resolution, confidence propagation, the sarif-clean gate) is not
+      resolution, confidence propagation, or a legacy sarif-clean row) is not
       a review: it is re-reviewed rather than imported, so a producer
       fix also reaches projects whose source never changes. Pre-field
       cleans are screened (:func:`_silence_derived_clean`): traced rows

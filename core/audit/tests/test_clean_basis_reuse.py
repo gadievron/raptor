@@ -527,15 +527,11 @@ class TestSilenceDerivedCleanNeverToolBacked:
         assert clean.compute_tier() == tier
 
 
-class TestSarifCleanLaneIsSilenceDerived:
-    """The sarif-clean gate resolves a function from file-level SARIF
-    silence without review: stamped ``sarif_clean`` — refused by reuse
-    (the $0 gate re-runs instead), never tool_backed."""
+class TestLegacySarifCleanLaneIsSilenceDerived:
+    """Old SARIF-silence cleans remain ineligible for reuse."""
 
     def test_sarif_clean_row_resurfaces(self, tmp_path):
-        """A clean resolved from file-level SARIF silence without review must
-        be refused by reuse so the cheap gate runs again instead. Importing it
-        would freeze a verdict that never saw a review."""
+        """An old silence-derived clean resurfaces for actual review."""
         _, reused, why, resurfaced = _journal_then_fold(
             tmp_path, _clean("[sarif-clean gate] File has zero CodeQL "
                              "alerts ...", basis="sarif_clean"))

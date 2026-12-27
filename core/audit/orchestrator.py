@@ -5871,28 +5871,23 @@ def _current_binary_build_ids(
     return out
 
 
-def _sarif_clean_files_from_cache(
+def _sarif_silent_files_from_cache(
     sarif_cache: SarifCache | None,
     checklist: dict[str, Any],
 ) -> set[str]:
-    """Checklist files PROVABLY scanned with zero SARIF alerts.
+    """Checklist files declared scanned with zero SARIF alerts.
 
     The SARIF cache is positive-only: a file absent from its alert
-    index may simply never have been scanned (semgrep-only sibling
-    runs, language gaps, scoped scans). Treating that absence as
-    authoritative "clean" resolved small helpers without LLM review on
-    no evidence at all. A file only counts as sarif-clean when the
-    producing scan DECLARED it analysed the file (``runs[].artifacts``
-    coverage, tracked in ``SarifCache.scanned_files``) and recorded no
-    alert for it. No declared coverage → no clean verdicts (the gate
-    fails closed and the functions go to normal review).
+    index may simply never have been scanned. Even declared coverage
+    does not establish that a file is safe: CodeQL rules can miss
+    vulnerable functions. Keep this count for scan telemetry only.
     """
-    clean: set[str] = set()
+    silent: set[str] = set()
     if not sarif_cache:
-        return clean
+        return silent
     scanned = getattr(sarif_cache, "scanned_files", None) or set()
     if not scanned:
-        return clean
+        return silent
     from .sweep import _normalize_sarif_path
 
     alerted = set(sarif_cache._by_file.keys())
@@ -5902,8 +5897,8 @@ def _sarif_clean_files_from_cache(
             continue
         normalized = _normalize_sarif_path(fp)
         if normalized in scanned and normalized not in alerted:
-            clean.add(fp)
-    return clean
+            silent.add(fp)
+    return silent
 
 
 def _resolve_max_workers(config: OrchestratorConfig) -> int:
@@ -6508,13 +6503,13 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         for _db in config.codeql_db_paths:
             _codeql_pre_sweep_raw(_db, config.out_dir, sarif_cache)
 
-    sarif_clean_files = _sarif_clean_files_from_cache(sarif_cache, checklist)
-    if sarif_clean_files:
+    sarif_silent_files = _sarif_silent_files_from_cache(sarif_cache, checklist)
+    if sarif_silent_files:
         logger.info(
-            "sarif_clean: %d / %d checklist files scanned with zero "
-            "SARIF alerts",
-            len(sarif_clean_files),
-            len(sarif_clean_files) + len(sarif_cache._by_file),
+            "SARIF: %d / %d scanned checklist files had zero alerts; "
+            "functions remain eligible for review",
+            len(sarif_silent_files),
+            len(sarif_silent_files) + len(sarif_cache._by_file),
         )
 
     _phase("prep_taint_passes")
@@ -8267,7 +8262,6 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         "flow_traces": flow_traces,
         "variant_targets": variant_targets,
         "sarif_cache": sarif_cache,
-        "sarif_clean_files": sarif_clean_files,
         "taint_approx_results": taint_approx_results,
         "taint_summary_results": taint_summary_results,
         "sink_results": sink_results,
@@ -9660,7 +9654,6 @@ def _define_original_audit_body():
         flow_traces = _prep["flow_traces"]
         variant_targets = _prep["variant_targets"]
         sarif_cache = _prep["sarif_cache"]
-        sarif_clean_files = _prep.get("sarif_clean_files", set())
         taint_approx_results = _prep["taint_approx_results"]
         taint_summary_results = _prep["taint_summary_results"]
         evidence_index = _prep["evidence_index"]
@@ -9815,9 +9808,8 @@ def _define_original_audit_body():
                 result.skipped += 1
                 continue
             # --functions filter first, so a kept gap carries force_review
-            # BEFORE the mechanical clean-resolvers below — an explicitly
-            # selected (or pinned) function must reach a real review, not
-            # be resolved by the guard-clean / sarif-clean shortcuts.
+            # BEFORE the mechanical clean-resolver below — an explicitly
+            # selected (or pinned) function must reach a real review.
             if fn_filter is not None:
                 if not _fn_filter_keep(gap, fn_filter):
                     result.skipped += 1
@@ -9852,43 +9844,6 @@ def _define_original_audit_body():
                 result.prefilter_skipped += 1
                 guard_clean_resolved += 1
                 continue
-            if (
-                sarif_clean_files
-                and not gap.get("force_review")
-                and gap["file"] in sarif_clean_files
-                and key not in entry_points
-                and key not in sinks_set
-                and key not in trust_boundary_set
-                and not (mechanical_findings and mechanical_findings.get(key))
-            ):
-                _sloc = _gap_sloc(gap)
-                if 0 < _sloc <= 20:
-                    _sc_outcome = ReviewOutcome(
-                        file=gap["file"],
-                        function=gap["name"],
-                        status="clean",
-                        body=(
-                            "[sarif-clean gate] File has zero CodeQL alerts, "
-                            "function has no mechanical findings, SLOC <= 20, "
-                            "and function is not an entry point, sink, or "
-                            "trust boundary. Resolved without LLM review."
-                        ),
-                        evidence_tool="sarif:no_alerts",
-                    )
-                    # File-level SARIF silence, not a review: journaled so
-                    # cross-run reuse re-runs this ($0) gate instead of
-                    # importing a stale verdict, and never tool_backed.
-                    _sc_outcome.clean_basis = "sarif_clean"
-                    _sc_outcome.line = gap.get("line_start", 0)
-                    try:
-                        _commit_outcome(config, _sc_outcome, gap)
-                    except Exception:
-                        logger.debug(
-                            "commit failed for sarif-clean %s", key, exc_info=True,
-                        )
-                    _tally_outcome(result, _sc_outcome)
-                    result.sarif_clean_resolved += 1
-                    continue
 
             workqueue.append(gap)
         if guard_clean_resolved:
@@ -29611,7 +29566,7 @@ def _deepen_suspicious(
             and not o.context_reduced
         ):
             # sloc == 0 means "span unknown" (same reading as the
-            # sarif-clean gate): an unmeasured function is not provably
+            # short-function gates): an unmeasured function is not provably
             # below the floor, so it proceeds to deepen rather than
             # being stranded.
             # Reduced-context outcomes bypass the SLOC gate: the
