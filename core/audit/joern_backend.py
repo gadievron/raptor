@@ -517,6 +517,7 @@ def _ensure_cpg_loaded(srv, target_path, tunables=None,
     except ImportError:
         logger.debug("joern runner not importable; skipping CPG import")
         return False
+    from core.sandbox.errors import SandboxSetupError
 
     # Fallbacks defer to the canonical tunables defaults — a local
     # literal here silently drifts from the policy import_cpg and
@@ -616,6 +617,19 @@ def _ensure_cpg_loaded(srv, target_path, tunables=None,
                     scope_exclude_dirs=scope_exclude_dirs,
                 )
         ok = cpg.exists() and not getattr(cpg, "build_failed", False)
+    except SandboxSetupError as exc:
+        # Category "X": every isolation layer engaged and only Joern itself
+        # could not be executed. That costs this optional channel, not the
+        # run. Any other refusal means isolation did not engage; it keeps
+        # its flight path to the command, which stops the run.
+        engaged = exc.setup_category == "X"
+        reason = "launch_failed" if engaged else "sandbox_refused"
+        _write_cpg_build_status(out_dir, _status(
+            failed=True, phase="build"))
+        if not engaged:
+            raise
+        logger.warning("Joern could not be started in the sandbox: %s", exc)
+        return False
     except Exception:
         logger.debug("CPG build failed for %s", target_path, exc_info=True)
         # An exception is a channel loss like any failed build — it

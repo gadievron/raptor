@@ -2375,6 +2375,11 @@ def _format_summary(report: dict[str, Any]) -> str:
                 )
             elif import_phase:
                 what = "The CPG built but failed to import into the server"
+            elif reason == "launch_failed":
+                what = "Joern could not be started inside the sandbox"
+            elif reason == "sandbox_refused":
+                what = ("The sandbox refused to start Joern because its "
+                        "isolation could not engage")
             else:
                 what = "The CPG build failed"
             # Import-phase failures are governed by the import wall,
@@ -2385,6 +2390,9 @@ def _format_summary(report: dict[str, Any]) -> str:
                 "it on auto and it scales with CPG size), or narrow "
                 "--scope."
                 if import_phase
+                else "check the Joern installation; the run log has the "
+                "sandbox's own message."
+                if reason in ("launch_failed", "sandbox_refused")
                 else "raise joern_heap_ceiling_mb / joern_cpg_timeout_s "
                 "in tuning.json, or narrow --scope."
             )

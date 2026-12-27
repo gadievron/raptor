@@ -2559,8 +2559,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             "not be resumable", exc_info=True,
         )
 
+    from core.sandbox.errors import SandboxSetupError
     try:
         result = run_audit_pipeline(opts)
+    except SandboxSetupError as exc:
+        return _sandbox_refused(out_dir, exc)
     except Exception as exc:  # noqa: BLE001
         print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         _lifecycle_fail(out_dir, f"audit pipeline failed: {exc}")
@@ -2573,6 +2576,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         supervisor_bounded=supervisor_bound is not None,
         report_options=getattr(args, "report_options", None),
     )
+
+
+def _sandbox_refused(out_dir: Path, exc: BaseException) -> int:
+    """End a run whose isolation could not engage: message, failed run, exit 3."""
+    from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE
+    print("error: audit stopped, sandbox isolation could not engage: "
+          f"{sanitise_for_terminal(str(exc), max_len=600)}", file=sys.stderr)
+    _lifecycle_fail(out_dir, f"sandbox isolation could not engage: {exc}")
+    return SANDBOX_ENGAGE_EXIT_CODE
 
 
 def _finalize_run(
@@ -4067,8 +4079,11 @@ def cmd_resume(args: argparse.Namespace) -> int:
     print(f"\nResuming audit of {target_path}", flush=True)
     print(f"Output: {out_dir}\n", flush=True)
 
+    from core.sandbox.errors import SandboxSetupError
     try:
         result = run_audit_pipeline(opts)
+    except SandboxSetupError as exc:
+        return _sandbox_refused(out_dir, exc)
     except Exception as exc:  # noqa: BLE001
         print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         _lifecycle_fail(out_dir, f"audit resume failed: {exc}")

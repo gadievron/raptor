@@ -7,6 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import core.audit.joern_backend as jb
 from core.audit.joern_backend import (
     JOERN_CPG_STATUS_FILENAME,
@@ -193,6 +195,44 @@ class TestEnsureCpgLoadedRetry:
         assert record is not None
         assert record["failed"] is True
         assert record["retried"] is False
+
+    def _refused_build(self, monkeypatch, tmp_path, category):
+        import packages.joern.runner as runner
+        from core.sandbox.errors import SandboxSetupError
+        self._isolate_home(monkeypatch, tmp_path)
+        out = tmp_path / "run"
+        out.mkdir()
+        calls = []
+
+        def refused(target, cache_dir, **kwargs):
+            calls.append(kwargs)
+            raise SandboxSetupError("refused here", setup_category=category)
+
+        monkeypatch.setattr(runner, "build_cpg_cached", refused)
+        return out, calls, SandboxSetupError
+
+    def test_unstartable_joern_costs_the_channel_not_the_run(
+        self, monkeypatch, tmp_path, caplog,
+    ):
+        out, calls, _ = self._refused_build(monkeypatch, tmp_path, "X")
+        assert jb._ensure_cpg_loaded(
+            SimpleNamespace(_cpg_loaded=False), tmp_path, out_dir=out) is False
+        assert len(calls) == 1
+        record = load_cpg_build_status(out)
+        assert (record["failed"], record["reason"]) == (True, "launch_failed")
+        assert "refused here" in caplog.text
+
+    @pytest.mark.parametrize("category", [None, "M", "!"])
+    def test_failed_isolation_is_recorded_and_stops_the_run(
+        self, monkeypatch, tmp_path, category,
+    ):
+        out, calls, error = self._refused_build(monkeypatch, tmp_path, category)
+        with pytest.raises(error, match="refused here"):
+            jb._ensure_cpg_loaded(
+                SimpleNamespace(_cpg_loaded=False), tmp_path, out_dir=out)
+        assert len(calls) == 1
+        record = load_cpg_build_status(out)
+        assert (record["failed"], record["reason"]) == (True, "sandbox_refused")
 
     def test_import_failure_is_channel_loss_not_rescue(
         self, monkeypatch, tmp_path,
