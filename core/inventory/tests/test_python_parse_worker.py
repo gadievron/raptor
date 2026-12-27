@@ -223,9 +223,11 @@ def test_unsupported_hard_memory_platform_never_dispatches(tmp_path, monkeypatch
 
     monkeypatch.setattr(context, "run_untrusted", forbidden)
     monkeypatch.setattr(worker, "_memory_supported", lambda: False)
-    result = worker.parse_captured_python(SOURCE.decode(), scratch_parent=tmp_path)
+    scratch = tmp_path / "parser-scratch"
+    scratch.mkdir()
+    result = worker.parse_captured_python(SOURCE.decode(), scratch_parent=scratch)
     assert result.losses == ("hard-address-space-limit-unavailable",)
-    assert list(tmp_path.iterdir()) == []
+    assert list(scratch.iterdir()) == []
 
 
 def test_duplicate_protocol_keys_and_boolean_version_are_refused():
