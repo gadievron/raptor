@@ -116,6 +116,19 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
                 raise BaseException.with_traceback(selected, trace)
             return False
 
+    class _OwnedTargetDescriptor:
+        def __init__(self, path):
+            self.path = path
+            self.fd = None
+
+        def __enter__(self):
+            self.fd = open_exclusive_artifact(self.path)
+            return self.fd
+
+        def __exit__(self, error_type, error, traceback):
+            os.close(self.fd)
+            return False
+
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     with scratch_dir("raptor-native-binary-", dir=destination,
@@ -135,16 +148,17 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
         with _CopyStreamLifetime(stream):
             if _version(os.fstat(stream.fileno())) != module.version:
                 raise ValueError("binary module changed before copy")
-            with _CopyStreamLifetime(os.fdopen(open_exclusive_artifact(raw), "wb")) as target:
-                while True:
-                    chunk = stream.read(min(1024 * 1024, _COPY_LIMIT - copied + 1))
-                    if not chunk:
-                        break
-                    copied += len(chunk)
-                    if copied > _COPY_LIMIT:
-                        raise ValueError("binary copy exceeds observation ceiling")
-                    digest.update(chunk)
-                    target.write(chunk)
+            with _CopyStreamLifetime(_OwnedTargetDescriptor(raw)) as target_fd:
+                with _CopyStreamLifetime(os.fdopen(target_fd, "wb", closefd=False)) as target:
+                    while True:
+                        chunk = stream.read(min(1024 * 1024, _COPY_LIMIT - copied + 1))
+                        if not chunk:
+                            break
+                        copied += len(chunk)
+                        if copied > _COPY_LIMIT:
+                            raise ValueError("binary copy exceeds observation ceiling")
+                        digest.update(chunk)
+                        target.write(chunk)
             if _version(os.fstat(stream.fileno())) != module.version:
                 raise ValueError("binary module changed during copy")
         if digest.hexdigest() != module.sha256 or not module.current():
