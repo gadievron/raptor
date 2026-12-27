@@ -357,3 +357,18 @@ def test_import_accepts_previously_prepared_indented_manifest(setup, tmp_path):
     path.write_text(legacy, encoding='utf-8')
     digest = hashlib.sha256(legacy.encode('utf-8')).hexdigest()
     offline.import_kit(kit, digest)
+
+
+def test_offline_check_reads_only_its_declared_paths(tmp_path, monkeypatch):
+    calls = []
+    def sandbox(cmd, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(returncode=0, stdout='{}', stderr='')
+    monkeypatch.setattr('core.sandbox.run', sandbox)
+    cache, pack = tmp_path / 'cache', tmp_path / 'pack'
+    offline._run(tmp_path / 'codeql/codeql', ['query', 'compile', f'--common-caches={cache}', pack],
+                 network=False, paths=[cache, pack])
+    [call] = calls
+    assert call['restrict_reads'] is True
+    assert call['tool_paths'] == [str(tmp_path / 'codeql'), str(pack)]
+    assert call['output'] == str(cache)

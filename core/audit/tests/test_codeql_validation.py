@@ -1364,6 +1364,8 @@ class TestPreSweepResolveSandboxed:
         assert sb["cmd"][1:3] == ["resolve", "database"]
         assert sb["cmd"][3] == str(db)
         assert sb["block_network"] is True
+        assert sb["restrict_reads"] is True
+        assert sb["tool_paths"] == [str(cli.parent)]
         assert sb["target"] == str(db)
         assert sb["output"]
         assert sb["cwd"] == sb["output"]

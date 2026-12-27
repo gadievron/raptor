@@ -17,7 +17,7 @@ def selection(tmp_path, monkeypatch):
     pack.mkdir()
     runner = query_runner.QueryRunner(codeql_cli=str(tmp_path / "codeql"))
     monkeypatch.setattr(runner, "_sandbox_tool_paths", lambda: [])
-    monkeypatch.setattr(query_runner, "temporary_command", lambda command: command)
+    monkeypatch.setattr(query_runner, "temporary_command", lambda command, **_: command)
     selected: list[str] = []
     resolutions = []
 
@@ -186,7 +186,7 @@ def test_native_iris_security_selection_retains_direct_probe(tmp_path, monkeypat
     shutil.copytree(source, pack, ignore=shutil.ignore_patterns(".codeql", "*.qlx", "*.qlo"))
     runner = query_runner.QueryRunner(codeql_cli=cli)
     monkeypatch.setattr(runner, "_sandbox_tool_paths", lambda: [])
-    monkeypatch.setattr(query_runner, "temporary_command", lambda command: command)
+    monkeypatch.setattr(query_runner, "temporary_command", lambda command, **_: command)
 
     def native_resolve(command, **kwargs):
         assert list(command[:3]) == [runner.codeql_cli, "resolve", "queries"]

@@ -8,6 +8,7 @@ import pytest
 from core.build.build_detector import BuildSystem
 from core.sandbox import context, state, tiers
 from core.sandbox.errors import SandboxFloorError
+from core.sandbox.python_paths import _home_roots
 from packages.codeql.database_manager import DatabaseManager
 
 
@@ -72,8 +73,15 @@ def test_only_actual_builds_receive_untrusted_policy(create, monkeypatch,
         assert policy['target'] is None, 'target= would remount the source read-only'
     else:
         assert policy['target'] == str(create.repo)
-        for key in ('require_fresh_procfs', 'omit_proc_reads', 'restrict_reads', 'fake_home', 'writable_paths'):
+        for key in ('require_fresh_procfs', 'omit_proc_reads', 'fake_home', 'writable_paths'):
             assert key not in policy
+        # Reads are restricted here too: beside a models config any other
+        # launch is refused, and the extractor parses hostile source.
+        assert policy['restrict_reads'] is True
+        assert 'readable_paths' not in policy
+        homes = [Path(home) for home in _home_roots()]
+        for path in map(Path, policy['tool_paths']):
+            assert not any(path == home or path in home.parents for home in homes)
 
 
 @pytest.mark.parametrize('platform', ['linux', 'darwin'])

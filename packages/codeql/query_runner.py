@@ -29,6 +29,7 @@ from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal,
 from core.security.capped_read import read_capped_text
 from core.config import RaptorConfig
 from core.logging import get_logger
+from core.run.scratch import scratch_dir
 from core.sandbox import SandboxSetupError
 from packages.codeql.temp_env import temporary_command
 from packages.codeql.tunables import CodeQLTunables
@@ -442,6 +443,17 @@ class QueryRunner:
                     writable_paths=[str(cache), *(str(dedicated(Path(p))) for p in writable)],
                     readable_paths=reads or None,
                     tool_paths=list(dict.fromkeys(self._sandbox_tool_paths() + python_runtime_tool_paths())))
+
+    def _resolution_scope(self, scratch: Path, query: Path) -> dict:
+        """Reads for `resolve queries`: distribution, owning pack, pack cache.
+
+        Resolution only looks packs up, so unlike an analysis it cannot write
+        to the shared cache.
+        """
+        scope = self._filesystem_scope(scratch, readonly=[query])
+        scope["readable_paths"] = [*(scope["readable_paths"] or []),
+                                   *scope.pop("writable_paths")]
+        return scope
 
     def _analysis_scope(self, command: list, database: Path, out_dir: Path, query=None) -> dict:
         """Include selected suites and model-pack roots, without general HOME access."""
@@ -1040,13 +1052,14 @@ class QueryRunner:
         if not refused and not has_excluded and query_path.suffix != ".qls":
             return [str(query_path)], []
         try:
-            resolved = sandbox_run(
-                temporary_command([self.codeql_cli, "resolve", "queries",
-                                   str(query_path), "--format=json"]),
-                block_network=True, tool_paths=self._sandbox_tool_paths(),
-                readable_paths=[str(query_path.resolve())],
-                capture_output=True, text=True, timeout=60,
-            )
+            with scratch_dir("raptor-codeql-resolve-") as scratch:
+                resolved = sandbox_run(
+                    temporary_command([self.codeql_cli, "resolve", "queries",
+                                       str(query_path), "--format=json"], scoped=True),
+                    block_network=True,
+                    **self._resolution_scope(Path(scratch), query_path),
+                    capture_output=True, text=True, timeout=60,
+                )
             # Resolver output is tool output; cap it before parsing.
             if resolved.returncode or len(resolved.stdout) > 1024 * 1024:
                 raise ValueError("query resolution failed")

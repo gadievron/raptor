@@ -112,6 +112,7 @@ def codeql_pre_sweep(
     """Step 0g: run standard CodeQL suites before the LLM loop."""
     try:
         from packages.codeql.query_runner import QueryRunner
+        from packages.codeql.tool_paths import codeql_tool_paths
     except ImportError:
         logger.debug("codeql runner not importable; skipping pre-sweep")
         return
@@ -149,6 +150,9 @@ def codeql_pre_sweep(
             info = _sandbox_run(
                 [codeql_bin, "resolve", "database", str(db_path)],
                 block_network=True,
+                # Resolution needs the database and the CodeQL distribution.
+                restrict_reads=True,
+                tool_paths=codeql_tool_paths(codeql_bin),
                 target=str(db_path),
                 output=str(workdir),
                 cwd=str(workdir),
@@ -161,7 +165,7 @@ def codeql_pre_sweep(
         if not language:
             logger.warning("codeql_pre_sweep: could not detect language")
             return
-    except (OSError, _sp.TimeoutExpired) as exc:
+    except (OSError, ValueError, _sp.TimeoutExpired) as exc:
         logger.warning("codeql_pre_sweep: resolve database failed: %s", exc)
         return
     except _SandboxSetupError as exc:

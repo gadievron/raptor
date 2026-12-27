@@ -129,3 +129,28 @@ def test_sibling_source_suite_resolves_without_parent_directory_access(setup, mo
         return subprocess.CompletedProcess(command, 0, '', '')
     monkeypatch.setattr(core.sandbox, 'run', dispatch)
     assert runner.run_suite(db, 'cpp', out).success
+
+
+@pytest.mark.parametrize('query_is_home', [False, True])
+def test_query_resolution_reads_only_its_pack_and_the_pack_cache(setup, monkeypatch, query_is_home):
+    import core.sandbox
+    from core.sandbox.python_paths import python_runtime_tool_paths
+    runner, home, _db, _out, pack = setup
+    suite = (home if query_is_home else pack)/'suite.qls'
+    suite.write_text('- queries: .\n')
+    calls = []
+    def dispatch(command, **kwargs):
+        calls.append(kwargs)
+        return subprocess.CompletedProcess(command, 0, json.dumps([str(pack/'query.ql')]), '')
+    monkeypatch.setattr(core.sandbox, 'run', dispatch)
+    args, skipped = runner._compatible_query_args(suite)
+    if query_is_home:
+        assert not calls and not args and skipped
+        return
+    assert args == [f"path:{pack/'query.ql'}"]
+    [scope] = calls
+    assert scope['restrict_reads'] is True
+    assert scope['block_network'] is True
+    assert scope['readable_paths'] == [str(pack), str(home/'.codeql')]
+    assert not scope.get('writable_paths')
+    assert scope['tool_paths'] == ['/usr/bin', *python_runtime_tool_paths()]

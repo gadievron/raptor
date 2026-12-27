@@ -2177,10 +2177,14 @@ class DatabaseManager:
             # Buildless extraction never executes repository build logic and keeps
             # its existing parser policy. In particular, do not pass False there:
             # a present fresh-procfs argument itself marks an untrusted call.
-            build_policy: _BuildPolicy = {}
+            # Both read only the source (target=, or writable_paths= for a
+            # build), the per-call workspace, the CodeQL distribution and the
+            # Python runtime that the Python extractor may find on PATH.
+            from core.sandbox.python_paths import _home_roots, python_runtime_tool_paths
+            build_policy: _BuildPolicy = dict(restrict_reads=True)
+            sandbox_tool_paths = list(sandbox_tool_paths) + python_runtime_tool_paths()
             if executes_build:
                 from core.sandbox.context import untrusted_fresh_procfs_required
-                from core.sandbox.python_paths import _home_roots, python_runtime_tool_paths
                 fresh_procfs = untrusted_fresh_procfs_required()
                 build_policy = dict(
                     require_fresh_procfs=fresh_procfs,
@@ -2195,7 +2199,6 @@ class DatabaseManager:
                 # workspace — it dies with the workspace, so one traced
                 # build can never poison a cache another run consumes.
                 cmd.append(f"--common-caches={staging_work / '.home' / '.codeql'}")
-                sandbox_tool_paths = list(sandbox_tool_paths) + python_runtime_tool_paths()
                 # Only homes selected by RAPTOR's toolchain detection are runtime
                 # grants. Never grant the operator's HOME (or its ancestors), even
                 # if an incorrectly configured JAVA_HOME/GOROOT points there.
