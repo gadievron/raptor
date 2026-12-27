@@ -339,6 +339,12 @@ def _feasibility_from_sweep(
             reasoning=raw_output or "SMT path-condition query failed",
             error="; ".join(errors),
         )
+    if "smt_available" in details and type(details["smt_available"]) is not bool:
+        return FeasibilityResult(
+            conditions=condition_snapshot,
+            reasoning="invalid SMT availability metadata",
+            error="invalid SMT result field smt_available: expected a boolean",
+        )
     if details.get("smt_available") is False:
         return FeasibilityResult(
             conditions=condition_snapshot, reasoning="SMT solver unavailable",
