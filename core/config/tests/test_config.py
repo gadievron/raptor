@@ -705,6 +705,16 @@ class TestGetLlmEnvRoutingFamily:
             assert "RAPTOR_LLM_SOCKET" not in env
             assert "RAPTOR_LLM_TOKEN_FD" not in env
 
+    def test_models_config_location_reaches_only_raptors_workers(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("RAPTOR_CONFIG", "mine.json")
+        expected = str(tmp_path / "mine.json")
+        assert RaptorConfig.llm_routing_env()["RAPTOR_CONFIG"] == expected
+        assert RaptorConfig.get_llm_env()["RAPTOR_CONFIG"] == expected
+        assert "RAPTOR_CONFIG" not in RaptorConfig.get_safe_env()
+        monkeypatch.setenv("RAPTOR_CONFIG", "")
+        assert "RAPTOR_CONFIG" not in RaptorConfig.get_llm_env()
+
     def test_no_family_vars_invented(self):
         scrubbed = {
             k: v for k, v in os.environ.items()

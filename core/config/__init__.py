@@ -1485,6 +1485,13 @@ class RaptorConfig:
             if val:
                 env[var] = val
         env.update({name: val for name, val in os.environ.items() if name.startswith(RaptorConfig.LLM_ROUTING_ENV_PREFIXES) and val})
+        # The location of the operator's models config. Without it a worker
+        # reads the default location and does not protect the chosen file.
+        # Absolute, because a worker can start in another directory. Not in
+        # LLM_ROUTING_ENV_VARS: strip_llm_env_vars must leave it in place.
+        models_config = os.environ.get("RAPTOR_CONFIG")
+        if models_config:
+            env["RAPTOR_CONFIG"] = os.path.abspath(models_config)
         return env
 
     @staticmethod

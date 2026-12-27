@@ -101,7 +101,8 @@ parent does not exist (typo guard). Propagates to children via the safe-env allo
 Path to the models config consumed by `core.llm` (`{"models": [...]}` or a bare list;
 `//` comments allowed). This variable belongs to `core.llm` alone:
 `packages/exploit_feasibility` historically read the same name for its
-*analysis-settings* JSON but cut over to `RAPTOR_EF_CONFIG`.
+*analysis-settings* JSON but cut over to `RAPTOR_EF_CONFIG`. RAPTOR's own LLM workers
+receive the path; sandboxed tools and targets do not.
 
 Both readers keep schema guards for stale environments: `core.llm` logs an error (once
 per path) and loads zero models when the file is AnalysisConfig-shaped;
