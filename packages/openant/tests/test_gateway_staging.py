@@ -34,6 +34,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parents[3]))  # repo root
 
@@ -871,6 +873,7 @@ class TestLoopbackReachableFromSandboxLane(unittest.TestCase):
                     self.skipTest(f"sandbox lane unavailable here: {e}")
             return proc
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @unittest.skipUnless(sys.platform == "linux", "linux sandbox lanes")
     def test_default_lane_reaches_host_loopback(self):
         proc = self._probe()

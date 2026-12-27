@@ -352,9 +352,21 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     """
     from core.testing.key_metadata import _healthy_test_key_metadata
 
+    before = _key_state_poisoned()
     # Both roots belong to this pytest process and outlive every test.
     with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
         yield
+    if not before and _key_state_poisoned():
+        # Read-only: names the cause of any later refusal on this worker.
+        import warnings
+        warnings.warn(
+            "this test sealed or failed process key state; later key tests on this "
+            "worker will refuse. Mark it @pytest.mark.fresh_process.", stacklevel=1)
+
+
+def _key_state_poisoned() -> bool:
+    mac = sys.modules.get("core.security.mac_key")
+    return mac is not None and (mac._NORMAL_DENIAL_SEALED or mac._NORMAL_DENIAL_FAILURE)
 
 
 @pytest.fixture(autouse=True)

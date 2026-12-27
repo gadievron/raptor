@@ -63,6 +63,7 @@ def test_original_lock_api_multicall(acquires, releases, violation):
     assert result.violation_found is violation, result
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.parametrize("releases,violation", [
     pytest.param("mutex_unlock(&b); mutex_unlock(&a);", False, id="linear-b-then-a"),
     pytest.param("mutex_unlock(&a); mutex_unlock(&b);", False, id="reversed-a-then-b"),

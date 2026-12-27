@@ -52,6 +52,7 @@ def exercise(phase, tmp_path):
 
 import pytest
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize('phase', ['normal', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt'])
 def test_actual_paused_consumer_caller_retires_worker(phase, tmp_path):
     real = threading.Thread
