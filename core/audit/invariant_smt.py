@@ -268,7 +268,7 @@ def _invariant_candidate_segments(text):
             continue
         lines = statement.splitlines()
         significant = [line.strip() for line in lines if line.strip()]
-        if any(left[-1] in "([{!~.=<>+*/%&|^-," or right[0] in "()[]{}!~.=<>+*/%&|^-,"
+        if any(left[-1] in "([{!~.=<>+*/%&|^-,\\" or right[0] in "()[]{}!~.=<>+*/%&|^-,\\"
                or _alternative_operator_suffix(left) or _alternative_operator_prefix(right)
                or _invariant_math_operator(left[-1]) or _invariant_math_operator(right[0])
                for left, right in zip(significant, significant[1:])):
@@ -312,8 +312,8 @@ def extract_invariants(*texts: str) -> list[str]:
                     or (end < len(segment) and _invariant_token_continuation(segment[end]))):
                 continue
             before, after = segment[:start].rstrip(), segment[end:].lstrip()
-            if ((before and before[-1] in "()[]{}+*/%&|^~!.><-=,?")
-                    or (after and after[0] in "()[]{}+*/%&|^><-=!?:,")):
+            if ((before and before[-1] in "()[]{}+*/%&|^~!.><-=,?\\")
+                    or (after and after[0] in "()[]{}+*/%&|^><-=!?:,\\")):
                 continue
             if ((before and _invariant_math_operator(before[-1]))
                     or (after and _invariant_math_operator(after[0]))):
