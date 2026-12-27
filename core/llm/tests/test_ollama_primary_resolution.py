@@ -50,6 +50,8 @@ def _isolated_env(monkeypatch, tmp_path):
                 "MISTRAL_API_KEY",
                 "AWS_BEARER_TOKEN_BEDROCK",
                 "AWS_PROFILE",
+                "RAPTOR_BEDROCK_MODEL",
+                "RAPTOR_BEDROCK_PROFILE",
                 "RAPTOR_CONFIG",
             ):
                 monkeypatch.delenv(var, raising=False)
@@ -117,6 +119,7 @@ class TestOllamaConfigPrimary:
         assert picked.max_context == 60000
         assert picked.max_tokens == 8192
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_first_roleless_ollama_entry_wins(self, tmp_path, monkeypatch):
         """File order decides: the FIRST eligible Ollama entry is primary,
         later eligible entries are not."""
@@ -132,6 +135,7 @@ class TestOllamaConfigPrimary:
         assert picked is not None
         assert picked.model_name == "local-primary"
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_ollama_auxiliary_role_not_primary(self, tmp_path, monkeypatch):
         """An Ollama entry with an auxiliary role (judge) is NOT selected
         as primary — it falls through to autodetect."""
@@ -147,6 +151,7 @@ class TestOllamaConfigPrimary:
         assert picked is not None
         assert picked.model_name == "autodetected-model:latest"
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_ollama_analysis_role_is_primary(self, tmp_path, monkeypatch):
         """An explicit analysis/code role is primary-eligible (matches the
         Bedrock hook's eligibility set)."""
@@ -161,6 +166,7 @@ class TestOllamaConfigPrimary:
         assert picked is not None
         assert picked.model_name == "local-primary"
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_cloud_thinking_model_still_wins_over_ollama(self, tmp_path, monkeypatch):
         """Step 2 (cloud thinking model) precedes Step 2c: a matching cloud
         entry still beats a role-less Ollama entry."""
@@ -186,6 +192,7 @@ class TestOllamaConfigPrimary:
         )
         assert _entry_auth_resolvable(mc) is True
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_ollama_entry_zero_cost(self, tmp_path, monkeypatch):
         """A config-file Ollama entry with an unknown model name gets
         cost_per_1k_tokens=0.0, not the cloud fallback rate."""
@@ -200,6 +207,7 @@ class TestOllamaConfigPrimary:
         assert picked is not None
         assert picked.cost_per_1k_tokens == 0.0
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_offline_skips_ollama_primary(self, tmp_path, monkeypatch):
         """offline=True skips Step 2c (Ollama is a network-probing provider),
         matching how Steps 1/3 skip it."""
@@ -230,6 +238,7 @@ class TestClaudeCodeConfigPrimary:
 
     @pytest.mark.parametrize("role", [None, "analysis", "code"])
     @pytest.mark.parametrize("provider", ["claudecode", "claudecode-resumable"])
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_claudecode_entry_beats_autodetected_ollama(
         self, tmp_path, monkeypatch, role, provider,
     ):
@@ -245,6 +254,7 @@ class TestClaudeCodeConfigPrimary:
         assert picked is not None
         assert picked.provider == provider
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_fallback_role_claudecode_does_not_become_primary(
         self, tmp_path, monkeypatch,
     ):
@@ -260,6 +270,7 @@ class TestClaudeCodeConfigPrimary:
         assert picked.provider == "ollama"
         assert picked.model_name == "qwen3:8b"
 
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_prefer_set_skips_claudecode_primary(
         self, tmp_path, monkeypatch,
     ):
