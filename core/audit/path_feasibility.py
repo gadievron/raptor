@@ -142,8 +142,33 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
         if text[left].isspace():
             left -= 1
         elif text[left] == "(":
+            if left > 0 and text[left - 1] in ")]":
+                return False
+            prefix_end = left
+            while prefix_end > 0 and text[prefix_end - 1].isspace():
+                prefix_end -= 1
+            prefix_start = prefix_end
+            while prefix_start > 0 and (
+                text[prefix_start - 1].isalnum() or text[prefix_start - 1] == "_"
+            ):
+                prefix_start -= 1
+            prefix = text[prefix_start:prefix_end].lower()
+            if prefix == "that":
+                previous_end = prefix_start
+                while previous_end > 0 and text[previous_end - 1].isspace():
+                    previous_end -= 1
+                previous_start = previous_end
+                while previous_start > 0 and text[previous_start - 1].isalpha():
+                    previous_start -= 1
+                if text[previous_start:previous_end].lower() == "provided":
+                    prefix = "provided that"
+                    prefix_start = previous_start
+            if prefix and prefix not in {"if", "when", "where", "assuming", "provided that"}:
+                if prefix_end == left:
+                    return False
+                prefix_start = left
             wrappers += 1
-            left -= 1
+            left = prefix_start - 1
         else:
             break
     if left >= 0 and text[left] in ".:<>!=~?+-*/%&|^[":
