@@ -55,6 +55,7 @@ The `+` separator in multi-identifier mode triggers correlation — the LLM exam
 7. **Findings need concrete evidence.** A finding must cite: the vulnerable code (file:line), what assumption is violated, and the tool output that confirms it. No "this could be dangerous if..."
 8. **Checker synthesis for patterns.** When a confirmed finding suggests a repeatable pattern (e.g., "unchecked return used as index"), generate a codebase-wide Semgrep or Coccinelle rule and run it. One hypothesis → sweep the whole codebase.
 9. **Run lifecycle.** Start with `raptor-run-lifecycle start`, end with `raptor-run-lifecycle complete`. On failure: `raptor-run-lifecycle fail`.
+   - **Before the first review**, run `libexec/raptor-audit register --check`. If it exits non-zero, `record` will refuse every result: stop and show the operator the message. Do not run `register` yourself, and do not continue reviewing without a working `record`.
 10. **Do NOT narrate gate compliance.** Only show substantive work — the hypothesis, the tool, the result. No "I am now following EXEC rule 2..."
 
 ## [GATES] Must-Pass Gates

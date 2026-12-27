@@ -56,6 +56,29 @@ Use the examples below to choose a scope and budget.
 /audit /path/to/code --model claude-opus-4-7 --model gpt-5 --adversarial
 ```
 
+### One-time journal registration (Linux)
+
+In-session reviews save each result with `raptor-audit record`. On Linux that
+command works only after the account has registered where its journal lives.
+Run this once, from the RAPTOR directory in your own terminal:
+
+```bash
+_RAPTOR_TRUSTED=1 libexec/raptor-audit register
+```
+
+It creates `~/.config/raptor/journal-owner.json` (mode 0600) and, if missing,
+the journal key in `~/.local/share/raptor`. The home directory comes from the
+system account file, not `HOME`. The registration stops a changed environment
+variable from pointing `record` at a different journal key.
+
+- If you set `XDG_DATA_HOME`, name it: `register --data-home "$XDG_DATA_HOME"`.
+  Later sessions must keep the same value.
+- `register --check` verifies the registration and creates nothing.
+- An existing registration is never replaced. To move the journal, remove the
+  file yourself and register again.
+- `~/.config/raptor` must have mode 0700; the command reports it but does not
+  change permissions.
+
 ### Flags
 
 Use the command help for the complete flag reference and current defaults:

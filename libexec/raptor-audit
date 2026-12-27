@@ -10,6 +10,7 @@ Subcommands:
     context  — assemble context slice for one function
     sweep    — log a tool-grounded check (semgrep/coccinelle/codeql/smt/compilation)
     record   — append a review-journal entry + audit-log event (enforces G1-G5 gates)
+    register — one-time Linux setup: register where this account's journal lives
     rules    — manage synthesized checker rules (Mode 2: save/list/run)
     report   — generate final summary
     feedback — import /validate results into the review journal
@@ -3112,6 +3113,34 @@ def _journal_reindex(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_register(args: argparse.Namespace) -> int:
+    """Register (or --check) the journal root that ``record`` requires."""
+    if sys.platform != "linux":
+        print("register: not needed on this platform")
+        return 0
+    from core.startup.journal_registration import check_registration, register_journal_root
+    try:
+        if args.check:
+            root, state = check_registration(), "registered"
+        else:
+            root, created = register_journal_root(args.data_home)
+            state = "registered now" if created else "already registered"
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"ERROR: journal root not usable: {sanitise_for_terminal(str(error), max_len=500)}",
+              file=sys.stderr)
+        if args.check and isinstance(error, FileNotFoundError):
+            print(_REGISTER_HINT, file=sys.stderr)
+        return 1
+    print(f"journal root {state}: {sanitise_for_terminal(root, max_len=500)}")
+    return 0
+
+
+_REGISTER_HINT = (
+    "`record` needs a one-time journal registration for this account. The operator "
+    "should run:\n  _RAPTOR_TRUSTED=1 libexec/raptor-audit register"
+)
+
+
 def cmd_journal(args: argparse.Namespace) -> int:
     """Journal maintenance. ``journal compact <out-dir>`` atomically
     rewrites the run's review journal without its duplicate
@@ -5036,6 +5065,18 @@ def main() -> int:
                         help="Annotations directory (default: $OUT/annotations)")
     p_ctx.add_argument("--json", action="store_true")
 
+    # register
+    p_register = sub.add_parser(
+        "register",
+        help="One-time Linux setup: register where this account's journal lives")
+    p_register_mode = p_register.add_mutually_exclusive_group()
+    p_register_mode.add_argument(
+        "--data-home", default=None,
+        help="Custom data home; must equal XDG_DATA_HOME "
+             "(default: ~/.local/share of the account)")
+    p_register_mode.add_argument("--check", action="store_true",
+                                 help="Only verify; create nothing")
+
     # record
     p_rec = sub.add_parser("record", help="Record a function review")
     p_rec.add_argument("--out", required=True)
@@ -5799,6 +5840,7 @@ def main() -> int:
         from core.startup.journal_owner import (
             select_original_record_owner, require_original_record_source_preconditions,
         )
+        selected_root = None
         try:
             with original_journal_invocation():
                 selected_root = select_original_record_owner()
@@ -5814,6 +5856,8 @@ def main() -> int:
             raise
         except (OSError, RuntimeError, ValueError) as error:
             print(f"ERROR: {sanitise_for_terminal(str(error), max_len=500)}", file=sys.stderr)
+            if selected_root is None and isinstance(error, FileNotFoundError):
+                print(f"NOT RECORDED. {_REGISTER_HINT}", file=sys.stderr)
             return 1
     return _dispatch_original_parsed_audit(args, parser)
 
@@ -5858,6 +5902,7 @@ def _dispatch_original_parsed_audit(args, parser, *, expected_data_home=None):
         "gaps": cmd_gaps,
         "context": cmd_context,
         "record": cmd_record,
+        "register": cmd_register,
         "sweep": cmd_sweep,
         "rules": cmd_rules,
         "report": cmd_report,
