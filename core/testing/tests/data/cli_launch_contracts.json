@@ -1378,7 +1378,8 @@
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
     ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
-    ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904"
+    ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904",
+    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471"
   },
   "sites": [
     {
@@ -55188,6 +55189,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Exercise the exact host-native setup shell using owned signed-apt, Git, configure, make and Spatch stand-ins. Refuse pin, prerequisite and reporting-canary failures before publishing the tool path; never invoke real installation, compilation or native tooling."
+    },
+    {
+      "path": "core/sandbox/tests/test_host_tmpdir_grant_drop.py",
+      "scope": "TestMountLaneTempEnv.test_child_can_use_temp_dir_and_host_dir_stays_unwritten",
+      "signature": "8e288f4360417f1e061f18206f48f298f89fb5858b60a5fded59d2af2c1f2145",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own an isolated standalone child environment with explicit absent config and unbranded temp directory; bounded subprocess exercises mount-lane temporary storage without writing host temp state."
+    },
+    {
+      "path": "core/sandbox/tests/test_host_tmpdir_grant_drop.py",
+      "scope": "TestMountLaneTempEnv.test_child_can_use_temp_dir_and_host_dir_stays_unwritten",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own an isolated standalone child environment with explicit absent config and unbranded temp directory; bounded subprocess exercises mount-lane temporary storage without writing host temp state."
     }
   ],
   "shell_routers": {

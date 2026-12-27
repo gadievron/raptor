@@ -1438,6 +1438,33 @@ def _subid_range(path: str, user: str, numeric_id: str) -> tuple[int, int] | Non
     return None
 
 
+def _mount_lane_temp_env(env: dict, *, writable_paths: list,
+                         target: str | None, output: str | None,
+                         rootfs: str | None) -> dict:
+    """Point temp variables the mount tree does not serve at ``/tmp``.
+
+    A host TMPDIR outside ``/tmp`` is not bind-mounted, so a child that
+    inherits the variable is steered to a directory that does not exist
+    after pivot_root and every tempfile-using tool fails. The child's
+    private tmpfs is at ``/tmp``. Values under ``/tmp`` stay (mount setup
+    re-creates them), as do values inside a writable path that survives
+    :func:`_drop_host_tmpdir_grants`. No host path is granted here.
+    """
+    served = ["/tmp", *_drop_host_tmpdir_grants(
+        list(writable_paths), target=target, output=output, rootfs=rootfs)]
+    served = [os.path.realpath(path) for path in served]
+    stale = {}
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        value = env.get(name)
+        if not value:
+            continue
+        real = os.path.realpath(value)
+        if not any(real == path or real.startswith(path.rstrip("/") + "/")
+                   for path in served):
+            stale[name] = "/tmp"
+    return {**env, **stale} if stale else env
+
+
 def _drop_host_tmpdir_grants(
     writable: list[str],
     target: str | None,
@@ -1462,10 +1489,9 @@ def _drop_host_tmpdir_grants(
     env is served inside the tmpfs for the shapes that matter —
     branded TMPDIR values are rewritten out of the target-bound env,
     unbranded /tmp-rooted ones are re-created inside the private /tmp
-    (mount_ns step 7b). An UNBRANDED TMPDIR outside /tmp passes
-    through to a path that does not exist in the mount view — a
-    pre-existing residual of the temp-env staging, unchanged by this
-    filter. Entries that are also the bind-mounted target/output/
+    (mount_ns step 7b), and an UNBRANDED TMPDIR outside /tmp is
+    re-pointed at the private /tmp by ``_mount_lane_temp_env``.
+    Entries that are also the bind-mounted target/output/
     rootfs are kept — those exist post-pivot by construction, and
     removing them would revoke a caller-requested write surface. The
     LITERAL ``/tmp`` entry is always kept: on hosts where /tmp itself

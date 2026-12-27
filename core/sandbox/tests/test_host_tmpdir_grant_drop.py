@@ -12,19 +12,24 @@ build-failure summaries) misattributed it as the tool failing.
 from contextlib import contextmanager
 import errno
 import os
+from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 
 import pytest
 
-from core.sandbox._spawn import _drop_host_tmpdir_grants
+from core.sandbox._spawn import _drop_host_tmpdir_grants, _mount_lane_temp_env
 
 
 from core.sandbox import _spawn
 from core.testing.module_bindings import mock_module_attribute
+from core.testing.standalone_cli import standalone_cli_env
 from core.testing.state_isolation import pin_user_state_dirs
 
+
+_REPO = Path(__file__).resolve().parents[3]
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns / Landlock are Linux-only",
@@ -39,12 +44,12 @@ def _user_state_in_tmp(tmp_path):
 
 
 @contextmanager
-def _outside_tmp_workspace():
+def _outside_tmp_workspace(prefix="raptor-host-tmp-"):
     # These contracts specifically need a host path outside /tmp: that
     # baseline grant would otherwise mask an incorrectly revoked grant.
     # Probe by acquiring owned state, not by trusting access/mode checks.
     try:
-        owned = tempfile.TemporaryDirectory(prefix="raptor-host-tmp-", dir="/var/tmp")
+        owned = tempfile.TemporaryDirectory(prefix=prefix, dir="/var/tmp")
     except OSError as exc:
         if exc.errno not in (errno.EROFS, errno.EACCES, errno.EPERM, errno.ENOENT):
             raise
@@ -93,6 +98,72 @@ class TestDropHostTmpdirGrants(unittest.TestCase):
         result = _drop_host_tmpdir_grants(
             writable, target=None, output="/out/run", rootfs=None)
         self.assertEqual(result, [nested])
+
+
+class TestMountLaneTempEnv:
+    """The mount lane never steers a child at an unserved temp dir."""
+
+    @pytest.fixture
+    def host_tmp(self, monkeypatch):
+        with _outside_tmp_workspace() as workspace:
+            monkeypatch.setattr(tempfile, "tempdir", workspace)
+            yield workspace
+
+    def _env(self, value, host_tmp, output="/out/run"):
+        env = {"TMPDIR": value, "TEMP": value, "TMP": value, "KEEP": "1"}
+        return env, _mount_lane_temp_env(
+            env, writable_paths=[host_tmp, "/dev/shm", "/tmp", output],
+            target="/src/repo", output=output, rootfs=None)
+
+    def test_unserved_host_tmpdir_becomes_private_tmp(self, host_tmp):
+        before, after = self._env(host_tmp, host_tmp)
+        assert after == {"TMPDIR": "/tmp", "TEMP": "/tmp", "TMP": "/tmp", "KEEP": "1"}
+        assert before["TMPDIR"] == host_tmp
+
+    @pytest.mark.parametrize("value", ["/tmp", "/tmp/nested", "/out/run/scratch", ""])
+    def test_served_or_empty_value_is_kept(self, host_tmp, value):
+        before, after = self._env(value, host_tmp)
+        assert after == before
+
+    def test_sibling_prefix_is_not_served(self, host_tmp):
+        _, after = self._env("/out/run-other", host_tmp)
+        assert after["TMPDIR"] == "/tmp"
+
+    @pytest.mark.linux_native
+    @pytest.mark.parametrize("restrict_reads", [False, True])
+    def test_child_can_use_temp_dir_and_host_dir_stays_unwritten(
+            self, restrict_reads):
+        from core.sandbox._spawn import mount_ns_available
+        from core.sandbox.landlock import check_landlock_available
+        if not mount_ns_available() or not check_landlock_available():
+            pytest.skip("mount-ns backend with Landlock unavailable")
+        # Launches seal process-wide key state, and a models config rightly
+        # refuses unrestricted reads: use a fresh process without a config.
+        script = (
+            "import sys\n"
+            "from core.sandbox import sandbox\n"
+            "with sandbox(block_network=True, target=sys.argv[1], output=sys.argv[1],\n"
+            "             restrict_reads=sys.argv[2] == 'True') as run:\n"
+            "    done = run(['sh', '-c', 'f=$(mktemp) && echo \"made:$f\"'],\n"
+            "               capture_output=True, text=True)\n"
+            "sys.stderr.write(done.stderr)\n"
+            "print(done.stdout, end='')\n"
+            "sys.exit(done.returncode)\n")
+        # The name must stay unbranded: sandbox() already re-points temp dirs
+        # that name the framework, which would hide the defect. Keep the
+        # child's home elsewhere too, so nothing creates host_tmp in the view.
+        with (_outside_tmp_workspace("custom-tmp-") as host_tmp,
+              _outside_tmp_workspace() as workspace, standalone_cli_env() as env):
+            env.update(TMPDIR=host_tmp, TEMP=host_tmp, TMP=host_tmp,
+                       RAPTOR_CONFIG=os.path.join(workspace, "absent-models.json"),
+                       PYTHONPATH=str(_REPO))
+            result = subprocess.run(
+                [sys.executable, "-c", script, workspace, str(restrict_reads)],
+                cwd=_REPO, env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=120)
+            assert result.returncode == 0, result.stderr
+            assert result.stdout.startswith("made:/")
+            assert not [name for name in os.listdir(host_tmp) if name.startswith("tmp.")]
 
 
 class TestMountNsChildStderrClean(unittest.TestCase):

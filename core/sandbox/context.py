@@ -6966,6 +6966,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                             else v)
                                         for k, v in _call_env.items()
                                     }
+                            if not skip_mount and not exclude_tmp_baseline:
+                                # Mountless lanes grant the host temp dir
+                                # and must keep naming it.
+                                _call_env = _spawn_mod._mount_lane_temp_env(
+                                    _call_env, writable_paths=_call_writable,
+                                    target=target, output=output, rootfs=rootfs)
                             _explicit_codec = (kwargs.get("encoding") is not None
                                                or kwargs.get("errors") is not None)
                             _enter_original_context_native_dispatch()
