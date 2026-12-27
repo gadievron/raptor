@@ -140,8 +140,10 @@ def test_failed_heartbeat_publication_preserves_previous_payload(tmp_path, monke
 
 @pytest.mark.parametrize("field", ["done", "total", "detail", "phase"])
 def test_bad_diagnostic_payload_disables_once_without_allocating(tmp_path, files, field, caplog):
+    diagnostic_root = tmp_path / "diagnostic-output"
+    diagnostic_root.mkdir()
     created, _ = files
-    writer = heartbeat.Heartbeat(tmp_path, "phase")
+    writer = heartbeat.Heartbeat(diagnostic_root, "phase")
     kwargs = {field: object()}
     if field == "phase":
         writer.phase = kwargs.pop("phase")
@@ -149,7 +151,7 @@ def test_bad_diagnostic_payload_disables_once_without_allocating(tmp_path, files
     writer.beat(done=2)
     assert writer._failed
     assert not created
-    assert not list(tmp_path.iterdir())
+    assert not list(diagnostic_root.iterdir())
     assert sum("heartbeat write" in record.getMessage() for record in caplog.records) == 1
 
 
