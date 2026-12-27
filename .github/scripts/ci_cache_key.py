@@ -23,6 +23,7 @@ def digest(value) -> str:
 
 def host_identity() -> dict:
     system = platform.system()
+    release: dict[str, str] | dict[str, tuple[str, str, str, str]]
     if system == 'Linux':
         release = platform.freedesktop_os_release()
         release = {key: release.get(key, '') for key in ('ID', 'VERSION_ID')}
@@ -49,7 +50,7 @@ def venv_key(repo: Path, host: dict, interpreter: dict, *, prefix: str = 'venv',
         raise ValueError('invalid venv cache prefix')
     if install_method not in {'export', 'sync'}:
         raise ValueError('invalid venv install method')
-    files = {}
+    files: dict[str, str | None] = {}
     for name in VENV_INPUTS:
         path = repo / name
         if name in ('uv.lock', 'pyproject.toml') or path.exists():
