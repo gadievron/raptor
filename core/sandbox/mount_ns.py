@@ -169,6 +169,7 @@ class ExtraRoBindError(OSError):
     """
 
 if TYPE_CHECKING:
+    from ._protected_paths import HiddenConfig
     # Avoid runtime circular import: fingerprint.apply_overlay imports
     # _mount + MS_BIND from this module, so we keep the Persona
     # annotation as a forward reference and import apply_overlay
@@ -1274,6 +1275,67 @@ def _mask_protected_read_files(root: str, paths: Iterable[str],
         )
 
 
+class HiddenConfigError(OSError):
+    """A file that must be hidden is still visible. The target must not run."""
+
+
+def cover_config(path: str, identity: tuple[int, int], root: str = "") -> None:
+    """Hide a file or directory from the child, in its own mount namespace.
+
+    ``root`` is the private root being built, or empty for a child that keeps
+    the host's view. Runs before Landlock, which denies mounts. A path that is
+    absent below a private root is hidden already. Every other failure raises.
+
+    A target with CAP_SYS_ADMIN in this user namespace could remove the cover,
+    so ``drop_mount_capabilities`` must follow before exec.
+    """
+    place = f"{root}{path}"
+    try:
+        working_directory = None if root else os.getcwd()
+        try:
+            descriptor = os.open(place, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except FileNotFoundError:
+            if root:
+                return
+            raise
+        try:
+            info = os.fstat(descriptor)
+            if (info.st_dev, info.st_ino) != identity:
+                raise OSError(errno.ESTALE, "it was replaced")
+            if stat_module.S_ISDIR(info.st_mode):
+                _mount("tmpfs", f"/proc/self/fd/{descriptor}", "tmpfs",
+                       MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=555")
+            else:
+                _mount("/dev/null", f"/proc/self/fd/{descriptor}", None, MS_BIND)
+        finally:
+            os.close(descriptor)
+        info = os.stat(place)
+        if (info.st_dev, info.st_ino) == identity:
+            raise OSError(_EACCES, "it is still visible")
+        # A process already inside the directory is still beneath the cover.
+        if working_directory is not None:
+            os.chdir(working_directory)
+    except OSError as error:
+        raise HiddenConfigError(
+            error.errno, f"the old LiteLLM config cannot be hidden: {error.strerror}"
+        ) from error
+
+
+def drop_mount_capabilities(prctl) -> None:
+    """Make the next exec unable to change this mount namespace.
+
+    A target mapped to uid 0 regains every capability that is still in the
+    bounding set. Without CAP_SYS_ADMIN it can only mount in a new user
+    namespace, and there the kernel locks the mounts it inherited. Without
+    CAP_SYS_PTRACE it cannot take over a helper that still has CAP_SYS_ADMIN.
+    """
+    for capability in (21, 19):  # CAP_SYS_ADMIN, CAP_SYS_PTRACE
+        if prctl(24, capability, 0, 0, 0) != 0:  # PR_CAPBSET_DROP
+            raise OSError(ctypes.get_errno(), "capability cannot be dropped")
+    if prctl(47, 4, 0, 0, 0) != 0:  # PR_CAP_AMBIENT_CLEAR_ALL
+        raise OSError(ctypes.get_errno(), "ambient capabilities cannot be cleared")
+
+
 def setup_mount_ns(target: str | None, output: str | None,
                    extra_ro_paths: Iterable[str] | None = None,
                    extra_rw_paths: Iterable[str] | None = None,
@@ -1289,7 +1351,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                    protected_read_paths: Iterable[str] | None = None,
                    fresh_netns: bool = False,
                    protected_key_view: bool = False,
-                   persona_source_stamps: dict[str, tuple[int, ...]] | None = None) -> None:
+                   persona_source_stamps: dict[str, tuple[int, ...]] | None = None,
+                   hidden_config: "HiddenConfig | None" = None) -> None:
     """Establish pivot_root'd tmpfs sandbox root.
 
     `fresh_netns`: the caller unshared a NEW network namespace for
@@ -1666,6 +1729,10 @@ def setup_mount_ns(target: str | None, output: str | None,
     }
 
     protected_read_paths = tuple(protected_read_paths or ())
+    _models_config_paths = protected_read_paths
+    if hidden_config is not None:
+        # Also refuses caller binds at or below the hidden file.
+        protected_read_paths += (hidden_config.file,)
 
     # Normalise + classify the caller's extra read-only paths into an
     # ordered mount plan (path, pinned_fd, is_dir, is_file). Each check
@@ -2520,10 +2587,18 @@ def setup_mount_ns(target: str | None, output: str | None,
                     and _config_destination.startswith("/")
                     and isinstance(_config_source, str)):
                 _config_bindings.append((os.path.realpath(_config_source), _config_destination))
-        _mask_protected_read_files(
-            root, _protected_read_views(protected_read_paths, _config_bindings),
-            **({"required": True} if protected_key_view else {}),
-        )
+        if _models_config_paths:
+            _mask_protected_read_files(
+                root, _protected_read_views(_models_config_paths, _config_bindings),
+                **({"required": True} if protected_key_view else {}),
+            )
+        if hidden_config is not None:
+            for _view in _protected_read_views((hidden_config.cover,), _config_bindings):
+                cover_config(_view, hidden_config.cover_identity, root)
+            if hidden_config.cover != hidden_config.file:
+                # A view of the file alone, for example from an overlay.
+                for _view in _protected_read_views((hidden_config.file,), _config_bindings):
+                    cover_config(_view, hidden_config.file_identity, root)
 
     # 9. pivot_root. put_old must be a directory INSIDE new_root.
     # Last pre-pivot marker: the trace file lives on a HOST path, so

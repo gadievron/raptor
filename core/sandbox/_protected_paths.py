@@ -6,6 +6,7 @@ import logging
 import os
 import stat
 import subprocess
+from dataclasses import dataclass
 
 
 def require_key_descriptor_exclusion(descriptors, identities) -> None:
@@ -172,6 +173,106 @@ def models_config_read_paths() -> tuple[str, ...]:
         )
         return ()
     return tuple(dict.fromkeys((lexical, resolved)))
+
+
+@dataclass(frozen=True)
+class HiddenConfig:
+    """An existing secret file, and what to cover to hide it from a child."""
+
+    file: str  # resolved path
+    file_identity: tuple[int, int]
+    cover: str  # the file, or the directory that exists only to hold it
+    cover_identity: tuple[int, int]
+    identities: frozenset[tuple[int, int]]  # the file and its ancestors
+
+
+def legacy_config_to_hide() -> HiddenConfig | None:
+    """The old LiteLLM config, for as long as it exists.
+
+    It can hold provider keys, and unlike a models.json it does not put a
+    launch under key protection: people keep the file for other tools, and
+    that must not make their launches refuse. It is read by nobody here.
+
+    The whole ``litellm`` directory is covered when the file really is in it.
+    Saving a file by renaming a new one over it removes a cover on the file
+    itself, in every mount namespace. The directory's cover stays.
+    """
+    from core.llm.litellm_migration import legacy_config_path
+    from .errors import SandboxSetupError
+
+    try:
+        path = legacy_config_path()
+        file = os.path.realpath(path)
+        info = os.stat(file)
+        if not stat.S_ISREG(info.st_mode):
+            return None
+        parent = os.path.dirname(file)
+        cover = parent if parent == os.path.realpath(path.parent) else file
+        ancestors = []
+        step = file
+        while step != os.path.dirname(step):
+            step = os.path.dirname(step)
+            ancestors.append(os.stat(step))
+        cover_info = os.stat(cover)
+    except (FileNotFoundError, NotADirectoryError, RuntimeError):
+        return None  # No such file, or no home directory.
+    except OSError as error:
+        raise SandboxSetupError(
+            "the old LiteLLM config cannot be checked",
+            f"make {path} accessible to you, or delete it") from error
+    return HiddenConfig(
+        file=file, file_identity=(info.st_dev, info.st_ino), cover=cover,
+        cover_identity=(cover_info.st_dev, cover_info.st_ino),
+        identities=frozenset((item.st_dev, item.st_ino) for item in (info, *ancestors)))
+
+
+def require_hidden_config_descriptors(hidden: HiddenConfig, stdin, stdout, stderr,
+                                      pass_fds) -> None:
+    """Refuse to pass a child an open file that leads around the cover.
+
+    A descriptor keeps the parent's view of the filesystem. One for the file,
+    or for a directory above it, would still reach the contents.
+    """
+    from .errors import SandboxSetupError
+
+    streams = [number if stream is None else stream
+               for number, stream in enumerate((stdin, stdout, stderr))]
+    for value in (*streams, *(pass_fds or ())):
+        try:
+            descriptor = value if isinstance(value, int) else value.fileno()
+            if descriptor < 0:
+                continue  # PIPE, DEVNULL and STDOUT.
+            info = os.fstat(descriptor)
+        except (AttributeError, OSError, ValueError):
+            continue  # Not open: the launch itself reports that.
+        if (info.st_dev, info.st_ino) in hidden.identities:
+            raise SandboxSetupError(
+                "an open file passed to the child would expose the old LiteLLM config",
+                "close it, or do not pass it to the child")
+
+
+def report_exposed_legacy_config(hidden: HiddenConfig | None, reason: str,
+                                 read_grants=None) -> bool:
+    """Whether a launch without a cover leaves the file readable; warn once.
+
+    ``read_grants`` is the read allowlist the kernel enforces on the child, or
+    None when there is none.
+    """
+    if hidden is None:
+        return False
+    if read_grants is not None:
+        roots = [os.path.realpath(grant) for grant in read_grants if grant]
+        if not any(os.path.commonpath((root, hidden.file)) == root for root in roots):
+            return False
+    from . import state
+    from core.security.log_sanitisation import escape_nonprintable
+
+    if state.warn_once("_legacy_config_exposed_warned"):
+        logging.getLogger(__name__).warning(
+            "Sandbox: programs started here can read the old LiteLLM config %s: "
+            "%s. Migrate it (raptor migrate-config), then delete it.",
+            escape_nonprintable(hidden.file), reason)
+    return True
 
 
 def key_protected_exec_environment(environment):

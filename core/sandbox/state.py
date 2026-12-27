@@ -259,6 +259,7 @@ _seccomp_arch_missing_warned = False
 # loud once-per-process notice for the default run()/sandbox() paths.
 _seccomp_filter_lost_warned = False
 _mount_unavailable_warned = False
+_legacy_config_exposed_warned = False
 _ptrace_unavailable_warned = False
 # Set once when check_unshare_engages returns None (the probe couldn't RUN —
 # transient load) and the gate proceeds leniently instead of failing loud.

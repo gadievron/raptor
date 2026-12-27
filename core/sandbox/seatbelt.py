@@ -579,6 +579,18 @@ def build_profile(*,
             f"(deny file-write* (subpath {_quote_sbpl(ev_real)}))"
         )
 
+    # --- The old LiteLLM config, hidden from every launch while it exists ---
+    # Path rules can be sidestepped by a rename, so neither the file nor a
+    # directory above it may be renamed either.
+    from ._protected_paths import legacy_config_to_hide
+    hidden = legacy_config_to_hide()
+    if hidden is not None:
+        parts.append(f"(deny file-read-data (subpath {_quote_sbpl(hidden.cover)}))")
+        step = hidden.file
+        while step != os.path.dirname(step):
+            parts.append(f"(deny file-write* (literal {_quote_sbpl(step)}))")
+            step = os.path.dirname(step)
+
     # --- Filesystem read restriction (only when explicitly requested) ---
     if restrict_reads:
         from ._protected_paths import models_config_read_paths

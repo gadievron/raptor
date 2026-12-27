@@ -386,6 +386,11 @@ Claude Code instead. Do one of these:
 
 Deleting the old file does not undo an earlier exposure of the keys in it.
 
+While the old file exists, sandboxed programs on Linux see an empty
+`~/.config/litellm` folder, whether or not `models.json` exists. Where the host
+allows no private mounts, or with `--sandbox none`, RAPTOR cannot hide the file.
+It then warns once and sets `legacy_config_exposed` in `sandbox_info`.
+
 ```json
 {
   "models": [

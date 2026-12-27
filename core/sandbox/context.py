@@ -6251,6 +6251,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # check result.sandbox_info["mount_ns_degraded"] instead of
         # scraping stderr warnings.
         _mount_ns_degraded = None
+        # Whether this call could not hide the old LiteLLM config.
+        _legacy_config_exposed = False
         # The original backend failure when the demotion came via the
         # mid-setup spawn EXCEPTION ladder (the environmental except arm
         # below) or a synthesised carrier when it came via a status-byte
@@ -7270,6 +7272,18 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         # tolerance bounds a mountless spawn at the
                         # ported ns-only tier.
                         if _spawn_without_mount:
+                            from .probes import check_mount_available
+                            if not check_mount_available():
+                                from ._protected_paths import (
+                                    legacy_config_to_hide,
+                                    report_exposed_legacy_config,
+                                )
+                                _legacy_config_exposed = report_exposed_legacy_config(
+                                    legacy_config_to_hide(),
+                                    "this host does not allow private mounts",
+                                    (*(_spawn_readable or ()), *(writable_paths or ()))
+                                    if _spawn_restrict_reads and landlock_available
+                                    else None)
                             if (_b_fallback_reason
                                     and "previously failed mount-ns"
                                     in _b_fallback_reason):
@@ -8314,6 +8328,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 except _errors.SandboxFloorError as _floor_exc:
                     _note_floor_refusal(_floor_exc)
                     raise
+                # No private mounts on this lane: report, do not hide.
+                from ._protected_paths import (
+                    legacy_config_to_hide, report_exposed_legacy_config,
+                )
+                _legacy_config_exposed = report_exposed_legacy_config(
+                    legacy_config_to_hide(),
+                    "this launch has no private mounts",
+                    (*(_preexec_readable or ()), *(writable_paths or ()))
+                    if restrict_reads and landlock_available
+                    and use_sandbox else None)
                 # Landlock recheck (fail-closed). The construction-
                 # time "confinement requested but Landlock
                 # unavailable" refusal only runs when the mount
@@ -9341,6 +9365,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             except Exception:  # noqa: BLE001 — best-effort telemetry posture
                 logger.debug("cli-disable record failed",
                              exc_info=True)
+        if _legacy_config_exposed:
+            result.sandbox_info["legacy_config_exposed"] = True  # type: ignore[attr-defined]
         if _mount_ns_degraded:
             result.sandbox_info["mount_ns_degraded"] = _mount_ns_degraded  # type: ignore[attr-defined]
         if _rlimit_degraded_names:

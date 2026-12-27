@@ -99,7 +99,8 @@ from ._unix_scope import UnixScopeSupervisor as _UnixScopeSupervisor
 from .landlock import _make_landlock_preexec
 from .mount_ns import ExtraRoBindError as _ExtraRoBindError
 from .mount_ns import _ESTALE as _PIN_TAMPER_ERRNO
-from .mount_ns import setup_mount_ns
+from .mount_ns import HiddenConfigError as _HiddenConfigError
+from .mount_ns import cover_config, drop_mount_capabilities, setup_mount_ns
 from .probes import _find_sandbox_binary
 from .seccomp import _make_seccomp_preexec
 
@@ -3120,6 +3121,25 @@ def run_sandboxed(
                 "no mount-namespace file mask"
             )
 
+    # The old LiteLLM config is hidden from every launch while it exists, with
+    # or without read restrictions, in this child's own mount namespace.
+    from ._protected_paths import (
+        legacy_config_to_hide, report_exposed_legacy_config,
+        require_hidden_config_descriptors,
+    )
+    _hidden_config = legacy_config_to_hide()
+    if _hidden_config is not None:
+        from .probes import check_mount_available
+        if ((target or output or rootfs) and not skip_mount_ns) or check_mount_available():
+            require_hidden_config_descriptors(
+                _hidden_config, stdin, stdout, stderr, pass_fds)
+        else:
+            report_exposed_legacy_config(
+                _hidden_config, "this host does not allow private mounts",
+                (*(readable_paths or ()), *(writable_paths or ()))
+                if restrict_reads and landlock_required else None)
+            _hidden_config = None
+
     # Validate before acquiring owners or allowing target execution.
     # Effective per-stream capture ceiling: callers that only consume
     # bounded tails (SandboxHandle.exec keeps kilobytes) request a
@@ -4748,6 +4768,7 @@ def run_sandboxed(
                                    src_fds=_bind_src_fds,
                                    persona_source_stamps=_persona_source_stamps,
                                    protected_read_paths=_protected_reads,
+                                   hidden_config=_hidden_config,
                                    fresh_netns=bool(
                                        ns_flags & CLONE_NEWNET),
                                    **({"protected_key_view": True}
@@ -4775,7 +4796,7 @@ def run_sandboxed(
                     if (_bind_src_fds
                             and _mnt_exc.errno == _PIN_TAMPER_ERRNO):
                         _status_step = b"P"
-                    elif isinstance(_mnt_exc, _ExtraRoBindError):
+                    elif isinstance(_mnt_exc, (_ExtraRoBindError, _HiddenConfigError)):
                         # Caller-named readable path failed its ro
                         # bind — fail-closed by contract ('C': the
                         # parent refuses loudly; the 'M' degrade path
@@ -4796,6 +4817,11 @@ def run_sandboxed(
                         else:
                             with contextlib.suppress(OSError):
                                 os.close(_pin_fd)
+
+            elif _hidden_config is not None:
+                _status_step = b"C"
+                cover_config(
+                    _hidden_config.cover, _hidden_config.cover_identity)
 
             # Step 9.5 (fingerprint sanitisation): pin sched_setaffinity
             # to a mask of size persona.cpu_count. The persona's
@@ -5183,6 +5209,9 @@ def run_sandboxed(
                     _pid1_split_for_waiter(
                         _tgt_wstat_w if _tgt_wstat_w >= 0 else None,
                         attest_w=att_w)
+                if _hidden_config is not None:
+                    _status_step = b"C"
+                    drop_mount_capabilities(_parent_prctl)
                 if _key_exec_capability_drop is not None:
                     _status_step = b"L"
                     _key_exec_capability_drop()
