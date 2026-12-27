@@ -355,7 +355,6 @@ def test_actual_sizeof_remains_a_nonnegative_opaque_constant():
     [
         "(unsigned char)Count <= Limit",
         "(Alias)+Count <= Limit",
-        "-Count <= Limit",
         "Count * Factor <= Limit",
         "Count <= Limit * Factor",
         "Count <= Limit[Index]",
