@@ -150,7 +150,7 @@ class DomainVocabulary:
         (U12-F260), so anything that is not a plain identifier is
         rejected at construction, never spliced.
         """
-        if not domain_model:
+        if not isinstance(domain_model, dict) or not domain_model:
             return cls()
         pairs = domain_model.get("paired_operations", [])
         if not isinstance(pairs, (list, tuple)):
