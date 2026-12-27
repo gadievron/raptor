@@ -164,13 +164,16 @@ def _version_probe(semgrep_bin: str | None = None):
     binary = selected
     if binary is None:
         return None
-    runner = _default_sandbox_runner(Path.cwd(), "")
-    if runner is None:
-        return None
-    result = runner(
-        [str(Path(binary).absolute()), "--version", "--metrics", "off", "--disable-version-check"],
-        env=RaptorConfig.get_safe_env(), capture_output=True, text=True, timeout=15,
-    )
+    # A version query reads no source: scope it to an empty directory, never
+    # the caller's cwd, which can hold a protected config.
+    with tempfile.TemporaryDirectory(prefix="raptor-semgrep-version-") as empty:
+        runner = _default_sandbox_runner(Path(empty), "")
+        if runner is None:
+            return None
+        result = runner(
+            [str(Path(binary).absolute()), "--version", "--metrics", "off", "--disable-version-check"],
+            env=RaptorConfig.get_safe_env(), capture_output=True, text=True, timeout=15,
+        )
     if result.returncode:
         return None
     return ToolInfo(name=_SEMGREP_BIN, path=binary, returncode=result.returncode,
@@ -651,7 +654,7 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
                       (python_tool_paths(str(binary) if offline else cmd[0]) if cmd else []))
         # Local rules are outside target/output in common run_rule calls.
         # Declare the exact rule path; do not expose its parent directory.
-        if not needs_registry and Path(config).exists():
+        if config and not needs_registry and Path(config).exists():
             tool_paths.append(str(Path(config).absolute()))
         options = {k: v for k, v in kwargs.items() if k != "shell"}
         tool_paths.extend(options.pop("tool_paths", []) or [])
@@ -681,6 +684,10 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
                 env_caller_filtered=True,
                 output=output_dir if output_dir is not None else owned_output,
                 fake_home=True,
+                # Semgrep needs only the scan scope, rule and runtime; a
+                # models config refuses launches that can read more.
+                restrict_reads=True,
+                stdin=subprocess.DEVNULL,
                 tool_paths=list(dict.fromkeys(tool_paths)),
                 **net_kwargs,
                 **options,

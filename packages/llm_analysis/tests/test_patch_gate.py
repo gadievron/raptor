@@ -131,6 +131,7 @@ def _sandbox_available() -> bool:
                 block_network=True,
                 target=td,
                 output=td,
+                restrict_reads=True,
                 fake_home=True,
                 caller_label="patch-gate-test-probe",
                 env_caller_filtered=True,

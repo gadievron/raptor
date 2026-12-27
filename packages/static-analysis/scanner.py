@@ -749,8 +749,8 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
     """Execute a command in a network-isolated sandbox and return results.
 
     When `target` and `output` are supplied, Landlock is engaged — the
-    child may read anywhere (Landlock default) but may only write to
-    `output` and `/tmp`.
+    child may read only them, `readable_paths`, the tool's runtime and
+    system directories, and may only write to `output` and `/tmp`.
 
     Network policy:
       - Default (proxy_hosts=None): block_network=True at the user-ns
@@ -763,6 +763,8 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         narrower than plain block_network=False and strictly wider
         than block_network=True.
     """
+    from subprocess import DEVNULL
+
     from core.sandbox import run as sandbox_run
     net_kwargs: _ScannerSandboxNetworkKwargs = (
         {"use_egress_proxy": True, "proxy_hosts": list(proxy_hosts),
@@ -801,7 +803,7 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         # dirs + target/output only — no /home — so local rule
         # configs and --extra-config files were unreadable whenever
         # mount-ns engaged, and the pack failed. Name them on both
-        # channels: bind now, read-allow if reads ever restrict.
+        # channels: bind and read-allow.
         for _rp in readable_paths:
             if _rp not in tool_paths:
                 tool_paths.append(_rp)
@@ -828,6 +830,10 @@ def run(cmd, cwd=None, timeout=RaptorConfig.DEFAULT_TIMEOUT, env=None,
         capture_output=True,
         timeout=timeout,
         tool_paths=tool_paths or None,
+        # Every input is declared above, and a models config refuses
+        # launches that can read more. No terminal stdin for the same reason.
+        restrict_reads=True,
+        stdin=DEVNULL,
         **sandbox_kwargs,
         **net_kwargs,
     )
@@ -1067,12 +1073,9 @@ def run_single_semgrep(
         # agnostic — fires even under ``--sandbox none``.
         #
         # ``readable_paths``: the caller's ``--extra-config`` rule paths
-        # are passed here as well as in the semgrep argv. Today the
-        # scanner's Landlock policy is read-wide (``restrict_reads=False``
-        # — semgrep is a RAPTOR-chosen trusted tool) so this is a no-op,
-        # but future-proofs against a flip to read-restricted: an operator
-        # ``--extra-config /home/me/rules.yml`` would otherwise be denied
-        # at sandbox-read time.
+        # are passed here as well as in the semgrep argv. The scan is
+        # read-restricted, so an operator ``--extra-config
+        # /home/me/rules.yml`` would otherwise be denied at read time.
         # Local rule-directory packs reference a filesystem config
         # (engine/semgrep/rules/<category>). Under mount-ns the child
         # only sees the standard bind tree plus target/output — an

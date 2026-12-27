@@ -655,15 +655,21 @@ def _import_sandbox_run() -> Callable | None:
     return sandbox_run
 
 
-def _make_runner(sandbox_run: Callable, scratch_root: Path) -> Callable:
+def _make_runner(
+    sandbox_run: Callable, scratch_root: Path, rule_config: Path | None = None,
+) -> Callable:
     """subprocess.run-shaped wrapper over core.sandbox.run.
 
     Same shape as ``make_sandbox_runner`` in
     packages/hypothesis_validation/adapters/base.py, minus its
     subprocess.run fallback — the caller has already fail-closed on
     sandbox availability, so no degradation path exists here. Network
-    blocked; Landlock reads/writes scoped to the scratch tree.
+    blocked; reads scoped to the scratch tree, the tool's own runtime and
+    the exact *rule_config*, writes to the scratch tree. A models config
+    refuses launches that can read more.
     """
+
+    import subprocess
 
     def _bind_runtime(semgrep_runtime=None):
         def _runner(cmd, **kwargs):
@@ -675,9 +681,19 @@ def _make_runner(sandbox_run: Callable, scratch_root: Path) -> Callable:
                 kwargs["env"] = semgrep_runtime.child_environment(kwargs.get("env") or {})
                 extras = list(kwargs.pop("tool_paths", []) or [])
                 kwargs["tool_paths"] = list(dict.fromkeys([*semgrep_runtime.tool_paths, *extras]))
+            else:
+                from core.sandbox.python_paths import python_tool_paths
+                paths = [*python_tool_paths(cmd[0]), *(kwargs.pop("tool_paths", None) or [])]
+                if paths:
+                    kwargs["tool_paths"] = list(dict.fromkeys(paths))
+            if rule_config is not None:
+                kwargs["tool_paths"] = list(dict.fromkeys(
+                    [*(kwargs.get("tool_paths") or []), str(Path(rule_config).absolute())]))
+            kwargs.setdefault("stdin", subprocess.DEVNULL)
             return sandbox_run(
                 cmd,
                 block_network=True,
+                restrict_reads=True,
                 target=str(scratch_root),
                 output=str(scratch_root),
                 # Throwaway HOME: semgrep writes ~/.semgrep/semgrep.log and
@@ -851,8 +867,8 @@ def _run_detector(
 
     Thin dispatch over the existing runners — the semgrep and
     coccinelle invocation logic lives in packages/semgrep/runner.py and
-    packages/coccinelle/runner.py; both accept ``subprocess_runner=``
-    so the sandbox wrapper slots straight in.
+    packages/coccinelle/runner.py. Semgrep takes the gate's sandbox
+    wrapper; coccinelle uses its own confined runner.
     """
     from core.config import RaptorConfig
     env = RaptorConfig.get_safe_env()
@@ -864,6 +880,9 @@ def _run_detector(
                 config=str(spec.config),
                 timeout=timeout,
                 env=env,
+                # The sidecar must land in the runner's writable scratch.
+                json_output_path=target_file.with_name(
+                    target_file.name + ".semgrep.json"),
                 subprocess_runner=runner,
             )
             if not res.ok:
@@ -878,13 +897,15 @@ def _run_detector(
             return lines, []
         if spec.engine == "coccinelle":
             from packages.coccinelle.runner import run_rule as cocci_run
+            # Its default runner is already network-less and restricted to
+            # this file's directory plus the private scratch holding its
+            # copy of the rule, which the gate's runner cannot see.
             res = cocci_run(  # type: ignore[assignment]
                 target_file,
                 spec.config,
                 no_includes=True,
                 timeout=timeout,
                 env=env,
-                subprocess_runner=runner,
             )
             errors = list(getattr(res, "errors", []) or [])
             if errors:
@@ -1186,11 +1207,12 @@ def run_patch_gate(
             result.control = "skipped"
         else:
             result.notes.append(f"detector: {spec.label} ({spec.engine})")
+            detector_runner = _make_runner(sandbox_run, scratch, spec.config)
             base_lines, base_errs = _run_detector(
-                spec, baseline_file, runner, rule_id, timeout,
+                spec, baseline_file, detector_runner, rule_id, timeout,
             )
             pat_lines, pat_errs = _run_detector(
-                spec, patched_file, runner, rule_id, timeout,
+                spec, patched_file, detector_runner, rule_id, timeout,
             )
             if base_errs or pat_errs:
                 result.detector = "error"
