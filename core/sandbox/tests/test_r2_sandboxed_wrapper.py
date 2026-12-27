@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from core.sandbox.tests.capability import requires_mount
 from core.testing.standalone_cli import run_standalone_cli
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -296,6 +297,7 @@ class TestR2Invocation:
         )
         return r
 
+    @requires_mount
     def test_basic_invocation_succeeds(self):
         """r2 runs, executes `?` (help) command, exits cleanly."""
         r = self._spawn_r2("?")
@@ -304,6 +306,7 @@ class TestR2Invocation:
             f"stderr={r.stderr!r}"
         )
 
+    @requires_mount
     def test_ij_returns_valid_json(self):
         """`ij` prints binary info as JSON — this is one of the commands
         radare2_understand.analyse() issues. Confirms r2 actually
@@ -324,6 +327,7 @@ class TestR2Invocation:
         # `ij` always emits a `bin` or `core` field for an ELF.
         assert "bin" in parsed or "core" in parsed, parsed
 
+    @requires_mount
     def test_aaa_completes(self):
         """`aaa` is the full auto-analysis step — slowest r2 operation.
         Confirms the sandbox doesn't time out or break on r2's heavier
@@ -368,6 +372,7 @@ class TestAdversarialIsolation:
         )
         return r
 
+    @requires_mount
     def test_hostname_is_persona_localhost(self):
         """Persona engaged → uname.nodename = 'localhost' (not the
         operator's real hostname). r2 has `!cmd` to shell-out IF allowed;
@@ -385,6 +390,7 @@ class TestAdversarialIsolation:
             f"in r2 output. stdout={r.stdout!r}"
         )
 
+    @requires_mount
     def test_machine_id_is_persona_not_host(self):
         """Confirm /etc/machine-id is masked. Compare host's machine-id
         to the value r2's shell-escape sees inside the sandbox."""
@@ -449,6 +455,7 @@ class TestAdversarialIsolation:
             f"inside sandbox. stdout={r2.stdout!r}"
         )
 
+    @requires_mount
     def test_fake_home_blocks_radare2rc(self, tmp_path):
         """A malicious ~/.radare2rc that runs `?e SANDBOX_PWNED` must
         NOT execute. -N flag (always prepended by the wrapper) skips
