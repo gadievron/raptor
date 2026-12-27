@@ -53,6 +53,7 @@ SURFACES: dict[str, tuple[tuple[str, ...], str]] = {
     "raptor-annotate": (("--help",), "raptor-annotate"),
     "raptor-coverage-summary": (("--help",), "Coverage query"),
     "raptor-may-ask": ((), "interactive"),  # matches non-interactive too
+    "raptor-migrate-config": (("--help",), "raptor migrate-config"),
     "raptor-review": (("--help",), "raptor-review"),
     "raptor-sage-mcp-guard": ((), "usage: raptor-sage-mcp-guard"),
     "raptor-wsl-consent": (("status",), "marker:"),

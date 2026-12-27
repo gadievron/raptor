@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
+import stat
+import sys
+from pathlib import Path
 
 import pytest
 
 from core.llm import config, detection, litellm_migration as migration
+from core.testing.module_registry import mock_module_registry
 
 _KEY = "dummy-secret-value"
 _YAML = f"""
@@ -122,3 +127,301 @@ def test_unreadable_old_location_counts_as_present(home, monkeypatch):
 
     monkeypatch.setattr(migration.os, "stat", denied)
     assert migration.migration_required()
+
+
+# Conversion --------------------------------------------------------------
+
+def _convert(*entries):
+    return migration.convert(json.dumps({"model_list": [
+        {"litellm_params": entry} for entry in entries]}).encode())
+
+
+def test_convert_keeps_provider_model_key_and_endpoint():
+    models, notes = _convert(
+        {"model": "openai/gpt-5.2", "api_key": _KEY, "api_base": "https://gw.example/v1/"},
+        {"model": "bedrock/anthropic.claude-opus-4-6"},
+        {"model": "ollama/llama3", "api_base": "http://localhost:11434"},
+    )
+    assert models == [
+        {"provider": "openai", "model": "gpt-5.2", "api_base": "https://gw.example/v1",
+         "api_key": _KEY},
+        {"provider": "bedrock", "model": "anthropic.claude-opus-4-6"},
+        {"provider": "ollama", "model": "llama3", "api_base": "http://localhost:11434/v1"},
+    ]
+    assert notes == []
+
+
+@pytest.mark.parametrize("entry, kept", [
+    ({"model": f"vertex_ai/{_KEY}"}, False),
+    ({"model": _KEY}, False),
+    ({"api_key": _KEY}, False),
+    ({"model": "openai/m", "api_key": _KEY, "api_base": f"os.environ/{_KEY}"}, False),
+    ({"model": "openai/m", "api_key": f"os.environ/{_KEY}"}, True),
+    ({"model": "openai/m", "api_key": [_KEY]}, True),
+])
+def test_notes_never_quote_the_old_config(entry, kept):
+    good = {"model": "anthropic/claude-opus-4-6"}
+    models, notes = _convert(good, entry)
+    assert len(models) == (2 if kept else 1)
+    assert len(notes) == 1 and "Entry 2" in notes[0] and _KEY not in notes[0]
+    assert not any("api_key" in model for model in models)
+
+
+def test_usual_environment_variable_needs_no_key_or_note(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    models, notes = _convert(
+        {"model": "anthropic/m", "api_key": "os.environ/ANTHROPIC_API_KEY"})
+    assert models == [{"provider": "anthropic", "model": "m"}] and notes == []
+
+
+@pytest.mark.parametrize("text", [
+    f"{_KEY}: [", f"api_key: '{_KEY}", "", "[]", "model_list: 3", "model_list: []",
+    "model_list: [1, null, {litellm_params: 4}]", b"\xff\xfe\x00",
+])
+def test_unusable_old_config_is_refused_without_quoting_it(text):
+    data = text if isinstance(text, bytes) else text.encode()
+    with pytest.raises(migration.OldConfigUnusable) as caught:
+        migration.convert(data)
+    assert _KEY not in str(caught.value)
+    # A traceback must not show the parser error, which quotes the file.
+    assert caught.value.__suppress_context__ or caught.value.__context__ is None
+
+
+def test_missing_yaml_parser_is_refused(home):
+    with mock_module_registry({"yaml": None}):
+        with pytest.raises(migration.OldConfigUnusable, match="PyYAML"):
+            migration.migrate()
+    assert not _new(home).exists()
+
+
+# Publication -------------------------------------------------------------
+
+@pytest.mark.parametrize("unnamed", [True, False])
+def test_migrate_creates_a_private_complete_file(home, monkeypatch, unnamed):
+    if not unnamed:
+        monkeypatch.delattr(migration.os, "O_TMPFILE", raising=False)
+    before = _old(home).stat()
+    path, count, notes = migration.migrate()
+    assert (path, count, notes) == (_new(home), 1, [])
+    info = path.stat()
+    assert stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == 1
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert json.loads(path.read_text()) == {"models": [
+        {"provider": "anthropic", "model": "claude-opus-4-6", "api_key": _KEY}]}
+    assert os.listdir(path.parent) == ["models.json"]
+    assert _old(home).stat().st_mtime_ns == before.st_mtime_ns
+    assert detection._read_config_models()[0]["api_key"] == _KEY
+
+
+def test_migrate_follows_the_config_override(home, monkeypatch, tmp_path):
+    folder = tmp_path / "elsewhere"
+    folder.mkdir(mode=0o700)
+    monkeypatch.chdir(folder)
+    monkeypatch.setenv("RAPTOR_CONFIG", "mine.json")
+    assert migration.migrate()[0] == folder / "mine.json"
+    assert not _new(home).parent.exists()
+
+
+def _refused(home, match):
+    before = {path: path.lstat() for path in home.parent.rglob("*")}
+    with pytest.raises(migration.MigrationRefused, match=match) as caught:
+        migration.migrate()
+    assert _KEY not in str(caught.value)
+    after = {path: path.lstat() for path in home.parent.rglob("*")}
+    assert set(after) == set(before)
+    assert all(after[p].st_ino == before[p].st_ino
+               and after[p].st_mtime_ns == before[p].st_mtime_ns for p in before)
+
+
+@pytest.mark.parametrize("kind", ["valid", "malformed", "empty", "directory",
+                                  "link", "dangling", "fifo"])
+def test_existing_destination_is_never_touched(home, kind):
+    new = _new(home)
+    new.parent.mkdir(mode=0o700)
+    if kind == "directory":
+        new.mkdir()
+    elif kind == "fifo":
+        os.mkfifo(new)
+    elif kind in ("link", "dangling"):
+        target = home / "elsewhere.json"
+        if kind == "link":
+            target.write_text("[]")
+        new.symlink_to(target)
+    else:
+        new.write_text({"valid": "[]", "malformed": "{", "empty": ""}[kind])
+    _refused(home, "already exists")
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o770, 0o701])
+def test_destination_folder_must_be_private(home, mode):
+    _new(home).parent.mkdir()
+    _new(home).parent.chmod(mode)
+    _refused(home, "chmod 700")
+
+
+@pytest.mark.parametrize("folder", [".config/raptor", ".config"])
+def test_linked_folder_is_refused(home, folder):
+    real = home / "real"
+    if folder == ".config":
+        (home / ".config").rename(real)
+    else:
+        real.mkdir(mode=0o700)
+    (home / folder).symlink_to(real)
+    _refused(home, "is a link")
+
+
+def test_folder_that_others_can_change_is_refused(home):
+    home.chmod(0o777)
+    _refused(home, "can be changed by other users")
+
+
+@pytest.mark.parametrize("value, match", [
+    ("~/models.json", "starts with ~"),
+    ("{tmp}/absent/models.json", "does not exist"),
+])
+def test_uncertain_override_is_refused(home, monkeypatch, tmp_path, value, match):
+    monkeypatch.setenv("RAPTOR_CONFIG", value.format(tmp=tmp_path))
+    _refused(home, match)
+
+
+def test_override_through_a_link_and_parent_step_is_refused(home, monkeypatch, tmp_path):
+    # The text of this path and the file it opens are in different folders.
+    inner = tmp_path / "a/b"
+    inner.mkdir(parents=True, mode=0o700)
+    (tmp_path / "a").chmod(0o700)
+    (tmp_path / "jump").symlink_to(inner)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(tmp_path / "jump/../models.json"))
+    _refused(home, "does not lead to the file")
+
+
+@pytest.mark.parametrize("kind, match", [
+    ("missing", "no old LiteLLM config"), ("link", "failed"), ("fifo", "regular file"),
+    ("loose", "only you can change"), ("large", "too large")])
+def test_old_file_must_be_certain(home, kind, match):
+    old = _old(home)
+    _new(home).parent.mkdir(mode=0o700)
+    if kind == "loose":
+        old.chmod(0o666)
+    elif kind == "large":
+        old.write_text("#" * (migration._MAX_OLD_CONFIG_BYTES + 1))
+    else:
+        old.rename(home / "moved")
+        if kind == "link":
+            old.symlink_to(home / "moved")
+        elif kind == "fifo":
+            os.mkfifo(old)
+    _refused(home, match)
+
+
+# Interruption ------------------------------------------------------------
+
+@pytest.mark.parametrize("unnamed", [True, False])
+@pytest.mark.parametrize("racer", ["file", "link"])
+def test_file_that_appears_meanwhile_is_kept(home, monkeypatch, unnamed, racer):
+    if not unnamed:
+        monkeypatch.delattr(migration.os, "O_TMPFILE", raising=False)
+    real = migration._write_all
+
+    def race(descriptor, data):
+        real(descriptor, data)
+        if racer == "file":
+            _new(home).write_text("theirs")
+        else:
+            _new(home).symlink_to(home / "target")
+
+    monkeypatch.setattr(migration, "_write_all", race)
+    with pytest.raises(migration.MigrationRefused, match="appeared"):
+        migration.migrate()
+    assert os.listdir(_new(home).parent) == ["models.json"]
+    if racer == "file":
+        assert _new(home).read_text() == "theirs"
+    assert not (home / "target").exists()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="unnamed files are a Linux feature")
+@pytest.mark.parametrize("unnamed", [True, False])
+@pytest.mark.parametrize("point", ["before-write", "after-write"])
+def test_killed_process_never_leaves_a_partial_config(home, monkeypatch, unnamed, point):
+    if not unnamed:
+        monkeypatch.delattr(migration.os, "O_TMPFILE", raising=False)
+    real = migration._write_all
+
+    def die(descriptor, data):
+        if point == "after-write":
+            real(descriptor, data)
+        os._exit(9)
+
+    monkeypatch.setattr(migration, "_write_all", die)
+    child = os.fork()
+    if child == 0:
+        try:
+            migration.migrate()
+        finally:
+            os._exit(1)
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
+    left = os.listdir(_new(home).parent)
+    monkeypatch.setattr(migration, "_write_all", real)
+    if unnamed:
+        assert left == []
+        migration.migrate()
+        assert _new(home).exists()
+    else:
+        assert left == [migration._TEMPORARY_NAME]
+        _refused(home, "left from an interrupted migration")
+
+
+# Command -----------------------------------------------------------------
+
+_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _command(home, *arguments, terminal):
+    import pty
+    import subprocess
+    environment = {"HOME": str(home), "PATH": os.environ["PATH"],
+                   "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home.parent)}
+    command = [str(_ROOT / "bin/raptor"), "migrate-config", *arguments]
+    if not terminal:
+        done = subprocess.run(command, env=environment, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=60, check=False)
+        return done.returncode, done.stdout + done.stderr
+    master, slave = pty.openpty()
+    with subprocess.Popen(command, env=environment, stdin=slave, stdout=slave,
+                          stderr=slave, start_new_session=True) as process:
+        os.close(slave)
+        output = b""
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:  # The terminal closes when the command ends.
+                break
+            if not chunk:
+                break
+            output += chunk
+        os.close(master)
+        code = process.wait(timeout=60)
+    return code, output.decode()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a terminal device")
+def test_command_needs_a_terminal_and_prints_no_key(home):
+    code, output = _command(home, terminal=False)
+    assert code == 2 and "own terminal" in output and not _new(home).exists()
+
+    code, output = _command(home, _KEY, terminal=True)
+    assert code == 2 and _KEY not in output and not _new(home).exists()
+
+    code, output = _command(home, terminal=True)
+    assert code == 0, output
+    assert "Wrote 1 model(s)" in output and _KEY not in output
+    assert json.loads(_new(home).read_text())["models"][0]["api_key"] == _KEY
+
+    code, output = _command(home, terminal=True)
+    assert code == 1 and "already exists" in output and _KEY not in output
+
+
+def test_command_is_not_pre_approved():
+    settings = (_ROOT / ".claude/settings.json").read_text()
+    assert "migrate-config" not in settings
+    for rule in json.loads(settings)["permissions"]["allow"]:
+        assert rule not in ("Bash", "Bash(*)", "Bash(libexec/*)", "Bash(bin/raptor *)")

@@ -111,7 +111,7 @@ can monkeypatch the checks that operator authority rests on
 (invocation-context provenance, consent ceremonies, the
 boot-payload-stamp enforcement). The launchers that mint or enforce
 operator authority — `raptor-review`, `raptor-annotate`,
-`raptor-coverage-summary`, `raptor-wsl-consent`, `raptor-may-ask`,
+`raptor-coverage-summary`, `raptor-migrate-config`, `raptor-wsl-consent`, `raptor-may-ask`,
 `raptor-sage-mcp-guard`, and the `python3` children of the SAGE
 consent lane — therefore run under interpreter isolated mode: a
 `-S python3 -I` shebang closes the dispatch route at the first

@@ -118,6 +118,15 @@
     "original_line": 57
   },
   {
+    "file": "core/llm/tests/test_litellm_migration.py",
+    "symbol": "test_missing_yaml_parser_is_refused",
+    "ordinal": 0,
+    "names": [
+      "yaml"
+    ],
+    "original_line": 191
+  },
+  {
     "file": "packages/binary_analysis/tests/test_radare2_understand.py",
     "symbol": "TestProbeCapability.test_radare2_without_r2pipe",
     "ordinal": 0,

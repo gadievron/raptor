@@ -766,6 +766,8 @@ _REPORT_WRITER_FILES = (
     # timestamp) to the operator terminal. Terminal writer —
     # sanitise_for_terminal grade via its _esc helper.
     "libexec/raptor-wsl-consent",
+    # Config paths to the operator terminal, through escape_nonprintable.
+    "libexec/raptor-migrate-config",
     # Whole-payload JSON verdict lanes (ensure_ascii json.dumps) plus
     # per-field terminal lanes. Terminal writers —
     # sanitise_for_terminal grade.

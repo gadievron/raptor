@@ -373,6 +373,19 @@ touch ~/.config/raptor/models.json
 chmod 600 ~/.config/raptor/models.json    # then add your models
 ```
 
+**Coming from LiteLLM.** RAPTOR no longer converts `~/.config/litellm/config.yaml`
+by itself. While that file exists and `models.json` does not, every command that
+needs an LLM stops with "Migration required". It uses no other keys, Ollama or
+Claude Code instead. Do one of these:
+
+- Finish other RAPTOR runs, then run `raptor migrate-config` in your own
+  terminal. It writes `models.json` once and never replaces a file. The folder
+  must be closed to other users (mode 700), and links are refused.
+- Write `models.json` yourself.
+- Delete the old file if you do not need it.
+
+Deleting the old file does not undo an earlier exposure of the keys in it.
+
 ```json
 {
   "models": [

@@ -473,6 +473,7 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || "${1:-}" == "help" ]]; then
 Usage: raptor [options] [target]
        raptor project <subcommand> [args]
        raptor cleanup [--list|--dry-run] [--session ID]
+       raptor migrate-config   (old LiteLLM config to models.json)
 
 Arguments:
   target             Path or URL to scan (optional)
@@ -598,6 +599,17 @@ if [[ "${1:-}" == "wsl-consent" ]]; then
     export RAPTOR_DIR
     export _RAPTOR_TRUSTED=1
     exec "$RAPTOR_DIR/libexec/raptor-wsl-consent" "$@"
+fi
+
+# Route migrate-config directly (no Claude needed) - it creates the
+# credential file models.json, so it is TTY-gated and must run at the
+# operator's own terminal. No cd: a relative RAPTOR_CONFIG resolves
+# against the operator's cwd.
+if [[ "${1:-}" == "migrate-config" ]]; then
+    shift
+    export RAPTOR_DIR
+    export _RAPTOR_TRUSTED=1
+    exec "$RAPTOR_DIR/libexec/raptor-migrate-config" "$@"
 fi
 
 # Route review directly (no Claude needed) - the review CLI is the

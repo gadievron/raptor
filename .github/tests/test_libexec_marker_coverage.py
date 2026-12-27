@@ -163,6 +163,7 @@ ISOLATION_SURFACES = frozenset({
     "raptor-coverage-summary",  # --mark operator grant (review grade)
     "raptor-may-ask",           # sole interactivity authority for
                                 # AskUserQuestion consent decisions
+    "raptor-migrate-config",    # creates models.json with keys in it
     "raptor-review",            # human verdict rows (fp mint surface)
     "raptor-sage-mcp-guard",    # enforces the operator-authorized
                                 # boot-payload stamp on live sessions
