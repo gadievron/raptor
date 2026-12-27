@@ -412,7 +412,12 @@ def _invariant_receipt(
     bounded = re.compile(
         rf"(?<![\w.])(?<!->)(?<!::){re.escape(norm)}(?![\w.]|->|::)",
     )
-    for entry in (domain_model or {}).get("invariants") or []:
+    raw_invariants = (domain_model or {}).get("invariants") or []
+    try:
+        invariant_entries = iter(raw_invariants)
+    except TypeError:
+        return None
+    for entry in invariant_entries:
         if not isinstance(entry, dict):
             continue
         statement = entry.get("statement")
@@ -1551,7 +1556,12 @@ def run_protocol_state_prepass(
     except ImportError:
         extract_invariants = None  # type: ignore[assignment]
     if extract_invariants is not None:
-        for entry in (domain_model or {}).get("invariants") or []:
+        raw_invariants = (domain_model or {}).get("invariants") or []
+        try:
+            invariant_entries = iter(raw_invariants)
+        except TypeError:
+            invariant_entries = iter(())
+        for entry in invariant_entries:
             if telemetry["budget_exceeded"]:
                 break
             if time.monotonic() - t0 > budget_s:
