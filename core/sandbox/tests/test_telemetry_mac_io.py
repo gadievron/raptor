@@ -99,6 +99,8 @@ def test_fifo_key_is_quarantined_without_waiting_for_a_writer():
     script = """
 import runpy, sys
 from pathlib import Path
+# The module imports core, wherever this child was started.
+sys.path.insert(0, str(Path(sys.argv[1]).parents[2]))
 module = runpy.run_path(sys.argv[1])
 base = Path(sys.argv[2])
 module["mint"].__globals__["_data_home"] = lambda: base

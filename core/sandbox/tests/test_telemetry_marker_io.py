@@ -97,6 +97,8 @@ def test_fifo_marker_does_not_block(operation):
     script = """
 import runpy, sys
 from pathlib import Path
+# The module imports core, wherever this child was started.
+sys.path.insert(0, str(Path(sys.argv[1]).parents[2]))
 module = runpy.run_path(sys.argv[1])
 base = Path(sys.argv[3])
 module["mint"].__globals__["_data_home"] = lambda: base
