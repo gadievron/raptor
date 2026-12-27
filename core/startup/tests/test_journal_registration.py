@@ -303,6 +303,43 @@ def test_unusable_key_blocks_publication_and_survives(account, asked):
     assert not (account / ".config/raptor/journal-owner.json").exists()
 
 
+def damage(home, kind):
+    if kind == "hard link":
+        (home / "second").hardlink_to(home / ".local/share/raptor/journal-mac.key")
+    else:
+        (home / ".local/share/raptor/projects").mkdir(mode=0o700)
+        (home / ".local/share/raptor/projects").chmod(0o755)
+
+
+@pytest.mark.parametrize("kind", ["hard link", "readable subfolder"])
+@pytest.mark.parametrize("already", [False, True])
+def test_store_that_record_refuses_is_refused_before_asking(account, asked, kind, already):
+    material(account)
+    if already:
+        registered(account)
+    damage(account, kind)
+    before = tree(account)
+    with pytest.raises(Refused, match="record would refuse"):
+        registration.register_journal_root()
+    assert tree(account) == before and asked == []
+
+
+@pytest.mark.parametrize("kind", ["hard link", "readable subfolder"])
+def test_store_damaged_during_the_question_is_not_registered(account, monkeypatch, kind):
+    material(account)
+    monkeypatch.setattr(registration, "_confirm", lambda root, paths: damage(account, kind))
+    with pytest.raises(Refused, match="record would refuse"):
+        registration.register_journal_root()
+    assert list((account / ".config/raptor").iterdir()) == []
+
+
+def test_key_that_record_cannot_read_is_not_registered(account, asked, monkeypatch):
+    monkeypatch.setattr("core.coverage.journal_mac.key_usable", lambda: True)
+    with pytest.raises(OSError):
+        registration.register_journal_root()
+    assert list((account / ".config/raptor").iterdir()) == []
+
+
 def test_registered_key_that_was_lost_is_never_replaced(account, asked):
     material(account).unlink()
     path = registered(account)
@@ -372,6 +409,16 @@ def test_only_the_listed_paths_are_created(account, monkeypatch):
         registration.register_journal_root()
     assert not lock.exists()
     assert list((account / ".config/raptor").iterdir()) == []
+
+
+def test_readable_models_configuration_is_refused_before_asking(account, asked, monkeypatch):
+    models = private_file(config(account) / "models.json", b'{"models": []}')
+    models.chmod(0o644)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    before = tree(account)
+    with pytest.raises(Refused, match="models configuration"):
+        registration.register_journal_root()
+    assert tree(account) == before and asked == []
 
 
 def test_strict_reader_checks_the_published_file(account, asked, tmp_path, monkeypatch):

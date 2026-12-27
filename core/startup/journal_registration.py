@@ -20,6 +20,7 @@ import sys
 import termios
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from core.config._journal_account_location import select_local_account_location
 from core.config._journal_root_store import (
@@ -113,6 +114,17 @@ def _present(name, directory):
     return True
 
 
+def registration_absent() -> bool:
+    """Whether the account has no registration at all; only chooses a hint."""
+    try:
+        os.lstat(f"{_account().home}/.config/raptor/{_NAME}")
+    except FileNotFoundError:
+        return True
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return False
+
+
 def _verify(account):
     """Ask the strict reader itself; it also requires XDG to equal the root."""
     store = RetainedRootStore(account.home, account.uid, owner_gid=account.gid)
@@ -123,6 +135,45 @@ def _verify(account):
         faults = store.close_owned()
         if faults:
             raise faults[0]
+
+
+def _check_store(account, root):
+    """Run record's own private-store inventory before anything is published.
+
+    ``record`` installs this from a published registration. The checks need
+    only the account and root, which registration has already validated.
+    """
+    from core.security import mac_key
+    from core.security._private_key_store import _SelectedStoreDenial
+    owner = _SelectedStoreDenial(
+        SimpleNamespace(
+            data_home=root, uid=account.uid, gid=account.gid, pid=os.getpid(),
+            environment=(os.environ.get("HOME"), os.environ.get("XDG_DATA_HOME"))),
+        f"{account.home}/.config/raptor/{_NAME}")
+    try:
+        owner.acquire()
+    except mac_key.ExistingKeyRefused as error:
+        raise JournalRegistrationRefused(
+            f"record would refuse {root}/raptor: {error}. Everything in it must belong to you, "
+            "with no group/other access and no second hard link") from error
+    finally:
+        faults = mac_key._retire_key_fd_records(owner.records)
+        if faults:
+            raise faults[0]
+
+
+def _outside_directory():
+    """A directory for the key reader's output argument; it is only stat'ed."""
+    return Path(__file__).resolve().parent
+
+
+def _check_key(root):
+    """Read the existing key as record does, except for the published origin."""
+    from core.coverage import journal_mac
+    with journal_mac._journal_material_use(Path(root), writer=False), \
+            journal_mac.existing_key_verification(
+                expected_data_home=Path(root), out_dir=_outside_directory()):
+        pass
 
 
 def _missing_key(root, reason):
@@ -162,6 +213,28 @@ def _signed_results():
                     if any(b'"integrity"' in line for line in stream):
                         return path
     return None
+
+
+def check_registered_key(root) -> None:
+    """The key half of ``register --check``, inside record's own invocation.
+
+    Custody is the same as record's first read. Nothing is created.
+    """
+    from core.coverage import journal_mac
+    store = os.open(f"{root}/raptor", _DIRECTORY)
+    try:
+        if not _present(_KEY, store):
+            raise _missing_key(root, "this account is registered")
+        if not _present(_LOCK, store):
+            raise JournalRegistrationRefused(
+                f"{root}/raptor/{_LOCK} is missing; run `raptor-audit register` to create it")
+    finally:
+        os.close(store)
+    with journal_mac.existing_key_verification(
+        expected_data_home=Path(root), out_dir=_outside_directory(),
+        require_material_custody=True,
+    ):
+        pass
 
 
 def _survey(account, root, below):
@@ -204,12 +277,6 @@ def _survey(account, root, below):
     if not registered:
         absent.append(f"{config}/{_NAME}")
     return registered, absent
-
-
-def check_registration() -> str:
-    """Return the registered root, or raise. Creates nothing."""
-    make_default_data_home_explicit()
-    return _verify(_account())
 
 
 def _confirm(root, paths):
@@ -296,10 +363,25 @@ def register_journal_root(data_home: str | None = None) -> tuple[str, bool]:
         raise JournalRegistrationRefused(
             f"this session's data home is {current!r}, not {root!r}. Unset XDG_DATA_HOME to use "
             "the default, or name a custom location with --data-home")
+    from core.security import mac_key
+    try:
+        # Record also requires a safe models configuration, if there is one.
+        mac_key._normal_register_models_configuration(required=False)
+    except mac_key.ExistingKeyRefused as error:
+        raise JournalRegistrationRefused(
+            "record would refuse the models configuration file (RAPTOR_CONFIG, or "
+            "~/.config/raptor/models.json). It must be a regular file that belongs to you, "
+            "with mode 0600 and no second hard link, in a directory with mode 0700") from error
+
     # A custom root must already exist; only its raptor/ leaf is created.
     below = account.home if root == default else root
     registered, approved = _survey(account, root, below)
+    if f"{root}/raptor" not in approved:
+        # Refuse before asking. This may run only twice in one process: the
+        # metadata owner keeps a small lifetime budget, and main needs one.
+        _check_store(account, root)
     if not approved:
+        _check_key(root)
         return root, False
     _confirm(root, approved)
 
@@ -323,6 +405,8 @@ def register_journal_root(data_home: str | None = None) -> tuple[str, bool]:
             if not journal_mac.key_usable():
                 raise JournalRegistrationRefused(
                     f"the journal key in {root}/raptor is not usable; it was not replaced")
+        _check_store(account, root)
+        _check_key(root)
         if not registered:
             _publish(directory, root)
     finally:

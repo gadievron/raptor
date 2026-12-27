@@ -3114,30 +3114,26 @@ def _journal_reindex(args: argparse.Namespace) -> int:
 
 
 def cmd_register(args: argparse.Namespace) -> int:
-    """Register (or --check) the journal root that ``record`` requires."""
-    if sys.platform != "linux":
-        print("register: not needed on this platform")
-        return 0
-    from core.startup.journal_registration import check_registration, register_journal_root
+    """Create the registration that ``record`` requires, after confirmation.
+
+    ``main`` then runs record's own startup checks, as ``--check`` does alone.
+    """
+    from core.startup.journal_registration import register_journal_root
     try:
-        if args.check:
-            root, state = check_registration(), "registered"
-        else:
-            root, created = register_journal_root(args.data_home)
-            state = "registered now" if created else "already registered"
+        root, created = register_journal_root(args.data_home)
     except (OSError, RuntimeError, ValueError) as error:
-        print(f"ERROR: journal root not usable: {sanitise_for_terminal(str(error), max_len=1500)}",
-              file=sys.stderr)
-        if args.check and isinstance(error, FileNotFoundError):
-            print(_REGISTER_HINT, file=sys.stderr)
+        print(f"ERROR: journal root not registered: "
+              f"{sanitise_for_terminal(str(error), max_len=1500)}", file=sys.stderr)
         return 1
-    print(f"journal root {state}: {sanitise_for_terminal(root, max_len=500)}")
+    print(f"journal root {'registered now' if created else 'already registered'}: "
+          f"{sanitise_for_terminal(root, max_len=500)}")
     return 0
 
 
 _REGISTER_HINT = (
     "`record` needs a one-time journal registration for this account. The operator "
-    "should run:\n  _RAPTOR_TRUSTED=1 libexec/raptor-audit register"
+    "should run this in their own terminal, with no RAPTOR session active:\n"
+    "  _RAPTOR_TRUSTED=1 libexec/raptor-audit register"
 )
 
 
@@ -5835,10 +5831,21 @@ def main() -> int:
         if _initial_journal_origin_if_present() is not None:
             raise InitialJournalOriginRefused("original Linux record selection required")
         return _dispatch_original_parsed_audit(args, parser)
-    if args.command == "record":
+    registering = args.command == "register"
+    if registering:
+        if sys.platform != "linux":
+            print("register: not needed on this platform")
+            return 0
+        if not args.check:
+            status = cmd_register(args)
+            if status != 0:
+                return status
+    if args.command == "record" or registering:
         from core.llm.budget_errors import LLMBudgetExceededError
         from core.startup._journal_initial_origin import original_journal_invocation
-        from core.startup.journal_registration import make_default_data_home_explicit
+        from core.startup.journal_registration import (
+            check_registered_key, make_default_data_home_explicit, registration_absent,
+        )
         from core.startup.journal_owner import (
             select_original_record_owner, require_original_record_source_preconditions,
         )
@@ -5854,15 +5861,24 @@ def main() -> int:
                 # Bootstrap postvalidation/all-close completed before PATH.
                 # Actual remaining intake/final-policy leaves are not waived.
                 require_original_record_source_preconditions()
+                if registering:
+                    # Same checks as record up to here; then only read the key.
+                    check_registered_key(selected_root)
+                    root = sanitise_for_terminal(str(selected_root), max_len=500)
+                    print(f"record can use the journal root: {root}")
+                    return 0
                 return _dispatch_original_parsed_audit(
                     args, parser, expected_data_home=selected_root,
                 )
         except LLMBudgetExceededError:
             raise
         except (OSError, RuntimeError, ValueError) as error:
-            print(f"ERROR: {sanitise_for_terminal(str(error), max_len=500)}", file=sys.stderr)
-            if selected_root is None and isinstance(error, FileNotFoundError):
-                print(f"NOT RECORDED. {_REGISTER_HINT}", file=sys.stderr)
+            print(f"ERROR: {sanitise_for_terminal(str(error), max_len=1500)}", file=sys.stderr)
+            if registering or selected_root is None:
+                hint = (_REGISTER_HINT if registration_absent() else
+                        'See "One-time journal registration" in docs/audit.md.')
+                print(f"{'NOT READY' if registering else 'NOT RECORDED'}. {hint}",
+                      file=sys.stderr)
             return 1
     return _dispatch_original_parsed_audit(args, parser)
 
@@ -5907,7 +5923,6 @@ def _dispatch_original_parsed_audit(args, parser, *, expected_data_home=None):
         "gaps": cmd_gaps,
         "context": cmd_context,
         "record": cmd_record,
-        "register": cmd_register,
         "sweep": cmd_sweep,
         "rules": cmd_rules,
         "report": cmd_report,

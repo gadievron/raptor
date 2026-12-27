@@ -208,6 +208,25 @@ def test_registered_account_needs_no_terminal(account):
     assert account.tree() == state
 
 
+@pytest.mark.parametrize("kind", ["hard link", "readable subfolder", "key deleted"])
+def test_check_and_register_refuse_whatever_record_refuses(account, kind):
+    account.provision()
+    if kind == "hard link":
+        (account.home / "second").hardlink_to(account.store / "journal-mac.key")
+    elif kind == "key deleted":
+        (account.store / "journal-mac.key").unlink()
+    else:
+        (account.store / "projects").mkdir()
+        (account.store / "projects").chmod(0o755)
+    state = account.tree()
+    results = [account.record(), account.run("register", "--check"), account.run("register")]
+    assert [result.returncode for result in results] == [1, 1, 1]
+    assert all("ERROR" in result.stderr and not result.stdout for result in results)
+    if kind == "key deleted":
+        assert all("journal-mac.key is missing" in result.stderr for result in results[1:])
+    assert account.tree() == state and account.rows() == []
+
+
 @pytest.mark.parametrize("kind", ["wrong XDG", "empty XDG", "relative HOME", "mismatched"])
 def test_record_still_refuses_a_changed_selection(account, kind):
     account.provision()
