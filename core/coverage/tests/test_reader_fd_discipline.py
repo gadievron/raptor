@@ -196,6 +196,7 @@ class TestWriterFifoRefusal:
             ts=now_iso(), run_id="x", file="a.c", function="f",
             verdict="clean", source_hash="h", producer="audit")
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_append_entry_refuses_fifo_journal(self, tmp_path):
         from core.coverage.journal import append_entry
         os.mkfifo(tmp_path / "review-journal.jsonl")
@@ -204,6 +205,7 @@ class TestWriterFifoRefusal:
                 fifo=tmp_path / "review-journal.jsonl", writer=True)
         assert kind == "raised" and isinstance(value, OSError)
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_append_entry_refuses_fifo_with_reader(self, tmp_path):
         # A FIFO that HAS a reader opens fine — the fstat check on
         # the opened fd must still refuse it (rows written into a

@@ -315,6 +315,7 @@ def test_no_warning_when_kwargs_empty(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_concurrent_same_key_dedupes_to_one_provider_call(
     tmp_path: Path,
 ) -> None:

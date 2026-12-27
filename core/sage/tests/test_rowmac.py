@@ -285,6 +285,7 @@ class TestKeyLifecycle(RowMacKeyTmpDirCase):
         self.assertEqual(key_mode, 0o600)
         self.assertEqual(dir_mode, 0o700)
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_concurrent_first_create_converges_on_one_key(self):
         n = 8
         barrier = threading.Barrier(n)
@@ -312,6 +313,7 @@ class TestKeyLifecycle(RowMacKeyTmpDirCase):
         self.assertEqual(len(results[0]), 32)
         self.assertEqual(self.key_path.read_bytes(), results[0])
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_key_deletion_demotes_without_error(self):
         fields = {"kind": "sca_outcome", "name": "pkg", "verdict": "malicious_confirmed"}
         token = rowmac.mint(fields)
