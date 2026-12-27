@@ -325,6 +325,18 @@ else:
     os.environ[_AMBIENT_GIT_ENV_HANDOFF] = _json.dumps(_ambient_git_env)
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _healthy_module_key_metadata(tmp_path_factory, _contained_system_tmp):
+    """The same, for keys minted by a module's or class's shared fixtures.
+
+    The per-test owner below leaves those alone: the test did not mint them.
+    """
+    from core.testing.key_metadata import _healthy_test_key_metadata
+
+    with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     """Stop healthy test keys accumulating to the process registry's cap.
@@ -414,6 +426,7 @@ def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
     tmp_reaper.reap_stale_tmp()
 
     prior_env = os.environ.get("TMPDIR")
+    prior_data_home = os.environ.get("XDG_DATA_HOME")
     prior_cached = tempfile.tempdir
     with scratch_dir(
         f"raptor-pytest-{os.getpid()}-", env=os.environ,
@@ -423,6 +436,9 @@ def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
         session_tmp = session_tmp.resolve()
         os.environ["TMPDIR"] = str(session_tmp)
         tempfile.tempdir = str(session_tmp)
+        # Every test gets its own data home. Module and class fixtures run
+        # before that, and would sign with keys in the operator's real one.
+        os.environ["XDG_DATA_HOME"] = str(session_tmp / "session-xdg-data")
         try:
             yield session_tmp
         finally:
@@ -449,6 +465,10 @@ def _contained_system_tmp(tmp_path_factory: pytest.TempPathFactory):
                 os.environ.pop("TMPDIR", None)
             else:
                 os.environ["TMPDIR"] = prior_env
+            if prior_data_home is None:
+                os.environ.pop("XDG_DATA_HOME", None)
+            else:
+                os.environ["XDG_DATA_HOME"] = prior_data_home
 
 
 # ---------------------------------------------------------------------------
