@@ -23,6 +23,7 @@ import pytest
 
 _KEY: pytest.StashKey[tuple[Listener, Path, dict[str, str | None]]] = pytest.StashKey()
 _MODELS: pytest.StashKey[tuple[Path, str]] = pytest.StashKey()
+_worker_models_file: Path | None = None
 _CREDENTIALS = (
     "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY",
     "MISTRAL_API_KEY",
@@ -183,6 +184,12 @@ def pytest_configure(config):
     model_file.write_text(model_text, encoding="utf-8")
     model_file.chmod(0o600)
     config.stash[_MODELS] = (model_file, model_text)
+    # One config object for the whole process, as an operator has. A copy per
+    # case would sit inside tmp_path, the usual scan target, where the key
+    # guard refuses it; and each copy is a new protected identity, which the
+    # guard refuses after the first child launch.
+    global _worker_models_file
+    _worker_models_file = model_file
     changes = {"RAPTOR_CONFIG": str(model_file),
                "OPENAI_BASE_URL": listener.url,
                "RAPTOR_CC_TRANSPORT_DISABLED": "1"}
@@ -198,6 +205,11 @@ def pytest_configure(config):
         else:
             os.environ[name] = value
     config.stash[_KEY] = (listener, directory, previous)
+
+
+def worker_models_file() -> Path | None:
+    """The config file this plugin published for the process, if active."""
+    return _worker_models_file
 
 
 @contextmanager
@@ -253,29 +265,6 @@ def owned_models_configuration(
     # the enclosing case directory's original retention and cleanup lifetime.
     with pytest.MonkeyPatch.context() as environment:
         environment.setenv("RAPTOR_CONFIG", model_path)
-        yield
-
-
-
-@pytest.fixture(autouse=True)
-def _case_models_configuration(
-        request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> Iterator[None]:
-    """Keep the default config inside an already-requested case root.
-
-    Autouse setup precedes dependent case fixtures and teardown follows their
-    resource retirement. The private patch is independent of test undo stacks;
-    explicit case configurations still win. Collection and tmp-free controls
-    retain the original process bootstrap resource.
-    """
-    default_path, _ = pytestconfig.stash[_MODELS]
-    if ("tmp_path" not in request.fixturenames
-            or os.environ.get("RAPTOR_CONFIG") != str(default_path)):
-        yield
-        return
-    case_root = request.getfixturevalue("tmp_path")
-    if not isinstance(case_root, Path):
-        raise TypeError("LLM tripwire requires the original Path-valued tmp_path")
-    with owned_models_configuration(pytestconfig, case_root):
         yield
 
 
@@ -387,6 +376,8 @@ def pytest_unconfigure(config):
         listener.close()
     if listener.context_path:
         listener.context_path.unlink(missing_ok=True)
+    global _worker_models_file
+    _worker_models_file = None
     for name, value in previous.items():
         if value is None:
             os.environ.pop(name, None)

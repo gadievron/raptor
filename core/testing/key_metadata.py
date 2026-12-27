@@ -24,6 +24,11 @@ def _owned_test_key_metadata(*roots: Path):
     from core.llm.budget_errors import LLMBudgetExceededError
     from core.security._retirement_exception import exception_state
 
+    # The tripwire's own config file belongs to the test process, not to a case
+    # root. A healthy record of exactly that file is retired like the others.
+    tripwire = sys.modules.get("core.testing.llm_tripwire")
+    harness_config = tripwire.worker_models_file() if tripwire is not None else None
+
     roots = tuple(Path(root).absolute() for root in roots)
     assert roots and all(root != Path("/") for root in roots)
     mac._normal_denial_process()
@@ -72,7 +77,8 @@ def _owned_test_key_metadata(*roots: Path):
                 assert owner.identity == identity
                 owner.require_current()
                 path = Path("/").joinpath(*(link[1] for link in owner.links))
-                assert any(path.is_relative_to(root) for root in roots), {
+                assert (path == harness_config
+                        or any(path.is_relative_to(root) for root in roots)), {
                     "metadata_path": str(path),
                     "declared_roots": tuple(str(root) for root in roots),
                 }

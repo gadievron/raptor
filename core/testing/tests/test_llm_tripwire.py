@@ -212,6 +212,11 @@ def test_terminal_summary_survives_torn_journal_lines(tmp_path):
     assert "host=example.com" in joined
 
 
+def _publish_owned_models(tw, pytestconfig, root):
+    with tw.owned_models_configuration(pytestconfig, root):
+        yield
+
+
 @pytest.fixture
 def _owned_models_source(pytestconfig, tmp_path_factory):
     """Only controlled producer data; never start a listener or call a provider."""
@@ -238,42 +243,44 @@ def _owned_models_source(pytestconfig, tmp_path_factory):
             pytestconfig.stash[tw._MODELS] = previous
 
 
-def test_case_models_are_private_stable_and_not_unlinked(
-        request, pytestconfig, tmp_path, _owned_models_source):
-    import inspect
+def _process_config_probe(tmp_path):
     import stat
+
+    selected = Path(os.environ["RAPTOR_CONFIG"])
+    identity = selected.stat()
+    assert stat.S_ISREG(identity.st_mode)
+    assert identity.st_uid == os.geteuid() and identity.st_nlink == 1
+    assert identity.st_mode & 0o077 == 0
+    assert selected.parent.stat().st_uid == os.geteuid()
+    assert selected.parent.stat().st_mode & 0o077 == 0
+    # A scan target or output must never contain the live config.
+    assert not selected.is_relative_to(tmp_path)
+    assert tuple(tmp_path.iterdir()) == ()
+    return selected, identity.st_dev, identity.st_ino
+
+
+_PROCESS_CONFIGS = []
+
+
+@pytest.mark.parametrize("case", [1, 2])
+def test_cases_share_one_private_config_outside_their_own_directory(
+        pytestconfig, tmp_path, case):
     from core.testing import llm_tripwire as tw
 
-    source, payload = _owned_models_source
-    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
-    next(publisher)
-    selected = Path(os.environ["RAPTOR_CONFIG"])
-    try:
-        assert selected.is_relative_to(tmp_path) and selected != source
-        assert not source.is_relative_to(tmp_path)
-        assert selected.read_text(encoding="utf-8") == payload
-        identity = selected.stat()
-        assert stat.S_ISREG(identity.st_mode)
-        assert identity.st_uid == os.geteuid() and identity.st_nlink == 1
-        assert identity.st_mode & 0o077 == 0
-        assert selected.parent.stat().st_uid == os.geteuid()
-        assert selected.parent.stat().st_mode & 0o077 == 0
-        # Observe the actual resource while a dependent cleanup still needs it.
-        assert Path(os.environ["RAPTOR_CONFIG"]).stat() == identity
-    finally:
-        publisher.close()
-    assert os.environ["RAPTOR_CONFIG"] == str(source)
-    assert selected.stat() == identity
-    assert selected.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    if tw.worker_models_file() is None:
+        assert not pytestconfig.pluginmanager.hasplugin("core.testing.llm_tripwire")
+        return
+    assert Path(os.environ["RAPTOR_CONFIG"]) == tw.worker_models_file()
+    _PROCESS_CONFIGS.append(_process_config_probe(tmp_path))
+    assert len(set(_PROCESS_CONFIGS)) == 1
 
 
-def test_case_models_survive_shared_undo_and_allow_explicit_override(
+def test_owned_models_survive_shared_undo_and_allow_explicit_override(
         request, pytestconfig, tmp_path, _owned_models_source):
-    import inspect
     from core.testing import llm_tripwire as tw
 
     source, _ = _owned_models_source
-    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+    publisher = _publish_owned_models(tw, pytestconfig, tmp_path)
     next(publisher)
     selected = os.environ["RAPTOR_CONFIG"]
     shared = pytest.MonkeyPatch()
@@ -293,52 +300,10 @@ def test_case_models_survive_shared_undo_and_allow_explicit_override(
     assert os.environ["RAPTOR_CONFIG"] == str(source)
 
 
-@pytest.mark.parametrize("value", [None, "", "explicit.json", "missing.json"],
-                         ids=["unset", "empty", "explicit", "missing"])
-def test_case_models_preserve_existing_explicit_configuration(
-        request, pytestconfig, tmp_path, _owned_models_source, value):
-    import inspect
-    from core.testing import llm_tripwire as tw
-
-    before = tuple(tmp_path.iterdir())
-    with pytest.MonkeyPatch.context() as explicit:
-        if value is None:
-            explicit.delenv("RAPTOR_CONFIG", raising=False)
-        else:
-            explicit.setenv("RAPTOR_CONFIG", value)
-        publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
-        next(publisher)
-        try:
-            assert os.environ.get("RAPTOR_CONFIG") == value
-            assert tuple(tmp_path.iterdir()) == before
-        finally:
-            publisher.close()
-        assert os.environ.get("RAPTOR_CONFIG") == value
-
-
-def test_case_models_do_not_allocate_an_unrequested_root(pytestconfig, _owned_models_source):
-    import inspect
-    from types import SimpleNamespace
-    from core.testing import llm_tripwire as tw
-
-    def no_fixture(name):
-        pytest.fail("unexpected fixture allocation: " + name)
-
-    source, _ = _owned_models_source
-    request = SimpleNamespace(fixturenames=(), getfixturevalue=no_fixture)
-    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
-    next(publisher)
-    try:
-        assert os.environ["RAPTOR_CONFIG"] == str(source)
-    finally:
-        publisher.close()
-
-
 @pytest.mark.parametrize("fault", [None, "write", "close"], ids=["success", "write", "close"])
-def test_case_models_publish_only_after_original_descriptor_close(
+def test_owned_models_publish_only_after_original_descriptor_close(
         request, pytestconfig, tmp_path, _owned_models_source, fault):
     import errno
-    import inspect
     from core.testing import llm_tripwire as tw
 
     source, payload = _owned_models_source
@@ -375,7 +340,7 @@ def test_case_models_publish_only_after_original_descriptor_close(
 
     with pytest.MonkeyPatch.context() as controlled:
         controlled.setattr(tw.os, "fdopen", controlled_fdopen)
-        publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+        publisher = _publish_owned_models(tw, pytestconfig, tmp_path)
         if fault is None:
             next(publisher)
             try:
@@ -394,11 +359,10 @@ def test_case_models_publish_only_after_original_descriptor_close(
 
 @pytest.fixture
 def _case_models_dependency(request, pytestconfig, tmp_path, _owned_models_source):
-    import inspect
     from core.testing import llm_tripwire as tw
 
     source, _ = _owned_models_source
-    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+    publisher = _publish_owned_models(tw, pytestconfig, tmp_path)
     next(publisher)
     selected = Path(os.environ["RAPTOR_CONFIG"])
     observed = []
@@ -420,7 +384,7 @@ def _models_retirement_observation(_case_models_dependency):
     observed.append("dependent cleanup")
 
 
-def test_case_models_outlive_dependent_fixture_cleanup(_models_retirement_observation):
+def test_owned_models_outlive_dependent_fixture_cleanup(_models_retirement_observation):
     assert _models_retirement_observation.is_file()
 
 
@@ -434,11 +398,10 @@ def test_case_models_outlive_dependent_fixture_cleanup(_models_retirement_observ
     ("write", "budget", "interrupt", "budget", "primary"),
     ("write", "ordinary", "ordinary", "ordinary", "primary"),
 ])
-def test_case_models_retire_once_and_preserve_protected_priority(
+def test_owned_models_retire_once_and_preserve_protected_priority(
         request, pytestconfig, tmp_path, _owned_models_source,
         primary_phase, primary_kind, stream_kind, descriptor_kind, expected):
     import errno
-    import inspect
     from core.llm.budget_errors import LLMBudgetExceededError
     from core.testing import llm_tripwire as tw
 
@@ -498,7 +461,7 @@ def test_case_models_retire_once_and_preserve_protected_priority(
     with pytest.MonkeyPatch.context() as controlled:
         controlled.setattr(tw.os, "fdopen", fdopen)
         controlled.setattr(tw.os, "close", close)
-        publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+        publisher = _publish_owned_models(tw, pytestconfig, tmp_path)
         with pytest.raises(BaseException) as caught:
             next(publisher)
         assert caught.value is faults[expected]
@@ -550,7 +513,6 @@ def _module_models_publication(tmp_path_factory, pytestconfig):
 
 def test_module_models_publish_and_retire_before_function_interval(
         request, pytestconfig, tmp_path, _owned_models_source, _module_models_publication):
-    import inspect
     import stat
     from core.testing import llm_tripwire as tw
 
@@ -564,7 +526,7 @@ def test_module_models_publish_and_retire_before_function_interval(
     assert selected.parent.stat().st_uid == os.geteuid()
     assert selected.parent.stat().st_mode & 0o077 == 0
     source, function_payload = _owned_models_source
-    publisher = inspect.unwrap(tw._case_models_configuration)(request, pytestconfig)
+    publisher = _publish_owned_models(tw, pytestconfig, tmp_path)
     next(publisher)
     try:
         function_selected = Path(os.environ["RAPTOR_CONFIG"])

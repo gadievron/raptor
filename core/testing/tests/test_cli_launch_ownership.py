@@ -175,7 +175,8 @@ def test_module_preparation_and_later_consumer_share_signing_identity(
     else:
         # Exercise the SAME real CLI/signing producer as census_prep without
         # importing unrelated orchestrator/prep machinery into this sentinel.
-        with module._prepare_census_checklist(tmp_path_factory, keys) as (_target, out):
+        with module._prepare_census_checklist(
+                tmp_path_factory, keys, request.config) as (_target, out):
             assert (out / "checklist.json").is_file()
     restored = dict(os.environ) == before
     assert restored, "module preparation left caller launch/signing state changed"
