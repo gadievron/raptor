@@ -18,12 +18,22 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from core.testing.module_registry import module_registry_scope
+from core.testing.gitrepo import git_run, init_scratch_repo
 import shlex
 import xml.etree.ElementTree as ET
 
 from core.testing.standalone_cli import run_standalone_cli
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_skip_budget.py"
+
+
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope('repo_invariant_scope') as modules:
+    modules.pop('repo_invariant_scope', None)
+    import repo_invariant_scope as scope
 
 
 @pytest.fixture(scope="module")
@@ -793,4 +803,78 @@ def test_crash_job_requires_real_native_coverage(tmp_path, report_name, minimum,
     process = subprocess.run([sys.executable, "-c", guard, str(report)],
                              capture_output=True, text=True, timeout=5)
     assert (process.returncode == 0) is (scenario == "complete"), process.stderr
+
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _registered_helpers():
+    with module_registry_scope('repo_invariant_scope') as modules:
+        modules['repo_invariant_scope'] = scope
+        yield
+
+
+
+def write(repo, name):
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('value = 1\n')
+    return name
+
+
+
+@pytest.mark.parametrize('event', ['pull_request', 'push', 'merge_group'])
+def test_event_diff_and_output_append(tmp_path, monkeypatch, event):
+    write(tmp_path, 'README.md')
+    output = tmp_path / 'outputs'
+    output.write_text('previous=value\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('EVENT', event)
+    monkeypatch.setenv('BASE_SHA', 'a' * 40)
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    calls = []
+
+    def changes(repo, base):
+        calls.append((repo, base))
+        return ['README.md']
+
+    monkeypatch.setattr(scope, 'changed_paths', changes)
+    assert scope.main() == 0
+    assert calls == [(tmp_path.resolve(), 'a' * 40)]
+    assert output.read_text() == 'previous=value\nenv_docs_run=false\nredos_run=false\ncanonical_json_run=false\npipeline_run=false\n'
+
+
+
+@pytest.mark.parametrize('event', ['schedule', 'workflow_dispatch', '', 'future_event'])
+def test_deliberate_and_unrecognised_runs_keep_full_checks(tmp_path, monkeypatch, event):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('EVENT', event)
+    monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'outputs'))
+    monkeypatch.setattr(scope, 'changed_paths', lambda *args: pytest.fail('must not scope deliberate full runs'))
+    assert scope.main() == 0
+    assert (tmp_path / 'outputs').read_text() == 'env_docs_run=true\nredos_run=true\ncanonical_json_run=true\npipeline_run=true\n'
+
+
+
+def test_real_git_uses_full_push_range_and_both_rename_paths(tmp_path):
+    repo = init_scratch_repo(tmp_path)
+    write(repo, 'core/reader.py')
+    write(repo, 'README.md')
+    git_run(repo, 'add', '.')
+    git_run(repo, 'commit', '-qm', 'base')
+    base = git_run(repo, 'rev-parse', 'HEAD')
+    (repo / 'core/reader.py').write_text('value = 2\n')
+    git_run(repo, 'commit', '-qam', 'source edit')
+    (repo / 'README.md').write_text('documentation edit\n')
+    git_run(repo, 'commit', '-qam', 'docs edit')
+    changes = scope.changed_paths(repo, base)
+    assert 'core/reader.py' in changes
+    selected = scope.plan(repo, changes)
+    assert all(selected[key] for key in ('env_docs_run', 'redos_run', 'canonical_json_run'))
+    assert selected['pipeline_run'] is False
+    (repo / 'docs').mkdir()
+    git_run(repo, 'mv', 'core/reader.py', 'docs/moved.txt')
+    git_run(repo, 'commit', '-qam', 'rename')
+    changes = scope.changed_paths(repo, base)
+    assert {'core/reader.py', 'docs/moved.txt'} <= set(changes)
+    assert all(scope.plan(repo, changes).values())
 

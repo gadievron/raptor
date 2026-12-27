@@ -127,6 +127,15 @@
           "tool"
         ]
       ]
+    },
+    {
+      "file": ".github/scripts/tests/test_check_skip_budget.py",
+      "bindings": [
+        [
+          "repo_invariant_scope",
+          "scope"
+        ]
+      ]
     }
   ]
 }

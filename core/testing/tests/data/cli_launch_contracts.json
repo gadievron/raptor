@@ -33,10 +33,9 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
-    ".github/scripts/tests/test_check_skip_budget.py": "43597360a838a7650d0eb415eaccb0a3dfc43b3d6daa2c4ce6107b20fe0c1960",
+    ".github/scripts/tests/test_check_skip_budget.py": "fa539bc8ce2e31a16b4de9ca80e0694c25e92941e46f83750aeaa2c71c382dbc",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
-    ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_update_published_image_docs.py": "98a04f0503c8a18fc89d9fc34556389cfb246560f02fbb53e84c143110e0a1d7",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
@@ -1338,7 +1337,6 @@
     ".github/tests/test_key_metadata_process_isolation.py": "e1e2408d7d50a996e6118b4b966874cd53ce002dc6ad19f30b93b6716bbd1051",
     "core/security/tests/test_descriptor_association_publication.py": "a7d58ea44539a66e30447f70c58e36c0fc4e95b5a9df4cd499bac1de92c879bb",
     ".github/scripts/ast_census.py": "8c53e7c6bcb2bf709becd7261842727f8351a3087ef4f070b287571bd12c3b43",
-    ".github/scripts/check_canonical_json.py": "02c572ff26c89aebbeea1fb06474e7f61b3ed43e4c539da545bb8d8db5132277",
     ".github/scripts/check_env_docs.py": "065cf16312fd73bb797d9890f8ae7b4769dabc7b56a1faf72210cb1555b8fa89",
     ".github/scripts/ci_tool_requirement.py": "b78cd649cd86a2f7eb1fcf1b1123d58163330c3fcbab0fbc5468d697dd1943cd",
     ".github/scripts/ci_workflow_yaml.py": "d54d837d1d305c47061b19f9db5cba60ee7c41ace829e77020ae0775bc67b0af",
@@ -3391,68 +3389,68 @@
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_workflow_retries_only_failed_cases_and_preserves_global_failures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "157eae43b921228a7c78e75905a4e062007eaca5f33ff21cb78aef36fe0c9bf1",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "3b89b3529a8a2854e35ad8d6ff42daca589af8db12e0e63c59a3a84cf535e007",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "3fa8c64e66ea2b695db674359fa49c36dbc681338b2e7a32dc5e4dadb2ce1713",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "a92825b3622cb38416503ab534cb4e3e019aee1dbd134cc9cb3f6dc4fb3ea296",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_git_uses_full_push_range_and_both_rename_paths",
       "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_git_uses_full_push_range_and_both_rename_paths: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
@@ -54543,20 +54541,20 @@
       "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_non_pr_events_preserve_full_selection: Existing scheduled/manual/unknown event controls forbid event-range lookup and preserve full selection/output; no Git lookup or linter is authorized by this fixture. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_deliberate_and_unrecognised_runs_keep_full_checks",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_deliberate_and_unrecognised_runs_keep_full_checks: Existing schedule/manual/unknown event control forbids changed-path lookup and preserves every full-check output flag. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_deliberate_and_unrecognised_runs_keep_full_checks: Existing schedule/manual/unknown event control forbids changed-path lookup and preserves every full-check output flag. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_event_diff_and_output_append",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_event_diff_and_output_append: Existing injected changed-path callback preserves exact repository/base arguments and appends the original complete scope-output fields; no Git producer is executed by this fixture. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_event_diff_and_output_append: Existing injected changed-path callback preserves exact repository/base arguments and appends the original complete scope-output fields; no Git producer is executed by this fixture. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
       "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
