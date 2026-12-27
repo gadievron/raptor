@@ -352,7 +352,7 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     """
     from core.testing.key_metadata import _healthy_test_key_metadata
 
-    before = _key_state_poisoned()
+    before, stranded = _key_state_poisoned(), _key_records_held()
     # Both roots belong to this pytest process and outlive every test.
     with _healthy_test_key_metadata(tmp_path_factory.getbasetemp(), _contained_system_tmp):
         yield
@@ -362,11 +362,25 @@ def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
         warnings.warn(
             "this test sealed or failed process key state; later key tests on this "
             "worker will refuse. Mark it @pytest.mark.fresh_process.", stacklevel=1)
+    elif not stranded and not before and _key_records_held():
+        # Usually a key first used on a thread that has ended. Nothing can
+        # retire its records, so an innocent later test fails registration
+        # and is named above instead of this one.
+        import warnings
+        warnings.warn(
+            "this test left key records that could not be retired; a later key "
+            "test on this worker may fail because of it.", stacklevel=1)
 
 
 def _key_state_poisoned() -> bool:
     mac = sys.modules.get("core.security.mac_key")
     return mac is not None and (mac._NORMAL_DENIAL_SEALED or mac._NORMAL_DENIAL_FAILURE)
+
+
+def _key_records_held() -> bool:
+    mac = sys.modules.get("core.security.mac_key")
+    return mac is not None and (
+        mac._NORMAL_METADATA_SCOPE is not None or bool(mac._NORMAL_DENIAL_RECORDS))
 
 
 @pytest.fixture(autouse=True)
