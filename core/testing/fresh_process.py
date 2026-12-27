@@ -37,6 +37,9 @@ FREE_MARKER = "credential_free_process"
 REVIEWED = Path(__file__).with_name("credential_free_tests.json")
 _REPORTS_ENV = "RAPTOR_PYTEST_FRESH_REPORTS"
 _ABSENT_ENV = "RAPTOR_PYTEST_FRESH_ABSENT_CONFIG"
+# Not below pytest's own folders: those are often under the shared /tmp, which
+# the mountless lanes may write to, and no child may write above the config.
+_ABSENT_FOLDER = Path("/nonexistent")
 _DIST_KEY = "raptor_fresh_dist"
 _TRIPWIRE = "core.testing.llm_tripwire"
 _TIMEOUT_SECONDS = 600
@@ -105,7 +108,7 @@ def _run(items: list[pytest.Item], *, free: bool = False) -> dict[str, list]:
     stem = f"fresh-{next(_SEQUENCE)}"
     path = base / f"{stem}.jsonl"
     path.touch(mode=0o600)
-    absent = base / f"{stem}-absent-models.json" if free else None
+    absent = _ABSENT_FOLDER / f"{stem}-absent-models.json" if free else None
     status: int | str
     try:
         child = subprocess.run(

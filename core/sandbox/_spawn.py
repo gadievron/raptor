@@ -3749,6 +3749,16 @@ def run_sandboxed(
                 _anchor_grants_to_bind_view(
                     _mount_writable_rules, target, output, rootfs,
                     readable_paths, kind="writable"))
+        # With or without a live key: whoever writes there picks the config of
+        # every later run. Only this mount tree's own /tmp and /dev/shm are not
+        # the host's.
+        from ._protected_paths import require_config_outside_writable
+        _host_writable = [p for p in (output, rootfs, *_carry_rw_paths) if p]
+        require_config_outside_writable([*_host_writable, *(
+            p for p in (writable_paths or ()) if p and (
+                _mount_writable_rules is None
+                or p in _drop_host_tmpdir_grants([p], target, output, rootfs)
+                and _canonical_bind_path(str(p)) not in ("/tmp", "/dev/shm")))])
         _bind_src_fds: dict[str, int] | None = None
         if ((target or output or rootfs) and not skip_mount_ns
                 and _pathpin._HAVE_O_PATH):
@@ -3778,6 +3788,10 @@ def run_sandboxed(
                     "directory), then re-run.",
                 ) from _pin_exc
             _parent_fds.update(_bind_src_fds.values())
+            # Again on the pinned objects: a path may have been swapped.
+            require_config_outside_writable((), descriptors=[
+                _bind_src_fds[key] for key in map(_canonical_bind_path, _host_writable)
+                if key in _bind_src_fds])
             if _key_launch_exclusions:
                 from ._protected_paths import require_key_mount_source_exclusion
                 require_key_mount_source_exclusion(

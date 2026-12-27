@@ -8446,6 +8446,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         _mountless_write_policy()
                     )
                     kwargs["env"] = dict(_demoted_env)
+                if sys.platform == "linux":
+                    # Every grant here is on the host's own filesystem.
+                    from ._protected_paths import require_config_outside_writable
+                    require_config_outside_writable(
+                        _demoted_call_writable
+                        if _demoted_call_writable is not None
+                        else writable_paths or [])
                 if (_demoted_call_writable is not None
                         or _demoted_net_deny):
                     _dem_preexec = _make_preexec_fn(

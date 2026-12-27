@@ -112,6 +112,45 @@ def prepare_key_descriptor_exclusion(kwargs):
     return identities
 
 
+def require_config_outside_writable(paths, *, descriptors=()) -> None:
+    """Refuse a writable grant that is the models config folder or above it.
+
+    A child that can write there chooses the config of every later run, with
+    or without a key or a config today. Callers leave out grants served by the
+    launch's own private filesystem. ``descriptors`` are the objects actually
+    pinned for the grants, checked by identity.
+    """
+    from core.security.config_location import ConfigLocationError, config_location
+    from core.security.log_sanitisation import escape_nonprintable
+    from .errors import SandboxSetupError
+
+    host = [os.fspath(path) for path in paths if path]
+    descriptors = tuple(descriptors)
+    if not host and not descriptors:
+        return
+    try:
+        location = config_location()
+        refused = next((path for path in host if location.covered_by(path)), None)
+        if refused is None and any(map(location.covered_by_descriptor, descriptors)):
+            refused = "a folder that changed during setup"
+    except (ConfigLocationError, OSError) as error:
+        raise SandboxSetupError(
+            f"writable folders could not be checked against the models config: {error}",
+            "check that HOME and RAPTOR_CONFIG name folders you can read, then "
+            "try again") from error
+    if refused is None:
+        return
+    name = escape_nonprintable(refused)
+    raise SandboxSetupError(
+        f"the sandboxed program would be able to write to {name}, which holds or leads "
+        f"to the models config location ({escape_nonprintable(location.file)}), and so "
+        "could replace that config",
+        "choose an output folder that does not contain the config, for example a "
+        "subfolder of your home directory such as ~/raptor-out. If the folder named "
+        "above is the temporary folder, set TMPDIR to another one, or point "
+        "RAPTOR_CONFIG outside it")
+
+
 def models_config_read_paths() -> tuple[str, ...]:
     """Snapshot the active config's spellings before changing child HOME/env.
 

@@ -109,6 +109,7 @@ def test_child_refuses_to_start_when_a_config_exists(tmp_path):
     prefix = ("import core.testing.fresh_process as f\n"
               "original = f._environment\n"
               "def planted(reports, absent):\n"
+              "    absent = absent and reports.with_name(absent.name)\n"
               "    absent and absent.write_text('{}')\n"
               "    return original(reports, absent)\n"
               "f._environment = planted\n")

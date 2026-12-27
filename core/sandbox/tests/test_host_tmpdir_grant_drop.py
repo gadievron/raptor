@@ -155,7 +155,7 @@ class TestMountLaneTempEnv:
         with (_outside_tmp_workspace("custom-tmp-") as host_tmp,
               _outside_tmp_workspace() as workspace, standalone_cli_env() as env):
             env.update(TMPDIR=host_tmp, TEMP=host_tmp, TMP=host_tmp,
-                       RAPTOR_CONFIG=os.path.join(workspace, "absent-models.json"),
+                       RAPTOR_CONFIG="/nonexistent/absent-models.json",
                        PYTHONPATH=str(_REPO))
             result = subprocess.run(
                 [sys.executable, "-c", script, workspace, str(restrict_reads)],
