@@ -34,7 +34,7 @@
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "040623e2265315d6037df92ac2976c1f3b01f9cabfe9b2545df4f0ea1d8a2cce",
-    ".github/scripts/tests/test_check_workflow_pipefail.py": "dfb17593f8fd4c17ed5fe33cab7307e296752b9c34d83483e97591d1ab582735",
+    ".github/scripts/tests/test_check_workflow_pipefail.py": "bd9e595f408859d3d0744d3f683f471d186c0b4461e151cd25bc82ddf9e585f0",
     ".github/scripts/tests/test_ci_cache_key.py": "9f23d5ab38ec6699a3ed29f9e812a67a1fd5bbbadfc48018f33ea343771b5a11",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
@@ -1325,7 +1325,6 @@
     ".github/scripts/check_workflow_pipefail.py": "0256c822265ecd1e4b2c995915a5ea2c2499cd715b1793ef1f65f214a54275b4",
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
-    ".github/scripts/tests/test_ci_workflow_yaml.py": "550b17db312b22474eba6aa0172d29067f81f4eec9e429279b6ca9c14d9dbe0c",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "52544923a874b70646c5d3ade932f0dc43958a97d31afa2a8e21b8e5dde96225",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
@@ -52751,20 +52750,12 @@
       "purpose": "Execute the shared resolver shell against owned Docker/jq/sleep stand-ins and synthetic recipe files; verify exact content-tag lookup, delayed publication, bounded missing refusal, authentication and other error propagation, digest validation and output secrecy. No real registry/image/build/pull/workflow/native/provider/probe execution or grant."
     },
     {
-      "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
-      "scope": "",
-      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_ci_workflow_yaml.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('workflow_source_under_test', Path(__file__).parents[1] / 'ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
+      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
       "scope": "test_ci_bootstrap_resolves_both_existing_pins_before_install",
       "signature": "5f3465d601d0c9e05c69c3a53a8d3aae2e3b034719e1f1ad8650f48b0faf9cff",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_ci_workflow_yaml.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
+      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
     },
     {
       "path": ".github/scripts/tests/test_preflight_scope.py",

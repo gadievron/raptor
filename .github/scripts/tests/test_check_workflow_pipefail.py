@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from unittest.mock import patch as _yaml_import_path
+
+from core.testing.module_registry import fresh_module_tree
 from unittest.mock import patch as _import_path
 import json
 from pathlib import Path
@@ -849,3 +852,58 @@ def test_public_scan_honors_pipefail_state_revocation(
     assert len(findings) == int(disable)
     if disable:
         assert findings[0].name == "Owned toggle" and findings[0].pipes == 1
+
+
+_YAML_HELPER = Path(__file__).resolve().parents[1] / "ci_workflow_yaml.py"
+with fresh_module_tree('ci_workflow_yaml'):
+    with _yaml_import_path.object(sys, 'path', [str(_YAML_HELPER.parent), *sys.path]):
+        import ci_workflow_yaml as source
+    if source.__file__ is None or Path(source.__file__).resolve() != _YAML_HELPER.resolve():
+        raise ImportError('Workflow reader belongs to a different source tree')
+    if (source.__spec__ is None or source.__spec__.origin is None
+            or Path(source.__spec__.origin).resolve() != _YAML_HELPER.resolve()):
+        raise ImportError('Workflow reader has a foreign import origin')
+
+
+@pytest.mark.parametrize('missing', [None, 'pytest', 'pyyaml'])
+def test_ci_bootstrap_resolves_both_existing_pins_before_install(tmp_path, missing):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[3]
+    workflow = source.load_mapping((root / '.github/workflows/tests.yml').read_text())
+    owners = [step for step in workflow['jobs']['ci-lint-tests']['steps']
+              if step.get('id') == 'ci_test_deps']
+    assert len(owners) == 1
+    command = owners[0]['run']
+    script = tmp_path / '.github/scripts/ci_tool_requirement.py'
+    script.parent.mkdir(parents=True)
+    script.write_bytes((root / '.github/scripts/ci_tool_requirement.py').read_bytes())
+    pytest_pin = [] if missing == 'pytest' else ['pytest==9.1.1']
+    yaml_pin = [] if missing == 'pyyaml' else ['pyyaml==6.0.3']
+    (tmp_path / 'pyproject.toml').write_text(
+        '[project]\ndependencies = ' + json.dumps(yaml_pin) +
+        '\n[dependency-groups]\ntest = ' + json.dumps(pytest_pin + ['pytest-xdist==3.8.0']) + '\nlint = [\"ruff==0.14.0\"]\n')
+    tools = tmp_path / 'bin'
+    tools.mkdir()
+    (tools / 'python3').symlink_to(sys.executable)
+    pip = tools / 'pip'
+    pip.write_text('#!' + sys.executable + '\nimport json,pathlib,sys\n'
+                   'p=pathlib.Path("pip-args.json")\n'
+                   'calls=json.loads(p.read_text()) if p.exists() else []\n'
+                   'p.write_text(json.dumps(calls + [sys.argv[1:]]))\n')
+    pip.chmod(0o700)
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', command],
+                            cwd=tmp_path, env=dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath),
+                            capture_output=True, text=True, timeout=10)
+    if missing:
+        assert result.returncode != 0
+        assert not (tmp_path / 'pip-args.json').exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        calls = json.loads((tmp_path / 'pip-args.json').read_text())
+        assert calls[0] == ['install', 'pytest==9.1.1', 'pyyaml==6.0.3']
+        assert calls[1:] == [['install', 'pytest-xdist==3.8.0', 'ruff==0.14.0']]
+
