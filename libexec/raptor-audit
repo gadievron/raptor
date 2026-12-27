@@ -2387,6 +2387,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"\nStarting audit of {target_path}", flush=True)
     print(f"Output: {out_dir}\n", flush=True)
 
+    # Every audit signs its first journal row on this thread. Below, a
+    # background build launches a child from another thread, and after that a
+    # key not used before is refused here. So this one key gets its first use
+    # now, through the journal's own loader, before any child can start.
+    try:
+        from core.coverage import journal_mac
+        if not journal_mac.key_usable():
+            raise RuntimeError(f"the audit journal key cannot be used: {journal_mac._key_path()}")
+    except Exception as exc:  # noqa: BLE001 — same report as the pipeline below
+        print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
+        _lifecycle_fail(out_dir, f"audit pipeline failed: {exc}")
+        return 1
+
     # CodeQL database provisioning: an explicit --codeql-db wins
     # untouched; otherwise discover cached databases for this exact
     # tree and start bounded background builds where extraction runs
