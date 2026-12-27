@@ -159,7 +159,7 @@ class TestLanguageGate:
         # CWE-93/116 route C/C++ targets to their own curated rules
         # (semgrep_by_lang, pinned in test_cwe_dispatch_encoding);
         # every other language stays leg-free for all families.
-        others = ("app.py", "lib.js", "pkg/mod.go", "")
+        others: tuple[str, ...] = ("app.py", "lib.js", "pkg/mod.go", "")
         if cwe not in ("CWE-93", "CWE-116"):
             others = ("main.c", *others)
         for other in others:
@@ -173,12 +173,12 @@ class TestLanguageGate:
         regress the generic-keyed dynamic rules that DO scan those
         files and record a semgrep dispatch for a scan that examined
         nothing."""
-        from core.audit.hypothesis_mapping import semgrep_language_for
+        from core.audit.hypothesis_mapping import _semgrep_language_for
 
-        assert semgrep_language_for("view.phtml") == "php"
+        assert _semgrep_language_for("view.phtml") == "php"
         assert resolve_semgrep_rule_for_cwe("CWE-93", "view.phtml")
         for path in ("admin.php5", "old.php4", "lib.php3"):
-            assert semgrep_language_for(path) == "generic"
+            assert _semgrep_language_for(path) == "generic"
             assert resolve_semgrep_rule_for_cwe("CWE-93", path) is None
 
     @pytest.mark.parametrize("cwe", sorted(_PHP_FAMILIES))

@@ -616,17 +616,17 @@ class TestOptionalToolAliasAdmissionPolicies:
 
     def test_hypothesis_generic_and_explicit_inventory_probe_are_distinct(self):
         from core.audit.hypothesis_mapping import (
-            semgrep_language_for, semgrep_probed_language,
+            _semgrep_language_for, semgrep_probed_language,
         )
 
         for suffix, hint in ((".pyw", "python"), (".mts", "typescript"),
                              (".cts", "typescript")):
             path = "unit" + suffix
-            assert semgrep_language_for(path) == "generic"
+            assert _semgrep_language_for(path) == "generic"
             assert semgrep_probed_language(path, None) is None
             assert semgrep_probed_language(path, hint) == hint
             assert semgrep_probed_language(path, "unsupported-language") is None
-        assert semgrep_language_for("unit.py") == "python"
+        assert _semgrep_language_for("unit.py") == "python"
         assert semgrep_probed_language("unit.py", "typescript") is None
 
     def test_harvest_and_fixture_language_aliases_remain_unadmitted(self):

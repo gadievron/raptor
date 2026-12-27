@@ -15,7 +15,7 @@ import pytest
 
 from core.audit.hypothesis_mapping import (
     hypothesis_to_semgrep_rule_keyed,
-    semgrep_language_for,
+    _semgrep_language_for,
 )
 from core.audit.sweep import negative_control_fixture
 
@@ -62,13 +62,13 @@ def test_previously_wrong_language_targets(file_path, lang):
     ("a.hpp", "cpp"),
 ])
 def test_mapped_languages_stay_correct(file_path, lang):
-    assert semgrep_language_for(file_path) == lang
+    assert _semgrep_language_for(file_path) == lang
 
 
 def test_unmapped_extension_falls_back_to_generic():
     # pattern-regex runs fine under generic — never guess `c`.
-    assert semgrep_language_for("script.pl") == "generic"
-    assert semgrep_language_for("Makefile") == "generic"
+    assert _semgrep_language_for("script.pl") == "generic"
+    assert _semgrep_language_for("Makefile") == "generic"
     assert _emitted_lang("script.pl") == "generic"
 
 

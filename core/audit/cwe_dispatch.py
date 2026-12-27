@@ -1707,9 +1707,9 @@ def resolve_semgrep_rule_for_cwe(
     by_lang = entry.get("semgrep_by_lang") or {}
     name: str | None = None
     if by_lang:
-        from .hypothesis_mapping import semgrep_language_for
+        from .hypothesis_mapping import _semgrep_language_for
 
-        name = by_lang.get(semgrep_language_for(file_path or ""))
+        name = by_lang.get(_semgrep_language_for(file_path or ""))
     if not name:
         name = entry.get("semgrep")
         if not name:
@@ -1717,11 +1717,11 @@ def resolve_semgrep_rule_for_cwe(
         langs = entry.get("semgrep_langs") or ()
         if langs:
             from .hypothesis_mapping import (
-                semgrep_language_for,
+                _semgrep_language_for,
                 semgrep_probed_language,
             )
 
-            if semgrep_language_for(file_path or "") not in langs:
+            if _semgrep_language_for(file_path or "") not in langs:
                 probed = semgrep_probed_language(file_path or "", language)
                 if probed is None or probed not in langs:
                     return None
@@ -1784,9 +1784,9 @@ def joern_language_permitted(cwe: str, file_path: str | None) -> bool:
         return True
     if not file_path:
         return False
-    from .hypothesis_mapping import semgrep_language_for
+    from .hypothesis_mapping import _semgrep_language_for
 
-    return semgrep_language_for(file_path) in langs
+    return _semgrep_language_for(file_path) in langs
 
 
 def joern_applicable(cwe: str, file_path: str | None = None) -> bool:

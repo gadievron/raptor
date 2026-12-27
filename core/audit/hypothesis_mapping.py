@@ -153,7 +153,7 @@ _SEMGREP_LANG_BY_EXT: dict[str, str] = {
 }
 
 
-def semgrep_language_for(file_path: str) -> str:
+def _semgrep_language_for(file_path: str) -> str:
     """Semgrep language key for a dynamic pattern-regex rule targeting
     ``file_path``. ``generic`` for unmapped extensions."""
     ext = Path(file_path).suffix.lower()
@@ -231,7 +231,7 @@ def hypothesis_to_semgrep_rule_keyed(
             if keyword == "format string" and file_path.endswith(".go"):
                 continue
             if regex is _ESCAPE_INJECTION_PATTERN and (
-                semgrep_language_for(file_path) not in ("c", "cpp")
+                _semgrep_language_for(file_path) not in ("c", "cpp")
             ):
                 # C-idiom pattern (printf-family %s): on other
                 # languages a zero-match would be a false refutation
@@ -246,7 +246,7 @@ def hypothesis_to_semgrep_rule_keyed(
     if not pattern:
         return None
 
-    lang = semgrep_language_for(file_path)
+    lang = _semgrep_language_for(file_path)
 
     rule_yaml = (
         f"rules:\n"

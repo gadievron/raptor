@@ -3116,10 +3116,10 @@ def gadget_language_permitted(
     synthesis routing, which must stay unchanged off-PHP.
     """
     from core.audit.hypothesis_mapping import (
-        semgrep_language_for,
+        _semgrep_language_for,
         semgrep_probed_language,
     )
-    if semgrep_language_for(file_path or "") == "php":
+    if _semgrep_language_for(file_path or "") == "php":
         return True
     return semgrep_probed_language(file_path or "", language) == "php"
 

@@ -1584,7 +1584,7 @@ def negative_control_fixture(keyword: str, file_path: str) -> Path | None:
 
     The fixture language follows the audited file's extension so the
     dynamic rule (whose ``languages:`` key now matches the target — see
-    ``semgrep_language_for``) actually scans its control fixture.
+    ``_semgrep_language_for``) actually scans its control fixture.
     Rules emitted with the ``generic`` language scan any file, so they
     fall back to whichever fixture exists (.c, then .py). Targets whose
     language has no fixture return None — the control check is then
@@ -1594,11 +1594,11 @@ def negative_control_fixture(keyword: str, file_path: str) -> Path | None:
     stem = _KEYWORD_FIXTURE_STEMS.get(keyword)
     if not stem:
         return None
-    from .hypothesis_mapping import semgrep_language_for
+    from .hypothesis_mapping import _semgrep_language_for
 
     target_suffix = Path(file_path).suffix.lower()
     candidates = [target_suffix] if target_suffix else []
-    lang = semgrep_language_for(file_path)
+    lang = _semgrep_language_for(file_path)
     if lang == "generic":
         # generic rules scan any file handed to them
         candidates += [".c", ".py"]
@@ -1716,13 +1716,13 @@ def _negative_control_batch_plan(
     fixture = negative_control_fixture(rule_keyword, file_path)
     if fixture is None:
         return None, None
-    from .hypothesis_mapping import semgrep_language_for
+    from .hypothesis_mapping import _semgrep_language_for
 
-    rule_lang = semgrep_language_for(file_path)
+    rule_lang = _semgrep_language_for(file_path)
     cache_key = (rule_keyword, rule_lang, fixture.suffix)
     if cache_key in _negative_control_cache:
         return None, None
-    fixture_lang = semgrep_language_for(str(fixture))
+    fixture_lang = _semgrep_language_for(str(fixture))
     if rule_lang != "generic" and fixture_lang != rule_lang:
         return None, None
     if fixture.name == full_path.name:
@@ -1813,16 +1813,16 @@ def _rule_matches_negative_control(
     fixture = negative_control_fixture(keyword, file_path)
     if fixture is None:
         return False
-    from .hypothesis_mapping import semgrep_language_for
+    from .hypothesis_mapping import _semgrep_language_for
 
-    rule_lang = semgrep_language_for(file_path)
+    rule_lang = _semgrep_language_for(file_path)
     cache_key = (keyword, rule_lang, fixture.suffix)
     if cache_key in _negative_control_cache:
         return _negative_control_cache[cache_key]
 
     control_config = rule_config
     relanged: str | None = None
-    fixture_lang = semgrep_language_for(str(fixture))
+    fixture_lang = _semgrep_language_for(str(fixture))
     # ``generic``-language rules scan any file handed to them — only a
     # real language mismatch (cpp rule vs .c fixture) is vacuous.
     if rule_lang != "generic" and fixture_lang != rule_lang:

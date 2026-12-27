@@ -23683,9 +23683,9 @@ def _pattern_rule_file(pattern: str, file_path: str) -> str | None:
     routes the file into the semgrep leg's existing unlink cleanup.
     Returns None when the temp file cannot be written.
     """
-    from .hypothesis_mapping import semgrep_language_for
+    from .hypothesis_mapping import _semgrep_language_for
 
-    lang = semgrep_language_for(file_path)
+    lang = _semgrep_language_for(file_path)
     body = "".join(f"      {ln}\n" for ln in pattern.splitlines())
     rule_yaml = (
         "rules:\n"
