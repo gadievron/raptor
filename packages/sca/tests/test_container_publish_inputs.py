@@ -1,17 +1,24 @@
 """Dependency upgrades and container notice changes must rebuild the image."""
 
-import importlib.util
 from pathlib import Path
 import shlex
+import sys
+from unittest.mock import patch
 
 import yaml
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location(
-    "container_publish_filters", ROOT / ".github/scripts/compute_filters.py",
-)
-FILTERS = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(FILTERS)
+with fresh_module_tree("compute_filters"):
+    with patch.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
+        import compute_filters as FILTERS
+    _expected = ROOT / ".github/scripts/compute_filters.py"
+    if FILTERS.__file__ is None or Path(FILTERS.__file__).resolve() != _expected.resolve():
+        raise ImportError("Publication filter helper belongs to a different source tree")
+    if (FILTERS.__spec__ is None or FILTERS.__spec__.origin is None
+            or Path(FILTERS.__spec__.origin).resolve() != _expected.resolve()):
+        raise ImportError("Publication filter helper has a foreign import origin")
 
 
 def test_publication_tracks_all_local_docker_copy_inputs():

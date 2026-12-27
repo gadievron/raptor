@@ -1252,7 +1252,6 @@
     "packages/sca/tests/test_cache_budget.py": "1810742e74ab1fc1e01319a2b7114ef8c8080dca444e8fb33f2ffae1744bb168",
     "packages/sca/tests/test_cli_smoke.py": "0b0be0d453991260c7f1b04019df4d2a24f0f3d2418f8046383ae54c374aaecc",
     "packages/sca/tests/test_compromise_report_parity.py": "19b5dbd8b74d690f65b406a2a7182fc9964c58c7fea6f7a614ca5ac6fd077a51",
-    "packages/sca/tests/test_container_publish_inputs.py": "662d272e11ffe844677999e7d8849676f4a76441c15cb76243e2a5b6bd688ec5",
     "packages/sca/tests/test_distro_matching.py": "8f96d90a7aea1a9d6d1a6a06d83dabd7c9422c7047556ceb51845a736d089865",
     "packages/sca/tests/test_error_path_e2e.py": "89470155a29f61d4f3802b2befe7113306c3a34112bb7d9b58369dcc6cb124f9",
     "packages/sca/tests/test_harden_planner.py": "c74203422e7dcd2eac1a08bbcf842d6764328d2d36899da588d0a22f5c6d9c4e",
@@ -50254,14 +50253,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "packages/sca/tests/test_compromise_report_parity.py:harness: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": "packages/sca/tests/test_container_publish_inputs.py",
-      "scope": "",
-      "signature": "7536dff1d6e6d0c2ced06f0f7b2aa5abd8acde9a86bca5ed7495e5ba2e40f21e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "packages/sca/tests/test_container_publish_inputs.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": "packages/sca/tests/test_distro_matching.py",
