@@ -104,14 +104,18 @@ _ATOM = (
 # Real invariant sides carry a handful of terms; 12 is generous
 # (trade-off: a longer chain stops parsing as one side, versus an
 # unbounded re-walk on hostile text).
-_SIDE_TAIL = rf"{_ATOM}(?:\s*[+\-]\s*{_ATOM}){{0,12}}"
+_SIDE_TAIL = (
+    rf"{_ATOM}(?:"
+    rf"\s*[+\-]\s*{_ATOM}|\s*\+\s*-\s*{_ATOM}|\s*-\s+-\s*{_ATOM}"
+    rf"){{0,12}}"
+)
 # Anchored forms: the LAST expression before the operator and the
 # FIRST expression after it (prose around them is ignored).  The
 # leading \b pins the search to atom starts — a mid-word start only
 # ever fabricated a token (the "xff" tail of a hex literal), and an
 # unpinned scan re-reads the same word from every offset.
-_LHS_RE = re.compile(rf"\b({_SIDE_TAIL})\s*$")
-_RHS_RE = re.compile(rf"^\s*({_SIDE_TAIL})")
+_LHS_RE = re.compile(rf"(?<![\w.])((?:-\s*)?{_SIDE_TAIL})\s*$")
+_RHS_RE = re.compile(rf"^\s*((?:-\s*)?{_SIDE_TAIL})")
 
 # How far around the operator an invariant side may reach.
 _SIDE_WINDOW = 100
@@ -268,7 +272,8 @@ def _invariant_candidate_segments(text):
             continue
         lines = statement.splitlines()
         significant = [line.strip() for line in lines if line.strip()]
-        if any(left[-1] in "([{!~.=<>+*/%&|^-,\\" or right[0] in "()[]{}!~.=<>+*/%&|^-,\\"
+        if any(left[-1] in "([{!~.=<>+*/%&|^-,\\" or (right[0] in "()[]{}!~.=<>+*/%&|^-,\\"
+                   and not (left.endswith(":") and right[0] == "-"))
                or _alternative_operator_suffix(left) or _alternative_operator_prefix(right)
                or _invariant_math_operator(left[-1]) or _invariant_math_operator(right[0])
                for left, right in zip(significant, significant[1:])):
