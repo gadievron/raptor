@@ -73,7 +73,7 @@
     ".github/tests/test_launcher_target_strip.py": "df1f3a2ce0c31fbf005a5074fcb18d04b711bad9214de55942fc1cc8ec1f34bf",
     ".github/tests/test_libexec_help_contract.py": "c736f81a84fee982e0b250b2b362be48e3f646dcda59653717e83bea2dca9076",
     ".github/tests/test_libexec_marker_coverage.py": "ad44acd5bfa47bafeaaf63fef799a1db038d7cb71b2830fff516cee5e30ca9e4",
-    ".github/tests/test_macos_workflow_scope.py": "cfd4a5d2b3b51779984b79b8483ef40a404f7518c87986239ab2b74b4097de89",
+    ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_nightly_semgrep_routing.py": "988022f2d80f491ed17799d7a7e47490491b9a79192ae2bd874c3d9f9bd988a7",
@@ -84,7 +84,6 @@
     ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
-    ".github/tests/test_retry_macos_allocation.py": "4c880b343af03b91f36ab150172534766c0cfdcfa37488ff68e8f61d2fcc0329",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
@@ -52948,12 +52947,12 @@
       "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_genuine_pytest_failures_keep_metadata_and_original_exit: Real pytest/progress on three self-authored inert tests, isolated child config/explicitplugins/-B; expected failure1 retained, not repository cases."
     },
     {
-      "path": ".github/tests/test_retry_macos_allocation.py",
+      "path": ".github/tests/test_macos_workflow_scope.py",
       "scope": "test_retry_limit_report_runs_without_checkout_or_api_access",
       "signature": "f711c910161e3fd66ddf35df9ab3ec1dfc16aeb9ae6887acf6cfd80cb3a42454",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
+      "purpose": ".github/tests/test_macos_workflow_scope.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",

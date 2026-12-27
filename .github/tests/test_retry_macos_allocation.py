@@ -383,23 +383,6 @@ def _retry_limit_script(workflow):
     return body
 
 
-def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
-    import os
-
-    # Exercise the actual decoded report script, retaining no-checkout and
-    # no-permissions field checks. No recovery/API command is executed here.
-    workflow = (ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()
-    script = _retry_limit_script(workflow)
-    summary = tmp_path / 'summary.md'
-    summary.write_text('Earlier summary\n')
-    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
-                            cwd=tmp_path, capture_output=True, text=True, check=True,
-                            env={**os.environ, 'GITHUB_STEP_SUMMARY': str(summary)})
-    assert summary.read_text() == 'Earlier summary\n' + result.stdout
-    assert 'already on attempt 2' in result.stdout
-    assert 'no further retry was requested' in result.stdout
-    assert 'no assigned runner' in result.stdout
-    assert 'manual rerun remains available' in result.stdout
 
 
 @pytest.fixture

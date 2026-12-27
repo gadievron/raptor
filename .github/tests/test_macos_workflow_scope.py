@@ -9,6 +9,8 @@ import textwrap
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -93,3 +95,67 @@ def test_browser_runtime_is_provisioned_only_for_its_native_family():
     step = workflow.split('      - name: Install isolated Chromium runtime\n', 1)[1].split('      - name:', 1)[0]
     assert "if: contains(matrix.families, 'playwright-browser')" in step
     assert 'timeout-minutes: 5' in step
+
+
+with fresh_module_tree('ci_workflow_yaml'):
+    _original_recovery_path = sys.path
+    try:
+        sys.path = [str(ROOT / '.github/scripts'), *_original_recovery_path]
+        import ci_workflow_yaml as workflow_source
+        _expected_recovery_reader = ROOT / '.github/scripts/ci_workflow_yaml.py'
+        if (workflow_source.__file__ is None
+                or Path(workflow_source.__file__).resolve() != _expected_recovery_reader.resolve()):
+            raise ImportError('Recovery workflow reader belongs to a different source tree')
+        if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+                or Path(workflow_source.__spec__.origin).resolve() != _expected_recovery_reader.resolve()):
+            raise ImportError('Recovery workflow reader has a foreign import origin')
+    finally:
+        sys.path = _original_recovery_path
+
+
+def _workflow_source(text):
+    try:
+        return workflow_source.load_mapping(text)
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+
+
+
+def _retry_limit_script(workflow):
+    job = _workflow_source(workflow)['jobs']['retry-limit']
+    assert job.get('runs-on') == 'ubuntu-latest'
+    assert job.get('permissions') == {}
+    assert job.get('timeout-minutes') == '2'
+    condition = job.get('if', '')
+    assert 'github.event.workflow_run.run_attempt == 2 &&' in condition
+    assert "conclusion == 'failure'" in condition
+    assert "conclusion == 'timed_out'" in condition
+    steps = job.get('steps')
+    assert isinstance(steps, list) and len(steps) == 1
+    step = steps[0]
+    assert isinstance(step, dict) and 'uses' not in step
+    assert step.get('shell') == 'bash'
+    body = step.get('run')
+    assert isinstance(body, str) and body.strip(), 'retry-limit script missing'
+    return body
+
+
+
+def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
+    import os
+
+    # Exercise the actual decoded report script, retaining no-checkout and
+    # no-permissions field checks. No recovery/API command is executed here.
+    workflow = (ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()
+    script = _retry_limit_script(workflow)
+    summary = tmp_path / 'summary.md'
+    summary.write_text('Earlier summary\n')
+    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
+                            cwd=tmp_path, capture_output=True, text=True, check=True,
+                            env={**os.environ, 'GITHUB_STEP_SUMMARY': str(summary)})
+    assert summary.read_text() == 'Earlier summary\n' + result.stdout
+    assert 'already on attempt 2' in result.stdout
+    assert 'no further retry was requested' in result.stdout
+    assert 'no assigned runner' in result.stdout
+    assert 'manual rerun remains available' in result.stdout
+
