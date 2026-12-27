@@ -37,6 +37,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from core.security.mac_key import KeyBusyRefused
+
 from . import _MAX_REASONING_CHARS
 from .scorecard import EventType, ModelScorecard, Policy
 
@@ -106,7 +108,13 @@ def prefilter_decision(
             model=model,
             policy=Policy.FALL_THROUGH,
         )
-    policy = scorecard.should_short_circuit(decision_class, model, repo=repo)
+    try:
+        policy = scorecard.should_short_circuit(decision_class, model, repo=repo)
+    except KeyBusyRefused as busy:
+        # History that cannot be checked now earns no trust: analyse in full.
+        logging.getLogger(__name__).info(
+            "scorecard unavailable for this decision (%s) — running the full analysis", busy)
+        policy = Policy.LEARNING
     return PrefilterDecision(
         short_circuit=(policy == Policy.SHORT_CIRCUIT),
         decision_class=decision_class,
@@ -164,15 +172,19 @@ def record_prefilter_outcome(
             "this_reasoning": str(cheap_reasoning or "")[:_MAX_REASONING_CHARS],
             "other_reasoning": str(full_reasoning or "")[:_MAX_REASONING_CHARS],
         }
-    scorecard.record_event(
-        decision_class=decision_class,
-        model=model,
-        event_type=EventType.CHEAP_SHORT_CIRCUIT,
-        outcome=outcome,  # type: ignore[arg-type]
-        model_version=model_version,
-        sample=sample,
-        repo=repo,
-    )
+    try:
+        scorecard.record_event(
+            decision_class=decision_class,
+            model=model,
+            event_type=EventType.CHEAP_SHORT_CIRCUIT,
+            outcome=outcome,  # type: ignore[arg-type]
+            model_version=model_version,
+            sample=sample,
+            repo=repo,
+        )
+    except KeyBusyRefused as busy:
+        # The analysis is finished and valid; only this statistic is lost.
+        logging.getLogger(__name__).info("scorecard outcome not recorded (%s)", busy)
 
 
 def fast_tier_model_name(config: Any) -> str:

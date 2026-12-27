@@ -688,6 +688,12 @@ def checkpoint_for_run(out_dir: Any) -> SweepCheckpoint | None:
             return _registry[key]
         try:
             cp: SweepCheckpoint | None = SweepCheckpoint(Path(out_dir))
+        except mac_key.KeyBusyRefused as busy:
+            # Not remembered: the next sweep asks again.
+            logger.info(
+                "sweep checkpoint unavailable for this sweep (%s) — its "
+                "result is not saved for a resume", busy)
+            return None
         except Exception:  # noqa: BLE001 — durability is optional
             logger.warning(
                 "sweep checkpoint unavailable for %s — sweeps will "

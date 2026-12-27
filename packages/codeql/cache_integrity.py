@@ -192,8 +192,8 @@ def mint(name: str, data: dict) -> str | None:
 
 def verify(name: str, data: dict, token: str | None) -> bool:
     """Whether *token* is a valid MAC over *data* for cache slot
-    *name* under this install's key. Constant-time; never raises —
-    any failure is the caller's miss path."""
+    *name* under this install's key. Constant-time; any failure is the
+    caller's miss path. Only a busy key raises: it says nothing about *data*."""
     if not token:
         return False
     try:
@@ -201,6 +201,8 @@ def verify(name: str, data: dict, token: str | None) -> bool:
         if expected is None:
             return False
         return hmac.compare_digest(expected, str(token).strip().lower())
+    except mac_key.KeyBusyRefused:
+        raise  # Not checked, which is not the same as not valid.
     except Exception:  # noqa: BLE001 — verification failure is the miss path, never an error
         return False
 

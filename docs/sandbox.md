@@ -167,6 +167,12 @@ through the egress proxy, a new key is refused until the process ends. The proof
 covers children started through the sandbox, not plain subprocesses or other
 RAPTOR processes.
 
+While a sandboxed launch is starting or running, a new one of these keys is
+reported as busy: no key file is opened, nothing is signed or accepted, and the
+request may succeed after the launch has ended. An override counts as not set
+for that step, the scorecard grants no trust, and cached CodeQL databases are not
+reused, but also not deleted. Every other refusal is final for the process.
+
 ## Isolation layers
 
 The sandbox composes up to six layers. Backend selection and the requested

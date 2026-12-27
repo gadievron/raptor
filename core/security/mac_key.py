@@ -2074,6 +2074,14 @@ class ParentDataExclusionRefused(_ParentProtectionRefused):
     """Negative exclusion is incomplete; never optional DATA/empty hash."""
 
 
+class KeyBusyRefused(ParentDataExclusionRefused):
+    """A tracked launch is live or being prepared; no key file was touched.
+
+    The only refusal a caller may report as "unavailable for now". Failed or
+    uncertain state, a wrong owner and a surviving child never raise it.
+    """
+
+
 def _parent_owner_state():
     module = sys.modules.get("asyncio")
     task = None
@@ -2201,6 +2209,44 @@ class _original_normal_custody:
             except BaseException as error:
                 faults.append(error)
         return _finish_parent_context(value, faults, self.budget_type)
+
+
+def _refuse_beside_tracked_launch():
+    """Refuse while a launch is live or being prepared, saying which kind.
+
+    Failure is read last: a launch whose preparation failed marks it before
+    it stops counting as "being prepared".
+    """
+    if _NORMAL_DENIAL_ACTIVE is None and not _NORMAL_DENIAL_PREPARING:
+        return
+    if _NORMAL_DENIAL_FAILURE:
+        raise ParentDataExclusionRefused("live or uncertain launch cannot supply material custody")
+    raise KeyBusyRefused("a sandboxed launch is running; the key is unavailable until it ends")
+
+
+@_contextmanager
+def _original_late_key_custody():
+    """Custody for a key that is not registered yet, or a refusal before any I/O.
+
+    A launch holds the NORMAL mutex for its children's whole lifetime. Waiting
+    for it could not admit a new key, so the mutex is polled and a launch that
+    took it first is reported as busy. Once the mutex is held no launch can
+    start until this ends. After a guarded launch the complete original
+    custody is required as well; all its refusals propagate unchanged.
+    """
+    _normal_denial_process()  # Never touch an inherited mutex first.
+    _refuse_beside_tracked_launch()
+    while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
+        _refuse_beside_tracked_launch()
+    try:
+        _refuse_beside_tracked_launch()
+        if _NORMAL_DENIAL_SEALED:
+            with _original_normal_custody():
+                yield
+        else:
+            yield
+    finally:
+        _NORMAL_DENIAL_LOCK.release()
 
 
 class _original_parent_data_exclusion:

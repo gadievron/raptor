@@ -1,8 +1,8 @@
 """Purpose keys first needed after a guarded launch.
 
 These loaders share one helper with the CodeQL cache key, whose tests are in
-packages/codeql/tests/test_cache_key_after_launch.py. A launch seals its
-process, so every case runs in a fresh interpreter with real sandboxed
+packages/codeql/tests/test_cache_key_after_launch.py; it runs here too, so all
+four keep one rule. A launch seals its process, so every case runs in a fresh interpreter with real sandboxed
 children, and nothing here resets or bypasses that state.
 """
 
@@ -23,6 +23,7 @@ LOADERS = {
     "checkpoint": ("core.audit.sweep_checkpoint", "_mac_key_path", "_usable_mac_key"),
     "scorecard": ("core.llm.scorecard.integrity", "_key_path", "_load_or_create_key"),
     "verdict": ("core.run.verdict_mac", "_key_path", "_load_or_create_key"),
+    "codeql": ("packages.codeql.cache_integrity", "_key_path", "_load_or_create_key"),
 }
 
 _COMMON = '''
@@ -74,6 +75,12 @@ def while_live(work):
     thread.join(60)
     assert not thread.is_alive()
     return box
+
+def count_loads():
+    """Record every call that could open or create the key file."""
+    calls, real = [], mac.load_or_create_key
+    mac.load_or_create_key = lambda *a, **k: (calls.append(1), real(*a, **k))[1]
+    return calls
 
 def report(**facts):
     facts["size"] = KEY.stat().st_size if KEY.exists() else None
@@ -157,9 +164,11 @@ UNCERTAIN = {
 @KEYS
 @pytest.mark.parametrize("history", UNCERTAIN)
 def test_uncertain_history_still_refuses(fresh, history, key):
-    seen = fresh(textwrap.dedent(UNCERTAIN[history]) + "report(outcome=attempt(load))\n",
+    seen = fresh(textwrap.dedent(UNCERTAIN[history])
+                 + "report(outcome=attempt(load), failed=mac._NORMAL_DENIAL_FAILURE)\n",
                  config=False, key=key)
     assert "Refused: " in str(seen["outcome"]), seen
+    assert "KeyBusyRefused" not in seen["outcome"] and seen["failed"] is True, seen
     assert seen["size"] == (None if key is None else 32)
 
 
@@ -167,11 +176,14 @@ def test_uncertain_history_still_refuses(fresh, history, key):
 def test_unregistered_key_refuses_beside_a_live_child(fresh, key):
     # The refusal must not stop later launches or audit rows.
     seen = fresh('''
+        calls = count_loads()
         outcome, waited = while_live(load)
-        report(outcome=outcome, waited=waited, failed=mac._NORMAL_DENIAL_FAILURE,
+        report(outcome=outcome, waited=waited, touched=len(calls),
+               failed=mac._NORMAL_DENIAL_FAILURE,
                later=launch("/bin/true").returncode, after=load())
     ''', key=key)
-    assert "Refused: " in str(seen["outcome"]) and seen["waited"] is False, seen
+    assert seen["outcome"].startswith("KeyBusyRefused: ") and seen["waited"] is False, seen
+    assert seen["touched"] == 0
     assert (seen["failed"], seen["later"], seen["after"]) == (False, 0, True)
 
 
@@ -179,21 +191,26 @@ def test_descendant_is_dead_before_the_key_loads(fresh):
     # The kernel kills the whole PID namespace before its first process is
     # reported finished; the check waits for that report, not for the child.
     seen = fresh('''
+        # Unique, so another run of this test on the machine is not counted.
+        wait = f"54321.{int.from_bytes(os.urandom(6))}"
         def alive():
             count = 0
             for entry in Path("/proc").glob("[0-9]*/cmdline"):
                 try:
-                    count += entry.read_bytes() == b"sleep\\0" b"54321.25\\0"
+                    count += entry.read_bytes() == f"sleep\\0{wait}\\0".encode()
                 except OSError:
                     pass
             return count
-        control = subprocess.Popen(["sleep", "54321.25"])
-        time.sleep(0.5)
-        assert alive() == 1
-        control.kill(); control.wait()
+        control = subprocess.Popen(["sleep", wait], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.5)
+            assert alive() == 1
+        finally:
+            control.kill(); control.wait()
         during, real = [], mac.load_or_create_key
         mac.load_or_create_key = lambda *a, **k: (during.append(alive()), real(*a, **k))[1]
-        done = launch("/bin/sh", "-c", "setsid sleep 54321.25 >/dev/null 2>&1 & sleep 0.5; "
+        done = launch("/bin/sh", "-c", f"setsid sleep {wait} >/dev/null 2>&1 & sleep 0.5; "
                       "kill -0 $! && echo up")
         report(started=done.stdout == "up\\n", loaded=load(), during=during)
     ''')
@@ -208,12 +225,21 @@ def test_surviving_descendant_still_refuses(fresh):
             ["/bin/sh", "-c", 'setsid sleep 60 >/dev/null 2>&1 & echo $! > "$0"', str(pid_file)],
             disabled=True, capture_output=True)
         survivor = int(pid_file.read_text())
-        os.kill(survivor, 0)
-        outcome = attempt(load)
-        os.kill(survivor, 9)  # Still there after the refusal.
-        report(outcome=outcome)
+        try:
+            # Beside an expected child: busy. Once that has ended, the survivor
+            # is still there, and that is no temporary state.
+            beside = while_live(load)[0]
+            healthy = not mac._NORMAL_DENIAL_FAILURE
+            outcome = attempt(load)
+        finally:
+            os.kill(survivor, 9)  # Still there after the refusal.
+        report(beside=beside, healthy=healthy, outcome=outcome, failed=mac._NORMAL_DENIAL_FAILURE,
+               later=attempt(lambda: launch("/bin/true").returncode))
     ''', config=False)
+    assert seen["beside"].startswith("KeyBusyRefused: ") and seen["healthy"], seen
     assert "Refused: " in str(seen["outcome"]) and seen["size"] is None, seen
+    assert "KeyBusyRefused" not in seen["outcome"], seen
+    assert seen["failed"] is True and seen["later"] != 0, seen
 
 
 def test_launch_waits_until_the_key_is_registered(fresh):
@@ -283,8 +309,167 @@ def test_unregistered_key_refuses_while_the_first_launch_prepares(fresh):
         report(outcome=box[0], first=first, failed=mac._NORMAL_DENIAL_FAILURE,
                later=launch("/bin/true").returncode)
     ''')
-    assert "Refused: " in str(seen["outcome"]) and seen["size"] is None, seen
+    assert seen["outcome"].startswith("KeyBusyRefused: ") and seen["size"] is None, seen
     assert (seen["first"], seen["failed"], seen["later"]) == (0, False, 0)
+
+
+@pytest.mark.parametrize("line", ["absence = _NormalConfigAbsence()",
+                                  "_NORMAL_DENIAL_ACTIVE = epoch"])
+@pytest.mark.parametrize("earlier", [False, True], ids=["first-launch", "later-launch"])
+def test_a_launch_that_is_just_starting_is_busy(fresh, line, earlier):
+    # At both lines the launch owns the mutex, but no state names it yet.
+    seen = fresh(f"LINE, EARLIER = {line!r}, {earlier!r}\n" + textwrap.dedent('''
+        import linecache
+        if EARLIER:
+            assert launch("/bin/true").returncode == 0
+        calls, box = count_loads(), []
+        thread = threading.Thread(target=lambda: box.append(attempt(load)))
+        def trace(frame, event, value):
+            if frame.f_code.co_name != "_normal_key_launch_epoch_context":
+                return None
+            text = linecache.getline(frame.f_code.co_filename, frame.f_lineno).strip()
+            if event == "line" and text == LINE and thread.ident is None:
+                assert mac._NORMAL_DENIAL_ACTIVE is None and not mac._NORMAL_DENIAL_PREPARING
+                thread.start(); time.sleep(0.5)
+            return trace
+        sys.settrace(trace)
+        first = launch("/bin/sleep", "2").returncode
+        sys.settrace(None)
+        thread.join(60)
+        report(outcome=box[0], touched=len(calls), first=first,
+               failed=mac._NORMAL_DENIAL_FAILURE, later=launch("/bin/true").returncode,
+               after=load())
+    '''))
+    assert seen["outcome"].startswith("KeyBusyRefused: ") and seen["touched"] == 0, seen
+    assert (seen["first"], seen["failed"], seen["later"], seen["after"]) == (0, False, 0, True)
+
+
+def test_a_failed_process_is_not_busy_beside_a_live_child(fresh):
+    seen = fresh('''
+        box = []
+        def fail_then_load():
+            mac._NORMAL_DENIAL_FAILURE = True
+            box.append(attempt(load))
+        attempt(lambda: while_live(fail_then_load))  # The launch itself refuses too.
+        report(outcome=box[0], after=attempt(load), failed=mac._NORMAL_DENIAL_FAILURE)
+    ''')
+    for outcome in (seen["outcome"], seen["after"]):
+        assert "Refused: " in outcome and "KeyBusyRefused" not in outcome, seen
+    assert seen["failed"] is True and seen["size"] is None
+
+
+_LOG = '''
+import logging
+lines = []
+class Keep(logging.Handler):
+    def emit(self, record):
+        lines.append(record.getMessage())
+def listen(module):
+    logger = getattr(module.logger, "logger", module.logger)  # RAPTOR's may be a wrapper.
+    logger.addHandler(Keep()); logger.setLevel(logging.INFO)
+'''
+
+
+@pytest.mark.parametrize("fresh", ["checkpoint"], indirect=True)
+def test_a_busy_checkpoint_is_asked_for_again(fresh):
+    seen = fresh(_LOG + textwrap.dedent('''
+        listen(module)
+        run = Path(os.environ["CASE_ROOT"])
+        busy = while_live(lambda: module.checkpoint_for_run(run) is None)[0]
+        report(busy=busy, said=any("not saved" in line for line in lines),
+               after=module.checkpoint_for_run(run) is not None)
+    '''))
+    assert (seen["busy"], seen["said"], seen["after"]) == (True, True, True)
+
+
+@pytest.mark.parametrize("fresh", ["verdict"], indirect=True)
+def test_a_busy_override_check_is_not_called_forged(fresh):
+    seen = fresh(_LOG + textwrap.dedent('''
+        listen(module)
+        finding = {"id": "F-1", "file": "a.c", "function": "f", "manual_override": True}
+        # Signed by another process: this one has not used the key yet.
+        done = subprocess.run([sys.executable, "-c", "import json, sys; from core.run import "
+            "verdict_mac as v; f = json.loads(sys.argv[1]); assert v.stamp_manual_override(f); "
+            "print(json.dumps(f))", json.dumps(finding)], capture_output=True, text=True,
+            stdin=subprocess.DEVNULL, check=True)
+        finding = json.loads(done.stdout.splitlines()[-1])
+        busy = while_live(lambda: module.verified_manual_override(finding))[0]
+        said = list(lines); lines.clear()
+        good = module.verified_manual_override(finding)
+        bad = module.verified_manual_override({**finding, "function": "other"})
+        report(busy=busy, said=said, good=good, bad=bad, later=list(lines))
+    '''))
+    assert (seen["busy"], seen["good"], seen["bad"]) == (False, True, False)
+    assert len(seen["said"]) == 1 and "could not be checked" in seen["said"][0], seen
+    assert "planted" not in seen["said"][0]
+    assert len(seen["later"]) == 1 and "planted" in seen["later"][0], seen
+
+
+@pytest.mark.parametrize("fresh", ["scorecard"], indirect=True)
+def test_a_busy_scorecard_earns_no_trust_and_loses_nothing(fresh):
+    seen = fresh('''
+        from core.llm.scorecard.prefilter import prefilter_decision, record_prefilter_outcome
+        from core.llm.scorecard.scorecard import ModelScorecard, Policy
+        path = Path(os.environ["CASE_ROOT"]) / "scorecard.json"
+        code = ("import sys; from core.llm.scorecard.scorecard import ModelScorecard, Policy; "
+                "from pathlib import Path; ModelScorecard(Path(sys.argv[1])).set_policy_override("
+                "'audit:test', 'm', 'force_short_circuit')")
+        subprocess.run([sys.executable, "-c", code, str(path)], check=True,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+        before = path.read_bytes()
+        def record():
+            record_prefilter_outcome(ModelScorecard(path), decision_class="audit:test", model="m",
+                                     cheap_says_fp=True, full_says_fp=True)
+        def decide():
+            found = prefilter_decision(ModelScorecard(path), decision_class="audit:test",
+                                       model="m", cheap_says_fp=True)
+            return [found.short_circuit, found.policy == Policy.LEARNING]
+        busy = while_live(lambda: [decide(), record()])[0]
+        kept = path.read_bytes() == before
+        report(busy=busy, kept=kept, after=decide(),
+               aside=[p.name for p in path.parent.glob("*.unverified")])
+    ''')
+    assert (seen["busy"], seen["kept"], seen["aside"]) == ([[False, True], None], True, []), seen
+    assert seen["after"] == [True, False]
+
+
+@pytest.mark.parametrize("fresh", ["codeql"], indirect=True)
+def test_a_busy_codeql_cache_is_a_miss_and_never_evicted(fresh):
+    seen = fresh(_LOG + textwrap.dedent('''
+        from packages.codeql import database_manager as dbm
+        listen(dbm)
+        code = ("import sys; from pathlib import Path; from packages.codeql import database_manager"
+                " as d; m = d.DatabaseManager(db_root=Path(sys.argv[1])); m.save_metadata("
+                "d.DatabaseMetadata.from_dict(eval(sys.argv[2])))")
+        root = Path(os.environ["CASE_ROOT"]) / "dbs"
+        manager = dbm.DatabaseManager(db_root=root)
+        canonical = manager.get_database_dir("r" * 16, "cpp")
+        canonical.mkdir(parents=True)
+        entry = dict(repo_hash="r" * 16, repo_path="/x", language="cpp",
+                     created_at=dbm.datetime.now(dbm.timezone.utc).isoformat(),
+                     codeql_version="1", build_command="", build_system="", duration_seconds=1.0,
+                     file_count=1, success=True, errors=[], database_path=str(canonical))
+        subprocess.run([sys.executable, "-c", code, str(root), repr(entry)], check=True,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+        os.utime(canonical, (1, 1))  # Old enough to evict if metadata were missing.
+        def use():
+            missed = manager.load_metadata("r" * 16, "cpp") is None
+            manager._evict_stale_canonical("r" * 16, "cpp", max_age_days=7)
+            other = dbm.DatabaseMetadata.from_dict({**entry, "language": "java",
+                                        "database_path": str(canonical.with_name("java-db"))})
+            manager.save_metadata(other)
+            saved = json.loads(canonical.with_name("java-metadata.json").read_text())
+            return [missed, canonical.exists(), "integrity" in saved]
+        busy = while_live(use)[0]
+        said = list(lines)
+        report(busy=busy, said=said, after=manager.load_metadata("r" * 16, "cpp") is not None,
+               unsigned=manager.load_metadata("r" * 16, "java") is None)
+    '''))
+    assert seen["busy"] == [True, True, False], seen
+    assert any("could not be checked" in line for line in seen["said"]), seen
+    assert any("saved unsigned" in line for line in seen["said"]), seen
+    assert not any("tampered" in line for line in seen["said"]), seen
+    assert seen["after"] is True and seen["unsigned"] is True
 
 
 @pytest.mark.parametrize("fresh", ["scorecard"], indirect=True)

@@ -214,7 +214,8 @@ def stamp_manual_override(finding: dict[str, Any]) -> bool:
 def verify_manual_override(finding: Mapping[str, Any]) -> bool:
     """Whether the finding's :data:`TOKEN_KEY` token is a valid MAC
     over its current override claim under this install's key.
-    Constant-time; never raises — any failure is the demote path."""
+    Constant-time; any failure is the demote path. Only a busy key
+    raises: it says nothing about the claim."""
     token = finding.get(TOKEN_KEY)
     if not token or not isinstance(token, str):
         return False
@@ -223,6 +224,8 @@ def verify_manual_override(finding: Mapping[str, Any]) -> bool:
         if expected is None:
             return False
         return hmac.compare_digest(expected, token.strip().lower())
+    except mac_key.KeyBusyRefused:
+        raise  # Not checked, which is not the same as not valid.
     except Exception:  # noqa: BLE001 — verification failure is the demote path, never an error
         return False
 
@@ -245,8 +248,12 @@ def verified_manual_override(finding: Mapping[str, Any]) -> bool:
 
     if not coerce_manual_override(finding.get("manual_override")):
         return False
-    if verify_manual_override(finding):
-        return True
+    busy = False
+    try:
+        if verify_manual_override(finding):
+            return True
+    except mac_key.KeyBusyRefused:
+        busy = True
     from core.project.findings_utils import get_finding_id
     from core.run.verdicts import finding_coords
 
@@ -258,6 +265,14 @@ def verified_manual_override(finding: Mapping[str, Any]) -> bool:
         rel, fn, _line = finding_coords(dict(finding))
         fid = f"{rel or '?'}:{fn or '?'}"
     fid = sanitise_for_terminal(fid, max_len=120)
+    if busy:
+        # Not remembered in _warned_findings: a later check may still find
+        # a bad token, and that warning must not be lost.
+        logger.warning(
+            f"verdict integrity: manual_override on finding {fid} could not "
+            f"be checked, because its key is unavailable while a sandboxed "
+            f"launch is running. The override is not applied to this step.")
+        return False
     if fid not in _warned_findings:
         _warned_findings.add(fid)
         logger.warning(
