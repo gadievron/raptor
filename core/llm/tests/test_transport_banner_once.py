@@ -26,6 +26,7 @@ def _config():
         primary_model=ModelConfig(
             provider="claudecode", model_name="sonnet", api_key="",
         ),
+        fallback_models=[],
         enable_caching=False,
         enable_fallback=False,
     )
