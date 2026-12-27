@@ -46,7 +46,7 @@ def test_small_inputs_keep_direct_parsing(regex_calls):
 
 
 class AdaptedName(str):
-    __hash__ = None
+    __eq__ = str.__eq__
 
 
 @pytest.mark.parametrize('attribute,kind', [('type_id', 'search'), ('member_path', 'findall'), ('name', 'fullmatch')])
@@ -126,8 +126,8 @@ def summary_reads(monkeypatch):
 
 
 def test_context_batch_reuses_summary_and_next_invocation_refreshes(locations, summary_reads):
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
     root, out = locations
     (root / 'a.c').write_text('struct state {int value;};\n' + ''.join(

@@ -25,8 +25,8 @@ from core.audit.field_census import (
 
 
 def _ts_available() -> bool:
-    from core.audit.callsite_consistency import parse_source_cached
-    tree, _ = parse_source_cached("probe.c", "int f(void) { return 0; }")
+    from core.audit.callsite_consistency import _parse_source_cached
+    tree, _ = _parse_source_cached("probe.c", "int f(void) { return 0; }")
     return tree is not None
 
 
@@ -176,7 +176,7 @@ class TestRegexTier:
     def census(self, monkeypatch):
         import core.audit.callsite_consistency as cc
         monkeypatch.setattr(
-            cc, "parse_source_cached", lambda *_a, **_k: (None, None),
+            cc, "_parse_source_cached", lambda *_a, **_k: (None, None),
         )
         return build_field_census({"src/ch.c": SRC})
 
@@ -318,7 +318,7 @@ class TestFunctionSpansFallback:
     def test_function_spans_dispatches(self, monkeypatch):
         import core.audit.callsite_consistency as cc
         monkeypatch.setattr(
-            cc, "parse_source_cached", lambda *_a, **_k: (None, None),
+            cc, "_parse_source_cached", lambda *_a, **_k: (None, None),
         )
         spans = function_spans("void f(int a) {\n}\n", "x.c")
         assert [s.name for s in spans] == ["f"]
@@ -585,7 +585,7 @@ def test_static_detection_ignores_large_unicode_body(qualifier):
 
 @requires_ts
 def test_field_scan_preserves_custom_source_encoding_behavior():
-    from core.audit.callsite_consistency import parse_source_cached
+    from core.audit.callsite_consistency import _parse_source_cached
 
     class ChangingEncoding(str):
         calls = 0
@@ -600,7 +600,7 @@ def test_field_scan_preserves_custom_source_encoding_behavior():
     source = ChangingEncoding(
         "void first(struct Obj *obj) { obj->target = 1; }\n",
     )
-    tree, _ = parse_source_cached("custom.c", str(source))
+    tree, _ = _parse_source_cached("custom.c", str(source))
     assert tree is not None
     raw = {}
     spans = fc._scan_file_ts(tree, source, "custom.c", raw, lambda name: True)

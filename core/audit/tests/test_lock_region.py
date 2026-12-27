@@ -33,8 +33,8 @@ from core.audit.lock_region import (
 
 
 def _ts_available() -> bool:
-    from core.audit.callsite_consistency import parse_source_cached
-    tree, _ = parse_source_cached("probe.c", "int f(void) { return 0; }")
+    from core.audit.callsite_consistency import _parse_source_cached
+    tree, _ = _parse_source_cached("probe.c", "int f(void) { return 0; }")
     return tree is not None
 
 

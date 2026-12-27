@@ -3,12 +3,12 @@
 import pytest
 
 from core.audit import go_type_context as types
-from core.audit.callsite_consistency import parse_source_cached
+from core.audit.callsite_consistency import _parse_source_cached
 
 
 @pytest.fixture(autouse=True)
 def grammar():
-    if parse_source_cached('a.go', 'package p\ntype Record struct{}\n')[0] is None:
+    if _parse_source_cached('a.go', 'package p\ntype Record struct{}\n')[0] is None:
         pytest.skip('requires tree-sitter Go')
 
 
@@ -46,7 +46,7 @@ def test_invalid_utf8_uses_repaired_parse_offsets(tmp_path):
 
 def test_type_names_keep_first_occurrence_order_and_exclude_imports():
     text = 'package p\nfunc F(a Zed, b Alpha, c Zed, d pkg.External, e map[string]Beta) {}\n'
-    tree, _ = parse_source_cached('a.go', text)
+    tree, _ = _parse_source_cached('a.go', text)
     assert types._type_names(tree, text.encode()) == ['Zed', 'Alpha', 'Beta']
 
 

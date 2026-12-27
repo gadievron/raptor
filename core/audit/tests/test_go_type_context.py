@@ -2,14 +2,14 @@
 
 import pytest
 
-from core.audit.callsite_consistency import parse_source_cached
+from core.audit.callsite_consistency import _parse_source_cached
 from core.audit.context import _resolve_types, format_context_for_prompt
 from core.audit import go_type_context as types
 
 
 @pytest.fixture(autouse=True)
 def grammar():
-    if parse_source_cached("a.go", "package p\ntype Item struct{}\n")[0] is None:
+    if _parse_source_cached("a.go", "package p\ntype Item struct{}\n")[0] is None:
         pytest.skip("requires tree-sitter Go")
 
 
@@ -80,7 +80,7 @@ def test_external_symlink_is_not_read(tmp_path):
 
 def test_unavailable_grammar_is_conservatively_omitted(tmp_path, monkeypatch):
     import core.audit.callsite_consistency as parser
-    monkeypatch.setattr(parser, "parse_source_cached", lambda *args: (None, None))
+    monkeypatch.setattr(parser, "_parse_source_cached", lambda *args: (None, None))
     assert _resolve_types(tmp_path, "reader.go", {"class_name": "Record"}, "") == []
 
 

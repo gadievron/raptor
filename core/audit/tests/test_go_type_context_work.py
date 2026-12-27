@@ -11,13 +11,13 @@ from core.audit import go_type_context as types
 @pytest.fixture(autouse=True)
 def owned_parses(monkeypatch):
     monkeypatch.setattr(parsing, '_parse_cache', OrderedDict())
-    if parsing.parse_source_cached('probe.go', 'package p\n')[0] is None:
+    if parsing._parse_source_cached('probe.go', 'package p\n')[0] is None:
         pytest.skip('requires tree-sitter Go')
 
 
 def test_file_without_type_declarations_does_not_split_lines(monkeypatch):
     text = 'package p\n' + 'func read() { consume() }\n' * 100
-    tree, _ = parsing.parse_source_cached('reader.go', text)
+    tree, _ = parsing._parse_source_cached('reader.go', text)
 
     def unexpected(*args):
         raise AssertionError('function-only file was split for type excerpts')
@@ -28,7 +28,7 @@ def test_file_without_type_declarations_does_not_split_lines(monkeypatch):
 
 def test_multiple_type_declarations_split_the_source_once(monkeypatch):
     text = 'package p\n// Handle aliases Record.\ntype Handle = Record\ntype Record struct { Value int }\n'
-    tree, _ = parsing.parse_source_cached('reader.go', text)
+    tree, _ = parsing._parse_source_cached('reader.go', text)
     real_split = types.split_lines
     splits = []
 
@@ -51,7 +51,7 @@ def test_string_adapter_retains_its_eager_split(monkeypatch):
         pass
 
     text = Adapter('package p\nfunc read() {}\n')
-    tree, _ = parsing.parse_source_cached('reader.go', str(text))
+    tree, _ = parsing._parse_source_cached('reader.go', str(text))
     real_split = types.split_lines
     seen = []
 

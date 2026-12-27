@@ -16,8 +16,8 @@ from core.audit.cross_entry.study import _validate, run_studies
 
 @pytest.fixture(autouse=True)
 def grammar():
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached("a.c","int f(void) { return 0; }")[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached("a.c","int f(void) { return 0; }")[0] is None:
         pytest.skip("requires tree-sitter C")
 
 
@@ -138,7 +138,7 @@ def test_index_caps_are_visible(kwargs,reason):
 
 
 def test_parser_fallback_is_explicit_not_typed_regex(monkeypatch):
-    monkeypatch.setattr("core.audit.callsite_consistency.parse_source_cached",lambda *a:(None,None))
+    monkeypatch.setattr("core.audit.callsite_consistency._parse_source_cached",lambda *a:(None,None))
     index = build_access_index(sources())
     assert not index.functions
     assert all(s["reason"] == "unsupported_parser" for s in index.coverage["skipped"])
@@ -486,8 +486,8 @@ def test_scalar_arguments_do_not_imply_mutable_object_effects():
 
 
 def test_cpp_class_name_resolution():
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached("probe.cpp","struct S { int x; };")[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached("probe.cpp","struct S { int x; };")[0] is None:
         pytest.skip("requires C++ grammar")
     index = build_access_index({"state.hpp":"struct State { int ready; };",
         "a.cpp":'#include "state.hpp"\nvoid put(State *s) { s->ready++; }',

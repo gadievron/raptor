@@ -43,7 +43,7 @@ from .callsite_consistency import (
     _ScopeReadIndex,
     _callee_name_ts,
     _classify_usage_ts,
-    parse_source_cached,
+    _parse_source_cached,
 )
 from .fail_open_roles import SecurityFlag, security_flag_role
 from .peer_evidence import FamilyMember, PeerEvidence, PeerExhibit
@@ -207,7 +207,7 @@ def _arg_sites_for_file(
     source: str,
     by_callee: dict[str, list[_ArgSite]],
 ) -> None:
-    tree, lang = parse_source_cached(file_path, source)
+    tree, lang = _parse_source_cached(file_path, source)
     if tree is None or lang is None:
         return
     call_types = _CALL_TYPES.get(lang, ())
@@ -708,7 +708,7 @@ def _function_spans_for_file(
     spans: list[tuple[str, str, int, list[str]]],
 ) -> bool:
     from .ts_extract import _FUNCTION_TYPES
-    tree, lang = parse_source_cached(file_path, source)
+    tree, lang = _parse_source_cached(file_path, source)
     if tree is None or lang is None:
         return False
     func_types = _FUNCTION_TYPES.get(lang, ())
@@ -1187,7 +1187,7 @@ def _shape_sites_for_file(
     source: str,
     by_key: dict[tuple[str, int], list[_ShapeSite]],
 ) -> None:
-    tree, lang = parse_source_cached(file_path, source)
+    tree, lang = _parse_source_cached(file_path, source)
     if tree is None or lang is None:
         return
     call_types = _CALL_TYPES.get(lang, ())
@@ -1910,7 +1910,7 @@ def _call_events_for_file(
     source: str,
     events: dict[tuple[str, str], list[_CallEvent]],
 ) -> bool:
-    tree, lang = parse_source_cached(file_path, source)
+    tree, lang = _parse_source_cached(file_path, source)
     if tree is None or lang is None:
         return False
     call_types = _CALL_TYPES.get(lang, ())

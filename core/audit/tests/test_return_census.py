@@ -31,7 +31,7 @@ from core.audit.callsite_consistency import (
     _census_to_dict,
     clear_parse_cache,
     detect_callsite_deviations,
-    parse_source_cached,
+    _parse_source_cached,
 )
 from core.testing import (
     force_census_regex_fallback,
@@ -428,8 +428,8 @@ class TestParseCache:
         tier = _tier(parser_tier, "c")
         clear_parse_cache()
         src = "int run(void) { do_work(); return 0; }\n"
-        t1, lang1 = parse_source_cached("a.c", src)
-        t2, lang2 = parse_source_cached("a.c", src)
+        t1, lang1 = _parse_source_cached("a.c", src)
+        t2, lang2 = _parse_source_cached("a.c", src)
         if tier == "ts":
             assert lang1 == "c" and lang2 == "c"
             assert t1 is t2
@@ -441,7 +441,7 @@ class TestParseCache:
 
     def test_unsupported_language_falls_through(self):
         clear_parse_cache()
-        tree, lang = parse_source_cached("script.xyz", "whatever()\n")
+        tree, lang = _parse_source_cached("script.xyz", "whatever()\n")
         assert tree is None and lang is None
 
 

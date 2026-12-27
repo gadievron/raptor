@@ -670,9 +670,9 @@ def _build_source_syntax_index(
     source: str, file_path: str, *, line_offset: int = 0,
 ) -> _SourceSyntax | None:
     """One ephemeral index per file/operation, never a new global cache."""
-    from .callsite_consistency import parse_source_cached
+    from .callsite_consistency import _parse_source_cached
     try:
-        tree, _ = parse_source_cached(file_path, source)
+        tree, _ = _parse_source_cached(file_path, source)
     except Exception:
         return None
     if tree is None:

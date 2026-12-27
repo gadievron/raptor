@@ -1688,9 +1688,9 @@ class TestExcerptIncludeClosure:
 
     def test_wrapper_caller_resolves_to_included_static_helper(self, tmp_path):
         from core.audit.cross_entry import build_access_index
-        from core.audit.callsite_consistency import parse_source_cached
+        from core.audit.callsite_consistency import _parse_source_cached
 
-        if parse_source_cached("a.c", "int f(void) { return 0; }")[0] is None:
+        if _parse_source_cached("a.c", "int f(void) { return 0; }")[0] is None:
             pytest.skip("requires tree-sitter C")
         src = tmp_path / "repo"
         src.mkdir()

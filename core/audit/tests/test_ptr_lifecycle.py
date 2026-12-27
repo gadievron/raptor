@@ -29,8 +29,8 @@ from core.audit.ptr_lifecycle import (
 
 
 def _ts_available() -> bool:
-    from core.audit.callsite_consistency import parse_source_cached
-    tree, _ = parse_source_cached("probe.c", "int f(void) { return 0; }")
+    from core.audit.callsite_consistency import _parse_source_cached
+    tree, _ = _parse_source_cached("probe.c", "int f(void) { return 0; }")
     return tree is not None
 
 
@@ -40,8 +40,8 @@ requires_ts = pytest.mark.skipif(
 
 
 def _cpp_available() -> bool:
-    from core.audit.callsite_consistency import parse_source_cached
-    tree, _ = parse_source_cached("probe.cpp", "void f() {}")
+    from core.audit.callsite_consistency import _parse_source_cached
+    tree, _ = _parse_source_cached("probe.cpp", "void f() {}")
     return tree is not None
 
 

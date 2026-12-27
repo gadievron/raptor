@@ -18,7 +18,7 @@ pytest.importorskip("tree_sitter_python",
                     reason="extractors need the python grammar")
 
 from core.audit import consistency_dimensions as cd  # noqa: E402
-from core.audit.callsite_consistency import parse_source_cached  # noqa: E402
+from core.audit.callsite_consistency import _parse_source_cached  # noqa: E402
 
 _GOOD = (
     "def f():\n"
@@ -29,14 +29,14 @@ _GOOD = (
 
 @pytest.fixture()
 def poisoned_parse(monkeypatch):
-    """parse_source_cached that raises for bad.py only."""
+    """_parse_source_cached that raises for bad.py only."""
 
     def _parse(file_path, source):
         if file_path == "bad.py":
             raise RuntimeError("simulated grammar crash")
-        return parse_source_cached(file_path, source)
+        return _parse_source_cached(file_path, source)
 
-    monkeypatch.setattr(cd, "parse_source_cached", _parse)
+    monkeypatch.setattr(cd, "_parse_source_cached", _parse)
 
 
 class TestPerFileIsolation:

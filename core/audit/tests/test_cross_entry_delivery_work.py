@@ -83,7 +83,7 @@ def test_unrequested_units_are_not_indexed(data):
 
 
 class AdaptedId(str):
-    __hash__ = None
+    __eq__ = str.__eq__
 
 
 class AdaptedRow(dict):
@@ -116,8 +116,8 @@ def test_legacy_and_adapted_inputs_keep_equality_scan(data, kind):
 
 @pytest.mark.parametrize('unmapped', [False, True], ids=['eligible-units', 'no-eligible-units'])
 def test_shadow_acknowledges_once_at_first_eligible_unit(tmp_path, monkeypatch, unmapped):
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
     root, out = tmp_path / 'src', tmp_path / 'out'
     root.mkdir()
@@ -151,8 +151,8 @@ def test_shadow_acknowledges_once_at_first_eligible_unit(tmp_path, monkeypatch, 
 
 def test_large_context_batch_uses_lookup_and_keeps_exact_receipts(tmp_path, monkeypatch):
     import sqlite3
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
     root, out = tmp_path / 'src', tmp_path / 'out'
     root.mkdir()
@@ -189,8 +189,8 @@ def test_large_context_batch_uses_lookup_and_keeps_exact_receipts(tmp_path, monk
 def test_nullable_legacy_job_ids_keep_original_shadow_passes(tmp_path, monkeypatch):
     import json
     import sqlite3
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
     root, out = tmp_path / 'src', tmp_path / 'out'
     root.mkdir()

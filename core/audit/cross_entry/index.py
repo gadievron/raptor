@@ -204,7 +204,7 @@ def _operation(node: Any, src: bytes) -> tuple[str, str]:
 
 def build_access_index(source_texts: dict[str, str], *, limits: Limits | None = None,
                        entry_points: Iterable[str] = (), include_edges=None) -> AccessIndex:
-    from core.audit.callsite_consistency import parse_source_cached
+    from core.audit.callsite_consistency import _parse_source_cached
     from core.audit.field_census import _classify_rhs_text
     from core.audit.ops_struct import extract_ops_registrations
 
@@ -221,7 +221,7 @@ def build_access_index(source_texts: dict[str, str], *, limits: Limits | None = 
             result.coverage["skipped"].append({"file": fp, "reason": "scan_budget"})
             continue
         used += len(src)
-        tree, lang = parse_source_cached(fp, source)
+        tree, lang = _parse_source_cached(fp, source)
         if tree is None or lang not in {"c", "cpp"}:
             result.coverage["skipped"].append({"file": fp, "reason": "unsupported_parser"})
             continue

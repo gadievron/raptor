@@ -74,8 +74,8 @@ def test_empty_or_unmatched_reports_keep_empty_results(data, reports):
 
 
 def require_grammar():
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
 
 

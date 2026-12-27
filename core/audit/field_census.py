@@ -6,7 +6,7 @@ with the **rhs provenance class** of every write (``from_param``,
 ``from_call:<callee>``, ``from_field:<owner.field>``, ``literal_null``,
 ``literal_const``, ``from_var:<name>``) on the same tree-sitter parse
 cache the return census rides
-(:func:`core.audit.callsite_consistency.parse_source_cached`).
+(:func:`core.audit.callsite_consistency._parse_source_cached`).
 
 Consumers (the five-channel programme):
 
@@ -439,8 +439,8 @@ def function_spans(source: str, file_path: str = "") -> list[FunctionSpan]:
     tree = None
     if file_path:
         try:
-            from .callsite_consistency import parse_source_cached
-            tree, lang = parse_source_cached(file_path, source)
+            from .callsite_consistency import _parse_source_cached
+            tree, lang = _parse_source_cached(file_path, source)
             if lang not in _CENSUS_LANGUAGES:
                 tree = None
         except Exception:
@@ -762,8 +762,8 @@ def build_field_census(
             break
         source = source_texts[file_path]
         try:
-            from .callsite_consistency import parse_source_cached
-            tree, lang = parse_source_cached(file_path, source)
+            from .callsite_consistency import _parse_source_cached
+            tree, lang = _parse_source_cached(file_path, source)
         except Exception:
             tree, lang = None, None
         if lang is not None and lang not in _CENSUS_LANGUAGES:

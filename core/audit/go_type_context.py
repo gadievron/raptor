@@ -125,13 +125,13 @@ def resolve_go_types(target_path: Path, file_path: str, metadata: dict, source: 
     """
     if max_types <= 0 or _MAX_FILES <= 0:
         return []
-    from .callsite_consistency import parse_source_cached
+    from .callsite_consistency import _parse_source_cached
     from .context import _safe_path
 
     anchor = _safe_path(target_path, file_path)
     if anchor is None:
         return []
-    tree, language = parse_source_cached(file_path, source)
+    tree, language = _parse_source_cached(file_path, source)
     if tree is None or language != "go":
         return []
     names = _type_names(tree, source.encode("utf-8", "replace"))
@@ -168,7 +168,7 @@ def resolve_go_types(target_path: Path, file_path: str, metadata: dict, source: 
         if truncated:
             continue
         text = raw.decode("utf-8", "replace")
-        parsed, language = parse_source_cached(str(path), text)
+        parsed, language = _parse_source_cached(str(path), text)
         if parsed is None or language != "go":
             continue
         # ASCII decoding is byte-for-byte reversible. Other input retains

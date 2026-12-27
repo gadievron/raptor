@@ -39,7 +39,7 @@ def test_generated_overlaps_and_unordered_ranges():
 @pytest.mark.parametrize("tier", ["ts", "regex"])
 def test_scanners_attribute_accesses_across_indexed_functions(tier):
     from core.audit import field_census as fc
-    from core.audit.callsite_consistency import parse_source_cached
+    from core.audit.callsite_consistency import _parse_source_cached
 
     count = fc._SPAN_LOOKUP_MIN_SPANS + 2
     source = "\n".join(
@@ -48,7 +48,7 @@ def test_scanners_attribute_accesses_across_indexed_functions(tier):
     )
     raw = {}
     if tier == "ts":
-        tree, _ = parse_source_cached("many.c", source)
+        tree, _ = _parse_source_cached("many.c", source)
         if tree is None:
             pytest.skip("tree-sitter C grammar unavailable")
         fc._scan_file_ts(tree, source, "many.c", raw, lambda name: True)

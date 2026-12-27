@@ -481,7 +481,7 @@ _parse_cache: OrderedDict[
 ] = OrderedDict()
 
 
-def parse_source_cached(file_path: str, source: str):
+def _parse_source_cached(file_path: str, source: str):
     """Parse *source* with tree-sitter, returning ``(tree, lang)``.
 
     Returns ``(None, None)`` when tree-sitter (or the grammar for the
@@ -937,7 +937,7 @@ def _on_error_path_ts(call_node, lang: str, src: bytes) -> bool:
 
 def _parse_file(source: str, file_path: str):
     """Parse source with tree-sitter, return (tree, lang) or (None, None)."""
-    return parse_source_cached(file_path, source)
+    return _parse_source_cached(file_path, source)
 
 
 # Self-limits for the census build: the census runs BEFORE the

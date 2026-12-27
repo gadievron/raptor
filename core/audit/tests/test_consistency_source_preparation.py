@@ -20,7 +20,7 @@ def source_text(body="int value = 42;\n"):
 
 
 def require_c(source):
-    tree, _ = dim.parse_source_cached("app.c", source)
+    tree, _ = dim._parse_source_cached("app.c", source)
     if tree is None:
         pytest.skip("C grammar unavailable")
     return tree

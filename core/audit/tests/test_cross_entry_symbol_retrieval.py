@@ -61,7 +61,7 @@ def test_each_round_observes_new_and_removed_definitions(index):
 
 
 class AdaptedName(str):
-    __hash__ = None
+    __eq__ = str.__eq__
 
     def __len__(self):
         pytest.fail('adapter length was probed instead of using the legacy equality scan')
@@ -88,8 +88,8 @@ def test_long_unrelated_names_do_not_change_matches(index):
 
 
 def test_grouped_retrieval_keeps_id_order_cap_and_cached_reuse(tmp_path):
-    from core.audit.callsite_consistency import parse_source_cached
-    if parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
+    from core.audit.callsite_consistency import _parse_source_cached
+    if _parse_source_cached('probe.c', 'int f(void){return 0;}')[0] is None:
         pytest.skip('requires tree-sitter C grammar')
     from core.audit.cross_entry import build_access_index, build_slices
     from core.audit.cross_entry.study import run_studies
