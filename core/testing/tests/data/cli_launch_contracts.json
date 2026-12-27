@@ -57,7 +57,6 @@
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
-    ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
     ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
     ".github/tests/test_interpreter_isolation.py": "7f431766eb810c2a927d0f001a9e8d7188a8d860bbfc9e199f15a6b8f04808d9",
@@ -1312,7 +1311,7 @@
     ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
-    ".github/tests/test_pytest_progress_diagnostics.py": "f22de8f63308437ba349f1b05cd4f1b23d9bd812a44baa5e3e745828bc55a157",
+    ".github/tests/test_pytest_progress_diagnostics.py": "87bae17d996574a4ca544a5c803b3c342923cbf98a1baabdd0732a61b68cb8ef",
     ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
     "core/testing/pytest_progress.py": "bf39b5b9985191ab023a866fb9c76c17f6e2efeb68a88947e224f8a3a5a1b8e5",
     "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
@@ -5861,36 +5860,36 @@
       "purpose": ".github/tests/test_empty_selection_floors.py:_run_arm: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_fast_empty_selection.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "_run_fast_batch",
       "signature": "cc33c4655db53fe2b421b18a9b34c928f2ab1cb5c2f34a55fb49846771b10d44",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_fast_empty_selection.py:_run_fast_batch: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:_run_fast_batch: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_fast_empty_selection.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "test_empty_selection_is_green_when_batch_still_collects",
       "signature": "b84f64665711ee31bd5f15f36457af3e47815419fa84817f7b7dcef4b36fa595",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_fast_empty_selection.py:test_empty_selection_is_green_when_batch_still_collects: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_empty_selection_is_green_when_batch_still_collects: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_fast_empty_selection.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "test_empty_selection_with_zero_collectable_cases_fails",
       "signature": "4ce3ba5480721183cca470cc1ac431e3949b2269ea3d1e09ef80924337e6870f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_fast_empty_selection.py:test_empty_selection_with_zero_collectable_cases_fails: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_empty_selection_with_zero_collectable_cases_fails: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_fast_empty_selection.py",
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
       "scope": "test_fast_batch_passes_pytest_status_through",
       "signature": "e0a4fe26fe45ecd51dcf7991fd2a0b5c09e0dd189710af67d8f771b8942e3baf",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_fast_empty_selection.py:test_fast_batch_passes_pytest_status_through: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_fast_batch_passes_pytest_status_through: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_image_retention.py",
