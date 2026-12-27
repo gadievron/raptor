@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import re
+import textwrap
 import os
 import subprocess
 from unittest.mock import patch
@@ -710,4 +712,85 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
     assert {name for _, name in integration_cases} == {
         "test_integration_only", "test_both", "test_both_class",
     }
+
+
+
+_WORKFLOW = ROOT / ".github/workflows/nightly.yml"
+with fresh_module_tree("check_workflow_pipefail"):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(_WORKFLOW.parents[1] / "scripts"), *_original_sys_path]
+        import check_workflow_pipefail as parser
+
+        _expected_parser = (_WORKFLOW.parents[1] / "scripts/check_workflow_pipefail.py").resolve()
+        if parser.__file__ is None or Path(parser.__file__).resolve() != _expected_parser:
+            raise ImportError("check_workflow_pipefail resolved outside the repository")
+        if (parser.__spec__ is None or parser.__spec__.origin is None
+                or Path(parser.__spec__.origin).resolve() != _expected_parser):
+            raise ImportError("check_workflow_pipefail has a foreign import origin")
+    finally:
+        sys.path = _original_sys_path
+
+
+
+def _jobs():
+    """Read the repo's block-style workflow using its stdlib step parser."""
+    text = _WORKFLOW.read_text()
+    jobs = {}
+    current = None
+    for line in text.split("\njobs:\n", 1)[1].splitlines():
+        match = re.fullmatch(r"  ([A-Za-z0-9_-]+):", line)
+        if match:
+            current = match.group(1)
+            jobs[current] = {"steps": []}
+        elif current is not None and line.startswith("    needs: "):
+            jobs[current]["needs"] = line.removeprefix("    needs: ")
+        elif current is not None and line.startswith("    if: "):
+            jobs[current]["if"] = line.removeprefix("    if: ")
+    for step in parser.parse_steps(str(_WORKFLOW), text):
+        jobs[step.job]["steps"].append({
+            "run": textwrap.dedent("\n".join(step.run_body)),
+        })
+    assert jobs and all("if" in job for job in jobs.values())
+    return jobs
+
+
+
+@pytest.mark.parametrize("body,success", [
+    ('<testsuite><testcase name="executed"/></testsuite>', True),
+    ('<testsuite/>', False),
+    ('<testsuite><testcase name="missing-tool"><skipped/></testcase></testsuite>', False),
+])
+def test_dedicated_job_rejects_empty_or_skipped_results(tmp_path, body, success):
+    job = _jobs()["semgrep-regressions"]
+    script = next(s["run"] for s in job["steps"] if "scan-regressions.xml\" <<'PY'" in s.get("run", ""))
+    guard = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    report = tmp_path / "results.xml"
+    report.write_text(body)
+    process = subprocess.run([sys.executable, "-c", guard, str(report)],
+                             capture_output=True, text=True, timeout=5)
+    assert (process.returncode == 0) is success, process.stderr
+
+
+
+@pytest.mark.parametrize("report_name,minimum", [
+    pytest.param("intentional-crashes.xml", 13, id="contained"),
+    pytest.param("sandbox-signal-contracts.xml", 7, id="sandbox-status"),
+])
+@pytest.mark.parametrize("scenario", ["complete", "empty", "short", "skipped"])
+def test_crash_job_requires_real_native_coverage(tmp_path, report_name, minimum, scenario):
+    count = {"complete": minimum, "empty": 0, "short": minimum - 1,
+             "skipped": minimum}[scenario]
+    body = '<testsuite>' + '<testcase/>' * count + '</testsuite>'
+    if scenario == "skipped":
+        body = body.replace('<testcase/>', '<testcase><skipped/></testcase>', 1)
+    job = _jobs()["intentional-crashes"]
+    script = next(s["run"] for s in job["steps"]
+                  if report_name + '\" <<' in s.get("run", ""))
+    guard = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    report = tmp_path / "results.xml"
+    report.write_text(body)
+    process = subprocess.run([sys.executable, "-c", guard, str(report)],
+                             capture_output=True, text=True, timeout=5)
+    assert (process.returncode == 0) is (scenario == "complete"), process.stderr
 

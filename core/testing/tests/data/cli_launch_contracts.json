@@ -33,7 +33,7 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
-    ".github/scripts/tests/test_check_skip_budget.py": "2fad3482889c4fb9ea48a6b3677873fb37f6343d221dcbb31dc99dd38312dcc9",
+    ".github/scripts/tests/test_check_skip_budget.py": "43597360a838a7650d0eb415eaccb0a3dfc43b3d6daa2c4ce6107b20fe0c1960",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "bd9e595f408859d3d0744d3f683f471d186c0b4461e151cd25bc82ddf9e585f0",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
@@ -74,7 +74,6 @@
     ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
-    ".github/tests/test_nightly_semgrep_routing.py": "988022f2d80f491ed17799d7a7e47490491b9a79192ae2bd874c3d9f9bd988a7",
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
@@ -6366,20 +6365,20 @@
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_nightly_marker_phases_are_disjoint_and_complete: Existing run_standalone_cli owns each miniature pytest process; fixture roots and reports are test-owned."
     },
     {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_crash_job_requires_real_native_coverage",
       "signature": "6cb755305d47f54b8d6b69aec8b5d7fd75532a89f0c23a57879ac0ab21e59497",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_crash_job_requires_real_native_coverage: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_crash_job_requires_real_native_coverage: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_dedicated_job_rejects_empty_or_skipped_results",
       "signature": "6cb755305d47f54b8d6b69aec8b5d7fd75532a89f0c23a57879ac0ab21e59497",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_dedicated_job_rejects_empty_or_skipped_results: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_dedicated_job_rejects_empty_or_skipped_results: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_red_green_glyph_census.py",

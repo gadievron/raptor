@@ -4,7 +4,6 @@ import ast
 from pathlib import Path
 import re
 import shlex
-import subprocess
 import sys
 import textwrap
 
@@ -132,20 +131,6 @@ def test_engine_cases_are_excluded_from_both_broad_lanes_and_retry():
                for command in integration), "failed-only integration retry missing"
 
 
-@pytest.mark.parametrize("body,success", [
-    ('<testsuite><testcase name="executed"/></testsuite>', True),
-    ('<testsuite/>', False),
-    ('<testsuite><testcase name="missing-tool"><skipped/></testcase></testsuite>', False),
-])
-def test_dedicated_job_rejects_empty_or_skipped_results(tmp_path, body, success):
-    job = _jobs()["semgrep-regressions"]
-    script = next(s["run"] for s in job["steps"] if "scan-regressions.xml\" <<'PY'" in s.get("run", ""))
-    guard = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
-    report = tmp_path / "results.xml"
-    report.write_text(body)
-    process = subprocess.run([sys.executable, "-c", guard, str(report)],
-                             capture_output=True, text=True, timeout=5)
-    assert (process.returncode == 0) is success, process.stderr
 
 
 
@@ -162,26 +147,6 @@ def test_crash_job_runs_contained_fixtures_and_normal_sandbox_contracts():
                for command in commands for arg in command)
 
 
-@pytest.mark.parametrize("report_name,minimum", [
-    pytest.param("intentional-crashes.xml", 13, id="contained"),
-    pytest.param("sandbox-signal-contracts.xml", 7, id="sandbox-status"),
-])
-@pytest.mark.parametrize("scenario", ["complete", "empty", "short", "skipped"])
-def test_crash_job_requires_real_native_coverage(tmp_path, report_name, minimum, scenario):
-    count = {"complete": minimum, "empty": 0, "short": minimum - 1,
-             "skipped": minimum}[scenario]
-    body = '<testsuite>' + '<testcase/>' * count + '</testsuite>'
-    if scenario == "skipped":
-        body = body.replace('<testcase/>', '<testcase><skipped/></testcase>', 1)
-    job = _jobs()["intentional-crashes"]
-    script = next(s["run"] for s in job["steps"]
-                  if report_name + '\" <<' in s.get("run", ""))
-    guard = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
-    report = tmp_path / "results.xml"
-    report.write_text(body)
-    process = subprocess.run([sys.executable, "-c", guard, str(report)],
-                             capture_output=True, text=True, timeout=5)
-    assert (process.returncode == 0) is (scenario == "complete"), process.stderr
 
 
 @pytest.mark.parametrize("job,guard", [
