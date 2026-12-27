@@ -2984,37 +2984,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # routing 127.0.0.1 through the CONNECT proxy would be denied
         # (gate 2 rejects loopback targets by design). Everything
         # non-loopback still routes through the chokepoint.
-        _no_proxy_value = (
-            "127.0.0.1,localhost" if loopback_unix_bridges else ""
-        )
-
         _effective_proxy_port = (
             _proxy_forwarder_port
             if _use_proxy_netns
             else (_proxy_tcp_lane_port or proxy_instance.port)
         )
-        proxy_url = f"http://127.0.0.1:{_effective_proxy_port}"
-        proxy_env_overrides = {
-            "HTTPS_PROXY": proxy_url, "https_proxy": proxy_url,
-            "HTTP_PROXY": proxy_url, "http_proxy": proxy_url,
-            "NO_PROXY": _no_proxy_value, "no_proxy": _no_proxy_value,
-            # JVM tools (Maven, Gradle, sbt — NOT CodeQL, which reads
-            # lowercase https_proxy itself) ignore proxy env entirely
-            # and need java.net sysprops. JAVA_TOOL_OPTIONS is picked
-            # up by every HotSpot JVM, including Gradle's daemon.
-            # Empty nonProxyHosts mirrors NO_PROXY="" — nothing
-            # bypasses the chokepoint (the JVM default would bypass
-            # localhost/127.*, and direct TCP is blocked anyway).
-            # The JVM prints "Picked up JAVA_TOOL_OPTIONS: ..." on
-            # stderr; harmless, and the value contains no secrets.
-            "JAVA_TOOL_OPTIONS": (
-                f"-Dhttp.proxyHost=127.0.0.1"
-                f" -Dhttp.proxyPort={_effective_proxy_port}"
-                f" -Dhttps.proxyHost=127.0.0.1"
-                f" -Dhttps.proxyPort={_effective_proxy_port}"
-                f" -Dhttp.nonProxyHosts="
-            ),
-        }
+        from ._proxy_env import child_proxy_environment
+        proxy_env_overrides = child_proxy_environment(
+            _effective_proxy_port,
+            loopback_bridges=bool(loopback_unix_bridges),
+        )
 
     # Operator allowlist extensions (--sandbox-readable-path /
     # --sandbox-tool-path). Merged into the caller's kwargs here — once,

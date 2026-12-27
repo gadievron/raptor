@@ -3016,6 +3016,7 @@ def run_sandboxed(
     except (ExistingKeyRefused, OSError) as error:
         raise SandboxSetupError("live key exec custody is unavailable") from error
     _minimal_procfs = False
+    _bridge_proxy_env: dict[str, str] = {}
     if _key_launch_exclusions and (not restrict_reads or not landlock_required):
         raise SandboxSetupError("live keys require enforced read-restricted Landlock")
     if _key_launch_exclusions:
@@ -3051,7 +3052,15 @@ def run_sandboxed(
         # The existing F setup-status path refuses if fresh procfs cannot engage.
         require_fresh_procfs = True
         from ._protected_paths import key_protected_exec_environment
+        from ._proxy_env import bridged_proxy_environment
         env = key_protected_exec_environment(env)
+        # That filter drops every proxy setting. Generate this launch's own
+        # afresh; values in the caller's mapping are never consulted.
+        _bridge_proxy_env = bridged_proxy_environment(
+            proxy_unix_socket, proxy_forwarder_port,
+            private_network=bool(block_network and not inherit_netns),
+            loopback_bridges=bool(extra_unix_bridges))
+        env.update(_bridge_proxy_env)
         strict_env = True  # Explicit caller mappings cannot waive credential filtering.
 
     _protected_reads: tuple[str, ...] = ()
@@ -5124,7 +5133,8 @@ def run_sandboxed(
                         exec_env = {
                             k: v for k, v in exec_env.items()
                             if (not RaptorConfig.is_dangerous_env_name(k)
-                                or _safe_git.get(k) == v)
+                                or _safe_git.get(k) == v
+                                or _bridge_proxy_env.get(k) == v)
                         }
                 else:
                     # env=None → scrubbed allowlist env, NOT the full

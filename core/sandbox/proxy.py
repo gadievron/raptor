@@ -145,6 +145,8 @@ class _Lane:
 
     label: str
     audit_log_only: bool = False
+    # Set for a child launched beside live keys; leniency is then refused.
+    always_enforce: bool = False
     # Per-lane hostname allowlist (lowercased). None = no lane
     # restriction: the connection is governed by the process-global
     # allowlist alone. A set scopes this lane's CONNECTs to ITS
@@ -2466,7 +2468,8 @@ class EgressProxy:
         """Set the audit-log-only bit on one lane.
 
         *key* is the unix socket path (netns tier) or the TCP lane
-        port. Returns False when no such lane exists — callers MUST
+        port. Returns False when no such lane exists, or when leniency
+        is asked of a lane that must always enforce — callers MUST
         treat False as "leniency unavailable" and stay enforcing,
         never fall back to the global flag.
         """
@@ -2476,6 +2479,8 @@ class EgressProxy:
         if lane is None:
             return False
         with self._audit_lock:
+            if value and lane.always_enforce:
+                return False
             lane.audit_log_only = value
         if value:
             logger.warning(
@@ -2484,6 +2489,27 @@ class EgressProxy:
                 "will be ALLOWED and logged; other lanes and the "
                 "main listener stay ENFORCING).", lane.label,
             )
+        return True
+
+    def enforce_unix_lane(self, path: str) -> bool:
+        """Make one live unix lane refuse unlisted hosts for good.
+
+        Used for a child launched beside live keys: audit mode's log-and-allow
+        leniency would let it reach any public host. Returns False when this
+        proxy does not own a live lane at *path*.
+        """
+        with self._lanes_lock:
+            lane = self._unix_lanes.get(path)
+        if lane is None or self._stopping or not self.is_alive():
+            return False
+        with self._audit_lock:
+            lenient, lane.audit_log_only = lane.audit_log_only, False
+            lane.always_enforce = True
+        if lenient:
+            logger.warning(
+                "egress proxy: lane %r returned to ENFORCING, because keys "
+                "are live: hosts outside its allowlist are now denied and "
+                "recorded.", lane.label)
         return True
 
     def add_lane_peer_root(self, key: "str | int", pid: int) -> bool:
@@ -4961,6 +4987,12 @@ async def _read_line(reader: asyncio.StreamReader, max_len: int,
 
 
 # ----- module-level singleton API -----
+
+def enforce_own_unix_lane(path: str) -> bool:
+    """Enforce the lane at *path* if this process's running proxy owns it."""
+    with _lock:
+        return _instance is not None and _instance.enforce_unix_lane(path)
+
 
 def get_proxy(
     allowed_hosts: Iterable[str],
