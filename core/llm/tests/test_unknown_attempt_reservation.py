@@ -8,6 +8,7 @@ from core.llm.config import LLMConfig, ModelConfig
 import core.llm.dispatcher.client as dispatcher
 
 
+@pytest.mark.fresh_process  # Leaves this process's key state failed.
 @pytest.mark.parametrize("structured", [False, True], ids=["text", "structured"])
 def test_unknown_consumed_attempt_retains_reservation(monkeypatch, structured):
     client = LLMClient(LLMConfig(
