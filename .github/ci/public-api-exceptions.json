@@ -355,12 +355,26 @@
       "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
       "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
       "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/inventory/binary_oracle_corpora/toolchain.py:check_compatible",
+      "import_name": "core.inventory.binary_oracle_corpora.toolchain.check_compatible",
+      "documentation_path": "core/inventory/binary_oracle_corpora/toolchain.py",
+      "documentation_line": 17,
+      "documentation_sha256": "ac6c094e4ed3556cb36f082942f2d4fedb171186f4800995f0bf56fbb739aa72",
+      "current_module_sha256": "ac6c094e4ed3556cb36f082942f2d4fedb171186f4800995f0bf56fbb739aa72",
+      "evidence_quote": "``check_compatible(...)`` \u2014 optional gate that drivers can call to bail out when the local toolchain is too far from what was used to calibrate the precision corpus (configurable per-driver). Defaults to warn-only \u2014 operators see the version skew but the run proceeds.",
+      "exact_symbol_declaration_line": 109,
+      "symbol_declaration_quote": "def check_compatible(",
+      "why_explicitly_public": "The module-level documentation explicitly offers check_compatible(...) as an optional API that corpus drivers can call, describes configurable per-driver compatibility gating and its warning-only default. This is supported external driver usage documented in the module docstring, not a claim inferred from definition, descriptive function text, __all__ or legacy checker strings.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "preservation": "Retain the documented optional corpus-driver API and its toolchain implementation unchanged."
     }
   ],
   "evidence_required": "Each additional symbol requires exact current public-API documentation evidence; no blanket __all__, KNOWN_DEAD, name-only allowlist, or ordinary descriptive docstrings.",
   "zero_target": "ZERO unapproved candidates after exact documented exceptions; no count/PASS claim.",
   "source_ref": "2c354c1baf7800c1e3436fb305e0635a0a9e8559",
-  "verified_documented_approved_entries": 23,
+  "verified_documented_approved_entries": 24,
   "source_conversion_contract_review": "CONVERTED-DOCUMENTATION-BOUNDARY-CHECK.json has no explicit publicAPI/interface/entrypoint/surface text in selected converted modules.",
   "documentation_rule": "Explicit public-interface sections or documented supported imports/callable usage count as evidence. Ordinary descriptive function docstrings, __all__ alone and KNOWN_DEAD are insufficient."
 }
