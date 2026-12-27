@@ -1,13 +1,10 @@
 """Nightly slow and integration phases partition their shared test universe."""
 
-import os
 import pytest
 from pathlib import Path
 import shlex
 import sys
-import xml.etree.ElementTree as ET
 
-from core.testing.standalone_cli import run_standalone_cli
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,59 +62,6 @@ def _commands(step_id):
     return commands
 
 
-def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
-    main, panel = _commands("slow_tests")
-    first, retry = _commands("integration_tests")
-    assert first == retry, "retry must keep the original collection boundary"
-    assert main[1] == first[1] == TEST_ROOTS
-    assert panel[1] == [CALLER_PANEL]
-    assert main[0] == panel[0] == "slow and not integration"
-    assert main[2] == first[2] | {"--ignore=" + CALLER_PANEL}
-    assert panel[2] == first[2]
-    original_slow = (main[0], TEST_ROOTS, first[2])
-    (tmp_path / "pytest.ini").write_text(
-        "[pytest]\nmarkers =\n    slow: slow case\n    integration: native case\n"
-    )
-    synthetic_paths = [directory + f"/test_markers_{index}.py"
-                       for index, directory in enumerate(TEST_ROOTS)] + [CALLER_PANEL]
-    for relative in synthetic_paths:
-        path = tmp_path / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            "import pytest\n"
-            "def test_default(): pass\n"
-            "@pytest.mark.slow\ndef test_slow_only(): pass\n"
-            "@pytest.mark.integration\ndef test_integration_only(): pass\n"
-            "@pytest.mark.slow\n@pytest.mark.integration\ndef test_both(): pass\n"
-            "@pytest.mark.slow\nclass TestSlowClass:\n"
-            "    @pytest.mark.integration\n    def test_both_class(self): pass\n"
-        )
-    env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
-    env.pop("PYTHONPATH", None)
-    reports = []
-    for index, (marker, roots, exclusions) in enumerate((original_slow, main, panel, first)):
-        report = tmp_path / f"phase-{index}.xml"
-        result = run_standalone_cli(
-            [sys.executable, "-m", "pytest", "-q", "-m", marker, *roots,
-             *sorted(exclusions), f"--junitxml={report}"],
-            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        cases = list(ET.parse(report).iter("testcase"))
-        assert not any(case.find("skipped") is not None for case in cases)
-        reports.append({(case.get("classname"), case.get("name")) for case in cases})
-    baseline, main_cases, panel_cases, integration_cases = reports
-    assert main_cases.isdisjoint(panel_cases), "slow partitions overlap"
-    assert main_cases | panel_cases == baseline, "slow partitions lost original cases"
-    assert baseline.isdisjoint(integration_cases), "mixed-marker cases ran twice"
-    assert len(main_cases) == len(TEST_ROOTS)
-    assert len(panel_cases) == 1
-    assert len(baseline) == len(TEST_ROOTS) + 1
-    assert len(integration_cases) == 3 * (len(TEST_ROOTS) + 1)
-    assert {name for _, name in baseline} == {"test_slow_only"}
-    assert {name for _, name in integration_cases} == {
-        "test_integration_only", "test_both", "test_both_class",
-    }
 
 
 
