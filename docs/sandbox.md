@@ -97,6 +97,30 @@ even for a fixed command. Use `core.sandbox.probe_run.run_probe()` for fixed
 tool probes, and `restrict_reads=True` elsewhere. Those children also lose
 environment variables outside a short allowlist, and `/proc`.
 
+No models config is needed for this. When a signing key is live and the file
+does not exist, RAPTOR checks that it is really missing and keeps the folders
+leading to it out of the child's reach while the child runs. Only "file not
+found" counts as missing: a permission error, a symbolic link or `..` in the
+path, or any other doubt refuses the launch. If the file appears after a child
+was started, the next launch is refused until RAPTOR is started again, so that
+the new file is protected from the start.
+
+On every Linux tier, with or without a key, RAPTOR also refuses to let a child
+write to the config folder or to any folder above it, because the child could
+then choose the config of later runs. `--output-dir ~` is refused; a subfolder
+of home, such as `$RAPTOR/out/<name>`, is not. Only the mount tier's private
+`/tmp` and `/dev/shm` are exempt. `raptor project` commands refuse the same
+folders, and folders inside `~/.config/raptor`, as an output folder or as the
+destination of a move. Isolation that has been switched off (`--sandbox none`
+or `network-only`) restricts no writes, so there is nothing to refuse there.
+
+**Assumption.** These checks cover what RAPTOR grants and what its sandboxed
+children can do. A program outside the sandbox that may change your files is
+trusted. If one renames a folder that a running child was already given into
+the config's location, or puts a link there, that child can read a config
+written there. RAPTOR does not protect against arbitrary changes to the
+filesystem made from outside.
+
 A child that asks for a fresh procfs (`require_fresh_procfs=True`) gets its own
 minimal `/proc` instead: only its sandbox's processes, with no kernel-wide
 files. The host's `/proc` is never granted. Programs that need `/proc/self`

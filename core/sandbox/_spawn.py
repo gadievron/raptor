@@ -3796,6 +3796,18 @@ def run_sandboxed(
                 from ._protected_paths import require_key_mount_source_exclusion
                 require_key_mount_source_exclusion(
                     _bind_src_fds.values(), _key_launch_exclusions)
+                # Every source is open now. If a missing models config, or a
+                # directory above it, appeared meanwhile, one of them may be
+                # that very directory: the exclusions could not know it.
+                try:
+                    if existing_key_launch_exclusions() != _key_launch_exclusions:
+                        raise SandboxSetupError("live key exclusions changed during setup")
+                except (ExistingKeyRefused, OSError) as error:
+                    raise SandboxSetupError(
+                        "live key custody changed during sandbox setup",
+                        "a protected credential or the models config location "
+                        "changed while the launch was being prepared; stop "
+                        "whatever is changing it, then try again") from error
 
         if persona is not None and _key_launch_exclusions:
             # Original parent ownership is established at every open, before

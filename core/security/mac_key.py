@@ -1233,6 +1233,9 @@ def existing_key_launch_exclusions(*, normal_epoch=None) -> frozenset[tuple[int,
     if normal_epoch is None:
         normal_epoch = _NORMAL_DENIAL_ACTIVE
     identities = set(_normal_key_launch_exclusions(normal_epoch))
+    absence = normal_epoch.absence
+    if absence is not None and absence.missing is not None:
+        absence.require_current()  # Setup only: never re-run once the child may run.
     for value in tuple(_RETAINED_KEYS):
         # A foreign thread's scope is a launch refusal, not permission to
         # fault or otherwise mutate that thread's custody state.
@@ -1575,8 +1578,8 @@ def _normal_register_configuration_path(resolve_path, *, label):
     """Deny the original current config's actual object, without reading bytes.
 
     Once this helper is invoked, missing config refuses too. The models
-    caller may separately accept a no-resource absence observation only for
-    an otherwise empty epoch; that cannot excuse a later publication. A pathname mask is insufficient for forwarded
+    caller may separately accept a verified absence; that cannot excuse a
+    later publication. A pathname mask is insufficient for forwarded
     descriptors and hardlinks. Cached/previous configurations remain outside
     this bounded current-location contract.
     """
@@ -1613,47 +1616,138 @@ def _normal_register_configuration_path(resolve_path, *, label):
         raise ExistingKeyRefused(label) from primary
 
 
-def _normal_register_models_configuration(*, required=True):
+class _NormalConfigAbsence:
+    """A verified missing config, held by the directories it would appear in.
+
+    The descriptors join the launch exclusions, so no grant or forwarded
+    descriptor can contain the location: a file created there while the child
+    runs stays out of its reach. Only a missing name inside a directory we hold
+    counts. An indirect path, permission error or any other fault refuses.
+
+    Assumption: programs outside the sandbox that may change these directories
+    are trusted. One that renames a directory already granted to the child into
+    the location during the run leaves it readable there. RAPTOR's own grants
+    and project moves refuse the location (``core.security.config_location``).
+    """
+
+    def __init__(self):
+        self.records: list[dict] = []
+        self.links: list[tuple] = []
+        self.missing: tuple | None = None
+
+    def pin(self, path, spelled):
+        global _NORMAL_DENIAL_REMEDY
+        # `path` was resolved earlier. All three spellings must name one place:
+        # an indirect one can lead somewhere else by the time the file appears,
+        # and a link swapped since then would leave the wrong place pinned.
+        direct = os.path.abspath(spelled)
+        if (".." in _RetainedPath(spelled).parts or os.path.realpath(spelled) != direct
+                or os.fspath(path) != direct):
+            _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+                f"the models config path {spelled} does not exist and goes through '..' or a "
+                "symbolic link. Point HOME or RAPTOR_CONFIG at the real path, then start "
+                "RAPTOR again")
+            raise ExistingKeyRefused("absent models config path is indirect")
+        parts = _RetainedPath(direct).parts[1:]
+        if not parts or len(parts) > _NORMAL_DENIAL_COMPONENT_CAP:
+            raise ExistingKeyRefused("absent models config namespace cannot be pinned")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        parent = _acquire_key_fd_record(self.records, lambda: os.open("/", flags))
+        for name in parts:
+            if self._is_missing(parent, name):
+                self.missing = (parent, name)
+                self.require_current()
+                return
+            child = _acquire_key_fd_record(
+                self.records, lambda n=name, p=parent: os.open(n, flags, dir_fd=p))
+            self.links.append((parent, name, _retained_fd_identity(os.fstat(child))))
+            parent = child
+        raise ExistingKeyRefused("models config appeared during its absence check")
+
+    @staticmethod
+    def _is_missing(parent, name):
+        try:
+            os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError as error:
+            if error.errno != errno.ENOENT:
+                raise
+            return True
+        return False
+
+    def require_current(self):
+        """Still missing, below the same directories. Call after pinning grants."""
+        for record in self.records:
+            if (record["attempted"] or record["unknown"] or record["identity"] is None
+                    or _retained_fd_identity(os.fstat(record["fd"])) != record["identity"]):
+                raise ExistingKeyRefused("absent models config descriptor changed")
+        for parent, name, identity in self.links:
+            if _retained_fd_identity(os.stat(
+                    name, dir_fd=parent, follow_symlinks=False)) != identity:
+                raise ExistingKeyRefused("absent models config namespace changed")
+        if self.missing is None or not self._is_missing(*self.missing):
+            raise ExistingKeyRefused("models config location appeared during launch setup")
+
+    def identities(self):
+        return {record["identity"] for record in self.records}
+
+    def retire(self):
+        """Release every descriptor; a fault is sticky and its worst error returned."""
+        global _NORMAL_DENIAL_FAILURE
+        faults = _retire_key_fd_records(self.records)
+        if not faults:
+            return None
+        _NORMAL_DENIAL_FAILURE = True
+        from core.llm.budget_errors import LLMBudgetExceededError
+        return next((fault for fault in faults if not isinstance(fault, Exception)
+                     or isinstance(fault, LLMBudgetExceededError)), None)
+
+
+def _normal_register_models_configuration(*, absence=None):
     """Protect existing original current config even before first consumption.
 
-    Only an otherwise empty original epoch admits a genuine ENOENT observed
-    before descriptor allocation. Existing/unsafe objects and every later
-    allocation/metadata/namespace fault remain strict, with no payload read.
+    A genuine ENOENT observed before descriptor allocation is accepted. With
+    ``absence`` (a launch that already protects other keys) the location is also
+    pinned there, for the caller to exclude and retire. Existing/unsafe
+    objects and every later allocation/metadata/namespace fault remain strict,
+    with no payload read.
     """
-    global _NORMAL_DENIAL_FAILURE
+    global _NORMAL_DENIAL_FAILURE, _NORMAL_DENIAL_REMEDY
 
-    def original_path():
-        from core.llm.detection import _models_config_path
-        return _models_config_path()
-
-    if type(required) is not bool:
-        _NORMAL_DENIAL_FAILURE = True
-        raise ExistingKeyRefused("original config presence policy must be a bool")
-    if required:
-        # Preserve the existing strict missing-config/retirement contract.
-        return _normal_register_configuration_path(
-            original_path, label="current models config cannot be protected")
     try:
-        path = original_path()
+        from core.llm.detection import _models_config_path
+        path = _models_config_path()
     except BaseException:
         _NORMAL_DENIAL_FAILURE = True
         raise
     try:
         os.stat(path, follow_symlinks=False)
     except FileNotFoundError as error:
-        if error.errno == errno.ENOENT:
-            # No descriptor intent/positive exists. Catching allocator ENOENT
-            # instead could discard sticky descriptor-effect uncertainty.
+        try:
+            if error.errno != errno.ENOENT:
+                raise
+            # No config descriptor intent/positive exists. Catching allocator
+            # ENOENT instead could discard sticky descriptor-effect uncertainty.
+            if absence is not None:
+                absence.pin(path, os.environ.get("RAPTOR_CONFIG") or os.fspath(path))
             return
-        _NORMAL_DENIAL_FAILURE = True
-        raise
+        except BaseException:
+            _NORMAL_DENIAL_FAILURE = True
+            raise
     except BaseException:
         _NORMAL_DENIAL_FAILURE = True
         raise
     # This first sample grants nothing. Register the actual opened FD through
     # original validation/pinning. An ensuing disappearance is strict drift.
-    return _normal_register_configuration_path(
-        lambda: path, label="current models config cannot be protected")
+    known = len(_NORMAL_DENIAL_RECORDS)
+    try:
+        _normal_register_configuration_path(
+            lambda: path, label="current models config cannot be protected")
+    except BaseException:
+        if _NORMAL_DENIAL_SEALED and len(_NORMAL_DENIAL_RECORDS) == known:
+            _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+                f"{path} was created or replaced after this run started sandboxed "
+                "children. Start RAPTOR again")
+        raise
 
 
 def _normal_launch_credentials():
@@ -1672,6 +1766,7 @@ class _NormalKeyLaunchEpoch:
         self.credentials = _normal_launch_credentials()
         self.generation = _NORMAL_DENIAL_GENERATION
         self.identities = identities
+        self.absence = None
         self.active = True
 
 
@@ -1701,6 +1796,7 @@ def _normal_key_launch_epoch_context():
                 or _NORMAL_DENIAL_ACTIVE is not None):
             raise ExistingKeyRefused("normal key launch epoch is unavailable")
         identities = set()
+        absence = _NormalConfigAbsence()
         retained = tuple(_RETAINED_KEYS)
         _NORMAL_DENIAL_PREPARING = True
         try:
@@ -1711,28 +1807,37 @@ def _normal_key_launch_epoch_context():
                 material_owner.require_current()
                 _normal_register_consumed_key(material_owner._path, material_owner._key_fd)
             _normal_register_models_configuration(
-                required=bool(identities or retained or _NORMAL_DENIAL_RECORDS))
+                absence=(absence if identities or retained or _NORMAL_DENIAL_RECORDS
+                         else None))
             if _NORMAL_DENIAL_FAILURE:
                 raise ExistingKeyRefused("key launch registration is uncertain")
             for value in _NORMAL_DENIAL_RECORDS.values():
                 value.require_current()
                 identities.update(record["identity"] for record in value.records)
-        except BaseException:
+            identities.update(absence.identities())
+            epoch = _NormalKeyLaunchEpoch(_NORMAL_DENIAL_SEAL, frozenset(identities))
+            epoch.retained = retained
+            epoch.absence = absence
+            if epoch.credentials != credentials:
+                raise ExistingKeyRefused("protected launch credentials changed during preparation")
+        except BaseException as error:
             _NORMAL_DENIAL_FAILURE = True
+            fault = absence.retire()
+            if fault is not None and isinstance(error, Exception):
+                raise fault from error
             raise
         finally:
             _NORMAL_DENIAL_PREPARING = False
-        epoch = _NormalKeyLaunchEpoch(_NORMAL_DENIAL_SEAL, frozenset(identities))
-        epoch.retained = retained
-        if epoch.credentials != credentials:
-            _NORMAL_DENIAL_FAILURE = True
-            raise ExistingKeyRefused("protected launch credentials changed during preparation")
         _NORMAL_DENIAL_ACTIVE = epoch
         try:
             yield epoch
         finally:
             epoch.active = False
             _NORMAL_DENIAL_ACTIVE = None
+            # Held until every child of this launch is terminal.
+            fault = absence.retire()
+            if fault is not None:
+                raise fault
 
 
 def _normal_key_launch_exclusions(epoch):

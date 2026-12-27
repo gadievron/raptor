@@ -148,7 +148,7 @@ def require_original_record_source_preconditions():
                 raise OriginalRecordPreconditionRefused("original record registration changed")
             # Missing current models is optional DATA absence, never create or
             # a future child grant; present/unsafe/raced objects strictly fail.
-            mac_key._normal_register_models_configuration(required=False)
+            mac_key._normal_register_models_configuration()
             if mac_key._NORMAL_DENIAL_FAILURE:
                 raise OriginalRecordPreconditionRefused("original record metadata custody is uncertain")
             for denial in mac_key._NORMAL_DENIAL_RECORDS.values():

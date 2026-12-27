@@ -10,7 +10,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux key metad
 
 
 @pytest.mark.parametrize("present", [False, True], ids=["missing", "present"])
-def test_registered_key_requires_real_models_resource(tmp_path, monkeypatch, present):
+def test_registered_key_protects_present_or_absent_models_config(tmp_path, monkeypatch, present):
     assert mac_key._NORMAL_DENIAL_ACTIVE is None
     assert mac_key._NORMAL_DENIAL_SEALED is False
     assert mac_key._NORMAL_DENIAL_FAILURE is False
@@ -35,14 +35,14 @@ def test_registered_key_requires_real_models_resource(tmp_path, monkeypatch, pre
     assert set(mac_key._NORMAL_DENIAL_RECORDS) == {key_identity}
 
     if not present:
-        with pytest.raises(mac_key.ExistingKeyRefused,
-                           match="current models config cannot be protected") as caught:
-            with mac_key.normal_key_launch_epoch():
-                pytest.fail("a missing required config must not enter the epoch")
-        assert isinstance(caught.value.__cause__, FileNotFoundError)
-        assert caught.value.__cause__.filename == str(config)
+        with mac_key.normal_key_launch_epoch() as epoch:
+            assert key_identity in epoch.identities
+            # Where the file could appear is excluded, all the way up.
+            for directory in (parent, *parent.parents):
+                assert mac_key._retained_fd_identity(directory.stat()) in epoch.identities
         assert not config.exists()
-        assert mac_key._NORMAL_DENIAL_FAILURE is True
+        assert set(mac_key._NORMAL_DENIAL_RECORDS) == {key_identity}
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
     else:
         with mac_key.normal_key_launch_epoch() as epoch:
             assert mac_key._NORMAL_DENIAL_ACTIVE is epoch
