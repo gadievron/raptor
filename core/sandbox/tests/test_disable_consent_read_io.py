@@ -82,6 +82,8 @@ def test_fifo_without_writer_is_refused_without_blocking(tmp_path):
     os.mkfifo(path, 0o600)
     program = '''
 import importlib.util, signal, sys
+# The module imports core, wherever this child was started.
+sys.path.insert(0, str(__import__('pathlib').Path(sys.argv[1]).parents[2]))
 import core.sandbox
 spec = importlib.util.spec_from_file_location('core.sandbox.consent_reader', sys.argv[1])
 module = importlib.util.module_from_spec(spec)
