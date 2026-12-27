@@ -100,7 +100,7 @@ def _sandboxed_run(argv: list[str], *, target: str | None,
     from core.sandbox.errors import SandboxSetupError
     try:
         return _sandbox_run(
-            argv, block_network=True, target=target,
+            argv, block_network=True, restrict_reads=True, target=target,
             readable_paths=readable_paths, output=output,
             env=env, strict_env=True, cwd=cwd,
             capture_output=True, timeout=_TIMEOUT)
@@ -184,7 +184,11 @@ def collect_gcov(build_dir, env: dict[str, str] | None = None) -> dict[str, set[
             # The redirect happens inside bash via "$@"/env so
             # attacker-influenced paths never enter a shell string
             # (same shape as the binary oracle's stream helper).
-            wrapper = ["bash", "-c", 'exec "$@" > "$RAPTOR_GCOV_OUT"',
+            # Bound in argv too: beside a live credential the child keeps
+            # only allowlisted environment names, and losing this one
+            # would read as "no coverage".
+            wrapper = ["/usr/bin/env", f"RAPTOR_GCOV_OUT={out_path}",
+                       "bash", "-c", 'exec "$@" > "$RAPTOR_GCOV_OUT"',
                        "gcov-run",
                        "gcov", "-t", "-o", str(f.parent), str(f)]
             r = _sandboxed_run(wrapper, target=str(build), output=td,

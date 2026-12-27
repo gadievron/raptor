@@ -145,6 +145,7 @@ def _default_runner(
         proc = _sandbox_run(
             cmd,
             block_network=True,
+            restrict_reads=True,
             target=str(workdir),
             output=str(workdir),
             readable_paths=sorted(readable),

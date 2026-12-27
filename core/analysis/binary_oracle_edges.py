@@ -581,6 +581,7 @@ def _extract_direct_call_edges_impl(
         fns_proc = _sandbox_run(
             ["r2", "-q", "-c", "aaa; aflj", str(binary_path)],
             target=str(binary_path.parent), block_network=True,
+            restrict_reads=True,
             capture_output=True, text=True, check=False, timeout=timeout,
             errors="replace",
         )
@@ -662,7 +663,7 @@ def _extract_direct_call_edges_impl(
             proc = _sandbox_run(
                 ["r2", "-q", "-i", script_path, str(binary_path)],
                 target=str(binary_path.parent), output=scratch,
-                block_network=True,
+                block_network=True, restrict_reads=True,
                 capture_output=True, text=True, check=False,
                 timeout=timeout, errors="replace",
             )

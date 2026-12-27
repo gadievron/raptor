@@ -188,6 +188,7 @@ def _run_checker(
     return _sandbox_run(
         argv,
         block_network=True,
+        restrict_reads=True,
         target=str(coverage_dir),
         tool_paths=[str(Path(argv[0]).resolve().parent)],
         cwd=str(coverage_dir),

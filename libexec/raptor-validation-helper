@@ -1816,6 +1816,7 @@ def _build_standalone_pocs(target, build_dir):
                     target=str(target.resolve()),
                     output=str(build_dir.resolve()),
                     block_network=True,
+                    restrict_reads=True,
                     capture_output=True, text=True, timeout=30,
                     env=_safe_env,
                     env_caller_filtered=True,
