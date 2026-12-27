@@ -1213,7 +1213,7 @@ class Collector:
         try:
             flush_journal(self.out_dir)
         except Exception:
-            logger.debug("journal fsync failed", exc_info=True)
+            logger.warning("journal fsync failed", exc_info=True)
 
         try:
             self._flush_audit_log()
