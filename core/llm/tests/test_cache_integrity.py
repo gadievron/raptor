@@ -58,7 +58,7 @@ def _owned_cache_metadata(
     from core.startup import _journal_initial_origin as origin
 
     name = request.node.originalname
-    eligible = ('test_chunked_key_read_loads_full_key', 'test_entry_copied_to_another_slot_is_a_miss', 'test_forged_structured_entry_is_a_miss', 'test_own_write_round_trips', 'test_quarantine_evidence_budget_is_bounded', 'test_structured_round_trip_still_cached', 'test_tampered_entry_is_quarantined_and_counted', 'test_tampered_stamped_entry_is_a_miss', 'test_truncated_key_file_reads_exact_length')
+    eligible = ('test_verify_entry_rejects_non_dict_and_garbage_token', 'test_chunked_key_read_loads_full_key', 'test_entry_copied_to_another_slot_is_a_miss', 'test_forged_structured_entry_is_a_miss', 'test_own_write_round_trips', 'test_quarantine_evidence_budget_is_bounded', 'test_structured_round_trip_still_cached', 'test_tampered_entry_is_quarantined_and_counted', 'test_tampered_stamped_entry_is_a_miss', 'test_truncated_key_file_reads_exact_length')
     assert type(name) is str and name in eligible
     # Both original XDG fixtures have completed before this capture. Their
     # private directory names are generated; do not assume relative setup
@@ -269,6 +269,7 @@ def test_structured_round_trip_still_cached(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_cache_metadata")
 def test_verify_entry_rejects_non_dict_and_garbage_token() -> None:
     assert cache_integrity.verify_entry("n", ["not", "a", "dict"]) is False
     assert cache_integrity.verify_entry(

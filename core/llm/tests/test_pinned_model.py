@@ -57,6 +57,15 @@ def _reset_banner_flag(monkeypatch):
         monkeypatch.setattr(_client_mod, name, False)
 
 
+@pytest.fixture(autouse=True)
+def _owned_models_config_metadata(_owned_discovery_imports, _reset_banner_flag, tmp_path):
+    """Give default tripwire configuration a case root and metadata lifetime."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path):
+        yield
+
+
 class _RaptorLogCapture:
     """Capture records sent to the ``raptor`` logger.
 

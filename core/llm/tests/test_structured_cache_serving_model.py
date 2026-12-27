@@ -149,6 +149,7 @@ def test_fresh_entry_roundtrips_serving_model(tmp_path: Path, monkeypatch,
 
     cache_key = client._get_structured_cache_key(
         "p", None, "test-primary", _SCHEMA, None,
+        model_config=client.config.primary_model,
     )
     client._save_structured_to_cache(cache_key, StructuredResponse(
         result={"verdict": "safe"},
@@ -183,6 +184,7 @@ def test_legacy_entry_without_model_key_still_replays(
 
     cache_key = client._get_structured_cache_key(
         "p", None, "test-primary", _SCHEMA, None,
+        model_config=client.config.primary_model,
     )
     name = f"structured-{cache_key}"
     entry = cache_integrity.stamp(name, {
@@ -217,7 +219,7 @@ def test_legacy_provider_metadata_uses_requested_provider(
     install_provider(client, fake)
     path = tmp_path / "telemetry.jsonl"
     monkeypatch.setattr(telemetry, "_sink", telemetry.TelemetrySink(path))
-    key = client._get_structured_cache_key("p", None, "test-primary", _SCHEMA, None)
+    key = client._get_structured_cache_key("p", None, "test-primary", _SCHEMA, None, model_config=client.config.primary_model)
     name = f"structured-{key}"
     payload: dict[str, object] = {
         "result": {"verdict": "safe"}, "raw": '{"verdict":"safe"}',
@@ -254,7 +256,7 @@ def test_provider_metadata_tampering_remains_cache_miss(tmp_path):
     client = make_test_client(tmp_path)
     fake = FakeStructuredProvider({"verdict": "safe"})
     install_provider(client, fake)
-    key = client._get_structured_cache_key("p", None, "test-primary", _SCHEMA, None)
+    key = client._get_structured_cache_key("p", None, "test-primary", _SCHEMA, None, model_config=client.config.primary_model)
     client._save_structured_to_cache(key, StructuredResponse(
         result={"verdict": "safe"}, raw='{"verdict":"safe"}',
         cost=0, tokens_used=0, model="fallback-stub", provider="openai", duration=0,

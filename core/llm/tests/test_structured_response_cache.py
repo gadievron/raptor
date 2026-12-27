@@ -521,6 +521,7 @@ def test_eviction_disabled_when_cap_unset(tmp_path: Path) -> None:
     assert len(files) == 20
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_cache_cap_defaults_to_bounded():
     """The config default must bound the cache: unbounded growth is
     opt-in (cache_max_entries=None), not the default. Pre-fix the
@@ -532,6 +533,7 @@ def test_cache_cap_defaults_to_bounded():
     assert cfg.cache_max_entries > 0
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 class TestCacheTtlDefault:
     """TTL defaults to 24h (operator decision 2026-08-15: most targets
     aren't re-audited across days, and the cache key already pins the
@@ -559,6 +561,7 @@ class TestCacheTtlDefault:
         assert LLMConfig().cache_ttl_seconds == 86_400.0
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 class TestCacheEnableSwitch:
     """RAPTOR_LLM_CACHE=off disables response caching for every
     LLMConfig constructed in the process — the refire lane's cache

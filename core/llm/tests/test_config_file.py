@@ -90,6 +90,17 @@ def _hermetic_env(monkeypatch, tmp_path):
     )
 
 
+@pytest.fixture(autouse=True)
+def _owned_models_config_metadata(
+    _hermetic_env, _restore_llm_caches, _owned_discovery_imports, tmp_path,
+):
+    """Retire healthy metadata only for this case's synthetic configurations."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path):
+        yield
+
+
 class TestGetConfiguredModels:
     """Test config file reading with various formats."""
 
