@@ -191,7 +191,10 @@ class DomainVocabulary:
                 continue
             acquire = pair.get("acquire", "")
             release = pair.get("release", "")
-            kind = pair.get("kind", "").lower()
+            kind = pair.get("kind", "")
+            if not isinstance(kind, str):
+                continue
+            kind = kind.lower()
             if not acquire or not release:
                 continue
 
