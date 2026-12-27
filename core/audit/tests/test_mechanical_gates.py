@@ -8,13 +8,13 @@ from core.testing.wallclock import cpu_budget
 
 from core.audit.mechanical_gates import (
     _classify_entry_points,
-    build_feeds_security_map,
+    _build_feeds_security_map,
     _build_provenance_map,
-    build_security_decision_set,
+    _build_security_decision_set,
     _dedup_callers,
     detect_constant_dangerous_calls,
     detect_universal_preconditions,
-    extract_type_constraints,
+    _extract_type_constraints,
     format_callee_defenses,
     _format_provenance_for_context,
     _format_security_decision_for_context,
@@ -251,39 +251,39 @@ class TestFormatCalleeDefenses:
 class TestBuildSecurityDecisionSet:
     def test_auth_function_detected(self):
         cm = _context_map(edges=[_edge("handler", "authenticate_user")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:authenticate_user" in keys
 
     def test_crypto_function_detected(self):
         cm = _context_map(edges=[_edge("handler", "encrypt_data")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:encrypt_data" in keys
 
     def test_plain_function_not_detected(self):
         cm = _context_map(edges=[_edge("handler", "format_output")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:format_output" not in keys
 
     def test_sanitize_detected(self):
         cm = _context_map(edges=[_edge("handler", "sanitize_input")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:sanitize_input" in keys
 
     def test_empty_edges(self):
-        assert build_security_decision_set(_context_map()) == frozenset()
+        assert _build_security_decision_set(_context_map()) == frozenset()
 
 
 class TestBuildFeedsSecurityMap:
     def test_caller_of_auth_detected(self):
         cm = _context_map(edges=[_edge("handler", "check_access")])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:handler" in feeds
 
     def test_non_security_caller_not_detected(self):
         cm = _context_map(edges=[_edge("handler", "format_text")])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:handler" not in feeds
 
     def test_transitive_not_included(self):
@@ -291,8 +291,8 @@ class TestBuildFeedsSecurityMap:
             _edge("entry", "middleware"),
             _edge("middleware", "verify_token"),
         ])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:middleware" in feeds
         assert "app.py:entry" not in feeds
 
@@ -572,7 +572,7 @@ class TestExtractTypeConstraints:
             def process(count: int, name: str) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
@@ -583,7 +583,7 @@ class TestExtractTypeConstraints:
             def toggle(flag: bool) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "toggle")
+        results = _extract_type_constraints(src, "test.py", "toggle")
         assert len(results) == 1
         assert results[0]["type"] == "bool"
 
@@ -592,7 +592,7 @@ class TestExtractTypeConstraints:
             def greet(name: str) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "greet")
+        results = _extract_type_constraints(src, "test.py", "greet")
         assert len(results) == 0
 
     def test_python_no_annotation_skipped(self):
@@ -600,7 +600,7 @@ class TestExtractTypeConstraints:
             def process(data):
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 0
 
     def test_python_path_type(self):
@@ -609,7 +609,7 @@ class TestExtractTypeConstraints:
             def load(p: Path) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "load")
+        results = _extract_type_constraints(src, "test.py", "load")
         assert len(results) == 1
         assert "path type" in results[0]["constraint_note"]
 
@@ -618,7 +618,7 @@ class TestExtractTypeConstraints:
             def set_mode(mode: MyEnum) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "set_mode")
+        results = _extract_type_constraints(src, "test.py", "set_mode")
         assert len(results) == 1
         assert "enum" in results[0]["constraint_note"]
 
@@ -628,47 +628,47 @@ class TestExtractTypeConstraints:
                 def run(self, count: int) -> None:
                     pass
         """)
-        results = extract_type_constraints(src, "test.py", "run")
+        results = _extract_type_constraints(src, "test.py", "run")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_c_int_param(self):
         src = "int process(int count, char *name) {\n    return 0;\n}\n"
-        results = extract_type_constraints(src, "test.c", "process")
+        results = _extract_type_constraints(src, "test.c", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
 
     def test_c_pointer_not_constrained(self):
         src = "void handle(char *buf) {}\n"
-        results = extract_type_constraints(src, "test.c", "handle")
+        results = _extract_type_constraints(src, "test.c", "handle")
         assert len(results) == 0
 
     def test_rust_numeric_param(self):
         src = "fn process(count: u32, name: &str) -> Result<()> {\n    Ok(())\n}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_go_int_param(self):
         src = "func Process(count int, name string) error {\n    return nil\n}\n"
-        results = extract_type_constraints(src, "test.go", "Process")
+        results = _extract_type_constraints(src, "test.go", "Process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
 
     def test_java_int_param(self):
         src = "public void process(int count, String name) {\n}\n"
-        results = extract_type_constraints(src, "test.java", "process")
+        results = _extract_type_constraints(src, "test.java", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_unknown_extension_returns_empty(self):
-        results = extract_type_constraints("fn x", "test.xyz", "x")
+        results = _extract_type_constraints("fn x", "test.xyz", "x")
         assert results == []
 
     def test_syntax_error_returns_empty(self):
-        results = extract_type_constraints("def (broken", "test.py", "broken")
+        results = _extract_type_constraints("def (broken", "test.py", "broken")
         assert results == []
 
     def test_wrong_function_name_returns_empty(self):
@@ -676,7 +676,7 @@ class TestExtractTypeConstraints:
             def other(count: int) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 0
 
 
@@ -729,16 +729,16 @@ class TestTypeConstraintPatternFloodPerformance:
         # kernel-style split C declaration and generic/receiver
         # shapes.
         c_src = "static int\nkern(unsigned int flags, size_t len)\n{\n}\n"
-        assert extract_type_constraints(c_src, "k.c", "kern")
+        assert _extract_type_constraints(c_src, "k.c", "kern")
         java_src = (
             "protected static Map<String, Integer> gen(long id, "
             "boolean flag) { return null; }"
         )
-        assert extract_type_constraints(java_src, "G.java", "gen")
+        assert _extract_type_constraints(java_src, "G.java", "gen")
         rust_src = "pub fn generic<T: Send>(n: usize, item: T) -> T { item }"
-        assert extract_type_constraints(rust_src, "g.rs", "generic")
+        assert _extract_type_constraints(rust_src, "g.rs", "generic")
         go_src = "func (s *Server) Handle(count int, name string) {}"
-        assert extract_type_constraints(go_src, "h.go", "Handle")
+        assert _extract_type_constraints(go_src, "h.go", "Handle")
 
     def test_long_c_prototype_still_enriched(self):
         # Direction check for the C arm's raised parameter cap:
@@ -750,7 +750,7 @@ class TestTypeConstraintPatternFloodPerformance:
         ) + ",\n    unsigned int flags"
         assert 400 < len(params) <= 1000
         src = f"static void dlg_get_reg(\n{params})\n{{\n}}\n"
-        results = extract_type_constraints(src, "d.c", "dlg_get_reg")
+        results = _extract_type_constraints(src, "d.c", "dlg_get_reg")
         assert any(r["param"] == "flags" for r in results)
 
     def test_declaration_past_caps_unenriched(self):
@@ -760,16 +760,16 @@ class TestTypeConstraintPatternFloodPerformance:
         params_520 = ", ".join(f"int p{i}" for i in range(60))
         assert 400 < len(params_520) < 1000
         java_src = f"public void wide({params_520}) {{}}"
-        assert extract_type_constraints(java_src, "W.java", "wide") == []
+        assert _extract_type_constraints(java_src, "W.java", "wide") == []
         # The same list stays inside the C arm's higher cap...
-        assert extract_type_constraints(
+        assert _extract_type_constraints(
             f"int wide({params_520}) {{}}", "w.c", "wide",
         )
         # ...and past 1000 chars the C arm stops enriching too.
         params_1200 = ", ".join(f"int q{i}" for i in range(140))
         assert len(params_1200) > 1000
         c_src = f"int huge({params_1200}) {{}}"
-        assert extract_type_constraints(c_src, "w.c", "huge") == []
+        assert _extract_type_constraints(c_src, "w.c", "huge") == []
 
 
 class TestFormatTypeConstraints:
@@ -787,12 +787,12 @@ class TestFormatTypeConstraints:
 class TestRustRefTypeDetection:
     def test_ref_str_skipped(self):
         src = "fn process(name: &str) -> () {}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert all(r["param"] != "name" for r in results)
 
     def test_ref_u8_slice_skipped(self):
         src = "fn process(buf: &[u8]) -> () {}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert all(r["param"] != "buf" for r in results)
 
 

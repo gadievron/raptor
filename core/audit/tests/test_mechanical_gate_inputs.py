@@ -16,11 +16,11 @@ from pathlib import Path
 
 from core.audit.mechanical_gates import (
     detect_constant_dangerous_calls,
-    extract_type_constraints,
+    _extract_type_constraints,
 )
 
 _ORCH = Path(__file__).resolve().parents[1] / "orchestrator.py"
-_GATES = ("detect_constant_dangerous_calls", "extract_type_constraints")
+_GATES = ("detect_constant_dangerous_calls", "_extract_type_constraints")
 
 
 def _gate_calls() -> dict[str, list[ast.Call]]:
@@ -90,6 +90,6 @@ class TestNumberedSourceNeverFeedsAstGates:
         numbered = "\n".join(
             f"{i + 1:4d}  {ln}" for i, ln in enumerate(raw.splitlines())
         )
-        assert extract_type_constraints(numbered, "a.py", "g") == []
-        hits = extract_type_constraints(raw, "a.py", "g")
+        assert _extract_type_constraints(numbered, "a.py", "g") == []
+        hits = _extract_type_constraints(raw, "a.py", "g")
         assert hits and hits[0]["param"] == "port"

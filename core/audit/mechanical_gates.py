@@ -336,7 +336,7 @@ _SECURITY_DECISION_PATTERNS = re.compile(
 )
 
 
-def build_security_decision_set(
+def _build_security_decision_set(
     context_map: dict[str, Any],
 ) -> frozenset[str]:
     """Identify functions with security-related naming (a review hint).
@@ -360,7 +360,7 @@ def build_security_decision_set(
     return frozenset(sec_keys)
 
 
-def build_feeds_security_map(
+def _build_feeds_security_map(
     context_map: dict[str, Any],
     security_keys: frozenset[str] | None = None,
 ) -> frozenset[str]:
@@ -372,7 +372,7 @@ def build_feeds_security_map(
     are direct callers of security-decision functions.
     """
     if security_keys is None:
-        security_keys = build_security_decision_set(context_map)
+        security_keys = _build_security_decision_set(context_map)
     if not security_keys:
         return frozenset()
 
@@ -826,7 +826,7 @@ _PRIMITIVE_SAFE_TYPES = frozenset({
 })
 
 
-def extract_type_constraints(
+def _extract_type_constraints(
     source: str,
     file_path: str,
     function_name: str,

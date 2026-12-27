@@ -3806,9 +3806,9 @@ def _review_one_function_impl(
 
     if _gate_raw_src:
         with contextlib.suppress(*_ENRICH_ERRORS):
-            from .mechanical_gates import extract_type_constraints
+            from .mechanical_gates import _extract_type_constraints
 
-            tc = extract_type_constraints(
+            tc = _extract_type_constraints(
                 _gate_raw_src,
                 gap.get("file", ""),
                 gap.get("name", ""),
@@ -6693,9 +6693,9 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
     feeds_security_keys: frozenset = frozenset()
     try:
         from .mechanical_gates import (
-            build_feeds_security_map,
+            _build_feeds_security_map,
             _build_provenance_map,
-            build_security_decision_set,
+            _build_security_decision_set,
         )
 
         if context_map:
@@ -6703,8 +6703,8 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
                 context_map,
                 threat_model=config.threat_model,
             )
-            security_decision_keys = build_security_decision_set(context_map)
-            feeds_security_keys = build_feeds_security_map(
+            security_decision_keys = _build_security_decision_set(context_map)
+            feeds_security_keys = _build_feeds_security_map(
                 context_map, security_keys=security_decision_keys,
             )
             if provenance_map:
