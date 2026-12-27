@@ -29,8 +29,14 @@ _SITES = (
         ('["git", "-C"',),
     ),
     (
-        "raptor_agentic.py",
+        "core/git/snapshot.py",
         "safe_git_command",
+        ('"core.hooksPath=/dev/null"', '["git"'),
+    ),
+    (
+        # Its git launches live in core.git.snapshot, pinned above.
+        "raptor_agentic.py",
+        "commit_snapshot",
         # The re-derived private pin list: safe_git_command already
         # carries hooksPath (and much more); a literal re-pin here
         # means the site regressed to its own list.
