@@ -40,6 +40,8 @@ def __dir__():
     return sorted(set(globals()) | {"OPENAI_SDK_AVAILABLE"})
 
 
+from .litellm_migration import require_migrated
+
 # Re-export from submodules for backward compatibility
 from .model_data import (
     MODEL_LIMITS,
@@ -883,6 +885,7 @@ def _get_default_primary_model(
     except when that primary could only ever be a live Ollama
     endpoint.
     """
+    require_migrated()
     if _operator_primary_override is not None:
         return _operator_primary_override
     if isinstance(prefer, str):

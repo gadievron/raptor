@@ -867,7 +867,7 @@ class TestDetectLLMAvailabilityRecognizesDispatcher:
         tools.which = lambda *args, **kwargs: None
         monkeypatch.setattr(detection, "shutil", tools)
         monkeypatch.setattr(detection, "_check_litellm_installed", lambda: False)
-        monkeypatch.setattr(detection, "_check_litellm_migration", lambda: None)
+        monkeypatch.setattr(detection, "require_migrated", lambda: None)
         monkeypatch.setattr(detection, "_config_has_keyed_models", lambda: False)
         monkeypatch.setattr(detection, "_get_available_ollama_models", lambda: [])
         for k in (
@@ -893,7 +893,7 @@ class TestDetectLLMAvailabilityRecognizesDispatcher:
         tools.which = lambda *args, **kwargs: None
         monkeypatch.setattr(detection, "shutil", tools)
         monkeypatch.setattr(detection, "_check_litellm_installed", lambda: False)
-        monkeypatch.setattr(detection, "_check_litellm_migration", lambda: None)
+        monkeypatch.setattr(detection, "require_migrated", lambda: None)
         monkeypatch.setattr(detection, "_config_has_keyed_models", lambda: False)
         monkeypatch.setattr(detection, "_get_available_ollama_models", lambda: [])
         for k in (

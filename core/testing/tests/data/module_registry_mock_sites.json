@@ -118,15 +118,6 @@
     "original_line": 57
   },
   {
-    "file": "core/llm/tests/test_config_file.py",
-    "symbol": "TestAutoMigration.test_returns_false_without_pyyaml",
-    "ordinal": 0,
-    "names": [
-      "yaml"
-    ],
-    "original_line": 498
-  },
-  {
     "file": "packages/binary_analysis/tests/test_radare2_understand.py",
     "symbol": "TestProbeCapability.test_radare2_without_r2pipe",
     "ordinal": 0,

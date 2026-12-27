@@ -15,13 +15,13 @@ from pathlib import Path
 from time import monotonic
 
 from core.config import RaptorConfig
+from core.llm.litellm_migration import require_migrated
 from core.llm.models_config_perm import (
     WorldReadableModelsConfigError,
     loose_mode_bits,
     refuse_exposed_inline_keys,
 )
 from core.logging import get_logger
-from core.source.streams import preserving_stream_error
 
 logger = get_logger()
 
@@ -345,40 +345,15 @@ def _get_available_ollama_models() -> list[str]:
 
 
 def _check_litellm_installed() -> bool:
-    """Check for litellm: auto-migrate config if present, stop if compromised.
+    """Stop if a compromised litellm is installed.
 
-    Returns True if litellm was found, False otherwise. The migration
-    attempt here is best-effort (failures are swallowed) — callers must
-    still run :func:`_check_litellm_migration` to surface manual
-    guidance when auto-migration failed.
+    Returns True if litellm was found, False otherwise.
     """
     try:
         from importlib.metadata import PackageNotFoundError
         from importlib.metadata import version as pkg_version
         try:
             installed = pkg_version("litellm")
-
-            # litellm is installed — PyYAML is guaranteed (transitive dep).
-            # Pre-emptively migrate config before any other checks.
-            #
-            # Catch the specific failure modes rather than bare
-            # `except Exception`:
-            #   * RuntimeError — Path.home() raises this when no HOME
-            #     is set (some daemon/systemd-unit environments).
-            #   * OSError — exists() / migration file ops.
-            # (yaml.YAMLError — malformed source config — never
-            # reaches here: _try_auto_migrate swallows it internally
-            # and returns False.)
-            # Bare `except Exception` would also swallow programming
-            # bugs (AttributeError, NameError) introduced by future
-            # edits — losing valuable signal during development.
-            try:
-                old_config = Path.home() / ".config/litellm/config.yaml"
-                new_config = Path.home() / ".config/raptor/models.json"
-                if old_config.exists() and not new_config.exists():
-                    _try_auto_migrate(old_config, new_config)
-            except (RuntimeError, OSError):
-                pass  # Migration is best-effort
 
             if installed in ("1.82.7", "1.82.8"):
                 msg = (
@@ -431,173 +406,11 @@ def _check_litellm_installed() -> bool:
                 )
                 raise SystemExit(msg_0)
 
-            return True  # litellm found (migration attempt was best-effort)
+            return True
         except PackageNotFoundError:
             return False  # litellm not installed
     except ImportError:
         return False  # importlib.metadata not available
-
-
-def _try_auto_migrate(old_config: Path, new_config: Path) -> bool:
-    """Attempt to auto-migrate LiteLLM YAML config to RAPTOR JSON.
-
-    Only runs if PyYAML is installed (e.g. as a transitive dependency).
-    Does not require or import litellm.
-
-    Returns True if migration succeeded, False if it couldn't run.
-    """
-    try:
-        import yaml
-    except ImportError:
-        return False
-
-
-    # Allowlist of providers RAPTOR's downstream code can handle.
-    # LiteLLM supports a much wider set (vertex_ai, sagemaker,
-    # cohere, replicate, etc.) — migrating those produces JSON
-    # entries that our config loader silently ignores at best, or
-    # crashes on at worst. Skip with a debug log so the operator can
-    # see what was dropped and add a manual entry if needed.
-    # ``bedrock`` is first-class downstream (config.py registers
-    # _build_bedrock_config; _config_has_keyed_models recognises the
-    # provider and its auth signals), so Bedrock entries migrate too —
-    # pre-fix they were silently dropped to skipped_unknown.
-    _SUPPORTED_PROVIDERS = frozenset({
-        "anthropic", "openai", "gemini", "mistral", "ollama", "claudecode",
-        "bedrock",
-    })
-
-    try:
-        with preserving_stream_error(Path(old_config).open(encoding="utf-8")) as f:
-            data = yaml.safe_load(f)
-
-        if not data or not isinstance(data.get('model_list'), list):
-            return False
-
-        models = []
-        skipped_unknown: list[str] = []
-        for entry in data['model_list']:
-            if not isinstance(entry, dict):
-                continue
-
-            params = entry.get('litellm_params', {}) or {}
-            underlying = params.get('model', '')
-            if not underlying or '/' not in underlying:
-                continue
-
-            provider = underlying.split('/')[0]
-            model_name = underlying.split('/', 1)[1]
-
-            if provider not in _SUPPORTED_PROVIDERS:
-                # Drop the entry rather than write an unsupported
-                # provider into the migrated config. The loader would
-                # later silently skip it (best case) or crash on a
-                # missing builder (worst case).
-                skipped_unknown.append(f"{provider}/{model_name}")
-                continue
-
-            model_entry = {"provider": provider, "model": model_name}
-
-            # Resolve API key
-            api_key_val = params.get('api_key', '')
-            if api_key_val and isinstance(api_key_val, str):
-                if api_key_val.startswith('os.environ/'):
-                    env_var = api_key_val.replace('os.environ/', '')
-                    key = os.getenv(env_var)
-                    if key:
-                        # Don't store resolved keys — env var takes precedence
-                        pass
-                    else:
-                        # Env var not set, store a placeholder
-                        model_entry["api_key"] = f"${{{env_var}}}"
-                else:
-                    model_entry["api_key"] = api_key_val
-
-            models.append(model_entry)
-
-        if not models:
-            return False
-
-        if skipped_unknown:
-            logger.info(
-                "Auto-migration skipped %d unsupported provider(s): %s. "
-                "RAPTOR supports: %s. Add a manual entry to %s if needed.",
-                len(skipped_unknown),
-                ", ".join(skipped_unknown),
-                ", ".join(sorted(_SUPPORTED_PROVIDERS)),
-                new_config,
-            )
-
-        # Write new config with restrictive permissions atomically
-        from core.json import save_json
-        save_json(new_config, {"models": models}, mode=0o600)
-
-        # Check if any keys need attention
-        needs_keys = any(
-            e.get("api_key", "").startswith("${") or "api_key" not in e
-            for e in models
-        )
-        key_msg = ""
-        if needs_keys:
-            key_msg = (
-                "\n"
-                "  ⚠️  Some models need API keys. Either:\n"
-                "    - Set env vars (ANTHROPIC_API_KEY, OPENAI_API_KEY, etc.), or\n"
-                "    - Replace placeholders in the JSON with actual keys\n"
-            )
-
-        print(
-            f"\n  [raptor] Auto-migrated LiteLLM config → {new_config}\n"
-            f"  Converted {len(models)} model(s) from {old_config}\n"
-            f"{key_msg}"
-            f"\n"
-            f"  Your old config at {old_config} was not modified.\n"
-        )
-        return True
-
-    except Exception as e:  # noqa: BLE001
-        logger.debug("Auto-migration failed: %s", e)
-        return False
-
-
-def _check_litellm_migration() -> None:
-    """Print migration guidance if old LiteLLM config exists but new config does not."""
-    try:
-        old_config = Path.home() / ".config/litellm/config.yaml"
-        new_config = Path.home() / ".config/raptor/models.json"
-    except RuntimeError:
-        # Path.home() can fail in environments with no HOME set
-        return
-
-    if old_config.exists() and not new_config.exists():
-        # Try auto-migration if PyYAML happens to be installed
-        if _try_auto_migrate(old_config, new_config):
-            return
-
-        # Manual migration guidance
-        sample = _generate_sample_config()
-        sample_indented = "\n".join("    " + line for line in sample.splitlines())
-        print(
-            "\n  [raptor] LiteLLM is no longer used. Your config needs migrating.\n"
-            "\n"
-            "  Found:    ~/.config/litellm/config.yaml\n"
-            "  Expected: ~/.config/raptor/models.json\n"
-            "\n"
-            "  Create the new config:\n"
-            "\n"
-            "    mkdir -p -m 700 ~/.config/raptor\n"
-            "    chmod 700 ~/.config/raptor   # if the folder existed already\n"
-            "    cat > ~/.config/raptor/models.json << 'EOF'\n"
-            f"{sample_indented}\n"
-            "    EOF\n"
-            "    chmod 600 ~/.config/raptor/models.json\n"
-            "\n"
-            "  Copy your API keys from the old config into the new one, or\n"
-            "  set them as env vars (ANTHROPIC_API_KEY, OPENAI_API_KEY, etc.).\n"
-            "\n"
-            "  Your old config at ~/.config/litellm/config.yaml is not modified.\n"
-            "  Delete it when you're done migrating (if no other tools use it).\n"
-        )
 
 
 def _generate_sample_config() -> str:
@@ -605,7 +418,7 @@ def _generate_sample_config() -> str:
 
     Uses PROVIDER_DEFAULT_MODELS so the example stays in sync with
     the actual defaults. Includes a commented example showing the
-    api_key field format. Called by migration guidance and CLI help.
+    api_key field format. Printed by ``raptor migrate-config``.
     """
 
     from .model_data import PROVIDER_DEFAULT_MODELS
@@ -853,6 +666,7 @@ def _read_config_models() -> list:
     from core.llm.budget_errors import LLMBudgetExceededError
     from core.security._journal_refusal import JournalProtectionRefused
 
+    require_migrated()
     try:
         from core.llm._models_config_custody import load_models_config
 
@@ -1044,24 +858,19 @@ def detect_llm_availability() -> LLMAvailability:
 
     Returns:
         LLMAvailability with three flags: external_llm, claude_code, llm_available
+
+    Raises:
+        ModelsConfigMigrationRequired: an old LiteLLM config exists without a
+            ``models.json``. Not cached, so every later call raises as well.
     """
     global _cached_llm_availability
     if _cached_llm_availability is not None:
         return _cached_llm_availability
 
     _check_litellm_installed()
-    # Always run the migration check, whether or not litellm is
-    # installed. _check_litellm_installed attempts auto-migration as a
-    # best-effort side effect but swallows failures and returns True
-    # whenever litellm is present — pre-fix the guidance below was
-    # gated on `not litellm_found`, so an operator with litellm
-    # installed and a stale LiteLLM config whose auto-migration failed
-    # never saw the step-by-step manual migration instructions.
-    # When the earlier attempt succeeded (or no old config exists)
-    # this is a cheap no-op (two Path.exists checks); when it failed,
-    # this retries once and, on a second failure, prints the manual
-    # guidance.
-    _check_litellm_migration()
+    # Before any credential source is considered: a pending migration must not
+    # turn into a silent change to other keys, Ollama or Claude Code.
+    require_migrated()
 
     # Check cloud API keys, gated on SDK availability
     has_anthropic = bool(os.getenv("ANTHROPIC_API_KEY")) and (_sdk_available("ANTHROPIC_SDK_AVAILABLE") or _sdk_available("OPENAI_SDK_AVAILABLE"))

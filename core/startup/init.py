@@ -528,7 +528,13 @@ def check_llm() -> tuple[list, list]:
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     lines = []
-    warnings = []
+    warnings: list[str] = []
+
+    from core.llm.litellm_migration import migration_required
+    migration = migration_required()
+    if migration is not None:
+        return (["   llm: none until the old LiteLLM config is migrated"],
+                [migration])
 
     try:
         # Read config — same resolution as core.llm.detection's

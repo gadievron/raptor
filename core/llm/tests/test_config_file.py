@@ -1,6 +1,4 @@
-"""Tests for config file reading, model defaulting, and migration detection."""
-
-from core.testing.module_registry import mock_module_registry
+"""Tests for config file reading and model defaulting."""
 
 import json
 import os
@@ -296,298 +294,6 @@ class TestTimeoutFromConfig:
         assert result.timeout == 120
 
 
-class TestMigrationDetection:
-    """Test LiteLLM migration guidance."""
-
-    def test_prints_guidance_when_old_exists_new_missing(self, tmp_path, capsys):
-        """Should print guidance when old config exists but new doesn't."""
-        old_config = tmp_path / ".config" / "litellm" / "config.yaml"
-        old_config.parent.mkdir(parents=True)
-        old_config.write_text("model_list: []")
-
-        from core.llm.detection import _check_litellm_migration
-        with patch("core.llm.detection.Path.home", return_value=tmp_path):
-            _check_litellm_migration()
-
-        captured = capsys.readouterr()
-        assert "LiteLLM is no longer used" in captured.out
-
-    def test_no_guidance_when_both_exist(self, tmp_path, capsys):
-        """Should not print when both configs exist."""
-        old_config = tmp_path / ".config" / "litellm" / "config.yaml"
-        old_config.parent.mkdir(parents=True)
-        old_config.write_text("model_list: []")
-
-        new_config = tmp_path / ".config" / "raptor" / "models.json"
-        new_config.parent.mkdir(parents=True)
-        new_config.write_text("[]")
-
-        from core.llm.detection import _check_litellm_migration
-        with patch("core.llm.detection.Path.home", return_value=tmp_path):
-            _check_litellm_migration()
-
-        captured = capsys.readouterr()
-        assert captured.out == ""
-
-    def test_no_guidance_when_neither_exists(self, tmp_path, capsys):
-        """Should not print when no configs exist."""
-        from core.llm.detection import _check_litellm_migration
-        with patch("core.llm.detection.Path.home", return_value=tmp_path):
-            _check_litellm_migration()
-
-        captured = capsys.readouterr()
-        assert captured.out == ""
-
-
-class TestMigrationGuidanceAlwaysRuns:
-    """The guidance check runs whether or not litellm is installed.
-
-    ``detect_llm_availability`` must call ``_check_litellm_migration``
-    even when litellm is present, so a swallowed auto-migration
-    failure still surfaces the manual instructions."""
-
-    def _detect_with(self, monkeypatch, litellm_installed):
-        from core.llm import detection
-        calls = []
-        monkeypatch.setattr(
-            detection, "_check_litellm_installed",
-            lambda: litellm_installed,
-        )
-        monkeypatch.setattr(
-            detection, "_check_litellm_migration",
-            lambda: calls.append("migration-check"),
-        )
-        monkeypatch.setattr(detection, "_warn_unusable_keys", lambda: None)
-        monkeypatch.setattr(
-            detection, "_get_available_ollama_models", lambda: [],
-        )
-        monkeypatch.setattr(detection, "_cached_llm_availability", None)
-        detection.detect_llm_availability()
-        return calls
-
-    def test_migration_check_runs_when_litellm_found(self, monkeypatch):
-        assert self._detect_with(monkeypatch, True) == ["migration-check"]
-
-    def test_migration_check_still_runs_when_litellm_absent(self, monkeypatch):
-        assert self._detect_with(monkeypatch, False) == ["migration-check"]
-
-
-try:
-    import yaml  # noqa: F401 — availability probe for the @skipif gate below
-    HAS_PYYAML = True
-except ImportError:
-    HAS_PYYAML = False
-
-
-@pytest.mark.skipif(not HAS_PYYAML, reason="PyYAML not installed")
-class TestAutoMigration:
-    """Test auto-migration from LiteLLM YAML to RAPTOR JSON."""
-
-    def _make_litellm_config(self, tmp_path, yaml_content):
-        old = tmp_path / ".config" / "litellm" / "config.yaml"
-        new = tmp_path / ".config" / "raptor" / "models.json"
-        old.parent.mkdir(parents=True)
-        old.write_text(yaml_content)
-        return old, new
-
-    def test_migrates_basic_config(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: my-claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: sk-ant-real-key
-""")
-        result = _try_auto_migrate(old, new)
-        assert result is True
-        assert new.exists()
-        data = json.loads(new.read_text())
-        assert len(data["models"]) == 1
-        assert data["models"][0]["provider"] == "anthropic"
-        assert data["models"][0]["model"] == "claude-opus-4-6"
-        assert data["models"][0]["api_key"] == "sk-ant-real-key"
-
-    def test_preserves_literal_api_keys(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: gpt
-    litellm_params:
-      model: openai/gpt-5.2
-      api_key: sk-literal-key-value
-""")
-        _try_auto_migrate(old, new)
-        data = json.loads(new.read_text())
-        assert data["models"][0]["api_key"] == "sk-literal-key-value"
-
-    def test_env_var_keys_become_placeholders(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-sonnet-4-6
-      api_key: os.environ/ANTHROPIC_API_KEY
-""")
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ANTHROPIC_API_KEY", None)
-            _try_auto_migrate(old, new)
-        data = json.loads(new.read_text())
-        assert data["models"][0]["api_key"] == "${ANTHROPIC_API_KEY}"
-
-    def test_env_var_keys_omitted_when_set(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-sonnet-4-6
-      api_key: os.environ/ANTHROPIC_API_KEY
-""")
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-real"}):
-            _try_auto_migrate(old, new)
-        data = json.loads(new.read_text())
-        assert "api_key" not in data["models"][0]
-
-    def test_multiple_models_migrated(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: key1
-  - model_name: gpt
-    litellm_params:
-      model: openai/gpt-5.2
-      api_key: key2
-  - model_name: gemini
-    litellm_params:
-      model: gemini/gemini-2.5-pro
-      api_key: key3
-""")
-        _try_auto_migrate(old, new)
-        data = json.loads(new.read_text())
-        assert len(data["models"]) == 3
-        providers = [m["provider"] for m in data["models"]]
-        assert "anthropic" in providers
-        assert "openai" in providers
-        assert "gemini" in providers
-
-    def test_sets_chmod_600(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: secret
-""")
-        _try_auto_migrate(old, new)
-        mode = oct(new.stat().st_mode)[-3:]
-        assert mode == "600"
-
-    def test_does_not_modify_old_config(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        original_content = """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: key
-"""
-        old, new = self._make_litellm_config(tmp_path, original_content)
-        old_mtime = old.stat().st_mtime
-        _try_auto_migrate(old, new)
-        assert old.read_text() == original_content
-        assert old.stat().st_mtime == old_mtime
-
-    def test_returns_false_without_pyyaml(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, "model_list: []")
-        with mock_module_registry({"yaml": None}):
-            result = _try_auto_migrate(old, new)
-        assert result is False
-        assert not new.exists()
-
-    def test_returns_false_for_empty_model_list(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, "model_list: []")
-        result = _try_auto_migrate(old, new)
-        assert result is False
-
-    def test_skips_entries_without_model(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: broken
-    litellm_params:
-      api_key: key
-  - model_name: valid
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: key2
-""")
-        _try_auto_migrate(old, new)
-        data = json.loads(new.read_text())
-        assert len(data["models"]) == 1
-        assert data["models"][0]["model"] == "claude-opus-4-6"
-
-    def test_bedrock_entry_migrates(self, tmp_path):
-        # Bedrock is a first-class provider downstream — migration
-        # must carry its entries instead of dropping them.
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: bedrock-opus
-    litellm_params:
-      model: bedrock/anthropic.claude-opus-4-6
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-""")
-        result = _try_auto_migrate(old, new)
-        assert result is True
-        models = json.loads(new.read_text())["models"]
-        providers = {m["provider"] for m in models}
-        assert "bedrock" in providers
-        assert "anthropic" in providers
-        bedrock = next(m for m in models if m["provider"] == "bedrock")
-        assert bedrock["model"] == "anthropic.claude-opus-4-6"
-
-    def test_unsupported_provider_still_skipped(self, tmp_path):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: vertex
-    litellm_params:
-      model: vertex_ai/gemini-pro
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-""")
-        result = _try_auto_migrate(old, new)
-        assert result is True
-        models = json.loads(new.read_text())["models"]
-        assert {m["provider"] for m in models} == {"anthropic"}
-
-    def test_prints_needs_keys_warning(self, tmp_path, capsys):
-        from core.llm.detection import _try_auto_migrate
-        old, new = self._make_litellm_config(tmp_path, """
-model_list:
-  - model_name: claude
-    litellm_params:
-      model: anthropic/claude-opus-4-6
-      api_key: os.environ/ANTHROPIC_API_KEY
-""")
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ANTHROPIC_API_KEY", None)
-            _try_auto_migrate(old, new)
-        captured = capsys.readouterr()
-        assert "API keys" in captured.out
-
-
 class TestGenerateSampleConfig:
     """Test sample config generation."""
 
@@ -678,11 +384,10 @@ class TestCompromisedLitellmDetection:
         assert "pip uninstall litellm" in captured.out
 
 
-@pytest.mark.skipif(not HAS_PYYAML, reason="PyYAML not installed")
-class TestPreemptiveAutoMigration:
-    """Test that litellm being installed triggers auto-migration."""
+class TestInstalledLitellmConvertsNothing:
+    """An installed litellm package does not trigger a conversion."""
 
-    def test_auto_migrates_when_litellm_installed(self, tmp_path, capsys):
+    def test_no_config_is_written(self, tmp_path):
         old_config = tmp_path / ".config" / "litellm" / "config.yaml"
         old_config.parent.mkdir(parents=True)
         old_config.write_text("""
@@ -690,34 +395,15 @@ model_list:
   - model_name: claude
     litellm_params:
       model: anthropic/claude-opus-4-6
-      api_key: sk-ant-test
+      api_key: dummy
 """)
-        new_config = tmp_path / ".config" / "raptor" / "models.json"
 
         from core.llm.detection import _check_litellm_installed
         with patch("core.llm.detection.Path.home", return_value=tmp_path), \
              mock_module_attribute(_discovery_imports, 'importlib.metadata', 'version', return_value="1.55.0"):
-            _check_litellm_installed()
+            assert _check_litellm_installed() is True
 
-        assert new_config.exists()
-        data = json.loads(new_config.read_text())
-        assert data["models"][0]["provider"] == "anthropic"
-
-    def test_no_migration_when_new_config_exists(self, tmp_path):
-        old_config = tmp_path / ".config" / "litellm" / "config.yaml"
-        old_config.parent.mkdir(parents=True)
-        old_config.write_text("model_list: [{model_name: x, litellm_params: {model: openai/gpt-5.2, api_key: k}}]")
-
-        new_config = tmp_path / ".config" / "raptor" / "models.json"
-        new_config.parent.mkdir(parents=True)
-        new_config.write_text('{"models": []}')
-
-        from core.llm.detection import _check_litellm_installed
-        with patch("core.llm.detection.Path.home", return_value=tmp_path), \
-             mock_module_attribute(_discovery_imports, 'importlib.metadata', 'version', return_value="1.55.0"):
-            _check_litellm_installed()
-
-        assert json.loads(new_config.read_text()) == {"models": []}
+        assert not (tmp_path / ".config" / "raptor").exists()
 
 
 class TestConfigHasKeyedModelsSDKGating:
