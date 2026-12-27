@@ -1,5 +1,7 @@
 """A scan that lost a language must say so wherever its result is read."""
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +20,7 @@ def _info(lang):
                         build_files_found=[], indicators_found=[])
 
 
-def _result(tmp_path, outcomes):
+def _result(tmp_path, outcomes, failed_passes=()):
     """outcomes: language -> "ok", "no-database", "failed-analysis" or "skipped"."""
     databases, analyses, sarifs = {}, {}, []
     for lang, outcome in outcomes.items():
@@ -44,7 +46,7 @@ def _result(tmp_path, outcomes):
         timestamp="2026-12-27T00:00:00Z", duration_seconds=0,
         languages_detected={lang: _info(lang) for lang in outcomes},
         databases_created=databases, analyses_completed=analyses,
-        total_findings=0, sarif_files=sarifs, errors=[])
+        total_findings=0, sarif_files=sarifs, errors=[], failed_passes=list(failed_passes))
 
 
 @pytest.mark.parametrize("outcomes,status,lost,state", [
@@ -79,15 +81,16 @@ def test_summary_and_report(tmp_path, monkeypatch, capsys, outcomes, status, los
 
 
 def test_agentic_reports_the_lost_language(capsys):
-    metrics = {"execution_status": "partial", "lost_languages": ["java"],
+    metrics = {"execution_status": "partial", "missing_coverage": "No results for: java",
+               "lost_languages": ["java"],
                "languages_detected": {"python": {}, "java": {}}, "total_findings": 2}
     phase = raptor_agentic._codeql_phase(True, metrics)
     assert phase["codeql"]["execution_status"] == "partial"
     assert (phase["codeql"]["lost_languages"], phase["codeql"]["findings"]) == (["java"], 2)
-    assert phase["error"] == "CodeQL has no results for: java"
+    assert phase["error"] == "CodeQL is incomplete. No results for: java"
     raptor_agentic._print_codeql_outcome(metrics, "")
     shown = capsys.readouterr()
-    assert "no results for: java" in shown.err
+    assert "No results for: java" in shown.err
     assert "complete" not in shown.out
 
     metrics["execution_status"], metrics["lost_languages"] = "ok", []
@@ -108,7 +111,7 @@ def test_codeql_run_lifecycle(tmp_path, monkeypatch, status, lost, code, run_sta
     def child(script, args, **_):
         (out/"codeql_python.sarif").write_text(json.dumps({"version": "2.1.0", "runs": []}))
         (out/"codeql_report.json").write_text(json.dumps(
-            {"execution_status": status, "lost_languages": lost}))
+            {"execution_status": status, "missing_coverage": "No results for: java" if lost else ""}))
         return code
 
     ingested = []
@@ -123,6 +126,59 @@ def test_codeql_run_lifecycle(tmp_path, monkeypatch, status, lost, code, run_sta
     assert ingested == ([out] if code == 0 else [])
     extra = marker.get("extra") or {}
     if status == "partial":
-        assert (extra["execution_status"], extra["lost_languages"]) == ("partial", ["java"])
+        assert (extra["execution_status"], extra["missing_coverage"]) == ("partial", "No results for: java")
     else:
         assert "execution_status" not in extra
+
+
+def test_failed_query_pass_is_partial(tmp_path):
+    result = _result(tmp_path, {"python": "ok"}, failed_passes=["IRIS (python)"])
+    assert (result.success, result.execution_status, result.lost_languages) == (True, "partial", [])
+    data = result.to_dict()
+    assert data["failed_passes"] == ["IRIS (python)"]
+    assert data["missing_coverage"] == "Failed query passes: IRIS (python)"
+
+
+@pytest.mark.parametrize("child_exit", [0, 1])
+def test_agentic_main_continues_with_a_partial_codeql_run(tmp_path, monkeypatch, capsys, child_exit):
+    """Through the real main(), up to the first phase after collection."""
+    class NextPhase(BaseException):
+        pass
+
+    def next_phase(**kwargs):
+        raise NextPhase(kwargs["codeql_covered_languages"])
+
+    target, codeql = tmp_path/"target", tmp_path/"run"/"codeql"
+    target.mkdir()
+    codeql.mkdir(parents=True)
+    (target/"app.py").write_text("print(1)\n")
+    result = _result(codeql, {"python": "ok", "java": "no-database"})
+    (codeql/"codeql_report.json").write_text(json.dumps(result.to_dict()))
+    real_popen = subprocess.Popen
+
+    def popen(cmd, *args, **kwargs):
+        if any(str(part).endswith("packages/codeql/agent.py") for part in cmd):
+            cmd = [sys.executable, "-c",
+                   f"import sys; print('java database refused', file=sys.stderr); sys.exit({child_exit})"]
+        return real_popen(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(raptor_agentic.subprocess, "Popen", popen)
+    monkeypatch.setattr("core.orchestration.joern_scan.joern_scan_decision", next_phase)
+    monkeypatch.setattr("core.git.snapshot.commit_snapshot",
+                        lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--codeql-only",
+                                      "--languages", "python,java", "--out", str(tmp_path/"run")])
+    if child_exit:
+        with pytest.raises(SystemExit) as stopped:
+            raptor_agentic.main()
+        assert stopped.value.code == 1
+        return
+    with pytest.raises(NextPhase) as reached:
+        raptor_agentic.main()
+    assert reached.value.args == (frozenset({"python"}),)
+    [main] = [entry for entry in reached.traceback if entry.name == "main"]
+    assert main.locals["all_sarif_files"] == [codeql/"codeql_python.sarif"]
+    shown = capsys.readouterr()
+    assert "CodeQL scan partial. No results for: java" in shown.err
+    assert "SARIF files: 1" in shown.out

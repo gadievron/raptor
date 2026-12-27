@@ -328,15 +328,14 @@ def _warn_analysis_rc_with_report(rc: int) -> None:
     )
 
 
-def _codeql_lost_languages(metrics: dict) -> str:
-    return sanitise_for_terminal(
-        ", ".join(map(str, metrics.get("lost_languages") or [])) or "unknown", max_len=300)
+def _codeql_missing(metrics: dict) -> str:
+    return sanitise_for_terminal(str(metrics.get("missing_coverage") or "unknown"), max_len=300)
 
 
 def _codeql_phase(enabled: bool, metrics: dict | None) -> dict:
     """The CodeQL part of the scanning phase in the final report.
 
-    CodeQL exits 0 when it lost only some languages. The error recorded here
+    CodeQL exits 0 when only some languages or query passes failed. The error recorded here
     is what turns the completed phase into a partial stage.
     """
     metrics = metrics or {}
@@ -348,17 +347,32 @@ def _codeql_phase(enabled: bool, metrics: dict | None) -> dict:
         "lost_languages": metrics.get("lost_languages", []),
     }}
     if metrics.get("execution_status") == "partial":
-        phase["error"] = f"CodeQL has no results for: {_codeql_lost_languages(metrics)}"
+        phase["error"] = f"CodeQL is incomplete. {_codeql_missing(metrics)}"
     return phase
 
 
 def _print_codeql_outcome(metrics: dict, codeql_stderr: str) -> None:
     if metrics.get("execution_status") == "partial":
-        print(f"\n⚠️  CodeQL scan partial — no results for: {_codeql_lost_languages(metrics)}",
-              file=sys.stderr)
+        print(f"\n⚠️  CodeQL scan partial. {_codeql_missing(metrics)}", file=sys.stderr)
         _print_codeql_stderr_tail(codeql_stderr)
     else:
         print("\n✓ CodeQL scan complete:")
+
+
+def _load_codeql_results(codeql_dir: Path, codeql_stderr: str) -> tuple[dict, list[Path]]:
+    """Metrics and SARIF files of a CodeQL child that exited 0, also if partial."""
+    codeql_report = codeql_dir / "codeql_report.json"
+    if not codeql_report.exists():
+        return {}, []
+    metrics = load_json(codeql_report)
+    if not isinstance(metrics, dict):
+        metrics = {}
+    sarif_files = metrics.get("sarif_files", [])
+    _print_codeql_outcome(metrics, codeql_stderr)
+    print(f"  - Languages: {', '.join(metrics.get('languages_detected', {}).keys())}")
+    print(f"  - Findings: {metrics.get('total_findings', 0)}")
+    print(f"  - SARIF files: {len(sarif_files)}")
+    return metrics, [Path(sarif) for sarif in sarif_files]
 
 
 def _print_codeql_stderr_tail(codeql_stderr: str) -> None:
@@ -3842,7 +3856,7 @@ def main() -> int:
 
     all_sarif_files = []
     semgrep_metrics = {}
-    codeql_metrics = {}
+    codeql_metrics: dict = {}
     threat_candidate_sarif = threat_model_phase.get("candidate_sarif")
     if threat_candidate_sarif and Path(threat_candidate_sarif).exists():
         all_sarif_files.append(Path(threat_candidate_sarif))
@@ -4606,23 +4620,8 @@ def main() -> int:
                 _join_scan_lanes(_scan_lanes)
                 _fail_run_and_exit(out_dir, "CodeQL-only mode failed")
         else:
-            codeql_out_dir = out_dir / "codeql"
-            codeql_report = codeql_out_dir / "codeql_report.json"
-
-            if codeql_report.exists():
-                codeql_metrics = load_json(codeql_report)
-                if not isinstance(codeql_metrics, dict):
-                    codeql_metrics = {}
-
-                total_findings = codeql_metrics.get('total_findings', 0)
-                sarif_files = codeql_metrics.get('sarif_files', [])
-
-                _print_codeql_outcome(codeql_metrics, codeql_stderr)
-                print(f"  - Languages: {', '.join(codeql_metrics.get('languages_detected', {}).keys())}")
-                print(f"  - Findings: {total_findings}")
-                print(f"  - SARIF files: {len(sarif_files)}")
-
-                all_sarif_files.extend(Path(sarif) for sarif in sarif_files)
+            codeql_metrics, codeql_sarifs = _load_codeql_results(out_dir / "codeql", codeql_stderr)
+            all_sarif_files.extend(codeql_sarifs)
 
     # ========================================================================
     # PHASE 1a: JOERN CPG SCAN (taint sweep + structural C/C++ queries)
@@ -6315,8 +6314,7 @@ def main() -> int:
         if codeql_metrics.get("execution_status", "ok") == "ok":
             print("   ✓ Scanned with CodeQL")
         else:
-            print("   ⚠ CodeQL scan incomplete; no results for: "
-                  f"{_codeql_lost_languages(codeql_metrics)}")
+            print(f"   ⚠ CodeQL scan incomplete. {_codeql_missing(codeql_metrics)}")
         if codeql_metrics.get('total_findings', 0) > 0:
             print("   ✓ Validated dataflow paths")
     if sca_metrics:

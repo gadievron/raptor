@@ -44,7 +44,7 @@ class BuildReliabilityOutcomeTests(unittest.TestCase):
     def _run_with_findings(self, total_findings: int, lost=(), **args) -> MagicMock:
         scan_result = SimpleNamespace(
             success=True, total_findings=total_findings,
-            lost_languages=lost, execution_status="partial" if lost else "ok",
+            lost_languages=lost, missing_coverage="No results for: java" if lost else "", execution_status="partial" if lost else "ok",
         )
         agent = MagicMock()
         agent.run_autonomous_analysis.return_value = scan_result

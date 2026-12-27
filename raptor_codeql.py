@@ -177,15 +177,13 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         agent.print_summary(scan_result)
         sys.exit(1)
 
-    if scan_result.lost_languages:
-        logger.warning(
-            "\n⚠ Phase 1 incomplete: %d findings, no results for %s",
-            scan_result.total_findings, ", ".join(scan_result.lost_languages),
-        )
+    if scan_result.missing_coverage:
+        logger.warning("\n⚠ Phase 1 incomplete: %d findings. %s",
+                       scan_result.total_findings, scan_result.missing_coverage)
     else:
         logger.info("\n✓ Phase 1 complete: %d findings", scan_result.total_findings)
     # A lost language is not a build that worked, so never recall it as one.
-    partial = scan_result.execution_status != "ok"
+    partial = bool(scan_result.lost_languages)
 
     # Check if we should do autonomous analysis
     if args.scan_only:
@@ -375,8 +373,8 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     print("  Exploits: exploits/")
     if not args.no_visualizations:
         print("  Visualizations: autonomous/visualizations/")
-    if scan_result.lost_languages:
-        print(f"⚠ Partial scan, no results for: {', '.join(scan_result.lost_languages)}")
+    if scan_result.missing_coverage:
+        print(f"⚠ Partial scan. {scan_result.missing_coverage}")
     print(f"{'=' * 70}\n")
 
 

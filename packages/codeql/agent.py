@@ -164,6 +164,10 @@ class CodeQLWorkflowResult:
     # survives into the run report, not just the log stream.
     untrusted_build_languages: list[str] = field(default_factory=list)
 
+    # Enabled query passes beside the standard analysis that failed for a
+    # language, e.g. "IRIS (python)".
+    failed_passes: list[str] = field(default_factory=list)
+
     @property
     def lost_languages(self) -> list[str]:
         """Detected or requested languages without a successful analysis."""
@@ -178,12 +182,22 @@ class CodeQLWorkflowResult:
         """``ok``, ``partial`` or ``error``, the words /scan metrics use.
 
         ``success`` only says that something was analysed. A run that lost a
-        language keeps its findings but is ``partial``, never ``ok``. As in
+        language or a query pass keeps its findings but is ``partial``. As in
         /scan, a partial run exits 0 and its status travels in the report.
         """
         if not self.success:
             return "error"
-        return "partial" if self.lost_languages else "ok"
+        return "partial" if self.missing_coverage else "ok"
+
+    @property
+    def missing_coverage(self) -> str:
+        """What this run did not cover, in words; empty when nothing is known."""
+        parts = []
+        if self.lost_languages:
+            parts.append(f"No results for: {', '.join(self.lost_languages)}")
+        if self.failed_passes:
+            parts.append(f"Failed query passes: {', '.join(self.failed_passes)}")
+        return "; ".join(parts)
 
     def to_dict(self):
         """
@@ -195,6 +209,7 @@ class CodeQLWorkflowResult:
         data = asdict(self)
         data['execution_status'] = self.execution_status
         data['lost_languages'] = self.lost_languages
+        data['missing_coverage'] = self.missing_coverage
 
         # Convert LanguageInfo objects (existing - unchanged)
         data['languages_detected'] = {
@@ -383,8 +398,7 @@ class CodeQLAgent:
                 [Path(p) for p in result.sarif_files], kind="codeql",
                 target=str(self.repo_path), run_id=self.out_dir.name,
                 stages=[StageEnvelope("codeql", _STAGE_STATES[result.execution_status],
-                                      reason=(f"No results for: {', '.join(result.lost_languages)}"
-                                              if result.lost_languages else ""),
+                                      reason=result.missing_coverage,
                                       diagnostics=list(result.errors), duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
@@ -823,12 +837,14 @@ class CodeQLAgent:
             # with threat models AND the IRIS pass produced SARIFs,
             # log the per-(lang, CWE) counts. Pure diagnostics for the
             # "is IRIS subsumed by --threat-model=local?" question.
-            if RaptorConfig.CODEQL_OFFLINE:
-                for label, results in (('IRIS', iris_results), ('curated', curated_results)):
-                    for language, query_result in results.items():
-                        if not query_result.success:
-                            errors.append(f'Offline {label} analysis failed for {language}')
-                            errors.extend(query_result.errors)
+            failed_passes = []
+            prefix = 'Offline ' if RaptorConfig.CODEQL_OFFLINE else ''
+            for label, results in (('IRIS', iris_results), ('curated', curated_results)):
+                for language, query_result in sorted(results.items()):
+                    if not query_result.success:
+                        failed_passes.append(f'{label} ({language})')
+                        errors.append(f'{prefix}{label} analysis failed for {language}')
+                        errors.extend(query_result.errors)
 
             threat_model_overlap = None
             if self.query_runner.active_threat_models():
@@ -892,11 +908,11 @@ class CodeQLAgent:
                 source_summaries=source_summaries_cell,
                 taint_mad=taint_mad_cell,
                 untrusted_build_languages=untrusted_build_languages,
+                failed_passes=failed_passes,
             )
 
-            if workflow_result.lost_languages:
-                logger.warning("⚠ No results for: %s — this scan does not cover them",
-                               ", ".join(workflow_result.lost_languages))
+            if workflow_result.missing_coverage:
+                logger.warning("⚠ Incomplete scan. %s", workflow_result.missing_coverage)
 
             # Save report
             self._save_report(workflow_result)
@@ -1269,6 +1285,7 @@ class CodeQLAgent:
                 "success": bool(getattr(result, "success", False)),
                 "execution_status": getattr(result, "execution_status", "error"),
                 "lost_languages": list(getattr(result, "lost_languages", [])),
+                "missing_coverage": getattr(result, "missing_coverage", ""),
                 "total_findings": int(getattr(result, "total_findings", 0)),
                 "sarif_files": [str(p) for p in getattr(result, "sarif_files", [])],
                 "error": "to_dict() raised mid-serialization; see raptor.log",
@@ -1292,8 +1309,8 @@ class CodeQLAgent:
         print(f"Duration: {result.duration_seconds:.1f}s")
         status = {"ok": "✓ SUCCESS", "partial": "⚠ PARTIAL", "error": "✗ FAILED"}
         print(f"Status: {status[result.execution_status]}")
-        if result.lost_languages:
-            print(f"No results for: {sanitise_for_terminal(', '.join(result.lost_languages))}")
+        if result.missing_coverage:
+            print(sanitise_for_terminal(result.missing_coverage))
         print(f"\nLanguages detected: {len(result.languages_detected)}")
         print(f"Databases created: {len([r for r in result.databases_created.values() if r.success])}")
         print(f"Analyses completed: {len([r for r in result.analyses_completed.values() if r.success])}")

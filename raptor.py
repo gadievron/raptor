@@ -629,8 +629,8 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
     """Run-metadata extras for a /codeql run whose report says ``partial``.
 
     The agent exits 0 when at least one language was analysed, so the run
-    completes and keeps its findings; the marker must still say which
-    languages it does not cover.
+    completes and keeps its findings; the marker must still say what it does
+    not cover.
     """
     from core.json import load_json
     try:
@@ -639,9 +639,8 @@ def _codeql_run_status(out_dir: Path) -> dict | None:
         return None
     if not isinstance(report, dict) or report.get("execution_status") != "partial":
         return None
-    lost = report.get("lost_languages")
     return {"execution_status": "partial",
-            "lost_languages": lost if isinstance(lost, list) else []}
+            "missing_coverage": str(report.get("missing_coverage") or "unknown")}
 
 
 def _run_with_lifecycle(command: str, script_path: Path, args: list,

@@ -305,7 +305,8 @@ def test_offline_workflow_rejects_partial_coverage(monkeypatch, offline_mode, fa
                               database_results={'python': SimpleNamespace(success=not failed_db)}) is expected
 
 
-def test_agent_reports_missing_iris_coverage_as_offline_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize('offline_mode', [True, False])
+def test_agent_reports_missing_iris_coverage(tmp_path, monkeypatch, offline_mode):
     import time
     from unittest.mock import MagicMock
     from packages.codeql.agent import CodeQLAgent
@@ -330,10 +331,12 @@ def test_agent_reports_missing_iris_coverage_as_offline_failure(tmp_path, monkey
         monkeypatch.setattr(agent, name, lambda *args, **kwargs: None)
     monkeypatch.setattr(agent, '_save_report', lambda *args: None)
     monkeypatch.setattr('core.sage.hooks.recall_context_for_codeql_build', lambda *args, **kwargs: [])
-    monkeypatch.setenv('RAPTOR_CODEQL_OFFLINE', '1')
+    monkeypatch.setenv('RAPTOR_CODEQL_OFFLINE', '1' if offline_mode else '0')
     result = agent.run_autonomous_analysis(languages=['python'])
-    assert result.success is False
-    assert any('Offline IRIS analysis failed for python' in error for error in result.errors)
+    assert result.success is not offline_mode
+    assert result.execution_status == ('error' if offline_mode else 'partial')
+    assert result.missing_coverage == 'Failed query passes: IRIS (python)'
+    assert any('IRIS analysis failed for python' in error for error in result.errors)
     assert 'missing codeql/python-all' in result.errors
 
 

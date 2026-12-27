@@ -291,7 +291,7 @@ class TestCodeqlCliFlag:
 
         def _scan(**_kwargs):
             seen["enabled"] = RaptorConfig.CODEQL_CURATED_ENABLED
-            return MagicMock(success=True, total_findings=0, lost_languages=[],
+            return MagicMock(success=True, total_findings=0, lost_languages=[], missing_coverage="",
                              execution_status="ok")
 
         agent = MagicMock()

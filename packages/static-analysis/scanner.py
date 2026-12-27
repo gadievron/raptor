@@ -1807,13 +1807,11 @@ def run_codeql(
 
     diagnostic_reports = []
     if returncode == 0 and report_stamp(agent_report) not in (None, previous_agent_report):
-        # The agent exits 0 when it lost only some languages; its report
-        # says so, and this scan must not claim to cover them.
+        # The agent exits 0 when only some languages or query passes failed;
+        # its report says so, and this scan must not claim to cover them.
         agent_result = load_json(agent_report)
-        lost = (agent_result.get("lost_languages") if isinstance(agent_result, dict)
-                and agent_result.get("execution_status") == "partial" else None)
-        if lost:
-            message = f"CodeQL has no results for: {', '.join(map(str, lost))}"
+        if isinstance(agent_result, dict) and agent_result.get("execution_status") == "partial":
+            message = f"CodeQL is incomplete. {agent_result.get('missing_coverage') or 'unknown'}"
             logger.warning("%s", message)
             try:
                 diagnostic_reports = _write_stage_report(

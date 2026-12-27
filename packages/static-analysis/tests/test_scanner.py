@@ -968,7 +968,7 @@ def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
     out = tmp_path / "out"
     out.mkdir()
     agent_report = out / "codeql_report.json"
-    partial = json.dumps({"execution_status": "partial", "lost_languages": ["java"]})
+    partial = json.dumps({"execution_status": "partial", "missing_coverage": "No results for: java"})
     if not fresh:
         agent_report.write_text(partial)
     def complete(**kwargs):
@@ -985,7 +985,7 @@ def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
     diagnostic = out / "codeql_stage_diagnostics.sarif"
     assert diagnostic.exists() is fresh
     if fresh:
-        assert "no results for: java" in diagnostic.read_text()
+        assert "No results for: java" in diagnostic.read_text()
 
 
 def test_codeql_diagnostic_write_failure_retains_recovered_report(tmp_path, monkeypatch, caplog):

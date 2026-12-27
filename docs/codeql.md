@@ -391,12 +391,13 @@ results, database creation status, per-language finding counts, SARIF
 file paths, timing, and any errors. A report file always lands on
 disk, even when full serialisation fails.
 
-Its `execution_status` is `ok`, `partial` or `error`. A scan that has no
-results for one of its languages is `partial`: `lost_languages` names them,
-the summary says `Outcome: partial`, and `.raptor-run.json` records the
-status. As with `/scan`, a partial run completes and exits with status 0, so
-check `execution_status` in automation. The findings of the other languages
-are kept.
+Its `execution_status` is `ok`, `partial` or `error`. A scan is `partial`
+when it has no results for one of its languages, or when an enabled IRIS or
+curated query pass failed. `missing_coverage` says what is missing;
+`lost_languages` and `failed_passes` list it. The summary says
+`Outcome: partial`, and `.raptor-run.json` records the status. As with
+`/scan`, a partial run completes and exits with status 0, so check
+`execution_status` in automation. The other findings are kept.
 
 
 ## Autonomous Analysis (`--analyze`)
