@@ -1593,3 +1593,56 @@ def test_native_permission_repair_handles_a_venv_path_with_spaces(tmp_path):
         assert (binary / name).resolve() == Path(sys.executable).resolve()
     assert tool.stat().st_mode & 0o111 == 0o111
 
+
+
+WORKFLOW = ROOT / ".github/workflows/refit-sca-calibration.yml"
+
+
+def refit_step_script() -> str:
+    text = WORKFLOW.read_text()
+    step = text.split("      - name: Refit + apply\n", 1)[1].split(
+        "      - name: ", 1)[0]
+    return textwrap.dedent(step.split("        run: |\n", 1)[1])
+
+
+
+def run_step(tmp_path: Path, tool_exit: int) -> subprocess.CompletedProcess:
+    tool = tmp_path / "packages/sca/scripts/refit-calibration"
+    tool.parent.mkdir(parents=True, exist_ok=True)
+    tool.write_text(f"#!{sys.executable}\nraise SystemExit({tool_exit})\n")
+    tool.chmod(0o700)
+    return subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+         refit_step_script()],
+        cwd=tmp_path, capture_output=True, text=True,
+        env=dict(os.environ), timeout=10,
+    )
+
+
+
+@pytest.mark.parametrize("code", [0, 1, 2])
+def test_documented_outcomes_keep_the_run_green(tmp_path, code):
+    result = run_step(tmp_path, code)
+    assert result.returncode == 0, result.stderr
+    assert f"refit exit: {code}" in result.stdout
+
+
+
+@pytest.mark.parametrize("code", [3, 126, 127, 137, 139])
+def test_out_of_contract_exit_codes_fail_the_run(tmp_path, code):
+    result = run_step(tmp_path, code)
+    assert result.returncode != 0
+
+
+
+def test_missing_tool_fails_the_run(tmp_path):
+    # 127 for real: no stub at all.
+    (tmp_path / "packages/sca/scripts").mkdir(parents=True)
+    result = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+         refit_step_script()],
+        cwd=tmp_path, capture_output=True, text=True,
+        env=dict(os.environ), timeout=10,
+    )
+    assert result.returncode != 0
+

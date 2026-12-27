@@ -79,14 +79,13 @@
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_refit_exit_contract.py": "ca0b873cca8e8d1a58e877ee138fd6786aa5486d28901996a097bc3c63feb058",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
-    ".github/tests/test_scheduled_ci_provisioning.py": "f4169e1b1b8a5a88032296f9c7ea03aeec86f4ef61a59e1651e43763f0270727",
+    ".github/tests/test_scheduled_ci_provisioning.py": "7984a69ccece090b9d30bc3bf2418f4607ea05ea2394fe4b219566eb895589d7",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -6639,36 +6638,36 @@
       "purpose": "run_standalone_cli owns an isolated -I -S oracle-worker child with test-owned cwd, JSON stdin, captured output and timeout5. It proves literal/no-parse protocol needs only the standard library; no test-runner import or live provider."
     },
     {
-      "path": ".github/tests/test_refit_exit_contract.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "run_step",
       "signature": "6da7c9c4f8c998a6b2c4f99916d9b7a6ecbc188a23336158206858cb53847248",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_refit_exit_contract.py:run_step: runs the extracted refit workflow step under bash with a stubbed tool; callers assert the documented exit contract."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:run_step: runs the extracted refit workflow step under bash with a stubbed tool; callers assert the documented exit contract."
     },
     {
-      "path": ".github/tests/test_refit_exit_contract.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_documented_outcomes_keep_the_run_green",
       "signature": "046e5a1c00d72195e631c01080ba6b9d6c41ef3246046de1a8838131a19078e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_refit_exit_contract.py:test_documented_outcomes_keep_the_run_green: runs the extracted refit workflow step under bash with a stubbed tool; asserts documented outcomes stay green."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_documented_outcomes_keep_the_run_green: runs the extracted refit workflow step under bash with a stubbed tool; asserts documented outcomes stay green."
     },
     {
-      "path": ".github/tests/test_refit_exit_contract.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_missing_tool_fails_the_run",
       "signature": "6da7c9c4f8c998a6b2c4f99916d9b7a6ecbc188a23336158206858cb53847248",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_refit_exit_contract.py:test_missing_tool_fails_the_run: runs the extracted refit workflow step under bash without the tool; asserts the run fails."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_missing_tool_fails_the_run: runs the extracted refit workflow step under bash without the tool; asserts the run fails."
     },
     {
-      "path": ".github/tests/test_refit_exit_contract.py",
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_out_of_contract_exit_codes_fail_the_run",
       "signature": "046e5a1c00d72195e631c01080ba6b9d6c41ef3246046de1a8838131a19078e2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_refit_exit_contract.py:test_out_of_contract_exit_codes_fail_the_run: runs the extracted refit workflow step under bash with a stubbed tool; asserts out-of-contract exits fail."
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_out_of_contract_exit_codes_fail_the_run: runs the extracted refit workflow step under bash with a stubbed tool; asserts out-of-contract exits fail."
     },
     {
       "path": ".github/tests/test_refresh_source_streaks.py",
