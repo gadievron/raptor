@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import os
+import subprocess
+from unittest.mock import patch
+
+from core.testing.module_registry import fresh_module_tree
 from unittest.mock import patch as _import_path
 import io
 import json
@@ -487,3 +492,120 @@ def test_actual_ci_skip_report_command_uses_real_cli(tmp_path, state):
         assert result.returncode == 0, result.stderr
         assert ('0 skip(s)' if state == 'zero' else '2 skip(s)') in result.stdout
         assert 'no budget enforced' in result.stdout and '--write-baseline' not in result.stdout
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / ".github/scripts/pytest_retry_reports.py"
+with fresh_module_tree('pytest_retry_reports'), fresh_module_tree('ci_workflow_yaml'):
+    with patch.object(sys, 'path', [str(ROOT / '.github/scripts'), *sys.path]):
+        import pytest_retry_reports as reports
+        import ci_workflow_yaml as workflow_source
+    for _module, _filename in (
+        (reports, 'pytest_retry_reports.py'),
+        (workflow_source, 'ci_workflow_yaml.py'),
+    ):
+        _expected = ROOT / '.github/scripts' / _filename
+        if (_module.__file__ is None
+                or Path(_module.__file__).resolve() != _expected.resolve()):
+            raise ImportError('Retry report helper belongs to a different source tree')
+        if (_module.__spec__ is None or _module.__spec__.origin is None
+                or Path(_module.__spec__.origin).resolve() != _expected.resolve()):
+            raise ImportError('Retry report helper has a foreign import origin')
+
+
+def integration_step():
+    try:
+        source = workflow_source.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    jobs = source.get('jobs')
+    assert isinstance(jobs, dict), 'workflow jobs missing'
+    job = jobs.get('slow-integration')
+    assert isinstance(job, dict), 'slow-integration job missing'
+    steps = job.get('steps')
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps), 'literal steps missing'
+    owners = [step for step in steps if step.get('id') == 'integration_tests']
+    assert len(owners) == 1, 'expected one integration_tests step'
+    body = owners[0].get('run')
+    assert isinstance(body, str) and body.strip(), 'integration script missing'
+    return body, steps
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('scenario', ['call-and-teardown', 'teardown-only', 'session-failure',
+                                      'mixed-guard-and-case', 'missing-guard-receipt'])
+def test_real_workflow_retries_only_failed_cases_and_preserves_global_failures(tmp_path, scenario):
+    session_failure = scenario in {'session-failure', 'mixed-guard-and-case'}
+    for directory in ('core', 'packages', 'engine', '.github/tests', '.github/scripts/tests', 'artifacts', 'bin'):
+        (tmp_path / directory).mkdir(parents=True, exist_ok=True)
+    (tmp_path / '.github/scripts/pytest_retry_reports.py').write_bytes(SCRIPT.read_bytes())
+    (tmp_path / 'pytest.ini').write_text('[pytest]\naddopts = --import-mode=importlib\nmarkers =\n    integration: owned workflow smoke\n')
+    (tmp_path / 'core/test_cases.py').write_text('''
+from pathlib import Path
+import pytest
+pytestmark = pytest.mark.integration
+HERE = Path(__file__).parent
+
+def test_passed_once():
+    path = HERE / 'passed'
+    assert not path.exists(), 'a first-pass success was needlessly rerun'
+    path.write_text('once')
+
+@pytest.fixture
+def phase_error():
+    yield
+    path = HERE / 'teardown'
+    if not SESSION_FAILURE and not path.exists():
+        path.write_text('once')
+        raise RuntimeError('owned first-attempt teardown failure')
+
+def test_retry_case(phase_error):
+    path = HERE / 'retried'
+    if not path.exists():
+        path.write_text('once')
+        assert not CALL_FAILURE, 'owned transient failure'
+
+def test_existing_skip():
+    pytest.skip('owned existing skip')
+'''.replace('SESSION_FAILURE', repr(session_failure)).replace('CALL_FAILURE', repr(scenario in {'call-and-teardown', 'mixed-guard-and-case'})))
+    (tmp_path / 'core/test_missing.py').write_text(
+        "import pytest\npytest.skip('owned module skip', allow_module_level=True)\n")
+    (tmp_path / 'conftest.py').write_text("""import json, os
+from pathlib import Path
+HERE = Path(__file__).parent
+
+def pytest_sessionfinish(session):
+    marker = HERE / 'global-guard-first-pass'
+    failed = SESSION_FAILURE and not marker.exists()
+    if failed:
+        marker.write_text('owned global guard failure')
+        session.exitstatus = 1
+    if not MISSING_GUARD:
+        Path(os.environ['RAPTOR_PYTEST_GUARD_REPORT']).write_text(json.dumps({
+            'version': 1, 'attempt': os.environ['RAPTOR_PYTEST_GUARD_ATTEMPT'],
+            'complete': True, 'guards': {'git_config': True, 'egress': True,
+                'session_budget': not failed, 'test_wall_budget': True}}))
+""".replace('SESSION_FAILURE', repr(session_failure))
+        .replace('MISSING_GUARD', repr(scenario == 'missing-guard-receipt')))
+    sleep = tmp_path / 'bin/sleep'
+    sleep.write_text('#!/bin/sh\nexit 0\n')
+    sleep.chmod(0o700)
+    body, _ = integration_step()
+    env = dict(os.environ, VENV_PATH=str(Path(sys.executable).parent.parent),
+               RUNNER_TEMP=str(tmp_path / 'artifacts'),
+               PATH=str(tmp_path / 'bin') + os.pathsep + os.environ.get('PATH', ''),
+               PYTHONPATH=str(ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD='1',
+               PYTEST_ADDOPTS='-p core.testing.llm_tripwire')
+    process = subprocess.run(['/bin/bash', '-e', '-c', body], cwd=tmp_path,
+                             env=env, capture_output=True, text=True, timeout=60)
+    refused = session_failure or scenario == "missing-guard-receipt"
+    assert process.returncode == (1 if refused else 0), process.stdout + process.stderr
+    artifacts = tmp_path / 'artifacts'
+    assert (artifacts / 'integration-attempt-2.xml').exists() is not refused
+    _, suite, groups = reports._read(artifacts / 'integration.xml')
+    assert len(groups) == 4
+    assert suite.get('failures') == ('1' if scenario == 'mixed-guard-and-case' else '0')
+    assert suite.get('skipped') == '2'
+    assert groups[('', 'core.test_missing')][0].find('skipped').get('message') == 'collection skipped'
+    assert (tmp_path / 'core/passed').read_text() == 'once'
+

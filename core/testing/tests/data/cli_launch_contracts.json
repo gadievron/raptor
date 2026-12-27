@@ -33,14 +33,13 @@
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
-    ".github/scripts/tests/test_check_skip_budget.py": "8d29fe4cd3abbcbe585145a299dc5dd6a150a5e841d6c96c673f4eb08b036463",
+    ".github/scripts/tests/test_check_skip_budget.py": "040623e2265315d6037df92ac2976c1f3b01f9cabfe9b2545df4f0ea1d8a2cce",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "dfb17593f8fd4c17ed5fe33cab7307e296752b9c34d83483e97591d1ab582735",
     ".github/scripts/tests/test_ci_cache_key.py": "9f23d5ab38ec6699a3ed29f9e812a67a1fd5bbbadfc48018f33ea343771b5a11",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "f019f3f04c6cd6d2ad7f4b43a2353d59645d97219877cdce3819b6e28d1eaa4c",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
-    ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
@@ -1379,7 +1378,8 @@
     ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
     ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471",
-    "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a"
+    "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
+    ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b"
   },
   "sites": [
     {
@@ -3383,20 +3383,12 @@
       "purpose": ".github/scripts/tests/test_preflight_scope.py:test_real_cli_runs_whitespace_paths_and_propagates_pytest_status: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_pytest_retry_reports.py",
-      "scope": "",
-      "signature": "b3b954a057b78d1f6cb05e11f33525922931e7ad031af17f3c29bf8d507ab1bf",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_pytest_retry_reports.py",
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_real_workflow_retries_only_failed_cases_and_preserves_global_failures",
       "signature": "1653d8b03f681d1e5f9355b6548638e47748d67c106941eabe90c3b36ee0080f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:test_real_workflow_retries_only_failed_cases_and_preserves_global_failures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_real_workflow_retries_only_failed_cases_and_preserves_global_failures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/scripts/tests/test_repo_invariant_scope.py",
@@ -52837,14 +52829,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
-    },
-    {
-      "path": ".github/scripts/tests/test_pytest_retry_reports.py",
-      "scope": "",
-      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('retry_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_aggregate_gate_diagnostics.py",
