@@ -372,6 +372,8 @@ def test_witness_store_error_importable_from_init(tmp_path):
     assert imported is direct
 
 
+# Its short-lived threads use the key first, so nothing here can retire it.
+@pytest.mark.fresh_process
 def test_concurrent_same_hash_writes_do_not_race(tmp_path):
     """N threads writing the SAME bytes concurrently must all
     succeed. Pre-fix the atomic write used a shared ``.bin.tmp`` /
@@ -432,6 +434,8 @@ def test_concurrent_same_hash_writes_do_not_race(tmp_path):
     assert loaded.outcome_detail["finding_id"].startswith("F-")
 
 
+# Its short-lived threads use the key first, so nothing here can retire it.
+@pytest.mark.fresh_process
 def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     """Distinct hashes from concurrent writers: also must succeed.
     This was already safe pre-fix (each writer's hash was unique

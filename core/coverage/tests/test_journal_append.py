@@ -40,6 +40,8 @@ def _entry(i: int, body_size: int = 0) -> ReviewJournalEntry:
 
 
 class TestConcurrentAppend:
+    # Its short-lived threads use the key first, so nothing here can retire it.
+    @pytest.mark.fresh_process
     def test_threaded_large_appends_never_interleave(
         self, tmp_path: Path,
     ) -> None:
