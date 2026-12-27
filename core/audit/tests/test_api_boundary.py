@@ -22,7 +22,7 @@ from core.audit.api_boundary import (
     _extract_contract,
     is_caller_conditional_hypothesis,
     is_caller_contract_hypothesis,
-    is_single_call_hypothesis,
+    _is_single_call_hypothesis,
     _parse_param_names,
     run_api_boundary_check,
 )
@@ -366,24 +366,24 @@ def _run_single_call(target, hyp=HYP_SINGLE_CALL):
 
 class TestSingleCallClassifier:
     def test_caller_conditioned_shapes_match(self):
-        assert is_single_call_hypothesis(HYP_SINGLE_CALL)
-        assert is_single_call_hypothesis(
+        assert _is_single_call_hypothesis(HYP_SINGLE_CALL)
+        assert _is_single_call_hypothesis(
             "crashes if called twice on the same context",
         )
-        assert is_single_call_hypothesis(
+        assert _is_single_call_hypothesis(
             "callers must call it exactly once",
         )
-        assert is_single_call_hypothesis(
+        assert _is_single_call_hypothesis(
             "free has no idempotence guard; not idempotent",
         )
 
     def test_idempotence_safety_assertions_do_not_match(self):
         # Only NEGATED idempotence vocabulary is a caller contract —
         # "is idempotent" is a safety assertion.
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "the free is idempotent by design and safe to retry",
         )
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "idempotency is guaranteed by the NULL check at entry",
         )
 
@@ -391,16 +391,16 @@ class TestSingleCallClassifier:
         # The conditional-gap token class admits identifier-ish
         # tokens (p->next, *ptr, re-invoked) but not arbitrary
         # punctuation-joined expressions.
-        assert is_single_call_hypothesis(
+        assert _is_single_call_hypothesis(
             "double free if p->owner frees it again",
         )
-        assert is_single_call_hypothesis(
+        assert _is_single_call_hypothesis(
             "crashes when *ctx is re-invoked twice",
         )
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "if x=y invokes it twice",
         )
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "when a/b calls it again",
         )
 
@@ -408,11 +408,11 @@ class TestSingleCallClassifier:
         # An in-body double-call is a defect INSIDE the reviewed
         # function; adjudicating its callers tests the wrong
         # mechanism and must not dispatch.
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "free(p) is called twice on the error path at lines 61 "
             "and 72",
         )
-        assert not is_single_call_hypothesis(
+        assert not _is_single_call_hypothesis(
             "double free of ptr: freed at line 10 and at line 30",
         )
 

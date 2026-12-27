@@ -311,7 +311,7 @@ def is_caller_contract_hypothesis(text: str) -> bool:
     return bool(text) and bool(_CALLER_CONTRACT_RE.search(text))
 
 
-def is_single_call_hypothesis(text: str) -> bool:
+def _is_single_call_hypothesis(text: str) -> bool:
     """True when the hypothesis asserts a single-call contract on the
     callers ("double free if a caller invokes it twice", "must be
     called exactly once").  Declarative in-body double-call claims do

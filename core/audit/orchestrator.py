@@ -22678,14 +22678,14 @@ def _hypothesis_to_tool_chain(
         try:
             from .api_boundary import (
                 is_caller_contract_hypothesis,
-                is_single_call_hypothesis,
+                _is_single_call_hypothesis,
             )
         except ImportError:
             pass
         else:
             if (
                 is_caller_contract_hypothesis(hypothesis)
-                or is_single_call_hypothesis(hypothesis)
+                or _is_single_call_hypothesis(hypothesis)
             ):
                 chain.append({"type": "api_boundary", "config": {}})
                 seen_types.add("api_boundary")
