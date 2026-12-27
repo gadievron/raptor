@@ -104,6 +104,7 @@ class TestCommandShape:
         assert tail[6:8] == ["-o", str(out_dir.resolve() / "dataflow-slice")]
         # Containment mirrors the CPG-build spawn.
         assert kwargs["block_network"] is True
+        assert kwargs["restrict_reads"] is True
         assert kwargs["output"] == resolved_out
         assert kwargs["target"] == str(cpg.resolve().parent)
         assert "limits" in kwargs and "tool_paths" in kwargs

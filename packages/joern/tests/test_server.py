@@ -990,7 +990,8 @@ class TestServerAuthSupportProbe:
         binary = str(tmp_path / "repl-bridge")
         monkeypatch.setattr(server, "_AUTH_SUPPORT_CACHE", {})
         def launch(command, **kwargs):
-            assert command == [binary, "--help"]
+            assert command[:3] == [sys.executable, "-I", str(Path(server.__file__).with_name("worker_guard.py"))]
+            assert command[command.index("--"):] == ["--", binary, "--help"]
             assert kwargs["env"]["JAVACMD"] == str(java)
             assert kwargs["env"]["JAVA_HOME"] == str(home)
             return subprocess.CompletedProcess(command, 0, "--server-auth-username", "")

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from core.sandbox.tests.capability import requires_landlock, requires_mount
-from packages.joern import prereqs
+from packages.joern import prereqs, server
 from packages.joern.models import JoernCPG
 from packages.joern.runner import build_cpg, run_query
 
@@ -72,3 +72,38 @@ def test_query_reads_only_the_graph_copy(joern, tmp_path):
     assert result.errors == []
     assert result.raw_output.splitlines() == [
         f"denied {secret}", f"denied {config}", f"denied {source}"]
+
+
+@requires_landlock
+@pytest.mark.parametrize("probe", ["help", "version"])
+def test_probes_read_only_the_installation(joern, tmp_path, monkeypatch, probe):
+    source, secret, config = joern
+    launcher = Path(prereqs._joern_path())
+    expected = [f"denied {secret}", f"denied {config}", f"denied {source}"]
+    seen = []
+    real = server.run_guarded_probe
+
+    def recording(command, environment):
+        seen.append(real(command, environment))
+        return seen[-1]
+
+    monkeypatch.setattr(server, "run_guarded_probe", recording)
+    monkeypatch.setattr(server, "_AUTH_SUPPORT_CACHE", {})
+    monkeypatch.setattr(prereqs, "is_available", lambda: True)
+    script = launcher.read_text()
+    launcher.write_text(script.replace("exit 0", "echo --server-auth-username\necho 4.1.2\nexit 0"))
+    if probe == "help":
+        assert server._server_auth_supported(str(launcher)) is True
+    else:
+        assert prereqs.version() == "4.1.2"
+    assert [line for line in seen[0].stdout.splitlines() if " " in line] == expected
+
+
+def test_static_version_needs_no_probe(tmp_path, monkeypatch):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "io.joern.joern-cli-4.0.601.jar").touch()
+    monkeypatch.setattr(prereqs, "is_available", lambda: True)
+    monkeypatch.setattr(prereqs, "_joern_path", lambda: str(tmp_path / "joern"))
+    monkeypatch.setattr(server, "run_guarded_probe",
+                        lambda *a: pytest.fail("the version was in the jar name"))
+    assert prereqs.version() == "4.0.601"

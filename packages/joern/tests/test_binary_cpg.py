@@ -85,6 +85,7 @@ class TestCommandShape:
         assert cmd[i + 2] == str(binary.resolve())
         assert cmd[i + 3:i + 5] == ["-o", str(out_dir.resolve() / "cpg.bin")]
         assert kwargs["block_network"] is True
+        assert kwargs["restrict_reads"] is True
         assert kwargs["target"] == str(binary.resolve().parent)
         assert kwargs["output"] == resolved_out
         assert kwargs["timeout"] == 42
@@ -245,3 +246,12 @@ class TestPathResolution:
             assert binary_cpg.ghidra2cpg_path() == "/late/ghidra2cpg"
         finally:
             binary_cpg.reset_ghidra_path_cache()
+
+
+def test_binary_directly_in_home_is_refused(binary, out_dir, monkeypatch):
+    monkeypatch.setattr("core.sandbox.python_paths._home_roots", lambda: [binary.resolve().parent])
+    errors = []
+    assert binary_cpg.build_ghidra_cpg(
+        binary, out_dir, subprocess_runner=lambda *a, **k: pytest.fail("launched"),
+        errors_out=errors) is None
+    assert "home folder" in errors[0]

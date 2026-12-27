@@ -422,12 +422,9 @@ def version() -> str | None:
         return dist_version
     try:
         from core.config import RaptorConfig
-        proc = subprocess.run(
-            [_joern_path() or "joern", "--version"],
-            capture_output=True, text=True, timeout=30,
-            check=False,
-            env=RaptorConfig.get_safe_env(),
-        )
+        from .server import run_guarded_probe
+        proc = run_guarded_probe(
+            [_joern_path() or "joern", "--version"], RaptorConfig.get_safe_env())
         # joern >= 4.x has no --version flag: it launches the REPL, which
         # prints jline warnings and a banner containing "Version: X.Y.Z".
         # Older releases print the bare version on the first line. Scan for

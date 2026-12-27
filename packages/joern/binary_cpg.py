@@ -106,6 +106,12 @@ def build_ghidra_cpg(
     if not binary_path.is_file():
         _record_error(errors_out, f"binary not found: {binary_path}")
         return None
+    from core.sandbox.python_paths import _home_roots
+    if any(home.is_relative_to(binary_path.parent) for home in _home_roots()):
+        # The folder of the binary is readable for the build.
+        _record_error(errors_out, "binary is directly in a home folder; "
+                      "move it to a folder of its own")
+        return None
     ghidra_bin = ghidra2cpg_path()
     if not ghidra_bin:
         _record_error(errors_out, "ghidra2cpg frontend not installed")
@@ -146,6 +152,7 @@ def build_ghidra_cpg(
                     target=str(binary_path.parent),
                     output=str(output_dir),
                     block_network=True,
+                    restrict_reads=True,
                     tool_paths=joern_tool_paths(),
                     limits=sandbox_cpu_limits(timeout),
                 )

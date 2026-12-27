@@ -900,6 +900,35 @@ class _UnixHTTPConnection(HTTPConnection):
         self.sock = sock
 
 
+def _guard_read_args(extra=()) -> list[str]:
+    """What a guarded Joern process may read: the system, its installation, *extra*."""
+    from .prereqs import joern_tool_paths
+    arguments: list[str] = []
+    for readable in ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc",
+                     "/sys", "/proc/cpuinfo", "/proc/meminfo", "/proc/stat",
+                     *joern_tool_paths(), *extra]:
+        if Path(readable).exists():
+            arguments.extend(["--read", readable])
+    return arguments
+
+
+def run_guarded_probe(command: list[str], environment: dict[str, str]):
+    """Run a ``--help`` or ``--version`` call under the server's own guard.
+
+    It reads the installation only and writes a private folder that is removed
+    afterwards. Where the guard cannot engage the call fails: the persistent
+    server could not start there either.
+    """
+    from .client import runtime_base
+    with tempfile.TemporaryDirectory(prefix="raptor-joern-probe-", dir=runtime_base()) as scratch:
+        return subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).with_name("worker_guard.py")),
+             "--write", scratch, *_guard_read_args(), "--", *command],
+            capture_output=True, text=True, timeout=60, check=False,
+            env=environment, cwd=scratch,
+        )
+
+
 def _server_auth_supported(binary: str) -> bool:
     """Probe whether the launcher accepts ``--server-auth-*`` flags.
 
@@ -923,14 +952,7 @@ def _server_auth_supported(binary: str) -> bool:
             home = _jdk_home(java)
             if home is not None:
                 environment["JAVA_HOME"] = str(home)
-        proc = subprocess.run(
-            [binary, "--help"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=environment,
-            check=False,
-        )
+        proc = run_guarded_probe([binary, "--help"], environment)
         supported = "--server-auth-username" in (
             (proc.stdout or "") + (proc.stderr or "")
         )
@@ -1326,7 +1348,6 @@ class JoernServer:
                         binary, heap_flags + tuning_flags,
                         joern_cmd[1 + len(heap_flags) + len(tuning_flags):], self._workdir,
                     )
-                    from .prereqs import joern_tool_paths
                     prefix = [sys.executable, "-I", str(Path(__file__).with_name("worker_guard.py")),
                               "--write", self._workdir]
                     if not use_netns:
@@ -1334,11 +1355,7 @@ class JoernServer:
                     if self._heap_reservation is not None:
                         for descriptor in self._heap_reservation.pass_fds:
                             prefix.extend(["--keep-fd", str(descriptor)])
-                    for readable in ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc",
-                                     "/sys", "/proc/cpuinfo", "/proc/meminfo", "/proc/stat",
-                                     *joern_tool_paths(), *self._graph_read_paths]:
-                        if Path(readable).exists():
-                            prefix.extend(["--read", readable])
+                    prefix.extend(_guard_read_args(self._graph_read_paths))
                     joern_cmd = [*prefix, "--", *joern_cmd]
 
                 ready_r: int | None = None

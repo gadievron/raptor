@@ -189,6 +189,7 @@ def run_data_flow_slice(
                     target=str(cpg_path.parent),
                     output=str(output_dir),
                     block_network=True,
+                    restrict_reads=True,
                     tool_paths=joern_tool_paths(),
                     limits=sandbox_cpu_limits(timeout),
                 )
