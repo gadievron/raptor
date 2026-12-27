@@ -107,7 +107,7 @@
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
     ".github/tests/test_wsl_staleness.py": "fa465059e7605e3875f91add744e967b78f18ec324382e47c58c871a8ea35fb4",
-    "conftest.py": "8292b69d930a04f7816e8d21550d81665b1edcdd4db10ac47f07e3732ee9de48",
+    "conftest.py": "fe0828763f354bde1ed7c6a6cd1acf6d9988893c0606b76d613a90b9e71f3fd7",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "19512b591628b2001bb6b41b89b16c9fd2272b04000d1fa4248ffdd2f9738f84",
     "core/analysis/tests/test_binary_oracle_cli.py": "7d56157fd40f945f424b8e29297427bab00990bf1fd077c3bfc9dacf67766026",
@@ -265,7 +265,7 @@
     "core/binary/tests/test_radare2_policy_native.py": "363a80451256091d9752d527a6b3f2cc41d2dfe8afd092f4c1aa2f0594d39b64",
     "core/build/tests/test_build_script_timeout.py": "642f84e59dfe04e99619fe6f4292411427f0786e3146013a8417136f6c1c1452",
     "core/build/tests/test_synthesised_javac_hardening.py": "31ee761086093f561a5b9cc89dbd30cbaf4a8310a12393e2560ec78817a4ef5f",
-    "core/build/tests/test_validate_probe_cwd.py": "b59b104b0ab4124cc88d1e9cace7de6803b6c4d5173e8dec8a8f958db4d89000",
+    "core/build/tests/test_validate_probe_cwd.py": "e731533fd1d1f59bc50105524d99bff30a85dcf6f23e3e1da18e51981cb40ad9",
     "core/concepts/tests/_study_cli.py": "a123febd0398fb11845db18a35e03df2237efbf7a0718d92e8134c50f5ff9710",
     "core/concepts/tests/test_compile_invariants_cli.py": "f0bcee19c6ee348a4b0b86dcd38643892f40105ab1f603c25aed02a73fef9884",
     "core/concepts/tests/test_llm_dispatcher_bootstrap.py": "a6539ccfbf0ec559e7548ca4518a6919fcb750b1e34dff79fd15e6000250ef5b",
@@ -291,7 +291,7 @@
     "core/coverage/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/coverage/tests/conftest.py": "db89d908626900467ca527f0da61da16d92c5bcbde4f6da35f996d5ac27c7769",
     "core/coverage/tests/summary_cli_support.py": "d0da65a498a20e745454dcbdcdd16e265f9961e4e09379ae6dacdd5e1a782fb3",
-    "core/coverage/tests/test_collect.py": "4ff49fcbd3bf235f518e4b33f50877e5698d09fc0965f7d941c632a3f0360ecd",
+    "core/coverage/tests/test_collect.py": "37550c96317a5685fce9f3ff62a8b2924f001b639f67596fed5d63df01f91351",
     "core/coverage/tests/test_hook_json_helper.py": "2a7393f813791e9f97cc684f97f190d4b0d3ca94ec39b589075bca107d8b719d",
     "core/coverage/tests/test_hook_read_symlink.py": "c2083cfac7a1fd188a83adef3025a9a6763353ee637774ab2b3ada40942b5cbd",
     "core/coverage/tests/test_intake_bounds.py": "e0fd3c31eec0793f541c0dbbe8b10f7b96c5ad4d2fc37cbf3f73c4b6a468fe50",
@@ -408,7 +408,7 @@
     "core/orchestration/tests/test_libexec_enrich_context_map.py": "116b297a9a7524a1005c048f5e42cfec4e8b4d30fcfef5ab6738a51c639c6ca1",
     "core/orchestration/tests/test_prepared_expansion_consumer.py": "869574c1dbcf27814fd87f73ad5d10ac29b5099c414fde9bcc8305d9ac09ab5d",
     "core/orchestration/tests/test_raptor_normalize_context_map.py": "0a8c8fc867b42decd097b9b207ffc5ffdd94734a94369acfea8d6fd6a32d42dc",
-    "core/orchestration/tests/test_skill_dispatch.py": "4584ae554025e15d1fbccd153bdd6e40310097705346f4a27e9e308becda915e",
+    "core/orchestration/tests/test_skill_dispatch.py": "7cd431c0e9c693d8f70f866da7c9e4d6d5bf37b53d452714ceaf61ce2e1d5614",
     "core/orchestration/tests/test_understand_bridge.py": "a0ac3583e566c4da1e18beb8f097d32b09a11a5a29c5d6b91e763d95ee2bf8d0",
     "core/orchestration/tests/test_validate_joern.py": "169d30109b083b5a96e0ea965cff7009c17e9bd5d65132f99e0cb82c61e3f243",
     "core/project/tests/conftest.py": "bca1b7e57826084681ad7d0c06dd4e5572eb57cb31c81d12cd610d7d66a970a7",
@@ -1158,7 +1158,7 @@
     "packages/frida/tests/test_enrich_context_map_shim.py": "db7489ccb53345249ac2f7cc7f0fca1cf1450099a2e0432ba3880bad368b5e64",
     "packages/frida/tests/test_memory_scan_runtime.py": "76bd3595c960b922c95dc13165fb527a76840e28958bed372b491ffab7e6c55d",
     "packages/frida/tests/test_runner.py": "947e70e3a51cefc64e6e05075c93d07f8b53a5e99bb203c7e9f1d7d0c6a0549a",
-    "packages/frida/tests/test_substrate.py": "4f3f5216d55095566c92a06539952ae35230b6085957041b80cedff961332fdd",
+    "packages/frida/tests/test_substrate.py": "60947c7c1dfc086489ae6e747f131a1e9b6394a44d2a604ba63692e884b73cb3",
     "packages/frida/tests/test_wrapper_import_hygiene.py": "7847a0c9013a40f0c83db2fe075a9d22fd6db41b9adf6eb871b341d837f00f38",
     "packages/fuzzing/tests/conftest.py": "a4054d087a140b319ceb893dd5f2904ad19c541c3821b70f42624e82f8a7d2ec",
     "packages/fuzzing/tests/test_afl_runner.py": "f692eaa3f0a747133809961fcefc900fe7dc24a4c7948bf748bf7d789c8e61d9",
@@ -1211,10 +1211,10 @@
     "packages/llm_analysis/tests/fixtures/iris_e2e/src/real_command_injection.py": "d8f72e142d68ed4c64ed4cdac0ff9f88699755608a89e050392b66fb9e7b621d",
     "packages/llm_analysis/tests/test_agentic_dv_reporting.py": "fdd148a8b719cba3c5e3f5f4d4ce1f693bb09dfc630022af31c177ce289d1345",
     "packages/llm_analysis/tests/test_cli_help.py": "6a31a23d05055433b93ce28b735aea5da2482235409feb1a3e3aa67e34511a55",
-    "packages/llm_analysis/tests/test_exploit_verify_execute.py": "eec82a60ea12581391831b8566c8d6e8d9a6da97d8862c38698fea7a50d49fa5",
-    "packages/llm_analysis/tests/test_exploit_verify_forgery.py": "de7b46f29d8c6b1b3e9f63fa9f131ab0cec64b3b67fb223815860043e03d2610",
+    "packages/llm_analysis/tests/test_exploit_verify_execute.py": "6cd21db746db7fcb61f37cb185009c57d381946b154de4d22f600aca9e42e08b",
+    "packages/llm_analysis/tests/test_exploit_verify_forgery.py": "b032767b97732481661d7da1d82b1503557bb26317a043b572742f92b524d8a4",
     "packages/llm_analysis/tests/test_package_exports.py": "35980d604a5e8390d0ffacb57f3c44ebd51480d586dac3c63e653773139a7b4f",
-    "packages/llm_analysis/tests/test_patch_gate.py": "dc544c8e404bff8b5187e6ad8cd6c95d7908224f78df5269bb77cd52b76bddc8",
+    "packages/llm_analysis/tests/test_patch_gate.py": "bdad2c772237770adb0960e4092a12009068627659597a32e78ef42839ab2e76",
     "packages/openant/tests/conftest.py": "cbd0b64e76006469b2f34d729a39f7ab278e4abf0649297c632aadbbeba75aa1",
     "packages/openant/tests/test_cli_exit_paths.py": "0ebe40450971d8b19f19f2d2aa652a8ef585db2b7e9fd4edd6151356c3f6edf7",
     "packages/openant/tests/test_config.py": "ec4859b103893b678546f5c8540e0dd91d13e6e8b49ed835d99fd42dde30abff",
@@ -1342,8 +1342,8 @@
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
     ".github/tests/test_witness_writer_process_isolation.py": "addc210667f3d6139ed6d94880afd6ea86e03745191a45e327e0cdfa54b010e8",
-    "core/testing/key_metadata.py": "099d4921ff1c1b7d4237f72e69cecbb1e2f2b904afa29c0d89c47b72369b18d7",
-    "core/testing/tests/test_key_metadata_lifetime.py": "c8c01fcee4eadb2a5722fe31a6c98ed20fa68f188fa06b44865a12c9ae665a70",
+    "core/testing/key_metadata.py": "983d1e6c9f6a864da2c0f90d28622bcff72ad7dd305bf50e2cf1e276871c928e",
+    "core/testing/tests/test_key_metadata_lifetime.py": "1ac3b56e0ddc958c1b027f2ff3c8ab7afa3e0d151fdf4b8cbde1a1a47f25224b",
     ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
     ".github/tests/test_models_configuration_process_isolation.py": "1501c46841c20e5293aae49cd5f104f5015b6772659fb376132699db23a5886e",
     ".github/tests/test_orchestration_owner_process_isolation.py": "a0cdacb08e159c6a3a9d8ddc5aef55f7d53e0af37a7864b6c451b9ca6751ab5c",
@@ -1375,7 +1375,27 @@
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
-    ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116"
+    ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
+    "packages/binary_analysis/tests/test_crash_analyser_beside_config.py": "1ba70675dcce3524b9d02f3f2f3a759c95b9d168e8db4b1c61ce692e75e3a1ef",
+    "core/security/tests/test_private_parent_refusal_message.py": "ae819e9a94ca74a1a12c320e259c24ebe5a7a53e928468db2206a7815dd90611",
+    "core/coverage/tests/test_collect_beside_config.py": "1c196807d679aa48124b0840a873a52e5621baf1d117e5a6ffbd60631a38b5a3",
+    "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
+    "core/sandbox/tests/test_key_private_procfs.py": "54ccd7b96519bd99e475e048b64fe262a6dbd08e113f826d959d3606e85fa5b7",
+    "core/run/tests/test_poc_build_beside_config.py": "fe80256e042539c842c4c32c843c63783e5235ef541b3f00236d2e17b02b3102",
+    "core/git/tests/test_snapshot_beside_config.py": "5d3d2bbf25d2523299e95dd13ab21bb966ff411413c429c18835163c92159bd9",
+    "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py": "10eef03fd4b6f7cf0ffb8a34020a88de5f3f52362911b16622f60b6f2b5a2721",
+    "packages/exploit_feasibility/tests/test_bugfixes.py": "27cdee104356ad4652b44ce0213f4b99887924e99334ec5db05e462384fbf321",
+    "packages/llm_analysis/tests/test_patch_gate_beside_config.py": "e6447b075faa43efb52c89af0bc2496c812c6f47854bb6ec7c53b5ebd1ab7934",
+    "core/testing/fresh_process.py": "b0af25f9085ddff4f7b2e4274cd35680a41bbbdcbc008f89cfe3add4ca5aebb1",
+    "core/analysis/tests/test_r2_edges_beside_config.py": "61aaf9398363d5ae4f08b6c0877bf3d1d50bf435b8b0a4f68519a205e1ef806c",
+    "packages/fuzzing/tests/test_afl_probe_beside_config.py": "97208d19e9ce0c0ae25670bf76c84434ab9579c79ba9c8a6f73a6605554ccacb",
+    "core/audit/tests/test_tool_launches_beside_config.py": "e5d86b39892d461ef79b65c2f582f8dae5467e14436f18770c25f72b4a63ce33",
+    "core/sandbox/tests/test_protected_terminal_streams.py": "3493d9e9274d5c7fda5ba3f019f26947f61925846c87957cc1463a4b66f13f84",
+    "packages/semgrep/tests/test_scan_beside_config.py": "d8ff822fa3d2f930789211327ea6c4eb1b273cee0fc1faebe7cc1b9e1ca0016d",
+    "core/testing/tests/test_fresh_process.py": "99c9e584adf85ff9a509f0f9e59a1e76816ee324f817cdab877d334542ee8cdc",
+    "core/build/tests/test_tool_probe_beside_config.py": "da4fe28416801be921f438e8336e6254550f066bd0b95b08443e1e307302bc4e",
+    "core/testing/config_pair.py": "59b5a99d7056e8fcaae47ea231778fa1eb090105f6353d0790c9efcc4b70245a",
+    "packages/autonomous/tests/test_exploit_validator_sandbox.py": "2a158cee3a03118ef0c168141577ea05892efee7ace19fd22e13f00434ad394d"
   },
   "sites": [
     {
@@ -14329,14 +14349,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/build/tests/test_synthesised_javac_hardening.py:test_generated_script_disables_annotation_processing: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/build/tests/test_validate_probe_cwd.py",
-      "scope": "test_malicious_maven_config_not_consumed_by_probe",
-      "signature": "382d0b45a8cec21a2b803083f7e71ed97ab13bb20b5fac28640a2129ea567d57",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/build/tests/test_validate_probe_cwd.py:test_malicious_maven_config_not_consumed_by_probe: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/concepts/tests/_study_cli.py",
@@ -55209,6 +55221,366 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed fresh-worker launch owner for hardlinked credential refusal."
+    },
+    {
+      "path": "core/analysis/tests/test_r2_edges_beside_config.py",
+      "scope": "test_edges_beside_config",
+      "signature": "1ddc4afdac6cea97e0398d789bf65bbd38fc6e65d06322edb8223d8ff2b6df2f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: radare2 call edges. The other launch compiles a test-owned C fixture with a fixed gcc command."
+    },
+    {
+      "path": "core/analysis/tests/test_r2_edges_beside_config.py",
+      "scope": "test_edges_beside_config",
+      "signature": "8b71953489461ba7cb76adf204ab862e7ed036080301916c6ca970772b2b7137",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: radare2 call edges. The other launch compiles a test-owned C fixture with a fixed gcc command."
+    },
+    {
+      "path": "core/audit/tests/test_tool_launches_beside_config.py",
+      "scope": "test_binutils_launches_beside_config",
+      "signature": "38395a9bb6414ce7e82be306f612dd1ddae47b55117f6c13e68b1ca234fefbec",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: binutils checks. The other launches compile test-owned C fixtures with fixed gcc commands."
+    },
+    {
+      "path": "core/audit/tests/test_tool_launches_beside_config.py",
+      "scope": "test_binutils_launches_beside_config",
+      "signature": "42280baad61eb0e0e6c0453817ee40cdc48b11ac20fec8f4af834499e734a602",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: binutils checks. The other launches compile test-owned C fixtures with fixed gcc commands."
+    },
+    {
+      "path": "core/audit/tests/test_tool_launches_beside_config.py",
+      "scope": "test_binutils_launches_beside_config",
+      "signature": "d8e0db4468e2e5056e0cd9055a3c732dad1fabedec58f7da375f635601c95e03",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: binutils checks. The other launches compile test-owned C fixtures with fixed gcc commands."
+    },
+    {
+      "path": "core/audit/tests/test_tool_launches_beside_config.py",
+      "scope": "test_compiler_launches_beside_config",
+      "signature": "1cc9d3d0e17afd22742db638d81ab5e8999015df1b1dfecaa5ac17df8e5238db",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: preprocessor view, compile probe and compiler sweep results."
+    },
+    {
+      "path": "core/build/tests/test_tool_probe_beside_config.py",
+      "scope": "test_rustup_reports_the_real_home",
+      "signature": "1dd12dacf49f13cb883f1be4368328f0232fbd347a501db20b951c6261c9aed6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: a fake rustup must still report the caller's home."
+    },
+    {
+      "path": "core/build/tests/test_tool_probe_beside_config.py",
+      "scope": "test_tools_outside_system_directories_validate",
+      "signature": "6c776254918da0b9392f8f569f1e4f3fc0d18e4e62c37702f64f3abb9d99cb40",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: fake build tools installed outside system directories must validate."
+    },
+    {
+      "path": "core/build/tests/test_validate_probe_cwd.py",
+      "scope": "test_malicious_maven_config_not_consumed_by_probe",
+      "signature": "16d6df9580fdf4ef88ec2c4c146e74debfc3edca63362958e7b102d6c120a3ad",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a test-owned mvn shim directly in the hostile repository as the non-vacuity control; no RAPTOR CLI, signing key or provider is involved."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "test_collectors_beside_config",
+      "signature": "6debaf6b8332605c4d002f5e26a8124f7419390957fa797132ca2b4d218e45cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "test_collectors_beside_config",
+      "signature": "80c7f7f4884f3fb82688f96b3ef1b959e57629685e260cf96c2f192f09b23083",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "test_collectors_beside_config",
+      "signature": "a486eb4eda10679f6217a04e25dbdbb9c9174faed9efb9557b4a365678a4ae92",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "test_collectors_beside_config",
+      "signature": "bdbb2d662f8159a585a3a70b9e267ce8cebf1d5f1ecdab3c2c2efe7f37bc741c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
+    },
+    {
+      "path": "core/coverage/tests/test_collect_beside_config.py",
+      "scope": "test_collectors_beside_config",
+      "signature": "d76f8b39b32150ac64a2293ec0a5a5b37501af65a4575aa07f79bc742bfbff53",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: collected coverage. The other launches build, run and inspect a test-owned C fixture with fixed toolchain commands."
+    },
+    {
+      "path": "core/git/tests/test_snapshot_beside_config.py",
+      "scope": "test_snapshot_beside_config",
+      "signature": "f0822950a8c9ffee2dc763ae6b9983e79ab66e2f6f5da4acbe9ecccc0a758a03",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: the committed snapshot of a non-git target."
+    },
+    {
+      "path": "core/run/tests/test_poc_build_beside_config.py",
+      "scope": "test_poc_build_beside_config",
+      "signature": "eef0478db549ca2990ae6ec74c78af1904f0d8b425f4315941e451cb2e328136",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: which standalone PoC fixtures build."
+    },
+    {
+      "path": "core/sandbox/tests/test_key_private_procfs.py",
+      "scope": "_launch",
+      "signature": "bb57fdf0d25ebd1f846d51323fc17e9f4e9a65482ce4bd6d06339af4ae786e1f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a private planted models config and planted environment key; the bounded worker launches one sandboxed child that reports what it can read, so sealed state never reaches this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_key_private_procfs.py",
+      "scope": "test_hostile_child_finds_no_planted_key",
+      "signature": "8c7f138cdbd0209c6729dc1fd3e19589721ab40036800601d3ce606e401c89f9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner; the child searches procfs, memory, environment and the config path for planted values."
+    },
+    {
+      "path": "core/sandbox/tests/test_key_private_procfs.py",
+      "scope": "test_isolated_launch_reads_only_its_own_processes",
+      "signature": "b77ddab6cd2da8a4da732f158616c8b58899633b0fdec83cbae41bca9d782088",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for the minimal private procfs view."
+    },
+    {
+      "path": "core/sandbox/tests/test_key_private_procfs.py",
+      "scope": "test_proc_stays_withheld_unless_requested",
+      "signature": "60709f682d15c378d852d4d775cf5e33d3e0c815f7bc5a5fd95f9975963111cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for launches that must keep no procfs."
+    },
+    {
+      "path": "core/sandbox/tests/test_probe_run.py",
+      "scope": "test_probe_runs_beside_live_config_without_reading_it",
+      "signature": "93c6640cdd1b19233aac15cad0fed595b1e8be836e2237144716532390d3a24a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a private models config; the bounded worker runs fixed probes and reports whether the config was readable."
+    },
+    {
+      "path": "core/sandbox/tests/test_probe_run.py",
+      "scope": "test_probe_runs_beside_live_config_without_reading_it",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a private models config; the bounded worker runs fixed probes and reports whether the config was readable."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_terminal_streams.py",
+      "scope": "test_inherited_terminal_input_is_replaced_not_shared",
+      "signature": "b0553c326a589579ecafde15242a62104ec05f8976114e8f3b8cd2c16c74f944",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker on a private pseudo-terminal with a private models config; the bounded worker reports which terminal streams its sandboxed children receive."
+    },
+    {
+      "path": "core/security/tests/test_private_parent_refusal_message.py",
+      "scope": "_launch_twice",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a config directory of chosen permissions; the bounded worker launches twice and reports the refusal text."
+    },
+    {
+      "path": "core/security/tests/test_private_parent_refusal_message.py",
+      "scope": "_launch_twice",
+      "signature": "faceb5fbf473e5b9159735a4166850b7e3577cbb1662baebf3ce79426ac6cebc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a config directory of chosen permissions; the bounded worker launches twice and reports the refusal text."
+    },
+    {
+      "path": "core/security/tests/test_private_parent_refusal_message.py",
+      "scope": "test_every_refusal_names_the_directory_and_the_fix",
+      "signature": "d25c4471ae80a9f9a4d05773ee62ad58a9db1a2a22bc16c3209f775811231f7d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for exposed config directories."
+    },
+    {
+      "path": "core/security/tests/test_private_parent_refusal_message.py",
+      "scope": "test_private_directory_launches",
+      "signature": "ec9cf4c093da57b556dde3440bf21114b2c46ea4ee6c78fd0f417cf917d59838",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for the private-directory control."
+    },
+    {
+      "path": "core/testing/config_pair.py",
+      "scope": "reports_with_and_without_config",
+      "signature": "f7d5b2e7b380aec75f14910fdbe7c76c36bd0342645c4b10777e8c9d911c46e9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own two fresh standalone workers built from the standalone CLI environment, one with a private models config and one with an absent path; bounded, no stdin, no state shared with the calling process."
+    },
+    {
+      "path": "core/testing/config_pair.py",
+      "scope": "reports_with_and_without_config",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own two fresh standalone workers built from the standalone CLI environment, one with a private models config and one with an absent path; bounded, no stdin, no state shared with the calling process."
+    },
+    {
+      "path": "core/testing/fresh_process.py",
+      "scope": "_run",
+      "signature": "4886bd9c4587aff0d9ab37ba77e5f5bf25c3cbd647c2f61acd8fa756efdabd01",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the child pytest process of one fresh_process-marked test: same root, guards and tripwire, private basetemp, bounded, no stdin; a missing or foreign report fails the marked test."
+    },
+    {
+      "path": "core/testing/fresh_process.py",
+      "scope": "pytest_runtest_protocol",
+      "signature": "2ad27a99b484aa3c497b01b606be10c751dbf909f3a6a7f9a78a51fe733122ea",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-process launch owner and relay its original reports."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "_run",
+      "signature": "8176eabacc2023e536f954912184668f026063e0356043df3b55a382be93576d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a bounded child pytest session over a generated test module to exercise the fresh_process relay."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_child_faults_fail_the_marked_test",
+      "signature": "ed5d8b1e332d2363565828a243a2b4c4dfce8c2d9235ef9713642407ba2fcaee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed child-session owner for dying, foreign and guard-failing children."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_marked_cases_run_alone_and_keep_their_outcomes",
+      "signature": "42c8dde9e659d2c13da584f64a1c64cccece02577d916ed83352031689fa625f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed child-session owner, with and without workers."
+    },
+    {
+      "path": "core/testing/tests/test_fresh_process.py",
+      "scope": "test_wider_fixture_is_torn_down_before_the_next_module",
+      "signature": "6243f201f43c0babd62af66e5483e5fecf86562884fb394d66ed0808286ba8cc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed child-session owner for wider-fixture teardown order."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_lifetime.py",
+      "scope": "test_healthy_metadata_cleanup_leaves_all_other_state_alone",
+      "signature": "fa5b7c444303bd149bef0e8c97c46b1285bef2cf9907607dab4a336379694a8f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a bounded fresh interpreter that proves healthy records retire while sealed, failed, foreign, drifted and incoming state is left untouched."
+    },
+    {
+      "path": "packages/autonomous/tests/test_exploit_validator_sandbox.py",
+      "scope": "test_bind_target_env_passes_hostile_paths_literally",
+      "signature": "00a52a9c4f4070022e5f17e3bddc1972f07d1d561389b157fdac95ec9358642f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run a test-owned shell script through the fixed /bin/sh binding wrapper with an explicit minimal environment, to prove hostile paths arrive literally; no RAPTOR CLI, signing key or provider is involved."
+    },
+    {
+      "path": "packages/binary_analysis/tests/test_crash_analyser_beside_config.py",
+      "scope": "test_layout_and_asan_detection_beside_config",
+      "signature": "7d8b64fda49c0811cb4ff853c3f367e9f17caf499d2511c190fe400698f30d07",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: binary layout and ASan detection."
+    },
+    {
+      "path": "packages/exploit_feasibility/tests/test_bugfixes.py",
+      "scope": "TestProbePrivateWorkdir.test_probe_verdicts_do_not_depend_on_a_models_config",
+      "signature": "827ee5047bc70884999fe626028f61a41ede07b068b6ba47ca5e2c8de3f92dbf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own two fresh standalone workers, with a private models config and with none; each bounded worker runs the fixed %n probes and reports verdicts for comparison."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_afl_probe_beside_config.py",
+      "scope": "test_afl_validation_beside_config",
+      "signature": "5cad266c5c2d9901dfbba1e6dcdba4e004bf3f79fde4b2ea4b33a4f4001218a2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: AFL++ command validation."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py",
+      "scope": "test_target_and_sanitizer_settings_apply_beside_live_config",
+      "signature": "e22203a47e0ccc9e4f46bbdba119884923c4433a2a2fd5bd2694f5c0e5a66b12",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a private models config; the bounded worker compiles and runs fixed exploit fixtures in the sandbox and reports their graded outcomes."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py",
+      "scope": "test_target_and_sanitizer_settings_apply_beside_live_config",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a private models config; the bounded worker compiles and runs fixed exploit fixtures in the sandbox and reports their graded outcomes."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_patch_gate_beside_config.py",
+      "scope": "test_gate_verdict_beside_config",
+      "signature": "5730dd368d385eac7c40b901185550d499de55ebf146eccf116bdffdc07d62e4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: patch-gate detector verdicts."
+    },
+    {
+      "path": "packages/semgrep/tests/test_scan_beside_config.py",
+      "scope": "test_rule_runner_beside_config",
+      "signature": "ceb645ff7575da2983f00d30025aa34770fca8bdaf7e8346765a70bb2ecb07c5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: semgrep rule findings."
+    },
+    {
+      "path": "packages/semgrep/tests/test_scan_beside_config.py",
+      "scope": "test_scanner_pack_beside_config",
+      "signature": "e28557627b2e0b48c9e1f79866ebb427b2f7c1643541c6e5e913e829f9a8cac7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: scanner pack findings."
     }
   ],
   "shell_routers": {
@@ -55218,7 +55590,7 @@
     "bin/raptor-sca": "800e3c8cc1c5a77f30418f5d5a535f23c52d8d6e260567eeece35fcf1711f203",
     "libexec/raptor-agentic": "6959f1df127ebe15107150ebbd120966b4eaa81f8ee01974eda8f787aac228b5",
     "libexec/raptor-cc-trust-check": "266fc600c33b65296cd790738bb8c82e97db49f52b51b157e1e7721c064757fb",
-    "libexec/raptor-frida": "c81287ec7a084c550a77876a77b77b181002e60ca283bd46b2c3120d78e34095",
+    "libexec/raptor-frida": "bda83eace88c3b9db2154f2520b6ebb6bd10cd375502fe0cf5027476ed273b17",
     "libexec/raptor-frida-patch-verify": "455dc10d0b172b93a68c3dbe83481f955935d8ccec7b8a51f3949525e9fea3d5",
     "libexec/raptor-llm-scorecard": "df99a022dedfe257cf0c282d07e860efa8c2454549a160f713cf42638fc47cc1",
     "libexec/raptor-openant": "0d6d29934ecf77f02a510b1da7577b8af87ff94afb7e50a727824f799b0f6627",
