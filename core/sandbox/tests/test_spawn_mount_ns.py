@@ -489,6 +489,7 @@ class TestEtcOverlayMissingHostTarget(unittest.TestCase):
                 f"post-pivot):\n{trace}"
             )
 
+    @pytest.mark.credential_free_process
     def test_overlay_file_visible_at_missing_host_path(self):
         """A file overlay'd to a path that doesn't exist on the host
         is readable inside the sandbox with the correct content."""
@@ -513,6 +514,7 @@ class TestEtcOverlayMissingHostTarget(unittest.TestCase):
         self.assertIn(sentinel, r.stdout,
                       "overlay content not visible at the missing-host path")
 
+    @pytest.mark.credential_free_process
     def test_host_etc_files_still_visible_with_tmpfs_overlay(self):
         """When tmpfs+copy is used for /etc, pre-existing host files
         (e.g. /etc/hostname) remain visible inside the sandbox."""
@@ -558,6 +560,7 @@ class TestEtcOverlayKeyValidation(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    @pytest.mark.credential_free_process
     def test_dotdot_key_cannot_escape_staging_root(self):
         from core.sandbox._spawn import run_sandboxed
 

@@ -123,6 +123,7 @@ class TestOverlaySymlinkedTargetE2E(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    @pytest.mark.credential_free_process
     def test_overlay_content_visible_through_symlinked_target(self):
         """cat /etc/resolv.conf inside the sandbox returns the
         overlay content even though the copied host entry is a

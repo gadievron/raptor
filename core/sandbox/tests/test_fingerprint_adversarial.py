@@ -135,6 +135,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
 
     # === DMI vendor blocklist (most common anti-analysis check) ===
 
+    @pytest.mark.credential_free_process
     def test_dmi_vendor_not_virtualbox_or_vmware(self):
         script = textwrap.dedent("""
             V=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo absent)
@@ -151,6 +152,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
 
     # === CPU identity triple sanity ===
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_identity_triple_is_known_real(self):
         """A malware author maintains a small allowlist of (family,
         model, stepping) tuples corresponding to real shipped CPUs.
@@ -171,6 +173,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
         """)
         self._assert_undetected(script, "CPU identity triple")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_microcode_is_not_zero(self):
         script = textwrap.dedent("""
             MC=$(awk -F: '/^microcode/{print $2; exit}' /proc/cpuinfo | tr -d ' ')
@@ -182,6 +185,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
         """)
         self._assert_undetected(script, "microcode anomaly")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_bogomips_not_exact_round_hundred(self):
         script = textwrap.dedent("""
             BOGO=$(awk -F: '/^bogomips/{print $2; exit}' /proc/cpuinfo | tr -d ' ')
@@ -242,6 +246,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
         """)
         self._assert_undetected(script, "single-CPU heuristic", system_reads_only=True)
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_count_matches_sched_getaffinity(self):
         """Cross-check: cpuinfo blocks must equal sched_getaffinity
         popcount. Disagreement reveals fakery."""
@@ -256,6 +261,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
         """)
         self._assert_undetected(script, "cpuinfo vs affinity cross-check")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_count_matches_sys_cpu_online(self):
         script = textwrap.dedent("""
             CINFO=$(grep -c '^processor' /proc/cpuinfo)
@@ -281,6 +287,7 @@ print(total)
         """)
         self._assert_undetected(script, "cpuinfo vs cpu/online cross-check")
 
+    @pytest.mark.credential_free_process
     def test_cgroup_path_not_a_host_session_scope(self):
         """A host cgroup path (systemd user slice / session scope)
         names the operator's uid and login session — and reads as
@@ -298,6 +305,7 @@ print(total)
         """)
         self._assert_undetected(script, "cgroup session-scope check")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_count_matches_cpu_enumeration_dirs(self):
         """readdir cross-check one directory over: /sys/devices/system/
         node/node0 and /sys/bus/cpu/devices both enumerate cpuN
@@ -325,6 +333,7 @@ print(total)
         """)
         self._assert_undetected(script, "cpuinfo vs cpu-enum readdir")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_count_matches_schedstat(self):
         """/proc/schedstat's per-cpu rows AND its domain cpumask must
         both agree with cpuinfo — a 4-CPU story whose scheduler domain
@@ -359,6 +368,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
         """)
         self._assert_undetected(script, "cpuinfo vs schedstat cross-check")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_count_matches_proc_stat(self):
         """/proc/stat shows one cpu line per CPU. Mismatch reveals
         the persona only patched cpuinfo and forgot about /proc/stat."""
@@ -376,6 +386,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
 
     # === Uptime / btime consistency ===
 
+    @pytest.mark.credential_free_process
     def test_uptime_btime_internally_consistent(self):
         """uptime + btime should ≈ current time. A persona that fakes
         btime but leaves uptime host-real (or vice versa) shows >>1hr
@@ -398,6 +409,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
         """)
         self._assert_undetected(script, "btime vs uptime cross-check")
 
+    @pytest.mark.credential_free_process
     def test_processes_counter_is_plausibly_large(self):
         """/proc/stat `processes` is the cumulative fork count since
         boot. `1` means only init ever forked — implausible for any
@@ -451,6 +463,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
 
     # === Capability surface preserved (regression guard) ===
 
+    @pytest.mark.credential_free_process
     def test_capability_surface_intact_smep(self):
         """An exploit_feasibility-style check: does the cpuinfo flags
         line still report SMEP/SMAP? If sanitisation accidentally
@@ -470,6 +483,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
         """)
         self._assert_undetected(script, "capability surface SMEP")
 
+    @pytest.mark.credential_free_process
     def test_capability_surface_intact_aslr_sysctl(self):
         """exploit_feasibility reads /proc/sys/kernel/randomize_va_space.
         Sanitisation must NOT touch /proc/sys/."""

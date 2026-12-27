@@ -91,6 +91,7 @@ class TestDarwinFdResolution(unittest.TestCase):
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, getattr(r, "stderr", ""))
 
+    @pytest.mark.credential_free_process
     def test_out_of_policy_fd_gets_the_true_diagnosis(self):
         # Resolution restores the REAL policy verdict: an fd outside
         # the read allowlist refuses as out-of-policy, not as
@@ -116,6 +117,7 @@ class TestDarwinFdResolution(unittest.TestCase):
         self.assertIn(victim, str(cm.exception))
         self.assertNotIn("anonymous", str(cm.exception))
 
+    @pytest.mark.credential_free_process
     def test_unpinnable_getpath_answer_stays_refused(self):
         # Fail closed: F_GETPATH naming a path whose identity does
         # not match the descriptor (rename race, stale answer) must

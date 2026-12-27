@@ -57,12 +57,14 @@ class TestPassFdsGate(unittest.TestCase):
         self.addCleanup(os.close, fd)
         return fd
 
+    @pytest.mark.credential_free_process
     def test_out_of_allowlist_read_fd_refused_under_restrict_reads(self):
         fd = self._open_victim()
         with self._sandbox(restrict_reads=True) as run:
             with self.assertRaisesRegex(TypeError, "out-of-policy"):
                 run(["/bin/true"], pass_fds=[fd])
 
+    @pytest.mark.credential_free_process
     def test_out_of_allowlist_dirfd_refused_under_restrict_reads(self):
         fd = os.open(self._victim_dir.name, os.O_RDONLY | os.O_DIRECTORY)
         self.addCleanup(os.close, fd)
@@ -86,6 +88,7 @@ class TestPassFdsGate(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "anonymous"):
                 run(["/bin/true"], pass_fds=[fd])
 
+    @pytest.mark.credential_free_process
     def test_declared_grant_is_allowed_and_logged(self):
         fd = self._open_victim()
         with self._sandbox(restrict_reads=True) as run:
@@ -170,6 +173,7 @@ class TestPassFdsGate(unittest.TestCase):
                 run(["/bin/true"], pass_fds=[fd],
                     pass_fds_declared=True)
 
+    @pytest.mark.credential_free_process
     def test_declared_ratchet_covers_only_listed_fds(self):
         """pass_fds_declared accepts an iterable of fd numbers: the
         waiver covers exactly those fds, so one declared grant cannot
@@ -184,6 +188,7 @@ class TestPassFdsGate(unittest.TestCase):
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_declared_grant_is_stamped_into_sandbox_info(self):
         fd = self._open_victim()
         with self._sandbox(restrict_reads=True) as run:

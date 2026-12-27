@@ -14,6 +14,7 @@ from core.testing.module_views import module_function_view
 from core.testing.spawn_kwargs import spawn_kwargs
 
 
+@pytest.mark.credential_free_process
 def test_darwin_dispatch_keeps_explicit_codecs(tmp_path):
     target, output = tmp_path / 'target', tmp_path / 'output'
     target.mkdir()

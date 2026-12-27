@@ -354,7 +354,7 @@ def test_native_guard_reload_preserves_module_identity(loader_name, inherited, m
     assert pickle.loads(pickle.dumps(original)) is original
 
 
-@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
+@pytest.mark.credential_free_process
 def test_pathname_socket_uses_short_owned_directory(short_socket_dir, tmp_path, monkeypatch):
     import tempfile
     from core.sandbox.tests import test_sandbox as native

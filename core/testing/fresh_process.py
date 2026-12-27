@@ -12,9 +12,10 @@ fails one of its session guards is reported as a failure of the marked test.
 ``@pytest.mark.credential_free_process`` is a separate, reviewed marker for
 tests whose subject is a launch mode that a models config rightly refuses:
 unrestricted reads, the disabled, fallback and mountless lanes, image rootfs,
-and host /proc views. Their child pytest starts with ``RAPTOR_CONFIG`` naming
-a file that never existed, so it never holds a credential and no guard is
-relaxed. The calling process keeps its config, environment and key state.
+host /proc views, file overlays, and descriptor or stdin waivers. Their child
+pytest starts with ``RAPTOR_CONFIG`` naming a file that never existed, so it
+never holds a credential and no guard is relaxed. The calling process keeps
+its config, environment and key state.
 Only tests listed in ``REVIEWED`` may use it; any other marked test fails.
 Where one worker owns a whole file, the file's marked tests share one child.
 """

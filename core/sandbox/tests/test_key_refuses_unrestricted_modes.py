@@ -6,14 +6,20 @@ other half: with a config present the mode is refused, for the stated reason,
 and the command never starts.
 """
 
+import builtins
+from contextlib import contextmanager
 import io
 import os
 from pathlib import Path
+import socket
+import subprocess
 import sys
+import tempfile
 
 import pytest
 
-from core.sandbox import _spawn, context
+import core.sandbox as package
+from core.sandbox import _macos_spawn, _spawn, context
 from core.sandbox.errors import SandboxSetupError
 from core.sandbox.seccomp import KeyMetadataProtectionRefused
 from core.sandbox.tests.capability import (
@@ -23,6 +29,7 @@ from core.sandbox.tests.capability import (
     requires_userns,
 )
 from core.testing.module_bindings import patch_module_attribute
+from core.testing.module_views import module_function_view
 
 pytestmark = [
     pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox backends"),
@@ -210,3 +217,115 @@ def test_consistent_chromium_call_still_needs_restricted_reads(launch, monkeypat
     with pytest.raises(SandboxSetupError, match="live keys require enforced read-restricted"):
         _backend(command, admitted["target"], seccomp_profile="chromium", restrict_reads=False)
     assert not marker.exists()
+
+
+def test_persona_with_unrestricted_reads_is_refused(launch, tmp_path):
+    """The persona itself is admitted; reading all of /proc and /sys is not."""
+    from core.sandbox.fingerprint import build_persona
+
+    command, marker, admitted = launch
+    folder = tmp_path / "persona"
+    folder.mkdir(mode=0o700)
+    persona = build_persona(folder, cpu_count=4)
+    with pytest.raises(SandboxSetupError, match="live keys require enforced read-restricted"):
+        _backend(command, admitted["target"], persona=persona, restrict_reads=False,
+                 readable_paths=None)
+    assert not marker.exists()
+    assert _backend(command, admitted["target"], persona=persona).returncode == 0
+
+
+@pytest.mark.parametrize("place", ["/etc/hosts", "/etc/owned-missing.conf", "/../owned-escape"])
+def test_overlay_is_refused(launch, tmp_path, place):
+    command, marker, admitted = launch
+    source = tmp_path / "overlay.conf"
+    source.write_text("owned\n")
+    with pytest.raises(SandboxSetupError, match="live keys cannot use unverified mount overlays"):
+        _backend(command, admitted["target"], etc_overlay={place: str(source)})
+    assert not marker.exists()
+
+
+def test_overlay_through_the_context_is_refused(launch, tmp_path):
+    command, marker, admitted = launch
+    source = tmp_path / "overlay.conf"
+    source.write_text("owned\n")
+    with pytest.raises(SandboxSetupError, match="live keys cannot use unverified mount overlays"):
+        context.run(command, **admitted, etc_overlay={"/etc/hosts": str(source)})
+    assert not marker.exists()
+
+
+@pytest.fixture
+def descriptor(request):
+    """An open descriptor of the named kind that no launch policy covers."""
+    kind = request.param
+    # Files need a place outside the launch's own /tmp; sockets a short path.
+    place = "/tmp" if "socket" in kind else "/var/tmp"
+    with tempfile.TemporaryDirectory(prefix="raptor-key-fd-", dir=place) as folder:
+        opened = []
+        if kind == "file":
+            path = Path(folder, "victim")
+            path.write_text("owned\n")
+            number = os.open(path, os.O_RDONLY)
+        elif kind == "folder":
+            number = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        elif kind == "memory":
+            number = os.memfd_create("raptor-key-fd")
+        elif kind == "socketpair":
+            pair = socket.socketpair()
+            opened += pair
+            number = os.dup(pair[0].fileno())
+        else:
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            opened += [listener, client]
+            listener.bind(os.path.join(folder, "peer"))
+            listener.listen(1)
+            client.connect(os.path.join(folder, "peer"))
+            number = os.dup(client.fileno())
+        try:
+            yield number
+        finally:
+            os.close(number)
+            for each in opened:
+                each.close()
+
+
+_KINDS = ["file", "folder", "memory", "socketpair", "pathname-socket"]
+
+
+@pytest.mark.parametrize("descriptor", _KINDS, indirect=True)
+@pytest.mark.parametrize("declared", [False, True])
+@pytest.mark.parametrize("route", ["pass_fds", "stdin"])
+def test_uncovered_descriptor_is_refused_even_when_declared(launch, descriptor, declared, route):
+    command, marker, admitted = launch
+    grant = {"pass_fds": [descriptor]} if route == "pass_fds" else {"stdin": descriptor}
+    with pytest.raises(SandboxSetupError):
+        context.run(command, **admitted, **grant, pass_fds_declared=declared)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("restricted", [False, True])
+def test_simulated_macos_dispatch_is_refused(launch, restricted):
+    command, _, admitted = launch
+    received = []
+    backend = module_function_view(_macos_spawn, bindings={
+        "run_sandboxed": lambda *args, **kwargs: received.append(args)})
+    parent = module_function_view(package, bindings={"_macos_spawn": backend})
+
+    def imports(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 1 and not name and "_macos_spawn" in fromlist:
+            return parent
+        return builtins.__import__(name, globals, locals, fromlist, level)
+
+    private = module_function_view(context, bindings={
+        "sandbox": context.sandbox.__wrapped__,
+        "sys": module_function_view(sys, bindings={"platform": "darwin"}),
+        "check_seatbelt_available": lambda: True,
+        "check_mount_available": lambda: False,
+        "check_net_available": lambda: False,
+    }, import_hook=imports)
+    with contextmanager(private.sandbox)(
+            profile="full", target=admitted["target"], output=admitted["output"],
+            restrict_reads=restricted) as run:
+        with pytest.raises(SandboxSetupError, match=_READS):
+            run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    assert received == []

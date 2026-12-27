@@ -67,6 +67,7 @@ class TestStdinFdPolicy(unittest.TestCase):
         self.addCleanup(os.close, fd)
         return fd
 
+    @pytest.mark.credential_free_process
     def test_out_of_policy_stdin_fd_refused(self):
         """A file fd as stdin= is a read capability outside the
         restrict_reads allowlist — same class the pass_fds gate
@@ -77,6 +78,7 @@ class TestStdinFdPolicy(unittest.TestCase):
                 run(["cat"], stdin=fd, capture_output=True,
                     text=True, timeout=30)
 
+    @pytest.mark.credential_free_process
     def test_socket_stdin_always_refused(self):
         import socket as socket_mod
         a, b = socket_mod.socketpair()
@@ -87,6 +89,7 @@ class TestStdinFdPolicy(unittest.TestCase):
                 run(["cat"], stdin=a.fileno(), capture_output=True,
                     text=True, timeout=30)
 
+    @pytest.mark.credential_free_process
     def test_declared_out_of_policy_stdin_allowed_with_warning(self):
         fd = self._outside_stdin(b"DECLARED\n")
         with self._sandbox() as run:

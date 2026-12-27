@@ -98,12 +98,14 @@ class TestFingerprintEndToEnd(unittest.TestCase):
 
     # --- /proc/cpuinfo ---
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_model_name_masked(self):
         """Child sees the canonical Xeon string, not the host's real CPU."""
         r = self._spawn("grep 'model name' /proc/cpuinfo | head -1")
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertIn("Intel(R) Xeon(R)", r.stdout)
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_identity_triple_is_real_xeon(self):
         """family/model/stepping must match the real Skylake-X Xeon
         identity, not the (6,1,0) Pentium-Pro signature."""
@@ -116,12 +118,14 @@ class TestFingerprintEndToEnd(unittest.TestCase):
         self.assertIn("model\t\t: 85", out)
         self.assertIn("stepping\t: 7", out)
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_processor_count_matches_persona(self):
         """cpuinfo blocks N must equal persona.cpu_count (= 2 in setUp)."""
         r = self._spawn("grep -c '^processor' /proc/cpuinfo")
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), "2")
 
+    @pytest.mark.credential_free_process
     def test_cpuinfo_flags_still_real(self):
         """Capability surface preserved: child's cpuinfo flags include
         a feature flag present on every modern x86 (sse2). The exact
@@ -178,6 +182,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
 
     # --- /proc/version trim ---
 
+    @pytest.mark.credential_free_process
     def test_proc_version_is_trimmed(self):
         r = self._spawn("cat /proc/version")
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
@@ -190,6 +195,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
 
     # --- /sys/devices/system/cpu ---
 
+    @pytest.mark.credential_free_process
     def test_cpu_online_matches_persona(self):
         r = self._spawn("cat /sys/devices/system/cpu/online")
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
@@ -214,6 +220,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
 
     # --- DMI ---
 
+    @pytest.mark.credential_free_process
     def test_dmi_sys_vendor_is_qemu(self):
         r = self._spawn("cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo MISSING")
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
@@ -225,6 +232,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
 
     # --- preservation: /proc/sys/kernel/* untouched ---
 
+    @pytest.mark.credential_free_process
     def test_sysctl_randomize_va_space_preserved(self):
         """exploit_feasibility reads this sysctl to detect ASLR. Must
         remain host-real; sanitisation only touches identity files."""
@@ -233,6 +241,7 @@ class TestFingerprintEndToEnd(unittest.TestCase):
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr!r}")
         self.assertEqual(r.stdout.strip(), host)
 
+    @pytest.mark.credential_free_process
     def test_proc_self_status_pid_preserved(self):
         """/proc/self/* is pid-ns-local but otherwise real. ASAN, GDB,
         pwntools depend on it."""
