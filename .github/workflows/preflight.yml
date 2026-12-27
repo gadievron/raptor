@@ -102,6 +102,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
+      - name: Prepare private Linux test temporary directories
+        uses: ./.github/actions/ci-safe-temp
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
