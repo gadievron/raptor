@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import subprocess
@@ -160,6 +161,62 @@ def test_clone_into_an_empty_directory_keeps_its_mode(tmp_path: Path) -> None:
         assert clone_repository("https://github.com/foo/bar", target)
     assert target.stat().st_mode & 0o777 == 0o700
     assert [entry.name for entry in tmp_path.iterdir()] == ["out"]
+
+
+def test_clone_creates_missing_parents(tmp_path: Path) -> None:
+    with patch("core.sandbox.run_untrusted_networked", side_effect=_clone_materialises):
+        assert clone_repository("https://github.com/foo/bar", tmp_path / "new/deep/out")
+    assert (tmp_path / "new/deep/out").is_dir()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores folder permissions")
+@pytest.mark.parametrize("folder", ["out", "new/out"])
+def test_clone_names_a_parent_it_cannot_write(tmp_path: Path, folder: str) -> None:
+    parent = tmp_path / "closed"
+    parent.mkdir(mode=0o500)
+    with patch("core.sandbox.run_untrusted_networked") as mock_run:
+        with pytest.raises(RuntimeError, match="cannot write to .*closed"):
+            clone_repository("https://github.com/foo/bar", parent / folder)
+        mock_run.assert_not_called()
+
+
+@pytest.mark.parametrize("taken", [False, True])
+def test_clone_without_an_exclusive_rename(tmp_path: Path, monkeypatch, taken: bool) -> None:
+    """NFS, for example, rejects the exclusive rename with EINVAL."""
+    target = tmp_path / "out"
+
+    def refuse(staged, final):
+        if taken:
+            target.mkdir()
+            (target / "kept").touch()
+        raise OSError(errno.EINVAL, "Invalid argument")
+
+    monkeypatch.setattr("core.git.clone.publish_new_directory", refuse)
+    with patch("core.sandbox.run_untrusted_networked", side_effect=_clone_materialises):
+        if taken:
+            with pytest.raises(RuntimeError, match="could not move the clone"):
+                clone_repository("https://github.com/foo/bar", target)
+            assert [entry.name for entry in target.iterdir()] == ["kept"]
+        else:
+            assert clone_repository("https://github.com/foo/bar", target)
+            assert target.is_dir()
+    assert [entry.name for entry in tmp_path.iterdir()] == ["out"]
+
+
+def test_clone_never_follows_a_staged_link(tmp_path: Path) -> None:
+    outside, target = tmp_path / "outside", tmp_path / "out"
+    outside.mkdir(mode=0o755)
+    target.mkdir(mode=0o700)
+
+    def launch(cmd, **kwargs):
+        Path(cmd[-1]).symlink_to(outside)
+        return _completed(0)
+
+    with patch("core.sandbox.run_untrusted_networked", side_effect=launch):
+        with pytest.raises(RuntimeError, match="does not exist"):
+            clone_repository("https://github.com/foo/bar", target)
+    assert outside.stat().st_mode & 0o777 == 0o755
+    assert target.is_dir() and not target.is_symlink()
 
 
 def test_failed_clone_leaves_nothing_behind(tmp_path: Path) -> None:

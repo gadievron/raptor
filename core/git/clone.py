@@ -30,6 +30,7 @@ clone. Post-centralisation everyone calls through here.
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import re
@@ -778,6 +779,11 @@ def clone_repository(
         msg = (f"git clone failed: destination path {str(target)!r} already "
                "exists and is not an empty directory")
         raise RuntimeError(msg)
+    # Missing parents are created below the nearest folder that exists.
+    base = next(folder for folder in final.parents if folder.exists())
+    if not os.access(base, os.W_OK | os.X_OK):
+        msg = f"git clone failed: cannot write to {str(base)!r}"
+        raise RuntimeError(msg)
     # Beside the destination: same filesystem for the rename, and part of the
     # bind tree also when the destination is directly below /tmp.
     with scratch_dir(".raptor-clone-", dir=final.parent, keepalive=True) as staging:
@@ -819,7 +825,15 @@ def _publish_clone(staged: Path, final: Path) -> None:
         try:
             mode = stat.S_IMODE(final.lstat().st_mode)
         except FileNotFoundError:
-            publish_new_directory(staged, final)
+            try:
+                publish_new_directory(staged, final)
+            except OSError as error:
+                if error.errno not in (errno.EINVAL, errno.ENOTSUP):
+                    raise
+                # No exclusive rename here, as on NFS. Claim the name first:
+                # a rename replaces an empty directory only.
+                final.mkdir()
+                os.rename(staged, final)
         else:
             # Replaces an empty directory only; anything else fails here.
             staged.chmod(mode)
