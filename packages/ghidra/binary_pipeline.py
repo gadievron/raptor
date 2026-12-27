@@ -89,6 +89,33 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
     module = capture_binary_module(binary_path, max_bytes=_COPY_LIMIT)
     if module is None or module.version[2] > _COPY_LIMIT:
         raise ValueError("stable bounded binary module unavailable")
+    class _CopyStreamLifetime:
+        def __init__(self, resource):
+            self.resource = resource
+
+        def __enter__(self):
+            return type(self.resource).__enter__(self.resource)
+
+        def __exit__(self, error_type, primary, traceback):
+            cleanup = None
+            try:
+                type(self.resource).__exit__(self.resource, error_type, primary, traceback)
+            except BaseException as error:
+                cleanup = error
+            protected = lambda error: (error is not None and
+                                      (not isinstance(error, Exception) or
+                                       isinstance(error, _NativeOperationBudgetExceeded)))
+            selected = (primary if protected(primary) else cleanup if protected(cleanup)
+                        else primary if primary is not None else cleanup)
+            if selected is primary:
+                return False
+            if selected is not None:
+                trace = BaseException.__traceback__.__get__(selected, BaseException)
+                if primary is not None:
+                    raise BaseException.with_traceback(selected, trace) from primary
+                raise BaseException.with_traceback(selected, trace)
+            return False
+
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     with scratch_dir("raptor-native-binary-", dir=destination,
@@ -105,10 +132,10 @@ def original_raw_binary_cache(binary_path, output_dir, *, backend_path, timeout=
             raise ValueError("binary module unavailable before copy")
         digest = sha256()
         copied = 0
-        with stream:
+        with _CopyStreamLifetime(stream):
             if _version(os.fstat(stream.fileno())) != module.version:
                 raise ValueError("binary module changed before copy")
-            with os.fdopen(open_exclusive_artifact(raw), "wb") as target:
+            with _CopyStreamLifetime(os.fdopen(open_exclusive_artifact(raw), "wb")) as target:
                 while True:
                     chunk = stream.read(min(1024 * 1024, _COPY_LIMIT - copied + 1))
                     if not chunk:
