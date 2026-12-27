@@ -140,7 +140,9 @@ class KeyMetadataProtectionRefused(JournalProtectionRefused):
 
 
 # Whole-family denial: seccomp cannot safely compare userspace path strings.
-# This also forbids metadata changes to ordinary child files. Every spelling
+# This also forbids metadata changes to ordinary child files, so a caller
+# whose mount view already keeps credentials out of reach may release the mode
+# family alone (_KEY_METADATA_MODE_CHANGES). Every denied spelling
 # must resolve; an old resolver or an ABI lacking a spelling is unsupported,
 # not evidence that the kernel lacks that entry point.
 _KEY_METADATA_MUTATIONS = (
@@ -149,6 +151,8 @@ _KEY_METADATA_MUTATIONS = (
     "setxattr", "lsetxattr", "fsetxattr", "setxattrat",
     "removexattr", "lremovexattr", "fremovexattr", "removexattrat",
 )
+# Compilers, linkers and build systems need these on their own outputs.
+_KEY_METADATA_MODE_CHANGES = frozenset(("chmod", "fchmod", "fchmodat", "fchmodat2"))
 _KEY_METADATA_NATIVE_ABIS = frozenset((0xC000003E, 0xC00000B7))  # x86-64, AArch64
 _X32_SYSCALL_BIT = 0x40000000
 
@@ -198,12 +202,14 @@ def _install_key_metadata_number_filter(prepared, prctl):
         raise KeyMetadataProtectionRefused("required syscall-number exclusion failed")
 
 
-def _key_metadata_rule_plan(resolve, native_arch):
+def _key_metadata_rule_plan(resolve, native_arch, *, allow_mode_changes=False):
     """Mechanical parent resolution, not kernel/ABI enforcement evidence."""
     if type(native_arch) is not int or native_arch not in _KEY_METADATA_NATIVE_ABIS:
         raise KeyMetadataProtectionRefused("key metadata protection has an unsupported native ABI")
     rules = []
     for name in _KEY_METADATA_MUTATIONS:
+        if allow_mode_changes and name in _KEY_METADATA_MODE_CHANGES:
+            continue
         number = resolve(name)
         if type(number) is int and number == -1:
             number = _KEY_METADATA_ABI_NUMBERS.get(native_arch, {}).get(name, number)
@@ -834,7 +840,8 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
                           block_ns_creation: bool = False,
                           deny_fd_exec: bool = False,
                           deny_sysv_ipc: bool = False,
-                          deny_metadata_mutation: bool = False):
+                          deny_metadata_mutation: bool = False,
+                          allow_mode_changes: bool = False):
     """Create a preexec_fn that installs the seccomp filter for `profile`.
 
     Runs POST-fork in the child. Same fork-safety rules as Landlock: capture
@@ -858,6 +865,12 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
     filtering, unknown native ABIs and any unresolved spelling. Consequently
     older libseccomp name tables and ABIs without legacy spellings refuse.
     This is not a successful installed-filter or alternate-ABI attestation.
+
+    ``allow_mode_changes=True`` releases only the chmod family from that
+    denial; chown and xattr stay denied. ONLY safe where the mount view itself
+    keeps protected credentials unreachable and every read-only bind is
+    enforced by the mount (chmod then fails EROFS): Landlock does not mediate
+    chmod. It grants nothing without ``deny_metadata_mutation``.
 
     ``block_ns_creation=True`` denies namespace creation to the child:
     unshare/clone with any CLONE_NEW* flag and setns return EPERM, and
@@ -1017,6 +1030,8 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
     # metadata protection cannot take a disabled or unavailable return path.
     if type(deny_metadata_mutation) is not bool:
         raise KeyMetadataProtectionRefused("key metadata requirement must be explicit")
+    if type(allow_mode_changes) is not bool:
+        raise KeyMetadataProtectionRefused("mode-change allowance must be explicit")
     if deny_metadata_mutation and (sys.platform != "linux" or not profile or profile == "none"):
         raise KeyMetadataProtectionRefused("key metadata protection requires an enabled Linux filter")
     # Seccomp is a Linux layer. Seatbelt hosts do not lose protection
@@ -1090,7 +1105,8 @@ def _make_seccomp_preexec(profile: str | None, block_udp: bool = False,
     if deny_metadata_mutation:
         lib.seccomp_arch_native.restype = ctypes.c_uint32
         lib.seccomp_arch_native.argtypes = []
-        metadata_rules = _key_metadata_rule_plan(_resolve, lib.seccomp_arch_native())
+        metadata_rules = _key_metadata_rule_plan(
+            _resolve, lib.seccomp_arch_native(), allow_mode_changes=allow_mode_changes)
     else:
         metadata_rules = ()
     metadata_numbers = frozenset(number for _name, number, _action in metadata_rules)

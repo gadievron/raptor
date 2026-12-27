@@ -1379,7 +1379,8 @@
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
     ".github/scripts/tests/test_ci_changed_files.py": "1d60066d00cc26d1c5a11dabf9b7d308c903187d31b7a8d4dc5a7fcbe776d16c",
     ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904",
-    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471"
+    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471",
+    "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a"
   },
   "sites": [
     {
@@ -55205,6 +55206,54 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Own an isolated standalone child environment with explicit absent config and unbranded temp directory; bounded subprocess exercises mount-lane temporary storage without writing host temp state."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "_launch",
+      "signature": "5e5a9f355ef8fed1730ffaa0a7ff17cadbc4d6f7c2859e274bf44963424e89df",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with an explicitly isolated credential config; bounded subprocess contains protected sandbox launches and reports results without resetting sealed parent state."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "_launch",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with an explicitly isolated credential config; bounded subprocess contains protected sandbox launches and reports results without resetting sealed parent state."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "test_child_cannot_reach_credential_or_readonly_metadata",
+      "signature": "ca4505f8cad9af8d19e33dd70a4d42b1322bc04c012cedac6b4ce491a8b55cc7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for own-output mode changes and protected credential/read-only denial checks."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "test_compiled_output_runs_with_live_config",
+      "signature": "6dad5205407c08608e536e81786ef226ba927fca994fcb06a7bed22f9c6302f7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for compile/output execution under the existing protected mount view."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "test_credential_directory_is_never_granted",
+      "signature": "2249eff02292a7a8fedb7def79bab50549492ae7f2b080b0ac9657bc37f04f23",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for credential-path grant refusal."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_key_mode_changes.py",
+      "scope": "test_hardlinked_credential_refuses_launch",
+      "signature": "f0899c23203b495ae4e23efca9081a0eecf0dcd89463d9c9dc21b446b4022c00",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for hardlinked credential refusal."
     }
   ],
   "shell_routers": {

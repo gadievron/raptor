@@ -1286,7 +1286,9 @@ def setup_mount_ns(target: str | None, output: str | None,
 
     `protected_key_view`: never expose host sysfs. Shared-network execution
     receives an empty read-only private /sys; a fresh-network view requires
-    its own fresh sysfs and still refuses if that mount cannot be made.
+    its own fresh sysfs and still refuses if that mount cannot be made. Every
+    read-only bind must also be read-only at the mount: Landlock does not
+    mediate chmod, so it is no backstop for a failed remount here.
 
     `protected_read_paths`: parent-resolved config paths to mask after all
     binds/staging. This optional read hardening does not change host files.
@@ -1380,6 +1382,10 @@ def setup_mount_ns(target: str | None, output: str | None,
     ``_bind_pinned_source``. The fds are NOT closed here; the caller
     owns their lifetime.
     """
+    if protected_key_view:
+        rw_submounts_ok = False
+        require_target_ro = bool(target and output != target)
+
     def _src_fd(path: str) -> int | None:
         return None if src_fds is None else src_fds.get(path)
 

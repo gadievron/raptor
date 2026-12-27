@@ -3981,6 +3981,15 @@ def run_sandboxed(
         # This is original parent custody, not child env/profile authority.
         _require_key_metadata = (
             _original_grant_policy is not None or bool(_key_launch_exclusions))
+        # Live keys reach this point only on a private mount view: bind sources
+        # that are a protected object or one of its ancestors are refused,
+        # hardlinked credentials are refused at registration, and
+        # setup_mount_ns(protected_key_view=True) makes every read-only bind
+        # mandatory. chmod can therefore only affect the child's own writable
+        # trees. Original journal policy keeps the whole-family denial.
+        _allow_mode_changes = bool(
+            _key_launch_exclusions and _original_grant_policy is None
+            and (target or output) and rootfs is None and not skip_mount_ns)
         from contextlib import nullcontext
         from core.security._journal_refusal import original_journal_protection_check
         _metadata_check = (original_journal_protection_check()
@@ -4013,6 +4022,7 @@ def run_sandboxed(
                 # _make_seccomp_preexec's carve-out.)
                 deny_fd_exec=bool(restrict_reads),
                 deny_metadata_mutation=_require_key_metadata,
+                allow_mode_changes=_allow_mode_changes,
             )
 
         # Tracer-ready pipe: the tracer subprocess writes a byte once
