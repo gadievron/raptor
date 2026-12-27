@@ -14,6 +14,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from core.audit.gaps import _fold_journal_into_covered, _verify_entries_fold
 from core.audit.orchestrator import (
     _RECOVERABLE_ERROR_CLASSES,
@@ -171,6 +173,7 @@ def _entry(verdict: str, function: str = "f",
 
 
 class TestJournalSemantics:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_class_round_trips(self, tmp_path):
         append_entry(
             tmp_path, _entry("error", error_class="environment"),
@@ -180,6 +183,7 @@ class TestJournalSemantics:
         assert entries[0].verdict == "error"
         assert entries[0].error_class == "environment"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_environment_rows_never_reviewed_or_covered(self, tmp_path):
         append_entry(
             tmp_path, _entry("error", "envfail", error_class="environment"),
@@ -214,6 +218,7 @@ class TestJournalSemantics:
         assert not covered
         assert not reuse_sink
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_same_run_resume_fold_keeps_environment_rows_as_gaps(
         self, tmp_path,
     ):
@@ -233,6 +238,7 @@ class TestJournalSemantics:
 
 
 class TestAuditLogSemantics:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_error_class_lands_in_audit_log_and_stays_unreviewed(
         self, tmp_path,
     ):
