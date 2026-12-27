@@ -458,6 +458,7 @@ class TestFixturesLive:
             template=template,
         )
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @pytest.mark.parametrize(
         "template,hyp,bad,guarded", _LIVE_CASES,
         ids=[c[0] for c in _LIVE_CASES],
@@ -467,6 +468,7 @@ class TestFixturesLive:
         assert r.outcome == "confirmed", (r.outcome, r.errors, r.details)
         assert r.matches
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @pytest.mark.parametrize(
         "template,hyp,bad,guarded", _LIVE_CASES,
         ids=[c[0] for c in _LIVE_CASES],
@@ -475,6 +477,7 @@ class TestFixturesLive:
         r = self._sweep(guarded, hyp, template)
         assert r.outcome == "refuted", (r.outcome, r.errors, r.matches)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_kernel_kfree_double_free_confirms_without_spelled_fn(
         self, tmp_path,
     ):
@@ -501,6 +504,7 @@ class TestFixturesLive:
         assert r.outcome == "confirmed", (r.outcome, r.errors, r.details)
         assert r.details["binding"] == {"victim": "conn->buf"}
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_uaf_matches_all_three_deref_forms(self):
         r = self._sweep(
             "uaf_bad.c", "use-after-free of `buf`", "use_after_free",

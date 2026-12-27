@@ -211,6 +211,7 @@ def _run(
 
 
 class TestMutantAcceptance:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_mutant_divergence_confirms_and_promotes(
         self, tmp_path, real_execution_sandbox,
     ):
@@ -232,6 +233,7 @@ class TestMutantAcceptance:
         assert fam[0]["meets_family_floor"] is True
         assert fam[0]["executed_conforming"] == len(_PEERS)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_safe_direction_divergence_never_promotes(
         self, tmp_path, real_execution_sandbox,
     ):
@@ -251,6 +253,7 @@ class TestMutantAcceptance:
         assert fam[0]["verdict"] == VERDICT_NONDIRECTIONAL
         assert fam[0]["promoted"] is False
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_signature_heterogeneity_never_confirms(
         self, tmp_path, real_execution_sandbox,
     ):
@@ -284,6 +287,7 @@ class TestMutantAcceptance:
         assert fam[0]["promoted"] is False
         assert "did not execute validly" in fam[0]["reason"]
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_clean_family_agrees_and_nothing_moves(
         self, tmp_path, real_execution_sandbox,
     ):

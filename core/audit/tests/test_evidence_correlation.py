@@ -335,6 +335,7 @@ class TestSarifCacheCorrelation:
         )
         assert confirmed == ["sarif_cache:semgrep"]
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_uncorrelated_sarif_hit_does_not_confirm(self, tmp_path):
         confirmed = self._run_chain(
             tmp_path,

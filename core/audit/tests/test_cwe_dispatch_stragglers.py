@@ -229,6 +229,7 @@ class TestCwe377RuleBehaviour:
         assert not result.errors, result.errors
         return result.matches
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_all_four_insecure_shapes_match(self, tmp_path):
         matches = self._run(tmp_path, _TEMP_POSITIVE_C)
         lines = {m.line for m in matches}
@@ -238,6 +239,7 @@ class TestCwe377RuleBehaviour:
         assert 22 in lines   # tempnam("/tmp", "app")
         assert 32 in lines   # fopen(tpl) after mkstemp at line 28
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_safe_usage_does_not_match(self, tmp_path):
         assert self._run(tmp_path, _TEMP_NEGATIVE_C) == []
 

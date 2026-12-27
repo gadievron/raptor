@@ -155,6 +155,7 @@ class TestSerialParallelEquivalence:
         # Verdicts fold in item order on both paths.
         assert s_recs == p_recs
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_parallel_run_is_deterministic(self, tmp_path, monkeypatch):
         _stub_execute(monkeypatch, {"f1", "f3"})
         snaps = []
@@ -171,6 +172,7 @@ class TestSerialParallelEquivalence:
 
 
 class TestBudgetStop:
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_exhausted_budget_dispatches_nothing_parallel(
         self, tmp_path, monkeypatch,
     ):
@@ -189,6 +191,7 @@ class TestBudgetStop:
         assert calls == []
         assert all(o.status == "dark" for o in result.outcomes)
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_mid_run_trip_stops_new_dispatch_and_harvests(
         self, tmp_path, monkeypatch,
     ):
@@ -230,6 +233,7 @@ class TestFloorRefusalParallel:
     re-raised from the calling thread; a refusal is host-deterministic
     so further probe dispatch stops."""
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_refusal_records_once_then_raises(self, tmp_path, monkeypatch):
         _stub_execute_refusing(
             monkeypatch, refuse={f"f{i}" for i in range(6)},
@@ -256,6 +260,7 @@ class TestFloorRefusalParallel:
         # the workers already past the gate spend an LLM call.
         assert 1 <= len(calls) <= 4
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_prior_verdicts_fold_before_the_refusal(
         self, tmp_path, monkeypatch,
     ):

@@ -180,6 +180,7 @@ def test_batch_refusal_reaches_owner(tmp_path, monkeypatch):
     assert caught.value is refusal and calls == [True]
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_ordinary_review_error_stays_per_task(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError('owned ordinary task error')

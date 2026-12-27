@@ -240,6 +240,7 @@ class TestDarkVerificationFloorRefusal:
             )
         assert not (tmp_path / "dark-verify-results.json").exists()
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_matched_prediction_remains_recorded_without_promotion(self, tmp_path):
         """Positive control: the arm sits around the real
         execute_witness without disturbing the confirm path."""
@@ -261,6 +262,7 @@ class TestDarkVerificationFloorRefusal:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
 def test_native_witness_genuine_floor_refusal_maps(tmp_path, monkeypatch):
     """Force the environmental userns-less shape (the B1 population:

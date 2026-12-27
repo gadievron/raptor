@@ -557,6 +557,7 @@ class TestPythonHandlerAnalyzer:
         assert len(handlers) == 1
         assert handlers[0].enclosing_function == "f"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_parser_depth_refusal_never_fabricates_a_handler(self, monkeypatch):
         from core.audit import fail_open_lang, fail_open_verify
 

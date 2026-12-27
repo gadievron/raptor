@@ -686,6 +686,7 @@ class TestLiveConfinement:
     prove the kwargs; this proves the substrate enforces them (a
     discarded read grant keeps every recorder green)."""
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_pack_readable_outside_denied(self, tmp_path: Path):
         import shutil
         import tempfile

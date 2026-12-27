@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from types import SimpleNamespace
 
+import pytest
+
 import core.llm.concurrency as _conc
 from core.audit.orchestrator import (
     OrchestratorConfig,
@@ -160,6 +162,7 @@ class TestSerialParallelEquivalence:
         assert by_fn["fn0"] == "finding"     # stands
         assert by_fn["fn3"] == "suspicious"  # stands
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_parallel_run_is_deterministic(self, tmp_path):
         refute = {"fn0", "fn3"}
         snaps = []
@@ -208,6 +211,7 @@ class TestRefutationCap:
             for o in res.outcomes[2:]:
                 assert "adversarial_review" not in (o.review_result or {})
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_at_the_cap_no_candidate_is_dropped(
         self, tmp_path, monkeypatch,
     ):
@@ -225,6 +229,7 @@ class TestRefutationCap:
 
 
 class TestBudgetStop:
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_mid_run_trip_stops_new_dispatch_and_harvests(self, tmp_path):
         result = _result(_mixed_outcomes(8))
 
@@ -251,6 +256,7 @@ class TestBudgetStop:
         ]
         assert len(attacked) == len(client.calls)
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_exhausted_budget_dispatches_nothing(self, tmp_path):
         import time
         client = _PerFunctionClient(set())

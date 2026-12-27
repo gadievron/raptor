@@ -16,6 +16,8 @@ from typing import Any
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+import pytest
+
 import packages.coccinelle.runner as cocci_runner
 from core.audit.cocci_prewarm import (
     LOOKAHEAD_CHUNKS,
@@ -597,6 +599,7 @@ class TestLiveSpatchParity:
     computes for the same (rule, file) — verdict, match dicts (argv
     path spelling included), rule identity, scope."""
 
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_pinned_equals_serial_sweep(self, tmp_path):
         import pytest
 
