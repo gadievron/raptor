@@ -173,8 +173,8 @@ def _collect_gcov_liveness(build_dir: Path) -> set[str]:
         return set()
 
     out = run_tool(
-        ["gcov", "-f"] + c_files, cwd=build_dir,
-        check=False, timeout=120,
+        ["gcov", "-n", "-f"] + c_files, cwd=build_dir,
+        reads=[build_dir], check=False, timeout=120,
     ).stdout
 
     live: set[str] = set()
@@ -206,7 +206,7 @@ def _enumerate_candidates(build_o0: Path) -> list[str]:
         logger.warning("zlib: %s not found; cannot enumerate candidates",
                        archive)
         return []
-    out = run_tool(["nm", str(archive)],
+    out = run_tool(["nm", str(archive)], reads=[build_o0],
                    check=False, timeout=30).stdout
     fns: set[str] = set()
     for line in out.splitlines():

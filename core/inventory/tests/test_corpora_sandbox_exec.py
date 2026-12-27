@@ -254,28 +254,71 @@ class TestRunBuildStep:
 
 
 class TestRunTool:
-    def test_routes_through_run_trusted(self, tmp_path, monkeypatch):
+    def test_runs_read_restricted_without_network(self, tmp_path, monkeypatch):
         rec = _Recorder()
-        monkeypatch.setattr(sandbox_mod, "run_trusted", rec)
+        monkeypatch.setattr(sandbox_mod, "run", rec)
+        archive = tmp_path / "lib.a"
+        archive.write_bytes(b"")
         out = _sandbox_exec.run_tool(
-            ["nm", "lib.a"], cwd=tmp_path, timeout=5, check=False)
+            ["nm", "lib.a"], reads=[archive], cwd=tmp_path, timeout=5, check=False)
         cmd, kwargs = rec.calls[0]
         assert cmd == ["nm", "lib.a"]
         assert kwargs["cwd"] == str(tmp_path)
+        assert kwargs["restrict_reads"] is True
+        assert kwargs["block_network"] is True
+        assert kwargs["readable_paths"] == [str(archive)]
+        assert "output" not in kwargs and "writable_paths" not in kwargs
         assert out.stdout == "out"
+
+    def test_reads_must_be_declared(self):
+        with pytest.raises(TypeError, match="reads"):
+            _sandbox_exec.run_tool(["nm", "lib.a"], timeout=5)
+
+    def test_linked_missing_and_relative_reads_are_refused(
+            self, tmp_path, monkeypatch):
+        rec = _Recorder()
+        monkeypatch.setattr(sandbox_mod, "run", rec)
+        monkeypatch.chdir(tmp_path)
+        real = tmp_path / "operator-file"
+        real.write_text("x")
+        link = tmp_path / "artifact"
+        link.symlink_to(real)
+        for path, error in ((link, ValueError), (Path("operator-file"), ValueError),
+                            (tmp_path / "absent", FileNotFoundError)):
+            with pytest.raises(error):
+                _sandbox_exec.run_tool(["nm"], reads=[path], timeout=5)
+        assert rec.calls == []
 
     def test_input_text_forwarded(self, monkeypatch):
         rec = _Recorder()
-        monkeypatch.setattr(sandbox_mod, "run_trusted", rec)
+        monkeypatch.setattr(sandbox_mod, "run", rec)
         _sandbox_exec.run_tool(
-            ["c++filt"], timeout=5, check=False, input_text="_ZN3foo")
+            ["c++filt"], reads=(), timeout=5, check=False, input_text="_ZN3foo")
         assert rec.calls[0][1]["input"] == "_ZN3foo"
 
     def test_nonzero_exit_raises_when_checked(self, monkeypatch):
         rec = _Recorder(returncode=1)
-        monkeypatch.setattr(sandbox_mod, "run_trusted", rec)
+        monkeypatch.setattr(sandbox_mod, "run", rec)
         with pytest.raises(subprocess.CalledProcessError):
-            _sandbox_exec.run_tool(["gcov"], timeout=5)
+            _sandbox_exec.run_tool(["gcov"], reads=(), timeout=5)
+
+    def test_ignored_nonzero_exit_is_logged(self, monkeypatch, caplog):
+        monkeypatch.setattr(sandbox_mod, "run", _Recorder(returncode=1))
+        with caplog.at_level("WARNING", logger=_sandbox_exec.__name__):
+            _sandbox_exec.run_tool(["gcov"], reads=(), timeout=5, check=False)
+        assert "gcov exited with rc=1" in caplog.text
+
+    def test_staged_output_publishes_only_on_success(self, tmp_path):
+        final = tmp_path / "merged.profdata"
+        with pytest.raises(RuntimeError), _sandbox_exec.staged_output(final) as staged:
+            staged.write_text("partial")
+            raise RuntimeError("tool failed")
+        assert list(tmp_path.iterdir()) == []
+        with _sandbox_exec.staged_output(final) as staged:
+            assert staged.parent.parent == tmp_path
+            staged.write_text("merged")
+        assert final.read_text() == "merged"
+        assert list(tmp_path.iterdir()) == [final]
 
 
 class TestDriverAdoption:

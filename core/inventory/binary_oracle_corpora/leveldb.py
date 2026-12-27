@@ -30,6 +30,7 @@ from core.inventory.binary_oracle_corpora._cache import prepared_corpus
 from core.inventory.binary_oracle_corpora._sandbox_exec import (
     run_build_step,
     run_tool,
+    staged_output,
 )
 
 from .snappy import (
@@ -173,11 +174,12 @@ def _build_and_run(sha_dir: Path, build_dir: Path, profdata: Path) -> None:
         raise RuntimeError(msg)
 
     profdata_tool = _resolve(_LLVM_PROFDATA_CANDIDATES)
-    run_tool(
-        [profdata_tool, "merge", "-sparse", *(str(p) for p in profraw),
-         "-o", str(profdata)],
-        timeout=120,
-    )
+    with staged_output(profdata) as staged:
+        run_tool(
+            [profdata_tool, "merge", "-sparse", *(str(p) for p in profraw),
+             "-o", str(staged)],
+            reads=profraw, output=staged.parent, timeout=120,
+        )
 
 
 
@@ -237,7 +239,7 @@ def _liveness_from_llvm_cov(
     cov_tool = _resolve(_LLVM_COV_CANDIDATES)
     proc = run_tool(
         [cov_tool, "export", f"--instr-profile={profdata}", str(binary)],
-        check=False, timeout=120,
+        reads=[binary, profdata], check=False, timeout=120,
     )
     if proc.returncode != 0 or not proc.stdout:
         logger.warning("leveldb: llvm-cov export failed: %s",

@@ -46,6 +46,7 @@ from core.inventory.binary_oracle_corpora._cache import prepared_corpus
 from core.inventory.binary_oracle_corpora._sandbox_exec import (
     run_build_step,
     run_tool,
+    staged_output,
 )
 
 from .snappy import (
@@ -99,6 +100,16 @@ def _rust_profdata_candidates() -> tuple[str, ...]:
         if os.path.isfile(sysroot_tool):
             return (sysroot_tool, *_LLVM_PROFDATA_CANDIDATES)
     return _LLVM_PROFDATA_CANDIDATES
+
+
+def _rust_tool_paths(tool: str) -> list[Path]:
+    """The Rust sysroot when *tool* comes from it, else nothing.
+
+    rustup keeps the sysroot under the operator's home. Its LLVM tools
+    load libLLVM from there, so the bin directory alone is not enough.
+    """
+    # Only sysroot candidates are paths: <sysroot>/lib/rustlib/<host>/bin/<tool>
+    return [Path(tool).parents[4]] if os.path.isabs(tool) else []
 
 
 def _rust_cov_candidates() -> tuple[str, ...]:
@@ -319,11 +330,13 @@ def _build_and_run(tag_dir: Path, target_dir: Path, profdata: Path) -> None:
         raise RuntimeError(msg)
 
     profdata_tool = _resolve(_rust_profdata_candidates())
-    run_tool(
-        [profdata_tool, "merge", "-sparse", *(str(p) for p in profraw),
-         "-o", str(profdata)],
-        timeout=120,
-    )
+    with staged_output(profdata) as staged:
+        run_tool(
+            [profdata_tool, "merge", "-sparse", *(str(p) for p in profraw),
+             "-o", str(staged)],
+            reads=profraw, output=staged.parent,
+            tool_paths=_rust_tool_paths(profdata_tool), timeout=120,
+        )
 
 
 
@@ -349,10 +362,11 @@ def _build_demangle_map(binary: Path) -> dict[str, str]:
     handles v0, so we prefer the nm-derived map. Returns ``{}`` if
     nm fails."""
     out_mangled = run_tool(
-        ["nm", str(binary)], check=False, timeout=60,
+        ["nm", str(binary)], reads=[binary], check=False, timeout=60,
     ).stdout
     out_demangled = run_tool(
-        ["nm", "--demangle", str(binary)], check=False, timeout=60,
+        ["nm", "--demangle", str(binary)], reads=[binary],
+        check=False, timeout=60,
     ).stdout
     mangled = [line.split(None, 2) for line in out_mangled.splitlines()
                if line.strip()]
@@ -374,6 +388,7 @@ def _liveness_from_llvm_cov(
     cov_tool = _resolve(_rust_cov_candidates())
     proc = run_tool(
         [cov_tool, "export", f"--instr-profile={profdata}", str(binary)],
+        reads=[binary, profdata], tool_paths=_rust_tool_paths(cov_tool),
         check=False, timeout=300,
     )
     if proc.returncode != 0 or not proc.stdout:
@@ -405,7 +420,7 @@ def _liveness_from_llvm_cov(
         if demangled is None:
             try:
                 proc = run_tool(
-                    ["c++filt"], input_text=mangled,
+                    ["c++filt"], reads=(), input_text=mangled,
                     check=False, timeout=5,
                 )
                 demangled = proc.stdout.strip() or mangled

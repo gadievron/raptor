@@ -216,8 +216,8 @@ def _collect_gcov_liveness(build_dir: Path) -> set[str]:
     for gcda in build_dir.rglob("*.gcda"):
         gcda_dir = gcda.parent
         out = run_tool(
-            ["gcov", "-f", gcda.name], cwd=gcda_dir,
-            check=False, timeout=60,
+            ["gcov", "-n", "-f", gcda.name], cwd=gcda_dir,
+            reads=[build_dir], check=False, timeout=60,
         ).stdout
         current = None
         for line in out.splitlines():
@@ -244,7 +244,8 @@ def _enumerate_candidates(build_o0: Path) -> list[str]:
         logger.warning("zstd_holdout: %s missing", archive)
         return []
     out = run_tool(
-        ["nm", str(archive)], check=False, timeout=30,
+        ["nm", str(archive)], reads=[build_o0],
+        check=False, timeout=30,
     ).stdout
     fns: set[str] = set()
     for line in out.splitlines():
