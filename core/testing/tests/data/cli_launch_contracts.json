@@ -35,8 +35,7 @@
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "fa539bc8ce2e31a16b4de9ca80e0694c25e92941e46f83750aeaa2c71c382dbc",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
-    ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
-    ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
+    ".github/scripts/tests/test_ci_publish_scope.py": "6dff3ca8c5603346a35edde29e9c14ca5189c575ed87bac0029bbc56604b08f5",
     ".github/scripts/tests/test_update_published_image_docs.py": "98a04f0503c8a18fc89d9fc34556389cfb246560f02fbb53e84c143110e0a1d7",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
@@ -3469,7 +3468,7 @@
       "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_real_workflow_command_bounds_large_argv_and_preserves_failure: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "_registry_step",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3477,7 +3476,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "_registry_step",
       "signature": "4ebc35e511f24c7673a08712b69feb2dccd42c2cac6fec3c0338fb5c434b03f6",
       "count": 1,
@@ -3485,7 +3484,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "registry_git",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3493,7 +3492,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "registry_git",
       "signature": "22ed482f619f559c7d7b0e60c56a711e0470e7dddbfc6112f33ce361589b8d14",
       "count": 1,
@@ -3501,7 +3500,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "registry_git",
       "signature": "53098c0b1628e7fc798ccd1d268226277848aba3b43f15c265c42f034301fe4d",
       "count": 1,
@@ -3509,7 +3508,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "registry_git",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3517,7 +3516,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_current_snapshot_types_must_match_census",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3525,7 +3524,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_current_snapshot_types_must_match_census",
       "signature": "4c244c5036f044038cf155c339b5434e2f9d776490488855fa6fed836cb0717e",
       "count": 1,
@@ -3533,7 +3532,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_current_snapshot_types_must_match_census",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3541,7 +3540,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_current_snapshot_types_must_match_census",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3549,7 +3548,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_duplicate_registry_keys_require_full",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3557,7 +3556,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_duplicate_registry_keys_require_full",
       "signature": "550bfd69438a795e77ce387bc3aa9bb69b8826f6f9f5ddc9405eca228c3ded7b",
       "count": 1,
@@ -3565,7 +3564,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_duplicate_registry_keys_require_full",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3573,7 +3572,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_duplicate_registry_keys_require_full",
       "signature": "911a4ba7286adc424c2da16321a29c07e63e63e6bca618249e680f81be0a45c4",
       "count": 1,
@@ -3581,7 +3580,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_historical_registry_uses_current_utf8_text_contract",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3589,7 +3588,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_historical_registry_uses_current_utf8_text_contract",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3597,7 +3596,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_historical_registry_uses_current_utf8_text_contract",
       "signature": "973745be43cb4a258a02d6250da5bcd27c3df26dece6dea6d6d8063c533e3ddf",
       "count": 1,
@@ -3605,7 +3604,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_historical_registry_uses_current_utf8_text_contract",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3613,7 +3612,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_malformed_historical_selector_requires_full",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3621,7 +3620,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_malformed_historical_selector_requires_full",
       "signature": "22b8d24d331884d0c25ef09c4b3d80237246544346d2cac1ca25c178fda088e8",
       "count": 1,
@@ -3629,7 +3628,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_malformed_historical_selector_requires_full",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3637,7 +3636,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_malformed_historical_selector_requires_full",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3645,7 +3644,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 4,
@@ -3653,7 +3652,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "502bb3bdd362a45d6ba3397c2962618209745808318e1541c96587478f6aed91",
       "count": 1,
@@ -3661,7 +3660,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "53098c0b1628e7fc798ccd1d268226277848aba3b43f15c265c42f034301fe4d",
       "count": 1,
@@ -3669,7 +3668,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3677,7 +3676,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "89d658056e52dd178899a2add04864cf730e8249697950d9f87629c80c9353de",
       "count": 1,
@@ -3685,7 +3684,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "cb5132a1bd80b9bf7dc5fb9e5cf1029cbcd2c45f84b8a34cc002add313c5f670",
       "count": 1,
@@ -3693,7 +3692,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "eac72d3e170489376ac2c5065736273bcb53562e81ead1a98eeff845e54b2d57",
       "count": 1,
@@ -3701,7 +3700,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_cell_only_git_diff_keeps_other_platform_idle",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3709,7 +3708,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_delta_unions_normal_source_selection",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3717,7 +3716,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_delta_uses_comparison_base_not_previous_commit",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3725,7 +3724,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_delta_uses_comparison_base_not_previous_commit",
       "signature": "bdaf206ab9202fe6ee39b923a9c14f7efb142bf14eed92fa5fba1949c3db6533",
       "count": 1,
@@ -3733,7 +3732,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_delta_uses_comparison_base_not_previous_commit",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3741,7 +3740,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_formatting_only_needs_no_platform_runner",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3749,7 +3748,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_narrowing_cannot_override_full_fallbacks",
       "signature": "3df2093abf2396b777fa0d7d534893142e53c11368baf3613c1cfc212722e3e9",
       "count": 1,
@@ -3757,7 +3756,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_narrowing_cannot_override_full_fallbacks",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3765,7 +3764,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_narrowing_cannot_override_full_fallbacks",
       "signature": "ba132661f28f5ab1c8bf439820f1e42d7842a30be46cfb4640b368f6dae77a75",
       "count": 1,
@@ -3773,7 +3772,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_narrowing_cannot_override_full_fallbacks",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3781,7 +3780,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_policy_changes_still_run_full_without_manual_opt_in",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3789,7 +3788,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3797,7 +3796,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3805,7 +3804,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
       "signature": "6d6a3f6ea2db76d0d7009f43d59bee37f9a2ee2c47602d388abd2f3a3ee00ffe",
       "count": 1,
@@ -3813,7 +3812,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_retirement_with_deleted_external_test_keeps_full",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3821,7 +3820,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3829,7 +3828,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3837,7 +3836,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
       "signature": "84d9ccf3fd3b3b3faf0b2a95acae2118fa7f818d06f524baf62f3ef912a10432",
       "count": 1,
@@ -3845,7 +3844,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_retired_old_selector_need_not_exist_in_current_tree",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -3853,7 +3852,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
       "signature": "100a56a354f00eb0db8e2ed49950f82d73ed2d92a50b40507d5d2982fbc595c6",
       "count": 1,
@@ -3861,7 +3860,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
       "signature": "3a36d43deb81dbf019a385047a958464c575f083991f307185d104db7406939b",
       "count": 1,
@@ -3869,7 +3868,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
       "signature": "5cd20bbe5f2b8760282c193833a52cf980ce410b8c39384f1a01afb4d06b9650",
       "count": 1,
@@ -3877,7 +3876,7 @@
       "purpose": "Registry comparison controls build owned scratch Git repositories and delegate to reviewed init_scratch_repo/git_run/base_registry/_registry_step helpers. Current/base snapshots, malformed inputs and conservative full fallbacks are tested; these are local Git metadata probes, not standalone RAPTOR startup."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unavailable_or_invalid_old_registry_keeps_full_selection",
       "signature": "d07cea539deafc6788ac537a33e10dcb6fd1eab0b7e301c4715c77c6a6d9ea8e",
       "count": 1,
@@ -54557,7 +54556,7 @@
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_event_diff_and_output_append: Existing injected changed-path callback preserves exact repository/base arguments and appends the original complete scope-output fields; no Git producer is executed by this fixture. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "_registry_step",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54565,7 +54564,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:_registry_step: Existing owned scratch Git registry mutation/commit helper calls the selector with the original merge-group base; retain platform/count/fallback assertions and original Git factories, without a standalone claim. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_absent_optional_summary_keeps_selection",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54573,7 +54572,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_absent_optional_summary_keeps_selection: Existing owned registry/change fixture preserves required selection output when the optional summary is absent; the original summary callback must not open. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_cli_always_runs_census_but_skips_unrelated_platform_work",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54581,7 +54580,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_cli_always_runs_census_but_skips_unrelated_platform_work: Existing owned wrapper registry and injected unrelated change retain registration validation before emitting no platform work; no wrapper/native case runs. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_merge_queue_scopes_complete_git_group",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54589,7 +54588,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_merge_queue_scopes_complete_git_group: Existing scratch Git merge-group history retains the complete base range, both platform selections and full-fallback rules; original Git helpers and assertions remain required, with no platform/native case execution by selection. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_metadata_and_blob_reads_share_one_deadline",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54597,7 +54596,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_metadata_and_blob_reads_share_one_deadline: Existing private subprocess recorder and monotonic clock prove one shared metadata/blob deadline and refuse a content read after expiry; no Git process is supplied by the recorder. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_new_unregistered_caller_fails_before_any_skipping",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54605,7 +54604,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_new_unregistered_caller_fails_before_any_skipping: Existing synthetic unregistered wrapper source must refuse before changed-path selection; the injected lookup fails if reached and no wrapper/native case runs. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_optional_summary_io_cannot_fail_published_selection",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54613,7 +54612,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_optional_summary_io_cannot_fail_published_selection: Existing owned registry, injected changes and failing summary sink retain already-published selection through ordinary open/write/close I/O failures. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_optional_summary_preserves_protected_stops",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54621,7 +54620,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_optional_summary_preserves_protected_stops: Existing owned selector fixture preserves protected summary exception identity and the required selection output; no wrapper/native case executes. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_oversized_registry_blob_is_rejected_before_content_capture",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54629,7 +54628,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_oversized_registry_blob_is_rejected_before_content_capture: Existing subprocess recorder supplies object metadata only and asserts the original two-MiB blob limit before any content request; the recorder is not a Git/native admission receipt. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_blob_read_uses_admitted_object_id",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54637,7 +54636,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_registry_blob_read_uses_admitted_object_id: Existing metadata/content recorder retains exact object-id, blob type/size, captured output and timeout checks before the content read; this is owned Git-object data, not a native resource grant. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_registry_history_read_failures_are_unavailable",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54645,7 +54644,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_registry_history_read_failures_are_unavailable: Existing private subprocess replacement injects spawn/timeout/status failure and preserves unavailable-history fallback; no real Git command is supplied. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_required_selection_output_failure_remains_fatal",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54653,7 +54652,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_required_selection_output_failure_remains_fatal: Existing owned selector fixture preserves required-output exception identity and refuses to proceed to the optional summary after that failure. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_scheduled_and_manual_runs_ignore_diff_base",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54661,7 +54660,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_scheduled_and_manual_runs_ignore_diff_base: Existing deliberate full-run controls forbid Git change lookup and retain both platform/full-family selections; no platform/native cases execute. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_selection_summary_escapes_changed_paths",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54669,7 +54668,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_selection_summary_escapes_changed_paths: Existing injected changed path and owned summary/output files retain exact selection and inert HTML escaping; no target or wrapper code executes. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_summary_close_io_cannot_replace_protected_write_stop",
       "signature": "30307312addb2b798cbf4cb2816b8b71252fc6e415ba29e58b76bdef04c0c2c4",
       "count": 1,
@@ -54677,7 +54676,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_summary_close_io_cannot_replace_protected_write_stop: Existing owned summary callbacks preserve the protected write exception over ordinary close failure and retain exactly one close attempt and already-published selection. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unreadable_registry_payload_is_unavailable",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54685,7 +54684,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_unreadable_registry_payload_is_unavailable: Existing private metadata/content recorder preserves object-id, bounded size, captured output and deadline checks while malformed registry payload remains unavailable. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unverified_blob_metadata_never_reads_contents",
       "signature": "9c4c9fabe1f225a5749126c49c62bf15fa5a6ffa911ca8796766561679cf3b18",
       "count": 1,
@@ -54693,7 +54692,7 @@
       "purpose": ".github/scripts/tests/test_sandbox_wrapper_scope.py:test_unverified_blob_metadata_never_reads_contents: Existing private subprocess recorder retains the refusal to capture blob contents before original object metadata verification; no real Git command is supplied. Exact added call: scope.base_registry(tmp_path, 'a' * 40). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_sandbox_wrapper_scope.py",
+      "path": ".github/scripts/tests/test_ci_publish_scope.py",
       "scope": "test_unverified_registry_base_never_runs_git",
       "signature": "f09edf262b9100eb69cb7bd4bfbb1c61fb47394980aa8a9d703a535189939d84",
       "count": 1,
