@@ -107,6 +107,7 @@ def test_quick_investigation_does_not_claim_xref_analysis(tmp_path: Path) -> Non
     assert "Deep analysis ran for no architecture" not in report
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_string_anchor_leads_ranked_with_structural_language(tmp_path: Path) -> None:
     """String-anchor leads flow map -> context map -> investigation as
     review leads with structural-inference language — a likely
@@ -153,6 +154,7 @@ def test_string_anchor_leads_ranked_with_structural_language(tmp_path: Path) -> 
     assert "fcn.parse" in report
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_string_anchor_markdown_renders_inert(tmp_path: Path) -> None:
     """Anchor names and sample strings are hostile-binary content
     containing PRINTABLE markdown metacharacters: backticks must not
@@ -186,6 +188,7 @@ def test_string_anchor_markdown_renders_inert(tmp_path: Path) -> None:
     assert "fcn." in report                # the lead itself is still shown
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_report_says_skipped_when_anchor_pass_disabled(tmp_path: Path) -> None:
     """A skipped anchor pass must not be indistinguishable from
     'ran and found nothing' in the analysis report."""

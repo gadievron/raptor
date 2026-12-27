@@ -218,6 +218,7 @@ def sufficiency_verdicts(source):
     return [r for group in results for r in group]
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_facts_decide_the_copy_length_sufficiency_verdict():
     pytest.importorskip('z3')
     # An unsigned length under a strict upper bound within capacity is a
@@ -245,6 +246,7 @@ def test_facts_decide_the_copy_length_sufficiency_verdict():
     assert any(value < 0 for value in signed[0].witness.values())
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_underived_signedness_never_mints_a_negative_witness_verdict():
     pytest.importorskip('z3')
     # The size argument's type is unknown (unknown spelling), so the

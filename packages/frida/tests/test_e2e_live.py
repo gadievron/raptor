@@ -222,6 +222,7 @@ class TestLiveE2E:
         assert "/etc/hostname" in all_paths, (
             f"expected a real decoded path, got: {all_paths}")
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_validation_bridge_full_pipeline(self, victim_binary, run_dir, api_trace_returncode):
         """Full pipeline: real events → collect_runtime_evidence → annotate."""
         rc = api_trace_returncode

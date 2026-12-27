@@ -15,6 +15,8 @@ mixed signed-variable re-reading.
 
 from unittest.mock import patch
 
+import pytest
+
 from core.audit import condition_smt
 from core.audit.condition_extraction import GuardCondition
 from core.audit.condition_smt import (
@@ -35,6 +37,7 @@ def _c(op: str, bound: int, var: str = "x") -> BoundsConstraint:
 
 
 class TestSignednessAmbiguousDemotion:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_negative_literal_dead_path_is_demoted(self):
         result = check_path_feasibility([_guard("x > 10"), _guard("x < -1")])
         assert result.feasible is None

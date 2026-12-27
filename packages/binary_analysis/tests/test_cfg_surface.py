@@ -8,6 +8,8 @@ only under ``extract_cfgs=True``, absent from default-run output.
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.binary_analysis import function_cfg
 from packages.binary_analysis.radare2_understand import (
     BinaryContextMap,
@@ -50,6 +52,7 @@ def _ctx(binary: Path, fns) -> BinaryContextMap:
 
 
 class TestExtractFunctionCfgs:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_populates_cfg_and_cyclomatic(self, tmp_path, monkeypatch):
         monkeypatch.setattr(function_cfg, "_cache_dir", lambda: tmp_path / "cache")
         binary = tmp_path / "t.bin"
@@ -68,6 +71,7 @@ class TestExtractFunctionCfgs:
         assert spin_fn.basic_block_cfg.successors(0x200) == [0x200]
         assert spin_fn.cyclomatic == 1
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_imported_functions_skipped(self, tmp_path, monkeypatch):
         monkeypatch.setattr(function_cfg, "_cache_dir", lambda: tmp_path / "cache")
         binary = tmp_path / "t.bin"
@@ -78,6 +82,7 @@ class TestExtractFunctionCfgs:
         assert imp.basic_block_cfg is None
         assert imp.cyclomatic is None
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_failure_on_one_function_is_isolated(self, tmp_path, monkeypatch):
         monkeypatch.setattr(function_cfg, "_cache_dir", lambda: tmp_path / "cache")
         binary = tmp_path / "t.bin"
@@ -98,6 +103,7 @@ class TestExtractFunctionCfgs:
         assert fns[0].cyclomatic is None
         assert fns[1].cyclomatic == 1
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_second_run_hits_cache(self, tmp_path, monkeypatch):
         monkeypatch.setattr(function_cfg, "_cache_dir", lambda: tmp_path / "cache")
         binary = tmp_path / "t.bin"
@@ -113,6 +119,7 @@ class TestExtractFunctionCfgs:
         _understand(binary)._extract_function_cfgs(_RefusingR2(), ctx2)
         assert ctx2.interesting_functions[0].cyclomatic == 1
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_empty_cfg_leaves_cyclomatic_none(self, tmp_path, monkeypatch):
         monkeypatch.setattr(function_cfg, "_cache_dir", lambda: tmp_path / "cache")
         binary = tmp_path / "t.bin"
