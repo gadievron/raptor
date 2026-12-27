@@ -219,7 +219,7 @@ def test_codeql_programmatic_failure_path_still_publishes_summary(tmp_path, monk
     agent = object.__new__(CodeQLAgent)
     agent.repo_path = tmp_path
     agent.out_dir = tmp_path / "out"
-    result = SimpleNamespace(sarif_files=[], success=False, execution_status="error", lost_languages=[],
+    result = SimpleNamespace(sarif_files=[], success=False, execution_status="error", lost_languages=[], missing_coverage="",
                              errors=["No supported languages"],
                              duration_seconds=0.01, timestamp="2026-11-06T00:00:00Z")
     monkeypatch.setattr(agent, "_run_autonomous_analysis", lambda **kwargs: result)
