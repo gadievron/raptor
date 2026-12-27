@@ -433,6 +433,9 @@ def test_partial_kernel_silence_is_inconclusive(tmp_path, other_hit):
     assert len(result.matches) == int(other_hit)
 
 
+# Loads the sweep checkpoint key, which a process that has already launched a
+# guarded child refuses.
+@pytest.mark.fresh_process
 @pytest.mark.integration
 def test_partial_scatterlist_chain_preserves_uncertainty_and_memo(tmp_path, monkeypatch):
     from core.audit.cwe_dispatch import resolve_cocci_rules_for_cwe
