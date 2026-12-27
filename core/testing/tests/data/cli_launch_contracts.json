@@ -112,7 +112,7 @@
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
-    ".github/tests/test_wsl_staleness.py": "6c5a53494d0b1d3b63e089190dd444a763e45a5929c73e12a21f3860bd0d7095",
+    ".github/tests/test_wsl_staleness.py": "fa465059e7605e3875f91add744e967b78f18ec324382e47c58c871a8ea35fb4",
     "conftest.py": "8292b69d930a04f7816e8d21550d81665b1edcdd4db10ac47f07e3732ee9de48",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "19512b591628b2001bb6b41b89b16c9fd2272b04000d1fa4248ffdd2f9738f84",
@@ -8054,14 +8054,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
-    },
-    {
-      "path": ".github/tests/test_wsl_staleness.py",
-      "scope": "",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_wsl_staleness.py:<module>: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
     },
     {
       "path": ".github/tests/test_wsl_staleness.py",

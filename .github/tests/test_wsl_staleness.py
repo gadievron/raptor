@@ -6,21 +6,32 @@ unavailable streak passes the threshold. These tests pin the streak
 classifier, the end-to-end gh-backed walk, and the workflow wiring.
 """
 from pathlib import Path
-import importlib.util
+import importlib
 import json
 import os
 import re
 import subprocess
+import sys
 
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github/scripts/check_wsl_staleness.py"
 
-spec = importlib.util.spec_from_file_location("check_wsl_staleness", SCRIPT)
-assert spec is not None and spec.loader is not None
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
+with fresh_module_tree("check_wsl_staleness"):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(SCRIPT.parent), *_original_sys_path]
+        mod = importlib.import_module("check_wsl_staleness")
+        if not isinstance(mod.__file__, str) or Path(mod.__file__).resolve() != SCRIPT:
+            raise ImportError("WSL staleness helper resolved outside script directory")
+        if (mod.__spec__ is None or not isinstance(mod.__spec__.origin, str)
+                or Path(mod.__spec__.origin).resolve() != SCRIPT):
+            raise ImportError("WSL staleness helper has an unexpected source origin")
+    finally:
+        sys.path = _original_sys_path
 
 
 # ── Classifier units ─────────────────────────────────────────────────────
