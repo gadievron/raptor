@@ -24274,9 +24274,12 @@ def _promotion_grade_receipt(receipt: str) -> bool:
     corroborates via aggregation and may not end the chain (later
     channels are exactly what aggregation needs).
     """
-    from .evidence_grade import is_verification_evidence
+    from .evidence_grade import iter_verification_receipts
 
-    return is_verification_evidence(receipt) and not _is_detection_only(receipt)
+    # Judge the role per part: a composite is not itself a rule name, so
+    # classifying it whole made the answer depend on which receipt led.
+    return any(not _is_detection_only(part)
+               for part in iter_verification_receipts(receipt))
 
 
 def _memoized_sweep_step(
