@@ -86,7 +86,7 @@
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "0b40e5184fd6713fb9a521995f9d207c71aeeeba0f426b86199b3f036afabc29",
-    "conftest.py": "d4507ab883c6f194234f9450e78e69dc815fbc2fd07d4e483d254d4fd390993b",
+    "conftest.py": "1e7bc64d73f61069555e60efcacf3e110ccb45be155df634a9cd18f815752453",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "19512b591628b2001bb6b41b89b16c9fd2272b04000d1fa4248ffdd2f9738f84",
     "core/analysis/tests/test_binary_oracle_cli.py": "1ccfd1c596e0534c6a76951516f0a74d2a11eb64910aadb9a2f97a52431a5a44",
@@ -149,7 +149,7 @@
     "core/audit/tests/test_differential_orchestration.py": "373222b561f10eafd26203693a9ae62237b0bd4a12eccf34b237c567e6945cce",
     "core/audit/tests/test_disasm_xcheck.py": "8207d1f2a18281269d4bd4d08dfd1dd510158090be2c35cf6d95d6ba1369560f",
     "core/audit/tests/test_discovery.py": "7e1339f4017493d0b44cb3d7106270e954fabef7a6c0fdd9ed6fb3b8389fbe37",
-    "core/audit/tests/test_e2e.py": "c469fdf6acf6d0a3665720aa8226497972986ca5ade7af35093500f3f01a440c",
+    "core/audit/tests/test_e2e.py": "1399facea4e704cbc38e77bee0fdc00f8e3c9239a7a8bb5761ab21ebf10973e3",
     "core/audit/tests/test_e2e_orchestrator_signals.py": "84c815355699b7b14c7fcf8c5dc4ace8fe7c64acb51583524691b93d9e0a479b",
     "core/audit/tests/test_edge_review.py": "af1bf9d03b3501f1dbc787de96b19cbbaf716cae5b63bc389d17d274e467b884",
     "core/audit/tests/test_empty_inventory_guard.py": "9bf6eb5c54ba6cc6bfbfea51a905aa5f4e2cbaeb6ca9ff17ab5e588eaa65876d",
@@ -177,7 +177,7 @@
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
-    "core/audit/tests/test_model_body_markers.py": "1a55df06c372ee1ffa7ab56b1c041d271d6046bb2c63f46792a8b91aab680ed6",
+    "core/audit/tests/test_model_body_markers.py": "ff31d5c9a7938dbd3d9c5896577b7ac237921c9279ea38265f18aa10d2552edc",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
@@ -202,8 +202,8 @@
     "core/audit/tests/test_record_g2_classifier_fallback.py": "c2ba96bb0f8d5a19c12ee0775be363f5a677232764192a05c821a96838931f5f",
     "core/audit/tests/test_record_g7_inventory.py": "a3e3466abab891d7bc4562ed5ec3e2b97a0075f68e2dfb662d8db127af665c86",
     "core/audit/tests/test_record_legacy_checklist_keys.py": "29ca70d1d8a445ce073583046a62c905a21ff64cc09439ede2da0a4e4bc2802f",
-    "core/audit/tests/test_record_namespaced_evidence_tool.py": "33bcad3697d202309291901093fd849dd90f7ef1b3bae166612060cd69b5eb7b",
-    "core/audit/tests/test_record_retraction_gate.py": "70f5d3b58d7b928b9506fdf32c902c6631e996ca17faa784cd47f4e17c908a8d",
+    "core/audit/tests/test_record_namespaced_evidence_tool.py": "ed74d235238e9ea0bdb296f916be060293b1751ec1873e3d149645b27e1f64c9",
+    "core/audit/tests/test_record_retraction_gate.py": "43026e138e1f0be420302f4b59bf203159173145c4e20d5696fd69aee7e4273c",
     "core/audit/tests/test_report_completeness.py": "65033d669958ade77e5d20da6b806ef852ca38724dcabf6bd6ed22dafb901ceb",
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
     "core/audit/tests/test_resume_checklist_gate.py": "5eb35d16666a8184319d0dc22e510ae3d7386c71858f5a39c7d64da4f9e2374a",
@@ -282,7 +282,7 @@
     "core/coverage/tests/test_journal_supersede.py": "f59d75676497bf272329586c2135a08ecb53dd2598c4a56efcb16ccb1806610e",
     "core/coverage/tests/test_migrate_journal_script.py": "5f3c69ec3212ea2e82ee9f6ea9532f0adc99e326b01f43e0846da74980c62fa2",
     "core/coverage/tests/test_reader_budgets.py": "327c5d91df2a372cc5b4bafd731f04319f01f932c3b07fd72ad61f25cfcb231f",
-    "core/coverage/tests/test_reader_fd_discipline.py": "37a7a631f39156f3fd6ca7277b466c0a4f1710f0c09af95e594c36994c5544a3",
+    "core/coverage/tests/test_reader_fd_discipline.py": "af648489ee300f8765881d8e559c0f75a7ceab5b052d574d61c6b47856b97eaf",
     "core/coverage/tests/test_record_subdir_policy.py": "d33f676882df690ac19ba9ed4e4ba4c3f4bc7a31a47708b7e0b024019ad95ccf",
     "core/coverage/tests/test_review_cli_project_dir.py": "7e9eab014bd097a75e343001fd7a4775d80c4181efa9b5a7557ed564525bb47e",
     "core/coverage/tests/test_run_attribution.py": "1972a0f523d1dd70f7b11e7f04c5db58532c4c7c57b3461f91ee482c9bb73ba4",
@@ -320,7 +320,7 @@
     "core/forensics/tests/test_bq_query.py": "da7f6c193536dcb73d17b2c2b3c2304e594227b8c45381c40bf4f70e9e6f3057",
     "core/forensics/tests/test_bq_query_cli.py": "e5b23a933dd12d06a3ca8cc0573038262aa2507974f030a90fdd92df0bebf2d7",
     "core/git/tests/conftest.py": "92a8b8d7d4702110c1524a8548f4cbfd9441eae14c2d411143e6fcc7068bac0a",
-    "core/git/tests/test_clone.py": "8f1aea31c8afd4bfb05274306387df432d20fdc69a4e34ec45f2b7c515b75916",
+    "core/git/tests/test_clone.py": "f5c928da98e169be8352adab07c54af4efdc678b2a3f288106425b8b636bf47c",
     "core/git/tests/test_clone_repo_cli.py": "02abfd4777360310f19f2d400af462f0a60652e20514d8e59b537dd7b7b9ab88",
     "core/git/tests/test_dirty.py": "e24c71d65018e5c5a6e94fdb87dc96bbdf9b4213dc0bb53ea45db637b2baab02",
     "core/hash/tests/test_startup.py": "fb3e7239c2a5ea9417132ecfd03138aebd36b96ab97779e980c2f2fba246abf1",
@@ -366,7 +366,7 @@
     "core/llm/tests/test_lazy_sdk_availability.py": "f378f3ff11c5fad838944294966aa6619c43b245d2405754a008ac31621ecdd4",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",
     "core/llm/tests/test_llm_ask_show_primary.py": "d69cd95a44e41d5030472ae7d725e7374da2582e9ea227781e45ec8a2c016cca",
-    "core/llm/tests/test_prepared_attempt_reservation.py": "d2c34c9beca54b70c31da251fec8a22560a6b64fd50902dcb405c2ac9a0bf1b1",
+    "core/llm/tests/test_prepared_attempt_reservation.py": "b6971c500ece78b8fe4c24d3831a8c1ea2fe4eb5d569932396dc44211564dbe3",
     "core/llm/tests/test_sdk_demand_compatibility.py": "32f258ddbacc0c6009b7dbef9060c53ac91b66a830dc2c1e42c8ae387ceff092",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
@@ -483,7 +483,7 @@
     "core/sandbox/tests/test_bare_run_attribution.py": "08692ac249c3e3e459093f4cf77251fabb10b4256b002c9562c809583b7d1b2e",
     "core/sandbox/tests/test_calibrate_binary_io.py": "58fac48ef0fa98883b9e0f607d91bfa2fe9f8a487409ae138776e061c6dd94a4",
     "core/sandbox/tests/test_calibrate_cache_io.py": "7ece4aa537fe6da591c39d3a8c13b7303437d5bb2d43adf9ec984767b3f7aa14",
-    "core/sandbox/tests/test_calibrate_cli.py": "4739edfd2a71e129a3497387f76bd66f7608c56cfdbe88352b412e3a21e8833d",
+    "core/sandbox/tests/test_calibrate_cli.py": "dadef31825471fcec523e212ba7e35eca8c74ac4d28b691d078660bf39868603",
     "core/sandbox/tests/test_capture_argument_conflicts.py": "80e82dd1b8439301b88775c75902e59b360010e9f8f9ee02e9d1e1c4847194f1",
     "core/sandbox/tests/test_child_isolation_matrix.py": "ee090d5ba48776388c2563871ab4982430143d623d9a1972369ac0f2dc72b50f",
     "core/sandbox/tests/test_cleanup_stub_boundary.py": "d172a7aa8b99ef297827987dda70152803b66ac1eaf8f42815191693d288df52",
@@ -536,7 +536,7 @@
     "core/sandbox/tests/test_macos_descendant_sweep.py": "50958cf011ed8672a0b28055f784818b2c35ebc108c60d4e69b86ad6ee5375af",
     "core/sandbox/tests/test_macos_grant_pinning.py": "ce583c38f1b6cba9e079bc013be7d9093236f98cdbef6f3d1f236dbd0a44c142",
     "core/sandbox/tests/test_macos_spawn.py": "bf347aeaa9034a5bf1dd6bdbbaa0dd878d423a9b548f7f29d305edd464a168bc",
-    "core/sandbox/tests/test_macos_text_io.py": "2e426a96ea90ec150bfbfb2ab48ed04cc6943fefa2a2b297a5a481ca6e2de76c",
+    "core/sandbox/tests/test_macos_text_io.py": "a042c678745aedacd08eee410d0c9a1fbb5e6842ed650139a5b7a7eb30f80904",
     "core/sandbox/tests/test_missing_tool_resolution.py": "0e3d0a193c57e8d1f5d7c64c7b1298fce9186bf747a8a3adfc828f30de07aa64",
     "core/sandbox/tests/test_native_pass_fds.py": "51d3c7a800fb71171670e44e0b943bb69e6f360e28b854c913f18d1118270fdb",
     "core/sandbox/tests/test_network_probe_exec_path.py": "e7b092736c7271443ba92b948c1777a8140604598505b2cdb2b53759eb8ced71",
@@ -561,8 +561,8 @@
     "core/sandbox/tests/test_run_sandboxed_args.py": "d061fd7126190cac4468919e03a86bd1f1efc21e9326e4566929bac52adbe3cb",
     "core/sandbox/tests/test_run_sandboxed_display_lanes.py": "c57543e8ac47b19d2f726f6cc5319b4cd22c1a9eb2518a033ff4c47ec7947478",
     "core/sandbox/tests/test_run_sandboxed_timeout.py": "2e2f71e591981af3dd738490531af5fc02e90e606a61a2ba175fb95f29990c66",
-    "core/sandbox/tests/test_sandbox.py": "aeac4f1ec847663caeef65ea1517bfde5a4b0d2267e45ac6b99ab897a2894966",
-    "core/sandbox/tests/test_sandbox_attack_scenarios.py": "8634b760f32a9ff60c288097ff3f0582129566c842c6beaebebd183dff4703db",
+    "core/sandbox/tests/test_sandbox.py": "ac0423c537229a33f46bbe72406dd73919579961c5737f608aff7199f0630771",
+    "core/sandbox/tests/test_sandbox_attack_scenarios.py": "4f440d53ab658140ade95d26b42d0b7548a8023057f78eea7c3d52203ae1557c",
     "core/sandbox/tests/test_scan_preflight.py": "da09f80672b41f8334f04529de6094243a5c2733b0c5739679c7c673f84a0511",
     "core/sandbox/tests/test_seatbelt.py": "1c81b6a4685b2e452bda4be3ef8afa1ff093c6c63487211870d239bd7eff740d",
     "core/sandbox/tests/test_seatbelt_audit_parse.py": "d27572b33418ff8f1284a6b5564b16c6f557db5a7807e02f5a98fa7e6976c29f",
@@ -583,7 +583,7 @@
     "core/sandbox/tests/test_stack_limits.py": "452f1952967a2f6292b37277503fc3bcd4a498edb27bdceec17d423821498695",
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
-    "core/sandbox/tests/test_stdio_capabilities.py": "b566c710ee4a7f655a1d13b3574f79d8d7d924e13d9aefbc0b92d16558d18c62",
+    "core/sandbox/tests/test_stdio_capabilities.py": "899000d2c063a84a3ca6feacb389b15406d1b25d3ff6d5045a5ebc7f8f5b8766",
     "core/sandbox/tests/test_supervised.py": "d10697d7604963e489f40e3c751a43f681d6d08f9a7f81b2340eb77955c3ed7e",
     "core/sandbox/tests/test_supervised_invariants.py": "38a567343586acd87c4202a520e47105145e0248dac18f703b2eb47eb5218c56",
     "core/sandbox/tests/test_supervised_scan_churn_live.py": "dc9f9ada1743076ad1da238207527ea4a3e8f79cae58a291258814aef0689d45",
@@ -592,8 +592,8 @@
     "core/sandbox/tests/test_sysv_ipc_deny.py": "cf62e72ae9aa7fd400a3084b57c42f50a919947ccf0c0544a50ab6c7eab07e7e",
     "core/sandbox/tests/test_teardown_first_dispatch.py": "317cd42ef6c3b86da2018417f135d50075e43dc3abd5adb4955d8858605010a0",
     "core/sandbox/tests/test_teardown_first_lifecycle.py": "db12b9d2be91586557d89500d8b3f0c5ee01502cebdd00f6c4d3bc3ba6720e8b",
-    "core/sandbox/tests/test_telemetry_mac_io.py": "acece41dfdad7c987db1bf1ae5e9a8d62dab3ab7dfe49f72591c6f5a21d19a7e",
-    "core/sandbox/tests/test_telemetry_marker_io.py": "baba5aef2b4df59812218233c516227194a638d2575d2efef6aeb07b6e72550c",
+    "core/sandbox/tests/test_telemetry_mac_io.py": "52d6f4eca5640aefc1231ad60d7155f92299561116e4cc856f68dfde023403e0",
+    "core/sandbox/tests/test_telemetry_marker_io.py": "058adf7cfc7aa111f3b3f2065f24fa946527730f1d460a90e427753215f219a0",
     "core/sandbox/tests/test_timeout_snapshot_encoding.py": "519828b5506fe0ccbf90a82e500cd0e02ad4906345ecc23715816df4728c4840",
     "core/sandbox/tests/test_tracer.py": "4cb85c6c71c49b5b562ea11d451ce905cdf286ada7c3057bf33f8d8d2c298dcc",
     "core/sandbox/tests/test_tracer_startup_identity.py": "08c66dcde1136a025efa43ce2849cb1b79ef5c90d6955d96f927d02b687ee0e9",
@@ -816,7 +816,7 @@
     "core/testing/tests/test_process_state_guards.py": "ae93ce7fe0936171f470a4c3d436a744462a33756e85e257f231046e478af5e8",
     "core/testing/tests/test_process_wait_interrupt.py": "bf8254d50f5bb7ab5732c7840a63b9af61ddf8ab7cb7284c26fe0c66511173dc",
     "core/testing/tests/test_project_case_setup_ownership.py": "fac035183923a20e31dbc88877d7766ff1b3d1b09760655f122c771758b88bd7",
-    "core/testing/tests/test_project_key_thread_ownership.py": "1a785f79b12068f23b3d7b75ec2fb919b289f691de22573cc8e2990475bc8e6b",
+    "core/testing/tests/test_project_key_thread_ownership.py": "4c2c93c00c883a5f6d5ad29b6847fc0c0a1f8d5a91f29353f09251c5aa6cf600",
     "core/testing/tests/test_project_pin_worker_ownership.py": "f99a1c3152557968879cd805e471cb3e31af4bee3765af57d2fd766fae30283f",
     "core/testing/tests/test_prompt_cache_worker_ownership.py": "e80ca310fa97510fd7752903ec8a010124cb6e1a649165a2950ff1d1030cba0f",
     "core/testing/tests/test_proxy_scope_ownership.py": "92f75d22437e479c9d95a3b2ebd25e593c3f182e404a0fd8d518bdf5dbf62d9a",
@@ -860,7 +860,7 @@
     "core/testing/tests/test_startup_cleanup.py": "0ae53e5040bf6e77d673ed5caee1643b2bf948542cf3e6dd31d379735c187164",
     "core/testing/tests/test_state_pin_alias_ownership.py": "3db508421737d928acf0fdba50de2e81b2e9c001c65b82e3b935905b16e1941b",
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
-    "core/testing/tests/test_storage_thread_ownership.py": "2ea4f4fce675b3b9569e101a723901a625d968e416985715d2a158ff2c911006",
+    "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py": "3c91d2d664a4732106d2c816248686529e4f12207db748a2580c9a2cae6d08cf",
     "core/testing/tests/test_stream_pair_observer_setup_ownership.py": "922c34bf3c3c8d3cdf6ad9be662bf52c73232fc9665777684d6fe951b8594f95",
     "core/testing/tests/test_summary_fifo_worker_ownership.py": "dad03e07e569f63ac0e5046eb93ecb3bd9634837e4caf3a0b8b947dc5f3920d4",
@@ -1037,7 +1037,7 @@
     "packages/code_understanding/tests/test_understand_resume.py": "d8e68740f54d176d3659cf5af691770fc371c8bef70ff8e13b605161b6282a8e",
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
     "packages/codeql/tests/test_buildless_mode.py": "c19076cc2e0d4ddb8c4e139f3939eb93014eb85691acbba00669036d158d22ea",
-    "packages/codeql/tests/test_curated_queries.py": "3dcfc6109ad850ed35ffbf54b07b3296c6c0618d3dbc680cc4e7855ff7228ceb",
+    "packages/codeql/tests/test_curated_queries.py": "1a059a6ea8b202cc66e213b881e67dfebc754fe4438b836e6b6b8c33182948d8",
     "packages/codeql/tests/test_database_manager.py": "b2aff1d17b8710bb4431e3bc862b2db6e349761e0138e7f9eb1f99603f96bd6b",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_first_use_install.py": "44ddab98974e6feaf8d83cb44d7821c4775ab2d32611f9de33c0aa529d49d19e",
@@ -1045,7 +1045,7 @@
     "packages/codeql/tests/test_iris_pack_killswitch.py": "dd4fd60b3f054594b8d021cf688315a8f90238c4089e9dc2e6c6d3834a3d4c63",
     "packages/codeql/tests/test_language_detector.py": "e03c9b3d1ab71e3fa5b3352c135462cea2eae898ccc40f3e3e9c46a631407ab8",
     "packages/codeql/tests/test_learned_models_pass.py": "ce787ef8fe37c51724157a6690219d843ac8915e413ee703e0e4472bc11ec7b8",
-    "packages/codeql/tests/test_offline.py": "8c85c9f8f5ed467735271f5a0eefd1e647272756366b8bc3e11d7689928fa028",
+    "packages/codeql/tests/test_offline.py": "925fdf7ea38066a8bbb2b5690900fa69d3621bf6cbc67a2bd5464e5582ae8315",
     "packages/codeql/tests/test_query_selection_reuse.py": "e2440fdd919e307c3139465af1f57ea77f98a64ec8dd2fee4c107ca6fb52fe6e",
     "packages/codeql/tests/test_taint_mad_pass.py": "26795ba5a15b8950c0557614aed9851025caf2eed82cbfb780168d2b5974e005",
     "packages/codeql/tests/test_temp_env.py": "18ab85ca213f93460c3fb24933ca22bf0c3073665897530a690e0527a1c61316",
@@ -1274,7 +1274,7 @@
     "packages/static-analysis/tests/test_resolve_baseline_packs.py": "24cc8e302504027526b1ea2347ed4c20aa940c564e7fff1428ae31d41bf05698",
     "packages/static-analysis/tests/test_resolve_rules_applied.py": "0c656d2259b6e3d85db08b2bcaf898527f089a0b929e260891e69df659c8d4b5",
     "packages/static-analysis/tests/test_sarif_golden.py": "4558e0e76aa2998e109aacf1c8fc54201e22132bf8140a2bf213487287c67557",
-    "packages/static-analysis/tests/test_scanner.py": "2178bcd9c47998edb115107a50736b8b1a2f0abcf3a5f03b471b64eaad873603",
+    "packages/static-analysis/tests/test_scanner.py": "428c020de941ef9f776ba55372e1dfce27f9a52504f3d876d3e865b3b2b83c55",
     "packages/static-analysis/tests/test_scanner_cleanup.py": "cad8a14b2880eeabf713687fb287215b1b6da5e02ef504a9a75271545981d15f",
     "packages/static-analysis/tests/test_scanner_cocci.py": "474abf63754a19a04924fc699c08eea3c85f833432eda9c1658394bc760d1b92",
     "packages/static-analysis/tests/test_scanner_compiler_scan.py": "2f815927edf9c92d6f0a3bf7e08ffdb9056074361a0d432e54f5a25d6bc1e7e7",
@@ -1317,7 +1317,7 @@
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
     ".github/tests/test_witness_writer_process_isolation.py": "addc210667f3d6139ed6d94880afd6ea86e03745191a45e327e0cdfa54b010e8",
-    "core/testing/key_metadata.py": "983d1e6c9f6a864da2c0f90d28622bcff72ad7dd305bf50e2cf1e276871c928e",
+    "core/testing/key_metadata.py": "7b781e2e642325690b98b5d407e4d0c972aceabb105c6ca42116ab97bbc95bb9",
     "core/testing/tests/test_key_metadata_lifetime.py": "1ac3b56e0ddc958c1b027f2ff3c8ab7afa3e0d151fdf4b8cbde1a1a47f25224b",
     ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
     ".github/tests/test_models_configuration_process_isolation.py": "1501c46841c20e5293aae49cd5f104f5015b6772659fb376132699db23a5886e",
@@ -1346,8 +1346,8 @@
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
     ".github/scripts/tests/test_ci_changed_files.py": "e4a6d93f99b826d1d7a3ce315811ca676caaddc3e9281d3faa819abfedc84a2b",
     ".github/tests/test_ci_test_timings.py": "946f42390297dc976f518a56ef50af5c87ebc15e9f3a0818fcd28972c58c4176",
-    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "f40c2f5395349e1e9bf56c54b71d68d181c881fba91e2ed30b88cff1fa7d6c8e",
-    "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
+    "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "722a8868ee29cba01d61406480b45ba7eac03172d7f4e39ed4f8b0583ce94e1c",
+    "core/sandbox/tests/test_protected_key_mode_changes.py": "2ad7c17cf6b1fef66982ff7e703c4f0f6ab3dd496da896a23761b4ed2bdbcc69",
     ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
     ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116",
     "packages/binary_analysis/tests/test_crash_analyser_beside_config.py": "1ba70675dcce3524b9d02f3f2f3a759c95b9d168e8db4b1c61ce692e75e3a1ef",
@@ -1360,7 +1360,7 @@
     "packages/llm_analysis/tests/test_exploit_env_beside_live_config.py": "10eef03fd4b6f7cf0ffb8a34020a88de5f3f52362911b16622f60b6f2b5a2721",
     "packages/exploit_feasibility/tests/test_bugfixes.py": "27cdee104356ad4652b44ce0213f4b99887924e99334ec5db05e462384fbf321",
     "packages/llm_analysis/tests/test_patch_gate_beside_config.py": "e6447b075faa43efb52c89af0bc2496c812c6f47854bb6ec7c53b5ebd1ab7934",
-    "core/testing/fresh_process.py": "8488eb1e203abb0549b117f630632c65306298f119d4bc55f074771f1da21486",
+    "core/testing/fresh_process.py": "65194df4170f7b22dfb0beb6c7cef90ba1aa8d84818b97767b9109030e658286",
     "core/analysis/tests/test_r2_edges_beside_config.py": "61aaf9398363d5ae4f08b6c0877bf3d1d50bf435b8b0a4f68519a205e1ef806c",
     "packages/fuzzing/tests/test_afl_probe_beside_config.py": "97208d19e9ce0c0ae25670bf76c84434ab9579c79ba9c8a6f73a6605554ccacb",
     "core/audit/tests/test_tool_launches_beside_config.py": "e5d86b39892d461ef79b65c2f582f8dae5467e14436f18770c25f72b4a63ce33",
@@ -1372,12 +1372,21 @@
     "packages/autonomous/tests/test_exploit_validator_sandbox.py": "2a158cee3a03118ef0c168141577ea05892efee7ace19fd22e13f00434ad394d",
     "packages/llm_analysis/tests/test_exploit_verify_mitigation.py": "3daf6889d867355bd026fc1da54e603d4f75c0e46c0c51cc26155a503a128db6",
     "core/inventory/tests/test_corpora_tools_beside_config.py": "de6a7d923feec4c25611f368350fa69184b06ee1e2069bec8b89a00414a1a0e5",
-    "core/testing/tests/test_credential_free_process.py": "2cbf63dbcd60238d3db9e478bc48de8d9b71fc1d25d90826ef0c809133011fa4",
+    "core/testing/tests/test_credential_free_process.py": "aa37017c197e0e4f84fde8f4879b503a65ef4f85b15c1016f45a308f3e05e2c1",
     "core/audit/tests/test_generation_import_order.py": "e39ce246d634b1e925ab2aa64f8e8fba3fba7bbb9a7f6e94e4db4d00b4bad48e",
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
     "core/sandbox/tests/test_proxy_beside_live_keys.py": "677517ff35bc0dc54480f8de86f834d7593ff76d76f55210a0c0d2e30496cb7b",
     "core/security/tests/test_retirement_terminal_check.py": "96fbf6942518174ad44f4e2ad4142df077b7c80b1754f5f136a9f368db9ab114",
-    "packages/fuzzing/tests/test_afl_shared_memory.py": "5d15b00393bfdca56fe96ec7bf83f9dfe42d798dcb548b4910762a9677bcdf39"
+    "packages/fuzzing/tests/test_afl_shared_memory.py": "5d15b00393bfdca56fe96ec7bf83f9dfe42d798dcb548b4910762a9677bcdf39",
+    "core/project/tests/test_config_location_refusal.py": "ecceb7b5cdafd28072a0248fcefefd396ff29bb8aba3379424b388ddd08f95dd",
+    "core/sandbox/tests/test_config_writable_refusal.py": "82ef20c2deb9fe5405a78e24fa63bbf108dfb8f6f6de8066b16e9cc187c20156",
+    "core/security/tests/test_absent_models_configuration.py": "1ff623b59e29df562e60291b5ae2a03cec16e52c91239ac58b77b7870c82b0dc",
+    "core/security/tests/test_first_key_use_from_worker.py": "8cde7f3640bcf4e77a2dbdb9cc36cd067c0586d9636c85414fcecbacda00b186",
+    "core/security/tests/test_launches_from_threads.py": "ef77efff63e0eb5f9ed63b5a9b94f6dd5321a41e476ca685fabaa7adc2c6e3f1",
+    "core/testing/record_account.py": "3d034c8519a6c0b3aae3e156c269508cdf614d52b5a07858483cf908f7288eaf",
+    "core/testing/tests/test_key_metadata_shared_fixtures.py": "cf7f6399ace117030c123cb05cb1088912fac5d0fb5741271249cbe10f3dbb8f",
+    "packages/codeql/tests/test_cache_key_after_launch.py": "39bc2faa19df016ef5d8fa19d616f0cdcafdc69b14b23f3a04b4bf83a25f9c8b",
+    "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286"
   },
   "sites": [
     {
@@ -12078,22 +12087,6 @@
     },
     {
       "path": "core/audit/tests/test_model_body_markers.py",
-      "scope": "TestAgentRecordCli.test_recorded_body_is_defanged",
-      "signature": "94f69102eea2388a32a757914817ae93679870b477982f61ee23131cb389ede0",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_model_body_markers.py:TestAgentRecordCli.test_recorded_body_is_defanged: standard launch owner; custom signing homes are explicit where artefacts cross processes."
-    },
-    {
-      "path": "core/audit/tests/test_model_body_markers.py",
-      "scope": "TestAgentRecordCliRecordsUnchanged._record",
-      "signature": "7b33d632c564270242a533ea3af5a22fb6932f960703f5e6c454513ad0cfce2c",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_model_body_markers.py:TestAgentRecordCliRecordsUnchanged._record: standard launch owner; custom signing homes are explicit where artefacts cross processes."
-    },
-    {
-      "path": "core/audit/tests/test_model_body_markers.py",
       "scope": "TestAgentRecordCliRecordsUnchanged.test_gates_unchanged",
       "signature": "b0099b970f287ee1f979bd873bc0ddef3980e5f236235ecec23ac56974b5b56b",
       "count": 1,
@@ -12451,14 +12444,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Exercises receipt spelling acceptance/refusal through the existing scoped audit CLI loader, using test-owned target and run directories."
-    },
-    {
-      "path": "core/audit/tests/test_record_namespaced_evidence_tool.py",
-      "scope": "test_namespaced_evidence_tool_accepted_via_cli",
-      "signature": "9c137ea8fe104e78c9bda203d67804e83032dfc5a41662e51aa0fe1ba6c1b23f",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_record_namespaced_evidence_tool.py:test_namespaced_evidence_tool_accepted_via_cli: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
       "path": "core/audit/tests/test_record_namespaced_evidence_tool.py",
@@ -55299,6 +55284,694 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed parent-process owner; the bounded worker starts one sandboxed fake afl-fuzz that reports its shared memory and settings, with and without a private planted config."
+    },
+    {
+      "path": "core/audit/tests/test_e2e.py",
+      "scope": "_run",
+      "signature": "e216a8b198643f0256c4a82a01bcd5cc0effe66775a497a7d1c2382b64a2f85e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the reviewed audit CLI scripts in their own process; record goes through the reviewed test-account helper, every other command through the standalone CLI environment."
+    },
+    {
+      "path": "core/audit/tests/test_model_body_markers.py",
+      "scope": "TestAgentRecordCli.test_recorded_body_is_defanged",
+      "signature": "e4bf86fa14ce714c4b3b0b8620e7bca58ba8bd0a9d5bac69ffd22de4cf0cc5b7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real raptor-audit record CLI in its own process through the reviewed test-account helper: temporary data home, an account home replaced only in that child, and planted registration and key; bounded by the shared standalone environment, no provider or network."
+    },
+    {
+      "path": "core/audit/tests/test_model_body_markers.py",
+      "scope": "TestAgentRecordCliRecordsUnchanged._record",
+      "signature": "72bba625471ab2689d26f12a19a58e6b7a5472a1e33b0148fccb5fbd040a7545",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real raptor-audit record CLI in its own process through the reviewed test-account helper: temporary data home, an account home replaced only in that child, and planted registration and key; bounded by the shared standalone environment, no provider or network."
+    },
+    {
+      "path": "core/audit/tests/test_record_namespaced_evidence_tool.py",
+      "scope": "test_namespaced_evidence_tool_accepted_via_cli",
+      "signature": "e138e2c5c26ed44aad511a824d33acc6c6043946f24f674007f38b6483c4b744",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real raptor-audit record CLI in its own process through the reviewed test-account helper: temporary data home, an account home replaced only in that child, and planted registration and key; bounded by the shared standalone environment, no provider or network."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestConfirmOnlySilenceStillUnlocksRetraction.test_confirm_only_inconclusive_row_unlocks_clean",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestConfirmOnlySilenceStillUnlocksRetraction.test_confirm_only_inconclusive_row_unlocks_clean",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestNonDowngradePathsKeepPlainFreshness.test_escalation_still_passes_on_attested_sweep",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestNonDowngradePathsKeepPlainFreshness.test_escalation_still_passes_on_attested_sweep",
+      "signature": "716ba4546c99e58c46ea140b7fc8781735049db4fcf4eb3eb50d321a9251d0b9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestNonDowngradePathsKeepPlainFreshness.test_first_record_always_allowed",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_attested_sweep_does_not_unlock_clean",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_attested_sweep_does_not_unlock_clean",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_dormant_downgrade_also_gated",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_dormant_downgrade_also_gated",
+      "signature": "b6f686e4f2614769a78eb6fcc9366b033ff0e3f4975cc3d14fc881d7ac76b327",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_error_outcome_sweep_does_not_unlock_clean",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_error_outcome_sweep_does_not_unlock_clean",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_executed_sweep_unlocks_clean",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_executed_sweep_unlocks_clean",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_outcomeless_logged_sweep_does_not_unlock_clean",
+      "signature": "4dafa3c02088b008072e5f2d399f2332bbe5dc2a458658988d734b0b8f5db0d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "TestRetractionNeedsExecutedSweep.test_outcomeless_logged_sweep_does_not_unlock_clean",
+      "signature": "af76a773a64a0201703ae4b3d1c226345dbfe8b064bda4619ac4d2fce7d2ca90",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "_record",
+      "signature": "b21fd4af2315820ac60158453c360faec8248df9402e6e8d3ea219172da24e8f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real raptor-audit record CLI in its own process through the reviewed test-account helper: temporary data home, an account home replaced only in that child, and planted registration and key; bounded by the shared standalone environment, no provider or network."
+    },
+    {
+      "path": "core/audit/tests/test_record_retraction_gate.py",
+      "scope": "_seed_suspicious",
+      "signature": "716ba4546c99e58c46ea140b7fc8781735049db4fcf4eb3eb50d321a9251d0b9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _record owner in this file, which runs each raptor-audit record in its own process on a stand-in account."
+    },
+    {
+      "path": "core/project/tests/test_config_location_refusal.py",
+      "scope": "test_create_command_refuses_before_it_makes_anything",
+      "signature": "238f9f9c510b2ade2860f418184240851aac637fddb66808d1802b529b509865",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the real project create command in its own interpreter on a planted home folder; it must refuse before creating anything. Bounded, no provider."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "launch.go",
+      "signature": "a9e93483e78cff6440ce4fb7ac2d1e48f9290b10038323345146b6474e5c2ae9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private home, temp and key folder; bounded, no stdin. The worker attempts one sandboxed launch with a chosen writable grant and reports refusal or result, so sealed state never reaches this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_a_live_key_gets_the_same_message",
+      "signature": "93b29e6120c51247c3b1ca29df714012b1d3aed46cf3b7a58444d1eaf55511b6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_alias_of_the_config_folder_is_refused",
+      "signature": "c7f5bde80597ffc13bd416bc8ee94a4f7976b66f217f22e00fbdac7b19257928",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_default_folder_is_refused_while_another_config_is_in_use",
+      "signature": "987f4d0d3d526da2304eb4d655d6fd9a748673364774052c585cc456439d6e2c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_default_folder_is_refused_while_another_config_is_in_use",
+      "signature": "9c8899a798f7bd6c89fadb931c2dd269872a8b30aef74b0fee58f8cbf9fdd0a2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_existing_config_folders_are_refused",
+      "signature": "d2279e8ad23fd1fb5ee5cdf58ea98b69075f9fc1fd3651a6f59dcaa7392965e3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_existing_config_folders_are_refused",
+      "signature": "d93de4016f2e6c41e46d71060207c0fbe9265dceb384d200f5f501de5f55d969",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_folders_below_home_are_accepted",
+      "signature": "6a00730c5e898f5522f853253efbe2f0b63254fe6e7a1b91d3021a7f65ecc2f5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_only_a_private_shared_folder_is_exempt",
+      "signature": "3daf24ec0e87b49af28f90a2b94b93a2f8f1e43cbbbbed25a3b2e40f37b0d935",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_only_a_private_shared_folder_is_exempt",
+      "signature": "954317d5621589713437df652b29fe15d55a7b089997e6172808f600ee68fd4c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_output_above_the_config_is_refused",
+      "signature": "920febaddee4a37d0c0ce24967a0dff0ddc0dba2285bf3105e6670102f5d99c7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_output_swapped_for_the_config_folder_is_refused",
+      "signature": "a4aaeccebd82c9bd7cc680974386b0ec372ebe31519d32ecd625399012c6b85a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/sandbox/tests/test_config_writable_refusal.py",
+      "scope": "test_uncertain_location_is_refused",
+      "signature": "2b9819d079bd2c5f449c10f3255b774dd56dd9afc2db57e6dce5aecb55eefcc7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "launch.go",
+      "signature": "80a26efd2e66f38ab4a2eeec9012af9c246918980cf505a378e770258a56d9e1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with private key, home and work folders and an absent models config; bounded, no stdin. The worker launches fixed system commands while a planted dummy config may appear, and reports what the child saw."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_config_created_during_a_child_stays_hidden_and_is_refused_next",
+      "signature": "9c1faa4a2a9af0f0e45e1b78fbe87d742c7733070cc1c99a3fea0d0420184c7c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_config_directory_appearing_during_setup_is_refused",
+      "signature": "03d09d72edb641e06f7cd5059bcdb327face9cc971375fc9bd2316b61d7ac6f9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_default_location_and_repeated_launches",
+      "signature": "7fe82d488d00f844cd3a07f5039a4f9dfa1882ff76f5c3760836097f385f20a8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_fault_after_pinning_releases_descriptors_and_sticks",
+      "signature": "6745e82ce6a71e56ba08c7e0e9aba930ad2120959f8227fe25c8e0dace487c94",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_grant_covering_the_missing_config_is_refused",
+      "signature": "834f94d2780e6f5d54f289c486ded83bb3d50067952c7d1afa49e6d33b62a401",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_indirect_spelling_is_refused",
+      "signature": "1fdd77a04dac24db273bf90dc228fe6662b18a4d218f5c3186ad223e0c4e4c80",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_indirect_spelling_is_refused",
+      "signature": "ca2139f9ddb600b8d7bda8035f01877347ed40fd310db2f96aa82b2d4ac6cfc2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_launch_from_a_worker_thread_is_not_blamed_on_the_config",
+      "signature": "ca42734b5fce591e6f3d990fb0650b044ac4f9765b5aac536308a04f15239c56",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_link_swapped_after_resolution_is_refused",
+      "signature": "e84d2b7d2ed4094d43782a2505e69a844951cba00852c68c5e8c1a1ae4f81e3c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_only_a_grant_above_the_missing_config_is_refused",
+      "signature": "028333fdb75d87170907a3b5541ea03489a6d12447e6b80c3e1a824a20965046",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_parent_replaced_during_setup_is_refused",
+      "signature": "169c3c1b4eeff33ef8d64705fed8c16bae7e539217eb484bd0e2ee12c87f53cb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_uncertain_absence_is_refused",
+      "signature": "27cedb4189592b31959136cffba2417e20b4623acceb3a686d63732157d48de1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_absent_models_configuration.py",
+      "scope": "test_verified_absence_admits_launches",
+      "signature": "c7c752598d008734a1c74da0c0214b1e152bce8608fa52a4267174d8db716104",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/security/tests/test_first_key_use_from_worker.py",
+      "scope": "test_worker_uses_a_new_kind_of_key_first",
+      "signature": "3b283e110aeab08bdd449252b200bf3c897b9f35d5ebce1cb83e1f1a70a16d47",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with private home, data and config folders, with and without a models config; a bounded worker thread is first to use another key kind, then launches /bin/true in the sandbox. Sealed state never reaches this process."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "_fresh",
+      "signature": "a255735793d02cb550a2ff349c49fb031ce67255de99742b964aa2e01b2d1aba",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with private data and config folders per case; bounded, no stdin. The worker launches fixed system commands in the sandbox from several threads and reports facts, so sealed state never reaches this process."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_a_fork_child_is_not_admitted_by_its_copy_of_the_lock",
+      "signature": "64b198730b03ee3ab1eb6720acacdbd0be945ab5cc9115613680432d90229ef3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_a_token_opened_in_a_task_stays_with_that_task",
+      "signature": "e56ebc3e8dc41f19f0b3ee4f73da5e061c3c33b07b9038b0d78d2bbc4a5c6a2c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_fixture_cleanup_leaves_a_workers_key_alone",
+      "signature": "4caa53056a90a628df6faf9ee997820e6c2d4bbffc2b7ca47ca9b4877cb9f741",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_launches_that_meet_leave_the_process_usable",
+      "signature": "a2ade4b3f17d6326ae12d5fb0e424e855d116c58651bfb8f2dbd43b3a702cd31",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_main_thread_then_worker_then_main",
+      "signature": "e51f317f65869bebe693d9d66f0dc02941836c3467a169e9bc07b406c52db6c8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_other_threads_need_the_launch_lock_and_never_own_a_foreign_token",
+      "signature": "d42ac5aefc0a95ac238cb2c33f5d5a0956a02f72b9c4f9f7de423dbc9ee04ce0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_the_installer_cannot_sweep_another_threads_new_descriptor",
+      "signature": "36969fa57b43f7347d1c360530ceaa69e12a2650a8518f0a38e961e9ce456a16",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/security/tests/test_launches_from_threads.py",
+      "scope": "test_threads_one_after_another",
+      "signature": "f7fb868311f9eee24e7cc4e5f87abec9874b8615947af589cc81b674f188f76a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for launches and key use from several threads."
+    },
+    {
+      "path": "core/testing/record_account.py",
+      "scope": "",
+      "signature": "0419a476f8c28dbbcaa728dee971b3272b26dbfd8aa44700b2be48ff995e3824",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Test-only child entry point, reached only through run_registered_cli in the same file."
+    },
+    {
+      "path": "core/testing/record_account.py",
+      "scope": "_main",
+      "signature": "8983010361546e94dff54b94dc08de49c150a76db06a251f7ffa594bfccfa881",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Test-only child entry: redirects the account lookup inside this one process, then runs the named CLI script by path."
+    },
+    {
+      "path": "core/testing/record_account.py",
+      "scope": "run_registered_cli",
+      "signature": "2203c8a1ad5e772e215e90b524e3ef02b14da1e515968ae440b520dd741c4da4",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Test-only: run a CLI through the standalone environment with an explicit data home, on a temporary stand-in account home that holds a planted registration and key; on other systems the plain standalone launch."
+    },
+    {
+      "path": "core/testing/record_account.py",
+      "scope": "run_registered_cli",
+      "signature": "39f1279a3d4f55c3ce788cc2ead10f19393aa1153e677b9b527a19676f948031",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Test-only: run a CLI through the standalone environment with an explicit data home, on a temporary stand-in account home that holds a planted registration and key; on other systems the plain standalone launch."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
+      "scope": "_probe",
+      "signature": "ef6102c7ef477317665dcf69252acfb8a94bf8fa6a5e532dbe4ea75ce409805f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the fixed retirement probe file in a pytest session of its own, with and without workers, on an empty or absent planted config; bounded, no stdin, no provider."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
+      "scope": "test_config_chosen_outside_the_session_is_left_alone",
+      "signature": "26c00cab41584ae5273b4722c779176bc4a49737bb6eeb2e2166f30825673abf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
+      "scope": "test_sessions_own_models_config_never_blocks_retirement",
+      "signature": "5d56c55df0a34cbe2be599aa77973cc3ddbf7458858a78d319bd4bbd83550d68",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-interpreter launch owner in this file."
+    },
+    {
+      "path": "core/testing/tests/test_key_metadata_shared_fixtures.py",
+      "scope": "test_worker_gives_up_only_the_exact_config_its_parent_published",
+      "signature": "544bb455ff792e0649e537f902aa295546cb9552ea7f7072db7662b141fa9ec1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run a small Python parent that imports conftest in a child with a planted handoff value and a dummy config, and compare the path it keeps; bounded, no RAPTOR CLI or provider."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "_fresh",
+      "signature": "a255735793d02cb550a2ff349c49fb031ce67255de99742b964aa2e01b2d1aba",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with private data and config folders per case, with an absent, planted or new CodeQL cache key; bounded, no stdin. The worker runs fixed system commands in the sandbox and reports facts, so sealed state never reaches this process."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_another_process_holding_the_journal_lock_does_not_matter",
+      "signature": "abb862c25e75855cd93a8e74ad8ee608c98f445bbaccd75026e585c4d17ee55b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_detached_descendant_is_dead_before_the_key_loads",
+      "signature": "2d2294edb922c2cabe32466c764d099d1304857fe6058edbda138083fc109bd7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_detached_descendant_outside_the_namespace_still_refuses",
+      "signature": "334fbed287952a35bd13d832eba68ca05d20901e8343d5f281c780dd04bbc68d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_failed_child_does_not_block_the_key",
+      "signature": "fca00fa03e930f37559d14a18fc2ce63f573b0086d334114b534fa007ded24a9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_interrupted_load_releases_the_custody",
+      "signature": "c4e23a0011b22b1f9effcc63381dce093d3a9c0ae819b47edb1a78ce92e0a355",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_key_loads_after_a_finished_launch",
+      "signature": "0076e0e4fad031ae466344c15ae68a7038dd16204ef02407e4c06a15d3c86895",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_later_child_cannot_read_the_new_key",
+      "signature": "2ca8686b77072afc14557977f77e7d43c32d0a7b0566436296ae8feed26431b2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_launch_waits_until_the_key_is_registered",
+      "signature": "7d82a6ab5a7e59615d51c3ce3c4573e684589a9a3806e20f86eee0c008836df7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_process_forked_during_the_load_refuses",
+      "signature": "8e32894ed1b359a8e47562de7d9384517a5f63f7fe10c6a465ff2205d05d8414",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_registered_key_stays_usable_beside_a_live_child",
+      "signature": "5effa6ec220f8118219c71623c8c0b3bd3047c39c4611885e0fd1e69ae59b867",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_run_outside_the_namespace_after_a_clean_launch_refuses",
+      "signature": "e06104a47d2530646b0da2fcc9781bc90d5a838d4d039392e28b74b678c9f26c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_two_processes_creating_the_key_agree",
+      "signature": "d39d141c8d050f2f80cd60a56c568f18d1ec8e72f74648a1dafbf963ca7bf49d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_uncertain_history_still_refuses",
+      "signature": "c0c2a04cbe9366f66c5865f09a7aca1bd21ebdf6200bdd4088b48dec804eac24",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_unguarded_run_recorded_after_a_clean_launch_refuses",
+      "signature": "0c5e786ff06cc050a6097b5063b337a5ea8ae708407ef943111d135568a1e548",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_unregistered_key_refuses_beside_a_live_child",
+      "signature": "7180549eea0eb00afc7cfee5a6f079f2336597368cf5e71a0c6ebb6eec1663ea",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_unregistered_key_refuses_while_the_first_launch_prepares",
+      "signature": "8f4731d2858c5e9412ed644c2579c7c7df0730b883337aa69e63a7bcd577402c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_valid_key_is_used_whatever_the_data_home_layout",
+      "signature": "fdd2301c241012b2e42d947b0ced7b0168dd61bfb4dde0f6c039bfaf202fcefe",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/codeql/tests/test_lost_language_reporting.py",
+      "scope": "test_agentic_main_continues_with_a_partial_codeql_run.popen",
+      "signature": "62c3e2dac3618a5b8172b3b02ba485e5bea36897c2c5924d8ababa27a0bc888c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Replace the CodeQL agent child with a fixed python -c stub that prints one line and exits, and pass every other launch through unchanged; no CodeQL, signing key or provider is involved."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
