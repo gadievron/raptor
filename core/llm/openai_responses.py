@@ -219,6 +219,8 @@ def make_responses_client(config: LLMConfig, *, reasoning_effort: str | None = N
     Caching and model fallback must be disabled. Automatically seeded or
     explicit specialised routes to another model refuse when selected.
     The caller owns provider/SDK cleanup, as with existing LLMClient callers.
+    This convenience factory refuses transcript replay and warns during
+    recording; it does not claim transcript adoption.
     """
     from .client import LLMClient
 
@@ -231,6 +233,10 @@ def make_responses_client(config: LLMConfig, *, reasoning_effort: str | None = N
         raise ValueError("conflicting Responses reasoning effort")
     selected = replace(primary, openai_api="responses", reasoning_effort=(
         primary.reasoning_effort if reasoning_effort is None else reasoning_effort))
+
+    from .transcript import fence_unadopted_dispatch
+
+    fence_unadopted_dispatch("Responses experimental client")
 
     class _ResponsesClient(LLMClient):
         def _get_provider(self, model_config):
