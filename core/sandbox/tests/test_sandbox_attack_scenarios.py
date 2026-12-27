@@ -819,6 +819,7 @@ class TestMapRootGetuid(unittest.TestCase):
         if not shutil.which("newuidmap"):
             self.skipTest("map_root=True requires uidmap package (newuidmap)")
 
+    @pytest.mark.credential_free_process
     def test_getuid_returns_zero_under_map_root(self):
         self._check_map_root_supported()
         src = """
@@ -843,6 +844,7 @@ class TestMapRootGetuid(unittest.TestCase):
         self.assertIn("euid=0", r.stdout or "",
                       f"map_root=True did not map euid to 0: {r.stdout}")
 
+    @pytest.mark.credential_free_process
     def test_getuid_without_explicit_map_root(self):
         """Default sandbox: uid inside the user-ns. When mount-ns is
         active (via newuidmap), the child sees uid=0 because newuidmap

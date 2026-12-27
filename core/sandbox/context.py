@@ -2062,7 +2062,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                Engages Landlock and — when mount is active — bind-mounted
                writable at its original absolute path.
         map_root: Map current UID to root inside namespace (needed by some
-                 builds that check `getuid() == 0`).
+                 builds that check `getuid() == 0`). Refused beside a
+                 models config, where the child is always an ordinary user.
         limits: Resource limit overrides (memory_mb, max_file_mb, cpu_seconds).
         allowed_tcp_ports: If set, Landlock restricts TCP connect() to these
                           ports only (e.g. [443] for HTTPS API access).
@@ -4321,6 +4322,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             raise _errors.SandboxSetupError(
                 "live key custody requires an enforced read-restricted backend"
             )
+        if _key_launch_exclusions and map_root:
+            raise _errors.SandboxSetupError(
+                "map_root is not available beside a models config: a protected "
+                "launch always runs as an ordinary user",
+                "Call without map_root, or run where no models config exists.")
 
         _call_read_paths = effective_read_paths
         if _key_launch_exclusions:

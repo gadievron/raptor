@@ -329,3 +329,16 @@ def test_simulated_macos_dispatch_is_refused(launch, restricted):
         with pytest.raises(SandboxSetupError, match=_READS):
             run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
     assert received == []
+
+
+def test_root_mapping_is_refused(launch):
+    command, marker, admitted = launch
+    with pytest.raises(SandboxSetupError, match="map_root is not available beside a models config"):
+        context.run(command, **admitted, map_root=True)
+    assert not marker.exists()
+
+
+def test_admitted_launch_runs_as_an_ordinary_user(launch):
+    _, _, admitted = launch
+    result = context.run(["/usr/bin/id", "-u"], **admitted, map_root=False)
+    assert result.returncode == 0 and result.stdout.strip() in ("1000", b"1000")
