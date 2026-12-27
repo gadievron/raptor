@@ -1673,10 +1673,19 @@ whole server tree, so one verified kill of one process tears down the
 JVM and every helper with kernel-guaranteed delivery instead of
 process-group enumeration.
 
-This is process-tree containment for one of RAPTOR's own trusted
-services, not the security sandbox this document describes — no
-Landlock, seccomp, or filesystem confinement applies to the Joern
-server through it.
+This is process-tree containment, not the security sandbox this document
+describes. The confinement of the Joern server comes from a separate guard
+(`packages/joern/worker_guard.py`): Landlock and seccomp on Linux, Seatbelt on
+macOS. The server reads the system folders, the Joern and Java installations
+and its private copy of the graph, and writes only its private workspace. The
+`--help` and `--version` probes run under the same guard.
+
+Joern's one-shot programs (graph build, single query, slice, binary graph) do
+run in the sandbox of this document, with the network blocked and reads
+restricted to the installation and their input. So they also work beside a
+models config. If Joern cannot be executed there, `/audit` continues without it
+and the report says so. If isolation itself cannot engage, `/audit` stops with
+exit code 3.
 
 Capability degradation is automatic and visible, never fatal: the
 kernel is probed before the tier engages (the verdict is cached for
