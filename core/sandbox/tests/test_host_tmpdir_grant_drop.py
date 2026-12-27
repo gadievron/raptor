@@ -24,6 +24,7 @@ from core.sandbox._spawn import _drop_host_tmpdir_grants, _mount_lane_temp_env
 
 
 from core.sandbox import _spawn
+from core.sandbox.tests.capability import requires_mount
 from core.testing.module_bindings import mock_module_attribute
 from core.testing.standalone_cli import standalone_cli_env
 from core.testing.state_isolation import pin_user_state_dirs
@@ -130,6 +131,7 @@ class TestMountLaneTempEnv:
         assert after["TMPDIR"] == "/tmp"
 
     @pytest.mark.linux_native
+    @requires_mount
     @pytest.mark.parametrize("restrict_reads", [False, True])
     def test_child_can_use_temp_dir_and_host_dir_stays_unwritten(
             self, restrict_reads):
@@ -194,6 +196,7 @@ class TestMountNsChildStderrClean(unittest.TestCase):
         self.scratch = self.enterContext(tempfile.TemporaryDirectory(prefix="custom-tmp-"))
         tempfile.tempdir = self.scratch
 
+    @requires_mount
     def test_no_grant_open_failure_and_writes_work(self):
         from tempfile import TemporaryDirectory
 

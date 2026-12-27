@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from core.sandbox.tests.capability import requires_landlock
+from core.sandbox.tests.capability import requires_landlock, requires_userns
 from core.sandbox.tests.socket_server import SocketServer
 
 
@@ -580,6 +580,7 @@ class TestProxyNetnsContextWiring:
         ) == "netns"
 
     @pytest.mark.linux_native
+    @requires_userns  # Only the mount probe is simulated; the child really launches.
     def test_landlock_tcp_when_mount_probe_fails_on_high_abi(self):
         """netns capability alone is NOT enough: without the mount-ns
         spawn backend there is no forwarder, so the context must take
@@ -590,6 +591,7 @@ class TestProxyNetnsContextWiring:
         ) == "landlock_tcp")
 
     @pytest.mark.linux_native
+    @requires_userns  # Only the mount probe is simulated; the child really launches.
     def test_advisory_tier_when_mount_probe_fails_on_low_abi(self):
         """Same mount-gate routing on ABI < 4 — but stamped for what
         it IS: Landlock has no TCP allowlist before ABI 4, so nothing

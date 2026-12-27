@@ -670,6 +670,7 @@ class TestLandlockEnforcement(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
             self.assertEqual((Path(output) / "test.txt").read_text().strip(), "allowed")
 
+    @requires_mount  # Without a private /tmp, a restricted launch gets a scratch folder instead.
     def test_write_to_tmp_allowed(self):
         """Writes to /tmp succeed."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
