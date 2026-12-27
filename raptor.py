@@ -625,6 +625,25 @@ def _wants_help(args: list) -> bool:
     return "--help" in args or "-h" in args
 
 
+def _codeql_run_status(out_dir: Path) -> dict | None:
+    """Run-metadata extras for a /codeql run whose report says ``partial``.
+
+    The agent exits 0 when at least one language was analysed, so the run
+    completes and keeps its findings; the marker must still say which
+    languages it does not cover.
+    """
+    from core.json import load_json
+    try:
+        report = load_json(out_dir / "codeql_report.json")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or report.get("execution_status") != "partial":
+        return None
+    lost = report.get("lost_languages")
+    return {"execution_status": "partial",
+            "lost_languages": lost if isinstance(lost, list) else []}
+
+
 def _run_with_lifecycle(command: str, script_path: Path, args: list,
                         label: str) -> int:
     """Run a script with lifecycle start/complete/fail wrapping.
@@ -872,7 +891,7 @@ def _run_with_lifecycle(command: str, script_path: Path, args: list,
         # Engine versions + deterministically_reproducible are filled by the
         # lifecycle itself now (core.run.complete_run), uniformly for every
         # command — no per-command manifest wiring here.
-        complete_run(out_dir)
+        complete_run(out_dir, extra=_codeql_run_status(out_dir) if command == "codeql" else None)
         # Print a coverage summary at the end of /agentic (after complete_run,
         # so the scanner + codeql + llm-read records are all materialised).
         # /scan and /validate print their own; this closes the agentic gap.

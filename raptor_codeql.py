@@ -72,16 +72,12 @@ def get_multi_turn_analyzer(llm_client):
         return None
 
 
-def run_autonomous_workflow(args: argparse.Namespace) -> int:
+def run_autonomous_workflow(args: argparse.Namespace) -> None:
     """
     Run complete autonomous CodeQL workflow.
 
     Args:
         args: Parsed command-line arguments
-
-    Returns:
-        The process exit code: nonzero when a language was lost, although the
-        findings of the other languages are kept and analysed.
     """
     logger.info("%s", "=" * 70)
     logger.info("RAPTOR CODEQL - AUTONOMOUS SECURITY ANALYSIS")
@@ -211,7 +207,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> int:
             ),
             analyses_completed=0,
         )
-        return scan_result.exit_code
+        return
 
     if scan_result.total_findings == 0:
         logger.info("No findings - skipping autonomous analysis")
@@ -228,7 +224,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> int:
             auto_detect_outcome="partial" if partial else "no_findings",
             analyses_completed=0,
         )
-        return scan_result.exit_code
+        return
 
     # PHASE 2: Autonomous Analysis
     logger.info("\n%s", "=" * 70)
@@ -382,7 +378,6 @@ def run_autonomous_workflow(args: argparse.Namespace) -> int:
     if scan_result.lost_languages:
         print(f"⚠ Partial scan, no results for: {', '.join(scan_result.lost_languages)}")
     print(f"{'=' * 70}\n")
-    return scan_result.exit_code
 
 
 def main() -> None:
@@ -626,7 +621,7 @@ Examples:
     apply_project_sandbox_floor(args)
 
     try:
-        exit_code = run_autonomous_workflow(args)
+        run_autonomous_workflow(args)
     except KeyboardInterrupt:
         print("\n\nWorkflow interrupted by user")
         sys.exit(130)
@@ -656,8 +651,6 @@ Examples:
             file=sys.stderr,
         )
         sys.exit(1)
-    if exit_code:
-        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

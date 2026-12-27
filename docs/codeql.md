@@ -393,9 +393,10 @@ disk, even when full serialisation fails.
 
 Its `execution_status` is `ok`, `partial` or `error`. A scan that has no
 results for one of its languages is `partial`: `lost_languages` names them,
-the summary says `Outcome: partial`, and the command exits with status 1.
-The findings of the other languages are kept, and `/agentic` continues with
-them.
+the summary says `Outcome: partial`, and `.raptor-run.json` records the
+status. As with `/scan`, a partial run completes and exits with status 0, so
+check `execution_status` in automation. The findings of the other languages
+are kept.
 
 
 ## Autonomous Analysis (`--analyze`)

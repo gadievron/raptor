@@ -178,16 +178,12 @@ class CodeQLWorkflowResult:
         """``ok``, ``partial`` or ``error``, the words /scan metrics use.
 
         ``success`` only says that something was analysed. A run that lost a
-        language keeps its findings but is ``partial``, never ``ok``.
+        language keeps its findings but is ``partial``, never ``ok``. As in
+        /scan, a partial run exits 0 and its status travels in the report.
         """
         if not self.success:
             return "error"
         return "partial" if self.lost_languages else "ok"
-
-    @property
-    def exit_code(self) -> int:
-        """Nonzero unless every language was analysed; reports are retained."""
-        return 0 if self.execution_status == "ok" else 1
 
     def to_dict(self):
         """
@@ -1768,7 +1764,7 @@ Examples:
                          "%s", _e, exc_info=True)
 
         # Exit with appropriate code
-        sys.exit(result.exit_code)
+        sys.exit(0 if result.success else 1)
 
     except KeyboardInterrupt:
         print("\n\nAnalysis interrupted by user", file=sys.stderr)

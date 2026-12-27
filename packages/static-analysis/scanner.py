@@ -1724,6 +1724,8 @@ def run_codeql(
 
     try:
         previous_reports = {path: report_stamp(path) for path in out_dir.glob("codeql_*.sarif")}
+        agent_report = out_dir / "codeql_report.json"
+        previous_agent_report = report_stamp(agent_report)
         agent_env = RaptorConfig.get_safe_env()
         # Orphan opt-in for the agent itself (core.run.parent_liveness)
         # — paired with start_new_session below by contract.
@@ -1804,6 +1806,23 @@ def run_codeql(
         )
 
     diagnostic_reports = []
+    if returncode == 0 and report_stamp(agent_report) not in (None, previous_agent_report):
+        # The agent exits 0 when it lost only some languages; its report
+        # says so, and this scan must not claim to cover them.
+        agent_result = load_json(agent_report)
+        lost = (agent_result.get("lost_languages") if isinstance(agent_result, dict)
+                and agent_result.get("execution_status") == "partial" else None)
+        if lost:
+            message = f"CodeQL has no results for: {', '.join(map(str, lost))}"
+            logger.warning("%s", message)
+            try:
+                diagnostic_reports = _write_stage_report(
+                    out_dir / "codeql_stage_diagnostics.sarif",
+                    _stage_findings_to_sarif([], tool_name="codeql", rule_prefix="codeql-stage"),
+                    [_stage_diagnostic(message, failed=True)],
+                )
+            except (OSError, ValueError):
+                logger.warning("Could not persist the CodeQL coverage diagnostic")
     if returncode != 0:
         # Surface the agent's stderr tail so the operator can see
         # WHY the run failed — language detection miscount, build

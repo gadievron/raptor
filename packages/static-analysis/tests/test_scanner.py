@@ -958,6 +958,36 @@ def test_codeql_agent_failure_retains_execution_diagnostic(tmp_path, with_findin
         assert str(report) in paths
 
 
+@pytest.mark.parametrize("fresh", [True, False])
+def test_codeql_lost_language_makes_the_scan_partial(tmp_path, fresh):
+    """The agent exits 0 after losing one language; only its own report counts."""
+    import json
+    from core.reporting.scan_coverage import scan_execution_status
+    from core.sarif.parser import generate_scan_metrics
+
+    out = tmp_path / "out"
+    out.mkdir()
+    agent_report = out / "codeql_report.json"
+    partial = json.dumps({"execution_status": "partial", "lost_languages": ["java"]})
+    if not fresh:
+        agent_report.write_text(partial)
+    def complete(**kwargs):
+        (out / "codeql_python.sarif").write_text('{"version":"2.1.0","runs":[]}')
+        if fresh:
+            agent_report.write_text(partial)
+        return "", ""
+    with mock_module_attribute(codeql, "shutil", "which", return_value="/owned/codeql"), \
+         mock_module_attribute(_scanner_mod, "subprocess", "Popen", return_value=_fake_popen(
+             returncode=0, communicate_side_effect=complete)):
+        paths = run_codeql(tmp_path, out)
+    assert str(out / "codeql_python.sarif") in paths
+    assert scan_execution_status(generate_scan_metrics(paths)) == ("partial" if fresh else "ok")
+    diagnostic = out / "codeql_stage_diagnostics.sarif"
+    assert diagnostic.exists() is fresh
+    if fresh:
+        assert "no results for: java" in diagnostic.read_text()
+
+
 def test_codeql_diagnostic_write_failure_retains_recovered_report(tmp_path, monkeypatch, caplog):
     out = tmp_path / "out"
     out.mkdir()
