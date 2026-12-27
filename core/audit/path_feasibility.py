@@ -171,7 +171,7 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
             left = prefix_start - 1
         else:
             break
-    if left >= 0 and text[left] in ".:<>!=~?+-*/%&|^[":
+    if left >= 0 and text[left] in ".:<>!=~?+-*/%&|^[\\":
         return False
     word_end = left + 1
     while left >= 0 and (text[left].isalnum() or text[left] == "_"):
@@ -191,7 +191,7 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
         right += 1
         while right < len(text) and text[right].isspace():
             right += 1
-    if right < len(text) and text[right] in "+-*/%&|^<>=!~?:[()]":
+    if right < len(text) and text[right] in "+-*/%&|^<>=!~?:[()]\\":
         return False
     if right < len(text) and text[right] == ".":
         following = right + 1
