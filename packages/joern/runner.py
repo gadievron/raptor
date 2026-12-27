@@ -997,14 +997,19 @@ def _build_cpg_into(
                 if len(parts) == 2:
                     detected_langs.add(parts[1].strip().lower())
 
-    _reject_empty_cpg(cpg_path, languages or detected_langs)
+    rejected = _reject_empty_cpg(cpg_path, languages or detected_langs)
+    if proc.returncode == 0 and not rejected and not cpg_path.exists():
+        # Some frontends lose their helper and still exit 0. That is a
+        # language that was not analysed, never one without findings.
+        logger.error("joern-parse produced no graph for %s",
+                     ",".join(sorted(languages or detected_langs)) or "the target")
 
     return JoernCPG(
         path=cpg_path,
         target=target,
         languages=languages or detected_langs,
         build_time_ms=elapsed,
-        build_failed=proc.returncode != 0,
+        build_failed=proc.returncode != 0 or not cpg_path.exists(),
     )
 
 
@@ -1133,13 +1138,19 @@ def _build_cpg_with_stall_monitor(
                 if len(parts) == 2:
                     detected_langs.add(parts[1].strip().lower())
 
-    _reject_empty_cpg(cpg_path, languages or detected_langs)
+    rejected = _reject_empty_cpg(cpg_path, languages or detected_langs)
+    if proc.returncode == 0 and not rejected and not cpg_path.exists():
+        # Some frontends lose their helper and still exit 0. That is a
+        # language that was not analysed, never one without findings.
+        logger.error("joern-parse produced no graph for %s",
+                     ",".join(sorted(languages or detected_langs)) or "the target")
 
     return JoernCPG(
         path=cpg_path,
         target=target,
         languages=languages or detected_langs,
         build_time_ms=elapsed,
+        build_failed=not cpg_path.exists(),
     )
 
 

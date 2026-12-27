@@ -2316,6 +2316,13 @@ def _format_summary(report: dict[str, Any]) -> str:
                     f"tuning.json (the CPG-size derivation scales from "
                     f"it), then re-run /audit or /agentic."
                 )
+            elif presweep.get("reason") == "cpg_build_failed":
+                lines.append(
+                    "Joern built no usable graph of the target, so no "
+                    "taint flow was looked for: functions read as 'not "
+                    "swept', never as 'no flows'. The log names the "
+                    "language and the error."
+                )
             else:
                 lines.append(
                     f"The taint query errored ({n_errors} error(s)) — "

@@ -8,8 +8,11 @@ instead of a JVM boot.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 import packages.joern.runner as runner_mod
 from packages.joern.runner import (
@@ -127,6 +130,36 @@ class TestBuildCpgEmptyRejection:
             "zero METHOD nodes" in r.message and "rubysrc" in r.message
             for r in caplog.records
         )
+
+    @pytest.mark.parametrize("method_count", [0, None])
+    @pytest.mark.parametrize("monitor", [False, True])
+    def test_no_graph_after_exit_zero_is_a_failed_build(
+            self, tmp_path: Path, monkeypatch, method_count, monitor):
+        # A frontend that lost its helper: exit 0, and an empty graph or none.
+        target = tmp_path / "src"
+        target.mkdir()
+        (target / "a.cs").write_text("class A {}\n")
+        launcher = tmp_path / "joern-parse"
+        copy = ""
+        if method_count is not None:
+            _write_cpg(tmp_path / "graph", method_count)
+            copy = f'while [ "$1" != --output ]; do shift; done; cp "{tmp_path}/graph" "$2"\n'
+        launcher.write_text("#!/bin/sh\n" + copy + "exit 0\n")
+        launcher.chmod(0o755)
+        monkeypatch.setattr(runner_mod, "_joern_parse_path", lambda: str(launcher))
+
+        def plain(cmd, **kwargs):
+            return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+        options = {"subprocess_runner": plain}
+        if monitor:
+            plain._raptor_unsandboxed = True
+            monkeypatch.setattr(runner_mod, "_default_sandbox_runner", lambda: plain)
+            options = {"on_progress": lambda message: None}
+        cpg = build_cpg(target, languages={"csharpsrc"},
+                        output_dir=tmp_path / "out", **options)
+        assert not cpg.exists()
+        assert cpg.build_failed is True
 
     def test_populated_cpg_kept(self, tmp_path: Path):
         target = tmp_path / "src"

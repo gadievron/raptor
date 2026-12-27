@@ -107,7 +107,7 @@ def main() -> int:
 
     print(f"raptor-build-cpg-cache: building CPG for {target} ...")
     cpg = build_cpg_cached(target, project_dir)
-    if cpg.exists():
+    if cpg.exists() and not getattr(cpg, "build_failed", False):
         print(
             f"raptor-build-cpg-cache: CPG cached at {cpg.path} "
             f"({cpg.build_time_ms}ms)"

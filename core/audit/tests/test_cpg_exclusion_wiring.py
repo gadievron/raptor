@@ -10,6 +10,8 @@ callers know the run dir — these tests pin that knowledge flowing into
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import core.audit.joern_backend as jb
 
 
@@ -90,6 +92,35 @@ class TestPreSweepExclusionWiring:
 
         jb.build_joern_evidence(target, out_dir)
         assert captured.get("exclude_dirs") == (str(out_dir.resolve()),)
+
+
+class TestPreSweepWithoutAGraph:
+    """A language Joern could not parse was not swept; it is not clean."""
+
+    @pytest.mark.parametrize("exists", [False, True])
+    def test_failed_build_reaches_the_report(self, tmp_path, monkeypatch, exists):
+        import packages.joern.prereqs as prereqs
+        import packages.joern.runner as runner
+        from core.audit.report import format_summary, generate_report
+
+        target = tmp_path / "src"
+        target.mkdir()
+        (target / "a.cs").write_text("class A {}\n", encoding="utf-8")
+        out_dir = tmp_path / "out" / "audit_1"
+        out_dir.mkdir(parents=True)
+        monkeypatch.setattr(prereqs, "is_available", lambda: True)
+        monkeypatch.setattr(
+            runner, "build_cpg_cached",
+            lambda *a, **k: SimpleNamespace(exists=lambda: exists, build_failed=True))
+        monkeypatch.setattr(
+            runner, "run_query", lambda *a, **k: pytest.fail("queried a failed graph"))
+
+        assert jb.build_joern_evidence(target, out_dir) is None
+        status = jb.load_presweep_status(out_dir)
+        assert status["reason"] == "cpg_build_failed"
+        text = format_summary(generate_report(out_dir))
+        assert "Joern pre-sweep errored" in text
+        assert "no usable graph" in text
 
 
 class TestServerCpgExclusionWiring:

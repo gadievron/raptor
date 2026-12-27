@@ -5571,8 +5571,13 @@ def run_joern_pre_sweep(
                 build_kwargs.get("exclude_dirs", ())
             ) + tuple(scope_exclude_dirs)
         cpg = build_cpg(target_path, **build_kwargs)
-    if not cpg.exists():
+    if not cpg.exists() or getattr(cpg, "build_failed", False):
         logger.warning("CPG build produced no output")
+        if status_out is not None:
+            # Nothing was swept: say so, or the report reads "no flows".
+            status_out["errors"] = ["Joern built no usable graph of the target"]
+            status_out["errors_fatal"] = True
+            status_out["reason"] = "cpg_build_failed"
         return {}
 
     try:
