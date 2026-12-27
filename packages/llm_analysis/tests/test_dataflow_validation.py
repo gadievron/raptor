@@ -2758,6 +2758,7 @@ class TestValidateDataflowClaims:
             assert m["n_eligible"] == 0
             mock_validate.assert_not_called()
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_runs_validation_for_eligible_finding(self, tmp_path):
         """With CWE-78 + cpp, Tier 1 fires; no matches → fall through to
         Tier 2 (custom predicates) which refutes when LLM-customised

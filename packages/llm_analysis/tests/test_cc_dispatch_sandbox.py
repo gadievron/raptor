@@ -646,6 +646,7 @@ def test_invoke_cc_simple_no_system_prompt_omits_flag(
     assert "--system-prompt-file" not in captured_helper_kwargs[0]["cmd"]
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_sysprompt_tempfile_readable_inside_restrict_reads_sandbox(tmp_path):
     """The ``--system-prompt-file`` tempfile lives in host TMPDIR —
     outside the restrict_reads default read allowlist. The dispatch

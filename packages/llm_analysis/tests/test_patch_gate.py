@@ -500,6 +500,7 @@ class TestDegradation:
         assert result.compile == "skipped"
         assert any("sandbox unavailable" in n for n in result.notes)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_unappliable_diff_annotates_apply_failed(self, fixture_repo):
         # Context lines that don't exist in the file — git apply rejects.
@@ -523,6 +524,7 @@ class TestDegradation:
         assert result.detector == "skipped (patch did not apply)"
         assert result.control == "skipped"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_codeql_recheck_honestly_unsupported(self, fixture_repo):
         result = run_patch_gate(
@@ -535,6 +537,7 @@ class TestDegradation:
         assert result.detector == "recheck-unsupported (codeql)"
         assert result.control == "skipped"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_unknown_tool_annotated_not_faked(self, fixture_repo):
         result = run_patch_gate(
@@ -650,6 +653,7 @@ def _make_vuln(repo: Path, tool: str = "codeql"):
 
 class TestAgentPatchPathE2E:
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_patch_artifact_gains_gate_block(self, fixture_repo, tmp_path):
         out_dir = tmp_path / "out"
         out_dir.mkdir()
@@ -861,6 +865,7 @@ class TestPatchTaskPathE2E:
         assert record["patch_code"]  # gate never blocks the save
         assert record["patch_gate"]["format"] == "not-a-unified-diff"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_full_gate_through_task_path(self, fixture_repo):
         # Mirrors the agent-path E2E depth: real sandbox apply, honest
@@ -875,6 +880,7 @@ class TestPatchTaskPathE2E:
         assert gate["scope"] == "in-bounds"
         assert gate["detector"] == "recheck-unsupported (codeql)"
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_checkers_dir_threads_through_task(
         self, fixture_repo, checkers_dir, monkeypatch,
@@ -1525,6 +1531,7 @@ class TestAppliedRegionVerification:
             baseline, patched, start_line=10, end_line=12, slack=5,
         ) == []
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_context_relocated_hunk_flagged_by_gate(self, tmp_path):
         repo = tmp_path / "repo"
@@ -1541,6 +1548,7 @@ class TestAppliedRegionVerification:
         assert result.scope == "OUT-OF-SCOPE HUNKS"
         assert any("relocated" in h for h in result.out_of_scope_hunks)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @needs_sandbox
     def test_honest_in_span_patch_stays_in_bounds(self, tmp_path):
         repo = tmp_path / "repo"
