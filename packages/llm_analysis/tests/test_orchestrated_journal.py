@@ -268,6 +268,7 @@ class TestPanelJournaling:
              "ruling": "validated", "reasoning": "real but unreachable"},
         ])
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_disagreeing_members_journaled_with_own_verdicts(
         self, tmp_path,
     ):
@@ -293,6 +294,7 @@ class TestPanelJournaling:
         assert len({e.index_key for e in entries}) == 3
         assert all(e.producer == "agentic" for e in entries)
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_verdictless_member_skipped(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
@@ -308,6 +310,7 @@ class TestPanelJournaling:
         )
         assert emitted == 1
 
+    @pytest.mark.usefixtures("_owned_positive_journal_metadata")
     def test_single_member_panel_not_double_journaled(self, tmp_path):
         target = _target(tmp_path)
         out = tmp_path / "out"
