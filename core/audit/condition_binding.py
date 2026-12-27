@@ -79,7 +79,7 @@ _FIELD_RE = re.compile(r"\b([a-zA-Z_]\w*)(?:->|\.)([a-zA-Z_]\w*)")
 _SUBSCRIPT_RE = re.compile(r"\b([a-zA-Z_]\w*)\s*\[")
 
 
-def extract_identifiers(text: str) -> frozenset[str]:
+def _extract_identifiers(text: str) -> frozenset[str]:
     """Extract meaningful identifiers from an expression.
 
     Excludes language keywords, type names, and common function names
@@ -165,7 +165,7 @@ def _extract_sink_arg_identifiers(
     if paren_end >= 0:
         args_text = args_text[:paren_end]
 
-    idents = extract_identifiers(args_text)
+    idents = _extract_identifiers(args_text)
     fields = _extract_field_accesses(args_text)
     return idents | fields
 
@@ -256,7 +256,7 @@ def check_guard_binding(
     any_bound = False
 
     for guard in sink_guard.guards:
-        guard_idents = extract_identifiers(guard.text)
+        guard_idents = _extract_identifiers(guard.text)
         guard_fields = _extract_field_accesses(guard.text)
         all_guard_idents = guard_idents | guard_fields
 

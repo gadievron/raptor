@@ -5,7 +5,7 @@ from core.audit.condition_binding import (
     check_all_bindings,
     check_guard_binding,
     _extract_field_accesses,
-    extract_identifiers,
+    _extract_identifiers,
     _extract_sink_arg_identifiers,
 )
 from core.audit.condition_extraction import GuardCondition, SinkGuard
@@ -46,30 +46,30 @@ def _sg(
 
 class TestExtractIdentifiers:
     def test_simple_variable(self):
-        ids = extract_identifiers("len < sizeof(buf)")
+        ids = _extract_identifiers("len < sizeof(buf)")
         assert "len" in ids
         assert "buf" in ids
         assert "sizeof" not in ids
 
     def test_excludes_keywords(self):
-        ids = extract_identifiers("if (ptr != NULL)")
+        ids = _extract_identifiers("if (ptr != NULL)")
         assert "ptr" in ids
         assert "NULL" not in ids
         assert "if" not in ids
 
     def test_field_access(self):
-        ids = extract_identifiers("ctx.user.is_admin")
+        ids = _extract_identifiers("ctx.user.is_admin")
         assert "ctx" in ids
         assert "user" in ids
         assert "is_admin" in ids
 
     def test_numeric_not_matched(self):
-        ids = extract_identifiers("x > 1024")
+        ids = _extract_identifiers("x > 1024")
         assert "x" in ids
         assert "1024" not in ids
 
     def test_empty_string(self):
-        assert extract_identifiers("") == frozenset()
+        assert _extract_identifiers("") == frozenset()
 
 
 class TestExtractFieldAccesses:

@@ -329,12 +329,12 @@ def verify_guard_relevance_cpg(
             if taint_query is not None:
                 taint_result = _run_query(joern_server, taint_query)
                 if taint_result:
-                    from .condition_binding import extract_identifiers
-                    guard_idents = extract_identifiers(guard.text)
+                    from .condition_binding import _extract_identifiers
+                    guard_idents = _extract_identifiers(guard.text)
                     taint_codes = set(taint_result)
                     taint_idents: set[str] = set()
                     for code in taint_codes:
-                        taint_idents.update(extract_identifiers(str(code)))
+                        taint_idents.update(_extract_identifiers(str(code)))
                     overlap = guard_idents & taint_idents
                     result.data_dep_bound = bool(overlap)
                     result.tainted_vars_in_guard = sorted(overlap)
