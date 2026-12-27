@@ -330,7 +330,9 @@ def learned_state_fields(
         name = str.__str__(raw_name).strip()
         if not name:
             continue
-        if str(entry.get("provenance") or "") == "llm_prior":
+        raw_provenance = entry.get("provenance") or ""
+        provenance = str.__str__(raw_provenance) if isinstance(raw_provenance, str) else str(raw_provenance)
+        if provenance == "llm_prior":
             continue
         out[name] = entry
     return out
@@ -467,7 +469,7 @@ def _invariant_receipt(
         raw_provenance = entry.get("provenance")
         if not isinstance(raw_provenance, str):
             continue
-        provenance = str(raw_provenance or "")
+        provenance = str.__str__(raw_provenance or "")
         if provenance in ("", "llm_prior"):
             continue
         if not entry.get("receipt"):
