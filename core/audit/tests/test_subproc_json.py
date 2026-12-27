@@ -7,7 +7,7 @@ import pytest
 from pathlib import Path
 
 from core.audit.subproc_json import _CHILD_SCRIPT_PATH, run_json_child
-from core.audit.sweep import SweepResult, smt_child_env
+from core.audit.sweep import SweepResult, _smt_child_env
 
 
 class TestChildScript:
@@ -46,7 +46,7 @@ class TestRunJsonChild:
                 "verb": "check-negative-bypass", "source": "int x;",
                 "hypothesis": "nothing", "target_path": None,
             },
-            env=smt_child_env(),
+            env=_smt_child_env(),
             timeout=30,
         )
         assert isinstance(out, dict)
@@ -72,7 +72,7 @@ class TestRunJsonChild:
         out = run_json_child(
             "core.audit.sweep:_run_smt_verb_inner_json",
             {},
-            env=smt_child_env(),
+            env=_smt_child_env(),
             timeout=30,
         )
         assert out is None
@@ -97,7 +97,7 @@ class TestRunJsonChild:
             raise subprocess.TimeoutExpired(command, options["timeout"])
 
         monkeypatch.setattr(subproc_json, "_sandbox_run", timeout)
-        assert run_json_child(entry, request, env=smt_child_env(), timeout=1) is None
+        assert run_json_child(entry, request, env=_smt_child_env(), timeout=1) is None
         assert len(calls) == 1
         stdout, stderr, scratch = calls[0]
         assert stdout.closed and stderr.closed
@@ -111,13 +111,13 @@ class TestRunJsonChild:
             pytest.fail("unregistered entry reached worker execution")
 
         monkeypatch.setattr(subproc_json, "_sandbox_run", unexpected)
-        assert run_json_child(entry, {}, env=smt_child_env()) is None
+        assert run_json_child(entry, {}, env=_smt_child_env()) is None
 
     def test_unserialisable_request_returns_none(self) -> None:
         out = run_json_child(
             "core.audit.sweep:_run_smt_verb_inner_json",
             {"bad": object()},
-            env=smt_child_env(),
+            env=_smt_child_env(),
         )
         assert out is None
 

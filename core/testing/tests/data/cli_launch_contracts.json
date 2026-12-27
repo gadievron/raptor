@@ -291,7 +291,7 @@
     "core/concepts/tests/test_study_prep_redb.py": "794e23fac1686c797e494d1e5e9705dbd858bff00caf3d0c89d05f6703abe32a",
     "core/concepts/tests/test_study_prep_scoping.py": "2e81d54da289544702c7d3d52858a2384870f1bb7edfd13e39f659ac94460896",
     "core/config/tests/test_metadata_imports.py": "ba18c27368c092a37aee939ed7124001f0ad771acfc8ff0318c6341c8aa2f32d",
-    "core/config/tests/test_raptor_dir_pin.py": "22261dcef1ba27f0a5d1f3b0ef8e42cb836cbbba36a63d6213011c5a392bc823",
+    "core/config/tests/test_raptor_dir_pin.py": "a49e71a9b79226ac2c7d589004a37f26bf28dfd68c6e887abbc36a17e2767763",
     "core/container/tests/conftest.py": "a9ad45f61e5ed42195c4ba291e9dbc96f4a47eb93cf3cc3ca5563c58976fc846",
     "core/container/tests/test_compose_sanitize.py": "a46e59e29c4a21f1c05524237f373bb7df65c1fbd128a12561a521ae5db2c3a4",
     "core/coverage/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

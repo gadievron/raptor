@@ -2850,7 +2850,7 @@ def run_smt_verb_direct(
     return result
 
 
-def smt_child_env() -> dict:
+def _smt_child_env() -> dict:
     """Safe non-LLM environment for the SMT worker broker.
 
     Retain a pinned RAPTOR_DIR for caller compatibility. The broker strips
@@ -2972,7 +2972,7 @@ def _smt_verb_in_subprocess(
             "vocabulary": vocabulary,
             "integer_abi": abi_record,
         },
-        env=smt_child_env(),
+        env=_smt_child_env(),
         timeout=timeout,
         label=f"smt:{verb}",
     )

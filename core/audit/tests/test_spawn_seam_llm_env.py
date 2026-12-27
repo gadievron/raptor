@@ -62,9 +62,9 @@ class TestSmtChildrenCarryNoLlmEnv:
     minus the LLM surface."""
 
     def test_smt_child_env(self, llm_ambient):
-        from core.audit.sweep import smt_child_env
+        from core.audit.sweep import _smt_child_env
 
-        env = smt_child_env()
+        env = _smt_child_env()
         for var in (*_LLM_AMBIENT, "RAPTOR_LLM_SOCKET"):
             assert var not in env
         # The chokepoint's original job is preserved.

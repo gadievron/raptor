@@ -133,11 +133,11 @@ class TestSmtChildTwoTreeLayout:
         assert json.loads(proc.stdout)["outcome"] == "inconclusive"
 
     def test_smt_child_env_pins_own_tree(self, tmp_path, monkeypatch):
-        from core.audit.sweep import smt_child_env
+        from core.audit.sweep import _smt_child_env
 
         poisoned = _make_poisoned_tree(tmp_path / "tree-b")
         monkeypatch.setenv("RAPTOR_DIR", poisoned)
-        assert smt_child_env()["RAPTOR_DIR"] == _OWN
+        assert _smt_child_env()["RAPTOR_DIR"] == _OWN
 
     def test_run_smt_verb_direct_survives_ambient_poison(
         self, tmp_path, monkeypatch,
