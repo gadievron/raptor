@@ -294,6 +294,13 @@ def test_folder_that_others_can_change_is_refused(home):
     _refused(home, "can be changed by other users")
 
 
+def test_folder_of_another_user_is_not_trusted(tmp_path):
+    values = list(os.stat(tmp_path))
+    assert migration._trusted_directory(os.stat_result(values))
+    values[4] = os.geteuid() + 1
+    assert not migration._trusted_directory(os.stat_result(values))
+
+
 @pytest.mark.parametrize("value, match", [
     ("~/models.json", "starts with ~"),
     ("{tmp}/absent/models.json", "does not exist"),
