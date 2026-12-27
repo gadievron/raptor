@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import importlib.util
+import importlib
 import hashlib
 import os
 import re
@@ -15,17 +15,28 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 ROOT = SCRIPTS.parents[1]
-spec = importlib.util.spec_from_file_location('ci_cache_keys', SCRIPTS / 'ci_cache_key.py')
-assert spec is not None and spec.loader is not None
-cache = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cache)
-
-yaml_spec = importlib.util.spec_from_file_location('ci_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')
-assert yaml_spec is not None and yaml_spec.loader is not None
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+with fresh_module_tree('ci_cache_key'), fresh_module_tree('ci_workflow_yaml'):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(SCRIPTS), *_original_sys_path]
+        cache = importlib.import_module('ci_cache_key')
+        workflow_source = importlib.import_module('ci_workflow_yaml')
+        for _module, _filename in (
+            (cache, 'ci_cache_key.py'),
+            (workflow_source, 'ci_workflow_yaml.py'),
+        ):
+            _expected = SCRIPTS / _filename
+            if not isinstance(_module.__file__, str) or Path(_module.__file__).resolve() != _expected:
+                raise ImportError('cache test helper resolved outside script directory')
+            if (_module.__spec__ is None or not isinstance(_module.__spec__.origin, str)
+                    or Path(_module.__spec__.origin).resolve() != _expected):
+                raise ImportError('cache test helper has an unexpected source origin')
+    finally:
+        sys.path = _original_sys_path
 
 HOST = dict(system='Linux', machine='x86_64', release={'ID': 'ubuntu', 'VERSION_ID': '24.04'},
             libc=['glibc', '2.39'], image_os='ubuntu24', image_version='20261101.1')
