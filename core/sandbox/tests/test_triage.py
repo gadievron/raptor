@@ -561,6 +561,7 @@ class TestEndToEndWithRealSummaryApi:
                     for s in result["signals"])
 
 
+@pytest.mark.fresh_process  # Starting a run may need a new signing key.
 class TestLifecycleIntegration:
     """End-to-end: start_run -> record_denial fires from _check_blocked ->
     complete_run/fail_run/cancel_run writes both sandbox-summary.json AND
@@ -762,6 +763,7 @@ class TestCliOutputSanitisation:
         assert "\\x1b" in out
 
 
+@pytest.mark.fresh_process  # Starting a run may need a new signing key.
 class TestVerdictSurfacedInRunStatus:
     @pytest.fixture(autouse=True)
     def _isolate_active_run(self, monkeypatch):

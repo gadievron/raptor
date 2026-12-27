@@ -697,6 +697,7 @@ class TestThreadSafety:
         assert len(records) == n_threads * per_thread
 
 
+@pytest.mark.fresh_process  # Starting a run may need a new signing key.
 class TestLifecycleIntegration:
     """End-to-end: start_run → record_denial fires from _check_blocked →
     complete_run writes summary. Verifies the wiring across modules."""
@@ -779,6 +780,7 @@ class TestLifecycleIntegration:
         assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.fresh_process  # Starting a run may need a new signing key.
 class TestTrackedRunIntegration:
     """tracked_run() context manager wraps start_run + complete/fail/cancel.
     Summary recording must work for all three exit paths."""
