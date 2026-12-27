@@ -5,6 +5,8 @@ receipt, completion permission or fallback capability is created by it.
 """
 
 from contextlib import contextmanager
+import importlib
+import sys
 
 
 class JournalProtectionRefused(RuntimeError):
@@ -46,3 +48,27 @@ def original_journal_protection_check():
         raise
     except Exception as original:
         raise JournalProtectionCheckFailed(original) from None
+
+
+def loaded_original_module(name):
+    """Return an already loaded module, never one another thread is half way
+    through importing.
+
+    ``sys.modules`` publishes a module before its body has run. Reading it
+    directly let one thread see another thread's unfinished import and fail
+    with AttributeError. The import system waits for that thread instead. A
+    module nobody has imported is still not imported here: absence means the
+    invocation has no such owner, and discovering one is not this helper's job.
+    """
+    published = sys.modules.get(name)
+    if published is None:
+        return None
+    try:
+        module = importlib.import_module(name)
+        if module is not published:
+            # The other import failed and this call repeated it. The new copy
+            # knows nothing about an owner the first one may have recorded.
+            raise ImportError(f"{name} was replaced while it was being checked")
+    except Exception as original:
+        raise JournalProtectionCheckFailed(original) from None
+    return module

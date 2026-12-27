@@ -18,7 +18,7 @@ from core.security._journal_execution_policy import (
     refuse_unsupported_original_journal_execution,
 )
 from core.security._journal_refusal import (
-    JournalProtectionRefused, original_journal_protection_check,
+    JournalProtectionRefused, loaded_original_module, original_journal_protection_check,
 )
 
 _ROUTE = ContextVar("original_source_native_route", default=None)
@@ -29,7 +29,7 @@ _TRACE = BaseException.__dict__["__traceback__"].__get__
 
 
 def _origin_if_present():
-    module = sys.modules.get("core.startup._journal_initial_origin")
+    module = loaded_original_module("core.startup._journal_initial_origin")
     return None if module is None else module._initial_journal_origin_if_present()
 
 
@@ -43,7 +43,7 @@ def _fresh_selected_origin(origin):
     _canonical_binding()
     if sys.platform != "linux" or _origin_if_present() is not origin:
         raise OriginalJournalExecutionUnsupported("original Linux native invocation required")
-    module = sys.modules.get("core.coverage.journal_mac")
+    module = loaded_original_module("core.coverage.journal_mac")
     if module is not None and (
             module._EXISTING_VERIFICATION.get() is not None
             or module._JOURNAL_MATERIAL.get() is not None):

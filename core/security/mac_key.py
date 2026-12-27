@@ -2063,6 +2063,7 @@ def _guard_key_launch(execute):
 # selected-root constructor or successful IO permission is issued here.
 from core.security._journal_refusal import (
     JournalProtectionRefused as _ParentProtectionRefused,
+    loaded_original_module,
     original_journal_protection_check as _parent_protection_check,
 )
 
@@ -2083,7 +2084,7 @@ class KeyBusyRefused(ParentDataExclusionRefused):
 
 
 def _parent_owner_state():
-    module = sys.modules.get("asyncio")
+    module = loaded_original_module("asyncio")
     task = None
     if module is not None:
         try:
@@ -2160,7 +2161,7 @@ class _original_normal_custody:
         if (_NORMAL_DENIAL_ACTIVE is not None or _NORMAL_DENIAL_IMPORT_PENDING
                 or _NORMAL_DENIAL_PREPARING or _NORMAL_DENIAL_FAILURE):
             raise _live_launch_refusal()
-        module = sys.modules.get("core.coverage.journal_mac")
+        module = loaded_original_module("core.coverage.journal_mac")
         if module is not None and module._JOURNAL_MATERIAL.get() is not None:
             raise ParentDataExclusionRefused("NORMAL custody must precede original material")
         from core.security._journal_child_descriptors import active_scope
@@ -2394,12 +2395,12 @@ class _original_metadata_material_custody:
     def __enter__(self):
         with _parent_protection_check():
             _normal_denial_process()
-            origin_module = sys.modules.get("core.startup._journal_initial_origin")
+            origin_module = loaded_original_module("core.startup._journal_initial_origin")
             self.origin = (None if origin_module is None else
                            origin_module._initial_journal_origin_if_present())
             if self.origin is None:
                 raise ParentDataExclusionRefused("genuine metadata preparation origin required")
-            module = sys.modules.get("core.coverage.journal_mac")
+            module = loaded_original_module("core.coverage.journal_mac")
             if module is None or (module._EXISTING_VERIFICATION.get() is not None
                                   or module._JOURNAL_MATERIAL.get() is not None):
                 raise ParentDataExclusionRefused("fresh keyless metadata preparation required")
@@ -2429,7 +2430,7 @@ class _original_metadata_material_custody:
         faults = []
         try:
             _normal_key_launch_exclusions(self.epoch)
-            module = sys.modules.get("core.startup._journal_initial_origin")
+            module = loaded_original_module("core.startup._journal_initial_origin")
             if module is None or module._initial_journal_origin_if_present() is not self.origin:
                 raise ParentDataExclusionRefused("metadata preparation origin changed")
         except BaseException as error:

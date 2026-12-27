@@ -10,11 +10,10 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass
 import os
-import sys
 import threading
 
 from core.llm.budget_errors import LLMBudgetExceededError
-from core.security._journal_refusal import JournalProtectionRefused
+from core.security._journal_refusal import JournalProtectionRefused, loaded_original_module
 from core.security._retirement_exception import exception_state
 
 
@@ -23,7 +22,7 @@ class InitialJournalOriginRefused(JournalProtectionRefused):
 
 
 def _task():
-    module = sys.modules.get("asyncio")
+    module = loaded_original_module("asyncio")
     if module is None:
         return None
     try:

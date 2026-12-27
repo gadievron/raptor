@@ -9,12 +9,11 @@ from __future__ import annotations
 
 import os
 import stat
-import sys
 
 from core.llm.budget_errors import LLMBudgetExceededError
 from core.security.private_folder import open_folder_remedy
 from core.security._journal_refusal import (
-    JournalProtectionRefused, original_journal_protection_check,
+    JournalProtectionRefused, loaded_original_module, original_journal_protection_check,
 )
 from core.security._retirement_exception import exception_state
 
@@ -330,8 +329,8 @@ def prepare_original_grant_policy():
     after computing the ACTUAL vector. Existing keyless capture retires every
     scratch/material/registry owner before this object can be returned.
     """
-    origin_module = sys.modules.get("core.startup._journal_initial_origin")
-    journal_mac = sys.modules.get("core.coverage.journal_mac")
+    origin_module = loaded_original_module("core.startup._journal_initial_origin")
+    journal_mac = loaded_original_module("core.coverage.journal_mac")
     if origin_module is None and journal_mac is None:
         return None
     with original_journal_protection_check():
@@ -365,7 +364,7 @@ def prepare_original_fd_checker(prepared):
             or prepared._seal is not _PREPARED_POLICY_SEAL
             or prepared._state != "ready" or prepared._fault is not None):
         raise OriginalGrantExclusionRefused("ready original observations required")
-    module = sys.modules.get("core.startup._journal_initial_origin")
+    module = loaded_original_module("core.startup._journal_initial_origin")
     if module is None or module._initial_journal_origin_if_present() is not prepared._origin:
         raise OriginalGrantExclusionRefused("original handle preparation owner changed")
     identities = prepared._handles
@@ -429,9 +428,9 @@ def consume_original_grant_policy(prepared, *, reads_restricted):
     object.__setattr__(prepared, "_state", "consuming")
     try:
         with original_journal_protection_check():
-            module = sys.modules.get("core.startup._journal_initial_origin")
+            module = loaded_original_module("core.startup._journal_initial_origin")
             origin = None if module is None else module._initial_journal_origin_if_present()
-            journal_mac = sys.modules.get("core.coverage.journal_mac")
+            journal_mac = loaded_original_module("core.coverage.journal_mac")
             if journal_mac is not None and (
                     journal_mac._EXISTING_VERIFICATION.get() is not None
                     or journal_mac._JOURNAL_MATERIAL.get() is not None):

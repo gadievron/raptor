@@ -7,10 +7,9 @@ is admitted by this component. Non-owning execution keeps its existing policy.
 """
 from __future__ import annotations
 
-import sys
 
 from core.security._journal_refusal import (
-    JournalProtectionRefused, original_journal_protection_check,
+    JournalProtectionRefused, loaded_original_module, original_journal_protection_check,
 )
 
 
@@ -27,8 +26,8 @@ def refuse_unsupported_original_journal_execution():
     no account/config/key discovery is performed for an unimported owner.
     This is still NOT a positive policy or process-wide protection predicate.
     """
-    module = sys.modules.get("core.coverage.journal_mac")
-    origin_module = sys.modules.get("core.startup._journal_initial_origin")
+    module = loaded_original_module("core.coverage.journal_mac")
+    origin_module = loaded_original_module("core.startup._journal_initial_origin")
     if module is None and origin_module is None:
         return  # Preserve fully unimported, unowned no-discovery fast path.
     with original_journal_protection_check():

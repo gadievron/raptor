@@ -11,7 +11,7 @@ from __future__ import annotations
 from core.config._journal_account_location import select_local_account_location
 from core.config._journal_root_store import RetainedRootStore, RootStoreRefused
 from core.security._retirement_exception import exception_state
-from core.security._journal_refusal import JournalProtectionRefused
+from core.security._journal_refusal import JournalProtectionRefused, loaded_original_module
 from core.startup._journal_initial_origin import (
     _begin_original_selection, _publish_original_selection,
 )
@@ -123,7 +123,7 @@ def require_original_record_source_preconditions():
             raise OriginalRecordPreconditionRefused("strict record requires the supported non-root owner")
         # Preflight checks no key payload/retained-reader consistency. A live
         # or uncertain scope must retire at its actual owner before CLI entry.
-        module = sys.modules.get("core.coverage.journal_mac")
+        module = loaded_original_module("core.coverage.journal_mac")
         if (tuple(mac_key._RETAINED_KEYS) or active_scope() is not None
                 or mac_key._NORMAL_DENIAL_ACTIVE is not None
                 or mac_key._NORMAL_MATERIAL_CUSTODY.get() is not None

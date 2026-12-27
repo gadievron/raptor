@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import os
 import stat
-import sys
 
 from core.security._journal_child_descriptors import DescriptorScope, active_scope
 from core.security._journal_grant_exclusions import finish_original_owned_grants
-from core.security._journal_refusal import JournalProtectionRefused, original_journal_protection_check
+from core.security._journal_refusal import (
+    JournalProtectionRefused, loaded_original_module, original_journal_protection_check,
+)
 
 
 class JournalDestinationRefused(JournalProtectionRefused):
@@ -24,7 +25,7 @@ _SEAL = object()
 
 
 def _origin_for(root):
-    module = sys.modules.get("core.startup._journal_initial_origin")
+    module = loaded_original_module("core.startup._journal_initial_origin")
     origin = module._initial_journal_origin_if_present() if module is not None else None
     if origin is not None:
         module.require_initial_journal_origin(root)
