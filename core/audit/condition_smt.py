@@ -266,6 +266,7 @@ class DomainVocabulary:
             or self.lock_pairs
             or self.refcount_gets or self.refcount_puts
             or self.callback_registers or self.callback_cancels
+            or self.security_fields
             or self.nullable_returns or self.auth_predicates
             or self.boundary_transfers
         )
