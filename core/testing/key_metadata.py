@@ -56,6 +56,7 @@ def _validate_owned_records(mac, descriptors, owner_identity, roots):
         for record in owner.records:
             token = record["child_token"]
             assert token.scope is scope
+            scope._record(token)  # Opened by this owner, not another thread.
             tokens.append(token)
     assert len(tokens) == len(scope.records)
     assert {id(token) for token in tokens} == {id(token) for token in scope.records}

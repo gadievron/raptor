@@ -63,6 +63,7 @@ class _Descriptor:
         self.state = "opening"
         self.close_attempted = False
         self.adopted = False
+        self.owner = (threading.get_ident(), _task())
 
 
 class _MutationLock:
@@ -471,8 +472,7 @@ class DescriptorScope:
     def close(self, record):
         self._owner()
         with _MUTATION_LOCK:
-            if type(record) is not _Descriptor or record.scope is not self or record not in self.records:
-                raise DescriptorCustodyRefused("original descriptor token required")
+            self._record(record)
             if record.state != "open" or record.adopted:
                 raise DescriptorCustodyRefused("original allocator-only descriptor close required")
             self._close_positive(record)
@@ -511,7 +511,28 @@ class _ProcessMetadataScope(DescriptorScope):
     validate identity, adopt each token, and retire it through the original
     begin/finish protocol. A live scope grants no read, launch or enrollment
     permission. Original installation precedes lexical material use.
+
+    Launches from any thread register metadata here, one at a time under the
+    process-wide launch lock. Another thread may therefore use the scope only
+    while it holds that lock, and never from an asyncio task. Each token still
+    belongs to whoever opened it: nobody else can adopt or close it, lock or no
+    lock. Retiring the scope itself stays with the thread that installed it.
     """
+    def require_cleanup_owner(self):
+        if _FORK_CHILD or os.getpid() != self.pid:
+            raise DescriptorCustodyRefused("original descriptor cleanup owner unavailable")
+        if _task() is not None or not _mac_key._NORMAL_DENIAL_LOCK._is_owned():
+            super().require_cleanup_owner()
+
+    def _record(self, record):
+        super()._record(record)
+        if record.owner[0] != threading.get_ident() or record.owner[1] is not _task():
+            raise DescriptorCustodyRefused("original descriptor token owner required")
+
+    def flush_unadopted(self):
+        DescriptorScope.require_cleanup_owner(self)
+        return super().flush_unadopted()
+
     def enter(self):
         self._owner()
         with _MUTATION_LOCK:
@@ -529,7 +550,7 @@ class _ProcessMetadataScope(DescriptorScope):
         raise DescriptorCustodyRefused("process metadata cannot borrow material cleanup")
 
     def _association_is_current(self):
-        # The same pid/thread/task owns all allocations and retirement. A
+        # Ownership is checked per token and by the launch lock. A
         # concurrently active lexical scope keeps its CURRENT association;
         # neither scope borrows, transfers or closes the other's tokens.
         return self in _ACTIVE
@@ -553,7 +574,7 @@ class _ProcessMetadataScope(DescriptorScope):
         """
         global _UNCERTAIN
         self._owner()
-        faults = self.flush_unadopted()
+        faults = self.flush_unadopted()  # Refuses every other thread first.
         with _MUTATION_LOCK:
             for record in self.records:
                 if record.state != "closed":
