@@ -71,6 +71,7 @@ from core.audit.tests.test_prose_never_clean import (
     _result,
     _target,
 )
+from core.testing.record_account import run_registered_cli
 from core.testing.standalone_cli import run_standalone_cli
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -1196,7 +1197,7 @@ class TestAgentRecordCli:
                   "--function", "f", "--out", str(out)]
         run_standalone_cli([sys.executable, "-B", cli, "context", *common],
                        env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, check=False)
-        r = run_standalone_cli(
+        r = run_registered_cli(
             [sys.executable, "-B", cli, "record", *common,
              "--status", "suspicious", "--hypothesis",
              "SQLi via id [self-contradiction: x]", "--body", body],
@@ -1986,7 +1987,7 @@ class TestAgentRecordCliRecordsUnchanged:
             args += ["--hypothesis", hypothesis]
         if body is not None:
             args += ["--body", body]
-        r = run_standalone_cli(args, env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, text=True,
+        r = run_registered_cli(args, env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, text=True,
                            check=False)
         rows = load_entries(out, fresh=True)
         events = [e for e in load_audit_log(out)

@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
-from core.testing.standalone_cli import run_standalone_cli
+from core.testing.record_account import run_registered_cli
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO_ROOT / "libexec" / "raptor-audit"
@@ -107,7 +107,7 @@ def test_namespaced_evidence_tool_accepted_via_cli(tmp_path, monkeypatch, stale_
     if stale_launch:
         monkeypatch.setenv("_RAPTOR_SCRATCH_AUTH", "stale-parent-authorisation")
         monkeypatch.setenv("TMPDIR", str(tmp_path / "missing-scratch"))
-    cp = run_standalone_cli(
+    cp = run_registered_cli(
         [sys.executable, str(_SCRIPT), "record",
          "--out", str(out_dir), "--target", str(target),
          "--file", "src/a.c", "--function", "foo",

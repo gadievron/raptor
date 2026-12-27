@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from core.audit.tests.checklist_corpus import ChecklistBuildCache
+from core.testing.record_account import run_registered_cli
 from core.testing.standalone_cli import run_standalone_cli
 
 _RAPTOR_DIR = Path(__file__).resolve().parents[3]
@@ -36,6 +37,12 @@ needs_semgrep = pytest.mark.skipif(
 def _run(args, **kwargs):
     env = dict(os.environ, CLAUDECODE="1", _RAPTOR_TRUSTED="1",
                PYTHONPATH=str(_RAPTOR_DIR))
+    if args[:2] == [_AUDIT_CLI, "record"]:
+        # Only record needs the account's journal registration.
+        return run_registered_cli(
+            [sys.executable] + args,
+            env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, text=True, check=False, **kwargs,
+        )
     return run_standalone_cli(
         [sys.executable] + args,
         env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, text=True, check=False, **kwargs,
