@@ -153,4 +153,6 @@ class TestTmpBaselineEnforcement:
                 f"write outside allowlist was NOT blocked; "
                 f"stdout: {r.stdout.strip()}"
             )
+            # The probe really ran and was denied, rather than never starting.
+            assert "BLOCKED" in (r.stdout or ""), r.stderr
             assert not os.path.exists(probe_file)

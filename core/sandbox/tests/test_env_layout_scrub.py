@@ -193,14 +193,13 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
         assert "venv-pip-marker" in r.stdout
 
-    @pytest.mark.credential_free_process
     @requires_landlock
     def test_gate_opt_out_runs_the_child_resolution(self):
         """allow_path_divergence=True is the explicit intent statement:
         the child's own (scrubbed) PATH resolution runs."""
         from core.sandbox import sandbox
         _venv_bin, _sys_bin = self._divergent_pip_dirs()
-        with sandbox(output=self.out) as run:
+        with sandbox(output=self.out, restrict_reads=True) as run:
             r = run(["pip", "--version"], allow_path_divergence=True,
                     capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
