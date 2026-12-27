@@ -170,18 +170,23 @@ def test_produced_by_overrideable(tmp_path):
 def test_round_trip_through_witness_store(tmp_path):
     """The (witness, bytes_) tuple plugs straight into
     WitnessStore.put with no impedance."""
-    crash = _make_crash(tmp_path, data=b"\xde\xad\xbe\xef" * 64)
-    witness, data = witness_from_crash(crash)
+    import os
 
-    store_root = tmp_path / "store"
-    store = WitnessStore(store_root)
-    store.put(witness, data)
+    from core.testing.key_metadata import _owned_test_key_metadata
 
-    loaded = store.get_witness(witness.bytes_hash)
-    loaded_bytes = store.get_bytes(witness.bytes_hash)
-    assert loaded.bytes_hash == witness.bytes_hash
-    assert loaded.source == WitnessSource.FUZZ
-    assert loaded_bytes == data
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        crash = _make_crash(tmp_path, data=b"\xde\xad\xbe\xef" * 64)
+        witness, data = witness_from_crash(crash)
+
+        store_root = tmp_path / "store"
+        store = WitnessStore(store_root)
+        store.put(witness, data)
+
+        loaded = store.get_witness(witness.bytes_hash)
+        loaded_bytes = store.get_bytes(witness.bytes_hash)
+        assert loaded.bytes_hash == witness.bytes_hash
+        assert loaded.source == WitnessSource.FUZZ
+        assert loaded_bytes == data
 
 
 # ----------------------------------------------------------------------
