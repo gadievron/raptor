@@ -5837,10 +5837,14 @@ def main() -> int:
     if args.command == "record":
         from core.llm.budget_errors import LLMBudgetExceededError
         from core.startup._journal_initial_origin import original_journal_invocation
+        from core.startup.journal_registration import make_default_data_home_explicit
         from core.startup.journal_owner import (
             select_original_record_owner, require_original_record_source_preconditions,
         )
         selected_root = None
+        # Most Linux accounts leave XDG_DATA_HOME unset. Name the default the
+        # key readers already use; the registration must still match it.
+        make_default_data_home_explicit()
         try:
             with original_journal_invocation():
                 selected_root = select_original_record_owner()
