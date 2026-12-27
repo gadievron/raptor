@@ -905,6 +905,13 @@ feature: by the time behaviour is observed, the binary has already
 executed once. The programmatic API (`calibrate_binary`,
 `load_or_calibrate`, `clear_cache`) lives in `core.sandbox.calibrate`.
 
+A new calibration is refused (exit code 3) while a models config is present,
+because the probed program could read any file, API keys included. Saved
+profiles and the built-in host lists stay in use. To allow another host, add
+it to `sca-proxy-hosts.json` or `codeql-proxy-hosts.json` in
+`~/.config/raptor`; to calibrate, use an account or machine without a models
+config.
+
 ---
 
 ## Observability

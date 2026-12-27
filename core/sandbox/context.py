@@ -4319,7 +4319,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         if _key_launch_exclusions and (
                 not restrict_reads or effectively_disabled
                 or not use_sandbox or sys.platform != "linux"):
-            raise _errors.SandboxSetupError(
+            raise _errors.LiveKeyModeRefused(
                 "live key custody requires an enforced read-restricted backend"
             )
         if _key_launch_exclusions and map_root:

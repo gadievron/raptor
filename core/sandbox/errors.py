@@ -100,6 +100,14 @@ class SandboxSetupError(BaseException):
         super().__init__(msg)
 
 
+class LiveKeyModeRefused(SandboxSetupError):
+    """A models config is present and the call leaves its reads unrestricted.
+
+    Same refusal as any other setup error. The type only lets a caller that
+    needs such a mode by design say what the operator can do instead.
+    """
+
+
 class SandboxDisableRefusedError(SandboxSetupError):
     """A CLI sandbox disable (``--no-sandbox`` / ``--sandbox none``)
     was requested without a matching-authority consent — refused.

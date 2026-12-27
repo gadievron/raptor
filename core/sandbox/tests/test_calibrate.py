@@ -471,6 +471,7 @@ class TestCalibrateBinaryE2E:
             pytest.skip("observe prerequisites unavailable")
 
     @requires_landlock
+    @pytest.mark.credential_free_process
     def test_real_calibration_of_bin_cat(self, cache_dir):
         # Use /bin/cat /etc/hosts as the probe — guaranteed to
         # produce file-read records under either spawn path.
@@ -498,6 +499,7 @@ class TestCalibrateBinaryE2E:
         )
         assert (cache_dir / f"{fp}.json").exists()
 
+    @pytest.mark.credential_free_process
     def test_real_calibration_captures_network_reach(self, cache_dir):
         """Probe a binary that DOES network. Confirms the egress-
         proxy audit_log_only loop actually surfaces hostnames in

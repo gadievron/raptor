@@ -249,6 +249,7 @@ class TestSpawnPath:
 @requires_landlock
 class TestE2EShim:
 
+    @pytest.mark.credential_free_process
     def test_shim_calibrates_bin_cat(self, tmp_path, monkeypatch):
         from core.sandbox.probes import check_mount_available
         from core.sandbox.ptrace_probe import check_ptrace_available

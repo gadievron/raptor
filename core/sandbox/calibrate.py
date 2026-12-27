@@ -340,6 +340,14 @@ def _probe_env(env_keys: Iterable[str]) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
+_KEY_ADVICE = (
+    "Scans are not blocked: saved profiles and built-in host lists stay in "
+    "use. To allow another host, add it to sca-proxy-hosts.json or "
+    "codeql-proxy-hosts.json in ~/.config/raptor. To calibrate, use an "
+    "account without a models config."
+)
+
+
 def _spawn_probe(
     bin_path: Path,
     probe_args: list[str],
@@ -360,6 +368,7 @@ def _spawn_probe(
     # the full sandbox stack (e.g. CI just running cache-layer
     # unit tests via mocked spawn).
     from core.sandbox import run as sandbox_run
+    from core.sandbox.errors import LiveKeyModeRefused
     from core.sandbox.observe_profile import (
         parse_observe_log,
     )
@@ -386,18 +395,24 @@ def _spawn_probe(
         # requiring it would only make calibration fail on
         # netns-less hosts (00015 requires the netns tier only for
         # repo-influenced egress).
-        result = sandbox_run(
-            [str(bin_path)] + list(probe_args),
-            target=str(scratch_path),
-            output=str(scratch_path),
-            observe=True,
-            use_egress_proxy=True,
-            proxy_hosts=["raptor-calibrate.invalid"],
-            caller_label="calibrate",
-            capture_output=True, text=True,
-            env=extra_env,
-            timeout=timeout,
-        )
+        try:
+            result = sandbox_run(
+                [str(bin_path)] + list(probe_args),
+                target=str(scratch_path),
+                output=str(scratch_path),
+                observe=True,
+                use_egress_proxy=True,
+                proxy_hosts=["raptor-calibrate.invalid"],
+                caller_label="calibrate",
+                capture_output=True, text=True,
+                env=extra_env,
+                timeout=timeout,
+            )
+        except LiveKeyModeRefused as exc:
+            raise LiveKeyModeRefused(
+                "calibration is not available while a models config is present: "
+                "it lets the probed program read any file, API keys included",
+                _KEY_ADVICE) from exc
         nonce = result.sandbox_info.get("observe_nonce")  # type: ignore[attr-defined]
         # current_run=True: this parse reads a run THIS process just
         # executed. On a degraded host that produced no nonce it
