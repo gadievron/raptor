@@ -522,9 +522,11 @@ class _ProcessMetadataScope(DescriptorScope):
     Limits:
     - An asyncio task other than the installer cannot use the scope. If it is
       the first to use a key, the process is still marked as failed.
-    - After a launch, a key not used before loads only on the thread that
-      launched last. Elsewhere it is refused, and that marks the process as
-      failed.
+    - After a launch, a key not used before loads only under the launch custody
+      (``mac_key._original_normal_custody``), on the thread that launched last,
+      and only if every earlier child is proven gone. Most key loaders do not
+      take that custody, so they are refused on every thread. A refusal from
+      ``_normal_register_consumed_key`` marks the process as failed.
     - Launches do not overlap. Threads that launch at the same moment can still
       be refused, often most of them. That leaves the process usable.
     """
