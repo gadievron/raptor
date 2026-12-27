@@ -3035,6 +3035,14 @@ def run_sandboxed(
     if _native_retirement_owner is not None and skip_pid_ns:
         _disable_native_retirement(
             RuntimeError("private PID namespace retirement is unavailable"))
+    # Contradictory arguments keep their ordinary error beside a live key.
+    # These read only the arguments and the uid; nothing is prepared yet.
+    if seccomp_profile == "chromium" and os.getuid() == 0:
+        raise ValueError("Chromium profile requires a non-root operator")
+    if seccomp_profile == "chromium" and (
+            skip_mount_ns or skip_pid_ns or not (target or output) or rootfs is not None
+            or not landlock_required):
+        raise ValueError("Chromium profile requires its own mount/PID namespaces and Landlock; no fallback or rootfs lane")
     try:
         _key_launch_exclusions = existing_key_launch_exclusions()
     except (ExistingKeyRefused, OSError) as error:
@@ -3147,12 +3155,6 @@ def run_sandboxed(
     # Validate before allocating internal pipes: an invalid caller fd must
     # not accidentally become a valid setup/status descriptor later.
     pass_fds = _validate_native_pass_fds(pass_fds)
-    if seccomp_profile == "chromium" and os.getuid() == 0:
-        raise ValueError("Chromium profile requires a non-root operator")
-    if seccomp_profile == "chromium" and (
-            skip_mount_ns or skip_pid_ns or not (target or output) or rootfs is not None
-            or not landlock_required):
-        raise ValueError("Chromium profile requires its own mount/PID namespaces and Landlock; no fallback or rootfs lane")
     if rootfs is not None:
         # Rootfs mode is mount-ns-or-nothing: without the pivot there is
         # no image filesystem to run against — the command would execute

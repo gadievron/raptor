@@ -6,6 +6,7 @@ other half: with a config present the mode is refused, for the stated reason,
 and the command never starts.
 """
 
+import io
 import os
 from pathlib import Path
 import sys
@@ -21,6 +22,7 @@ from core.sandbox.tests.capability import (
     requires_mount,
     requires_userns,
 )
+from core.testing.module_bindings import patch_module_attribute
 
 pytestmark = [
     pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox backends"),
@@ -142,4 +144,69 @@ def test_direct_backend_call_refuses_the_mode(launch, change, reason):
     command, marker, admitted = launch
     with pytest.raises((SandboxSetupError, KeyMetadataProtectionRefused), match=reason):
         _backend(command, admitted["target"], **change)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param({}, id="admitted-mode"),
+    pytest.param({"restrict_reads": False}, id="unrestricted-reads"),
+    pytest.param({"disabled": True}, id="disabled"),
+])
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+@pytest.mark.parametrize("mistake, error", [
+    ("closed-number", TypeError), ("closed-file", ValueError), ("no-descriptor", ValueError)])
+def test_bad_output_stream_keeps_its_ordinary_error(
+        launch, tmp_path, monkeypatch, change, stream, mistake, error):
+    """The caller's mistake is named, and the refused modes stay refused."""
+    command, marker, admitted = launch
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("a bad output stream must stop the call before any launch")
+
+    monkeypatch.setattr(_spawn, "run_sandboxed", forbidden)
+    handle = (tmp_path / "closed").open("w+b")
+    number = handle.fileno()
+    handle.close()
+    supplied = {"closed-number": number, "closed-file": handle,
+                "no-descriptor": io.BytesIO()}[mistake]
+    options = {**admitted, **change, "capture_output": False, stream: supplied}
+    target, output = options.pop("target"), options.pop("output")
+    call = {name: options.pop(name) for name in ("capture_output", "timeout", stream)}
+    with context.sandbox(target=target, output=output, **options) as run:
+        with pytest.raises(error):
+            run(command, **call)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param({"restrict_reads": False}, id="unrestricted-reads"),
+    pytest.param({"disabled": True}, id="disabled"),
+])
+def test_good_output_stream_does_not_admit_the_mode(launch, tmp_path, change):
+    command, marker, admitted = launch
+    with (tmp_path / "output").open("w+b") as handle:
+        with pytest.raises(SandboxSetupError, match=_READS):
+            context.run(command, **{**admitted, **change,
+                                    "capture_output": False, "stdout": handle})
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("change", [
+    {"skip_mount_ns": True}, {"skip_pid_ns": True}, {"landlock_required": False},
+    {"rootfs": "/"}, {"target": None, "output": None}])
+@pytest.mark.parametrize("restricted", [True, False])
+def test_contradictory_chromium_call_is_refused(launch, monkeypatch, change, restricted):
+    command, marker, admitted = launch
+    patch_module_attribute(monkeypatch, _spawn, "os", "getuid", lambda: 1001)
+    with pytest.raises(ValueError, match="Chromium profile requires its own"):
+        _backend(command, admitted["target"], seccomp_profile="chromium",
+                 restrict_reads=restricted, **change)
+    assert not marker.exists()
+
+
+def test_consistent_chromium_call_still_needs_restricted_reads(launch, monkeypatch):
+    command, marker, admitted = launch
+    patch_module_attribute(monkeypatch, _spawn, "os", "getuid", lambda: 1001)
+    with pytest.raises(SandboxSetupError, match="live keys require enforced read-restricted"):
+        _backend(command, admitted["target"], seccomp_profile="chromium", restrict_reads=False)
     assert not marker.exists()

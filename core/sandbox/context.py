@@ -4299,6 +4299,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         _execution_invocation = kwargs.pop('_execution_invocation', None)
         _input_spool_files = kwargs.pop('_input_spool_files')
 
+        # A plain caller mistake keeps its ordinary error beside a live key.
+        # This only looks at the arguments; the key check below still binds
+        # and checks every stream itself.
+        _validate_output_redirections(kwargs)
+
         # A registered live key is parent authority, never a caller-declared
         # capability grant. Do this before output/input preparation or any
         # dispatch whose environmental fallback could otherwise export it.
@@ -4323,8 +4328,6 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                *(tool_paths or ()), *(etc_overlay or ())]
             _call_read_paths = _key_protected_read_paths(
                 effective_read_paths, _ambient_pseudo_paths, _explicit_reads)
-
-        _validate_output_redirections(kwargs)
 
         # Resolve the documented subprocess alias before selecting a native
         # backend. Passing both forms with different truth values is ambiguous.
