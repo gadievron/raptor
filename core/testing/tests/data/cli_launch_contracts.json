@@ -38,7 +38,7 @@
     ".github/scripts/tests/test_ci_cache_key.py": "9f23d5ab38ec6699a3ed29f9e812a67a1fd5bbbadfc48018f33ea343771b5a11",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
-    ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
+    ".github/scripts/tests/test_hide_modules.py": "f019f3f04c6cd6d2ad7f4b43a2353d59645d97219877cdce3819b6e28d1eaa4c",
     ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
     ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
@@ -3262,14 +3262,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/tests/test_hide_modules.py:_run_py: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/scripts/tests/test_hide_modules.py",
-      "scope": "hm",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_hide_modules.py:hm: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_preflight_scope.py",

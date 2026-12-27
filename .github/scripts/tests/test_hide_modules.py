@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import os
 import subprocess
 import sys
@@ -11,15 +11,26 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "hide_modules.py"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
 def hm():
-    spec = importlib.util.spec_from_file_location("hide_modules", _SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    with fresh_module_tree("hide_modules"):
+        _original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPT.parent), *_original_sys_path]
+            mod = importlib.import_module("hide_modules")
+            if not isinstance(mod.__file__, str) or Path(mod.__file__).resolve() != _SCRIPT:
+                raise ImportError("hidden-dependency helper resolved outside script directory")
+            if (mod.__spec__ is None or not isinstance(mod.__spec__.origin, str)
+                    or Path(mod.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("hidden-dependency helper has an unexpected source origin")
+        finally:
+            sys.path = _original_sys_path
     return mod
 
 
