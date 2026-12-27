@@ -1613,6 +1613,11 @@ landlock` (this run), `/project set sandbox-floor landlock` (standing
 for the project), or `RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1` (host-wide;
 see [environment.md](environment.md)).
 
+None of these consents applies while a models config is present. Without a
+private mount namespace every sandboxed command is then refused, because it
+could otherwise reach the API keys. Stock docker denies these namespaces to
+unprivileged users, so a container needs a security policy that allows them.
+
 ### A target binary fails with EACCES reading `/home/<user>/...`
 
 Tools that hardcode absolute paths under `/home/<user>/` (not `$HOME`)
