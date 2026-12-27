@@ -973,6 +973,7 @@ class BinaryUnderstand:
         # nothing past the age floor).
         stack = contextlib.ExitStack()
         session: _R2Session | None = None
+        primary: BaseException | None = None
         # Scratch retirement must still run when session cleanup interrupts.
         with preserving_stream_error(stack):
             try:
@@ -992,12 +993,27 @@ class BinaryUnderstand:
                 )
                 session.open()
                 yield session
+            except BaseException as error:
+                primary = error
+                raise
             finally:
                 if session is not None:
                     try:
                         session.quit()
-                    except Exception:  # noqa: BLE001, S110 — broad by design: r2pipe.quit()'s failure surface is uncontracted third-party code (dead-pipe OSError, closed-file ValueError, post-kill internal state); last-resort session close
-                        pass
+                    except BaseException as cleanup:
+                        # Keep an active cancellation/budget stop. Otherwise
+                        # propagate a protected quit failure, while retaining
+                        # the existing best-effort treatment of ordinary quit.
+                        protected_body = primary is not None and (
+                            not isinstance(primary, Exception)
+                            or isinstance(primary, LLMBudgetExceededError)
+                        )
+                        protected_cleanup = (
+                            not isinstance(cleanup, Exception)
+                            or isinstance(cleanup, LLMBudgetExceededError)
+                        )
+                        if protected_cleanup and not protected_body:
+                            raise
 
     def _spawn_r2(self, wrapper: Path, scratch: str, launcher: str):
         """Spawn one sandboxed r2pipe handle.
