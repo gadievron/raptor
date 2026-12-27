@@ -81,6 +81,7 @@ from core.json import save_json
 from core.llm.budget_errors import LLMBudgetExceededError
 from core.source.streams import preserving_stream_error
 from core.security.log_sanitisation import escape_nonprintable
+from core.security._retirement_exception import exception_state as _exception_state
 
 from .function_cfg import (
     BasicBlockCFG,
@@ -1075,19 +1076,51 @@ class BinaryUnderstand:
         }
         with _ANALYSE_ENV_LOCK:
             saved_env = {k: _os.environ.get(k) for k in env_overrides}
+            handle = None
+            primary: BaseException | None = None
+            failures: list[BaseException] = []
             try:
                 _os.environ.update(env_overrides)
                 logger.info(
                     "radare2 analysis: opening %s (sandboxed)", self.binary
                 )
-                return r2pipe.open(str(self.binary), flags=self._r2_open_flags(),
-                                   radare2home=launcher)  # -2: silence stderr
+                handle = r2pipe.open(str(self.binary), flags=self._r2_open_flags(),
+                                    radare2home=launcher)  # -2: silence stderr
+            except BaseException as error:
+                primary = error
             finally:
+                # One failed restoration must not skip the remaining keys.
                 for k, v in saved_env.items():
-                    if v is None:
-                        _os.environ.pop(k, None)
-                    else:
-                        _os.environ[k] = v
+                    try:
+                        if v is None:
+                            _os.environ.pop(k, None)
+                        else:
+                            _os.environ[k] = v
+                    except BaseException as error:
+                        failures.append(error)
+            if primary is not None or failures:
+                # The caller cannot own a handle until restoration succeeds.
+                # Close only a handle actually returned by the opener.
+                if handle is not None:
+                    try:
+                        handle.quit()
+                    except BaseException as error:
+                        failures.append(error)
+                selected = primary
+                protected_body = primary is not None and (
+                    not isinstance(primary, Exception)
+                    or isinstance(primary, LLMBudgetExceededError)
+                )
+                if not protected_body:
+                    for failure in failures:
+                        if not isinstance(failure, Exception) or isinstance(failure, LLMBudgetExceededError):
+                            selected = failure
+                            break
+                if selected is None:
+                    selected = failures[0]
+                selected_error, trace = _exception_state(selected)
+                raise BaseException.with_traceback(selected_error, trace)
+            return handle
 
     def _extract_metadata(self, r2, ctx: BinaryContextMap) -> None:
         try:
