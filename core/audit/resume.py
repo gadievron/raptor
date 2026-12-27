@@ -88,6 +88,43 @@ def save_run_config(out_dir: Path, config: dict[str, Any]) -> Path:
     return _save_run_config(out_dir, config, filename=RUN_CONFIG_FILENAME)
 
 
+def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
+    """Sign and write what ``raptor-audit resume`` needs, or raise.
+
+    Called once, before the audit starts any work. The signature covers the
+    cost cap (``None`` included): resume treats it as the whole-run budget and
+    clamps a value that does not verify. The $0 spend floor lets a later resume
+    tell "no spend yet" from "spend evidence destroyed". Both are read back
+    and verified, because the writers persist unsigned when they have no key.
+    """
+    from core.run import resume_state_provenance as provenance
+
+    reason = "it is missing, unreadable or not private"
+    try:
+        usable = provenance.key_usable()
+    except Exception as error:  # noqa: BLE001 — the key guard's refusals included
+        usable, reason = False, str(error) or type(error).__name__
+    if not usable:
+        raise RuntimeError(
+            f"cannot use the key that signs resume settings, {provenance._key_path()}: "
+            f"{reason} (it needs mode 600 in a private folder; if another RAPTOR "
+            "process was using it, run the audit again)")
+    provenance.stamp_cost_cap(config, out_dir)
+    try:
+        path = save_run_config(out_dir, config)
+        persist_spend_floor(out_dir, 0.0, segment=1)
+    except OSError as error:
+        raise RuntimeError(
+            f"cannot write the resume settings in {out_dir}: {error} (make the "
+            "folder writable, check free space, and run the audit again)") from error
+    if not provenance.verify_cost_cap(load_run_config(out_dir) or {}, out_dir):
+        raise RuntimeError(f"{path} does not verify after writing (run the audit again)")
+    if not spend_floor_trusted(out_dir):
+        raise RuntimeError(
+            f"{Path(out_dir) / SPEND_FLOOR_FILENAME} was not signed for this folder "
+            "(run the audit again with a new output folder)")
+
+
 def load_run_config(out_dir: Path) -> dict[str, Any] | None:
     """Load ``audit-run-config.json``, or ``None`` when absent/corrupt.
 

@@ -2402,6 +2402,22 @@ def cmd_run(args: argparse.Namespace) -> int:
         _lifecycle_fail(out_dir, f"audit pipeline failed: {exc}")
         return 1
 
+    # The settings that `raptor-audit resume <out_dir>` needs are signed and
+    # written here for the same reason: later, their key would be refused
+    # beside the build. An audit that could not be resumed does not start.
+    from core.audit.integer_abi import select_integer_abi
+    args.integer_abi = select_integer_abi(getattr(args, "integer_abi", None), target_path=target_path)
+    try:
+        from core.audit.resume import prepare_run_for_resume
+        prepare_run_for_resume(out_dir, _run_config_from_args(
+            args, target_path, supervisor_bound_s=supervisor_bound,
+        ))
+    except Exception as exc:  # noqa: BLE001 — every failure stops the audit
+        print("error: audit not started, because it could not be resumed after an interruption: "
+              f"{sanitise_for_terminal(str(exc) or type(exc).__name__, max_len=700)}", file=sys.stderr)
+        _lifecycle_fail(out_dir, f"resume settings not written: {exc}")
+        return 1
+
     # CodeQL database provisioning: an explicit --codeql-db wins
     # untouched; otherwise discover cached databases for this exact
     # tree and start bounded background builds where extraction runs
@@ -2411,10 +2427,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     codeql_db_future = None
     if not args.codeql_db:
         try:
-            from core.audit.codeql_provision import provision_codeql_dbs
+            from core.audit.codeql_provision import provision_codeql_dbs, stamp_run_config_dbs
             _provision = provision_codeql_dbs(target_path, out_dir=out_dir)
             if _provision.db_paths:
                 args.codeql_db = list(_provision.db_paths)
+                stamp_run_config_dbs(out_dir, args.codeql_db)
                 print(
                     f"CodeQL: reusing {len(_provision.db_paths)} cached "
                     f"database(s)", flush=True,
@@ -2436,8 +2453,6 @@ def cmd_run(args: argparse.Namespace) -> int:
                 "codeql database provisioning failed", exc_info=True,
             )
 
-    from core.audit.integer_abi import select_integer_abi
-    args.integer_abi = select_integer_abi(getattr(args, "integer_abi", None), target_path=target_path)
     models = args.model or []
     opts = AuditPipelineOpts(
         target_path=target_path,
@@ -2528,36 +2543,6 @@ def cmd_run(args: argparse.Namespace) -> int:
         seed_rereview=bool(getattr(args, "seed_rereview", False)),
         max_workers=args.max_workers,
     )
-
-    # Persist the resolved run configuration BEFORE the pipeline
-    # starts, so an externally-killed run can be re-entered as the
-    # same run (`raptor-audit resume <out_dir>`) under the ORIGINAL
-    # checklist/scope/pins/budget. Best-effort: a persist failure
-    # costs resumability, never the run.
-    try:
-        from core.audit.resume import save_run_config
-        from core.run.resume_state_provenance import stamp_cost_cap
-        _run_cfg = _run_config_from_args(
-            args, target_path, supervisor_bound_s=supervisor_bound,
-        )
-        # Authorship token over the persisted cap (None included): the
-        # run config lives in a run dir less-trusted code can write,
-        # and resume treats max_cost_usd as the whole-run budget — an
-        # unstamped/tampered value clamps to the conservative default
-        # at resume time (_resume_cost_cap) instead of being honored.
-        stamp_cost_cap(_run_cfg, out_dir)
-        save_run_config(out_dir, _run_cfg)
-        # Seed the stamped $0 spend floor NOW: the floor is the
-        # verifiable half of the resume budget's spend evidence, and
-        # existing (stamped) from run start lets a later resume tell
-        # "no spend yet" apart from "spend evidence destroyed".
-        from core.audit.resume import persist_spend_floor
-        persist_spend_floor(out_dir, 0.0, segment=1)
-    except Exception:
-        logging.getLogger(__name__).warning(
-            "audit-run-config.json persist failed — this run will "
-            "not be resumable", exc_info=True,
-        )
 
     from core.sandbox.errors import SandboxSetupError
     try:
