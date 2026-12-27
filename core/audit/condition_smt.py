@@ -153,6 +153,8 @@ class DomainVocabulary:
         if not domain_model:
             return cls()
         pairs = domain_model.get("paired_operations", [])
+        if not isinstance(pairs, (list, tuple)):
+            pairs = []
 
         alloc: set[str] = set()
         dealloc: set[str] = set()
@@ -215,21 +217,30 @@ class DomainVocabulary:
         for key in (
             "security_fields", "security_attributes", "sensitive_fields",
         ):
-            for entry in domain_model.get(key, []):
+            field_entries = domain_model.get(key, [])
+            if not isinstance(field_entries, (list, tuple)):
+                continue
+            for entry in field_entries:
                 raw_name = _entry_name(entry)
                 vname = _vocab_name(raw_name) if raw_name else None
                 if vname:
                     sec_fields.add(vname)
 
         nullable: set[str] = set()
-        for entry in domain_model.get("nullable_returns", []):
+        nullable_entries = domain_model.get("nullable_returns", [])
+        if not isinstance(nullable_entries, (list, tuple)):
+            nullable_entries = []
+        for entry in nullable_entries:
             raw_name = _entry_name(entry)
             vname = _vocab_name(raw_name) if raw_name else None
             if vname:
                 nullable.add(vname)
 
         auth: set[tuple[str, str]] = set()
-        for entry in domain_model.get("auth_predicates", []):
+        auth_entries = domain_model.get("auth_predicates", [])
+        if not isinstance(auth_entries, (list, tuple)):
+            auth_entries = []
+        for entry in auth_entries:
             if isinstance(entry, str):
                 vname = _vocab_name(entry)
                 if vname:
