@@ -249,7 +249,7 @@ class DomainVocabulary:
                 isinstance(entry, dict) and entry.get("name")
                 and _entry_actionable(entry)
             ):
-                vname = _vocab_name(str(entry["name"]))
+                vname = _vocab_name(entry["name"])
                 kind_label = str(entry.get("kind", "domain"))
                 if vname and _VOCAB_IDENT_RE.match(kind_label):
                     auth.add((vname, kind_label))
@@ -302,7 +302,8 @@ def _entry_name(entry: Any) -> str:
     if isinstance(entry, dict) and entry.get("name"):
         if not _entry_actionable(entry):
             return ""
-        return str(entry["name"])
+        raw_name = entry["name"]
+        return raw_name if isinstance(raw_name, str) else ""
     return ""
 
 
@@ -324,6 +325,8 @@ def _vocab_name(raw: str) -> str | None:
     then requires the strict identifier grammar. Returns None —
     reject, never splice — for anything else.
     """
+    if not isinstance(raw, str):
+        return None
     name = str(raw).split("(")[0].strip()
     if not name:
         return None
