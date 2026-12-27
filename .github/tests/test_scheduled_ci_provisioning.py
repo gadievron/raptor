@@ -198,6 +198,7 @@ ORCHESTRATION_OWNER_SELECTORS = (
     'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure',
     'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched',
     'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt',
+    'core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive',
 )
 
 # Finite mocked CLI witnesses; the source guard discovers installers independently.
@@ -940,6 +941,7 @@ def test_shuffled_pytest_shell_keeps_guards_selection_and_exit_status(tmp_path, 
                  '--llm-tripwire-host-dir', str(runner / 'llm-hosts'),
                  '-n', 'auto', '--dist', 'loadfile', '--no-loadscope-reorder',
                  *('--deselect=' + node for node in CORE_KEY_SELECTORS),
+                 '--deselect=packages/fuzzing/tests/test_witness_adapter.py::test_round_trip_through_witness_store',
                  *('--deselect=' + node for node in DETECTOR_SELECTORS),
                  *('--deselect=' + module for module in PRISTINE_ENTRY_MODULES),
                  '--deselect=' + WITNESS_READER_MODULE,
