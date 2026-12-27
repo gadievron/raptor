@@ -297,7 +297,7 @@ class TestDarkImportPolicy:
         # is silently unread on the other side.
         from core.audit.backlog_drain import (
             _MAX_SITES_PER_CLUSTER_READ,
-            load_backlog,
+            _load_backlog,
         )
         mod = _load_helper()
         cap = mod._BACKLOG_SITES_PER_CLUSTER
@@ -313,7 +313,7 @@ class TestDarkImportPolicy:
                    for c in backlog["clusters"])
         # Round-trip through the real consumer intake: every identity
         # produced is a drainable row.
-        _artifact, loaded, malformed = load_backlog(tmp_path)
+        _artifact, loaded, malformed = _load_backlog(tmp_path)
         assert malformed == []
         assert len(loaded) == n
         assert {r.id for r in loaded} == {f"EXT-{i}" for i in range(n)}

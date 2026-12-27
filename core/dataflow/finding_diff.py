@@ -65,7 +65,7 @@ class FindingDiff:
         }
 
 
-def diff_sarif_data(
+def _diff_sarif_data(
     baseline: Mapping[str, Any],
     augmented: Mapping[str, Any],
 ) -> FindingDiff:
@@ -134,7 +134,7 @@ def diff_sarif_files(
     except (OSError, ValueError) as e:
         msg = f"augmented SARIF read/parse failed: {e}"
         raise RuntimeError(msg) from e
-    return diff_sarif_data(baseline, augmented)
+    return _diff_sarif_data(baseline, augmented)
 
 
 def _sarif_finding_ids(sarif: Mapping[str, Any]) -> set[str]:

@@ -62,7 +62,7 @@ def _value_patterns(name: str) -> list[re.Pattern]:
     ]
 
 
-def extract_constant_value(name: str, definition: str) -> str | None:
+def _extract_constant_value(name: str, definition: str) -> str | None:
     """The literal assigned to *name* in *definition*, or None."""
     if not definition:
         return None
@@ -232,7 +232,7 @@ def spot_check_question(
         # answer normally.
         extracted: list[tuple[dict, str]] = []
         for it in same_named:
-            v = extract_constant_value(
+            v = _extract_constant_value(
                 tail, it.get("definition") or "",
             )
             if v is not None:

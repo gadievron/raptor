@@ -474,6 +474,7 @@ class TestBinaryStaleness:
         # moved function → different hash
         assert binary_item_hash(fe, {"address": 0x2000, "size": 0x40}) != h
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_fold_reopens_on_hash_mismatch(self, tmp_path):
         import hashlib
         import json

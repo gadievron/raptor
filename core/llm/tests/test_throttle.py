@@ -663,10 +663,10 @@ class TestIsRateLimit:
 
 class TestTuningReaders:
     def test_read_tuning_max_llm_workers_auto(self):
-        from core.llm.concurrency import read_tuning_max_llm_workers
+        from core.llm.concurrency import _read_tuning_max_llm_workers
 
-        assert read_tuning_max_llm_workers() is None or isinstance(
-            read_tuning_max_llm_workers(), (int, type(None))
+        assert _read_tuning_max_llm_workers() is None or isinstance(
+            _read_tuning_max_llm_workers(), (int, type(None))
         )
 
     def test_read_throttle_cooldown_default(self):

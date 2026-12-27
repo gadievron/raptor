@@ -29,7 +29,7 @@ import pytest
 from core.project import oplock
 from core.project.oplock import (
     OpLockContention,
-    op_lock_path,
+    _op_lock_path,
     project_op_lock,
 )
 from core.testing.module_bindings import mock_module_attribute
@@ -167,7 +167,7 @@ def test_remint_eacces_is_contention(tmp_path: Path) -> None:
     the race — OpLockContention, never a silent unlocked yield."""
     pdir = tmp_path / "proj"
     pdir.mkdir()
-    swapper = _SwappedOnceLstat(op_lock_path(pdir))
+    swapper = _SwappedOnceLstat(_op_lock_path(pdir))
     with mock_module_attribute(
         _mock_owner(_OPLOCK), "os", "lstat", swapper,
     ), mock_module_attribute(
@@ -185,7 +185,7 @@ def test_remint_residual_oserror_degrades_loudly(tmp_path: Path) -> None:
     LOUDLY (the sibling locks' line), never silently."""
     pdir = tmp_path / "proj"
     pdir.mkdir()
-    swapper = _SwappedOnceLstat(op_lock_path(pdir))
+    swapper = _SwappedOnceLstat(_op_lock_path(pdir))
     err = io.StringIO()
     ran = False
     with mock_module_attribute(
@@ -205,7 +205,7 @@ def test_remint_residual_oserror_refuses_when_required(
         tmp_path: Path) -> None:
     pdir = tmp_path / "proj"
     pdir.mkdir()
-    swapper = _SwappedOnceLstat(op_lock_path(pdir))
+    swapper = _SwappedOnceLstat(_op_lock_path(pdir))
     with mock_module_attribute(
         _mock_owner(_OPLOCK), "os", "lstat", swapper,
     ), mock_module_attribute(
@@ -246,7 +246,7 @@ def test_identity_exhaustion_releases_flock_and_warns(
     degrade must be loud."""
     pdir = tmp_path / "proj"
     pdir.mkdir()
-    lock = op_lock_path(pdir)
+    lock = _op_lock_path(pdir)
     err = io.StringIO()
     with mock_module_attribute(
         _mock_owner(_OPLOCK), "os", "lstat", _AlwaysSwappedLstat(lock),
@@ -269,7 +269,7 @@ def test_identity_exhaustion_still_refuses_when_required(
         tmp_path: Path) -> None:
     pdir = tmp_path / "proj"
     pdir.mkdir()
-    lock = op_lock_path(pdir)
+    lock = _op_lock_path(pdir)
     with mock_module_attribute(
         _mock_owner(_OPLOCK), "os", "lstat", _AlwaysSwappedLstat(lock),
     ):

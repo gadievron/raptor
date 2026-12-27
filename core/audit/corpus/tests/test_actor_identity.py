@@ -31,12 +31,12 @@ def test_fixture_balance_and_expected_trace_evidence():
 
 def test_gold_fields_and_split_never_enter_request():
     case = cases()[0]
-    request = bench.build_request(case)
+    request = bench._build_request(case)
     case["expected"]["verdict"] = "consistent"
     case["rationale"] = "DO NOT LEAK THIS GOLD ANSWER"
     case["id"] = "positive-example"
     case["split"] = "heldout"
-    assert bench.build_request(case) == request
+    assert bench._build_request(case) == request
 
 
 def test_correct_verdict_with_wrong_mechanism_does_not_pass():
@@ -79,14 +79,14 @@ def test_locally_enforce_provider_schema_limits():
 
 def test_explicit_reuse_regrades_without_provider_call():
     case = cases()[0]
-    prior = bench.run_cases([case], lambda p, s: (answer(case), 0.01), model="test")
+    prior = bench._run_cases([case], lambda p, s: (answer(case), 0.01), model="test")
     changed_gold = deepcopy(case)
     changed_gold["expected"]["verdict"] = "consistent"
 
     def forbidden(*args):
         raise AssertionError("provider must not be called for identical request")
 
-    report = bench.run_cases([changed_gold], forbidden, model="test", prior=prior)
+    report = bench._run_cases([changed_gold], forbidden, model="test", prior=prior)
     assert report["reused"] == 1
     assert report["new_cost_usd"] == 0
     assert report["passed"] == 0
@@ -95,7 +95,7 @@ def test_explicit_reuse_regrades_without_provider_call():
 @pytest.mark.parametrize("change", ["source", "system", "model", "fallback"])
 def test_response_reuse_invalidates_when_request_or_model_changes(change, monkeypatch):
     case = cases()[0]
-    prior = bench.run_cases([case], lambda p, s: (answer(case), 0.01), model="test")
+    prior = bench._run_cases([case], lambda p, s: (answer(case), 0.01), model="test")
     if change == "source":
         case["sources"]["implementation"] += "\n/* changed source */\n"
     elif change == "system":
@@ -108,7 +108,7 @@ def test_response_reuse_invalidates_when_request_or_model_changes(change, monkey
         calls.append(prompt)
         return answer(case), 0.02
 
-    report = bench.run_cases([case], generate, model="different" if change == "model" else "test", prior=prior)
+    report = bench._run_cases([case], generate, model="different" if change == "model" else "test", prior=prior)
     assert len(calls) == 1
     assert report["reused"] == 0
     assert report["new_cost_usd"] == 0.02
@@ -116,7 +116,7 @@ def test_response_reuse_invalidates_when_request_or_model_changes(change, monkey
 
 def test_missing_provider_result_is_a_failed_case():
     case = cases()[0]
-    report = bench.run_cases([case], lambda p, s: ({}, 0.02), model="test")
+    report = bench._run_cases([case], lambda p, s: ({}, 0.02), model="test")
     assert report["passed"] == 0
     assert report["new_cost_usd"] == 0.02
 
@@ -128,8 +128,8 @@ def test_dry_run_needs_no_provider(capsys):
 
 def test_offline_regrade_does_not_need_a_client(tmp_path, capsys):
     fixtures = cases()[:2]
-    by_prompt = {bench.build_request(case)[0]: case for case in fixtures}
-    prior = bench.run_cases(fixtures, lambda p, s: (answer(by_prompt[p]), 0.01), model="offline")
+    by_prompt = {bench._build_request(case)[0]: case for case in fixtures}
+    prior = bench._run_cases(fixtures, lambda p, s: (answer(by_prompt[p]), 0.01), model="offline")
     path = tmp_path / "report.json"
     path.write_text(json.dumps(prior))
     assert bench.main(["--split", "development", "--regrade", str(path)]) == 0
@@ -155,9 +155,9 @@ def test_pin_drift_in_synthetic_evidence_is_rejected(tmp_path):
     ('a\u2003\u2003b', 'a b'),
 ])
 def test_quote_normalization_preserves_literals_and_escape_state(text, expected):
-    assert bench.normalize_quote(text) == expected
+    assert bench._normalize_quote(text) == expected
 
 
 def test_unterminated_escaped_quote_run_is_preserved():
     text = '"' + ('\\"  ' * 12000)
-    assert bench.normalize_quote(text) == text
+    assert bench._normalize_quote(text) == text

@@ -206,12 +206,12 @@ _LANGUAGE_PROFILES: dict[str, LanguageCpgProfile] = {
 _DEFAULT_PROFILE = LanguageCpgProfile("unknown", CpgConfidence.MODERATE, 0.60)
 
 
-def get_cpg_profile(language: str) -> LanguageCpgProfile:
+def _get_cpg_profile(language: str) -> LanguageCpgProfile:
     return _LANGUAGE_PROFILES.get(language.lower(), _DEFAULT_PROFILE)
 
 
-def cpg_reachability_weight(language: str) -> float:
-    return get_cpg_profile(language).reachability_weight
+def _cpg_reachability_weight(language: str) -> float:
+    return _get_cpg_profile(language).reachability_weight
 
 
 # -- Disagreement resolution --
@@ -303,7 +303,7 @@ def _apply_policy(
         if m_reach is not None and l_reach is not None and m_reach != l_reach:
             evasion = llm.evasion_mechanism or ""
             if evasion.lower() in _VALID_EVASION_MECHANISMS:
-                weight = cpg_reachability_weight(language) if language else 0.8
+                weight = _cpg_reachability_weight(language) if language else 0.8
                 if weight < 0.7:
                     return (
                         LayerVerdict.LLM,
@@ -405,7 +405,7 @@ def adjust_triage_for_cpg_confidence(
     """
     if not joern_not_reachable:
         return False
-    profile = get_cpg_profile(language)
+    profile = _get_cpg_profile(language)
     return profile.reachability_weight >= 0.8
 
 

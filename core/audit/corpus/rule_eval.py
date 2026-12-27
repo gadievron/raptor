@@ -228,7 +228,7 @@ class EngineOutcome:
 _EXCLUDED_SEMGREP_RULE_DIRS = frozenset({"registry-cache"})
 
 
-def semgrep_config_dirs() -> list[Path]:
+def _semgrep_config_dirs() -> list[Path]:
     """Shipped semgrep rule dirs, enumerated exactly like the scanner.
 
     Mirrors ``packages/static-analysis/scanner.py``: every subdirectory
@@ -245,7 +245,7 @@ def semgrep_config_dirs() -> list[Path]:
     ]
 
 
-def discover_semgrep_rules(
+def _discover_semgrep_rules(
     config_dirs: list[Path] | None = None,
 ) -> tuple[list[RuleInfo], list[str]]:
     """Parse rule id / languages / CWE metadata from the shipped YAMLs.
@@ -255,7 +255,7 @@ def discover_semgrep_rules(
     """
     import yaml
 
-    dirs = semgrep_config_dirs() if config_dirs is None else config_dirs
+    dirs = _semgrep_config_dirs() if config_dirs is None else config_dirs
     rules: list[RuleInfo] = []
     errors: list[str] = []
     for d in dirs:
@@ -296,7 +296,7 @@ def discover_semgrep_rules(
     return rules, errors
 
 
-def cocci_rules_dir() -> Path | None:
+def _cocci_rules_dir() -> Path | None:
     """Shipped Coccinelle rules dir — same location the scanner runs."""
     from core.config import RaptorConfig
 
@@ -304,7 +304,7 @@ def cocci_rules_dir() -> Path | None:
     return candidate if candidate.is_dir() else None
 
 
-def discover_cocci_rules(
+def _discover_cocci_rules(
     rules_dir: Path | None = None,
 ) -> list[RuleInfo]:
     """Inventory the shipped .cocci rules.
@@ -314,7 +314,7 @@ def discover_cocci_rules(
     document their target defect class.
     """
     if rules_dir is None:
-        rules_dir = cocci_rules_dir()
+        rules_dir = _cocci_rules_dir()
     if rules_dir is None or not rules_dir.is_dir():
         return []
     rules: list[RuleInfo] = []
@@ -348,7 +348,7 @@ def discover_cocci_rules(
 _CODEQL_LANG_FOR = {"c": "cpp", "cpp": "cpp", "java": "java"}
 
 
-def codeql_query_dir(language: str) -> Path | None:
+def _codeql_query_dir(language: str) -> Path | None:
     """Shipped custom-query dir for one CodeQL language, if any."""
     from core.config import RaptorConfig
 
@@ -356,7 +356,7 @@ def codeql_query_dir(language: str) -> Path | None:
     return candidate if candidate.is_dir() else None
 
 
-def discover_codeql_rules() -> list[RuleInfo]:
+def _discover_codeql_rules() -> list[RuleInfo]:
     """Inventory the shipped custom CodeQL queries.
 
     Rule id is the query's ``@id`` metadata (what SARIF ``ruleId``
@@ -401,13 +401,13 @@ def discover_rules(engines: list[str]) -> tuple[list[RuleInfo], list[str]]:
     rules: list[RuleInfo] = []
     errors: list[str] = []
     if "semgrep" in engines:
-        sg_rules, sg_errors = discover_semgrep_rules()
+        sg_rules, sg_errors = _discover_semgrep_rules()
         rules.extend(sg_rules)
         errors.extend(sg_errors)
     if "coccinelle" in engines:
-        rules.extend(discover_cocci_rules())
+        rules.extend(_discover_cocci_rules())
     if "codeql" in engines:
-        rules.extend(discover_codeql_rules())
+        rules.extend(_discover_codeql_rules())
     return rules, errors
 
 
@@ -418,7 +418,7 @@ def discover_rules(engines: list[str]) -> tuple[list[RuleInfo], list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def graduated_semgrep_dir(base: Path) -> Path | None:
+def _graduated_semgrep_dir(base: Path) -> Path | None:
     """Graduated semgrep rules dir under one engine-rules base."""
     candidate = base / "semgrep" / "rules"
     if candidate.is_dir() and (
@@ -428,7 +428,7 @@ def graduated_semgrep_dir(base: Path) -> Path | None:
     return None
 
 
-def graduated_cocci_dir(base: Path) -> Path | None:
+def _graduated_cocci_dir(base: Path) -> Path | None:
     """Graduated coccinelle rules dir under one engine-rules base."""
     candidate = base / "coccinelle"
     if candidate.is_dir() and any(candidate.glob("*.cocci")):
@@ -510,7 +510,7 @@ def find_engine_rules_base(
                 "never load", resolved,
             )
             continue
-        if graduated_semgrep_dir(candidate) or graduated_cocci_dir(candidate):
+        if _graduated_semgrep_dir(candidate) or _graduated_cocci_dir(candidate):
             return candidate
     return None
 
@@ -532,22 +532,22 @@ def discover_graduated_rules(
     if base is None:
         return rules, errors
     if "semgrep" in engines:
-        sg_dir = graduated_semgrep_dir(base)
+        sg_dir = _graduated_semgrep_dir(base)
         if sg_dir is not None:
-            sg_rules, sg_errors = discover_semgrep_rules([sg_dir])
+            sg_rules, sg_errors = _discover_semgrep_rules([sg_dir])
             rules.extend(sg_rules)
             errors.extend(sg_errors)
     if "coccinelle" in engines:
-        cocci_dir = graduated_cocci_dir(base)
+        cocci_dir = _graduated_cocci_dir(base)
         if cocci_dir is not None:
-            rules.extend(discover_cocci_rules(cocci_dir))
+            rules.extend(_discover_cocci_rules(cocci_dir))
     return (
         [dataclasses.replace(r, provenance="graduated") for r in rules],
         errors,
     )
 
 
-def merge_inventories(
+def _merge_inventories(
     shipped: list[RuleInfo],
     graduated: list[RuleInfo],
 ) -> tuple[list[RuleInfo], list[str]]:
@@ -610,7 +610,7 @@ def _strip_semgrep_prefix(rule_id: str, config_dir: Path) -> str:
     return rule_id
 
 
-def run_semgrep_engine(
+def _run_semgrep_engine(
     excerpt: Path,
     *,
     config_dirs: list[Path] | None = None,
@@ -631,12 +631,12 @@ def run_semgrep_engine(
         outcome.skipped_reason = "semgrep not installed"
         return outcome
 
-    dirs = semgrep_config_dirs() if config_dirs is None else config_dirs
+    dirs = _semgrep_config_dirs() if config_dirs is None else config_dirs
     if config_dirs is None:
         langs = {_EXT_LANG.get(p.suffix.lower()) for p in excerpt.rglob("*") if p.is_file()}
         selected = []
         for directory in dirs:
-            rules, errors = discover_semgrep_rules([directory])
+            rules, errors = _discover_semgrep_rules([directory])
             if errors or not rules or any(
                 not rule.languages or rule.languages & _WILDCARD_LANGS or rule.languages & langs
                 for rule in rules
@@ -662,7 +662,7 @@ def run_semgrep_engine(
         skipped = (getattr(result, "skipped_summary", None) or {}).get("total", 0)
         skipped_rules = getattr(result, "skipped_rules", ())
         if not result.ok or skipped or skipped_rules:
-            rules, discovery_errors = discover_semgrep_rules([d])
+            rules, discovery_errors = _discover_semgrep_rules([d])
             outcome.failed_rules.update(rule.rule_id for rule in rules)
             # A bounded skip summary cannot identify every excluded file or
             # rule. Restrict the absence gate to this config's inventory;
@@ -699,7 +699,7 @@ def _has_c_sources(excerpt: Path) -> bool:
     return False
 
 
-def run_cocci_engine(
+def _run_cocci_engine(
     excerpt: Path,
     *,
     rules_dir: Path | None = None,
@@ -726,7 +726,7 @@ def run_cocci_engine(
         return outcome
 
     if rules_dir is None:
-        rules_dir = cocci_rules_dir()
+        rules_dir = _cocci_rules_dir()
     if rules_dir is None or not rules_dir.is_dir():
         outcome.skipped_reason = "no shipped coccinelle rules dir found"
         return outcome
@@ -782,7 +782,7 @@ def run_cocci_engine(
     return outcome
 
 
-def merge_engine_outcomes(
+def _merge_engine_outcomes(
     a: EngineOutcome, b: EngineOutcome,
 ) -> EngineOutcome:
     """Merge two same-engine outcomes over the same excerpt tree
@@ -821,7 +821,7 @@ def _label_languages(labels: list[Any]) -> set:
     }
 
 
-def codeql_feasibility(labels: list[Any]) -> tuple[str, str]:
+def _codeql_feasibility(labels: list[Any]) -> tuple[str, str]:
     """Decide whether CodeQL can honestly run for one repo's labels.
 
     Returns ``(codeql_language, "")`` when feasible, or ``("", reason)``
@@ -843,7 +843,7 @@ def codeql_feasibility(labels: list[Any]) -> tuple[str, str]:
     unsupported = []
     for lang in sorted(langs):
         ql_lang = _CODEQL_LANG_FOR.get(lang)
-        if ql_lang and codeql_query_dir(ql_lang) is not None:
+        if ql_lang and _codeql_query_dir(ql_lang) is not None:
             candidates.append(ql_lang)
         else:
             unsupported.append(lang)
@@ -861,7 +861,7 @@ def codeql_feasibility(labels: list[Any]) -> tuple[str, str]:
     return ql_lang, ""
 
 
-def codeql_extraction_notes(artifact: Any) -> list[str]:
+def _codeql_extraction_notes(artifact: Any) -> list[str]:
     """Require valid extraction diagnostics independently for every SARIF run."""
     runs = artifact.get("runs") if isinstance(artifact, dict) else None
     unavailable = not isinstance(runs, list) or not runs
@@ -909,7 +909,7 @@ def codeql_extraction_notes(artifact: Any) -> list[str]:
     return []
 
 
-def run_codeql_engine(
+def _run_codeql_engine(
     excerpt: Path,
     labels: list[Any],
     out_dir: Path,
@@ -929,12 +929,12 @@ def run_codeql_engine(
         outcome.skipped_reason = "codeql CLI not on PATH"
         return outcome
 
-    language, reason = codeql_feasibility(labels)
+    language, reason = _codeql_feasibility(labels)
     if not language:
         outcome.skipped_reason = reason
         return outcome
 
-    query_dir = codeql_query_dir(language)
+    query_dir = _codeql_query_dir(language)
     if query_dir is None:  # feasibility already checked; defensive
         outcome.skipped_reason = f"no custom queries for {language}"
         return outcome
@@ -981,7 +981,7 @@ def run_codeql_engine(
             from packages.semgrep.models import parse_sarif_data
 
             artifact = load_json(Path(sarif_path), max_bytes=64 * 1024 * 1024)
-            notes = codeql_extraction_notes(artifact)
+            notes = _codeql_extraction_notes(artifact)
             outcome.analysis_notes.extend(notes)
             if notes:
                 outcome.analysis_complete = False
@@ -1026,7 +1026,7 @@ class ScoringSpan:
     children: tuple[tuple[int, int], ...] = ()
 
 
-def scoring_spans(labels: list[Any], source_dirs: dict[str, Path]) -> tuple[dict, list[dict[str, str]]]:
+def _scoring_spans(labels: list[Any], source_dirs: dict[str, Path]) -> tuple[dict, list[dict[str, str]]]:
     """Keep pin context for verification, but attribute alerts to named definitions."""
     from .definitions import definitions, function_name
 
@@ -1101,7 +1101,7 @@ def scoring_spans(labels: list[Any], source_dirs: dict[str, Path]) -> tuple[dict
     return spans, skipped
 
 
-def hit_joins_label(hit: RuleHit, label: Any, slop: int = DEFAULT_SLOP,
+def _hit_joins_label(hit: RuleHit, label: Any, slop: int = DEFAULT_SLOP,
                     definition: ScoringSpan | None = None) -> bool:
     """A hit joins a label when it lands in the pinned file and range."""
     if hit.file != label.source.file:
@@ -1137,7 +1137,7 @@ def _language_compatible(rule: RuleInfo, label: Any) -> bool:
     return lang is not None and lang in rule.languages
 
 
-def rule_targets_label(rule: RuleInfo, label: Any) -> bool:
+def _rule_targets_label(rule: RuleInfo, label: Any) -> bool:
     """Does this rule claim the label's defect class?
 
     Exact pins win: when the label carries ``expected_rule_hits`` for
@@ -1153,7 +1153,7 @@ def rule_targets_label(rule: RuleInfo, label: Any) -> bool:
     return bool(_label_cwes(label) & rule.cwes)
 
 
-def evaluate(
+def _evaluate(
     labels: list[Any],
     repo_outcomes: dict[str, dict[str, EngineOutcome]],
     inventory: list[RuleInfo],
@@ -1189,7 +1189,7 @@ def evaluate(
             if not outcome.ran:
                 continue
             for hit in outcome.hits:
-                if hit_joins_label(hit, label, slop, (definitions_by_label or {}).get((label.source.repo, label.function_id))):
+                if _hit_joins_label(hit, label, slop, (definitions_by_label or {}).get((label.source.repo, label.function_id))):
                     row_hits.append(hit)
                     joined.setdefault(
                         (label.source.repo, label.function_id, f"{hit.engine}:{hit.rule_id}"),
@@ -1197,12 +1197,12 @@ def evaluate(
                     ).append(hit)
         targeted_by = sorted(
             rule.key for rule in inventory
-            if rule_targets_label(rule, label)
+            if _rule_targets_label(rule, label)
         )
         detected_by = sorted({
             f"{h.engine}:{h.rule_id}" for h in row_hits
             if f"{h.engine}:{h.rule_id}" in rules_by_key
-            and rule_targets_label(
+            and _rule_targets_label(
                 rules_by_key[f"{h.engine}:{h.rule_id}"], label)
         })
         confirmed_by = sorted({
@@ -1236,7 +1236,7 @@ def evaluate(
             ),
             "analysis_incomplete": sorted(
                 rule.key for rule in inventory
-                if rule_targets_label(rule, label) and not complete(label, rule)
+                if _rule_targets_label(rule, label) and not complete(label, rule)
             ),
         })
 
@@ -1254,7 +1254,7 @@ def evaluate(
             if not exposed(label, rule.engine):
                 continue
             has_hit = bool(joined.get((label.source.repo, label.function_id, rule.key)))
-            targets = rule_targets_label(rule, label)
+            targets = _rule_targets_label(rule, label)
             if label.expected_status in POSITIVE_STATUSES:
                 exact = rule.rule_id in _expected_rule_ids(label).get(rule.engine, [])
                 if exact and has_hit:
@@ -1354,7 +1354,7 @@ _SUMMARY_SLOWEST_N = 5
 _SUMMARY_SLOW_FLOOR_S = 5.0
 
 
-def format_summary(report: dict[str, Any]) -> str:
+def _format_summary(report: dict[str, Any]) -> str:
     """Human-readable summary block."""
     meta = report.get("meta", {})
     lines: list[str] = []
@@ -1522,7 +1522,7 @@ def _write_report(report: dict[str, Any], out_dir: Path) -> Path:
     results_path = out_dir / "rule-eval-results.json"
     save_json(results_path, report)
     summary_path = out_dir / "rule-eval-summary.txt"
-    summary_path.write_text(format_summary(report) + "\n")
+    summary_path.write_text(_format_summary(report) + "\n")
     return results_path
 
 
@@ -1684,7 +1684,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
-    inventory, collision_errors = merge_inventories(
+    inventory, collision_errors = _merge_inventories(
         shipped_rules, graduated_rules,
     )
     discovery_errors.extend(collision_errors)
@@ -1716,14 +1716,14 @@ def main(argv: list[str] | None = None) -> int:
                 "reason": detail,
             })
 
-    bounds, attribution_skips = scoring_spans(evaluable, source_dirs)
+    bounds, attribution_skips = _scoring_spans(evaluable, source_dirs)
     skipped_rows.extend(attribution_skips)
     evaluable = [lb for lb in evaluable if (lb.source.repo, lb.function_id) in bounds]
 
     if args.dry_run:
         # Coverage gaps are an inventory-level question — answerable
         # with zero engine cost, over ALL loaded labels.
-        report = evaluate(labels, {}, inventory, slop=args.slop)
+        report = _evaluate(labels, {}, inventory, slop=args.slop)
         report["skipped"] = skipped_rows
         report["meta"] = {
             "engines": engines,
@@ -1738,7 +1738,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         if graduated_base is not None:
             report["meta"]["engine_rules_dir"] = str(graduated_base)
-        print(format_summary(report))
+        print(_format_summary(report))
         return 0
 
     if not evaluable:
@@ -1756,11 +1756,11 @@ def main(argv: list[str] | None = None) -> int:
     repo_outcomes: dict[str, dict[str, EngineOutcome]] = {}
     engine_artifacts: dict[str, dict[str, str]] = {}
     grad_semgrep = (
-        graduated_semgrep_dir(graduated_base)
+        _graduated_semgrep_dir(graduated_base)
         if graduated_base is not None else None
     )
     grad_cocci = (
-        graduated_cocci_dir(graduated_base)
+        _graduated_cocci_dir(graduated_base)
         if graduated_base is not None else None
     )
     with _excerpt_trees(evaluable, source_dirs) as excerpt_dirs:
@@ -1774,15 +1774,15 @@ def main(argv: list[str] | None = None) -> int:
                 if engine == "semgrep":
                     o: EngineOutcome | None = None
                     if run_shipped:
-                        o = run_semgrep_engine(excerpt)
+                        o = _run_semgrep_engine(excerpt)
                     if grad_semgrep is not None:
-                        grad = run_semgrep_engine(
+                        grad = _run_semgrep_engine(
                             excerpt, config_dirs=[grad_semgrep],
                             label_prefix="graduated",
                         )
                         o = (
                             grad if o is None
-                            else merge_engine_outcomes(o, grad)
+                            else _merge_engine_outcomes(o, grad)
                         )
                     outcomes[engine] = o if o is not None else (
                         EngineOutcome(
@@ -1795,13 +1795,13 @@ def main(argv: list[str] | None = None) -> int:
                         print(f"    coccinelle {index + 1}/{total}: {name!r}", flush=True)
                     o = None
                     if run_shipped:
-                        o = run_cocci_engine(
+                        o = _run_cocci_engine(
                             excerpt,
                             timeout_per_rule=args.spatch_timeout,
                             on_rule=progress,
                         )
                     if grad_cocci is not None:
-                        grad = run_cocci_engine(
+                        grad = _run_cocci_engine(
                             excerpt, rules_dir=grad_cocci,
                             timeout_per_rule=args.spatch_timeout,
                             on_rule=progress,
@@ -1809,7 +1809,7 @@ def main(argv: list[str] | None = None) -> int:
                         )
                         o = (
                             grad if o is None
-                            else merge_engine_outcomes(o, grad)
+                            else _merge_engine_outcomes(o, grad)
                         )
                     outcomes[engine] = o if o is not None else (
                         EngineOutcome(
@@ -1819,7 +1819,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 elif engine == "codeql":
                     if run_shipped:
-                        outcomes[engine] = run_codeql_engine(
+                        outcomes[engine] = _run_codeql_engine(
                             excerpt, repo_labels,
                             out_dir / "codeql" / repo_key,
                         )
@@ -1850,7 +1850,7 @@ def main(argv: list[str] | None = None) -> int:
             repo_outcomes[repo_key] = outcomes
     wall_s = time.monotonic() - t0
 
-    report = evaluate(evaluable, repo_outcomes, inventory, slop=args.slop,
+    report = _evaluate(evaluable, repo_outcomes, inventory, slop=args.slop,
                       definitions_by_label=bounds)
     report["skipped"] = skipped_rows
 
@@ -1910,7 +1910,7 @@ def main(argv: list[str] | None = None) -> int:
     results_path = _write_report(report, out_dir)
     print(f"\nResults written to {results_path}")
     print()
-    print(format_summary(report))
+    print(_format_summary(report))
     return 0
 
 

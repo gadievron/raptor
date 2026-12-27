@@ -9,7 +9,7 @@ from types import ModuleType
 
 import pytest
 
-from core.sandbox import _spawn as spawn, ptrace_probe, seccomp
+from core.sandbox import _spawn as spawn
 from core.testing.module_views import module_function_view
 
 
@@ -49,8 +49,6 @@ def test_tracer_ready_handoff_retires_unlaunched_native_pipes(tmp_path, failure_
     private_os.pipe = pipe
     private_os.set_inheritable = set_inheritable
     private_os.fork = stop_before_fork
-    private_ptrace = module_function_view(ptrace_probe, bindings={'check_ptrace_available': lambda: True})
-    private_seccomp = module_function_view(seccomp, bindings={'check_seccomp_available': lambda: True})
     private_tempfile = ModuleType('owned_prelaunch_tempfile')
     vars(private_tempfile).update(vars(tempfile))
 
@@ -62,26 +60,29 @@ def test_tracer_ready_handoff_retires_unlaunched_native_pipes(tmp_path, failure_
     private_tempfile.mkdtemp = own_root
 
     def imports(name, globals=None, locals=None, fromlist=(), level=0):
-        if level == 1 and name == 'ptrace_probe':
-            return private_ptrace
-        if level == 1 and name == 'seccomp':
-            return private_seccomp
         if level == 0 and name == 'tempfile':
             return private_tempfile
         return builtins.__import__(name, globals, locals, fromlist, level)
 
+    # Real availability probes and policy builders prepare the request; only
+    # the owned pipe/flag/target-fork seams below inject the intended fault.
     private = module_function_view(spawn, import_hook=imports, bindings={
+        'run_sandboxed': spawn.run_sandboxed.__wrapped__,
         'os': private_os, '_sweep_stale_audit_configs': lambda: None,
-        '_make_seccomp_preexec': lambda *args, **kwargs: None,
         '_LIVE_DEATH_W': set(),
     })
+    private.run_sandboxed = spawn._guard_original_key_launch(private.run_sandboxed)
+    target = tmp_path / 'target'
+    target.mkdir(mode=0o700)
     run_dir = tmp_path / 'run'
     run_dir.mkdir()
     try:
         with pytest.raises(type(primary)) as caught:
             private.run_sandboxed(
-                ['/bin/true'], target=None, output=None, block_network=False,
-                nproc_limit=0, limits={}, writable_paths=[], readable_paths=None,
+                ['/bin/true'], target=str(target), output=str(run_dir), block_network=False,
+                nproc_limit=0, limits={}, writable_paths=[str(run_dir)],
+                readable_paths=["/usr", "/lib", "/lib64", "/etc", str(target)],
+                restrict_reads=True, landlock_required=True,
                 allowed_tcp_ports=None, seccomp_profile='full', seccomp_block_udp=False,
                 env={}, cwd=None, timeout=1, capture_output=False,
                 audit_mode=True, audit_required=True, audit_run_dir=str(run_dir))

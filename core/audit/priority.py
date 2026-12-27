@@ -36,7 +36,7 @@ from typing import Any
 
 from core.json import load_json, save_json
 
-from ._util import extract_context_map_set
+from ._util import _extract_context_map_set
 from .parser_shape import (
     ERROR_PATH_DENSITY_FLOOR,
     ERROR_PATH_SITES_FLOOR,
@@ -205,9 +205,9 @@ def score_functions(
     Returns:
         Gaps sorted by (priority ASC, priority_score DESC, sloc DESC).
     """
-    entry_points = extract_context_map_set(context_map, "entry_points")
-    sinks = extract_context_map_set(context_map, "sinks")
-    trust_boundaries = extract_context_map_set(
+    entry_points = _extract_context_map_set(context_map, "entry_points")
+    sinks = _extract_context_map_set(context_map, "sinks")
+    trust_boundaries = _extract_context_map_set(
         context_map, "trust_boundaries", nested_key="functions",
     )
     unchecked_flows = _extract_unchecked_flows(context_map)

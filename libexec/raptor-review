@@ -812,7 +812,7 @@ def _edge_gap_lines(out_dir: Path) -> list:
     reviewed = set()
     verdicted_folds = set()
     try:
-        from core.audit.edge_review import edge_key  # noqa: PLC0415
+        from core.audit.edge_review import _edge_key  # noqa: PLC0415
         from core.coverage.journal import load_entries
         for e in load_entries(out_dir):
             if getattr(e, "edge_callee", None) and e.verdict != "error":
@@ -822,9 +822,9 @@ def _edge_gap_lines(out_dir: Path) -> list:
                     verdicted_folds.add(
                         (e.file, e.function, str(ev["callee"])))
         # Inside the try: a record missing its caller/callee keys
-        # raises in edge_key — degrade the section like every other
+        # raises in _edge_key — degrade the section like every other
         # layer instead of an unhandled traceback.
-        unreviewed = [r for r in tier1 if edge_key(r) not in reviewed]
+        unreviewed = [r for r in tier1 if _edge_key(r) not in reviewed]
         pending2 = [
             r for r in tier2
             if (r.get("caller_file"), r.get("caller"),
@@ -1168,9 +1168,9 @@ def cmd_edges(args):
         return
 
     reviewed = {}
-    edge_key = None
+    _edge_key = None
     try:
-        from core.audit.edge_review import edge_key
+        from core.audit.edge_review import _edge_key
         from core.coverage.journal import load_entries, load_index
         entries = list(load_entries(out_dir))
         # Cross-run edge reuse journals verdicts in PRIOR runs — fold
@@ -1196,8 +1196,8 @@ def cmd_edges(args):
     print(f"\n  Tier-1 (dedicated units): {len(tier1)}")
     for rec in tier1:
         try:
-            verdict = (reviewed.get(edge_key(rec), "unreviewed")
-                       if edge_key else "?")
+            verdict = (reviewed.get(_edge_key(rec), "unreviewed")
+                       if _edge_key else "?")
         except Exception:  # noqa: BLE001
             verdict = "?"
         loc = _line(f"{rec.get('caller_file')}:{rec.get('caller')} -> "

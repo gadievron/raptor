@@ -370,9 +370,9 @@ def build_seam_bundles(
     # Build scoring inputs
     sinks: set[str] = set()
     if context_map:
-        from core.audit._util import extract_context_map_set
-        sinks = extract_context_map_set(context_map, "sinks")
-        entry_points = entry_points | extract_context_map_set(
+        from core.audit._util import _extract_context_map_set
+        sinks = _extract_context_map_set(context_map, "sinks")
+        entry_points = entry_points | _extract_context_map_set(
             context_map, "entry_points",
         )
 
@@ -1395,9 +1395,9 @@ def build_sweep_targets(
 
     sinks: set[str] = set()
     if context_map:
-        from core.audit._util import extract_context_map_set
-        sinks = extract_context_map_set(context_map, "sinks")
-        entry_points = entry_points | extract_context_map_set(
+        from core.audit._util import _extract_context_map_set
+        sinks = _extract_context_map_set(context_map, "sinks")
+        entry_points = entry_points | _extract_context_map_set(
             context_map, "entry_points",
         )
 
@@ -1959,9 +1959,9 @@ def build_workflow_bundles(
 
     sinks: set[str] = set()
     if context_map:
-        from core.audit._util import extract_context_map_set
-        sinks = extract_context_map_set(context_map, "sinks")
-        entry_points = entry_points | extract_context_map_set(
+        from core.audit._util import _extract_context_map_set
+        sinks = _extract_context_map_set(context_map, "sinks")
+        entry_points = entry_points | _extract_context_map_set(
             context_map, "entry_points",
         )
 
@@ -2602,8 +2602,8 @@ if __name__ == "__main__":
 
     entry_points: set[str] = set()
     if context_map:
-        from core.audit._util import extract_context_map_set
-        entry_points = extract_context_map_set(context_map, "entry_points")
+        from core.audit._util import _extract_context_map_set
+        entry_points = _extract_context_map_set(context_map, "entry_points")
 
     weakness_fids: set[str] = set()
     journal_path = run_dir

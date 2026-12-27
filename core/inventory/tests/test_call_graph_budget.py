@@ -126,9 +126,9 @@ class TestBudgetTripsDirection:
 
     def test_budget_exceeded_stops_retention(self, tmp_path, caplog):
         checklist = self._tree(tmp_path)
-        small = cg.estimate_call_graph_bytes(
+        small = cg._estimate_call_graph_bytes(
             cg.extract_call_graph_python(_NORMAL_PY))
-        dense = cg.estimate_call_graph_bytes(
+        dense = cg._estimate_call_graph_bytes(
             cg.extract_call_graph_python(_dense_py(4)))
         # Two small graphs fit; the dense one is under the WHOLE
         # budget (not the monster case) but over the remaining slack
@@ -166,10 +166,10 @@ class TestBudgetTripsDirection:
                                             encoding="utf-8")
         checklist = _checklist(["monster.py", "small1.py",
                                 "small2.py"])
-        small = cg.estimate_call_graph_bytes(
+        small = cg._estimate_call_graph_bytes(
             cg.extract_call_graph_python(_NORMAL_PY))
         budget = small * 3
-        assert cg.estimate_call_graph_bytes(
+        assert cg._estimate_call_graph_bytes(
             cg.extract_call_graph_python(_dense_py(60))) > budget
         with caplog.at_level(logging.WARNING,
                              logger="core.inventory.call_graph"):
@@ -208,14 +208,14 @@ class TestEstimator:
     def test_estimator_tracks_pathological_deep_size(self):
         g = cg.extract_call_graph_python(_dense_py(400))
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep > 500_000  # the pathological shape is real
         assert deep / 2.5 <= est <= deep * 2.5
 
     def test_estimator_tracks_normal_deep_size(self):
         g = cg.extract_call_graph_python(_NORMAL_PY * 40)
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep / 2.5 <= est <= deep * 2.5
 
     def test_estimator_counts_php_include_edges(self):
@@ -233,7 +233,7 @@ class TestEstimator:
         g = cg.extract_call_graph_php(php)
         assert g.includes and g.defines
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep / 2.5 <= est <= deep * 2.5
 
     def test_estimator_charges_long_caller_names(self):
@@ -247,7 +247,7 @@ class TestEstimator:
             f"def f{i}_{'x' * 2000}(a):\n    g(a)" for i in range(200))
         g = cg.extract_call_graph_python(src)
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep > 400_000  # the long names really are retained
         assert deep / 2.5 <= est <= deep * 2.5
 
@@ -260,17 +260,20 @@ class TestEstimator:
             f"def f{i}_{wide}(a):\n    g(a)" for i in range(200))
         g = cg.extract_call_graph_python(src)
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep / 2.5 <= est <= deep * 2.5
 
     def test_estimator_monotone_in_density(self):
         small = cg.extract_call_graph_python(_dense_py(5))
         big = cg.extract_call_graph_python(_dense_py(50))
-        assert (cg.estimate_call_graph_bytes(big)
-                > cg.estimate_call_graph_bytes(small))
+        assert (cg._estimate_call_graph_bytes(big)
+                > cg._estimate_call_graph_bytes(small))
 
     def test_exported(self):
-        assert "estimate_call_graph_bytes" in cg.__all__
+        assert "estimate_call_graph_bytes" not in cg.__all__
+        assert "_estimate_call_graph_bytes" not in cg.__all__
+        assert not hasattr(cg, "estimate_call_graph_bytes")
+        assert callable(cg._estimate_call_graph_bytes)
         assert "CALL_GRAPH_MAX_TOTAL_BYTES" in cg.__all__
 
     def test_estimator_charges_decorator_floods(self):
@@ -291,7 +294,7 @@ class TestEstimator:
         assert all(a is not None for d in g.decorated_functions
                    for a in d.decorator_args)
         deep = _deep_size(g)
-        est = cg.estimate_call_graph_bytes(g)
+        est = cg._estimate_call_graph_bytes(g)
         assert deep > 5_000_000  # the flood really amplifies
         assert deep / 1.5 <= est <= deep * 2.5
 

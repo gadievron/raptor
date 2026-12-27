@@ -5,6 +5,7 @@ rely on."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -18,13 +19,26 @@ def _key_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_resume_state_metadata(_key_in_tmp: None) -> Iterator[None]:
+    """Retire healthy resume-key metadata before its private XDG pin ends."""
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
+
+
 class TestWorkerRecord:
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_stamp_then_verify(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "123456"}
         rsp.stamp_worker_record(record, tmp_path)
         assert rsp.WORKER_PROVENANCE_KEY in record
         assert rsp.verify_worker_record(record, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_json_round_trip_verifies(self, tmp_path: Path):
         # The on-disk read-back is JSON-decoded: ints survive, and the
         # canonical encoding must reproduce the mint side from it.
@@ -34,6 +48,7 @@ class TestWorkerRecord:
         assert rsp.verify_worker_record(
             json.loads(json.dumps(record)), tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_bare_pid_record_stamps(self, tmp_path: Path):
         # Off-Linux writers record no starttime; the token still binds
         # the (pid, "") tuple.
@@ -41,24 +56,28 @@ class TestWorkerRecord:
         rsp.stamp_worker_record(record, tmp_path)
         assert rsp.verify_worker_record(record, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_tampered_pid_fails(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "123456"}
         rsp.stamp_worker_record(record, tmp_path)
         record["tool_pid"] = 4243
         assert not rsp.verify_worker_record(record, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_tampered_starttime_fails(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "123456"}
         rsp.stamp_worker_record(record, tmp_path)
         record["tool_pid_start"] = "123457"
         assert not rsp.verify_worker_record(record, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_stripped_starttime_fails(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "123456"}
         rsp.stamp_worker_record(record, tmp_path)
         del record["tool_pid_start"]
         assert not rsp.verify_worker_record(record, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_cross_run_replay_fails(self, tmp_path: Path):
         # The replay B-class: a record stamped for run A copied into
         # run B's metadata must not read as run B's live worker (an
@@ -69,6 +88,7 @@ class TestWorkerRecord:
         assert rsp.verify_worker_record(record, tmp_path / "run-a")
         assert not rsp.verify_worker_record(record, tmp_path / "run-b")
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_legacy_unbound_token_verifies_in_any_dir(
         self, tmp_path: Path,
     ):
@@ -104,6 +124,7 @@ class TestWorkerRecord:
         rsp.stamp_worker_record(record, tmp_path)
         assert rsp.WORKER_PROVENANCE_KEY not in record
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_restamp_replaces_stale_token(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "1"}
         rsp.stamp_worker_record(record, tmp_path)
@@ -113,17 +134,20 @@ class TestWorkerRecord:
 
 
 class TestCostCap:
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_stamp_then_verify(self, tmp_path: Path):
         cfg = {"max_cost_usd": 25.0}
         rsp.stamp_cost_cap(cfg, tmp_path)
         assert rsp.verify_cost_cap(cfg, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_uncapped_none_stamps_and_verifies(self, tmp_path: Path):
         cfg: dict = {}
         rsp.stamp_cost_cap(cfg, tmp_path)
         assert rsp.COST_CAP_PROVENANCE_KEY in cfg
         assert rsp.verify_cost_cap(cfg, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_int_float_same_value_cross_verify(self, tmp_path: Path):
         # JSON may hand back 25 for a persisted 25.0: the canonical
         # form goes through float(), so the numeric value — not its
@@ -133,12 +157,14 @@ class TestCostCap:
         cfg["max_cost_usd"] = 25
         assert rsp.verify_cost_cap(cfg, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_tampered_value_fails(self, tmp_path: Path):
         cfg = {"max_cost_usd": 10.0}
         rsp.stamp_cost_cap(cfg, tmp_path)
         cfg["max_cost_usd"] = 0.0
         assert not rsp.verify_cost_cap(cfg, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_distinct_non_numeric_values_never_cross_verify(
         self, tmp_path: Path,
     ):
@@ -156,6 +182,7 @@ class TestCostCap:
         assert rsp._cap_canonical("5") != rsp._cap_canonical(["5"])
         assert rsp._cap_canonical(True) != rsp._cap_canonical("True")
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_deleted_value_fails(self, tmp_path: Path):
         # "Uncapped" is a stampable value of its own: deleting the key
         # from a capped config must not verify as uncapped.
@@ -164,6 +191,7 @@ class TestCostCap:
         del cfg["max_cost_usd"]
         assert not rsp.verify_cost_cap(cfg, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_bound_to_run_dir(self, tmp_path: Path):
         dir_a = tmp_path / "a"
         dir_b = tmp_path / "b"
@@ -178,6 +206,7 @@ class TestCostCap:
         assert not rsp.verify_cost_cap({"max_cost_usd": 10.0}, tmp_path)
         assert not rsp.verify_cost_cap({}, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_worker_token_never_cross_verifies(self, tmp_path: Path):
         # Shared key, distinct kinds: a worker token replayed into the
         # cost-cap slot (or vice versa) must not verify — even when
@@ -191,12 +220,14 @@ class TestCostCap:
 
 
 class TestSpendFloor:
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_stamp_then_verify(self, tmp_path: Path):
         payload = {"spend_usd": 4.25, "segment": 2}
         rsp.stamp_spend_floor(payload, tmp_path)
         assert rsp.SPEND_FLOOR_PROVENANCE_KEY in payload
         assert rsp.verify_spend_floor(payload, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_json_round_trip_verifies(self, tmp_path: Path):
         import json
         payload = {"spend_usd": 4.25}
@@ -204,6 +235,7 @@ class TestSpendFloor:
         assert rsp.verify_spend_floor(
             json.loads(json.dumps(payload)), tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_zero_seed_stamps_and_verifies(self, tmp_path: Path):
         # The $0 run-start seed is a real stamped record: deleting the
         # file later must be distinguishable from "no spend yet".
@@ -211,6 +243,7 @@ class TestSpendFloor:
         rsp.stamp_spend_floor(payload, tmp_path)
         assert rsp.verify_spend_floor(payload, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_tampered_value_fails(self, tmp_path: Path):
         # The re-arm vector: zero the booked figure under the stale
         # token.
@@ -219,6 +252,7 @@ class TestSpendFloor:
         payload["spend_usd"] = 0.0
         assert not rsp.verify_spend_floor(payload, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_cross_run_copy_fails(self, tmp_path: Path):
         payload = {"spend_usd": 4.0}
         rsp.stamp_spend_floor(payload, tmp_path / "run-a")
@@ -229,6 +263,7 @@ class TestSpendFloor:
         assert not rsp.verify_spend_floor({"spend_usd": 4.0}, tmp_path)
         assert not rsp.verify_spend_floor({}, tmp_path)
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_cost_cap_token_never_cross_verifies(self, tmp_path: Path):
         # Shared key, distinct kinds: a cap token over the same number
         # must not verify as a floor token for the same run dir.
@@ -241,12 +276,14 @@ class TestSpendFloor:
 
 
 class TestTargetPath:
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_stamp_then_verified_returns_value(self, tmp_path: Path):
         record = {"target_path": "/src/app"}
         rsp.stamp_target_path(record, tmp_path)
         assert rsp.TARGET_PATH_PROVENANCE_KEY in record
         assert rsp.verified_target_path(record, tmp_path) == "/src/app"
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_json_round_trip_verifies(self, tmp_path: Path):
         import json
         record = {"target_path": "/src/app"}
@@ -254,6 +291,7 @@ class TestTargetPath:
         assert rsp.verified_target_path(
             json.loads(json.dumps(record)), tmp_path) == "/src/app"
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_tampered_target_fails(self, tmp_path: Path):
         # The rewrite class: a run-dir writer swapping the sealed
         # target for a tree it controls must not be vouched for.
@@ -262,6 +300,7 @@ class TestTargetPath:
         record["target_path"] = "/attacker/tree"
         assert rsp.verified_target_path(record, tmp_path) is None
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_cross_run_copy_fails(self, tmp_path: Path):
         # A stamped target copied into ANOTHER run's marker must not
         # vouch there: the token binds the run dir it was minted for.
@@ -290,6 +329,7 @@ class TestTargetPath:
         rsp.stamp_target_path(record, tmp_path)
         assert rsp.TARGET_PATH_PROVENANCE_KEY not in record
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_restamp_replaces_stale_token(self, tmp_path: Path):
         record = {"target_path": "/src/app"}
         rsp.stamp_target_path(record, tmp_path)
@@ -297,6 +337,7 @@ class TestTargetPath:
         rsp.stamp_target_path(record, tmp_path)
         assert rsp.verified_target_path(record, tmp_path) == "/src/other"
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_worker_token_never_cross_verifies(self, tmp_path: Path):
         # Shared key, distinct kinds: a worker token replayed into the
         # target slot must not verify even for the same run dir.
@@ -336,6 +377,7 @@ class TestUnresolvableRunDir:
             rsp.stamp_worker_record(record, rel)
         assert rsp.WORKER_PROVENANCE_KEY not in record
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_verify_worker_degrades_false(self, tmp_path: Path):
         record = {"tool_pid": 4242, "tool_pid_start": "123456"}
         rsp.stamp_worker_record(record, tmp_path)
@@ -348,6 +390,7 @@ class TestUnresolvableRunDir:
             rsp.stamp_cost_cap(config, rel)
         assert rsp.COST_CAP_PROVENANCE_KEY not in config
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_verify_cost_cap_degrades_false(self, tmp_path: Path):
         config = {"max_cost_usd": 5.0}
         rsp.stamp_cost_cap(config, tmp_path)
@@ -360,6 +403,7 @@ class TestUnresolvableRunDir:
             rsp.stamp_spend_floor(payload, rel)
         assert rsp.SPEND_FLOOR_PROVENANCE_KEY not in payload
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_verify_spend_floor_degrades_false(self, tmp_path: Path):
         payload = {"spend_usd": 4.0}
         rsp.stamp_spend_floor(payload, tmp_path)
@@ -372,6 +416,7 @@ class TestUnresolvableRunDir:
             rsp.stamp_target_path(record, rel)
         assert rsp.TARGET_PATH_PROVENANCE_KEY not in record
 
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_verified_target_degrades_none(self, tmp_path: Path):
         record = {"target_path": "/src/app"}
         rsp.stamp_target_path(record, tmp_path)
@@ -380,6 +425,7 @@ class TestUnresolvableRunDir:
 
 
 class TestKeyHandling:
+    @pytest.mark.usefixtures("_owned_resume_state_metadata")
     def test_key_usable_creates_key(self):
         assert rsp.key_usable()
         assert rsp._key_path().is_file()

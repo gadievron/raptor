@@ -150,7 +150,7 @@ def _iter_jsonl(path: Path) -> Iterable[dict]:
         logger.debug("attribution: cannot read %s", path, exc_info=True)
 
 
-def build_signal_index(run_dirs: Iterable[Path]) -> SignalIndex:
+def _build_signal_index(run_dirs: Iterable[Path]) -> SignalIndex:
     """Harvest mechanism receipts from audit run directories."""
     index = SignalIndex()
     seen: set[Path] = set()
@@ -297,7 +297,7 @@ def _gate_tokens(gate: str) -> set[str]:
     return {mapped} if mapped else {f"refutation:{gate}"}
 
 
-def normalise_expected(mechanism: str) -> str:
+def _normalise_expected(mechanism: str) -> str:
     mech = str(mechanism or "").strip().lower()
     return EXPECTED_ALIASES.get(mech, mech)
 
@@ -336,7 +336,7 @@ def observed_mechanisms(
     return observed
 
 
-def mechanism_matches(expected: str, observed: set[str]) -> bool:
+def _mechanism_matches(expected: str, observed: set[str]) -> bool:
     """Does the expected mechanism appear among the observed tokens?
 
     Exact token match, or a bare-channel expectation (no ``:``)
@@ -344,7 +344,7 @@ def mechanism_matches(expected: str, observed: set[str]) -> bool:
     a specific sub-tool never matches on channel alone — "some SMT
     check fired" is not evidence for "this SMT check fired".
     """
-    e = normalise_expected(expected)
+    e = _normalise_expected(expected)
     if not e:
         return False
     if e in observed:
@@ -363,8 +363,8 @@ def attribute_row(
     Returns ``{"observed_mechanisms", "mechanism_match", "attribution"}``.
     """
     observed = observed_mechanisms(row, index)
-    expected = normalise_expected(row.get("expected_mechanism", ""))
-    matched = mechanism_matches(expected, observed) if expected else None
+    expected = _normalise_expected(row.get("expected_mechanism", ""))
+    matched = _mechanism_matches(expected, observed) if expected else None
 
     # ``no_expectation`` is checked FIRST: a label without an
     # expected_mechanism has nothing to attribute regardless of its
@@ -404,7 +404,7 @@ def annotate_results(
     zero means row-level-only attribution (partial).
     """
     dirs = [Path(d) for d in run_dirs if Path(d).is_dir()]
-    index = build_signal_index(dirs) if dirs else None
+    index = _build_signal_index(dirs) if dirs else None
     annotated = 0
     for row in results:
         row.update(attribute_row(row, index))

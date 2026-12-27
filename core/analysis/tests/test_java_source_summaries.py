@@ -13,14 +13,14 @@ import pytest
 pytest.importorskip("tree_sitter_java")
 
 from core.analysis.java_source_summaries import (  # noqa: E402
-    derive_source_summaries,
+    _derive_source_summaries,
     rows_from_source_summaries,
     scan_tree,
 )
 
 
 def _summaries(src: str):
-    r = derive_source_summaries(src)
+    r = _derive_source_summaries(src)
     return {(s.owner, s.name): s for s in r.summaries}, r.refusals
 
 
@@ -494,7 +494,7 @@ def test_generated_sources_preserve_proven_overload_arity(tmp_path, monkeypatch)
             + "\n".join(methods) + "\n}\n"
         )
         (tmp_path / f"Helper{arity}.java").write_text(helper)
-        derived = derive_source_summaries(helper)
+        derived = _derive_source_summaries(helper)
         assert [(s.owner, s.name, s.arity) for s in derived.summaries] == [
             (f"Helper{arity}", "grab", arity),
         ]

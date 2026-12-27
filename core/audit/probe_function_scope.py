@@ -108,6 +108,10 @@ def select_function(
     if len(matches) != 1:
         return FunctionScope("missing" if not matches else "ambiguous")
     selected = matches[0]
+    from .function_execution_frame import builtin_type_context_known
+
+    if not builtin_type_context_known(selected, source, language):
+        return FunctionScope("unavailable")
     excluded = tuple(
         (node.start_byte, node.end_byte)
         for node in callables

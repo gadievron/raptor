@@ -8,12 +8,17 @@ tampered, or mismatched rows must be ignored entirely — not demoted to
 hints.
 """
 
+from collections.abc import Iterator
+
+import pytest
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-_key_tmp = None
+from core.testing.key_metadata import _owned_test_key_metadata
+
+_key_tmp: tempfile.TemporaryDirectory[str] | None = None
 _key_patch = None
 
 
@@ -31,6 +36,13 @@ def setUpModule():
 
 def tearDownModule():
     globals()["_module_fixture_scope"].close()
+
+
+@pytest.fixture
+def _owned_cve_rowmac_metadata() -> Iterator[None]:
+    assert _key_tmp is not None
+    with _owned_test_key_metadata(Path(_key_tmp.name)):
+        yield
 
 
 def _client_mock(query_result=None):
@@ -59,6 +71,7 @@ def _stored_content(client=None, **kw):
 
 
 class StoreTests(unittest.TestCase):
+    @pytest.mark.usefixtures("_owned_cve_rowmac_metadata")
     def test_stores_fact_with_decision_fields_and_mac(self):
         client, kwargs = _stored_content(consensus_count=2, shape="source")
         self.assertEqual(kwargs["domain_tag"], "raptor-cve")
@@ -74,6 +87,7 @@ class StoreTests(unittest.TestCase):
         _clean, token = rowmac.strip(content)
         self.assertIsNotNone(token)
 
+    @pytest.mark.usefixtures("_owned_cve_rowmac_metadata")
     def test_pipeline_only_pointer_gets_lower_confidence(self):
         _client, kwargs = _stored_content(consensus_count=0)
         self.assertEqual(kwargs["confidence"], 0.9)
@@ -100,6 +114,7 @@ class RecallTests(unittest.TestCase):
         with patch("core.sage.hooks._get_client", return_value=client):
             return recall_cve_fix_pointer(cve_id)
 
+    @pytest.mark.usefixtures("_owned_cve_rowmac_metadata")
     def test_round_trip_returns_pointer(self):
         _client, kwargs = _stored_content(consensus_count=2)
         row = {"content": kwargs["content"], "confidence": 0.95,
@@ -122,6 +137,7 @@ class RecallTests(unittest.TestCase):
             [{"content": content, "confidence": 0.95}],
         ))
 
+    @pytest.mark.usefixtures("_owned_cve_rowmac_metadata")
     def test_tampered_row_is_ignored(self):
         _client, kwargs = _stored_content()
         tampered = kwargs["content"].replace(FIX, "c" * 40)
@@ -129,6 +145,7 @@ class RecallTests(unittest.TestCase):
             [{"content": tampered, "confidence": 0.95}],
         ))
 
+    @pytest.mark.usefixtures("_owned_cve_rowmac_metadata")
     def test_other_cve_row_is_ignored(self):
         _client, kwargs = _stored_content()
         self.assertIsNone(self._recall_with_rows(

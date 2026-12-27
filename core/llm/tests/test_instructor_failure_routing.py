@@ -574,12 +574,24 @@ def test_instructor_path_honours_per_call_max_tokens(monkeypatch) -> None:
                 raise RuntimeError("stop after capture")
 
     provider.instructor_client = _FakeInstructor()
-    with pytest.raises(Exception):
+    stop = RuntimeError("owned fallback transport stop")
+    fallback_calls = []
+
+    def stop_before_transport(prompt, system_prompt=None, **kwargs):
+        fallback_calls.append((prompt, kwargs))
+        raise stop
+
+    monkeypatch.setattr(provider, "generate", stop_before_transport)
+    with pytest.raises(RuntimeError) as caught:
         provider.generate_structured(
             "p", {"type": "object", "properties": {}},
             max_tokens=1234,
         )
     assert captured.get("max_tokens") == 1234
+    assert caught.value is stop
+    assert len(fallback_calls) == 1
+    assert fallback_calls[0][0] == "p"
+    assert fallback_calls[0][1]["max_tokens"] == 1234
 
 
 def test_transport_unrelated_429_numeric_routes_fallback() -> None:

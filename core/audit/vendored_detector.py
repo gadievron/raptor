@@ -78,7 +78,7 @@ from packages.ghidra.model import (
     NAME_PROVENANCE_SYMTAB,
 )
 
-from ._util import safe_join
+from ._util import _safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -636,7 +636,7 @@ def _read_file(file_path: str, target_path: Path | None) -> str:
     """Bounded, traversal-safe file read; "" on any failure."""
     if target_path is None:
         return ""
-    resolved = safe_join(target_path, file_path)
+    resolved = _safe_join(target_path, file_path)
     if resolved is None:
         return ""
     fh = open_regular(resolved, "rb")

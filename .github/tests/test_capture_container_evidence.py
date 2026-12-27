@@ -1,13 +1,23 @@
 """Offline evidence CLI stays usable in the pytest-only CI tier."""
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('capture_container_evidence', ROOT / '.github/scripts/capture_container_evidence.py')
-mod = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(mod)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".github/scripts"), *_original_sys_path]
+    import capture_container_evidence as mod
+
+    _expected_module = (ROOT / ".github/scripts/capture_container_evidence.py").resolve()
+    if mod.__file__ is None or Path(mod.__file__).resolve() != _expected_module:
+        raise ImportError("capture_container_evidence resolved outside the repository")
+    if (mod.__spec__ is None or mod.__spec__.origin is None
+            or Path(mod.__spec__.origin).resolve() != _expected_module):
+        raise ImportError("capture_container_evidence has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def test_cli_import_and_help_without_http_dependencies():

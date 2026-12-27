@@ -15,58 +15,61 @@ from core.testing.module_views import module_function_view, scoped_function_impo
 @pytest.fixture
 def flush_probe(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    run = tmp_path / "run"
-    journal.append_entry(run, _entry(1))
-    path = run / journal.JOURNAL_FILENAME
-    state = {"run": run, "path": path, "before": path.read_bytes(), "owned": [],
-             "events": [], "primary": None, "cleanup": None, "open_calls": []}
+    from core.testing.key_metadata import _owned_test_key_metadata
 
-    class OwnedStream:
-        def __init__(self, stream):
-            self.stream = stream
-            self.fd = stream.fileno()
+    with _owned_test_key_metadata(tmp_path / "xdg"):
+        run = tmp_path / "run"
+        journal.append_entry(run, _entry(1))
+        path = run / journal.JOURNAL_FILENAME
+        state = {"run": run, "path": path, "before": path.read_bytes(), "owned": [],
+                 "events": [], "primary": None, "cleanup": None, "open_calls": []}
 
-        def __enter__(self):
-            assert self.stream.__enter__() is self.stream
-            state["events"].append("enter")
-            return self
+        class OwnedStream:
+            def __init__(self, stream):
+                self.stream = stream
+                self.fd = stream.fileno()
 
-        def __exit__(self, *args):
-            self.stream.__exit__(*args)
-            state["events"].append("close")
-            if state["cleanup"] is not None:
-                raise state["cleanup"]
+            def __enter__(self):
+                assert self.stream.__enter__() is self.stream
+                state["events"].append("enter")
+                return self
 
-        def fileno(self):
-            return self.fd
+            def __exit__(self, *args):
+                self.stream.__exit__(*args)
+                state["events"].append("close")
+                if state["cleanup"] is not None:
+                    raise state["cleanup"]
 
-    def open_regular(*args, **kwargs):
-        state["open_calls"].append((args, kwargs))
-        stream = source.open_regular(*args, **kwargs)
-        if stream is None:
-            return None
-        wrapper = OwnedStream(stream)
-        state["owned"].append(wrapper)
-        return wrapper
+            def fileno(self):
+                return self.fd
 
-    def fsync(fd):
-        os.fsync(fd)
-        state["events"].append("fsync")
-        if state["primary"] is not None:
-            raise state["primary"]
+        def open_regular(*args, **kwargs):
+            state["open_calls"].append((args, kwargs))
+            stream = source.open_regular(*args, **kwargs)
+            if stream is None:
+                return None
+            wrapper = OwnedStream(stream)
+            state["owned"].append(wrapper)
+            return wrapper
 
-    view = module_function_view(journal, bindings={
-        "os": SimpleNamespace(**{**vars(os), "fsync": fsync}),
-    })
-    with scoped_function_imports(view, ("flush_journal",), {"core.source": source}) as imports:
-        getattr(imports, "core.source").open_regular = open_regular
-        state["flush"] = view.flush_journal
-        try:
-            yield state
-        finally:
-            for wrapper in state["owned"]:
-                if not wrapper.stream.closed:
-                    wrapper.stream.close()
+        def fsync(fd):
+            os.fsync(fd)
+            state["events"].append("fsync")
+            if state["primary"] is not None:
+                raise state["primary"]
+
+        view = module_function_view(journal, bindings={
+            "os": SimpleNamespace(**{**vars(os), "fsync": fsync}),
+        })
+        with scoped_function_imports(view, ("flush_journal",), {"core.source": source}) as imports:
+            getattr(imports, "core.source").open_regular = open_regular
+            state["flush"] = view.flush_journal
+            try:
+                yield state
+            finally:
+                for wrapper in state["owned"]:
+                    if not wrapper.stream.closed:
+                        wrapper.stream.close()
 
 
 def assert_closed_unchanged(state):

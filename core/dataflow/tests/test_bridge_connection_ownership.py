@@ -50,9 +50,9 @@ def databases(tmp_path, monkeypatch):
         return con
 
     monkeypatch.setattr(bridge, 'sqlite3', SimpleNamespace(**{**vars(sqlite3), 'connect': connect}))
-    for name in ('synthesize_one', 'default_completer', 'model_completer', '_default_search_path'):
+    for name in ('_synthesize_one', 'default_completer', 'model_completer', '_default_search_path'):
         monkeypatch.setattr(bridge, name, forbidden)
-    state.run = lambda: bridge.synthesize_from_results(
+    state.run = lambda: bridge._synthesize_from_results(
         source, synth_db=target, work_dir=tmp_path / 'work', proposer=forbidden,
         tier1b_model=None, search_path=str(tmp_path / 'unused-query-packs'), log=lambda *a: None,
     )

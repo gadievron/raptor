@@ -1,4 +1,5 @@
 """Browser dispatch contracts without accounts, real services or a browser."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -55,9 +56,12 @@ def selected_nonroot_driver(monkeypatch):
 
 @pytest.mark.parametrize('waived', [False, True])
 @pytest.mark.parametrize('diagnostics', [False, True])
-def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(tmp_path, monkeypatch, waived, diagnostics):
+@pytest.mark.parametrize('cache', ['/owned/browser cache\nroot', '0', None])
+def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(
+        tmp_path, monkeypatch, capsys, waived, diagnostics, cache):
     from core import sandbox
     from core.sandbox import landlock
+    from core.sandbox._protected_paths import key_protected_exec_environment
     from packages.web.browser import _launch_options
     monkeypatch.setattr(landlock, 'check_landlock_available', lambda: True)
     monkeypatch.setattr(landlock, '_get_landlock_abi', lambda: 4)
@@ -67,6 +71,19 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(tmp_path, monke
     monkeypatch.setenv('DEBUG', 'operator:*')
     seen = []
     def run(command, **options):
+        # Observe diagnostics at dispatch, before any child or Node registry.
+        captured = capsys.readouterr()
+        assert captured.out == ''
+        if diagnostics:
+            prefix = 'Browser driver configuration: '
+            assert captured.err.startswith(prefix)
+            assert len(captured.err.splitlines()) == 1
+            data = json.loads(captured.err[len(prefix):])
+            assert data == dict(configured_browsers=cache,
+                                forwarded_browsers=cache,
+                                driver_home=str(tmp_path/'.home'))
+        else:
+            assert captured.err == ''
         seen.append(options)
         assert options['profile'] == 'chromium'
         assert str(Path(config['node']).parent) in options['tool_paths']
@@ -81,11 +98,31 @@ def test_inner_sandbox_is_explicit_and_outer_policy_is_unchanged(tmp_path, monke
         assert options['stdin'] == 0 and options['capture_output'] is False
         assert options['allowed_tcp_ports'] == [443]
         assert options['env'].get('DEBUG') == ('pw:browser' if diagnostics else None)
+        assert options['env'].get('PLAYWRIGHT_BROWSERS_PATH') == cache
+        assert command[-3:] == [config['node'], config['cli'], 'run-driver']
+        # Use the real, metadata-only protected filter. The configured
+        # registry is deliberately not a globally allowed environment name.
+        child_env = key_protected_exec_environment(options['env'])
+        assert 'PLAYWRIGHT_BROWSERS_PATH' not in child_env
+        assert command[0] == '/usr/bin/env'
+        bound_names = set()
+        for assignment in command[1:-3]:
+            name, separator, value = assignment.partition('=')
+            assert separator and name not in bound_names
+            bound_names.add(name)
+            child_env[name] = value
+        assert child_env.get('PLAYWRIGHT_BROWSERS_PATH') == cache
+        expected_names = {'TMPDIR', 'TMP', 'TEMP'}
+        if cache is not None:
+            expected_names.add('PLAYWRIGHT_BROWSERS_PATH')
+        assert bound_names == expected_names
         assert not {'NODE_OPTIONS', '_RAPTOR_TRUSTED', 'SECRET_KEY'} & options['env'].keys()
         assert options['cwd'] == str(tmp_path)
         return subprocess.CompletedProcess(command, 0)
     monkeypatch.setattr(sandbox, 'run', run)
     config = dict(node='/owned/playwright/driver/node', cli='/owned/cli.js', work=str(tmp_path), reads=[], ports=[443], diagnostics=diagnostics)
+    if cache is not None:
+        config['browsers'] = cache
     assert _launch_options(allow_unsandboxed_chromium=waived)['chromium_sandbox'] is not waived
     assert driver.run_driver(config, ['/owned/cli.js', 'run-driver']) == 0
     assert len(seen) == 1

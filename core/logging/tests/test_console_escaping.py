@@ -16,8 +16,8 @@ from core.logging import EscapingConsoleFormatter
 # this test tier run the SAME predicate and walk — the tests here pin
 # the predicate's spellings and the sweep's verdict.
 from core.logging.console_audit import (
-    bare_console_config_offences,
-    runtime_console_offences,
+    _bare_console_config_offences,
+    _runtime_console_offences,
 )
 
 HOSTILE = "\x1b]0;pwned\x07\x9b2J‮evil"
@@ -184,7 +184,7 @@ class TestConfigureCliLogging:
 
         repo = Path(__file__).resolve().parents[3]
         try:
-            offenders = runtime_console_offences(repo)
+            offenders = _runtime_console_offences(repo)
         except (OSError, subprocess.CalledProcessError):
             pytest.skip("git ls-files unavailable (no git / not a "
                         "checkout) — closure scan needs the tracked "
@@ -226,7 +226,7 @@ def test_console_config_predicate_catches_every_spelling():
     for planted in (attr, aliased_mod, imported, imported_as,
                     add_handler, add_handler_bare, dict_config,
                     file_config):
-        assert bare_console_config_offences(planted), planted
+        assert _bare_console_config_offences(planted), planted
     safe = (
         "from core.logging import configure_cli_logging\n"
         "configure_cli_logging(10)\n"
@@ -236,7 +236,7 @@ def test_console_config_predicate_catches_every_spelling():
         "fh = logging.FileHandler('debug.log')\n"
         "root.addHandler(fh)\n"
     )
-    assert bare_console_config_offences(safe) == []
+    assert _bare_console_config_offences(safe) == []
 
 
 def test_candidate_universe_covers_every_runtime_tree(tmp_path):
@@ -301,7 +301,7 @@ def test_console_sweep_preserves_git_filename_bytes(tmp_path):
         candidates = _candidates(repo)
         assert set(candidates) == expected
         assert len(candidates) == len(expected)
-        assert set(runtime_console_offences(repo)) == {f"{rel}:2" for rel in expected}
+        assert set(_runtime_console_offences(repo)) == {f"{rel}:2" for rel in expected}
 
 
 

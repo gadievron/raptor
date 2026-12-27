@@ -4,6 +4,8 @@ failures must leave a breadcrumb instead of silently reporting zero.
 
 from unittest import mock
 
+import pytest
+
 from core.coverage.importer import _function_ranges, import_journal
 
 _CHECKLIST = {
@@ -138,6 +140,7 @@ def test_import_journal_consistency_census_entries_do_not_mark(tmp_path):
     assert not store.tool_coverage_of_range("src/a.py", 30, 30)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_import_journal_row_authority_tiering(tmp_path):
     """The journal index lives in a target-writable project directory
     and the store mark is a durable review-suppression surface: a
@@ -183,6 +186,7 @@ def test_import_journal_row_authority_tiering(tmp_path):
     assert "audit:machine" in tools_g
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_import_journal_tampered_entry_demotes(tmp_path):
     """A token minted for different content (verdict flipped after the
     stamp) is the tampered tier — same machine-grade authority."""

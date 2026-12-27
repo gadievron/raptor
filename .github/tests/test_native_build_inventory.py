@@ -1,14 +1,24 @@
 """Installed declarations and version signatures stay bounded and explicit."""
-import importlib.util
+import sys
 from pathlib import Path
 import struct
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("native_inventory", ROOT / ".devcontainer/native_build_inventory.py")
-tool = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(tool)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(ROOT / ".devcontainer"), *_original_sys_path]
+    import native_build_inventory as tool
+
+    _expected_tool = (ROOT / ".devcontainer/native_build_inventory.py").resolve()
+    if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_tool:
+        raise ImportError("native_build_inventory resolved outside the repository")
+    if (tool.__spec__ is None or tool.__spec__.origin is None
+            or Path(tool.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("native_build_inventory has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def python_tree(tmp_path):

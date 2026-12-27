@@ -18,6 +18,7 @@ from typing import Any
 from core.json import save_json
 from core.logging import get_logger
 from core.run.finding_status import read_verdict
+from core.sarif.emit import source_region
 from core.sarif.parser import _coerce_line, _scope_fingerprint, extract_dataflow_path
 from core.sarif.import_normalizer import _dataflow_to_codeflows, _finding_catalog_conflicts
 from core.security.log_sanitisation import sanitise_for_terminal
@@ -32,7 +33,7 @@ def _verdict_from_analysis(finding: dict[str, Any]) -> str:
     analysis = finding.get("analysis")
     if not isinstance(analysis, dict):
         analysis = {}
-    if analysis.get("reachability_suppression"):
+    if analysis.get("reachability_suppression") is True:
         return "suppressed"
     # Legacy alias, genuine-bool rule (agentic_passes precedent): a
     # truthy read would display junk shapes — and today's upstream
@@ -54,7 +55,7 @@ def _reachability_from_analysis(finding: dict[str, Any]) -> str:
     verdict = analysis.get("reachability_verdict")
     if verdict:
         return verdict
-    if analysis.get("reachability_suppression"):
+    if analysis.get("reachability_suppression") is True:
         return "absent"
     return "not_evaluated"
 
@@ -111,13 +112,13 @@ def _coerce_score(value: Any) -> float | None:
         return None
     try:
         score = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return score if math.isfinite(score) else None
 
 
 def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
-    """First usable line number among *keys*, coerced.
+    """Prefer the first positive line alias, retaining invalid sentinels.
 
     Row values read back from run-directory JSON arrive as ints,
     floats, strings, Infinity/NaN, or junk; ``_coerce_line`` (the
@@ -125,6 +126,7 @@ def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
     wrapper additionally accepts integer STRINGS ("12") so a
     stringified-but-real line keeps its value instead of degrading
     to the fallback."""
+    invalid = None
     for key in keys:
         value = finding.get(key)
         coerced = _coerce_line(value)
@@ -134,8 +136,13 @@ def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
             except ValueError:
                 coerced = None
         if coerced is not None:
-            return coerced
-    return None
+            if coerced > 0:
+                return coerced
+            # Retain an invalid sentinel only when no usable alias exists;
+            # span validation still needs to know an endpoint was invalid.
+            if invalid is None:
+                invalid = coerced
+    return invalid
 
 
 def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
@@ -149,8 +156,6 @@ def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
         start_line = 1
 
     end_line = _line_value(finding, "end_line", "endLine")
-    if end_line is None or end_line < start_line:
-        end_line = start_line
 
     rule_id = finding.get("rule_id") or "unknown"
     message = finding.get("message") or ""
@@ -158,17 +163,26 @@ def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
     if level not in _VALID_LEVELS:
         level = "warning"
 
-    region: dict[str, Any] = {
-        "startLine": start_line,
-        "endLine": end_line,
-    }
-
+    columns = {}
     for field, alias in (("startColumn", "start_column"), ("endColumn", "end_column")):
         column = _coerce_line(finding.get(field))
         if column is None or column < 1:
             column = _coerce_line(finding.get(alias))
         if column is not None and column > 0:
-            region[field] = column
+            columns[field] = column
+
+    end_column = columns.get("endColumn")
+    if ((end_line is not None and end_line <= 0)
+            or (end_line is None and any(
+                finding.get(key) is not None for key in ("end_line", "endLine")
+            ))):
+        # An explicitly invalid endpoint cannot donate its column to the
+        # implicit same-line default. A genuinely absent end remains supported.
+        end_column = None
+    region: dict[str, Any] = source_region(
+        start_line, end_line=end_line, column=columns.get("startColumn"),
+        end_column=end_column, repeat_end_line=True,
+    )
 
     snippet = finding.get("snippet")
     if not snippet:
@@ -262,9 +276,9 @@ def build_enriched_sarif(
             tool_version = "unknown"
 
     conflicting_rules, conflicting_cwes = _finding_catalog_conflicts(findings, tool_name)
-    runs_by_tool: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
-    rules_by_tool: dict[tuple[str, str | None], dict[str, dict[str, Any]]] = {}
-    skipped_by_tool: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+    runs_by_tool: dict[tuple[str, str | None, str | None], list[dict[str, Any]]] = {}
+    rules_by_tool: dict[tuple[str, str | None, str | None], dict[str, dict[str, Any]]] = {}
+    skipped_by_tool: dict[tuple[str, str | None, str | None], list[dict[str, Any]]] = {}
 
     for idx, f in enumerate(findings):
         # The tool key must be a usable string BEFORE any dict use —
@@ -277,7 +291,14 @@ def build_enriched_sarif(
         rid = f.get("rule_id") if isinstance(f, dict) else None
         rid = rid if isinstance(rid, str) and rid else "unknown"
         scope = _scope_fingerprint(f.get("rule_scope")) if isinstance(f, dict) else None
-        group = (tool, scope if (tool, rid) in conflicting_rules else None)
+        # A run declares one column unit for all of its results. Preserve
+        # the parser's recognized non-default frame without converting columns
+        # or lending that frame to findings from the legacy/default frame.
+        column_kind = f.get("columnKind") if isinstance(f, dict) else None
+        frame = ("unicodeCodePoints"
+                 if type(column_kind) is str and column_kind == "unicodeCodePoints"
+                 and not f.get("has_dataflow") else None)
+        group = (tool, scope if (tool, rid) in conflicting_rules else None, frame)
         runs_by_tool.setdefault(group, [])
         rules_by_tool.setdefault(group, {})
 
@@ -355,6 +376,7 @@ def build_enriched_sarif(
             },
             "results": results,
             "invocations": [invocation],
+            **({"columnKind": tool_key[2]} if tool_key[2] is not None else {}),
         })
 
     return {

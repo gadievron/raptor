@@ -34,7 +34,7 @@ from core.engagement.chain_elf import (
     SURVIVORS_FILENAME,
     VERDICT_SCHEMA,
     StageOutcome,
-    build_verdict,
+    _build_verdict,
     chain_dir_for,
     load_chain_state,
     resolve_policy_depth,
@@ -808,7 +808,9 @@ class TestChecklistStage:
         assert cm.frame_provenance(
             raw_slot, cm.frame_binding(slot), cm.FORM_SINGLE,
         ) == cm.FRAME_VERIFIED
-        assert read_artifact_checklist(out, ART)["total_items"] == 2
+        verified_slot = read_artifact_checklist(out, ART)
+        assert verified_slot is not None
+        assert verified_slot["total_items"] == 2
 
     def test_sharded_audit_copy_recognised_done(
             self, tmp_path: Path, monkeypatch: Any) -> None:
@@ -874,7 +876,9 @@ class TestChecklistStage:
         assert read_artifact_checklist(out, ART) is None
         _wire(monkeypatch, FakeRunner())
         assert run_chain(out, ART) == RC_OK  # re-ran, not nothing-to-do
-        assert read_artifact_checklist(out, ART)["total_items"] == 2
+        verified_slot = read_artifact_checklist(out, ART)
+        assert verified_slot is not None
+        assert verified_slot["total_items"] == 2
 
     def test_overbudget_checklist_is_contained_stage_failure(
             self, tmp_path: Path, monkeypatch: Any) -> None:
@@ -1159,12 +1163,12 @@ class TestVerdict:
         self._earn(ctx)
         state = self._done_state(list(STAGES))
         row = {"format_tier": "near_full"}
-        v = build_verdict(ctx, state, row)
+        v = _build_verdict(ctx, state, row)
         assert v["attesting"] is False
         assert "non-attesting" in v["wording"]
         assert "T3/near_full" in v["wording"]
         # Same state at full tier DOES attest (the other direction).
-        v2 = build_verdict(ctx, state, {"format_tier": "full"})
+        v2 = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v2["attesting"] is True
         assert v2["journal_floor"] is None
 
@@ -1173,7 +1177,7 @@ class TestVerdict:
         ctx = self._ctx(tmp_path, depth="T2")
         self._earn(ctx)
         state = self._done_state(list(STAGES))
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["reached_depth"] == "T2"  # never above policy
         assert v["attesting"] is False  # audit outside a T2 plan
 
@@ -1187,7 +1191,7 @@ class TestVerdict:
         state = self._done_state(list(STAGES))
         state["stages"]["import"]["extra_degradations"] = [
             "re_database_near_cap"]
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["reached_depth"] == "T3"  # depth is still earned
         assert v["degradation_reasons"] == [
             {"stage": "import", "reason": "re_database_near_cap"}]
@@ -1204,7 +1208,7 @@ class TestVerdict:
         append_entry(ctx.audit_dir,
                      _journal_row("app.c", "parse_hdr", "finding"))
         state = self._done_state(list(STAGES))
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["journal_verdicts"] == {"finding": 1}
         assert v["attesting"] is False
 
@@ -1218,7 +1222,7 @@ class TestVerdict:
         self._earn(ctx)
         state = self._done_state(
             [s for s in STAGES if s != "checklist"])
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["reached_depth"] == "T1"
         assert v["attesting"] is False
 
@@ -1229,7 +1233,7 @@ class TestVerdict:
         # backed by no evidence must not attest, with the floor
         # reason recorded.
         state = self._done_state(list(STAGES))
-        v = build_verdict(self._ctx(tmp_path), state,
+        v = _build_verdict(self._ctx(tmp_path), state,
                           {"format_tier": "full"})
         assert v["attesting"] is False
         assert v["journal_floor"] == "journal_no_verdict_rows"
@@ -1245,7 +1249,7 @@ class TestVerdict:
         (ctx.audit_dir / "review-journal.jsonl").write_text(
             "{not json\ngarbage line\n", encoding="utf-8")
         state = self._done_state(list(STAGES))
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["journal_verdicts"] == {}
         assert v["attesting"] is False
         assert v["journal_floor"] == "journal_no_verdict_rows"
@@ -1267,13 +1271,13 @@ class TestVerdict:
         ctx = self._ctx(tmp_path)
         ctx.audit_dir.mkdir(parents=True, exist_ok=True)
         state = self._done_state(list(STAGES))
-        v = build_verdict(ctx, state, {"format_tier": "full"})
+        v = _build_verdict(ctx, state, {"format_tier": "full"})
         assert v["journal_verdicts"] == {"clean": 1}
         assert v["attesting"] is False
         assert v["journal_floor"] == "journal_load_incomplete"
 
     def test_fixed_schema_fields_present(self, tmp_path: Path) -> None:
-        v = build_verdict(self._ctx(tmp_path), {"stages": {}},
+        v = _build_verdict(self._ctx(tmp_path), {"stages": {}},
                           {"format_tier": "full"})
         for key in ("schema", "artifact_id", "policy_depth",
                     "policy_source", "reached_depth",

@@ -130,7 +130,7 @@ def test_mechanical_cache_open_profiles_code_identity_before_detectors(
         calls.append("source_hash")
         raise stop
 
-    monkeypatch.setattr(detector_cache, "detector_set_fingerprint", fingerprint)
+    monkeypatch.setattr(detector_cache, "_detector_set_fingerprint", fingerprint)
     monkeypatch.setattr(detector_cache, "file_content_sha", source_hash)
     with pytest.raises(RuntimeError) as caught:
         orchestrator._run_mechanical_detectors(

@@ -1,5 +1,6 @@
 """Linux cleanup keeps runtime functionality and refuses unfamiliar layouts."""
-import importlib.util
+import importlib
+from unittest.mock import patch as _import_path_patch
 import sys
 from pathlib import Path
 
@@ -10,9 +11,14 @@ from core.testing.module_bindings import patch_module_attribute
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("prune_linux_extras", ROOT / ".devcontainer/prune-linux-extras.py")
-tool = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(tool)
+_expected_tool = (ROOT / '.devcontainer/prune-linux-extras.py').resolve()
+with _import_path_patch.object(sys, 'path', [str(_expected_tool.parent), *sys.path]):
+    tool = importlib.import_module('prune-linux-extras')
+if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_tool:
+    raise ImportError('Linux extras helper belongs to a different checkout')
+if (tool.__spec__ is None or tool.__spec__.origin is None
+        or Path(tool.__spec__.origin).resolve() != _expected_tool):
+    raise ImportError('Linux extras helper has a foreign import origin')
 GUARD = ('if (process.platform === "darwin" || process.platform === "win32") {\n'
          'const { reflinkFileSync } = __require("@reflink/reflink");\n}')
 

@@ -362,7 +362,7 @@ def merge_findings(run_dirs: list[Path], *, records_by_run=None, origins_by_run=
     return out
 
 
-def verify_merge(merged_findings: list, source_findings_count: int,
+def _verify_merge(merged_findings: list, source_findings_count: int,
                  unique_count: int) -> bool:
     """Sanity-check the merged findings count from both directions.
 
@@ -437,7 +437,7 @@ def _merge_runs(run_dirs: list[Path], output_dir: Path) -> dict[str, Any]:
                             origins_by_run=origins_by_run)
     unique_count = len(all_keys)
 
-    if not verify_merge(merged, total_findings, unique_count):
+    if not _verify_merge(merged, total_findings, unique_count):
         logger.warning(
             "Merge verification warning: %s merged findings < %s unique IDs", len(merged), unique_count
         )

@@ -4,6 +4,15 @@ A wrapper attribution or install-local MAC is not native SDK, billing, source
 completion, applicability or verification authority. Reader results are history.
 """
 from __future__ import annotations
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_DORMANT = _AuditStatus.DORMANT.value
+_AUDIT_STATUS_DARK = _AuditStatus.DARK.value
+_AUDIT_STATUS_ERROR = _AuditStatus.ERROR.value
+
 from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from .binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
 
@@ -528,7 +537,7 @@ def _panel_history_member(value):
             or type(value['slot']) is not int or not 0<=value['slot']<16
             or type(value['model']) is not str or not 0<len(value['model'])<=512
             or type(value['status']) is not str
-            or value['status'] not in ('finding','suspicious','clean','dormant','dark','error')
+            or value['status'] not in (_AUDIT_STATUS_FINDING,_AUDIT_STATUS_SUSPICIOUS,_AUDIT_STATUS_CLEAN,_AUDIT_STATUS_DORMANT,_AUDIT_STATUS_DARK,_AUDIT_STATUS_ERROR)
             or type(value['body']) is not str or len(value['body'].encode('utf-8'))>MAX_BODY_BYTES
             or type(value['hypothesis']) is not str or len(value['hypothesis'].encode('utf-8'))>16384):
         return False

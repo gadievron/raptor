@@ -5,11 +5,11 @@ from core.analysis.summaries import (
     Precondition,
     ReturnCondition,
     TaintRule,
-    build_summary_from_query_outputs,
-    parse_error_lines,
-    parse_guard_lines,
-    parse_return_lines,
-    parse_taint_lines,
+    _build_summary_from_query_outputs,
+    _parse_error_lines,
+    _parse_guard_lines,
+    _parse_return_lines,
+    _parse_taint_lines,
     propagate_taint_upward,
     resolve_scc_summaries,
 )
@@ -30,7 +30,7 @@ class TestTaintRule:
 class TestParseTaintLines:
     def test_valid_line(self):
         raw = 'SUMMARY_TAINT: {"source_param": "buf", "source_index": 0, "sink_call": "memcpy", "sink_arg_index": 1, "hop_count": 2}'
-        rules = parse_taint_lines(raw)
+        rules = _parse_taint_lines(raw)
         assert len(rules) == 1
         assert rules[0].source_param == "buf"
         assert rules[0].sink_call == "memcpy"
@@ -42,34 +42,34 @@ class TestParseTaintLines:
             'some other output\n'
             'SUMMARY_TAINT: {"source_param": "b", "source_index": 1, "sink_call": "g", "sink_arg_index": 0, "hop_count": 1}\n'
         )
-        rules = parse_taint_lines(raw)
+        rules = _parse_taint_lines(raw)
         assert len(rules) == 2
 
     def test_ignores_non_taint_lines(self):
         raw = "JOERN_FLOW: something\nrandom output"
-        assert parse_taint_lines(raw) == []
+        assert _parse_taint_lines(raw) == []
 
     def test_malformed_json_skipped(self):
         raw = "SUMMARY_TAINT: not json"
-        assert parse_taint_lines(raw) == []
+        assert _parse_taint_lines(raw) == []
 
 
 class TestParseGuardLines:
     def test_valid_line(self):
         raw = 'SUMMARY_GUARD: {"param": "len", "param_index": 1, "conditions": ["len < MAX"]}'
-        guards = parse_guard_lines(raw)
+        guards = _parse_guard_lines(raw)
         assert len(guards) == 1
         assert guards[0].param == "len"
         assert guards[0].conditions == ["len < MAX"]
 
     def test_empty(self):
-        assert parse_guard_lines("") == []
+        assert _parse_guard_lines("") == []
 
 
 class TestParseReturnLines:
     def test_valid_line(self):
         raw = 'SUMMARY_RETURN: {"code": "return -1", "line": 42, "conditions": ["buf == NULL"]}'
-        returns = parse_return_lines(raw)
+        returns = _parse_return_lines(raw)
         assert len(returns) == 1
         assert returns[0].code == "return -1"
         assert returns[0].line == 42
@@ -77,14 +77,14 @@ class TestParseReturnLines:
 
     def test_no_conditions(self):
         raw = 'SUMMARY_RETURN: {"code": "return 0", "line": 50, "conditions": []}'
-        returns = parse_return_lines(raw)
+        returns = _parse_return_lines(raw)
         assert returns[0].conditions == []
 
 
 class TestParseErrorLines:
     def test_valid_line(self):
         raw = 'SUMMARY_ERROR: {"code": "return NULL", "line": 10}'
-        errors = parse_error_lines(raw)
+        errors = _parse_error_lines(raw)
         assert len(errors) == 1
         assert errors[0] == "return NULL"
 
@@ -93,13 +93,13 @@ class TestParseErrorLines:
             'SUMMARY_ERROR: {"code": "return -1", "line": 5}\n'
             'SUMMARY_ERROR: {"code": "return ENOMEM", "line": 15}\n'
         )
-        errors = parse_error_lines(raw)
+        errors = _parse_error_lines(raw)
         assert len(errors) == 2
 
 
 class TestBuildSummary:
     def test_from_query_outputs(self):
-        s = build_summary_from_query_outputs(
+        s = _build_summary_from_query_outputs(
             "parse_header", "net/http.c",
             taint_output='SUMMARY_TAINT: {"source_param": "buf", "source_index": 0, "sink_call": "memcpy", "sink_arg_index": 0, "hop_count": 2}',
             guard_output='SUMMARY_GUARD: {"param": "len", "param_index": 1, "conditions": ["len > 0"]}',
@@ -117,7 +117,7 @@ class TestBuildSummary:
         assert s.evidence_tier == EvidenceTier.XREF_BACKED
 
     def test_empty_outputs(self):
-        s = build_summary_from_query_outputs("f", "a.c")
+        s = _build_summary_from_query_outputs("f", "a.c")
         assert s.is_empty()
         assert s.taint_rules == []
 

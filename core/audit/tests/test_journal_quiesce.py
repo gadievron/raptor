@@ -866,3 +866,6 @@ class TestNoRestartProperty:
         doc = prep_mod.__doc__ or ""
         assert "per-segment state" in doc
         assert "journal" in doc
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

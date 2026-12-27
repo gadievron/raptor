@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from core.llm.scorecard.freshness import (
-    bucket_age_days,
+    _bucket_age_days,
     bucket_key,
     decay_weight,
     flatten_counts,
@@ -25,12 +25,12 @@ def test_bucket_key_from_iso_and_datetime():
 
 
 def test_bucket_age_days():
-    assert bucket_age_days("2026-05", NOW) == 0.0          # current month = 0
-    assert round(bucket_age_days("2026-04", NOW)) == 30    # one month ≈ 30d
-    assert round(bucket_age_days("2025-05", NOW)) == 365   # one year ≈ 365d
-    assert bucket_age_days("2026-06", NOW) == 0.0          # future floors to 0
+    assert _bucket_age_days("2026-05", NOW) == 0.0          # current month = 0
+    assert round(_bucket_age_days("2026-04", NOW)) == 30    # one month ≈ 30d
+    assert round(_bucket_age_days("2025-05", NOW)) == 365   # one year ≈ 365d
+    assert _bucket_age_days("2026-06", NOW) == 0.0          # future floors to 0
     # Unparseable -> huge age (decays away, never raises).
-    assert bucket_age_days("garbage", NOW) > 1e8
+    assert _bucket_age_days("garbage", NOW) > 1e8
 
 
 def test_decay_weight():

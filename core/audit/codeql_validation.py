@@ -34,7 +34,7 @@ from typing import Any
 from core.sarif.parser import load_sarif
 from core.source.lines import split_lines
 
-from ._util import is_valid_identifier
+from ._util import _is_valid_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class ValidationResult:
 
 _CPP_IDENT_RE = re.compile(
     r"^~?[A-Za-z_][A-Za-z0-9_]*"
-    r"(?:::[A-Za-z_~][A-Za-z0-9_]*)*"
+    r"(?:::~?[A-Za-z_][A-Za-z0-9_]*)*"
     r"(?:<[A-Za-z0-9_:,\s*&]*>)?$"
 )
 
@@ -74,18 +74,30 @@ def _validate_identifier(name: str, label: str) -> None:
     if not name:
         msg = f"{label} must be non-empty"
         raise ValueError(msg)
-    if not is_valid_identifier(name) and not _CPP_IDENT_RE.match(name):
+    # The upstream utility uses a dollar-anchored match, which may accept
+    # an identifier before a final LF. This boundary requires whole input.
+    if isinstance(name, str) and str.endswith(name, "\n"):
+        msg = f"{label} must be a valid identifier (got {name!r})"
+        raise ValueError(msg)
+    if not _is_valid_identifier(name) and not _CPP_IDENT_RE.fullmatch(name):
         msg = f"{label} must be a valid identifier (got {name!r})"
         raise ValueError(msg)
 
 
 def _codeql_base_name(name: str) -> str:
-    """The unqualified, template-arg-free form CodeQL's ``getName()``
-    reports (`ns::f<T>` -> `f`, `f<T>::g` -> `g`)."""
+    """Return CodeQL's unqualified, template-argument-free method name.
+
+    ``ns::f<T>`` becomes ``f`` and ``f<T>::g`` becomes ``g``. Remove a
+    final flat template suffix before splitting scope so qualifications
+    inside its arguments cannot replace the function's name.
+    """
+    template_start = name.rfind("<")
+    if template_start >= 0 and name.find(">", template_start + 1) == len(name) - 1:
+        name = name[:template_start]
     return name.rsplit("::", 1)[-1].split("<", 1)[0]
 
 
-def generate_taint_query(claim: DataflowClaim, *, language: str = "cpp") -> str:
+def _generate_taint_query(claim: DataflowClaim, *, language: str = "cpp") -> str:
     """Generate a targeted CodeQL taint-tracking query for a claim.
 
     Produces a minimal QL query that checks whether data flows from
@@ -182,7 +194,7 @@ def validate_dataflow_claim(
         )
 
     try:
-        query_text = generate_taint_query(claim)
+        query_text = _generate_taint_query(claim)
     except ValueError as exc:
         return ValidationResult(
             claim=claim,

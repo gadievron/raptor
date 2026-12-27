@@ -111,7 +111,7 @@ def test_confine_helpers_delegate(rel_path):
     # spelling used `.resolve()` + `relative_to(root)` /
     # `startswith(str(` in the module's containment helper — the
     # helpers now contain a single confine(...) call.
-    for helper in ("def safe_join", "def _safe_path",
+    for helper in ("def safe_join", "def _safe_join", "def _safe_path",
                    "def _confine", "def _resolve_in_root"):
         idx = src.find(helper)
         if idx == -1:

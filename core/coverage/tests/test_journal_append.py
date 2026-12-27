@@ -79,6 +79,7 @@ class TestConcurrentAppend:
         entries = load_entries(tmp_path)
         assert len(entries) == n_threads * per_thread
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_single_append_round_trips(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(1))
         entries = load_entries(tmp_path)
@@ -141,6 +142,7 @@ class TestConcurrentAppend:
 
 
 class TestAppendHardening:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_symlinked_journal_refused(self, tmp_path: Path) -> None:
         """A symlink planted at the journal path is refused (ELOOP)
         and the link target stays untouched — mirrors the
@@ -157,6 +159,7 @@ class TestAppendHardening:
             append_entry(run_dir, _entry(1))
         assert victim.read_text(encoding="utf-8") == "untouched\n"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_short_write_rolls_back_whole_line(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -173,9 +176,9 @@ class TestAppendHardening:
                 return real_write(fd, data[: len(data) // 2])
             return real_write(fd, data)
 
-        patch_module_attribute(monkeypatch, journal_mod, 'os', "write", flaky_write)
-        append_entry(tmp_path, _entry(2, body_size=8 * 1024))
-        monkeypatch.undo()
+        with monkeypatch.context() as write_patch:
+            patch_module_attribute(write_patch, journal_mod, 'os', "write", flaky_write)
+            append_entry(tmp_path, _entry(2, body_size=8 * 1024))
 
         raw_lines = (
             (tmp_path / "review-journal.jsonl")
@@ -187,6 +190,7 @@ class TestAppendHardening:
             json.loads(line)
         assert len(load_entries(tmp_path)) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_persistent_short_write_raises_and_stays_intact(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -196,10 +200,10 @@ class TestAppendHardening:
         def always_short(fd: int, data: bytes) -> int:
             return real_write(fd, data[: max(1, len(data) // 2)])
 
-        patch_module_attribute(monkeypatch, journal_mod, 'os', "write", always_short)
-        with pytest.raises(OSError):
-            append_entry(tmp_path, _entry(2, body_size=4096))
-        monkeypatch.undo()
+        with monkeypatch.context() as write_patch:
+            patch_module_attribute(write_patch, journal_mod, 'os', "write", always_short)
+            with pytest.raises(OSError):
+                append_entry(tmp_path, _entry(2, body_size=4096))
 
         # The failed append left no torn tail behind.
         raw_lines = (
@@ -212,6 +216,7 @@ class TestAppendHardening:
 
 
 class TestCorruptLineCounting:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_corrupt_lines_counted_and_warned(
         self, tmp_path: Path, caplog,
     ) -> None:
@@ -232,6 +237,7 @@ class TestCorruptLineCounting:
         ]
         assert agg, "aggregate corrupt-line warning expected"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_planted_unknown_schema_version_row_quarantined(
         self, tmp_path: Path, caplog,
     ) -> None:
@@ -255,6 +261,7 @@ class TestCorruptLineCounting:
             for r in caplog.records
         )
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_planted_non_dict_json_rows_quarantined(
         self, tmp_path: Path, caplog,
     ) -> None:
@@ -279,6 +286,7 @@ class TestCorruptLineCounting:
         ]
         assert len(non_dict) == 4
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_planted_null_row_never_persistently_crashes_consumers(
         self, tmp_path: Path,
     ) -> None:
@@ -340,6 +348,7 @@ class TestPlantedTypedFieldRows:
             f.write(json.dumps(row) + "\n")
         append_entry(tmp_path, _entry(2))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("field_name", _TYPED_FIELDS)
     def test_wrong_typed_field_quarantines_row(
         self, tmp_path: Path, caplog, field_name: str,
@@ -351,8 +360,9 @@ class TestPlantedTypedFieldRows:
         # candidate fails loudly instead of making its own
         # parametrization vacuous.
         expected = journal_mod._field_types()[field_name]
+        candidates: tuple[object, ...] = ({}, 5)
         probe: object = next(
-            (p for p in ({}, 5) if not journal_mod._value_matches(
+            (p for p in candidates if not journal_mod._value_matches(
                 p, expected)), None)
         assert probe is not None, (
             f"no wrong-typed probe candidate for {expected}")
@@ -371,6 +381,7 @@ class TestPlantedTypedFieldRows:
             for r in caplog.records
         )
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("field_name", _LIST_FIELDS)
     def test_wrong_typed_list_element_quarantines_row(
         self, tmp_path: Path, caplog, field_name: str,
@@ -391,6 +402,7 @@ class TestPlantedTypedFieldRows:
 
         assert len(entries) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_dict_element_values_stay_free_form(self, tmp_path: Path) -> None:
         # Both-directions boundary: dict VALUES inside list elements
         # are LLM-derived free-form (consumers guard/format them) —
@@ -403,6 +415,7 @@ class TestPlantedTypedFieldRows:
 
         assert len(load_entries(tmp_path)) == 3
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_int_accepted_where_float_expected(self, tmp_path: Path) -> None:
         # JSON has a single number type: a writer emitting 1 for a
         # float field must keep loading.
@@ -413,6 +426,7 @@ class TestPlantedTypedFieldRows:
 
         assert len(load_entries(tmp_path)) == 3
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_bool_rejected_where_int_expected(self, tmp_path: Path) -> None:
         # isinstance(True, int) holds — a bool token_budget is a
         # planted shape, not a number.
@@ -422,6 +436,7 @@ class TestPlantedTypedFieldRows:
 
         assert len(load_entries(tmp_path)) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_wrong_typed_span_fields_clamp_not_quarantine(
         self, tmp_path: Path,
     ) -> None:
@@ -439,6 +454,7 @@ class TestPlantedTypedFieldRows:
         assert planted[0].line_start == 0
         assert planted[0].line_end is None
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_planted_typed_rows_never_persistently_crash_consumers(
         self, tmp_path: Path,
     ) -> None:
@@ -577,6 +593,7 @@ class TestSerializationHostility:
             f.write(line + "\n")
         append_entry(tmp_path, _entry(2))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("line", [_SURROGATE_LINE, _INF_LINE])
     def test_hostile_row_quarantined_on_stdlib_arm(
         self, tmp_path: Path, monkeypatch, line: str,
@@ -589,6 +606,7 @@ class TestSerializationHostility:
         assert len(entries) == 2
         assert all(e.run_id == "run-1" for e in entries)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("line", [_SURROGATE_LINE, _INF_LINE])
     def test_hostile_row_contained_on_natural_arm(
         self, tmp_path: Path, line: str,
@@ -600,6 +618,7 @@ class TestSerializationHostility:
 
         assert len(load_entries(tmp_path)) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("line", [_SURROGATE_LINE, _INF_LINE])
     def test_planted_row_never_persistently_crashes_merge(
         self, tmp_path: Path, monkeypatch, line: str,
@@ -631,6 +650,7 @@ class TestSerializationHostility:
             )
         journal_mod._validate_serializable({"body": "café", "ok": 1.0})
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("version", ["true", "1.0"])
     def test_non_int_schema_version_quarantines(
         self, tmp_path: Path, version: str,
@@ -656,6 +676,7 @@ class TestJournalByteBudget:
     as 'nothing was reviewed' (the old size gate returned [] and a
     resume re-bought every prior verdict)."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_over_budget_journal_still_loads_flagged_incomplete(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -670,6 +691,7 @@ class TestJournalByteBudget:
         assert not loaded.complete
         assert load_entries(tmp_path) == loaded.entries
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_incomplete_load_refused_for_spend_callers(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -682,6 +704,7 @@ class TestJournalByteBudget:
         # The refusal names the operator remedy.
         assert "journal compact" in str(exc_info.value)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_complete_load_passes_spend_callers(
         self, tmp_path: Path,
     ) -> None:
@@ -689,6 +712,7 @@ class TestJournalByteBudget:
         entries = journal_mod.require_complete_entries(tmp_path)
         assert [e.function for e in entries] == ["fn1"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_reemission_rows_prune_within_budget(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -715,6 +739,7 @@ class TestJournalByteBudget:
         assert any(e.cost_usd == 0.42 for e in loaded.entries)
         assert {e.key for e in loaded.entries} == {"src/f1.c:fn1"}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_journal_at_cap_still_loads(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -723,6 +748,7 @@ class TestJournalByteBudget:
         monkeypatch.setattr(journal_mod, "_MAX_JOURNAL_BYTES", size)
         assert len(load_entries(tmp_path)) == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_overlong_line_quarantined_neighbours_load(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -806,6 +832,7 @@ class TestIndexShapeGuards:
             for r in caplog.records
         )
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_non_object_entries_refuses_merge_file_untouched(
         self, tmp_path: Path,
     ) -> None:
@@ -833,6 +860,7 @@ class TestIndexShapeGuards:
             for r in caplog.records
         )
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_non_object_entry_value_left_in_place_by_merge(
         self, tmp_path: Path,
     ) -> None:
@@ -849,6 +877,7 @@ class TestIndexShapeGuards:
         assert "k" in entries and entries["k"] is None
         assert len(entries) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_occupied_key_with_non_str_ts_loses_without_crash(
         self, tmp_path: Path,
     ) -> None:
@@ -880,6 +909,7 @@ class TestIndexShapeGuards:
         '{"entries": {"k": {"confidence": 1e400}}}',
     ]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("planted", _HOSTILE_INDEXES)
     def test_content_hostile_preserved_row_refuses_merge_file_untouched(
         self, tmp_path: Path, monkeypatch, planted: str,
@@ -905,6 +935,7 @@ class TestIndexShapeGuards:
         # The reader side degrades row-by-row, never crashes.
         assert journal_mod.load_index_full(tmp_path) == {}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     @pytest.mark.parametrize("planted", _HOSTILE_INDEXES)
     def test_content_hostile_index_contained_on_natural_arm(
         self, tmp_path: Path, planted: str,
@@ -924,6 +955,7 @@ class TestNonFiniteWriteParity:
     """The reader skips NaN/Infinity lines as malformed, so the writer
     must fail loudly instead of emitting a row the next read drops."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_append_rejects_non_finite_field(self, tmp_path: Path):
         e = _entry(1)
         e.confidence = float("nan")
@@ -933,6 +965,7 @@ class TestNonFiniteWriteParity:
         journal = tmp_path / journal_mod.JOURNAL_FILENAME
         assert not journal.exists() or journal.read_text() == ""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_finite_fields_round_trip(self, tmp_path: Path):
         e = _entry(2)
         e.confidence = 0.75
@@ -945,6 +978,7 @@ class TestNonFiniteWriteParity:
 class TestDomainSliceHashField:
     """``domain_slice_hash`` round-trips like every additive field."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_round_trips_and_stays_mac_verified(
         self, tmp_path: Path,
     ) -> None:
@@ -959,12 +993,14 @@ class TestDomainSliceHashField:
         # stamp is as authentic as its verdict.
         assert entry_provenance(loaded[0]) == ROW_VERIFIED
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_absent_on_legacy_rows(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(2))
         loaded = load_entries(tmp_path)
         assert loaded[0].domain_slice_hash is None
         assert "domain_slice_hash" not in loaded[0].to_dict()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_survives_index_merge(self, tmp_path: Path) -> None:
         from core.coverage.journal import load_index_full, merge_into_index
         project = tmp_path / "project"
@@ -978,6 +1014,7 @@ class TestDomainSliceHashField:
         assert len(merged) == 1
         assert merged[0].domain_slice_hash == "cd" * 32
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_tampered_stamp_demotes_row(self, tmp_path: Path) -> None:
         # Editing the stamp on a stamped row must break the MAC —
         # the reuse gate only ever sees verified rows, so a rewritten
@@ -1073,6 +1110,7 @@ class TestReemissionPruneElection:
         assert (freed_rows, freed_bytes) == (2, 30)
         assert [e.run_id for e in entries] == ["seg-3"]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_loader_prune_elects_by_ts(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -1102,6 +1140,7 @@ class TestReemissionPruneElection:
 class TestWeaknessRoundTrip:
     """weakness dict survives journal write → read."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_weaknesses_round_trip(self, tmp_path: Path) -> None:
         ws = [
             {
@@ -1126,6 +1165,7 @@ class TestWeaknessRoundTrip:
         assert len(loaded) == 1
         assert loaded[0].weaknesses == ws
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_missing_weaknesses_deserialises_as_none(
         self, tmp_path: Path,
     ) -> None:

@@ -27,6 +27,7 @@ import core.startup.process_init  # noqa: E402,F401
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+from collections.abc import Mapping  # noqa: E402
 
 from core.security.log_sanitisation import (  # noqa: E402
     escape_nonprintable,
@@ -132,6 +133,7 @@ def main() -> int:
     # prompt seeding. When --limit is omitted each lane keeps its own
     # default.
     limit_kwargs = {} if args.limit is None else {"limit": args.limit}
+    payload: Mapping[str, object]
     if args.hypothesis_seeds:
         payload = {"seeds": hypothesis_seeds(db_path, args.target, **limit_kwargs)}
     elif args.fuzz_targets:
@@ -153,17 +155,16 @@ def main() -> int:
             head_snapshot=args.head_snapshot,
         )
     elif args.paths:
-        payload = {
-            "paths": attack_paths(
-                db_path,
-                args.target,
-                source=args.source,
-                sink=args.sink,
-                unchecked_only=args.unchecked_only,
-                by_cwe=args.by_cwe,
-                limit=args.limit if args.limit is not None else 50,
-            )
-        }
+        path_rows = attack_paths(
+            db_path,
+            args.target,
+            source=args.source,
+            sink=args.sink,
+            unchecked_only=args.unchecked_only,
+            by_cwe=args.by_cwe,
+            limit=args.limit if args.limit is not None else 50,
+        )
+        payload = {"paths": path_rows}
     elif args.threat_context:
         payload = {
             "graph_context": threat_model_graph_context(
@@ -173,9 +174,11 @@ def main() -> int:
             )
         }
     elif args.reachable_sinks:
-        payload = {"reachable_sinks": reachable_sinks(db_path, args.target)}
+        reachable_rows = reachable_sinks(db_path, args.target)
+        payload = {"reachable_sinks": reachable_rows}
     else:
-        payload = graph_summary(db_path)
+        summary_payload = graph_summary(db_path)
+        payload = summary_payload
 
     if args.json or args.context_map or args.diff or args.hypothesis_seeds or args.fuzz_targets or args.dedup_chains or args.coverage_residual or args.dashboard:
         print(json.dumps(payload, indent=2, sort_keys=True))
@@ -192,19 +195,19 @@ def main() -> int:
     # every lane escapes at the sink; the prompt consumers of the same
     # strings ride the envelope instead.
     if "nodes" in payload:
-        print(f"Graph: {_sft(str(payload.get('path', db_path)))}")
-        latest = payload.get("latest_snapshot") or {}
+        print(f"Graph: {_sft(str(summary_payload.get('path', db_path)))}")
+        latest: Mapping[str, object] = summary_payload.get("latest_snapshot") or {}
         if latest.get("target_path"):
             print(f"Target: {_sft(str(latest['target_path']))}")
         print("Nodes:")
-        for kind, count in sorted((payload.get("nodes") or {}).items()):
+        for kind, count in sorted((summary_payload.get("nodes") or {}).items()):
             print(f"  {_sft(str(kind), max_len=64)}: {count}")
         print("Edges:")
-        for kind, count in sorted((payload.get("edges") or {}).items()):
+        for kind, count in sorted((summary_payload.get("edges") or {}).items()):
             print(f"  {_sft(str(kind), max_len=64)}: {count}")
         return 0
     if "paths" in payload:
-        for item in payload.get("paths", []):
+        for item in path_rows:
             entry = item.get("entry", {})
             sink = item.get("sink", {})
             status = "unchecked" if item.get("unchecked") else "bounded"
@@ -223,7 +226,7 @@ def main() -> int:
     if "graph_context" in payload:
         print(_term_block(payload.get("graph_context") or "No graph-backed risks found."))
         return 0
-    for item in payload.get("reachable_sinks", []):
+    for item in reachable_rows:
         src = item.get("source") or item.get("source_file") or "source"
         sink = item.get("sink") or item.get("sink_file") or "sink"
         print(f"{_sft(str(src))} -> {_sft(str(sink))} ({_sft(str(item.get('confidence') or 'candidate'))})")

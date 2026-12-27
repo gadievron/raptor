@@ -16,6 +16,9 @@ assertion proves the FILE drove selection, not autodetect.
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import shutil
@@ -90,6 +93,7 @@ def _stub_autodetect(monkeypatch, names):
 
 
 class TestOllamaConfigPrimary:
+    @pytest.mark.usefixtures("_owned_ollama_config_metadata")
     def test_roleless_ollama_entry_becomes_primary(self, tmp_path, monkeypatch):
         """A role-less Ollama entry wins over whatever autodetect would
         have returned, and its max_context/max_output are preserved."""
@@ -272,3 +276,14 @@ class TestClaudeCodeConfigPrimary:
         picked = cfg._get_default_primary_model(prefer=["anthropic"])
 
         assert picked is None or picked.provider != "claudecode"
+
+
+@pytest.fixture
+def _owned_ollama_config_metadata(
+    _isolated_env, _isolated_cache_mac_key, tmp_path: Path,
+) -> Iterator[None]:
+    """Retire the selected reader's metadata before original environment undo."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield

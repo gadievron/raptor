@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.detectors.scalar_aliasing import scalar_access_proofs
+from core.detectors.scalar_aliasing import _scalar_access_proofs
 from core.detectors.budget import WorkBudget
 
 _SOURCE = b"""
@@ -125,7 +125,7 @@ def parsed(tmp_path_factory):
 
 @pytest.mark.slow
 def test_native_ast_proves_only_supported_actual_accesses(parsed):
-    proofs = scalar_access_proofs(parsed, _SOURCE)
+    proofs = _scalar_access_proofs(parsed, _SOURCE)
     assert {p["function"] for p in proofs} == {
         "direct", "indirect", "write_access", "reassigned_access", "saved_alias", "assigned_alias", "self_assignment",
         "scalar_update", "alias_after_store", "stored_read",
@@ -142,19 +142,19 @@ def test_native_ast_proves_only_supported_actual_accesses(parsed):
 @pytest.mark.slow
 def test_proof_offsets_use_utf8_bytes(parsed):
     # A byte offset in this AST cannot be interpreted against shorter input.
-    assert scalar_access_proofs(parsed, b"short") == []
+    assert _scalar_access_proofs(parsed, b"short") == []
 
 
 def test_ast_node_budget_fails_closed(monkeypatch):
     from core.detectors import scalar_aliasing as detector
     monkeypatch.setattr(detector, "_MAX_NODES", 2)
     with pytest.raises(ValueError):
-        scalar_access_proofs({"inner": [{"inner": []}, {"inner": []}]}, b"abc")
+        _scalar_access_proofs({"inner": [{"inner": []}, {"inner": []}]}, b"abc")
 
 
 def test_unknown_ast_shape_fails_closed():
     with pytest.raises(ValueError):
-        scalar_access_proofs({"inner": "unexpected"}, b"abc")
+        _scalar_access_proofs({"inner": "unexpected"}, b"abc")
 
 
 @pytest.mark.parametrize("kind", ["IfStmt", "WhileStmt", "CallExpr", "GCCAsmStmt", "UnaryExprOrTypeTraitExpr"])
@@ -165,7 +165,7 @@ def test_unsupported_body_discards_every_partial_proof(parsed, kind):
     function = functions[0]
     body = next(n for n in function["inner"] if n["kind"] == "CompoundStmt")
     body["inner"].insert(-1, {"kind": kind})
-    assert not any(p["function"] == "write_access" for p in scalar_access_proofs(copied, _SOURCE))
+    assert not any(p["function"] == "write_access" for p in _scalar_access_proofs(copied, _SOURCE))
 
 
 @pytest.mark.parametrize("failure", ["preprocess", "missing_provenance", "redirect", "macro_redirect",
@@ -251,7 +251,7 @@ def test_duplicate_warning_points_are_bounded_and_late_failures_export_nothing(t
     view = ExpandedView(ok=True, file_path="a.c", text=source, line_map=(("a.c", 1), None), source_files=("a.c",))
     monkeypatch.setattr("core.audit.preprocessor_view.expand_translation_unit", lambda **kw: view)
     proof = {"line": 1, "cast_start": 1, "cast_end": 1, "object": "value"}
-    monkeypatch.setattr(detector, "scalar_access_proofs", lambda *a: [proof, {}] if late_failure else [proof])
+    monkeypatch.setattr(detector, "_scalar_access_proofs", lambda *a: [proof, {}] if late_failure else [proof])
     def run(cmd, **kw):
         kw["stdout"].write(b"{}")
         return SimpleNamespace(returncode=0)
@@ -284,8 +284,8 @@ def test_sparse_proof_locations_do_not_index_every_source_newline(parsed):
             counted.append((start, end))
             return super().count(sub, start, end)
 
-    original = scalar_access_proofs(parsed, _SOURCE)
-    actual = scalar_access_proofs(shifted, MeasuredSource(padding + _SOURCE))
+    original = _scalar_access_proofs(parsed, _SOURCE)
+    actual = _scalar_access_proofs(shifted, MeasuredSource(padding + _SOURCE))
     assert original and len(actual) == len(original)
     expected = [dict(proof, **{key: proof[key] + 100_000
                               for key in ("line", "cast_start", "cast_end")})
@@ -304,7 +304,7 @@ def test_no_proofs_require_no_source_line_scan():
         def count(self, *args):
             pytest.fail("no-proof input needs no line numbers")
 
-    assert scalar_access_proofs({"inner": []}, UnscannedSource(b"\n" * 100_000)) == []
+    assert _scalar_access_proofs({"inner": []}, UnscannedSource(b"\n" * 100_000)) == []
 
 
 @pytest.mark.parametrize("nested", [False, True])
@@ -321,7 +321,7 @@ def test_wide_ast_is_refused_before_children_are_queued(monkeypatch, nested):
         ast = {"inner": [{}, ast]}  # A sibling is already pending.
     monkeypatch.setattr(detector, "_MAX_NODES", 8)
     with pytest.raises(detector._Unsupported, match="AST shape/cap"):
-        scalar_access_proofs(ast, b"abc")
+        _scalar_access_proofs(ast, b"abc")
 
 
 @pytest.mark.parametrize("extra", [-1, 0, 1])
@@ -333,14 +333,14 @@ def test_ast_admission_counts_pending_siblings_at_node_budget_boundary(monkeypat
     monkeypatch.setattr(detector, "_MAX_NODES", 8)
     if extra > 0:
         with pytest.raises(detector._Unsupported, match="AST shape/cap"):
-            scalar_access_proofs(ast, b"abc")
+            _scalar_access_proofs(ast, b"abc")
     else:
-        assert scalar_access_proofs(ast, b"abc") == []
+        assert _scalar_access_proofs(ast, b"abc") == []
 
 
 @pytest.fixture(scope="session")
 def native_value_proof_functions(parsed):
-    return frozenset(proof["function"] for proof in scalar_access_proofs(parsed, _SOURCE))
+    return frozenset(proof["function"] for proof in _scalar_access_proofs(parsed, _SOURCE))
 
 
 @pytest.mark.slow

@@ -113,7 +113,7 @@ def _invariant_system_for_engine(engine: str) -> str:
     return _INVARIANT_SYSTEM_BASE
 
 
-def build_invariant_prompt(
+def _build_invariant_prompt(
     inv: Invariant,
     engine: str,
     retry_feedback: str = "",
@@ -380,7 +380,7 @@ class _InvariantProposer:
 
         # The builder folds the engine-specific system base into the
         # returned system text (with envelope priming).
-        prompt, system = build_invariant_prompt(
+        prompt, system = _build_invariant_prompt(
             self._inv, self._engine, retry_feedback=feedback,
             source_snippets=self._source_snippets,
         )

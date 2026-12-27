@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from core.audit.corpus.history import (
-    _latest_labels, build_label_records, compare_runs, format_trend, stability_groups,
+    _latest_labels, _build_label_records, _compare_runs, _format_trend, _stability_groups,
 )
 
 
@@ -20,7 +20,7 @@ def _row(model, actual="clean", fid="synthetic:f"):
 
 def test_sink_preserves_both_models_before_adapter_refusal():
     rows = [_row("A"), _row("B", "finding")]
-    records = build_label_records(rows, run_id="synthetic-run")
+    records = _build_label_records(rows, run_id="synthetic-run")
     assert len(records) == 2
     assert [r["model"] for r in records] == ["A", "B"]
     with pytest.raises(ValueError, match="multiple models.*select one model"):
@@ -62,7 +62,7 @@ def test_unique_functions_can_use_different_models():
 def test_unique_function_cross_model_runs_keep_flip():
     a, b = _run("a"), _run("b")
     labels = {"a": [_row("A")], "b": [_row("B", "finding")]}
-    diff = compare_runs(a, b, _latest_labels(a, labels), _latest_labels(b, labels))
+    diff = _compare_runs(a, b, _latest_labels(a, labels), _latest_labels(b, labels))
     assert diff["common"] == 1
     assert diff["flips"]["improved"][0]["function_id"] == "synthetic:f"
 
@@ -73,16 +73,16 @@ def test_report_adapter_refuses_ambiguous_run(report):
     labels = {"a": [_row("A"), _row("B", "finding")], "b": [_row("A")]}
     with pytest.raises(ValueError, match="multiple models"):
         if report == "trend":
-            format_trend("synthetic:f", runs, labels)
+            _format_trend("synthetic:f", runs, labels)
         else:
-            stability_groups(runs, labels)
+            _stability_groups(runs, labels)
 
 
 def test_trend_and_stability_accept_unique_cross_model_runs():
     runs = [_run("a"), _run("b")]
     labels = {"a": [_row("A")], "b": [_row("B", "finding")]}
-    assert "History for synthetic:f" in format_trend("synthetic:f", runs, labels)
-    groups = stability_groups(runs, labels)
+    assert "History for synthetic:f" in _format_trend("synthetic:f", runs, labels)
+    groups = _stability_groups(runs, labels)
     assert groups[0]["unstable"]["synthetic:f"] == {"a": "clean", "b": "finding"}
 
 
@@ -109,7 +109,7 @@ def test_cli_ambiguous_reports_refuse_before_stdout_without_store_io(command, mo
         calls.append("in-memory-load")
         return runs, labels
 
-    monkeypatch.setattr(history, "load_store", load)
+    monkeypatch.setattr(history, "_load_store", load)
     assert history.main(command) == 1
     captured = capsys.readouterr()
     assert captured.out == ""

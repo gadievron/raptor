@@ -26,6 +26,7 @@ import signal
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,7 @@ _READY_TIMEOUT_S = 30.0
 
 
 def _entry(i: int, **over) -> ReviewJournalEntry:
-    fields = dict(
+    entry = ReviewJournalEntry(
         ts=now_iso(),
         run_id="audit-run",
         file=f"src/f{i % 5}.c",
@@ -56,8 +57,7 @@ def _entry(i: int, **over) -> ReviewJournalEntry:
         strategies=["bounds"],
         body="review body " * 20,
     )
-    fields.update(over)
-    return ReviewJournalEntry(**fields)
+    return replace(entry, **over)
 
 
 def _seed_run(out: Path) -> None:
@@ -134,6 +134,7 @@ def _assert_recovered(out: Path, spend_before: float) -> None:
     assert _reviewed_functions(out) == expected
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestKillMatrix:
     def _setup(self, tmp_path: Path) -> tuple[Path, bytes, float]:
         out = tmp_path / "run"

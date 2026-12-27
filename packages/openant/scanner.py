@@ -886,12 +886,14 @@ def run_openant_parse(
     logger.info(f"Running OpenAnt parse: {' '.join(str(c) for c in cmd)}")
     try:
         from core.sandbox.context import run as sandbox_run
+        from core.sandbox.python_paths import python_tool_paths
         proc = sandbox_run(
             cmd,
             block_network=True,
+            restrict_reads=True,
             target=str(repo_path),
             output=str(out_dir),
-            tool_paths=[str(_tool_root(config.core_path))],
+            tool_paths=[str(_tool_root(config.core_path))] + python_tool_paths(cmd[0]),
             caller_label="openant-parse",
             capture_output=True,
             text=True,
@@ -1042,24 +1044,22 @@ def _spawn_and_collect(
     logger.info(f"Running OpenAnt: {' '.join(str(c) for c in cmd)}")
     try:
         from core.sandbox.context import run as sandbox_run
+        from core.sandbox.python_paths import python_tool_paths
         proc = sandbox_run(
             cmd,
             block_network=False,
+            restrict_reads=True,
             target=str(repo_path),
             output=str(out_dir),
-            # tool_paths, not readable_paths: the openant core IS the
-            # toolchain being run (cmd[0] is its venv Python, cwd is
-            # the core). readable_paths is a documented no-op here
-            # (restrict_reads=False) and never enters the mount-ns
-            # bind set — so a core outside the system dirs (e.g.
-            # under the operator home via --openant-core) left cmd[0]
-            # outside the bind tree and silently demoted every run to
-            # the mountless backend. tool_paths binds the toolchain
-            # read-only into the mount view and grants it in the
-            # Landlock read allowlist, so the mount lane engages. The
-            # bound dir is the clone root, not just the core — the
-            # pinned CLI reads clone-level assets (see _tool_root).
-            tool_paths=[str(_tool_root(config.core_path))],
+            # The core and clone-level assets are executable tool inputs,
+            # so keep their existing read-only tool-root grant. The target
+            # and output trees supply the repository and run-local staged
+            # config. Read restriction does not grant the operator home or
+            # parent material roots. The selected Python runtime below gets
+            # only the existing helper's narrow tool grants, not its prefix
+            # or HOME wholesale. This does not permit a fallback when
+            # live key custody requires the enforced native backend.
+            tool_paths=[str(_tool_root(config.core_path))] + python_tool_paths(cmd[0]),
             caller_label="openant",
             capture_output=True,
             text=True,

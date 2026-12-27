@@ -90,8 +90,9 @@ class TestAtomicWrite:
     def test_no_partial_state_after_save(self, tmp_path):
         """After save_fingerprint returns, the file is either
         fully-formed or absent. No half-written JSON visible."""
-        save_fingerprint(tmp_path, "ref", _fp())
-        files = list(tmp_path.iterdir())
+        store_dir = tmp_path / "fingerprints"
+        save_fingerprint(store_dir, "ref", _fp())
+        files = list(store_dir.iterdir())
         assert len(files) == 1
         assert files[0].name.endswith(".json")
         # File is parseable JSON
@@ -254,12 +255,13 @@ class TestFilenameSafety:
     def test_ref_with_slashes_and_colons(self, tmp_path):
         """Image refs contain ``/`` and ``:``. The filename
         scheme hashes the ref to avoid filesystem escaping."""
+        store_dir = tmp_path / "fingerprints"
         ref = "docker.io/library/alpine:3.18@sha256:abcdef"
-        save_fingerprint(tmp_path, ref, _fp())
-        loaded = load_fingerprint(tmp_path, ref)
+        save_fingerprint(store_dir, ref, _fp())
+        loaded = load_fingerprint(store_dir, ref)
         assert loaded is not None
         # No subdirs created — filename is flat
-        files = list(tmp_path.iterdir())
+        files = list(store_dir.iterdir())
         assert len(files) == 1
         # No problematic chars in the filename
         assert "/" not in files[0].name
@@ -269,11 +271,12 @@ class TestFilenameSafety:
         """Refs with ``..`` / ``/`` can't escape the store
         directory — the hash scheme makes path-traversal
         impossible."""
+        store_dir = tmp_path / "fingerprints"
         ref = "../../../etc/passwd"
-        save_fingerprint(tmp_path, ref, _fp())
-        # File is INSIDE tmp_path
-        files = list(tmp_path.iterdir())
+        save_fingerprint(store_dir, ref, _fp())
+        # File is INSIDE store_dir
+        files = list(store_dir.iterdir())
         assert len(files) == 1
-        assert files[0].parent == tmp_path
+        assert files[0].parent == store_dir
         # And loadable
-        assert load_fingerprint(tmp_path, ref) is not None
+        assert load_fingerprint(store_dir, ref) is not None

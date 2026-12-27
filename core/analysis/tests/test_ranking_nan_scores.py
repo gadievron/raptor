@@ -19,7 +19,7 @@ def bounded_auc():
 
     # Run unchanged production code with private globals; do not patch
     # process builtins, share a runaway thread or launch a child process.
-    return module_function_view(ranking_metrics, bindings={"len": bounded_len}).auc
+    return module_function_view(ranking_metrics, bindings={"len": bounded_len})._auc
 
 
 @pytest.mark.parametrize("scored", [

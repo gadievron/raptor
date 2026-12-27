@@ -490,3 +490,6 @@ class TestReportFindingsTable:
         section = _build_audit_report_section(self._phase(audit_dir))
         assert "Functions reviewed: **5**" in section.content
         assert "| Finding |" not in section.content
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

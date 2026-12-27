@@ -244,7 +244,7 @@ def _module_imports(name: str, path: Path, root: Path) -> set[str]:
     return out
 
 
-def import_closure(
+def _import_closure(
     entries: tuple[str, ...],
     *,
     exempt: frozenset[str] = frozenset(),
@@ -271,7 +271,7 @@ def import_closure(
 _detector_modules_memo: list[tuple[str, ...]] = []
 
 
-def detector_modules() -> tuple[str, ...]:
+def _detector_modules() -> tuple[str, ...]:
     """Every module whose code shapes cached detector records: the
     entry points, their transitive in-repo import closure, and the
     glue. Derived, not hand-listed — a detector growing a helper
@@ -284,7 +284,7 @@ def detector_modules() -> tuple[str, ...]:
     """
     if _detector_modules_memo:
         return _detector_modules_memo[0]
-    closure = import_closure(
+    closure = _import_closure(
         DETECTOR_ENTRY_POINTS, exempt=frozenset(CLOSURE_EXEMPT),
     )
     modules = tuple(sorted(closure | set(_GLUE_MODULES)))
@@ -314,7 +314,7 @@ def _module_source_bytes(name: str) -> bytes:
 _module_fp_memo: dict[tuple[str, ...], str] = {}
 
 
-def detector_set_fingerprint(
+def _detector_set_fingerprint(
     modules: tuple[str, ...] | None = None,
 ) -> str:
     """Hash of the detector-set modules' source bytes (code identity).
@@ -323,7 +323,7 @@ def detector_set_fingerprint(
     memoized per module tuple.
     """
     if modules is None:
-        modules = detector_modules()
+        modules = _detector_modules()
     memo = _module_fp_memo.get(modules)
     if memo is not None:
         return memo
@@ -606,7 +606,7 @@ class MechanicalDetectorCache:
     def open(
         cls, out_dir: Path | str | None,
     ) -> "MechanicalDetectorCache":
-        fingerprint = detector_set_fingerprint()
+        fingerprint = _detector_set_fingerprint()
         prior: dict[str, Any] = {}
         if out_dir is not None:
             payload = load_prep_cache(
@@ -795,12 +795,9 @@ __all__ = [
     "MAX_CACHE_BYTES",
     "MechanicalDetectorCache",
     "call_graph_inputs_fingerprint",
-    "detector_modules",
-    "detector_set_fingerprint",
     "digest_strings",
     "file_content_sha",
     "gap_spans_digest",
-    "import_closure",
     "source_fingerprint",
     "spatch_marker",
     "tree_sitter_marker",

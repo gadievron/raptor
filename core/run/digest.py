@@ -137,7 +137,7 @@ class RunDigest:
         return d
 
 
-def last_activity_age_s(run_dir: Path) -> float | None:
+def _last_activity_age_s(run_dir: Path) -> float | None:
     """Seconds since the freshest mtime across the run dir and its
     immediate children (bounded readdir) — the run-liveness mtime
     convention. ``None`` when the dir cannot be statted."""
@@ -197,7 +197,7 @@ def _read_lifecycle(digest: RunDigest) -> None:
         if isinstance(fc, int) and not isinstance(fc, bool):
             digest.findings_total = fc
     if digest.status == "running":
-        digest.heartbeat_age_s = last_activity_age_s(digest.run_dir)
+        digest.heartbeat_age_s = _last_activity_age_s(digest.run_dir)
 
 
 def _read_spend(digest: RunDigest) -> None:
@@ -881,7 +881,6 @@ def render_run_digest(digest: RunDigest) -> str:
 
 __all__ = [
     "RunDigest",
-    "last_activity_age_s",
     "read_run_digest",
     "render_run_digest",
     "render_run_status",

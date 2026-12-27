@@ -1,4 +1,6 @@
 """UNRUN native contrast; existing two genuine legacy publication tests unchanged."""
+
+import pytest
 from time import monotonic
 from core.audit import orchestrator, original_full_publication
 from core.audit.tests.test_native_ordinary_continuation_producer import settle_original_question
@@ -28,3 +30,6 @@ def test_native_accounting_without_semantic_job_cap_still_records_context(
         assert len(bundle.state["requests"]) == 2
         assert runtime._calls[key] == 2
         assert bundle.client._attempt_reservation_store.pending() == []
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

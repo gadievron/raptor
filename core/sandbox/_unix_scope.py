@@ -101,6 +101,8 @@ import threading
 import time
 import warnings
 
+from core.llm.budget_errors import LLMBudgetExceededError
+
 from . import state
 
 logger = logging.getLogger(__name__)
@@ -441,6 +443,10 @@ class UnixScopeSupervisor:
             frozenset())
         self._closed = threading.Event()
         self._inflight = threading.Semaphore(_MAX_INFLIGHT)
+        self._worker_lock = threading.RLock()
+        self._fault_lock = threading.Lock()
+        self._workers: dict[threading.Thread, dict[str, bool]] = {}
+        self._retirement_faults: list[BaseException] = []
         # Per-notification deadlines, swept by serve_forever's poll
         # tick. O_NONBLOCK lives on the OPEN FILE DESCRIPTION shared
         # with the child, so a sibling child thread can clear it
@@ -516,12 +522,17 @@ class UnixScopeSupervisor:
             fd = self._fd
 
             def release():
-                with contextlib.suppress(OSError):
+                try:
                     os.close(fd)
+                except BaseException as error:
+                    self._note_retirement_fault(error)
+                    if not isinstance(error, OSError):
+                        raise
 
             try:
                 self._closed.set()
             except BaseException as primary:
+                self._note_retirement_fault(primary)
                 try:
                     release()
                 except BaseException as secondary:
@@ -529,6 +540,96 @@ class UnixScopeSupervisor:
                         primary.add_note("notify fd cleanup: " + type(secondary).__name__)
                 raise
             release()
+
+    def _note_retirement_fault(self, error):
+        protected = lambda item: (not isinstance(item, Exception)
+                                  or isinstance(item, LLMBudgetExceededError))
+        with self._fault_lock:
+            # At most the first ordinary and first protected failure survive.
+            if not any(protected(item) == protected(error)
+                       for item in self._retirement_faults):
+                self._retirement_faults.append(error)
+
+    def _start_notification_worker(self, nid, pid, nr, a0, a1, a2):
+        with self._worker_lock:
+            for thread in tuple(self._workers):
+                if thread.ident is not None and not thread.is_alive():
+                    thread.join(0)
+                    del self._workers[thread]
+            if (self._closed.is_set() or len(self._workers) >= _MAX_INFLIGHT
+                    or not self._inflight.acquire(blocking=False)):
+                self._respond(nid, -errno.EAGAIN)
+                return
+            record = {"released": False, "done": False}
+            def release_slot():
+                with self._worker_lock:
+                    if not record["released"]:
+                        record["released"] = True
+                        self._inflight.release()
+            def work():
+                try:
+                    self._handle_one(nid, pid, nr, a0, a1, a2)
+                except BaseException as error:
+                    self._note_retirement_fault(error)
+                finally:
+                    try:
+                        self._deregister_notif(nid)
+                    except BaseException as error:
+                        self._note_retirement_fault(error)
+                    release_slot()
+                    with self._worker_lock:
+                        record["done"] = True
+            try:
+                thread = threading.Thread(target=work,
+                    name=f"unix-scope-conn-{self._label}", daemon=True)
+                self._workers[thread] = record
+                with self._notif_lock:
+                    self._notif_deadlines[nid] = time.monotonic() + _PRE_CONNECT_DEADLINE_S
+                thread.start()
+            except BaseException as error:
+                self._note_retirement_fault(error)
+                from ._retirement import retire_parent_resources
+                retire_parent_resources(self._closed.set,
+                    lambda: self._deregister_notif(nid), release_slot,
+                    primary_error=error)
+                raise
+
+    def retire_native(self, deadline: float) -> None:
+        """After service receiver joined: stop and join every owned worker.
+
+        A parked syscall remains owned and uncertifiable; no cross-thread FD
+        close or invented cancellation is attempted. Deadline is absolute.
+        """
+        import math
+        if not math.isfinite(deadline):
+            raise ValueError("finite absolute retirement deadline required")
+        faults = []
+        try:
+            self.close()
+        except BaseException as error:
+            faults.append(error)
+        with self._worker_lock:
+            workers = tuple(self._workers.items())
+        for thread, record in workers:
+            try:
+                thread.join(max(0.0, deadline - time.monotonic()))
+                if thread.is_alive() or not record["done"]:
+                    raise TimeoutError("Unix notification worker did not retire")
+                with self._worker_lock:
+                    self._workers.pop(thread, None)
+            except BaseException as error:
+                faults.append(error)
+        for fault in faults:
+            self._note_retirement_fault(fault)
+        with self._fault_lock:
+            faults = list(self._retirement_faults)
+        if faults:
+            from core.security._retirement_exception import exception_state
+            selected = next((error for error in faults
+                             if not isinstance(error, Exception)
+                             or isinstance(error, LLMBudgetExceededError)), faults[0])
+            selected_error, trace = exception_state(selected)
+            raise BaseException.with_traceback(selected_error, trace)
 
     # -- main loop ----------------------------------------------------
 
@@ -543,13 +644,17 @@ class UnixScopeSupervisor:
         poller = select.poll()
         try:
             poller.register(self._fd, select.POLLIN)
-        except OSError:
+        except OSError as error:
+            if not self._closed.is_set():
+                self._note_retirement_fault(error)
             return
         try:
             while not self._closed.is_set():
                 try:
                     events = poller.poll(500)
-                except OSError:
+                except OSError as error:
+                    if not self._closed.is_set():
+                        self._note_retirement_fault(error)
                     return
                 self._sweep_expired()
                 if not events:
@@ -566,22 +671,16 @@ class UnixScopeSupervisor:
                         # caller died) between poll and receive.
                         continue
                     # EBADF/ENOTTY after close() — the listener died.
+                    if not self._closed.is_set():
+                        self._note_retirement_fault(e)
                     return
                 (nid, pid, _flags, nr, _arch, _ip,
                  a0, a1, a2, _a3, _a4, _a5) = struct.unpack(
                     _NOTIF_FMT, bytes(buf))
-                if not self._inflight.acquire(blocking=False):
-                    self._respond(nid, -errno.EAGAIN)
-                    continue
-                with self._notif_lock:
-                    self._notif_deadlines[nid] = (
-                        time.monotonic() + _PRE_CONNECT_DEADLINE_S)
-                threading.Thread(
-                    target=self._handle_one,
-                    args=(nid, pid, nr, a0, a1, a2),
-                    name=f"unix-scope-conn-{self._label}",
-                    daemon=True,
-                ).start()
+                self._start_notification_worker(nid, pid, nr, a0, a1, a2)
+        except BaseException as error:
+            self._note_retirement_fault(error)
+            raise
         finally:
             self.close()
 
@@ -629,8 +728,11 @@ class UnixScopeSupervisor:
         with self._close_lock:
             if not self._owns_fd:
                 return
-            with contextlib.suppress(OSError):
+            try:
                 fcntl.ioctl(self._fd, _IOCTL_NOTIF_SEND, bytearray(resp))
+            except OSError as error:
+                if error.errno not in (errno.ENOENT, errno.ESRCH):
+                    self._note_retirement_fault(error)
 
     def _id_valid(self, nid: int) -> bool:
         with self._close_lock:
@@ -650,12 +752,11 @@ class UnixScopeSupervisor:
                 nid, pid, nr, sockfd, addr_ptr, addr_len)
             self._deregister_notif(nid)
             self._respond(nid, error, val)
-        except Exception:  # noqa: BLE001 — supervisor must always answer; deny on any internal error
+        except Exception as fault:  # noqa: BLE001 — supervisor must always answer; deny on any internal error
+            self._note_retirement_fault(fault)
             logger.debug("unix-scope: handler error", exc_info=True)
             self._deregister_notif(nid)
             self._respond(nid, -errno.EPERM)
-        finally:
-            self._inflight.release()
 
     def _decide_and_execute(self, nid, pid, nr, sockfd, addr_ptr,
                             addr_len) -> tuple[int, int]:

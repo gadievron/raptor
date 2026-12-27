@@ -4,6 +4,14 @@ An older native owner is never made current again. Its immutable, pre-retirement
 processor data may contribute to a later original processing disposition, whose
 current owner is independently authenticated by the actual successor producer.
 """
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_DARK = _AuditStatus.DARK.value
+_AUDIT_STATUS_ERROR = _AuditStatus.ERROR.value
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
 from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from .binary_endpoint_registry import (SEALED_CHECKER as _BINARY_CHECKER_BINDING,
     SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING,
@@ -822,6 +830,14 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
             if index==2:row_descriptor=returned
             elif index==3:row_raw=returned
             else:row_digest=returned
+        # The original reader returns None for a plain non-G error row.
+        # Such a row grants nothing and is not the committed predecessor.
+        # A descriptor-bearing malformed row still takes the existing hard
+        # refusal, and the exact signed predecessor must match ONCE below.
+        if (row_descriptor is None and type(row_raw) is dict
+                and all(type(key) is str for key in dict.keys(row_raw))
+                and dict.get(row_raw,'review_claims') is None):
+            continue
         if (type(row_descriptor) is not dict or len(row_descriptor)>128
                 or not frozenset(map(id,map(type,dict.keys(row_descriptor)))).issubset((id(str),))):
             raise ValueError('ordinary_scalar_history_row_descriptor_keys_changed')
@@ -1689,7 +1705,7 @@ def seal_original_gate_resolution(original):
                                 occurrence_function = function_value.encode('utf-8', 'backslashreplace').hex()
                             if type(line_value) is int and 0 <= line_value <= 2**31:
                                 occurrence_line = line_value
-                            if type(status_value) is str and status_value in ('clean', 'finding', 'suspicious', 'dark', 'error'):
+                            if type(status_value) is str and status_value in (_AUDIT_STATUS_CLEAN, _AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_DARK, _AUDIT_STATUS_ERROR,):
                                 observed_status = status_value
                     if (type(ticket) is diagnostic_ticket_type
                             and all(type(slot) is MemberDescriptorType for _, slot in diagnostic_ticket_slots)):

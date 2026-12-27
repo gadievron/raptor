@@ -12,7 +12,7 @@ from pathlib import Path
 from core.json import load_json
 
 _ROLE = "context_provenance_not_verification_evidence"
-_MAX_BYTES = 8 * 1024 * 1024
+_MAX_BYTES = 32 * 1024 * 1024
 _MAX_PASSES = 20
 _MAX_IDENTITIES = 20
 

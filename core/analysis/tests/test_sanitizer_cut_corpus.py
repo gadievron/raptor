@@ -344,10 +344,10 @@ def test_java_b27_conduit_verdict(
     assert verdict == expected_verdict
     resolved, result = _java_context_result(fixture, cwe, source_line, sink_line)
     assert result.verdict == expected_verdict and not result.suppress
-    from core.analysis.java_wrapper_summaries import CONDUIT_PARAM, derive_conduit_summaries
+    from core.analysis.java_wrapper_summaries import CONDUIT_PARAM, _derive_conduit_summaries
 
     text = (_CORPUS_DIR / fixture).read_text()
-    summaries, _ = derive_conduit_summaries(text, (source_line, sink_line))
+    summaries, _ = _derive_conduit_summaries(text, (source_line, sink_line))
     through = [summary for summary in summaries.values() if summary.simple_name == "through"]
     assert len(through) == 1 and through[0].kind == CONDUIT_PARAM
     assert through[0].param_index == 0

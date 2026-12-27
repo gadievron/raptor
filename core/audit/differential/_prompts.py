@@ -86,7 +86,7 @@ def build_vector_prompt(
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
     from core.security.prompt_framing import with_audit_framing
 
-    from .._util import envelope_prompt
+    from .._util import _envelope_prompt
 
     file = str(lead.get("file") or "")
     function = str(lead.get("function") or "")
@@ -120,7 +120,7 @@ def build_vector_prompt(
         "file": TaintedString(value=file, trust="untrusted"),
         "function": TaintedString(value=function, trust="untrusted"),
     }
-    return envelope_prompt(
+    return _envelope_prompt(
         with_audit_framing(_VECTOR_TEMPLATE), blocks, slots,
         model_id=model_id,
     )

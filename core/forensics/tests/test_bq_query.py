@@ -120,25 +120,25 @@ class TestValidateQueryRejects:
 
 class TestStripSqlNoise:
     def test_line_comment_removed(self):
-        assert "DELETE" not in bq.strip_sql_noise("SELECT 1 -- DELETE")
+        assert "DELETE" not in bq._strip_sql_noise("SELECT 1 -- DELETE")
 
     def test_block_comment_removed(self):
-        assert "DROP" not in bq.strip_sql_noise("SELECT /* DROP */ 1")
+        assert "DROP" not in bq._strip_sql_noise("SELECT /* DROP */ 1")
 
     def test_unterminated_block_comment_swallows_rest(self):
-        out = bq.strip_sql_noise("SELECT 1 /* never closed DELETE")
+        out = bq._strip_sql_noise("SELECT 1 /* never closed DELETE")
         assert "DELETE" not in out
 
     def test_string_bodies_blanked(self):
-        out = bq.strip_sql_noise("SELECT 'a;b' AS x")
+        out = bq._strip_sql_noise("SELECT 'a;b' AS x")
         assert ";" not in out
 
     def test_escaped_quote_inside_string(self):
-        out = bq.strip_sql_noise(r"SELECT 'a\'b;' AS x")
+        out = bq._strip_sql_noise(r"SELECT 'a\'b;' AS x")
         assert ";" not in out
 
     def test_code_outside_literals_kept(self):
-        out = bq.strip_sql_noise("SELECT a FROM t WHERE b > 1")
+        out = bq._strip_sql_noise("SELECT a FROM t WHERE b > 1")
         assert "WHERE b > 1" in out
 
 

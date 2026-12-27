@@ -95,7 +95,7 @@ def _resolve_active_project() -> tuple[str, str, str] | None:
     return None
 
 
-def volatile_target_reason(target: str | None) -> str | None:
+def _volatile_target_reason(target: str | None) -> str | None:
     """Reason string when *target* is a scratch/volatile path, else None.
 
     Flagged shapes (a stale machine-generated project once left
@@ -218,7 +218,7 @@ def resolve_default_target() -> str | None:
     active = _resolve_active_project()
     if active is not None:
         _out, project_name, project_target = active
-        reason = volatile_target_reason(project_target)
+        reason = _volatile_target_reason(project_target)
         if reason:
             # Project name/target can be adopt-inferred from
             # child-writable run metadata or import-restored — escape
@@ -269,7 +269,7 @@ def resolve_default_target() -> str | None:
     env = os.environ.get("RAPTOR_CALLER_DIR")
     if not env:
         return None
-    reason = volatile_target_reason(env)
+    reason = _volatile_target_reason(env)
     if reason:
         # Env-supplied path — same terminal-escape class as the
         # project arm above.

@@ -90,11 +90,11 @@ def test_worker_response_identity_and_size_are_checked():
     model = ModelConfig(provider="gemini", model_name="fixture-model")
     data = {"content": "answer", "model": model.model_name, "provider": model.provider,
             "tokens_used": 1, "cost": 0}
-    assert ask_isolation.decode_ask_response(json.dumps(data).encode(), model).content == "answer"
+    assert ask_isolation._decode_ask_response(json.dumps(data).encode(), model).content == "answer"
     for change in [{"provider": "anthropic"}, {"cost": float("nan")},
                    {"tokens_used": True}, {"api_key": "untrusted-extra"}]:
         with pytest.raises(IsolatedAskError):
-            ask_isolation.decode_ask_response(json.dumps(data | change).encode(), model)
+            ask_isolation._decode_ask_response(json.dumps(data | change).encode(), model)
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "gemini"])

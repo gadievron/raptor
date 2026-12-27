@@ -48,8 +48,8 @@
     "skips": 1774
   },
   "nightly-integration": {
-    "note": "Measured hosted-runner grammars/web profile: 450 skips, predominantly optional Coccinelle and platform-specific acceptance. Pinned Coccinelle is exercised by the dedicated native image lanes. No additional headroom.",
-    "skips": 450
+    "note": "Measured Ubuntu grammars/web profile: 452 skips in run 48905063257. Compared with successful run 47368599913 (450), the only additions are the two test_native_seatbelt_denies_config_through_broad_read_grant cases, explicitly skipped outside Darwin. All prior skip identities remain unchanged. No additional headroom; this Linux census does not establish macOS execution.",
+    "skips": 452
   },
   "nightly-slow": {
     "note": "Reviewed hosted-runner grammars/web profile: 91 observed skips, less the repaired Python harness runtime-path omission. Remaining skips require optional tools, SDKs or explicit native acceptance hosts. No additional headroom.",

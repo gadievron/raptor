@@ -17,8 +17,8 @@ import pytest
 
 from core.audit.asm_zero_len_loop import (
     DETECTOR_NAME,
-    asm_findings_to_mechanical,
-    check_zero_length_loop_entry,
+    _asm_findings_to_mechanical,
+    _check_zero_length_loop_entry,
     scan_inventory_asm,
 )
 from core.audit.tests.checklist_corpus import ChecklistBuildCache
@@ -34,7 +34,7 @@ class TestRealKernelFixtures:
     """The observed finding class, anchored on real generated output."""
 
     def test_sha1_kernel_flagged(self):
-        findings = check_zero_length_loop_entry(
+        findings = _check_zero_length_loop_entry(
             _fixture("aes-sha1-armv8.linux64.S")
         )
         assert len(findings) == 1
@@ -51,7 +51,7 @@ class TestRealKernelFixtures:
         assert f["cwe"] == "CWE-191"
 
     def test_sha256_kernel_flagged(self):
-        findings = check_zero_length_loop_entry(
+        findings = _check_zero_length_loop_entry(
             _fixture("aes-sha256-armv8.linux64.S")
         )
         assert len(findings) == 1
@@ -62,7 +62,7 @@ class TestRealKernelFixtures:
 
     def test_sha512_sibling_conforms(self):
         """The leading ``cbz x11, .Lret`` guard suppresses the lead."""
-        assert check_zero_length_loop_entry(
+        assert _check_zero_length_loop_entry(
             _fixture("aes-sha512-armv8.linux64.S")
         ) == []
 
@@ -84,7 +84,7 @@ func:
 """
 
     def test_store_before_test_flagged(self):
-        findings = check_zero_length_loop_entry(self.VULN)
+        findings = _check_zero_length_loop_entry(self.VULN)
         assert len(findings) == 1
         assert findings[0]["loop_label"] == ".Lloop"
         assert findings[0]["dispatch"] is None
@@ -93,13 +93,13 @@ func:
         guarded = self.VULN.replace(
             ".Lloop:", "\tcbz\tx10, .Ldone\n.Lloop:"
         )
-        assert check_zero_length_loop_entry(guarded) == []
+        assert _check_zero_length_loop_entry(guarded) == []
 
     def test_cmp_zero_guard_suppresses(self):
         guarded = self.VULN.replace(
             ".Lloop:", "\tcmp\tx10, #0\n\tb.eq\t.Ldone\n.Lloop:"
         )
-        assert check_zero_length_loop_entry(guarded) == []
+        assert _check_zero_length_loop_entry(guarded) == []
 
     def test_test_before_store_conforms(self):
         conforming = """\
@@ -113,7 +113,7 @@ func:
 .Ldone:
 \tret
 """
-        assert check_zero_length_loop_entry(conforming) == []
+        assert _check_zero_length_loop_entry(conforming) == []
 
     def test_fallthrough_of_magnitude_dispatch_guarded(self):
         """cmp C,#N / b.lt L: the fall-through region has C >= N."""
@@ -129,7 +129,7 @@ func:
 .Lshort:
 \tret
 """
-        assert check_zero_length_loop_entry(asm) == []
+        assert _check_zero_length_loop_entry(asm) == []
 
     def test_short_path_of_magnitude_dispatch_flagged(self):
         """...but the b.lt target region receives C < N including 0."""
@@ -145,7 +145,7 @@ func:
 \tsub\tx10, x10, 1
 \tcbnz\tx10, .Lloop
 """
-        findings = check_zero_length_loop_entry(asm)
+        findings = _check_zero_length_loop_entry(asm)
         assert len(findings) == 1
         assert findings[0]["dispatch"] is not None
 
@@ -158,7 +158,7 @@ func:
 \tsubs\tx4, x4, 1
 \tb.ne\t.Lloop
 """
-        findings = check_zero_length_loop_entry(asm)
+        findings = _check_zero_length_loop_entry(asm)
         assert len(findings) == 1
         assert findings[0]["counter"] == "x4"
 
@@ -172,7 +172,7 @@ func:
 \tsub\tx12, x12, 1
 \tcbnz\tx12, .Lloop
 """
-        assert len(check_zero_length_loop_entry(asm)) == 1
+        assert len(_check_zero_length_loop_entry(asm)) == 1
 
     def test_non_length_counter_ignored(self):
         asm = """\
@@ -183,7 +183,7 @@ func:
 \tsub\tx10, x10, 1
 \tcbnz\tx10, .Lloop
 """
-        assert check_zero_length_loop_entry(asm) == []
+        assert _check_zero_length_loop_entry(asm) == []
 
     def test_loop_without_store_ignored(self):
         asm = """\
@@ -194,7 +194,7 @@ func:
 \tsub\tx10, x10, 1
 \tcbnz\tx10, .Lloop
 """
-        assert check_zero_length_loop_entry(asm) == []
+        assert _check_zero_length_loop_entry(asm) == []
 
     def test_non_aarch64_input_yields_nothing(self):
         x86 = """\
@@ -206,11 +206,11 @@ aesni_cbc_sha1_enc:
 \tjnz\t.Lloop
 \tret
 """
-        assert check_zero_length_loop_entry(x86) == []
+        assert _check_zero_length_loop_entry(x86) == []
 
     def test_garbage_and_empty_input(self):
-        assert check_zero_length_loop_entry("") == []
-        assert check_zero_length_loop_entry("\x00\x01 not asm at all") == []
+        assert _check_zero_length_loop_entry("") == []
+        assert _check_zero_length_loop_entry("\x00\x01 not asm at all") == []
 
     def test_comments_stripped(self):
         commented = self.VULN.replace(
@@ -219,17 +219,17 @@ aesni_cbc_sha1_enc:
             "\tsub\tx10, x10, 1",
             "\tsub\tx10, x10, 1\t// decrement after the store",
         )
-        assert len(check_zero_length_loop_entry(commented)) == 1
+        assert len(_check_zero_length_loop_entry(commented)) == 1
 
 
 class TestMechanicalConversion:
     """Channel shape parity with semantic_findings_to_mechanical."""
 
     def test_mechanical_shape(self):
-        findings = check_zero_length_loop_entry(
+        findings = _check_zero_length_loop_entry(
             _fixture("aes-sha1-armv8.linux64.S")
         )
-        mech = asm_findings_to_mechanical(
+        mech = _asm_findings_to_mechanical(
             findings,
             file_path=".perlasm-generated/crypto/aes/asm/aes-sha1-armv8.pl.linux64.S",
             provenance="generated from crypto/aes/asm/aes-sha1-armv8.pl flavour=linux64",

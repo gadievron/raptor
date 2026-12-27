@@ -7,10 +7,10 @@ from core.audit import dispatch_completeness as dispatch
 
 
 def test_function_extraction_handles_data_only_and_lf_coordinates():
-    assert _util.extract_functions_from_source('value = 1\n' * 10000) == []
-    assert _util.extract_functions_from_source('# definition data only\n' * 10000) == []
+    assert _util._extract_functions_from_source('value = 1\n' * 10000) == []
+    assert _util._extract_functions_from_source('# definition data only\n' * 10000) == []
     source = '# a\fb\u2028c\nasync def one():\n    return 1\n\ndef two():\n    return 2\n'
-    assert _util.extract_functions_from_source(source) == [
+    assert _util._extract_functions_from_source(source) == [
         ('one', 2, 'async def one():\n    return 1\n'),
         ('two', 5, 'def two():\n    return 2\n'),
     ]
@@ -24,7 +24,7 @@ def test_function_source_adapter_keeps_eager_splitting():
             calls.append(args)
             return super().split(*args)
 
-    assert _util.extract_functions_from_source(Source('not a function\n')) == []
+    assert _util._extract_functions_from_source(Source('not a function\n')) == []
     assert calls == [('\n',)]
 
 
@@ -81,7 +81,7 @@ def test_function_source_adapter_invalid_split_keeps_original_error():
             return None
 
     with pytest.raises(TypeError):
-        _util.extract_functions_from_source(Source('def one():\n    return 1\n'))
+        _util._extract_functions_from_source(Source('def one():\n    return 1\n'))
     assert calls == [('\n',)]
 
 
@@ -90,7 +90,7 @@ def test_replaced_function_pattern_keeps_its_match_language(monkeypatch):
 
     pattern = re.compile(r'^(?P<indent>[ \t]*)fn (?P<name>\w+)\(', re.MULTILINE)
     monkeypatch.setattr(_util, '_FUNC_DEF_RE', pattern)
-    assert _util.extract_functions_from_source('fn one():\n    return 1\n') == [
+    assert _util._extract_functions_from_source('fn one():\n    return 1\n') == [
         ('one', 1, 'fn one():\n    return 1\n'),
     ]
 

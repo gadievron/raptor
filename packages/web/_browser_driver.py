@@ -26,15 +26,27 @@ def run_driver(config, argv):
     # (the namespace tmpfs is deliberately outside the writable allowlist).
     for name in ('HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
         Path(env[name]).mkdir(mode=0o700, parents=True, exist_ok=True)
+    launch_bindings = ['TMPDIR='+work, 'TMP='+work, 'TEMP='+work]
     if config.get('diagnostics') is True:
         env['DEBUG'] = 'pw:browser'
     if config.get('browsers'):
         env['PLAYWRIGHT_BROWSERS_PATH'] = config['browsers']
+        # This is an owner-selected, nonsecret installation setting. Bind
+        # only this fixed name beside TMP; read/execute grants stay intact.
+        launch_bindings.append('PLAYWRIGHT_BROWSERS_PATH='+config['browsers'])
     # Protocol annotations only: no credentials, user Node options or trust markers.
     for name in ('PW_LANG_NAME', 'PW_LANG_NAME_VERSION', 'PW_CLI_DISPLAY_VERSION'):
         if name in os.environ:
             env[name] = os.environ[name]
-    result = run(['/usr/bin/env', 'TMPDIR='+work, 'TMP='+work, 'TEMP='+work,
+    if config.get('diagnostics') is True:
+        # stderr is separate from Playwright's stdout transport. These are
+        # planned inputs, not evidence of the environment Node received.
+        print('Browser driver configuration: ' + json.dumps({
+            'configured_browsers': config.get('browsers'),
+            'forwarded_browsers': env.get('PLAYWRIGHT_BROWSERS_PATH'),
+            'driver_home': env['HOME'],
+        }, sort_keys=True), file=sys.stderr, flush=True)
+    result = run(['/usr/bin/env', *launch_bindings,
                   config['node'], config['cli'], 'run-driver'],
                  profile='chromium', block_network=False,
                  target=work, output=work, writable_paths=[work],

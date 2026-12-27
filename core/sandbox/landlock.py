@@ -118,6 +118,8 @@ class _NetPortAttr(ctypes.Structure):
         ("port", ctypes.c_uint64),
     ]
 
+from ._pathpin import PythonRuntimeAlias
+
 
 def _write_mask_for_abi(abi: int) -> int:
     """The full ABI-gated write mask (see the REMOVE_* rationale at the
@@ -662,6 +664,13 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
     """
     resolved_paths: list = []
     for grant_number, path in enumerate(paths, start=1):
+        if isinstance(path, PythonRuntimeAlias):
+            if kind != "readable":
+                raise OSError(errno.EINVAL, 'inferred Python runtime bindings are read-only')
+            fd = path.open_source()
+            os.close(fd)
+            resolved_paths.append(path)
+            continue
         requested = os.path.normpath(os.path.abspath(path))
         if is_per_process_procfs(requested):
             # Per-reader procfs magic links (/proc/self/*,
@@ -743,13 +752,40 @@ def _open_grant_pinned(canonical: str) -> tuple:
     ``open_pinned``, all bound at module import long before any fork —
     no imports, no locks.
     """
-    fd = open_pinned(canonical)
+    fd = (canonical.open_source() if isinstance(canonical, PythonRuntimeAlias)
+          else open_pinned(canonical))
     try:
         is_dir = stat.S_ISDIR(os.fstat(fd).st_mode)
     except OSError:
         os.close(fd)
         raise
     return fd, is_dir
+
+
+def _open_original_runtime_grant(canonical, snapshot, *, open_grant,
+                                 retire_grant, close, read_or_exec, write):
+    """Retain original exclusions AND inferred runtime identity checks.
+
+    Original checked opens require a canonical string and own their failure
+    retirement. Only a successfully returned descriptor becomes ours; failed
+    identity checks retire it through the same original failure transport.
+    """
+    binding = canonical if isinstance(canonical, PythonRuntimeAlias) else None
+    result = open_grant(binding.source if binding is not None else canonical,
+                        snapshot, read_or_exec=read_or_exec, write=write,
+                        _defer_failure=True)
+    if binding is not None:
+        try:
+            if write:
+                raise OSError(errno.EINVAL, 'inferred Python runtime bindings are read-only')
+            info = os.fstat(result[0])
+            if (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) != (
+                    binding.device, binding.inode, binding.kind):
+                raise OSError(errno.ESTALE, 'approved Python runtime source changed')
+        except BaseException as error:
+            retire_grant(result[0], error, close=close)
+            raise
+    return result
 
 
 class LandlockInstallError(RuntimeError):
@@ -765,11 +801,26 @@ class LandlockInstallError(RuntimeError):
     """
 
 
+def _exclude_key_grant_fd(descriptor, key_exclusions, *, fail_raise):
+    """Check the actual final grant object; fork-safe and content-free."""
+    if not key_exclusions:
+        return
+    info = os.fstat(descriptor)
+    identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+    if identity in key_exclusions:
+        os.write(2, b"sandbox: read grant would expose protected key custody\n")
+        if fail_raise:
+            raise LandlockInstallError("read grant exposes protected key custody")
+        os._exit(SANDBOX_EXIT_LANDLOCK_DOWNGRADE)
+
+
 def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None = None,
                            readable_paths: list | None = None,
                            deny_all_tcp_connect: bool = False,
                            fail_raise: bool = False,
-                           deny_all_udp: bool = False):
+                           deny_all_udp: bool = False,
+                           _key_exclusions: frozenset = frozenset(),
+                           _original_grant_policy=None):
     """Create a preexec_fn that applies Landlock restrictions.
 
     Filesystem:
@@ -822,6 +873,22 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
     bypassed the status pipe and surfaced as an unattributed child
     exit 126, indistinguishable from a target that chose that code.
     """
+    # Only the original parent native dispatcher supplies this one-shot
+    # preparation. Derive restriction from the actual final readable vector;
+    # caller DATA and the captured facts alone grant no execution permission.
+    _original_snapshot = None
+    _original_open = _original_retire = _original_finish = None
+    if _original_grant_policy is not None:
+        from core.security._journal_grant_exclusions import (
+            consume_original_grant_policy, open_original_checked_grant,
+            retire_original_grant_anchor, finish_original_owned_grants,
+        )
+        _original_snapshot = consume_original_grant_policy(
+            _original_grant_policy, reads_restricted=readable_paths is not None)
+        _original_open = open_original_checked_grant
+        _original_retire = retire_original_grant_anchor
+        _original_finish = finish_original_owned_grants
+
     SYS_create = _SYS_LANDLOCK_CREATE
     SYS_add_rule = _SYS_LANDLOCK_ADD_RULE
     SYS_restrict = _SYS_LANDLOCK_RESTRICT
@@ -995,15 +1062,38 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
     # See _resolve_grant_paths for why child-side realpath was not
     # enough (a Landlock-confined sibling planter gains access it
     # never had). References captured in the parent for fork-safety.
-    _open_grant = _open_grant_pinned
+    _plain_open_grant = _open_grant_pinned
+
+    def _open_grant(canonical, *, read_or_exec, write):
+        if _original_snapshot is None:
+            return _plain_open_grant(canonical)
+        return _open_original_runtime_grant(
+            canonical, _original_snapshot, open_grant=_original_open,
+            retire_grant=_original_retire, close=_os_close,
+            read_or_exec=read_or_exec, write=write)
+
     _resolved_writable = _resolve_grant_paths(paths, "writable")
     _resolved_readable = _resolve_grant_paths(read_paths, "readable")
+    # Mechanical deny metadata, not enrollment or permission to launch. The
+    # original native dispatcher captures this only inside its held epoch.
+    # Common context construction predates that epoch; its prebuilt fallback
+    # closures cannot serve key-bearing runs (context.run refuses them).
+    _key_launch_exclusions = _key_exclusions
+    if _key_launch_exclusions and not restrict_reads:
+        from .errors import SandboxSetupError
+        raise SandboxSetupError("live keys require read-restricted grants")
+
+    _key_grant_guard = _exclude_key_grant_fd
+
+    def _exclude_key_grant(descriptor):
+        _key_grant_guard(descriptor, _key_launch_exclusions, fail_raise=fail_raise)
 
     # Same rationale for libc: `ctypes.util.find_library("c")` on Linux
     # can shell out to `/sbin/ldconfig`, spawning a subprocess from the
     # forked child — a fork-storm pattern that has deadlocked real code.
     # Resolve in the parent, share the CDLL handle with the child.
-    _libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    _libc = ctypes.CDLL(None if _key_launch_exclusions else
+                        ctypes.util.find_library("c"), use_errno=True)
 
     # Parent-side probe verdict, captured at BUILD time (cached — no
     # extra syscalls) so the child's create-failure diagnosis states
@@ -1040,9 +1130,289 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
         except Exception:  # noqa: BLE001 — a hint probe must never break the builder
             logger.debug("WSL consent-hint probe failed", exc_info=True)
 
+    def _install_ruleset(fd, libc):
+        # Filesystem rules: allow writes (and if restrict_reads
+        # is on, also reads) to specified paths. Non-zero return
+        # from SYS_add_rule means the rule didn't register —
+        # that path will fall under the global deny. Log to
+        # stderr (fork-safe) so users can correlate an unexpected
+        # "Permission denied" build failure with a specific rule-
+        # registration failure.
+        # Writable paths also get read access implicitly — if
+        # restrict_reads is on, including READ_FILE|READ_DIR in
+        # the rule means the child can both read and write these
+        # paths. If restrict_reads is off, _read_access is 0 and
+        # the rule is identical to the old write-only rule.
+        # Exec too (restrict_reads only): output and the /tmp
+        # baseline are where PoCs and conftest-style probes are
+        # compiled AND run — withholding EXECUTE there breaks
+        # every compile-and-run caller. Accepted residual,
+        # stated: a sandboxed payload can write a binary under
+        # a writable grant and exec it — but that artifact is
+        # ON the filesystem under the run's own trees
+        # (auditable, swept at teardown), unlike the anonymous
+        # memfd image the seccomp deny_fd_exec layer refuses.
+        writable_access = _write_access | _read_access | _exec_access
+        for path in _resolved_writable:
+            try:
+                # Pinned open of the parent-resolved canonical
+                # path (symlink-swap refusing) — see
+                # _resolve_grant_paths. Non-directories keep
+                # the historical ENOTDIR refusal: a writable
+                # rule is a subtree grant.
+                dir_fd, _is_dir = _open_grant(path, read_or_exec=True, write=True)
+                _original_anchor_primary = None
+                try:
+                    _exclude_key_grant(dir_fd)
+                    if not _is_dir:
+                        raise OSError(_ENOTDIR, path)
+                    rule = PathBeneathAttr(allowed_access=writable_access,
+                                           parent_fd=dir_fd)
+                    ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
+                                       ctypes.byref(rule), 0)
+                    if ret < 0:
+                        _os_write(2, b"sandbox: Landlock add_rule failed for a writable path\n")
+                except BaseException as _original_anchor_error:
+                    _original_anchor_primary = _original_anchor_error
+                    raise
+                finally:
+                    if _original_snapshot is None:
+                        _os_close(dir_fd)
+                    else:
+                        _original_retire(
+                            dir_fd, _original_anchor_primary, close=_os_close)
+            except (OSError, ValueError):
+                # Name the failing path — a bare message is
+                # unattributable when several grants are in
+                # play, and the line surfaces in the CHILD's
+                # stderr where consumers read tool output.
+                _os_write(2, b"sandbox: Landlock writable path "
+                             b"could not be opened: "
+                          + os.fsencode(path) + b"\n")
+
+        # Writable device files — /dev/null is the bit-bucket that
+        # shell scripts universally use (`cmd >/dev/null 2>&1`).
+        # Without this, any tool whose wrapper script redirects
+        # stderr/stdout to /dev/null fails with EACCES even though
+        # the write has no effect.
+        # We deliberately do NOT grant /dev wholesale: that would
+        # include /dev/shm (cross-sandbox POSIX shm visibility)
+        # which is the existing gap on hosts without mount-ns.
+        # Reads to /dev/zero, /dev/urandom, /dev/random etc. work
+        # regardless because Landlock's default is read-everywhere;
+        # writes to those devices are virtually never legitimate
+        # (they're sources, not sinks) so we don't grant them
+        # write access.
+        # /dev/tty is included for clarity but is a no-op in
+        # practice — the child has no controlling tty in our PID
+        # ns, so open("/dev/tty") returns ENXIO at the VFS layer
+        # before Landlock even sees it.
+        # Uses path_beneath with a file fd (O_PATH without
+        # O_DIRECTORY) — Landlock accepts path_beneath on files
+        # since ABI v1 and the rule applies only to that exact
+        # inode.
+        # File-only access mask — directory-specific bits
+        # (MAKE_*, REMOVE_*, REFER) return EINVAL when added via
+        # path_beneath with a file fd. Keep only WRITE_FILE (+
+        # TRUNCATE on ABI v3+, since truncate is a file op;
+        # REFER isn't applicable to files at all).
+        dev_access = WRITE_FILE
+        if _abi >= 3:
+            dev_access |= TRUNCATE
+        # READ_FILE only if we're restricting reads (otherwise
+        # reads to dev files work via the read-everywhere
+        # default) — including it doesn't hurt but is a no-op
+        # when _read_access==0.
+        dev_access |= _read_access & READ_FILE
+
+        # Net-only ruleset (_handled_fs == 0): no fs accesses are
+        # handled, so writes to /dev/null work without a rule —
+        # and adding one whose bits aren't in the handled mask
+        # would EINVAL. Skip the device rules entirely.
+        for dev_path in (("/dev/null", "/dev/tty")
+                         if _handled_fs else ()):
+            try:
+                if _original_snapshot is None:
+                    dev_fd = _os_open(dev_path, _O_PATH)
+                else:
+                    dev_fd, _is_dir = _open_grant(
+                        dev_path, read_or_exec=True, write=True)
+                _original_anchor_primary = None
+                try:
+                    _exclude_key_grant(dev_fd)
+                    rule = PathBeneathAttr(allowed_access=dev_access,
+                                           parent_fd=dev_fd)
+                    ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
+                                       ctypes.byref(rule), 0)
+                    if ret < 0:
+                        _os_write(2, b"sandbox: Landlock add_rule failed for a writable device\n")
+                except BaseException as _original_anchor_error:
+                    _original_anchor_primary = _original_anchor_error
+                    raise
+                finally:
+                    if _original_snapshot is None:
+                        _os_close(dev_fd)
+                    else:
+                        _original_retire(
+                            dev_fd, _original_anchor_primary, close=_os_close)
+            except OSError:
+                # Device may not exist on minimal container images
+                # — non-fatal, just skip.
+                pass
+
+        # Read-only device file rules (only under restrict_reads).
+        # The context.py default read-allowlist excludes /dev as a
+        # whole to keep /dev/shm out of scope — individual safe
+        # /dev files are granted here instead. Tools typically
+        # need /dev/urandom (libc/crypto init), /dev/random,
+        # /dev/zero, /dev/full for entropy / discard / testing.
+        # /dev/stdin, /dev/stdout, /dev/stderr, /dev/fd all
+        # resolve to /proc/self/fd symlinks covered by the
+        # /proc read-rule already; no separate grant needed.
+        if restrict_reads and _read_access:
+            dev_read_access = READ_FILE
+            for dev_path in ("/dev/null", "/dev/zero", "/dev/full",
+                             "/dev/random", "/dev/urandom",
+                             "/dev/tty"):
+                try:
+                    if _original_snapshot is None:
+                        dev_fd = _os_open(dev_path, _O_PATH)
+                    else:
+                        dev_fd, _is_dir = _open_grant(
+                            dev_path, read_or_exec=True, write=False)
+                    _original_anchor_primary = None
+                    try:
+                        _exclude_key_grant(dev_fd)
+                        rule = PathBeneathAttr(
+                            allowed_access=dev_read_access,
+                            parent_fd=dev_fd,
+                        )
+                        libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
+                                     ctypes.byref(rule), 0)
+                    except BaseException as _original_anchor_error:
+                        _original_anchor_primary = _original_anchor_error
+                        raise
+                    finally:
+                        if _original_snapshot is None:
+                            _os_close(dev_fd)
+                        else:
+                            _original_retire(
+                                dev_fd, _original_anchor_primary, close=_os_close)
+                except OSError:
+                    pass
+
+        # Read-only path rules (restrict_reads mode only). Each
+        # rule grants read access but NOT write — gcc can
+        # #include from /usr/include, ld.so can map libc.so.6,
+        # /etc/ld.so.cache is readable, etc., but writes to
+        # these paths fall under global deny.
+        #
+        # Paths can be either directories (rule covers the whole
+        # subtree) or individual files (rule covers only that
+        # inode). We try O_DIRECTORY first; on ENOTDIR we retry
+        # as a file and switch to a file-only access mask —
+        # path_beneath on a file-fd rejects directory-only bits
+        # (READ_DIR/MAKE_*/REMOVE_*/REFER) with EINVAL. Per-file
+        # rules are used for narrowing /proc (cpuinfo, meminfo,
+        # etc.) without granting wholesale /proc access that
+        # would expose /proc/<host_pid>/environ for credential
+        # exfil in Landlock-only mode.
+        if restrict_reads and _read_access:
+            _read_file_access = _read_access & READ_FILE
+            for path in _resolved_readable:
+                try:
+                    # Pinned open of the parent-resolved
+                    # canonical path (symlink-swap refusing) —
+                    # see _resolve_grant_paths. Directory rules
+                    # keep the full read mask; files get the
+                    # file-only mask (READ_FILE, no READ_DIR),
+                    # matching the historical two-step open.
+                    # Directory grants carry EXECUTE (the read
+                    # allowlist IS the exec allowlist: system
+                    # toolchain trees, target build scripts,
+                    # tool_paths interpreters) except /proc
+                    # and /sys — see _NOEXEC_READ_GRANTS.
+                    # Per-FILE read grants stay exec-less:
+                    # none of them (dev nodes, the /etc
+                    # minimal files) is a legitimate exec
+                    # target.
+                    path_fd, _is_dir = _open_grant(path, read_or_exec=True, write=False)
+                    if _is_dir:
+                        access = _read_access | (
+                            0 if _exec_exempt(path)
+                            else _exec_access)
+                    else:
+                        access = _read_file_access
+                    _original_anchor_primary = None
+                    try:
+                        _exclude_key_grant(path_fd)
+                        rule = PathBeneathAttr(allowed_access=access,
+                                               parent_fd=path_fd)
+                        ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
+                                           ctypes.byref(rule), 0)
+                        if ret < 0:
+                            _os_write(2, b"sandbox: Landlock add_rule failed for a readable path\n")
+                    except BaseException as _original_anchor_error:
+                        _original_anchor_primary = _original_anchor_error
+                        raise
+                    finally:
+                        if _original_snapshot is None:
+                            _os_close(path_fd)
+                        else:
+                            _original_retire(
+                                path_fd, _original_anchor_primary, close=_os_close)
+                except (OSError, ValueError):
+                    if isinstance(path, PythonRuntimeAlias):
+                        # An inferred source is required identity evidence,
+                        # not an optional host-specific baseline directory.
+                        raise
+                    # Read path may not exist on all hosts (e.g.
+                    # /sbin on usrmerge systems) — non-fatal.
+                    _os_write(2, b"sandbox: Landlock readable path "
+                                 b"could not be opened (skipped): "
+                              + os.fsencode(path) + b"\n")
+
+        # Network rules: allow TCP connect to specified ports only (ABI v4+)
+        if ports is not None and _net_access > 0:
+            for port in ports:
+                rule = NetPortAttr(allowed_access=LANDLOCK_ACCESS_NET_CONNECT_TCP,
+                                  port=port)
+                ret = libc.syscall(SYS_add_rule, fd, RULE_NET_PORT,
+                                   ctypes.byref(rule), 0)
+                if ret < 0:
+                    _os_write(2, b"sandbox: Landlock TCP port allow-rule failed\n")
+
+        # prctl(PR_SET_NO_NEW_PRIVS, 1) -- required before restrict_self.
+        # NO_NEW_PRIVS is a hard prereq; if it fails, so will
+        # restrict_self. check_landlock_available() returned True
+        # before we got here, so a failure at this point is
+        # anomalous. Fail-closed rather than silently running
+        # the child without isolation.
+        prctl_ret = libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+        if prctl_ret < 0:
+            _os_write(2, b"sandbox: prctl(PR_SET_NO_NEW_PRIVS) failed -- aborting sandboxed exec\n")
+            if fail_raise:
+                msg = "prctl(PR_SET_NO_NEW_PRIVS) failed"
+                raise LandlockInstallError(msg)
+            os._exit(126)
+        result = libc.syscall(SYS_restrict, fd, 0)
+        if result < 0:
+            # Same fail-closed rationale -- don't silently run
+            # the child with weaker isolation than the caller
+            # expected. os.write + os._exit are async-signal-
+            # safe; Python logging is NOT safe here because a
+            # parent thread may hold logging locks at fork time.
+            _os_write(2, b"sandbox: Landlock restrict_self failed -- aborting sandboxed exec\n")
+            if fail_raise:
+                msg = "Landlock restrict_self failed"
+                raise LandlockInstallError(msg)
+            os._exit(126)
+
     def _apply_landlock():
         try:
             libc = _libc
+            _original_rule_primary = None
+            _original_rule_faults = []
 
             attr = RulesetAttr(handled_access_fs=_handled_fs,
                                handled_access_net=_net_access,
@@ -1082,241 +1452,23 @@ def _make_landlock_preexec(writable_paths: list, allowed_tcp_ports: list | None 
                     raise LandlockInstallError(msg)
                 os._exit(SANDBOX_EXIT_LANDLOCK_DOWNGRADE)
 
-            try:
-                # Filesystem rules: allow writes (and if restrict_reads
-                # is on, also reads) to specified paths. Non-zero return
-                # from SYS_add_rule means the rule didn't register —
-                # that path will fall under the global deny. Log to
-                # stderr (fork-safe) so users can correlate an unexpected
-                # "Permission denied" build failure with a specific rule-
-                # registration failure.
-                # Writable paths also get read access implicitly — if
-                # restrict_reads is on, including READ_FILE|READ_DIR in
-                # the rule means the child can both read and write these
-                # paths. If restrict_reads is off, _read_access is 0 and
-                # the rule is identical to the old write-only rule.
-                # Exec too (restrict_reads only): output and the /tmp
-                # baseline are where PoCs and conftest-style probes are
-                # compiled AND run — withholding EXECUTE there breaks
-                # every compile-and-run caller. Accepted residual,
-                # stated: a sandboxed payload can write a binary under
-                # a writable grant and exec it — but that artifact is
-                # ON the filesystem under the run's own trees
-                # (auditable, swept at teardown), unlike the anonymous
-                # memfd image the seccomp deny_fd_exec layer refuses.
-                writable_access = _write_access | _read_access | _exec_access
-                for path in _resolved_writable:
-                    try:
-                        # Pinned open of the parent-resolved canonical
-                        # path (symlink-swap refusing) — see
-                        # _resolve_grant_paths. Non-directories keep
-                        # the historical ENOTDIR refusal: a writable
-                        # rule is a subtree grant.
-                        dir_fd, _is_dir = _open_grant(path)
-                        try:
-                            if not _is_dir:
-                                raise OSError(_ENOTDIR, path)
-                            rule = PathBeneathAttr(allowed_access=writable_access,
-                                                   parent_fd=dir_fd)
-                            ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
-                                               ctypes.byref(rule), 0)
-                            if ret < 0:
-                                _os_write(2, b"sandbox: Landlock add_rule failed for a writable path\n")
-                        finally:
-                            _os_close(dir_fd)
-                    except (OSError, ValueError):
-                        # Name the failing path — a bare message is
-                        # unattributable when several grants are in
-                        # play, and the line surfaces in the CHILD's
-                        # stderr where consumers read tool output.
-                        _os_write(2, b"sandbox: Landlock writable path "
-                                     b"could not be opened: "
-                                  + os.fsencode(path) + b"\n")
-
-                # Writable device files — /dev/null is the bit-bucket that
-                # shell scripts universally use (`cmd >/dev/null 2>&1`).
-                # Without this, any tool whose wrapper script redirects
-                # stderr/stdout to /dev/null fails with EACCES even though
-                # the write has no effect.
-                # We deliberately do NOT grant /dev wholesale: that would
-                # include /dev/shm (cross-sandbox POSIX shm visibility)
-                # which is the existing gap on hosts without mount-ns.
-                # Reads to /dev/zero, /dev/urandom, /dev/random etc. work
-                # regardless because Landlock's default is read-everywhere;
-                # writes to those devices are virtually never legitimate
-                # (they're sources, not sinks) so we don't grant them
-                # write access.
-                # /dev/tty is included for clarity but is a no-op in
-                # practice — the child has no controlling tty in our PID
-                # ns, so open("/dev/tty") returns ENXIO at the VFS layer
-                # before Landlock even sees it.
-                # Uses path_beneath with a file fd (O_PATH without
-                # O_DIRECTORY) — Landlock accepts path_beneath on files
-                # since ABI v1 and the rule applies only to that exact
-                # inode.
-                # File-only access mask — directory-specific bits
-                # (MAKE_*, REMOVE_*, REFER) return EINVAL when added via
-                # path_beneath with a file fd. Keep only WRITE_FILE (+
-                # TRUNCATE on ABI v3+, since truncate is a file op;
-                # REFER isn't applicable to files at all).
-                dev_access = WRITE_FILE
-                if _abi >= 3:
-                    dev_access |= TRUNCATE
-                # READ_FILE only if we're restricting reads (otherwise
-                # reads to dev files work via the read-everywhere
-                # default) — including it doesn't hurt but is a no-op
-                # when _read_access==0.
-                dev_access |= _read_access & READ_FILE
-
-                # Net-only ruleset (_handled_fs == 0): no fs accesses are
-                # handled, so writes to /dev/null work without a rule —
-                # and adding one whose bits aren't in the handled mask
-                # would EINVAL. Skip the device rules entirely.
-                for dev_path in (("/dev/null", "/dev/tty")
-                                 if _handled_fs else ()):
-                    try:
-                        dev_fd = _os_open(dev_path, _O_PATH)
-                        try:
-                            rule = PathBeneathAttr(allowed_access=dev_access,
-                                                   parent_fd=dev_fd)
-                            ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
-                                               ctypes.byref(rule), 0)
-                            if ret < 0:
-                                _os_write(2, b"sandbox: Landlock add_rule failed for a writable device\n")
-                        finally:
-                            _os_close(dev_fd)
-                    except OSError:
-                        # Device may not exist on minimal container images
-                        # — non-fatal, just skip.
-                        pass
-
-                # Read-only device file rules (only under restrict_reads).
-                # The context.py default read-allowlist excludes /dev as a
-                # whole to keep /dev/shm out of scope — individual safe
-                # /dev files are granted here instead. Tools typically
-                # need /dev/urandom (libc/crypto init), /dev/random,
-                # /dev/zero, /dev/full for entropy / discard / testing.
-                # /dev/stdin, /dev/stdout, /dev/stderr, /dev/fd all
-                # resolve to /proc/self/fd symlinks covered by the
-                # /proc read-rule already; no separate grant needed.
-                if restrict_reads and _read_access:
-                    dev_read_access = READ_FILE
-                    for dev_path in ("/dev/null", "/dev/zero", "/dev/full",
-                                     "/dev/random", "/dev/urandom",
-                                     "/dev/tty"):
-                        try:
-                            dev_fd = _os_open(dev_path, _O_PATH)
-                            try:
-                                rule = PathBeneathAttr(
-                                    allowed_access=dev_read_access,
-                                    parent_fd=dev_fd,
-                                )
-                                libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
-                                             ctypes.byref(rule), 0)
-                            finally:
-                                _os_close(dev_fd)
-                        except OSError:
-                            pass
-
-                # Read-only path rules (restrict_reads mode only). Each
-                # rule grants read access but NOT write — gcc can
-                # #include from /usr/include, ld.so can map libc.so.6,
-                # /etc/ld.so.cache is readable, etc., but writes to
-                # these paths fall under global deny.
-                #
-                # Paths can be either directories (rule covers the whole
-                # subtree) or individual files (rule covers only that
-                # inode). We try O_DIRECTORY first; on ENOTDIR we retry
-                # as a file and switch to a file-only access mask —
-                # path_beneath on a file-fd rejects directory-only bits
-                # (READ_DIR/MAKE_*/REMOVE_*/REFER) with EINVAL. Per-file
-                # rules are used for narrowing /proc (cpuinfo, meminfo,
-                # etc.) without granting wholesale /proc access that
-                # would expose /proc/<host_pid>/environ for credential
-                # exfil in Landlock-only mode.
-                if restrict_reads and _read_access:
-                    _read_file_access = _read_access & READ_FILE
-                    for path in _resolved_readable:
-                        try:
-                            # Pinned open of the parent-resolved
-                            # canonical path (symlink-swap refusing) —
-                            # see _resolve_grant_paths. Directory rules
-                            # keep the full read mask; files get the
-                            # file-only mask (READ_FILE, no READ_DIR),
-                            # matching the historical two-step open.
-                            # Directory grants carry EXECUTE (the read
-                            # allowlist IS the exec allowlist: system
-                            # toolchain trees, target build scripts,
-                            # tool_paths interpreters) except /proc
-                            # and /sys — see _NOEXEC_READ_GRANTS.
-                            # Per-FILE read grants stay exec-less:
-                            # none of them (dev nodes, the /etc
-                            # minimal files) is a legitimate exec
-                            # target.
-                            path_fd, _is_dir = _open_grant(path)
-                            if _is_dir:
-                                access = _read_access | (
-                                    0 if _exec_exempt(path)
-                                    else _exec_access)
-                            else:
-                                access = _read_file_access
-                            try:
-                                rule = PathBeneathAttr(allowed_access=access,
-                                                       parent_fd=path_fd)
-                                ret = libc.syscall(SYS_add_rule, fd, RULE_PATH_BENEATH,
-                                                   ctypes.byref(rule), 0)
-                                if ret < 0:
-                                    _os_write(2, b"sandbox: Landlock add_rule failed for a readable path\n")
-                            finally:
-                                _os_close(path_fd)
-                        except (OSError, ValueError):
-                            # Read path may not exist on all hosts (e.g.
-                            # /sbin on usrmerge systems) — non-fatal.
-                            _os_write(2, b"sandbox: Landlock readable path "
-                                         b"could not be opened (skipped): "
-                                      + os.fsencode(path) + b"\n")
-
-                # Network rules: allow TCP connect to specified ports only (ABI v4+)
-                if ports is not None and _net_access > 0:
-                    for port in ports:
-                        rule = NetPortAttr(allowed_access=LANDLOCK_ACCESS_NET_CONNECT_TCP,
-                                          port=port)
-                        ret = libc.syscall(SYS_add_rule, fd, RULE_NET_PORT,
-                                           ctypes.byref(rule), 0)
-                        if ret < 0:
-                            _os_write(2, b"sandbox: Landlock TCP port allow-rule failed\n")
-
-                # prctl(PR_SET_NO_NEW_PRIVS, 1) -- required before restrict_self.
-                # NO_NEW_PRIVS is a hard prereq; if it fails, so will
-                # restrict_self. check_landlock_available() returned True
-                # before we got here, so a failure at this point is
-                # anomalous. Fail-closed rather than silently running
-                # the child without isolation.
-                prctl_ret = libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
-                if prctl_ret < 0:
-                    _os_write(2, b"sandbox: prctl(PR_SET_NO_NEW_PRIVS) failed -- aborting sandboxed exec\n")
-                    if fail_raise:
-                        msg = "prctl(PR_SET_NO_NEW_PRIVS) failed"
-                        raise LandlockInstallError(msg)
-                    os._exit(126)
-                result = libc.syscall(SYS_restrict, fd, 0)
-                if result < 0:
-                    # Same fail-closed rationale -- don't silently run
-                    # the child with weaker isolation than the caller
-                    # expected. os.write + os._exit are async-signal-
-                    # safe; Python logging is NOT safe here because a
-                    # parent thread may hold logging locks at fork time.
-                    _os_write(2, b"sandbox: Landlock restrict_self failed -- aborting sandboxed exec\n")
-                    if fail_raise:
-                        msg = "Landlock restrict_self failed"
-                        raise LandlockInstallError(msg)
-                    os._exit(126)
-            finally:
-                # Runs on the success path AND on the fail_raise arm
-                # (LandlockInstallError propagates through this
-                # finally); os._exit skips it, where the kernel
-                # reclaims the fd anyway.
-                _os_close(fd)
+            if _original_snapshot is None:
+                # Preserve the original unowned close-error priority.
+                try:
+                    _install_ruleset(fd, libc)
+                finally:
+                    _os_close(fd)
+            else:
+                try:
+                    _install_ruleset(fd, libc)
+                except BaseException as error:
+                    _original_rule_primary = error
+                try:
+                    _os_close(fd)
+                except BaseException as error:
+                    _original_rule_faults.append(error)
+                # Anchor and ruleset retirement both precede metadata/priority.
+                _original_finish(_original_rule_primary, _original_rule_faults)
         except Exception:  # noqa: BLE001 — fail-closed by design: ANY exception here means the isolation guarantee is broken
             # Any unexpected exception during Landlock installation
             # means the caller's isolation guarantee is broken; abort

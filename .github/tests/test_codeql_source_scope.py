@@ -6,17 +6,25 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
 
 def _load_filters():
-    path = Path(__file__).resolve().parents[1] / "scripts/compute_filters.py"
-    spec = importlib.util.spec_from_file_location("owned_codeql_source_filters", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    path = (Path(__file__).resolve().parents[1] / "scripts/compute_filters.py").resolve()
+    original_sys_path = sys.path
+    try:
+        sys.path = [str(path.parent), *original_sys_path]
+        import compute_filters as module
+    finally:
+        sys.path = original_sys_path
+    if module.__file__ is None or Path(module.__file__).resolve() != path:
+        raise ImportError("compute_filters resolved outside the repository")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != path):
+        raise ImportError("compute_filters has a foreign import origin")
     return module
-
 
 filters = _load_filters()
 
@@ -73,6 +81,7 @@ def test_mixed_diff_keeps_production_scan():
 @pytest.mark.parametrize("path", [
     ".github/codeql/codeql-config.yml", ".github/codeql/tests/control.py",
     ".github/workflows/codeql.yml", ".github/scripts/ci_push_base.py",
+    ".github/scripts/ci_changed_files.py", ".github/scripts/compute_filters.py",
 ])
 def test_metadata_triggers_override_source_exclusions(path):
     assert filters.evaluate([path]) == dict.fromkeys(filters.FILTERS, True)
@@ -126,8 +135,7 @@ def test_codeql_glob_segments(path, pattern, expected):
     assert filters._ignored_source(path, pattern) is expected
 
 
-@pytest.mark.skipif(not shutil.which("bash") or not shutil.which("jq"),
-                    reason="native shell and jq")
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
     root = Path(__file__).resolve().parents[2]
@@ -142,24 +150,55 @@ def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
         assert "list=" in output
     else:
         script = harness._extract_changed_files_run(workflow)
-        listed = tmp_path / "changed.txt"
-        script = script.replace("/tmp/changed_files.txt", str(listed))
+        listed = tmp_path / "changed_files.txt"
         bindir = tmp_path / "bin"
         bindir.mkdir()
         stub = bindir / "gh"
-        stub.write_text('#!/bin/bash\nset -euo pipefail\n'
-                        '[[ "$1" == api && "$2" == --paginate && "$4" == --jq ]]\n'
-                        'jq -r "$5" "$GH_STUB_RESPONSE"\n')
+        stub.write_text(f"#!{sys.executable}\n"
+                        "import os, sys\nfrom pathlib import Path\n"
+                        "assert sys.argv[1:3] == ['api', '--paginate']\n"
+                        "assert sys.argv[4:] == ['--jq', '[(. // [])[]? | {filename, previous_filename}]']\n"
+                        "print(Path(os.environ['GH_STUB_RESPONSE']).read_text())\n")
         stub.chmod(0o700)
         response = tmp_path / "pr.json"
         response.write_text(json.dumps([row]))
         result = subprocess.run(
-            [shutil.which("bash"), "-c", script], capture_output=True, text=True, timeout=10,
+            [shutil.which("bash"), "-c", script], cwd=root, capture_output=True, text=True, timeout=10,
             env={"PATH": str(bindir) + os.pathsep + os.defpath, "HOME": str(tmp_path),
-                 "EVENT": event, "REPO": "owner/repo", "PR_NUMBER": "4",
+                 "RUNNER_TEMP": str(tmp_path), "EVENT": event, "REPO": "owner/repo", "PR_NUMBER": "4",
                  "GH_STUB_RESPONSE": str(response), "GITHUB_OUTPUT": str(tmp_path / "output")},
         )
         assert result.returncode == 0, result.stdout + result.stderr
     paths = listed.read_text().splitlines()
     assert paths == [row["filename"], row["previous_filename"]]
     assert filters.evaluate(paths)["codeql_python"]
+
+
+@pytest.mark.parametrize("separator", [
+    "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029",
+], ids=["VT", "FF", "FS", "GS", "RS", "NEL", "LS", "PS"])
+def test_changed_file_list_preserves_non_lf_filename_separators(
+        tmp_path, monkeypatch, separator):
+    production = "core/production" + separator + "tests/changed.py"
+    excluded = "core/tests/changed.py"
+    listed = tmp_path / "changed.txt"
+    listed.write_text(production + "\n" + excluded + "\n", encoding="utf-8")
+    monkeypatch.setenv("CHANGED_FILES_LIST", str(listed))
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert filters._read_changed_files() == [production, excluded]
+    assert filters.main() == 0
+    assert "codeql_python=true" in output.read_text(encoding="utf-8").splitlines()
+
+
+def test_changed_file_list_keeps_real_test_directory_exclusion(tmp_path, monkeypatch):
+    listed = tmp_path / "changed.txt"
+    listed.write_text("core/tests/changed.py\n", encoding="utf-8")
+    monkeypatch.setenv("CHANGED_FILES_LIST", str(listed))
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert filters._read_changed_files() == ["core/tests/changed.py"]
+    assert filters.main() == 0
+    assert "codeql_python=false" in output.read_text(encoding="utf-8").splitlines()

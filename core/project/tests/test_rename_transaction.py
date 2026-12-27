@@ -26,7 +26,7 @@ def prepare(manager, tmp_path, state):
     else:
         (project.output_path / 'keep').write_text('previous output')
     manager.set_active('before')
-    sessions.record_session('before', pid=os.getpid())
+    sessions._record_session('before', pid=os.getpid())
     record = manager.projects_dir / 'before.json'
     return project, record.read_bytes(), {
         str(p): p.read_bytes() for p in (manager.projects_dir.parent / 'sessions.d').glob('*.json')}

@@ -25,6 +25,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.audit.context import SOURCE_SPAN_FALLBACK_LINES, _read_source
 from core.audit.record import _compute_hash
 from core.audit.resume import compute_drift
@@ -188,15 +190,18 @@ def _gap_keys(gaps: list[dict]) -> set[str]:
 class TestFoldRoundTrip:
     """Legacy window hashes remain observations, not current admission."""
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unchanged_none_row_stays_covered(self, tmp_path: Path):
         """Legacy raw-window equality does not establish bounded current admission."""
         from core.audit.gaps import compute_gaps
         target = _target(tmp_path)
         stored = _compute_hash(target, "a.c", _HEADER_LINE, None)
+        assert stored is not None
         project = _project_with_entry(tmp_path, stored)
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
         assert "a.c:handler" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_separate_bounded_current_review_stays_covered(self, tmp_path: Path):
         """A distinct measured C producer has real current admission.
 
@@ -219,6 +224,7 @@ class TestFoldRoundTrip:
             verdict="clean", line_start=1, line_end=3,
             **current_foundation_fields(target, "healthy.c", 1, 3),
         )
+        assert entry.review_claims is not None
         assert entry.review_claims["reference_inputs"]
         append_entry(run, entry)
         merge_into_index(project, run)
@@ -230,10 +236,12 @@ class TestFoldRoundTrip:
         gaps = compute_gaps(checklist, [], project_dir=project)
         assert "healthy.c:healthy" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_body_edit_inside_window_resurfaces(self, tmp_path: Path):
         from core.audit.gaps import compute_gaps
         target = _target(tmp_path)
         stored = _compute_hash(target, "a.c", _HEADER_LINE, None)
+        assert stored is not None
         project = _project_with_entry(tmp_path, stored)
         _write_file(target, {20: "    int n = r->len + OVERFLOW;"})
         gaps = compute_gaps(_checklist(target), [], project_dir=project)
@@ -242,6 +250,7 @@ class TestFoldRoundTrip:
             "reviewed window must be re-reviewed, not suppressed"
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_legacy_header_only_stamp_re_reviews_once(self, tmp_path: Path):
         # Migration contract: rows stamped pre-fix (header line only)
         # mismatch the window recompute and re-review ONCE; the fresh
@@ -256,14 +265,17 @@ class TestFoldRoundTrip:
 
 
 class TestResumeDriftGate:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unchanged_none_row_reports_no_drift(self, tmp_path: Path):
         target = _target(tmp_path)
         run_dir = tmp_path / "run"
         run_dir.mkdir()
+        source_hash = _compute_hash(target, "a.c", _HEADER_LINE, None)
+        assert source_hash is not None
         append_entry(run_dir, ReviewJournalEntry(
             ts=now_iso(), run_id="run1", file="a.c", function="handler",
             verdict="clean",
-            source_hash=_compute_hash(target, "a.c", _HEADER_LINE, None),
+            source_hash=source_hash,
             line_start=_HEADER_LINE, line_end=None,
         ))
         drifted, checked = compute_drift(run_dir, target)
@@ -274,14 +286,17 @@ class TestResumeDriftGate:
             "review on every resume"
         )
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_body_edit_inside_window_reports_drift(self, tmp_path: Path):
         target = _target(tmp_path)
         run_dir = tmp_path / "run"
         run_dir.mkdir()
+        source_hash = _compute_hash(target, "a.c", _HEADER_LINE, None)
+        assert source_hash is not None
         append_entry(run_dir, ReviewJournalEntry(
             ts=now_iso(), run_id="run1", file="a.c", function="handler",
             verdict="clean",
-            source_hash=_compute_hash(target, "a.c", _HEADER_LINE, None),
+            source_hash=source_hash,
             line_start=_HEADER_LINE, line_end=None,
         ))
         _write_file(target, {20: "    int n = r->len + OVERFLOW;"})
@@ -337,17 +352,20 @@ class TestCoverageImportGate:
     ) -> None:
         from core.coverage import journal_mac
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        target = _target(tmp_path)
-        row = {"file": "a.c", "function": "handler",
-               "hash": _compute_hash(target, "a.c", _HEADER_LINE, None)}
-        token = journal_mac.mint_coverage_row(row, "llm")
-        assert token
-        row[journal_mac.TOKEN_KEY] = token
-        store, marked = self._import(tmp_path, target, [row])
-        assert marked == 1
-        labels = store.tool_coverage_of_range(
-            "a.c", _HEADER_LINE, _HEADER_LINE)
-        assert "llm" in labels
+        from core.testing.key_metadata import _owned_test_key_metadata
+
+        with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+            target = _target(tmp_path)
+            row = {"file": "a.c", "function": "handler",
+                   "hash": _compute_hash(target, "a.c", _HEADER_LINE, None)}
+            token = journal_mac.mint_coverage_row(row, "llm")
+            assert token
+            row[journal_mac.TOKEN_KEY] = token
+            store, marked = self._import(tmp_path, target, [row])
+            assert marked == 1
+            labels = store.tool_coverage_of_range(
+                "a.c", _HEADER_LINE, _HEADER_LINE)
+            assert "llm" in labels
 
     def test_body_edit_inside_window_demotes(self, tmp_path: Path):
         target = _target(tmp_path)

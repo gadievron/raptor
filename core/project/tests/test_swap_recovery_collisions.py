@@ -58,7 +58,7 @@ def test_report_swap_refuses_late_contender(report_swap, monkeypatch, phase, kin
 
     monkeypatch.setattr(report, "rename_without_replace", race)
     with pytest.raises(OSError) as caught:
-        report.export_findings_directory([], output)
+        report._export_findings_directory([], output)
     if phase == "rollback":
         assert caught.value is primary
     assert final.lstat().st_ino == occupied[0]
@@ -86,7 +86,7 @@ def test_report_does_not_adopt_unrelated_backup(report_swap, monkeypatch, disapp
 
     monkeypatch.setattr(report, "rename_without_replace", race)
     with pytest.raises(OSError):
-        report.export_findings_directory([], output)
+        report._export_findings_directory([], output)
     assert (occupied[0] / "foreign").read_bytes() == b"unrelated backup"
     original = output / "relocated-original" if disappeared else final
     assert (original / "old").read_bytes() == b"previous report"
@@ -118,7 +118,7 @@ def test_discarding_failed_new_report_preserves_primary_error(report_swap, monke
     monkeypatch.setattr(report, "rename_without_replace", fail_publication_and_restore)
     monkeypatch.setattr(report, "_clear_generated_findings_dir", cleanup)
     with pytest.raises(KeyboardInterrupt) as caught:
-        report.export_findings_directory([], output)
+        report._export_findings_directory([], output)
     assert caught.value is primary
     assert (backups[0] / "old").read_bytes() == b"previous report"
     assert discarded == [backups[0].parent / "next"]

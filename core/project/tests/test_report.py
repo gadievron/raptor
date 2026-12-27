@@ -11,8 +11,8 @@ from core.project.report import (
     _finding_fingerprint,
     generate_project_report,
     render_annotations_markdown,
-    render_finding_markdown,
-    render_grouped_findings_markdown,
+    _render_finding_markdown,
+    _render_grouped_findings_markdown,
 )
 from core.run import complete_run, start_run
 
@@ -286,7 +286,7 @@ class TestRenderGroupedFindingsMarkdownSca(unittest.TestCase):
         code = [{"id": "F-1", "file": "a.c", "function": "main",
                  "severity": "high", "title": "Overflow"}]
         sca = [_sca_row("lodash-pro", severity="medium")]
-        md = render_grouped_findings_markdown(code, "proj", sca_findings=sca)
+        md = _render_grouped_findings_markdown(code, "proj", sca_findings=sca)
         self.assertIn("## Supply chain / dependencies (SCA)", md)
         self.assertIn("npm:lodash-pro", md)
         # Code finding still rendered under its severity heading.
@@ -294,11 +294,11 @@ class TestRenderGroupedFindingsMarkdownSca(unittest.TestCase):
 
     def test_no_sca_no_section(self):
         code = [{"id": "F-1", "file": "a.c", "severity": "high", "title": "X"}]
-        md = render_grouped_findings_markdown(code, "proj")
+        md = _render_grouped_findings_markdown(code, "proj")
         self.assertNotIn("Supply chain", md)
 
     def test_sca_only_not_no_findings(self):
-        md = render_grouped_findings_markdown(
+        md = _render_grouped_findings_markdown(
             [], "proj", sca_findings=[_sca_row("expresss")])
         self.assertNotIn("No findings.", md)
         self.assertIn("## Supply chain / dependencies (SCA)", md)
@@ -307,11 +307,11 @@ class TestRenderGroupedFindingsMarkdownSca(unittest.TestCase):
         sca = [_sca_row("react-helper", severity="critical",
                         escalation_reasons=[
                             "co-occurs with recent_publish + low_bus_factor"])]
-        md = render_grouped_findings_markdown([], "proj", sca_findings=sca)
+        md = _render_grouped_findings_markdown([], "proj", sca_findings=sca)
         self.assertIn("escalated: co-occurs with recent_publish", md)
 
     def test_no_escalation_reasons_no_sub_bullet(self):
-        md = render_grouped_findings_markdown(
+        md = _render_grouped_findings_markdown(
             [], "proj", sca_findings=[_sca_row("react-helper")])
         self.assertNotIn("escalated:", md)
 
@@ -361,7 +361,7 @@ class TestMarkdownInertness(unittest.TestCase):
             "title": "Fence injection",
             "description": "before\n```\n# fake heading\n```\nafter",
         }
-        md = render_finding_markdown(finding)
+        md = _render_finding_markdown(finding)
         # The embedded ``` must not close the wrapping fence — the
         # fake heading stays inside the code block.
         self.assertNotIn("# fake heading", self._lines_outside_fences(md))
@@ -375,7 +375,7 @@ class TestMarkdownInertness(unittest.TestCase):
             "id": "F-INJ-2",
             "title": "Login bypass\n# injected heading\n- injected list",
         }
-        md = render_finding_markdown(finding)
+        md = _render_finding_markdown(finding)
         lines = md.splitlines()
         self.assertTrue(lines[0].startswith("# Login bypass"))
         self.assertNotIn("# injected heading", lines)
@@ -388,7 +388,7 @@ class TestMarkdownInertness(unittest.TestCase):
             "vuln_type": "cmd|injection",
             "file": "src/x|y.c",
         }
-        md = render_finding_markdown(finding)
+        md = _render_finding_markdown(finding)
         table_lines = [ln for ln in md.splitlines() if ln.startswith("|")]
         self.assertTrue(table_lines)
         for line in table_lines:
@@ -400,7 +400,7 @@ class TestMarkdownInertness(unittest.TestCase):
             "id": "F-1", "file": "a.c", "severity": "high",
             "title": "Overflow\n# injected heading",
         }]
-        md = render_grouped_findings_markdown(code, "proj")
+        md = _render_grouped_findings_markdown(code, "proj")
         self.assertNotIn("# injected heading", md.splitlines())
 
     def test_grouped_markdown_severity_cannot_inject_heading(self):
@@ -411,7 +411,7 @@ class TestMarkdownInertness(unittest.TestCase):
             "severity": "high\n# injected heading",
             "title": "Overflow",
         }]
-        md = render_grouped_findings_markdown(code, "proj")
+        md = _render_grouped_findings_markdown(code, "proj")
         self.assertNotIn("# injected heading", md.splitlines())
 
     def test_annotation_body_markdown_is_inert(self):

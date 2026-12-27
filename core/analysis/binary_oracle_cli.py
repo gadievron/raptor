@@ -199,6 +199,9 @@ def _filter_locally_built(
                 proc = sandbox_run(
                     cmd,
                     block_network=True,
+                    # Git only inspects the target view. Live key custody
+                    # also requires this read restriction to be explicit.
+                    restrict_reads=True,
                     target=str(repo),
                     output=str(workdir),
                     cwd=str(workdir),
@@ -213,6 +216,11 @@ def _filter_locally_built(
                     caller_label="binary-oracle-provenance",
                 )
         except subprocess.TimeoutExpired:
+            logger.warning(
+                "binary-oracle: Git provenance inspection timed out; "
+                "auto-detected candidates remain unverified",
+                exc_info=True,
+            )
             return [], candidates
         except SandboxSetupError:
             # Host posture refusal (BaseException by design). For
@@ -221,10 +229,24 @@ def _filter_locally_built(
             # authority, same as the not-a-repo arm — so the refusal
             # maps there instead of aborting the run for an
             # enrichment-tier feature.
+            logger.warning(
+                "binary-oracle: sandbox refused Git provenance inspection; "
+                "auto-detected candidates remain unverified",
+                exc_info=True,
+            )
             return [], candidates
         if proc.returncode != 0:
             # Not a git repo, or git errored — provenance
             # unverifiable for this run; the conservative path fires.
+            stderr = proc.stderr
+            detail = (stderr.decode("utf-8", "replace")
+                      if isinstance(stderr, bytes) else str(stderr or ""))
+            logger.warning(
+                "binary-oracle: Git provenance inspection exited %s: %s; "
+                "auto-detected candidates remain unverified",
+                proc.returncode,
+                escape_nonprintable(sanitise_for_terminal(detail[:2048])),
+            )
             return [], candidates
         # -z output is raw filesystem bytes; decode with
         # surrogateescape so entries compare equal to Path-derived

@@ -716,6 +716,7 @@ class TestStagingPromote:
         (canonical.parent / "python-metadata.json").write_text(
             json.dumps(cache_integrity.stamp("abc/python", meta)))
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_lost_promotion_race_uses_winner_canonical(self, db_manager, tmp_path):
         # Simulate: another writer populated canonical between our cache-miss
         # check and our promote attempt — and its stamped metadata has
@@ -770,6 +771,7 @@ class TestStagingPromote:
         # The adopted slot's unauthenticated analyze state was cleared.
         assert not (canonical / "results").exists()
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_lost_race_adopt_purge_failure_falls_back_to_staging(
             self, db_manager, tmp_path):
         """When an authenticated sibling slot's analyze-written state
@@ -853,6 +855,7 @@ class TestStagingPromote:
         self._assert_slot_left_alone_analysed_from_staging(
             result, canonical, save_meta_mock)
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_lost_race_digest_mismatch_canonical_not_adopted(
             self, db_manager, tmp_path):
         """A MAC-verified sidecar whose stamped content digest does not

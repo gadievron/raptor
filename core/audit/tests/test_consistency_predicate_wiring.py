@@ -74,8 +74,8 @@ class TestAggregationFirewall:
 
 class TestFloorsRegistry:
     def test_new_keys_are_registered_and_overridable(self):
-        from core.audit.consistency_stats import floors_registry
-        keys = {s.key: s for s in floors_registry()}
+        from core.audit.consistency_stats import _floors_registry
+        keys = {s.key: s for s in _floors_registry()}
         for key in (
             "guard-predicate.min_sites",
             "guard-predicate.ratio",

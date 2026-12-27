@@ -108,7 +108,15 @@ def _seeded_abi(abi: int) -> Iterator[None]:
 
 
 def _cells(fn: Any) -> dict[str, Any]:
-    return dict(zip(fn.__code__.co_freevars, fn.__closure__))
+    cells = dict(zip(fn.__code__.co_freevars, fn.__closure__))
+    # The returned installer owns setup/error handling; rule installation
+    # retains its policy constants and syscall helpers in this nested closure.
+    install = cells["_install_ruleset"].cell_contents
+    for name, cell in zip(install.__code__.co_freevars, install.__closure__):
+        if name in cells:
+            assert cells[name] is cell, "installer closures disagree on a shared cell"
+        cells[name] = cell
+    return cells
 
 
 def _cell(fn: Any, name: str) -> Any:
@@ -414,7 +422,7 @@ class _Harness:
             lambda fd, data: self.writes.append((fd, data)))
         cells["_os_close"].cell_contents = self.closed.append
         cells["_os_open"].cell_contents = lambda *a: 7
-        cells["_open_grant"].cell_contents = lambda path: (9, True)
+        cells["_open_grant"].cell_contents = lambda path, *, read_or_exec, write: (9, True)
         self.fn = fn
 
     def stderr(self) -> bytes:

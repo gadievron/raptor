@@ -24,11 +24,11 @@ from core.project.anchor_join import (
     _SPAN_DIAMETER_CAP,
     build_anchor_join,
     cwe_family,
-    interstitial_span,
+    _interstitial_span,
     lineage_refs,
     load_project_span_index,
-    load_span_index,
-    normalize_scope_name,
+    _load_span_index,
+    _normalize_scope_name,
 )
 from core.project.correlate import correlate_project
 
@@ -37,31 +37,31 @@ from core.project.correlate import correlate_project
 class TestNormalizeScopeName(TestCase):
     def test_known_module_spellings(self):
         for name in ("<module>", "__module__", "module_scope"):
-            self.assertEqual(normalize_scope_name(name),
+            self.assertEqual(_normalize_scope_name(name),
                              CANONICAL_MODULE_SCOPE, name)
 
     def test_interstitial_names(self):
-        self.assertEqual(normalize_scope_name("interstitial:23-184"),
+        self.assertEqual(_normalize_scope_name("interstitial:23-184"),
                          CANONICAL_MODULE_SCOPE)
 
     def test_real_function_names_pass_through(self):
-        self.assertEqual(normalize_scope_name("startFeed"), "startFeed")
+        self.assertEqual(_normalize_scope_name("startFeed"), "startFeed")
         # Near-miss spellings are NOT normalized (allowlist, exact
         # match — guessing risks folding a real function into module
         # scope).
-        self.assertEqual(normalize_scope_name("Module"), "Module")
-        self.assertEqual(normalize_scope_name("modulescope"), "modulescope")
-        self.assertEqual(normalize_scope_name("interstitial:x-y"),
+        self.assertEqual(_normalize_scope_name("Module"), "Module")
+        self.assertEqual(_normalize_scope_name("modulescope"), "modulescope")
+        self.assertEqual(_normalize_scope_name("interstitial:x-y"),
                          "interstitial:x-y")
 
     def test_hostile_values_coerced(self):
-        self.assertEqual(normalize_scope_name(None), "")
-        self.assertEqual(normalize_scope_name({"a": 1}), "{'a': 1}")
+        self.assertEqual(_normalize_scope_name(None), "")
+        self.assertEqual(_normalize_scope_name({"a": 1}), "{'a': 1}")
 
     def test_interstitial_span_parse(self):
-        self.assertEqual(interstitial_span("interstitial:23-184"), (23, 184))
-        self.assertIsNone(interstitial_span("interstitial:9-4"))
-        self.assertIsNone(interstitial_span("fn"))
+        self.assertEqual(_interstitial_span("interstitial:23-184"), (23, 184))
+        self.assertIsNone(_interstitial_span("interstitial:9-4"))
+        self.assertIsNone(_interstitial_span("fn"))
 
 
 # --- Unit: CWE family ---
@@ -145,7 +145,7 @@ def _checklist(files):
 
 class TestSpanIndex(TestCase):
     def test_load(self):
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "src/one.php": [("openPipe", "function", 90, 100)],
         }))
         self.assertIn("src/one.php", idx)
@@ -157,7 +157,7 @@ class TestSpanIndex(TestCase):
         for junk in (None, [], "x", {"files": "x"},
                      {"files": [{"path": "a", "items": [
                          {"line_start": "x", "line_end": []}]}]}):
-            self.assertEqual(load_span_index(junk), {}, junk)
+            self.assertEqual(_load_span_index(junk), {}, junk)
 
     def test_project_index_reads_project_checklist(self):
         import shutil
@@ -202,7 +202,7 @@ class TestSpanIndex(TestCase):
 # anchors under differing vuln_type spellings, (7) head-vs-mechanism
 # with lineage across a long function.
 
-_SPAN_INDEX = load_span_index(_checklist({
+_SPAN_INDEX = _load_span_index(_checklist({
     "src/one.php": [("openPipe", "function", 90, 100)],
     "src/two.php": [("renderDiv", "function", 2067, 2095)],
     "mod/three.mod": [("interstitial:20-60", "interstitial", 20, 60)],
@@ -388,7 +388,7 @@ class TestNormalizationLeg(TestCase):
         """`module_scope` vs `interstitial:N-M` at different lines:
         needs BOTH the interstitial normalization and the raw-name
         span, plus a checklist span for the bare-spelling side."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "a/m.php": [("interstitial:10-80", "interstitial", 10, 80)],
         }))
         fbr = {
@@ -407,7 +407,7 @@ class TestSpanLeg(TestCase):
         make this leg redundant and re-split long-function drift)."""
         self.assertGreater(215 - 170, LINE_FALLBACK_WINDOW)
         self.assertLessEqual(215 - 170, _SPAN_DIAMETER_CAP)
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "s.php": [("bigFn", "function", 167, 377)],
         }))
         fbr = {
@@ -426,7 +426,7 @@ class TestSpanLeg(TestCase):
         uncertain, never silently folded — growing the cap lets
         file-wide spans hide independent same-family defects."""
         self.assertGreater(260 - 170, _SPAN_DIAMETER_CAP)
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "s.php": [("bigFn", "function", 167, 377)],
         }))
         fbr = {
@@ -443,7 +443,7 @@ class TestSpanLeg(TestCase):
         """The demonstrated over-join: two same-family module-scope
         rows thousands of lines apart inside one file-wide
         interstitial span must stay distinct (flagged)."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "s.php": [("interstitial:1-6000", "interstitial", 1, 6000)],
         }))
         fbr = {
@@ -459,7 +459,7 @@ class TestSpanLeg(TestCase):
         forged ``interstitial:1-9999999`` name must not self-declare
         file-wide scope. Uncorroborated by the checklist, the row is
         span-less — and module scope without spans never joins."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "g.php": [("interstitial:4990-5010", "interstitial",
                        4990, 5010)],
         }))
@@ -475,7 +475,7 @@ class TestSpanLeg(TestCase):
         an embedded range equal to (or inside) a checklist span keeps
         working — see also
         ``test_interstitial_variant_joins_via_embedded_span``."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "g.php": [("interstitial:40-90", "interstitial", 40, 90)],
         }))
         fbr = {
@@ -491,7 +491,7 @@ class TestSpanLeg(TestCase):
         """Two module-scope anchors in DIFFERENT interstitial regions
         of one file: confidently distinct scopes — no join, no
         uncertainty flag."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "s.php": [("interstitial:1-40", "interstitial", 1, 40),
                       ("interstitial:60-90", "interstitial", 60, 90)],
         }))
@@ -506,7 +506,7 @@ class TestSpanLeg(TestCase):
     def test_different_cwe_family_never_span_joins(self):
         """Same span, different families: the row-5 control at the
         leg level."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "s.php": [("interstitial:23-184", "interstitial", 23, 184)],
         }))
         fbr = {
@@ -708,7 +708,7 @@ class TestLineageLeg(TestCase):
         contradictory uncertainty flag from the positional guards
         (here: Δ100 inside one shared span, past the span diameter
         cap — lineage is authoritative, so no flag)."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "l.php": [("deepFn", "function", 700, 1000)],
         }))
         join = build_anchor_join(self._lineage_pair(), idx)
@@ -729,7 +729,7 @@ class TestElectionSinkPriority(TestCase):
         """A record whose own-file sink prose names its anchor line
         wins the election even against a NEWER body anchor — the
         sink tier must outrank recency, not merely tie-break it."""
-        idx = load_span_index(_checklist({
+        idx = _load_span_index(_checklist({
             "e.php": [("fn", "function", 10, 100)],
         }))
         prior = _f("e.php", "fn", 55, "CWE-79", fid="P-1",

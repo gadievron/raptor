@@ -11,7 +11,7 @@ import pytest
 from core.dataflow.barrier_synth import (
     BarrierProposal,
     CorpusSynthItem,
-    assemble_barrier_query,
+    _assemble_barrier_query,
     make_llm_proposer,
     render_corpus_report,
     run_synthesis_loop,
@@ -50,7 +50,7 @@ def _proposal() -> BarrierProposal:
 # --- assembly (pure) ---
 
 def test_assemble_wires_guard_and_stock_source_sink():
-    q = assemble_barrier_query(_GUARD, sink_class="cmdi", query_id="raptor/x")
+    q = _assemble_barrier_query(_GUARD, sink_class="cmdi", query_id="raptor/x")
     assert "CommandInjection::Source" in q
     assert "CommandInjection::Sink" in q
     assert "BarrierGuard<proposedGuard/3>" in q
@@ -58,7 +58,7 @@ def test_assemble_wires_guard_and_stock_source_sink():
 
 
 def test_assemble_supports_python_xss():
-    q = assemble_barrier_query(_GUARD, sink_class="xss", query_id="raptor/xss")
+    q = _assemble_barrier_query(_GUARD, sink_class="xss", query_id="raptor/xss")
     assert "ReflectedXSSCustomizations" in q      # the customizations module import
     assert "ReflectedXss::Source" in q
     assert "ReflectedXss::Sink" in q
@@ -74,7 +74,7 @@ _JS_GUARD = (
 
 
 def test_assemble_javascript_uses_legacy_config_and_guard_class():
-    q = assemble_barrier_query(_JS_GUARD, sink_class="xss", query_id="raptor/js",
+    q = _assemble_barrier_query(_JS_GUARD, sink_class="xss", query_id="raptor/js",
                                language="javascript")
     assert "import javascript" in q
     assert "ReflectedXssCustomizations::ReflectedXss" in q
@@ -85,7 +85,7 @@ def test_assemble_javascript_uses_legacy_config_and_guard_class():
 
 def test_assemble_javascript_requires_proposedguard_class():
     with pytest.raises(ValueError):
-        assemble_barrier_query("predicate proposedGuard() { any() }",
+        _assemble_barrier_query("predicate proposedGuard() { any() }",
                                sink_class="xss", query_id="x", language="javascript")
 
 
@@ -96,7 +96,7 @@ _RB_GUARD = (
 
 
 def test_assemble_ruby_mirrors_python_configsig_with_ruby_imports():
-    q = assemble_barrier_query(_RB_GUARD, sink_class="sqli", query_id="raptor/rb",
+    q = _assemble_barrier_query(_RB_GUARD, sink_class="sqli", query_id="raptor/rb",
                                language="ruby")
     assert "import codeql.ruby.DataFlow" in q
     assert "import codeql.ruby.AST" in q                         # AST types (MethodCall) resolve in guards
@@ -107,7 +107,7 @@ def test_assemble_ruby_mirrors_python_configsig_with_ruby_imports():
 
 
 def test_assemble_ruby_xss_uses_xss_module():
-    q = assemble_barrier_query(_RB_GUARD, sink_class="xss", query_id="raptor/rbx",
+    q = _assemble_barrier_query(_RB_GUARD, sink_class="xss", query_id="raptor/rbx",
                                language="ruby")
     assert "codeql.ruby.security.XSS::ReflectedXss" in q
 
@@ -116,7 +116,7 @@ _JAVA_GUARD = "predicate proposedGuard(Guard g, Expr e, boolean branch) { none()
 
 
 def test_assemble_java_configsig_remoteflowsource_per_cwe_sink():
-    q = assemble_barrier_query(_JAVA_GUARD, sink_class="sqli", query_id="raptor/jv",
+    q = _assemble_barrier_query(_JAVA_GUARD, sink_class="sqli", query_id="raptor/jv",
                                language="java")
     assert "import java" in q
     assert "n instanceof RemoteFlowSource" in q           # uniform source
@@ -126,7 +126,7 @@ def test_assemble_java_configsig_remoteflowsource_per_cwe_sink():
 
 
 def test_assemble_java_path_uses_sinknode_predicate():
-    q = assemble_barrier_query(_JAVA_GUARD, sink_class="pathtrav", query_id="raptor/jvp",
+    q = _assemble_barrier_query(_JAVA_GUARD, sink_class="pathtrav", query_id="raptor/jvp",
                                language="java")
     assert 'sinkNode(n, "path-injection")' in q            # not an instanceof sink
     assert "semmle.code.java.dataflow.ExternalFlow" in q
@@ -138,13 +138,13 @@ def test_assemble_java_path_uses_sinknode_predicate():
 # actual CodeQL compile is exercised end-to-end in the corpus run.
 
 def test_assemble_python_codeinjection_uses_codeinjection_module():
-    q = assemble_barrier_query(_GUARD, sink_class="codeinjection", query_id="raptor/pyci")
+    q = _assemble_barrier_query(_GUARD, sink_class="codeinjection", query_id="raptor/pyci")
     assert "CodeInjectionCustomizations" in q
     assert "CodeInjection::Source" in q and "CodeInjection::Sink" in q
 
 
 def test_assemble_python_ssrf_uses_ssrf_module():
-    q = assemble_barrier_query(_GUARD, sink_class="ssrf", query_id="raptor/pyssrf")
+    q = _assemble_barrier_query(_GUARD, sink_class="ssrf", query_id="raptor/pyssrf")
     assert "ServerSideRequestForgeryCustomizations" in q
     assert "ServerSideRequestForgery::Source" in q and "ServerSideRequestForgery::Sink" in q
 
@@ -152,29 +152,29 @@ def test_assemble_python_ssrf_uses_ssrf_module():
 def test_assemble_javascript_ssrf_uses_request_forgery_module():
     """JS pack names the SSRF module ``RequestForgery`` (no "ServerSide"
     prefix) — regression-pin since the Python/Ruby naming is different."""
-    q = assemble_barrier_query(_JS_GUARD, sink_class="ssrf",
+    q = _assemble_barrier_query(_JS_GUARD, sink_class="ssrf",
                                query_id="raptor/jsssrf", language="javascript")
     assert "RequestForgeryCustomizations::RequestForgery" in q
     assert "Source" in q and "Sink" in q
 
 
 def test_assemble_javascript_codeinjection_uses_codeinjection_module():
-    q = assemble_barrier_query(_JS_GUARD, sink_class="codeinjection",
+    q = _assemble_barrier_query(_JS_GUARD, sink_class="codeinjection",
                                query_id="raptor/jsci", language="javascript")
     assert "CodeInjectionCustomizations::CodeInjection" in q
 
 
 def test_assemble_ruby_ssrf_and_codeinjection():
-    q1 = assemble_barrier_query(_RB_GUARD, sink_class="ssrf",
+    q1 = _assemble_barrier_query(_RB_GUARD, sink_class="ssrf",
                                 query_id="raptor/rbssrf", language="ruby")
     assert "ServerSideRequestForgeryCustomizations::ServerSideRequestForgery" in q1
-    q2 = assemble_barrier_query(_RB_GUARD, sink_class="codeinjection",
+    q2 = _assemble_barrier_query(_RB_GUARD, sink_class="codeinjection",
                                 query_id="raptor/rbci", language="ruby")
     assert "CodeInjectionCustomizations::CodeInjection" in q2
 
 
 def test_assemble_java_ssrf_uses_request_forgery_sink():
-    q = assemble_barrier_query(_JAVA_GUARD, sink_class="ssrf",
+    q = _assemble_barrier_query(_JAVA_GUARD, sink_class="ssrf",
                                query_id="raptor/jvssrf", language="java")
     assert "n instanceof RequestForgerySink" in q
     assert "semmle.code.java.security.RequestForgery" in q
@@ -185,7 +185,7 @@ def test_assemble_java_codeinjection_still_rejected():
     SpEL/MVEL/Groovy queries); matches cvefix_walk's Java CWE-94 omission.
     Pin the rejection so adding java/codeinjection later is intentional."""
     with pytest.raises(ValueError):
-        assemble_barrier_query(_JAVA_GUARD, sink_class="codeinjection",
+        _assemble_barrier_query(_JAVA_GUARD, sink_class="codeinjection",
                                query_id="raptor/jvci", language="java")
 
 
@@ -197,7 +197,7 @@ _GO_GUARD = (
 
 
 def test_assemble_go_uses_configsig_and_go_imports():
-    q = assemble_barrier_query(_GO_GUARD, sink_class="sqli",
+    q = _assemble_barrier_query(_GO_GUARD, sink_class="sqli",
                                query_id="raptor/go-sqli", language="go")
     assert "import go" in q
     assert "import semmle.go.dataflow.DataFlow" in q
@@ -220,7 +220,7 @@ def test_assemble_go_each_sink_class_uses_canonical_module():
         "ssrf":     "RequestForgeryCustomizations::RequestForgery",
     }
     for sink_class, expect in expected.items():
-        q = assemble_barrier_query(_GO_GUARD, sink_class=sink_class,
+        q = _assemble_barrier_query(_GO_GUARD, sink_class=sink_class,
                                    query_id=f"raptor/go-{sink_class}",
                                    language="go")
         assert expect in q, f"{sink_class}: expected {expect!r} in query"
@@ -231,7 +231,7 @@ def test_assemble_go_codeinjection_rejected():
     Go CWE-94 omission convention.  Pin the rejection so adding it later
     is an intentional substrate change."""
     with pytest.raises(ValueError, match="unknown sink_class 'codeinjection'"):
-        assemble_barrier_query(_GO_GUARD, sink_class="codeinjection",
+        _assemble_barrier_query(_GO_GUARD, sink_class="codeinjection",
                                query_id="raptor/go-ci", language="go")
 
 
@@ -239,7 +239,7 @@ def test_assemble_go_requires_proposed_guard_predicate():
     """Same shape guarantee as the other ConfigSig-style languages:
     the proposer must define a `proposedGuard` symbol."""
     with pytest.raises(ValueError, match="proposedGuard"):
-        assemble_barrier_query("predicate other() { none() }",
+        _assemble_barrier_query("predicate other() { none() }",
                                sink_class="sqli", query_id="raptor/go-sqli",
                                language="go")
 
@@ -325,17 +325,17 @@ def test_assemble_rejects_unknown_language():
     current canonical "not yet wired" placeholder (Go was the placeholder
     until 2026-05-31 when Go support landed)."""
     with pytest.raises(ValueError, match="unknown language 'csharp'"):
-        assemble_barrier_query(_GUARD, sink_class="cmdi", query_id="x", language="csharp")
+        _assemble_barrier_query(_GUARD, sink_class="cmdi", query_id="x", language="csharp")
 
 
 def test_assemble_rejects_unknown_sink_class():
     with pytest.raises(ValueError):
-        assemble_barrier_query(_GUARD, sink_class="nosuch", query_id="x")
+        _assemble_barrier_query(_GUARD, sink_class="nosuch", query_id="x")
 
 
 def test_assemble_rejects_proposal_without_guard():
     with pytest.raises(ValueError):
-        assemble_barrier_query("predicate other() { any() }", sink_class="cmdi", query_id="x")
+        _assemble_barrier_query("predicate other() { any() }", sink_class="cmdi", query_id="x")
 
 
 # --- the loop (stubbed proposer + runner) ---
@@ -347,6 +347,7 @@ def test_loop_sound_when_fp_suppressed_and_tp_preserved(tmp_path: Path):
         _proposal(), after_db, before_db,
         proposer=_proposer, work_dir=tmp_path / "work", runner=runner,
     )
+    assert res is not None
     assert res.after_count == 0 and res.before_count == 1
     assert res.suppressed_fp and res.preserved_tp and res.is_sound
     assert "BarrierGuard<proposedGuard/3>" in res.query_ql
@@ -360,6 +361,7 @@ def test_loop_rejects_overbroad_barrier_that_kills_the_tp(tmp_path: Path):
         _proposal(), after_db, before_db,
         proposer=_proposer, work_dir=tmp_path / "work", runner=runner,
     )
+    assert res is not None
     assert res.suppressed_fp        # killed the FP
     assert not res.preserved_tp     # but also killed the TP
     assert not res.is_sound         # -> rejected by the soundness check
@@ -373,6 +375,7 @@ def test_loop_rejects_barrier_that_does_not_suppress(tmp_path: Path):
         _proposal(), after_db, before_db,
         proposer=_proposer, work_dir=tmp_path / "work", runner=runner,
     )
+    assert res is not None
     assert not res.suppressed_fp
     assert not res.is_sound
 

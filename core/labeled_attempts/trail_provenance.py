@@ -101,7 +101,7 @@ def key_usable() -> bool:
         return False
 
 
-def record_content_sha256(record: Mapping[str, object]) -> str:
+def _record_content_sha256(record: Mapping[str, object]) -> str:
     """SHA-256 over the canonical (key-sorted, compact) JSON of the
     record WITHOUT its provenance token — the exact content identity
     the token authenticates (same construction as
@@ -166,7 +166,7 @@ def stamp_outcome_record(record: dict) -> None:
     """Stamp a ``VerifiedOutcome.to_dict()`` record a producer is about
     to append to the run-local trail. No usable key → the record stays
     unstamped and the reader demotes it to inconclusive."""
-    token = _mint(_record_fields(record_content_sha256(record)))
+    token = _mint(_record_fields(_record_content_sha256(record)))
     if token:
         record[TRAIL_PROVENANCE_KEY] = token
 
@@ -182,13 +182,12 @@ def verify_outcome_record(record: Mapping[str, object]) -> bool:
     if not token:
         return False
     return _verify(
-        _record_fields(record_content_sha256(record)), token)
+        _record_fields(_record_content_sha256(record)), token)
 
 
 __all__ = [
     "TRAIL_PROVENANCE_KEY",
     "key_usable",
-    "record_content_sha256",
     "stamp_outcome_record",
     "verify_outcome_record",
 ]

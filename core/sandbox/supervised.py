@@ -2067,6 +2067,10 @@ def spawn_supervised(
     skip the doomed attempt) and this call degrades to the group tier
     (``"auto"``) or raises (``"require"``).
     """
+    from core.security._journal_execution_policy import (
+        refuse_unsupported_original_journal_execution,
+    )
+    refuse_unsupported_original_journal_execution()
     if isinstance(cmd, (str, bytes)):
         raise TypeError("spawn_supervised takes an argv list — there is "
                         "deliberately no shell-string form")

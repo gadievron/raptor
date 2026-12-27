@@ -12,6 +12,12 @@ determined (no ``Cargo.toml``, or no recognizable crate root — e.g. a bare
 workspace root). ``None`` means UNKNOWN: the build-membership witness must not
 fire.
 
+Direct top-level literal ``include!("leaf.rs");`` is supported at a crate root
+when both the root's namespace and the included text are closed for this
+scan. Included leaves add membership only; their contents are not traversed
+under an invented module-file base. Nested/computed/macro-shadowable include
+contexts return UNKNOWN (``None``), rather than a guessed reachable set.
+
 Heuristic / surface-only, like the C/C++ counterpart. The mod scan is regex
 based (no tree-sitter dependency, so it works on every CI path), and errs
 toward INCLUSION: a missed ``mod`` edge under-counts the reachable set, which
@@ -35,15 +41,35 @@ logger = logging.getLogger(__name__)
 # by an inline ``#[path = "…"]`` and visibility. Inline modules (``mod foo {``)
 # declare no file, so the trailing ``;`` is required. Attributes/visibility
 # before ``mod`` are tolerated by anchoring only on the ``mod NAME ;`` shape.
+# Closed new Unicode-initial admission only. These Latin-1/basic-Greek
+# letters are NFC-stable; the continuation alphabet excludes combining marks
+# and Hangul composition. Do not normalize or broaden from host Unicode tables.
+_CLOSED_UNICODE_MOD_START = (
+    r"\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF"
+    r"\u0391-\u03A1\u03A3-\u03A9\u03B1-\u03C9"
+)
+_MAX_CLOSED_UNICODE_MOD_BYTES = 240
+
 _MOD_DECL = re.compile(
     r'(?:#\[\s*path\s*=\s*"([^"]*)"\s*\]\s*)?'      # optional #[path="..."]
     # (visibility span bounded: unbounded, every planted "pub(" re-scans
     # the rest of hostile source — quadratic; real visibility paths are
     # tiny)
     r'(?:pub\s*(?:\([^)]{0,200}\)\s*)?)?'            # optional pub / pub(...)
-    r'\bmod\s+([A-Za-z_]\w*)\s*;',
+    # A raw identifier's r# is token spelling, never part of its filename.
+    # Reserved raw forms do not acquire a new edge from this narrow admission.
+    r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?'
+    r'([A-Za-z_]\w*|[' + _CLOSED_UNICODE_MOD_START
+    + r'][A-Za-z_0-9' + _CLOSED_UNICODE_MOD_START + r']*)\s*;',
 )
-_SPECIAL_ROOT_NAMES = frozenset({"lib.rs", "main.rs", "mod.rs"})
+
+# Narrow include! admission: an ordinary literal .rs path, with no escapes.
+# Other macro argument forms remain unknown rather than being evaluated.
+_INCLUDE_ANY = re.compile(r"\binclude\s*!")
+_INCLUDE_LITERAL = re.compile(
+    r'(?<![\w:.#])include\s*!\s*\(\s*"([^"\\\r\n]*)"\s*\)\s*;'
+)
+_INCLUDE_NAMESPACE_UNPROVEN = re.compile(r"[#!]|\b(?:mod|use|extern|macro|macro_rules)\b")
 
 # Non-code region openers for the fallback scanner: comments, raw
 # strings with the FULL prefix family from the Rust reference grammar
@@ -201,7 +227,10 @@ def _code_view(text: str) -> str:
     return _strip_noncode(text)
 
 
-def _crate_roots(target: Path) -> list[Path]:
+_MAX_DEFAULT_TARGET_ENTRIES = 4096
+
+
+def _crate_roots(target: Path) -> list[Path] | None:
     """Default-layout crate roots. Path overrides in Cargo.toml and workspace
     members are not resolved (best-effort); missing a root only causes
     conservative noise, never a false negative."""
@@ -222,14 +251,38 @@ def _crate_roots(target: Path) -> list[Path]:
     build_rs = target / "build.rs"
     if build_rs.is_file():
         roots.append(build_rs)
+    # Cargo also auto-discovers one-level directory targets: NAME/main.rs.
+    # Do not recursively scan the tree or follow an escaping target directory.
+    try:
+        root = target.resolve()
+        entries = 0
+        for directory in (src / "bin", target / "examples",
+                          target / "tests", target / "benches"):
+            if not _in_root(directory, root) or not directory.is_dir():
+                continue
+            for child in directory.iterdir():
+                entries += 1
+                if entries > _MAX_DEFAULT_TARGET_ENTRIES:
+                    return None  # incomplete root discovery cannot prove absence
+                if not _in_root(child, root) or not child.is_dir():
+                    continue
+                candidate = child / "main.rs"
+                if _in_root(candidate, root) and candidate.is_file():
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", child.name) is None:
+                        return None  # present target with unproved name policy
+                    roots.append(candidate)
+    except (OSError, RuntimeError, ValueError):
+        return None
     return roots
 
 
-def _module_base_dir(parent_file: Path) -> Path:
+def _module_base_dir(parent_file: Path, *, crate_root: bool = False) -> Path:
     """Directory Rust searches for a child ``mod`` of ``parent_file``.
-    ``lib.rs`` / ``main.rs`` / ``mod.rs`` search their own directory; any other
-    module file ``foo.rs`` searches the ``foo/`` subdirectory."""
-    if parent_file.name in _SPECIAL_ROOT_NAMES:
+    Every explicit crate root searches its own directory, regardless of its
+    filename. Only mod.rs shares that directory convention as an ordinary
+    module; ordinary lib.rs/main.rs use their stems like other file modules.
+    """
+    if crate_root or parent_file.name == "mod.rs":
         return parent_file.parent
     return parent_file.parent / parent_file.stem
 
@@ -250,11 +303,12 @@ def _in_root(cand: Path, root: Path) -> bool:
 
 
 def _resolve_child(parent_file: Path, mod_name: str,
-                   path_attr: str | None, root: Path) -> Path | None:
+                   path_attr: str | None, root: Path, *,
+                   crate_root: bool = False) -> Path | None:
     if path_attr:
         cand = parent_file.parent / path_attr
         return cand if _in_root(cand, root) and cand.is_file() else None
-    base = _module_base_dir(parent_file)
+    base = _module_base_dir(parent_file, crate_root=crate_root)
     for cand in (base / f"{mod_name}.rs", base / mod_name / "mod.rs"):
         if _in_root(cand, root) and cand.is_file():
             return cand
@@ -275,7 +329,7 @@ _MAX_RS_BYTES = 2 * 1024 * 1024
 _MAX_REACHABLE_FILES = 20_000
 
 
-def _file_mods(file: Path) -> list[tuple[str | None, str]]:
+def _file_mods(file: Path) -> list[tuple[str | None, str]] | None:
     from core.source import read_text_capped
 
     # Resolve first: the caller already confined the RESOLVED path,
@@ -296,7 +350,19 @@ def _file_mods(file: Path) -> list[tuple[str | None, str]]:
         # span-recovery below sound.
         view = _strip_noncode(text)
     mods: list = []
+    depth = position = 0
     for m in _MOD_DECL.finditer(view):
+        # A file declaration inside an inline module has a different lexical
+        # base from this physical file. Do not invent a root-level child from
+        # it: the flat module walker cannot establish that owner's directory.
+        for char in view[position:m.start()]:
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+        if depth != 0:
+            return None
+        position = m.end()
         # The VIEW decides which declarations are code (strings and
         # comments blanked); the ORIGINAL text supplies the values —
         # a ``#[path = "…"]`` attribute value is itself a string
@@ -304,8 +370,96 @@ def _file_mods(file: Path) -> list[tuple[str | None, str]]:
         # blanking), so re-matching the original slice recovers it.
         m_orig = _MOD_DECL.search(text, m.start(), m.end())
         use = m_orig if m_orig is not None else m
-        mods.append((use.group(1), use.group(2)))
+        name = use.group(2)
+        if not name[0].isascii() and (
+            not name.isidentifier()
+            or len(name.encode("utf-8")) > _MAX_CLOSED_UNICODE_MOD_BYTES
+        ):
+            # A recognized new candidate outside the bounded proof is unknown;
+            # never synthesize an ASCII/NFC filename or truncate its spelling.
+            return None
+        mods.append((use.group(1), name))
     return mods
+
+
+
+def _literal_leaf_includes(
+    file: Path, root: Path, *, crate_root: bool, leaf_cache: set[Path],
+) -> list[Path] | None:
+    """Closed top-level root includes; None means expansion ownership unknown.
+
+    Included text is inserted into the caller's lexical owner. It must not be
+    traversed as an ordinary module file (whose stem determines child paths).
+    This narrow proof therefore accepts leaf text only: no module declarations,
+    nested macros, attributes, or import/macro namespace changes. It never
+    evaluates macro arguments or guesses the expansion's module-base context.
+    """
+    from core.source import read_text_capped
+
+    got = read_text_capped(file, _MAX_RS_BYTES)
+    if got is None:
+        return []  # Retain the existing per-file unreadable/over-budget policy.
+    text = got[0]
+    view = _code_view(text)
+    if len(view) != len(text):
+        view = _strip_noncode(text)
+    markers = _INCLUDE_ANY.finditer(view)
+    paths: list[Path] = []
+    spans: list[tuple[int, int]] = []
+    depth = position = 0
+    for count, marker in enumerate(markers):
+        if got[1] or count >= _MAX_REACHABLE_FILES or not crate_root:
+            return None  # Whole-file proof, bounded directives, root namespace.
+        for char in view[position:marker.start()]:
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+        if depth != 0:
+            return None
+        # A macro path may have comments/layout between :: and include!.
+        # Only an unqualified builtin spelling has this leaf-edge authority.
+        previous = marker.start() - 1
+        while previous >= 0 and view[previous].isspace():
+            previous -= 1
+        if previous >= 0 and view[previous] == ":":
+            return None
+        match = _INCLUDE_LITERAL.match(view, marker.start())
+        if match is None:
+            return None
+        original = _INCLUDE_LITERAL.fullmatch(text[match.start():match.end()])
+        if original is None:
+            return None  # In particular, escaped/raw/computed paths stay unknown.
+        candidate = file.parent / original.group(1)
+        if (candidate.suffix != ".rs" or not _in_root(candidate, root)
+                or not candidate.is_file()):
+            return None
+        candidate = candidate.resolve()
+        if candidate not in leaf_cache:
+            leaf = read_text_capped(candidate, _MAX_RS_BYTES)
+            if leaf is None or leaf[1]:
+                return None  # A prefix cannot prove absence of later declarations.
+            leaf_view = _code_view(leaf[0])
+            if len(leaf_view) != len(leaf[0]):
+                leaf_view = _strip_noncode(leaf[0])
+            if _INCLUDE_NAMESPACE_UNPROVEN.search(leaf_view):
+                return None
+            leaf_cache.add(candidate)
+            if len(leaf_cache) > _MAX_REACHABLE_FILES:
+                return None
+        paths.append(candidate)
+        spans.append(match.span())
+        position = match.end()
+    if not spans:
+        return []  # No includes: preserve ordinary module-tree behavior exactly.
+    # Reject source-defined/imported macros and mixed module-owner contexts.
+    # Blanking admitted includes keeps their own ! from poisoning this proof.
+    ordinary = list(view)
+    for first, last in spans:
+        ordinary[first:last] = " " * (last - first)
+    if _INCLUDE_NAMESPACE_UNPROVEN.search("".join(ordinary)):
+        return None
+    return paths
 
 
 def extract_rust_crate_modules(target: Path) -> frozenset | None:
@@ -323,23 +477,39 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
     if not roots:
         return None
     reachable = set()
-    queue: list[Path] = list(roots)
+    include_leaf_cache: set[Path] = set()
+    visited: set[tuple[str, bool]] = set()
+    queue: list[tuple[Path, bool]] = [(path, True) for path in roots]
     while queue:
-        f = queue.pop()
+        f, crate_root = queue.pop()
         try:
             rf = f.resolve()
         except OSError:
             continue  # unresolvable → containment unverifiable, skip
         key = str(rf)
-        if key in reachable or not rf.is_relative_to(root) or not f.is_file():
+        context = (key, crate_root)
+        if context in visited or not rf.is_relative_to(root) or not f.is_file():
             continue
+        visited.add(context)
         reachable.add(key)
         if len(reachable) > _MAX_REACHABLE_FILES:
             return None
-        for path_attr, mod_name in _file_mods(f):
-            child = _resolve_child(f, mod_name, path_attr, root)
+        includes = _literal_leaf_includes(
+            rf, root, crate_root=crate_root, leaf_cache=include_leaf_cache,
+        )
+        if includes is None:
+            return None
+        for included in includes:
+            reachable.add(str(included))
+            if len(reachable) > _MAX_REACHABLE_FILES:
+                return None
+        mods = _file_mods(f)
+        if mods is None:
+            return None  # An unrepresented lexical owner invalidates membership.
+        for path_attr, mod_name in mods:
+            child = _resolve_child(f, mod_name, path_attr, root, crate_root=crate_root)
             if child is not None:
-                queue.append(child)
+                queue.append((child, False))
     return frozenset(reachable) if reachable else None
 
 

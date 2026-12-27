@@ -198,7 +198,7 @@ def is_disproof(finding: dict[str, Any]) -> bool:
     return isinstance(ruling, dict) and ruling.get("status") == "ruled_out"
 
 
-def is_confirmed_tier(finding: dict[str, Any]) -> bool:
+def _is_confirmed_tier(finding: dict[str, Any]) -> bool:
     """True when *finding* records a confirmed-tier positive verdict
     (see :data:`CONFIRMED_TIER_STATUSES`). A row whose ruling says
     ``ruled_out`` is never confirmed-tier whatever its status field
@@ -327,7 +327,7 @@ def _disproof_fields(finding: dict[str, Any], source: str) -> dict[str, Any]:
     return fields
 
 
-def build_queue_record(
+def _build_queue_record(
     claim: dict[str, Any],
     claim_source: str,
     disproof: dict[str, Any],
@@ -470,7 +470,7 @@ def detect_contradictions(
             if not _admit(pair, key):
                 continue
             disproof_label, disproof_row = prior[-1]
-            records.append(build_queue_record(
+            records.append(_build_queue_record(
                 finding, label, disproof_row, disproof_label,
                 prior_disproof_count=len(prior),
             ))
@@ -488,7 +488,7 @@ def detect_contradictions(
             if not _admit(pair, key):
                 continue
             claim_label, claim_row = prior[-1]
-            records.append(build_queue_record(
+            records.append(_build_queue_record(
                 claim_row, claim_label, finding, label,
                 prior_claim_count=len(prior),
                 shape=SHAPE_OVERTURN,
@@ -502,7 +502,7 @@ def detect_contradictions(
                     continue
                 if is_disproof(finding):
                     local_dis.setdefault(key, []).append(finding)
-                elif is_confirmed_tier(finding):
+                elif _is_confirmed_tier(finding):
                     local_conf.setdefault(key, []).append(finding)
             for key, conf_rows in local_conf.items():
                 dis_rows = local_dis.get(key)
@@ -513,7 +513,7 @@ def detect_contradictions(
                             _mechanisms(conf))
                     if not _admit(pair, key):
                         continue
-                    records.append(build_queue_record(
+                    records.append(_build_queue_record(
                         conf, label, dis_rows[-1], label,
                         prior_disproof_count=len(dis_rows),
                         shape=SHAPE_INTRA_RUN_SPLIT,
@@ -524,7 +524,7 @@ def detect_contradictions(
                 continue
             if is_disproof(finding):
                 disproofs.setdefault(key, []).append((label, finding))
-            elif is_confirmed_tier(finding):
+            elif _is_confirmed_tier(finding):
                 confirmed.setdefault(key, []).append((label, finding))
     if suppressed:
         records.append({
@@ -854,11 +854,9 @@ __all__ = [
     "SHAPE_INTRA_RUN_SPLIT",
     "SHAPE_OVERTURN",
     "SITE_RECORD_CAP",
-    "build_queue_record",
     "contradicted_disproof_count",
     "detect_contradictions",
     "detect_project_contradictions",
-    "is_confirmed_tier",
     "is_disproof",
     "queued_count",
     "record_shape",

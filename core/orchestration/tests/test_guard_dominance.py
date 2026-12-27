@@ -284,8 +284,8 @@ class TestClampPathProximity:
                 "packages.exploitability_validation.reachability",
                 None,
             )
-        from core.orchestration.guard_dominance import clamp_path_proximity
-        return clamp_path_proximity
+        from core.orchestration.guard_dominance import _clamp_path_proximity
+        return _clamp_path_proximity
 
     def test_proximity_only_ever_lowered(self, clamp):
         path = {"proximity": 5}

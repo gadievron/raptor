@@ -48,6 +48,7 @@ def _reference(event, index=0):
     return {"event_id": event["id"], "index": index}
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_index_links_pipeline_ids_and_retains_raw_statement_only_once(tmp_path):
     marker = "the full statement must stay in the raw observation"
     hypothesis = {"mechanism": marker, "claim_id": "model-supplied", "revision_id": "model-supplied"}
@@ -69,6 +70,7 @@ def test_index_links_pipeline_ids_and_retains_raw_statement_only_once(tmp_path):
     assert event["observations"]["data"]["details"][0]["hypothesis"] == hypothesis
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_repeated_definition_coalesces_without_confusing_observations_with_identity(tmp_path):
     first, revision = _event(tmp_path, receipts=("semgrep:first",))
     binding = VerificationScope("a.c", "f", 4, revision.hypothesis["mechanism"], SourceIdentity("a" * 64, (1, 2, 3, 4, 5)))
@@ -87,6 +89,7 @@ def test_repeated_definition_coalesces_without_confusing_observations_with_ident
 
 
 @pytest.mark.parametrize("change", ["statement", "occurrence", "claim_id"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_conflicting_revision_definitions_quarantine_every_variant_in_any_order(tmp_path, change):
     original, revision = _event(tmp_path)
     variant = deepcopy(original)
@@ -112,6 +115,7 @@ def test_conflicting_revision_definitions_quarantine_every_variant_in_any_order(
 
 
 @pytest.mark.parametrize("field,value", [("claim_id", "not-a-uuid"), ("revision", True), ("revision", 0)])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_malformed_variant_with_a_known_revision_id_cannot_leave_a_valid_winner(tmp_path, field, value):
     original, revision = _event(tmp_path)
     malformed = deepcopy(original)
@@ -126,6 +130,7 @@ def test_malformed_variant_with_a_known_revision_id_cannot_leave_a_valid_winner(
 
 @pytest.mark.parametrize("field,value", [("file", "other.c"), ("function", "g"),
                                         ("line_start", 5), ("hypothesis", "another concern")])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_matching_ids_do_not_link_a_different_checker_scope(tmp_path, field, value):
     event, revision = _event(tmp_path)
     exact = _check(tmp_path, revision)
@@ -140,6 +145,7 @@ def test_matching_ids_do_not_link_a_different_checker_scope(tmp_path, field, val
 
 
 @pytest.mark.parametrize("reference_kind", ["missing", "other_claim", "other_revision"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_text_and_location_alone_never_supply_a_producer_link(tmp_path, reference_kind):
     event, revision = _event(tmp_path)
     check = _check(tmp_path, revision)
@@ -156,6 +162,7 @@ def test_text_and_location_alone_never_supply_a_producer_link(tmp_path, referenc
 
 
 @pytest.mark.parametrize("missing", ["partial_statement", "partial_lineage", "legacy_field", "legacy_entry"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_unavailable_inputs_remain_visible_without_synthetic_claims(tmp_path, missing):
     if missing == "partial_statement":
         event, _ = _event(tmp_path, hypothesis={"mechanism": "x" * (80 * 1024)})
@@ -175,6 +182,7 @@ def test_unavailable_inputs_remain_visible_without_synthetic_claims(tmp_path, mi
     assert event["id"] in json.dumps(result["unavailable_inputs"])
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_index_does_not_mutate_claim_or_checker_inputs(tmp_path):
     event, revision = _event(tmp_path)
     check = _check(tmp_path, revision)
@@ -185,6 +193,7 @@ def test_index_does_not_mutate_claim_or_checker_inputs(tmp_path):
     assert (events, checks) == original
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_malformed_statement_variant_quarantines_known_revision(tmp_path):
     original, revision = _event(tmp_path)
     malformed = deepcopy(original)

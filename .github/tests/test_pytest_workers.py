@@ -1,15 +1,23 @@
 """Keep narrow selections cheap and broad selections bounded."""
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
 
-spec = importlib.util.spec_from_file_location(
-    "ci_pytest_workers", Path(__file__).resolve().parents[1] / "scripts/pytest_workers.py",
-)
-workers = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(workers)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[1] / "scripts"), *_original_sys_path]
+    import pytest_workers as workers
+
+    _expected_tool = (Path(__file__).resolve().parents[1] / "scripts/pytest_workers.py").resolve()
+    if workers.__file__ is None or Path(workers.__file__).resolve() != _expected_tool:
+        raise ImportError("pytest_workers resolved outside the repository")
+    if (workers.__spec__ is None or workers.__spec__.origin is None
+            or Path(workers.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("pytest_workers has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 
 
 def test_cases_from_one_file_stay_serial(tmp_path):

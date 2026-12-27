@@ -232,6 +232,7 @@ class TestSystemPromptFileFor:
         def _use() -> None:
             try:
                 with system_prompt_file_for(config) as spf:
+                    assert spf is not None
                     paths.append(spf)
                     assert spf.read_text(encoding="utf-8") == "race"
             except BaseException as exc:  # noqa: BLE001 — collected for the assert
@@ -802,7 +803,7 @@ class TestBuildCCCommandStreamJson:
 
 class TestParseStreamJsonLines:
     def test_parses_assistant_and_result(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -824,7 +825,7 @@ class TestParseStreamJsonLines:
                 "is_error": False,
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == "hello"
         assert r.session_id == "sess-abc"
         assert r.cost_usd == 0.005
@@ -839,7 +840,7 @@ class TestParseStreamJsonLines:
         invocation (one per message). Earlier text must not be
         silently dropped, and usage must be summed — the previous
         overwrite kept only the last message's text and counters."""
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
 
         def assistant(text, in_tok, out_tok, cache_read=0):
             return json.dumps({
@@ -856,7 +857,7 @@ class TestParseStreamJsonLines:
                 },
             })
 
-        r = parse_stream_json_lines([
+        r = _parse_stream_json_lines([
             assistant("first part", 100, 40, cache_read=80),
             assistant("second part", 5, 60, cache_read=20),
         ])
@@ -868,7 +869,7 @@ class TestParseStreamJsonLines:
     def test_result_event_overrides_accumulated_usage(self):
         """The final ``result`` event's usage stays authoritative
         where present."""
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -885,12 +886,12 @@ class TestParseStreamJsonLines:
                 "is_error": False,
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.input_tokens == 111
         assert r.output_tokens == 222
 
     def test_ignores_system_lines(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({"type": "system", "subtype": "hook_started"}),
             json.dumps({
@@ -902,12 +903,12 @@ class TestParseStreamJsonLines:
             }),
             json.dumps({"type": "result", "session_id": "s1"}),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == "hi"
         assert r.session_id == "s1"
 
     def test_handles_error_result(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "result",
@@ -915,13 +916,13 @@ class TestParseStreamJsonLines:
                 "result": "something broke",
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.error == "something broke"
 
     def test_error_result_empty_text_falls_back_to_subtype(self):
         # Budget-cap aborts emit is_error with result "" and the cause
         # only in subtype (error_max_budget_usd).
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "result",
@@ -930,12 +931,12 @@ class TestParseStreamJsonLines:
                 "result": "",
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.error == "error_max_budget_usd"
 
     def test_handles_empty_lines(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
-        r = parse_stream_json_lines(["", "  ", "not json"])
+        from core.llm.cc_adapter import _parse_stream_json_lines
+        r = _parse_stream_json_lines(["", "  ", "not json"])
         assert r.content == ""
         assert r.session_id is None
 
@@ -943,7 +944,7 @@ class TestParseStreamJsonLines:
         # CLI >= 2.1.x delivers --json-schema output via a
         # StructuredOutput tool call: assistant messages carry no text
         # blocks, the object arrives on the result event.
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -963,21 +964,21 @@ class TestParseStreamJsonLines:
                 "result": '{"answer": "42"}',
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.structured_output == {"answer": "42"}
         assert r.content == ""
         assert r.error is None
 
     def test_structured_output_non_dict_ignored(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({"type": "result", "structured_output": "oops"}),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.structured_output is None
 
     def test_result_usage_overrides_assistant_usage(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -991,7 +992,7 @@ class TestParseStreamJsonLines:
                 "usage": {"input_tokens": 100, "output_tokens": 50},
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.input_tokens == 100
         assert r.output_tokens == 50
 
@@ -999,18 +1000,18 @@ class TestParseStreamJsonLines:
         # ``"message": null`` is None, not a missing key —
         # ``obj.get("message", {})`` keeps the None and every
         # ``.get`` on it raised AttributeError pre-hardening.
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({"type": "assistant", "message": None}),
             json.dumps({"type": "result", "session_id": "s-null"}),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == ""
         assert r.input_tokens == 0
         assert r.session_id == "s-null"
 
     def test_null_usage_and_content_degrade_instead_of_raising(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -1022,14 +1023,14 @@ class TestParseStreamJsonLines:
             }),
             json.dumps({"type": "result", "usage": None}),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == ""
         assert r.input_tokens == 0
         assert r.output_tokens == 0
         assert r.model == "m-1"
 
     def test_null_text_block_degrades_instead_of_raising(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -1041,13 +1042,13 @@ class TestParseStreamJsonLines:
                 },
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == "kept"
 
     def test_valid_message_still_parsed_after_hardening(self):
         # Direction two: the hardening must not eat well-formed
         # envelopes.
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [
             json.dumps({
                 "type": "assistant",
@@ -1057,7 +1058,7 @@ class TestParseStreamJsonLines:
                 },
             }),
         ]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.content == "hello"
         assert r.input_tokens == 3
         assert r.output_tokens == 7
@@ -1870,11 +1871,11 @@ class TestStreamErrorTextSanitised:
     HOSTILE = "\x1b]0;pwned\x07\x9b2J boom sk-ant-api03-" + "a" * 32
 
     def test_stream_json_error_sanitised(self):
-        from core.llm.cc_adapter import parse_stream_json_lines
+        from core.llm.cc_adapter import _parse_stream_json_lines
         lines = [json.dumps({
             "type": "result", "is_error": True, "result": self.HOSTILE,
         })]
-        r = parse_stream_json_lines(lines)
+        r = _parse_stream_json_lines(lines)
         assert r.error is not None
         assert "\x1b" not in r.error and "\x9b" not in r.error
         assert "sk-ant-api03-" not in r.error

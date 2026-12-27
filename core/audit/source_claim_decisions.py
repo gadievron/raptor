@@ -5135,7 +5135,9 @@ def write_source_claim_decisions(out_dir, pipeline, _cell=_READER_CELL, _origina
         elif (CType(dictionary) is not CGetSet
                 or dictionary.__name__ != "__dict__"
                 or not CAny(base is dictionary.__objclass__ for base in mro)
-                or CType.__getattribute__(dictionary.__objclass__, "__dict__").get("__dict__") is not dictionary
+                or (CType.__getattribute__(dictionary.__objclass__, "__dict__").get("__dict__") is not dictionary
+                    and not (dictionary.__objclass__ is CType.__getattribute__(CType, "__mro__")[-1]
+                        and CAny(CType.__getattribute__(base, "__dict__").get("__dict__") is dictionary for base in mro)))
                 or slots is not None):
             raise CError("source_claim_pin_dictionary")
     if CAny(left[0] is right[0] for index, left in CEnumerate(layouts)

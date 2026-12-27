@@ -17,7 +17,7 @@ from core.reporting.renderers import render_document
 from core.reporting.service import complete_reporting
 from core.reporting.spec import ReportSection, ReportSpec
 from core.reporting.summary import build_operator_summary, render_operator_summary
-from core.reporting.writer import load_document, publish_report, regenerate
+from core.reporting.writer import _load_document, publish_report, regenerate
 
 
 def sarif(tmp_path: Path, *, count: int = 2, name: str = "combined.sarif", tool: str = "Semgrep") -> Path:
@@ -115,7 +115,7 @@ def test_portable_document_roundtrip_and_offline_render(tmp_path, format):
     c = context()
     d = build_document(c)
     pub = publish_report(c, d, tmp_path, options=ReportOptions(formats=(format,)))
-    captured = load_document(tmp_path / "report-document.json")
+    captured = _load_document(tmp_path / "report-document.json")
     assert captured.to_dict() == d.to_dict()
     assert pub.snapshot_id == c.snapshot_id
     dest = tmp_path / "offline-output"
@@ -242,17 +242,17 @@ def test_diagram_fallback_is_a_note_not_a_failed_report(tmp_path):
 def test_failed_project_export_preserves_previous_and_sibling_user_files(tmp_path, monkeypatch):
     import core.project.report as reports
     original = [{"id": "F1", "file": "a.c", "line": 1, "vuln_type": "bounds"}]
-    reports.export_findings_directory(original, tmp_path)
+    reports._export_findings_directory(original, tmp_path)
     notes = tmp_path / "operator-notes.txt"
     notes.write_text("keep this")
-    reports.export_findings_directory([], tmp_path)
+    reports._export_findings_directory([], tmp_path)
     assert notes.read_text() == "keep this"
     before = (tmp_path / "findings" / "manifest.json").read_bytes()
     def fail(*args, **kwargs):
         raise OSError("failed staging")
     monkeypatch.setattr(reports, "_write_findings_directory", fail)
     with pytest.raises(OSError):
-        reports.export_findings_directory(original, tmp_path)
+        reports._export_findings_directory(original, tmp_path)
     assert (tmp_path / "findings" / "manifest.json").read_bytes() == before
     assert notes.read_text() == "keep this"
 

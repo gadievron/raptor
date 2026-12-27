@@ -54,6 +54,8 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 
 
 _PROJECT = {
@@ -83,6 +85,18 @@ _PROJECT = {
         "main()\n"
     ),
 }
+
+
+@pytest.fixture
+def _owned_consumer_key_metadata(_isolated_mac_keys, tmp_path):
+    """Retire only this case's original synthetic metadata before env undo."""
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    final_data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(final_data_home, tmp_path):
+        yield
 
 
 def _write_project(tmp_path: Path) -> Path:
@@ -139,6 +153,7 @@ def _write_agentic_checklist(out_dir: Path) -> Path:
     return p
 
 
+@pytest.mark.usefixtures("_owned_consumer_key_metadata")
 def test_full_pipeline_dead_code_deprioritised(tmp_path):
     """End-to-end: prepass marks dead code → codeql skips dead-
     code findings → /validate demotes dead-code attack paths.
@@ -291,6 +306,7 @@ def test_full_pipeline_dead_code_deprioritised(tmp_path):
     assert by_id["p-live"]["blockers"] == []
 
 
+@pytest.mark.usefixtures("_owned_consumer_key_metadata")
 def test_inventory_genuinely_shared_across_consumers(tmp_path):
     """The same inventory dict instance threads through all three
     consumers. None of them rebuilds — the test would catch a
@@ -327,6 +343,7 @@ def test_inventory_genuinely_shared_across_consumers(tmp_path):
     )
 
 
+@pytest.mark.usefixtures("_owned_consumer_key_metadata")
 def test_codeql_loads_checklist_from_disk_when_no_inventory(tmp_path):
     """Cross-process scenario: subprocess analyzer doesn't have
     the parent's in-memory inventory but DOES have the parent's
@@ -373,6 +390,7 @@ def test_codeql_loads_checklist_from_disk_when_no_inventory(tmp_path):
     assert "files" in analyzer._reachability_inventory
 
 
+@pytest.mark.usefixtures("_owned_consumer_key_metadata")
 def test_uncertain_dispatch_blocks_demotion_consistently(tmp_path):
     """Across all three consumers, an UNCERTAIN verdict (file
     uses dynamic dispatch) does NOT trigger any demotion.

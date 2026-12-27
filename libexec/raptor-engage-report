@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 # ─── trust-marker check (do not import; inline by design) ───
 # fmt: off
@@ -53,6 +54,10 @@ from core.engagement.report import (  # noqa: E402
     render_summary_lines,
     write_report,
 )
+
+if TYPE_CHECKING:
+    from core.reporting.service import ReportingResult
+
 
 RC_OK = 0
 RC_USAGE = 2
@@ -105,7 +110,7 @@ def main() -> int:
             print(render_markdown(report))
             return RC_OK
         report = build_report(parsed.ledger_dir)
-        reporting = []
+        reporting: list[ReportingResult] = []
         json_path, md_path = write_report(parsed.ledger_dir, report, report_options=report_options if explicit_report else None,
                                           reporting_sink=reporting)
         for line in render_summary_lines(report):

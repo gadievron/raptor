@@ -102,7 +102,7 @@ class TestClaudecodeWorkerCap:
             monkeypatch, "claudecode", "anthropic.claude-fable-5",
         )
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
         assert (
@@ -117,7 +117,7 @@ class TestClaudecodeWorkerCap:
             monkeypatch, "claudecode", "anthropic.claude-fable-5",
         )
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
         monkeypatch.setenv("RAPTOR_CC_MAX_WORKERS", "8")
@@ -128,7 +128,7 @@ class TestClaudecodeWorkerCap:
 
         self._mock_primary(monkeypatch, "anthropic", "claude-opus-5")
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
         assert derive_max_workers("claude-opus-5") > 4
@@ -140,7 +140,7 @@ class TestClaudecodeWorkerCap:
             monkeypatch, "claudecode", "anthropic.claude-fable-5",
         )
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 12,
         )
         assert derive_max_workers("anthropic.claude-fable-5") == 12
@@ -154,7 +154,7 @@ class TestDeriveCcMaxWorkers:
 
     def _no_tuning(self, monkeypatch):
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
 
@@ -178,7 +178,7 @@ class TestDeriveCcMaxWorkers:
         from core.llm.concurrency import derive_cc_max_workers
 
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 12,
         )
         monkeypatch.setenv("RAPTOR_CC_MAX_WORKERS", "2")
@@ -191,7 +191,7 @@ class TestDeriveCcMaxWorkers:
         )
 
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 1000,
         )
         assert derive_cc_max_workers() == MAX_WORKERS_CAP
@@ -200,7 +200,7 @@ class TestDeriveCcMaxWorkers:
         from core.llm.concurrency import derive_cc_max_workers
 
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 0,
         )
         assert derive_cc_max_workers() == 1
@@ -232,7 +232,7 @@ class TestUnknownRpmWorkerFloor:
 
     def _no_tuning(self, monkeypatch):
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
 
@@ -290,7 +290,7 @@ class TestUnknownRpmWorkerFloor:
         self._mock_primary(monkeypatch, "claudecode", "session-default")
         self._mock_rpm(monkeypatch, 0)
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 6,
         )
         assert derive_max_workers("session-default") == 6
@@ -322,7 +322,7 @@ class TestLocalWorkerCap:
 
     def _no_tuning(self, monkeypatch):
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: None,
         )
 
@@ -413,7 +413,7 @@ class TestLocalWorkerCap:
         self._mock_primary(monkeypatch, "ollama", "qwen3-27b")
         self._mock_rpm(monkeypatch, 0)
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 16,
         )
         assert derive_max_workers("qwen3-27b") == LOCAL_MAX_WORKERS_DEFAULT
@@ -428,7 +428,7 @@ class TestLocalWorkerCap:
         self._mock_rpm(monkeypatch, 0)
         monkeypatch.setenv("RAPTOR_LOCAL_MAX_WORKERS", "8")
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 16,
         )
         assert derive_max_workers("qwen3-27b") == 8
@@ -441,7 +441,7 @@ class TestLocalWorkerCap:
         self._mock_primary(monkeypatch, "ollama", "qwen3-27b")
         self._mock_rpm(monkeypatch, 0)
         monkeypatch.setattr(
-            "core.llm.concurrency.read_tuning_max_llm_workers",
+            "core.llm.concurrency._read_tuning_max_llm_workers",
             lambda: 1,
         )
         assert derive_max_workers("qwen3-27b") == 1

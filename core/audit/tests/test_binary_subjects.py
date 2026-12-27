@@ -71,6 +71,7 @@ def test_binary_reading_request_uses_available_recovered_type_without_source_quo
         runtime.close('test_complete')
 
 
+@pytest.mark.usefixtures('_owned_audit_key_metadata')
 def test_binary_subject_delivery_enriches_fresh_context_and_does_not_repeat_material(subject_case):
     build, target, database = subject_case
     runtime, ctx, config, review, calls = _initial(subject_case)

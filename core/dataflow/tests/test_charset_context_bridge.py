@@ -70,7 +70,7 @@ def test_bridge_keeps_character_diagnostics_non_authoritative(
     reply = json.dumps(dict(kind='charset', validator_source_line=guard.strip(),
                             variable_name='raw', charset='a-z', forbidden='', library_call=''))
     pair = CveFixPair('CVE-X', cwe, 'https://example.invalid/repo', language, 'after', 'before')
-    status, finding, backend, artifact, _ = bridge.synthesize_one(
+    status, finding, backend, artifact, _ = bridge._synthesize_one(
         pair, work_dir=tmp_path / 'work', proposer=lambda *args: '',
         tier1b_complete=(lambda *args: reply) if tier else None,
     )

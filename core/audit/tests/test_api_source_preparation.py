@@ -145,7 +145,7 @@ def test_address_scan_streams_only_through_receipt_cap(tmp_path, excluded):
             yield line
 
     view = module_function_view(api, bindings={"iter_source_lines": rows})
-    receipts, capped, size_skipped = view.address_taken_occurrences(
+    receipts, capped, size_skipped = view._address_taken_occurrences(
         tmp_path, "reviewed", def_file=path.name, def_span=(1, excluded) if excluded else None,
     )
     assert receipts == [f"source.c:{i}" for i in range(excluded + 1, excluded + 6)]
@@ -155,7 +155,7 @@ def test_address_scan_streams_only_through_receipt_cap(tmp_path, excluded):
 
 def test_address_receipts_preserve_lf_coordinates_across_bare_cr(tmp_path):
     write_source(tmp_path, "/*" + "\r " * 30 + "*/\nvoid *p = reviewed;\n")
-    receipts, capped, size_skipped = api.address_taken_occurrences(tmp_path, "reviewed")
+    receipts, capped, size_skipped = api._address_taken_occurrences(tmp_path, "reviewed")
     assert receipts == ["source.c:2"]
     assert capped is False and size_skipped == 0
 
@@ -165,7 +165,7 @@ def test_oversize_and_site_refusal_flags_are_preserved(tmp_path):
     view = module_function_view(api, bindings={"_MAX_FILE_BYTES": 30})
     sites, report = view._scan_file_for_calls(path, "source.c", "reviewed")
     assert sites == [] and report["size_skipped"] is True
-    receipts, capped, size_skipped = view.address_taken_occurrences(tmp_path, "reviewed")
+    receipts, capped, size_skipped = view._address_taken_occurrences(tmp_path, "reviewed")
     assert receipts == [] and capped is False and size_skipped == 1
 
 

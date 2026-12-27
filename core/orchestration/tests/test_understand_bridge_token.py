@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from core.concepts.token_map import build_token_map, save_token_map
+from core.concepts.token_map import _build_token_map, _save_token_map
 from core.orchestration.understand_bridge import _merge_attack_surface
 
 FIXTURE = (
@@ -57,7 +57,7 @@ def _understand_dir(tmp_path: Path, with_map: bool) -> Path:
             {"entry": p.name, "file": f"web/{p.name}"}
             for p in sorted((FIXTURE / "web").glob("*.php"))
         ]
-        save_token_map(build_token_map(MODEL, entries, FIXTURE), u_dir)
+        _save_token_map(_build_token_map(MODEL, entries, FIXTURE), u_dir)
     return u_dir
 
 

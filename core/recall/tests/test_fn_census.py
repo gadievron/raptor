@@ -10,7 +10,7 @@ from core.recall.fn_census import (
     COVERAGE_NO_FINDINGS,
     UNCLASSIFIED,
     build_fn_census,
-    classify_fn_source,
+    _classify_fn_source,
     render_fn_census_markdown,
 )
 
@@ -34,21 +34,21 @@ String algorithm = benchmarkprops.getProperty("hashAlg1", "SHA512");
 
 class TestClassify:
     def test_collection_indirection(self):
-        primary, matched = classify_fn_source(_COLLECTION)
+        primary, matched = _classify_fn_source(_COLLECTION)
         assert primary == "collection_indirection"
         assert "collection_indirection" in matched
 
     def test_helper_class_source(self):
-        primary, _ = classify_fn_source(_HELPER)
+        primary, _ = _classify_fn_source(_HELPER)
         assert primary == "helper_class_source"
 
     def test_config_outranks_helper(self):
-        primary, matched = classify_fn_source(_CONFIG + _HELPER)
+        primary, matched = _classify_fn_source(_CONFIG + _HELPER)
         assert primary == "config_indirection"
         assert "helper_class_source" in matched
 
     def test_unmatched_is_unclassified(self):
-        primary, matched = classify_fn_source("int x = 1;\n")
+        primary, matched = _classify_fn_source("int x = 1;\n")
         assert primary == UNCLASSIFIED
         assert matched == []
 
@@ -56,7 +56,7 @@ class TestClassify:
         # URL decoding and encoder calls ride along most flows; they
         # must never be classified as the chain-breaking construct.
         text = 'java.net.URLDecoder.decode(v, "UTF-8");\nESAPI.encoder()'
-        primary, matched = classify_fn_source(text)
+        primary, matched = _classify_fn_source(text)
         assert primary == UNCLASSIFIED
         assert matched == []
 

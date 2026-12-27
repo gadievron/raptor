@@ -173,7 +173,7 @@ _CLASSIFIERS = [
 ]
 
 
-def classify_condition(
+def _classify_condition(
     condition_text: str,
     language: str | None = None,
 ) -> str:
@@ -202,4 +202,4 @@ def classify_conditions_batch(
     language: str | None = None,
 ) -> list:
     """Classify a batch of condition texts. Returns parallel list of categories."""
-    return [classify_condition(c, language) for c in conditions]
+    return [_classify_condition(c, language) for c in conditions]

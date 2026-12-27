@@ -30,6 +30,7 @@ def _gaps(checklist, out):
     return {g['name'] for g in compute_gaps(checklist, list(load_records(out)), out_dir=out)}
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_qualified_cli_marks_and_withdrawals_target_one_declaration(tmp_path):
     target, out, checklist = _build(tmp_path)
     assert {'a::LIMIT', 'b::LIMIT', 'a::Api', 'b::Api'} <= _gaps(checklist, out)
@@ -49,6 +50,7 @@ def test_qualified_cli_marks_and_withdrawals_target_one_declaration(tmp_path):
     assert 'a::Api' in _gaps(changed, out)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_ambiguous_legacy_marks_never_choose_last_source_span(tmp_path):
     _, out, checklist = _build(tmp_path)
     for file in checklist['files']:
@@ -64,6 +66,7 @@ def test_ambiguous_legacy_marks_never_choose_last_source_span(tmp_path):
     assert not load_entries(out, fresh=True)
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_rebuild_upgrades_old_extraction_even_when_source_is_unchanged(tmp_path):
     target, out, checklist = _build(tmp_path)
     checklist['parse_fingerprint'] = checklist['parse_fingerprint'].replace('|declarations-v2', '')

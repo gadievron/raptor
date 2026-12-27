@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.dataflow.finding_diff import diff_sarif_data
+from core.dataflow.finding_diff import _diff_sarif_data
 
 
 def _document(invocation):
@@ -16,7 +16,7 @@ def test_diff_run_status_refuses_incomplete_analysis():
         {"executionSuccessful": True, "toolExecutionNotifications": [{"level": "warning"}]},
         {"toolExecutionNotifications": [{"properties": {"coverage_limitation": "review_candidates"}}]},
     ):
-        assert diff_sarif_data(legacy, _document(invocation)).suppression_rate == 0
+        assert _diff_sarif_data(legacy, _document(invocation)).suppression_rate == 0
     for invocation in (
         {"executionSuccessful": False},
         {"executionSuccessful": "true"},
@@ -26,4 +26,4 @@ def test_diff_run_status_refuses_incomplete_analysis():
         incomplete = _document(invocation)
         for baseline, augmented in ((legacy, incomplete), (incomplete, legacy)):
             with pytest.raises(ValueError, match="incomplete SARIF run"):
-                diff_sarif_data(baseline, augmented)
+                _diff_sarif_data(baseline, augmented)

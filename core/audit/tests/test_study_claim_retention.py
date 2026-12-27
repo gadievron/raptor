@@ -127,6 +127,7 @@ def _assert_prior_assessment_history_snapshot(case, selected):
     return canonical, entry
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_model_clean_after_study_cannot_erase_prior_claims(study_case):
     case = study_case
     case["prior"].status = "finding"
@@ -142,6 +143,7 @@ def test_model_clean_after_study_cannot_erase_prior_claims(study_case):
 
 
 @pytest.mark.parametrize("fault", ["missing_secondary", "other_claim", "wrong_occurrence", "stale_source", "forged_dictionary"])
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_partial_or_misbound_refutation_cannot_withdraw_prior(study_case, fault):
     from dataclasses import replace
 
@@ -164,6 +166,7 @@ def test_partial_or_misbound_refutation_cannot_withdraw_prior(study_case, fault)
     assert _diagnostic(case)["reason"] == "prior_claims_lack_scoped_refutation"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_complete_current_refutations_can_withdraw_unconfirmed_concerns(study_case):
     case = study_case
     candidate = _candidate(claim_refutations=_refutations(case))
@@ -175,6 +178,7 @@ def test_complete_current_refutations_can_withdraw_unconfirmed_concerns(study_ca
     assert not [e for e in load_audit_log(case["config"].out_dir) if e.get("action") == "study_reassessment"]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_negative_checks_do_not_erase_conflicting_confirmation(study_case):
     case = study_case
     case["prior"].evidence_tool = "frida:sanitizer-crash"
@@ -186,6 +190,7 @@ def test_negative_checks_do_not_erase_conflicting_confirmation(study_case):
     assert event["prior_evidence_tool"] == "frida:sanitizer-crash"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_detection_grade_frida_prior_cannot_hold_claims(study_case):
     # Negative twin of the conflicting-confirmation test above: a bare
     # frida:runtime receipt is a detection-role presence observation,
@@ -797,6 +802,7 @@ def test_same_label_distinct_material_survives_candidate_journal(study_case):
     assert case['result'].total_cost_usd == pytest.approx(0.7)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("drift", ["none", "before_review", "during_review"])
 def test_source_dependency_drift_refuses_continuation_publication(study_case, drift):
     from core.audit.llm_review import make_review_fn

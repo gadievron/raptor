@@ -21,8 +21,8 @@ from core.audit.adversarial_refute import (
     VERDICT_NEEDS_EVIDENCE,
     VERDICT_REFUTED,
     VERDICT_STANDS,
-    build_refutation_prompt,
-    parse_refutation,
+    _build_refutation_prompt,
+    _parse_refutation,
     pick_refuter_model,
     run_refutation,
 )
@@ -99,7 +99,7 @@ def _result(*outcomes: ReviewOutcome) -> OrchestratorResult:
 
 class TestPromptConstruction:
     def test_prompt_is_enveloped(self):
-        user, system = build_refutation_prompt(
+        user, system = _build_refutation_prompt(
             "src/a.c", "f",
             "integer overflow in outlen",
             "prior detail", "int f(void) { return 0; }",
@@ -116,7 +116,7 @@ class TestPromptConstruction:
         assert '<slot name="function" trust="untrusted">' in user
 
     def test_prompt_carries_source_block(self):
-        user, _ = build_refutation_prompt(
+        user, _ = _build_refutation_prompt(
             "src/a.c", "f", "h", "b", "unique_source_marker_123",
         )
         assert "unique_source_marker_123" in user
@@ -126,25 +126,25 @@ class TestParseRefutation:
     def test_valid_verdicts(self):
         for verdict in (VERDICT_REFUTED, VERDICT_STANDS,
                         VERDICT_NEEDS_EVIDENCE):
-            parsed = parse_refutation({
+            parsed = _parse_refutation({
                 "verdict": verdict, "counter_argument": "because",
             })
             assert parsed is not None
             assert parsed.verdict == verdict
 
     def test_unknown_verdict_rejected(self):
-        assert parse_refutation({"verdict": "maybe",
+        assert _parse_refutation({"verdict": "maybe",
                                  "counter_argument": "x"}) is None
 
     def test_refuted_without_argument_rejected(self):
         """A refutation with no argument and no named mechanism must
         never demote anything."""
-        assert parse_refutation({"verdict": "refuted",
+        assert _parse_refutation({"verdict": "refuted",
                                  "counter_argument": ""}) is None
 
     def test_non_dict_rejected(self):
-        assert parse_refutation("refuted") is None
-        assert parse_refutation(None) is None
+        assert _parse_refutation("refuted") is None
+        assert _parse_refutation(None) is None
 
 
 class TestPickRefuterModel:
@@ -457,3 +457,6 @@ class TestMultiModelRefutation:
                "source": "int f() {}"}
         outcome = _multi_pass_review(review_fn, ctx, config, passes=1)
         assert outcome.status == "finding"
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

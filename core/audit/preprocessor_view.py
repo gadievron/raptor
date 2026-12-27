@@ -61,7 +61,7 @@ from core.source import (
     ReadBudgetExceededError, read_bytes_gated, read_text_capped, open_regular,
 )
 
-from ._util import safe_join
+from ._util import _safe_join
 from .compiler_sweep import _derive_include_dirs, _cached_include_dirs
 from .run_memo import BoundedMemo
 from core.security.env_sanitisation import safe_subprocess_env
@@ -499,7 +499,7 @@ def expand_translation_unit(
     """
     deadline = monotonic() + min(timeout, _PREPROCESS_TIMEOUT_S)
     target_path = Path(target_path)
-    full_path = safe_join(target_path, file_path)
+    full_path = _safe_join(target_path, file_path)
     if full_path is None:
         return _degraded(file_path, f"path escapes target: {file_path}")
     if not full_path.is_file():
@@ -742,7 +742,7 @@ def recover_macro_defined_functions(
 
     def _original_text(rel: str) -> str:
         if rel not in original_cache:
-            resolved = safe_join(target_path, rel)
+            resolved = _safe_join(target_path, rel)
             got = (
                 read_text_capped(resolved)
                 if resolved is not None else None
@@ -870,7 +870,7 @@ def augment_checklist_with_macro_functions(
             continue
         if Path(path).suffix not in tu_suffixes:
             continue
-        resolved = safe_join(target_path, path)
+        resolved = _safe_join(target_path, path)
         if resolved is None:
             continue
         got = read_text_capped(resolved)

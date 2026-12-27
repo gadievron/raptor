@@ -180,7 +180,9 @@ def test_extract_proposal_includes_fix_diff(monkeypatch, tmp_path: Path):
     sarif = tmp_path / "a.sarif"
     sarif.write_text(json.dumps({"runs": [{"results": [{"locations": [
         {"physicalLocation": {"artifactLocation": {"uri": "a.py"}, "region": {"startLine": 1}}}]}]}]}))
-    proposal, _, _ = cvefix_bridge._extract_proposal(sarif, repo, _pair(cwe="CWE-78"))
+    proposal_result = cvefix_bridge._extract_proposal(sarif, repo, _pair(cwe="CWE-78"))
+    assert proposal_result is not None
+    proposal, _, _ = proposal_result
     assert "fix diff" in proposal.source_context and "+ if safe(x)" in proposal.source_context
 
 
@@ -203,8 +205,10 @@ def test_extract_proposal_includes_other_fix_files(monkeypatch, tmp_path: Path):
     sarif.write_text(json.dumps({"runs": [{"results": [{"locations": [{"physicalLocation":
         {"artifactLocation": {"uri": "mock-object-storage.ts"},
          "region": {"startLine": 1}}}]}]}]}))
-    proposal, _, _ = cvefix_bridge._extract_proposal(
+    proposal_result = cvefix_bridge._extract_proposal(
         sarif, repo, _pair(cwe="CWE-918", lang="TypeScript"))
+    assert proposal_result is not None
+    proposal, _, _ = proposal_result
     assert "other fix-touched files" in proposal.source_context
     assert "isResolvingToUnicastOnly" in proposal.source_context
     assert "server/helpers/dns.ts" in proposal.source_context
@@ -444,18 +448,18 @@ def test_synthesize_one_build_mode_from_status(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_bridge, "run_synthesis_loop",
                         lambda *a, **k: SynthResult(query_ql="q", after_count=0, before_count=1))
     jv = _pair(lang="Java", fix="fj")
-    cvefix_bridge.synthesize_one(jv, work_dir=tmp_path / "w1", proposer=lambda *a: "", status="ok")
+    cvefix_bridge._synthesize_one(jv, work_dir=tmp_path / "w1", proposer=lambda *a: "", status="ok")
     assert seen["mode"] == "none"                      # buildless-found Java
-    cvefix_bridge.synthesize_one(jv, work_dir=tmp_path / "w2", proposer=lambda *a: "", status="ok_built")
+    cvefix_bridge._synthesize_one(jv, work_dir=tmp_path / "w2", proposer=lambda *a: "", status="ok_built")
     assert seen["mode"] == "autobuild"                 # autobuild-found Java -> rebuild same way
-    cvefix_bridge.synthesize_one(_pair(lang="Python"), work_dir=tmp_path / "w3",
+    cvefix_bridge._synthesize_one(_pair(lang="Python"), work_dir=tmp_path / "w3",
                                  proposer=lambda *a: "", status="ok")
     assert seen["mode"] is None                        # source lang
     # Autobuild-only language: no buildless extractor exists, the DB
     # create executes the repo's build — mode must be declared
     # autobuild so _build_db takes its fail-closed sandboxed route
     # (mode=None would run the untrusted build unsandboxed).
-    cvefix_bridge.synthesize_one(_pair(lang="Go", fix="fg"), work_dir=tmp_path / "w4",
+    cvefix_bridge._synthesize_one(_pair(lang="Go", fix="fg"), work_dir=tmp_path / "w4",
                                  proposer=lambda *a: "", status="ok")
     assert seen["mode"] == "autobuild"
 
@@ -469,7 +473,7 @@ def test_synthesize_one_happy_path_returns_sound_query(monkeypatch, tmp_path: Pa
     monkeypatch.setattr(cvefix_bridge, "_extract_proposal", lambda *a, **k: (prop, "a.py", 3))
     monkeypatch.setattr(cvefix_bridge, "run_synthesis_loop",
                         lambda *a, **k: SynthResult(query_ql="SOUND_QL", after_count=0, before_count=1))
-    status, fid, backend, sq, _detail = cvefix_bridge.synthesize_one(
+    status, fid, backend, sq, _detail = cvefix_bridge._synthesize_one(
         _pair(), work_dir=tmp_path / "w", proposer=lambda *a: "")
     assert status == "sound" and fid == "CVE-X:CWE-89:a.py:3"
     assert backend == "codeql" and sq == "SOUND_QL"
@@ -477,7 +481,7 @@ def test_synthesize_one_happy_path_returns_sound_query(monkeypatch, tmp_path: Pa
 
 def test_synthesize_one_fetch_fail(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cvefix_walk, "_fetch_pair", lambda *a, **k: False)
-    assert cvefix_bridge.synthesize_one(_pair(), work_dir=tmp_path / "w",
+    assert cvefix_bridge._synthesize_one(_pair(), work_dir=tmp_path / "w",
                                         proposer=lambda *a: "") == ("fetch_fail", None, "", None, "")
 
 
@@ -511,8 +515,8 @@ def test_synthesize_from_results_aggregates_persists_resumes(monkeypatch, tmp_pa
         calls.append(pair.fix_hash)
         return outcomes[pair.fix_hash]
 
-    monkeypatch.setattr(cvefix_bridge, "synthesize_one", fake)
-    report = cvefix_bridge.synthesize_from_results(
+    monkeypatch.setattr(cvefix_bridge, "_synthesize_one", fake)
+    report = cvefix_bridge._synthesize_from_results(
         results, synth_db=synth, work_dir=tmp_path / "w", proposer=lambda *a: "", log=lambda *a: None)
     assert sorted(calls) == ["f1", "f2", "f3"]                 # f4 excluded (after==0)
     assert report.total == 2 and report.sound == 1 and report.not_sound == 1
@@ -529,7 +533,7 @@ def test_synthesize_from_results_aggregates_persists_resumes(monkeypatch, tmp_pa
 
     # resume: re-run reprocesses nothing
     calls.clear()
-    cvefix_bridge.synthesize_from_results(
+    cvefix_bridge._synthesize_from_results(
         results, synth_db=synth, work_dir=tmp_path / "w", proposer=lambda *a: "", log=lambda *a: None)
     assert calls == []
 
@@ -543,8 +547,8 @@ def test_synthesize_from_results_crash_isolation(monkeypatch, tmp_path: Path):
             raise RuntimeError("codeql exploded")
         return ("sound", pair.fix_hash + ":id", "codeql", "QL", "")
 
-    monkeypatch.setattr(cvefix_bridge, "synthesize_one", boom)
-    report = cvefix_bridge.synthesize_from_results(
+    monkeypatch.setattr(cvefix_bridge, "_synthesize_one", boom)
+    report = cvefix_bridge._synthesize_from_results(
         results, synth_db=synth, work_dir=tmp_path / "w", proposer=lambda *a: "", log=lambda *a: None)
     # f2 crashed -> recorded as error (excluded), f1+f3 still synthesized
     assert report.sound == 2
@@ -557,10 +561,14 @@ def test_synthesize_from_results_crash_isolation(monkeypatch, tmp_path: Path):
 def test_synthesize_from_results_newest_first_order(monkeypatch, tmp_path: Path):
     results, synth = tmp_path / "r.db", tmp_path / "s.db"
     _results_db(results)
-    calls = []
-    monkeypatch.setattr(cvefix_bridge, "synthesize_one",
-                        lambda pair, **kw: calls.append(pair.cve_id) or ("not_sound", "id", "codeql", None, ""))
-    cvefix_bridge.synthesize_from_results(
+    calls: list[str] = []
+
+    def record_pair(pair: CveFixPair, **kwargs: object) -> tuple[str, str, str, None, str]:
+        calls.append(pair.cve_id)
+        return ("not_sound", "id", "codeql", None, "")
+
+    monkeypatch.setattr(cvefix_bridge, "_synthesize_one", record_pair)
+    cvefix_bridge._synthesize_from_results(
         results, synth_db=synth, work_dir=tmp_path / "w", proposer=lambda *a: "",
         newest_first=True, log=lambda *a: None)
     assert calls == ["CVE-f3", "CVE-f2", "CVE-f1"]             # cve_id DESC (f4 excluded: after==0)
@@ -599,14 +607,15 @@ def test_synthesize_one_tier0_short_circuits_sound(monkeypatch, tmp_path: Path):
     """Tier 0 SOUND -> backend=smt, artifact in barrier_query, no before-DB
     build (the whole point of the free first-pass)."""
     from core.dataflow.smt_barrier import Tier0Result, Tier0Status, ValidatorSpec
-    spec = ValidatorSpec("charset", "x", "A-Za-z0-9", "if not re.match(...)", 0)
+    spec = ValidatorSpec(kind="charset", var_name="x", charset="A-Za-z0-9",
+                         source_line="if not re.match(...)")
     t0 = Tier0Result(
         Tier0Status.SOUND, "UNSAT: no string in [A-Za-z0-9]+ can contain '/'",
         spec=spec, artifact="smt:charset:[A-Za-z0-9]+@app.py:3",
         extras={"validator_line": 3, "var_name": "x"})
     builds, _ = _tier0_setup(monkeypatch, tier0_result=t0)
     pair = _pair(cwe="CWE-22")
-    status, _fid, backend, bq, detail = cvefix_bridge.synthesize_one(
+    status, _fid, backend, bq, detail = cvefix_bridge._synthesize_one(
         pair, work_dir=tmp_path / "w", proposer=lambda *a: "RAISES_IF_CALLED")
     assert status == "sound"
     assert backend == "smt"
@@ -621,7 +630,7 @@ def test_synthesize_one_tier0_not_applicable_falls_through(monkeypatch, tmp_path
                      "no recognised charset/regex validator in fix diff")
     builds, _ = _tier0_setup(monkeypatch, tier0_result=t0)
     pair = _pair(cwe="CWE-22")
-    status, _fid, backend, bq, _detail = cvefix_bridge.synthesize_one(
+    status, _fid, backend, bq, _detail = cvefix_bridge._synthesize_one(
         pair, work_dir=tmp_path / "w", proposer=lambda *a: "")
     assert status == "sound" and backend == "codeql" and bq == "TIER2_QL"
     # Tier 0 fell through -> before-DB WAS built
@@ -630,14 +639,15 @@ def test_synthesize_one_tier0_not_applicable_falls_through(monkeypatch, tmp_path
 
 def test_synthesize_one_tier0_declined_falls_through(monkeypatch, tmp_path: Path):
     from core.dataflow.smt_barrier import Tier0Result, Tier0Status, ValidatorSpec
-    spec = ValidatorSpec("charset", "x", "A-Za-z0-9_./", "if not...", 0)
+    spec = ValidatorSpec(kind="charset", var_name="x", charset="A-Za-z0-9_./",
+                         source_line="if not...")
     t0 = Tier0Result(
         Tier0Status.DECLINED,
         "SAT: input '/' passes [A-Za-z0-9_./]+ yet still carries pathtrav danger",
         spec=spec, counterexample="/")
     builds, _ = _tier0_setup(monkeypatch, tier0_result=t0)
     pair = _pair(cwe="CWE-22")
-    status, _fid, backend, bq, _detail = cvefix_bridge.synthesize_one(
+    status, _fid, backend, bq, _detail = cvefix_bridge._synthesize_one(
         pair, work_dir=tmp_path / "w", proposer=lambda *a: "")
     assert status == "sound" and backend == "codeql" and bq == "TIER2_QL"
     assert builds == [pair.fix_hash, pair.parent_hash]
@@ -651,7 +661,7 @@ def test_synthesize_one_tier0_unavailable_falls_through(monkeypatch, tmp_path: P
     # short-circuits before try_tier0 is consulted.
     builds, _ = _tier0_setup(monkeypatch, tier0_result=None)
     pair = _pair(cwe="CWE-22")
-    status, _fid, backend, bq, _detail = cvefix_bridge.synthesize_one(
+    status, _fid, backend, bq, _detail = cvefix_bridge._synthesize_one(
         pair, work_dir=tmp_path / "w", proposer=lambda *a: "")
     assert status == "sound" and backend == "codeql" and bq == "TIER2_QL"
     assert builds == [pair.fix_hash, pair.parent_hash]
@@ -669,7 +679,7 @@ def test_synthesize_one_tier0_skipped_when_no_diff(monkeypatch, tmp_path: Path):
                                      "reasoning": "should not be used"})())
     monkeypatch.setattr(cvefix_bridge, "_git_diff", lambda *a, **k: "")
     pair = _pair(cwe="CWE-22")
-    status, _fid, backend, bq, _detail = cvefix_bridge.synthesize_one(
+    status, _fid, backend, bq, _detail = cvefix_bridge._synthesize_one(
         pair, work_dir=tmp_path / "w", proposer=lambda *a: "")
     assert status == "sound" and backend == "codeql" and bq == "TIER2_QL"
     assert builds == [pair.fix_hash, pair.parent_hash]
@@ -694,11 +704,11 @@ def test_max_refine_attempts_threads_through_to_run_synthesis_loop(monkeypatch, 
 
     monkeypatch.setattr(cvefix_bridge, "run_synthesis_loop", fake_loop)
 
-    cvefix_bridge.synthesize_one(_pair(), work_dir=tmp_path / "w0",
+    cvefix_bridge._synthesize_one(_pair(), work_dir=tmp_path / "w0",
                                  proposer=lambda *a: "")
     assert seen["max_refine_attempts"] == 0                # default
 
-    cvefix_bridge.synthesize_one(_pair(), work_dir=tmp_path / "w2",
+    cvefix_bridge._synthesize_one(_pair(), work_dir=tmp_path / "w2",
                                  proposer=lambda *a: "", max_refine_attempts=2)
     assert seen["max_refine_attempts"] == 2
 

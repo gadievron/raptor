@@ -10,7 +10,9 @@ _MAX_NATIVE_WIDTH = (1 << 32) - 1
 
 def require_width(width: Any, *, argument: str = "width") -> int:
     """Require an exact positive width representable by the native API."""
-    if type(width) is not int or width <= 0:
+    if type(width) is not int:
+        raise ValueError(f"{argument} must be positive and an integer")
+    if width <= 0:
         raise ValueError(f"{argument} must be positive and an integer, got {width!r}")
     if width > _MAX_NATIVE_WIDTH:
         raise ValueError(f"{argument} exceeds the native unsigned 32-bit width limit")

@@ -7,6 +7,59 @@ This checks the whole selected definition, not just code before the site.
 
 _MAX_NODES = 2048
 _COROUTINE_NODES = frozenset({'co_await_expression', 'co_yield_expression', 'co_return_statement', 'co_yield_statement'})
+_C_BUILTIN_TYPE_WORDS = frozenset({'signed', 'unsigned', 'short', 'int', 'long', 'char', '_Bool'})
+
+
+def builtin_type_context_known(function, data, language):
+    """Decline visible C macros that can change parsed builtin type words.
+
+    Inspect real type nodes, including body declarations, before a caller
+    masks the surrounding source. Conditional definitions remain unresolved;
+    this does not expand macros, restore context after undef, or inspect
+    headers. Function-like definitions are conservatively unresolved too.
+    """
+    if language != 'c':
+        return True
+    words = set()
+    pending = [function]
+    visited = 0
+    while pending:
+        visited += 1
+        if visited > _MAX_NODES:
+            return False
+        node = pending.pop()
+        if node.type in {'primitive_type', 'type_identifier'}:
+            spelling = data[node.start_byte:node.end_byte].decode('utf-8')
+            if spelling in _C_BUILTIN_TYPE_WORDS:
+                words.add(spelling)
+        elif node.type == 'sized_type_specifier':
+            # Keyword children avoid treating comment contents as type words.
+            words.update(child.type for child in node.children
+                         if child.type in _C_BUILTIN_TYPE_WORDS)
+        pending.extend(node.named_children)
+    if not words:
+        return True
+    root = function
+    while root.parent is not None:
+        visited += 1
+        if visited > _MAX_NODES:
+            return False
+        root = root.parent
+    pending = [root]
+    while pending:
+        visited += 1
+        if visited > _MAX_NODES:
+            return False
+        node = pending.pop()
+        if node.start_byte >= function.start_byte:
+            continue
+        if node.type in {'preproc_def', 'preproc_function_def'}:
+            name = node.child_by_field_name('name')
+            if name is not None and data[name.start_byte:name.end_byte].decode('utf-8') in words:
+                return False
+        pending.extend(child for child in node.named_children
+                       if child.start_byte < function.start_byte)
+    return True
 
 
 def ordinary_function_frame(function, data, language):
@@ -19,6 +72,8 @@ def ordinary_function_frame(function, data, language):
     parameters: their types can contain evaluated size expressions. Literal
     extents and ordinary array-to-pointer adjustment need no entry effects.
     """
+    if not builtin_type_context_known(function, data, language):
+        return False
     body = function.child_by_field_name('body')
     result_type = function.child_by_field_name('type')
     declarator = function.child_by_field_name('declarator')

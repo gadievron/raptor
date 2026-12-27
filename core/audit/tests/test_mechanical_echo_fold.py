@@ -49,6 +49,110 @@ def _isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_echo_journal_metadata(
+    _isolated_key, _isolated_mac_keys, _isolated_scorecard_sidecar,
+    _reset_llm_egress_state, monkeypatch, tmp_path, tmp_path_factory, request,
+):
+    """Lifetime-isolation support only; not proof of usable ancestor policy."""
+    import os
+    import sys
+
+    if sys.platform != "linux":
+        yield
+        return
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before inherited mutexes or context state.
+    owner_identity = mac_key._parent_owner_state()
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+
+    mac_key._normal_denial_process()
+    assert mac_key._parent_owner_identity_matches(owner_identity)
+
+    # Both original XDG fixtures completed; capture only their owned paths.
+    from pathlib import Path
+    raw_xdg = os.environ.get("XDG_DATA_HOME")
+    assert type(raw_xdg) is str and raw_xdg.startswith("/")
+    data_home = Path(raw_xdg)
+    if data_home != tmp_path / "xdg":
+        base = tmp_path_factory.getbasetemp()
+        assert data_home.parent in (base, base / "isolated-state")
+        assert data_home.name.startswith("xdg-data")
+        import stat
+        info = os.stat(data_home, follow_symlinks=False)
+        assert stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+        assert stat.S_IMODE(info.st_mode) & 0o077 == 0
+    expected_key_path = data_home / "raptor" / "journal-mac.key"
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert mac_key._parent_owner_identity_matches(owner_identity)
+        assert os.environ.get("XDG_DATA_HOME") == raw_xdg
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None
+        assert native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    mac_key._normal_denial_process()
+    assert mac_key._parent_owner_identity_matches(owner_identity)
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Dirty, launched or foreign state is never repaired by this fixture.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+
+
 def _write_target(tmp_path):
     target = tmp_path / "target"
     target.mkdir(exist_ok=True)
@@ -126,6 +230,7 @@ def _gap_keys(gaps):
 class TestPlainPerRunFold:
     """The reuse-DISABLED resume path (gaps: plain covered.update)."""
 
+    @pytest.mark.usefixtures("_owned_echo_journal_metadata")
     @pytest.mark.parametrize("shape", sorted(_MECH_SHAPES))
     def test_echo_row_does_not_suppress_gap(self, tmp_path, shape):
         target = _write_target(tmp_path)
@@ -133,12 +238,14 @@ class TestPlainPerRunFold:
         gaps = compute_gaps(_checklist(target), [], out_dir=run_dir)
         assert "auth.c:check_pw" in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_echo_journal_metadata")
     def test_genuine_review_row_still_suppresses(self, tmp_path):
         target = _write_target(tmp_path)
         run_dir = _run_dir(tmp_path, _entry(target))
         gaps = compute_gaps(_checklist(target), [], out_dir=run_dir)
         assert "auth.c:check_pw" not in _gap_keys(gaps)
 
+    @pytest.mark.usefixtures("_owned_echo_journal_metadata")
     @pytest.mark.parametrize("shape", sorted(_MECH_SHAPES))
     def test_echo_beside_genuine_review_keeps_suppression(
             self, tmp_path, shape):
@@ -153,6 +260,7 @@ class TestPlainPerRunFold:
 class TestOwnRunReuseFold:
     """The same-run resume verified fold."""
 
+    @pytest.mark.usefixtures("_owned_echo_journal_metadata")
     @pytest.mark.parametrize("shape", sorted(_MECH_SHAPES))
     def test_echo_row_neither_credits_nor_imports(self, tmp_path, shape):
         target = _write_target(tmp_path)
@@ -212,6 +320,7 @@ class TestVerifiedFoldRoutes:
         assert covered == set()
         assert sink == {}
 
+    @pytest.mark.usefixtures("_owned_echo_journal_metadata")
     def test_genuine_row_routes_unchanged(self, tmp_path):
         # A STAMPED genuine row keeps fold credit — the echo screen
         # must not widen into a review-row screen. (Verdict-reuse for

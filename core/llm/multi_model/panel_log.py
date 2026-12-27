@@ -112,7 +112,7 @@ def _extract_records_from_finding(
     return records
 
 
-def load_from_orchestrated_report(
+def _load_from_orchestrated_report(
     path: Path, *,
     decision_class_prefix: str = DEFAULT_DECISION_CLASS_PREFIX,
 ) -> list[PanelRecord]:
@@ -160,7 +160,7 @@ def load_from_paths(
     """
     out: list[PanelRecord] = []
     for p in paths:
-        out.extend(load_from_orchestrated_report(
+        out.extend(_load_from_orchestrated_report(
             p, decision_class_prefix=decision_class_prefix,
         ))
     return out
@@ -232,6 +232,5 @@ __all__ = [
     "distinct_models",
     "group_by_decision_class",
     "group_by_finding",
-    "load_from_orchestrated_report",
     "load_from_paths",
 ]

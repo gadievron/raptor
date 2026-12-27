@@ -121,7 +121,7 @@ def test_expired_restricted_tree_is_reclaimed(tmp_path, monkeypatch, mode, kind)
         elif kind == "failed-run":
             removed = tmp_reaper.reap_stale_runs(tmp_path)
         elif kind == "dead-pid":
-            removed = tmp_reaper.reap_dead_pid_dirs(tmp_path, "pytest-")
+            removed = tmp_reaper._reap_dead_pid_dirs_guarded(tmp_path, "pytest-")
         elif kind == "dead-owner":
             removed = tmp_ownership.sweep_dead_owner_dirs("raptor-owned-")
         else:

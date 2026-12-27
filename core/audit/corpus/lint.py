@@ -142,7 +142,7 @@ def _name_re(name: str) -> re.Pattern:
 # Label loading (per-file error collection)
 # -------------------------------------------------------------------
 
-def collect_label_files(paths: Sequence[Path]) -> list[Path]:
+def _collect_label_files(paths: Sequence[Path]) -> list[Path]:
     """Expand *paths* (files or directories) into label files."""
     files: list[Path] = []
     for p in paths:
@@ -153,7 +153,7 @@ def collect_label_files(paths: Sequence[Path]) -> list[Path]:
     return files
 
 
-def load_labels(
+def _load_labels(
     files: Sequence[Path],
 ) -> tuple[list[tuple[Path, FunctionLabel]], list[str]]:
     """Load labels, collecting per-file errors instead of raising.
@@ -189,7 +189,7 @@ def load_labels(
     return loaded, errors
 
 
-def schema_check(pairs: Sequence[tuple[Path, FunctionLabel]]) -> list[str]:
+def _schema_check(pairs: Sequence[tuple[Path, FunctionLabel]]) -> list[str]:
     """Field sanity beyond what the dataclass validators enforce."""
     errors: list[str] = []
     for path, label in pairs:
@@ -237,7 +237,7 @@ def schema_check(pairs: Sequence[tuple[Path, FunctionLabel]]) -> list[str]:
 _VULNERABLE_STATUSES = POSITIVE_STATUSES
 
 
-def provenance_check(
+def _provenance_check(
     pairs: Sequence[tuple[Path, FunctionLabel]],
 ) -> list[str]:
     """WARNINGS (never failures) for vulnerable-class labels that
@@ -269,7 +269,7 @@ def provenance_check(
     return warnings
 
 
-def expected_rule_hits_check(
+def _expected_rule_hits_check(
     pairs: Sequence[tuple[Path, FunctionLabel]],
 ) -> list[str]:
     """Dangling ``expected_rule_hits`` staleness check.
@@ -350,7 +350,7 @@ def _checkout_matches(repo: Path, sha: str) -> bool:
     return bool(resolved) and resolved == head
 
 
-def resolve_trees(
+def _resolve_trees(
     labels: Sequence[FunctionLabel],
     *,
     fixtures_dir: Path = FIXTURES_DIR,
@@ -603,7 +603,7 @@ def _check_span(
     )
 
 
-def verify_pin(
+def _verify_pin(
     label: FunctionLabel,
     tree: Path,
     *,
@@ -658,7 +658,7 @@ def verify_pins(
 ) -> list[PinCheck]:
     """Verify every label's pin.  Order matches *pairs*."""
     labels = [label for _, label in pairs]
-    trees = resolve_trees(
+    trees = _resolve_trees(
         labels,
         fixtures_dir=fixtures_dir,
         cache_dir=cache_dir,
@@ -682,7 +682,7 @@ def verify_pins(
                     detail=detail,
                 ))
             continue
-        checks.append(verify_pin(
+        checks.append(_verify_pin(
             label, tree, path=path, tree_search=tree_search,
         ))
     return checks
@@ -692,7 +692,7 @@ def verify_pins(
 # Stamping
 # -------------------------------------------------------------------
 
-def stamp_labels(checks: Sequence[PinCheck]) -> list[Path]:
+def _stamp_labels(checks: Sequence[PinCheck]) -> list[Path]:
     """Backfill ``span_sha`` into label files whose pin verified ok.
 
     Atomic rewrite (tempfile + rename) preserving key order; the hash
@@ -733,7 +733,7 @@ def stamp_labels(checks: Sequence[PinCheck]) -> list[Path]:
 # Reporting
 # -------------------------------------------------------------------
 
-def pin_census(checks: Sequence[PinCheck]) -> dict[str, int]:
+def _pin_census(checks: Sequence[PinCheck]) -> dict[str, int]:
     census = {
         PIN_OK: 0, PIN_RELOCATABLE: 0, PIN_MISSING: 0, PIN_NO_FIXTURE: 0,
         PIN_UNVERIFIABLE: 0,
@@ -750,7 +750,7 @@ def format_pin_report(checks: Sequence[PinCheck]) -> str:
         if check.detail:
             line += f" — {check.detail}"
         lines.append(line)
-    census = pin_census(checks)
+    census = _pin_census(checks)
     lines.append(
         f"Pin census: {census[PIN_OK]} ok, "
         f"{census[PIN_RELOCATABLE]} relocatable, "
@@ -832,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"lint: path not found: {p}", file=sys.stderr)
             return EXIT_INFRA
 
-    files = collect_label_files(paths)
+    files = _collect_label_files(paths)
     if not files:
         # The public repository ships the directory, while labels stay local.
         if (len(paths) == 1 and paths[0].resolve() == LABELS_DIR.resolve()
@@ -842,12 +842,12 @@ def main(argv: list[str] | None = None) -> int:
         print("lint: no .label.json files found", file=sys.stderr)
         return EXIT_INFRA
 
-    pairs, schema_errors = load_labels(files)
-    schema_errors.extend(schema_check(pairs))
-    schema_errors.extend(expected_rule_hits_check(pairs))
+    pairs, schema_errors = _load_labels(files)
+    schema_errors.extend(_schema_check(pairs))
+    schema_errors.extend(_expected_rule_hits_check(pairs))
 
     print(f"Loaded {len(pairs)} label(s) from {len(files)} file(s)")
-    for w in provenance_check(pairs):
+    for w in _provenance_check(pairs):
         print(f"WARNING: {w}")
     if schema_errors:
         print(f"{len(schema_errors)} schema error(s):", file=sys.stderr)
@@ -874,12 +874,12 @@ def main(argv: list[str] | None = None) -> int:
     print(format_pin_report(checks))
 
     if args.stamp:
-        stamped = stamp_labels(checks)
+        stamped = _stamp_labels(checks)
         for p in stamped:
             print(f"  stamped span_sha: {p}")
         print(f"Stamped {len(stamped)} label file(s)")
 
-    census = pin_census(checks)
+    census = _pin_census(checks)
     failures = (census[PIN_RELOCATABLE] + census[PIN_MISSING]
                 + census[PIN_UNVERIFIABLE])
     if args.require_fixtures:

@@ -32,7 +32,7 @@ def probe_view(probe, *, splitter=None, header=None, rows=None):
             return SimpleNamespace(split_lines=splitter)
         return builtins.__import__(name, globals, locals, fromlist, level)
 
-    bindings = {"_check_integer_narrowing_go": lambda lines: smt.IntegerNarrowingResult(reasoning="go selected")}
+    bindings = {"_check_integer_narrowing_go": lambda lines, *, origin_context=None: smt.IntegerNarrowingResult(reasoning="go selected")}
     if header is not None:
         bindings["_SMT_GO_DECL_RE"] = header
     if rows is not None:

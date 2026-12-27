@@ -16,7 +16,7 @@ from core.concepts.lang_resolve import (
     STUDY_SUFFIXES,
     extract_question_identifiers,
     identifier_tail,
-    is_study_supported_path,
+    _is_study_supported_path,
     language_for_path,
     resolve_concept_docs,
     resolve_identifiers,
@@ -43,22 +43,22 @@ class TestLanguageSupport:
         assert language_for_path("a.hpp") is None
 
     def test_c_still_study_supported_overall(self) -> None:
-        assert is_study_supported_path("a.c")
-        assert is_study_supported_path("a.cpp")
-        assert is_study_supported_path("pkg/mod.py")
-        assert is_study_supported_path("x.rs")
+        assert _is_study_supported_path("a.c")
+        assert _is_study_supported_path("a.cpp")
+        assert _is_study_supported_path("pkg/mod.py")
+        assert _is_study_supported_path("x.rs")
 
     def test_unsupported_language(self) -> None:
         assert language_for_path("a.rb") is None
-        assert not is_study_supported_path("a.rb")
-        assert not is_study_supported_path("a.lua")
+        assert not _is_study_supported_path("a.rb")
+        assert not _is_study_supported_path("a.lua")
 
     def test_none_routes_like_unsupported(self) -> None:
         # Callers feed paths straight from LLM-authored JSON where a
         # key can be present-but-null; None must answer like an
         # unsupported path, never reach Path() and crash the caller.
         assert language_for_path(None) is None
-        assert not is_study_supported_path(None)
+        assert not _is_study_supported_path(None)
 
     def test_identifier_tail(self) -> None:
         assert identifier_tail("json.loads") == "loads"

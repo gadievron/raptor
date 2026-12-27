@@ -78,7 +78,7 @@ _LATIN_CONFUSABLES: dict[str, str] = {
 }
 
 
-def scan_for_homoglyphs(
+def _scan_for_homoglyphs(
     content: str,
     location: str = "unknown",
 ) -> list[InjectionWarning]:
@@ -383,7 +383,7 @@ def scan_for_injection(
                 snippet=snippet,
             ))
 
-    warnings.extend(scan_for_homoglyphs(content, location))
+    warnings.extend(_scan_for_homoglyphs(content, location))
 
     return warnings
 

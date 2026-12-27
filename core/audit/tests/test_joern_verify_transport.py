@@ -26,19 +26,19 @@ from core.audit.joern_verify import (
     _anchored,
     _parse_flow_facts,
     _parse_guard_output,
-    build_flow_query,
-    build_guard_dominance_query,
+    _build_flow_query,
+    _build_guard_dominance_query,
 )
 
 
 def _guard_query() -> str:
-    return build_guard_dominance_query(
+    return _build_guard_dominance_query(
         "process", "memcpy", "len", nonce="abcdef123456",
     )
 
 
 def _flow_query() -> str:
-    return build_flow_query(
+    return _build_flow_query(
         "process", "buf", "memcpy", max_call_depth=2,
         nonce="abcdef123456",
     )

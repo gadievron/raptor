@@ -471,7 +471,7 @@ def breaker_enabled() -> bool:
     return not _suppressed_under_pytest()
 
 
-def get_degradation_breaker() -> DegradedModeBreaker:
+def _get_degradation_breaker() -> DegradedModeBreaker:
     """The process-wide breaker, created from env on first use."""
     global _singleton
     with _singleton_lock:
@@ -498,7 +498,7 @@ def note_llm_outcome(disposition: str) -> None:
     try:
         if not breaker_enabled():
             return
-        get_degradation_breaker().record(disposition)
+        _get_degradation_breaker().record(disposition)
     except Exception:  # noqa: BLE001 — monitoring must not break calls
         logger.debug("degraded-mode breaker record failed", exc_info=True)
 

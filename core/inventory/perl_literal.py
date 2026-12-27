@@ -37,7 +37,7 @@ def _leading_perl_view(content: str) -> PerlPrologueView:
     out = list(content)
     in_pod = False
     offset = 0
-    lines = content.split("\n")
+    lines = content.split("\n")  # line-model: preserve raw CR bytes for POD masking offsets; logical POD checks remove one terminal CR below
     for index, raw_line in enumerate(lines):
         line = raw_line.removesuffix("\r")
         end = offset + len(raw_line) + (index + 1 < len(lines))

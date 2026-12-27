@@ -543,3 +543,90 @@ def test_save_index_writes_under_env_pin_set_after_import(
     assert (written / (fp + ".json")).is_file()
     assert _reach_cache.load_index(fp) is not None
     assert not fakehome.exists()
+
+
+# Candidate integration namespace72. These tests are authored only, not run here.
+@pytest.mark.parametrize("old_version", [29, 71], ids=["upstream-29", "qualified-71"])
+def test_combined_namespace_rejects_valid_json_under_either_previous_magic(old_version):
+    fp = "7" * 64
+    original = _AdjacencyIndex()
+    fn = InternalFunction(file_path="owned.py", name="f", line=1,
+                          definition_id="owned.py::f@1")
+    original.definitions[("owned.py", "f")] = {fn}
+    original.unresolved_files = {"loss.go"}
+    _reach_cache.save_index(fp, original)
+    path = _reach_cache._cache_path_for(fp)
+    assert path is not None
+    current = path.read_bytes()
+    assert current.startswith(b"RAPTOR-REACHABILITY-CACHE-V72\n")
+    payload = current[len(_reach_cache._HEADER_MAGIC):]
+    old_magic = f"RAPTOR-REACHABILITY-CACHE-V{old_version}\n".encode("ascii")
+    stale = old_magic + payload
+    path.write_bytes(stale)
+    path.chmod(0o600)
+    assert _reach_cache.load_index(fp) is None
+    assert path.read_bytes() == stale
+
+
+def test_combined_namespace_roundtrip_retains_definition_ids_and_file_loss():
+    import json
+
+    fp = "8" * 64
+    first = InternalFunction("owned.py", "same", 3, definition_id="owned.py::first")
+    second = InternalFunction("owned.py", "same", 3, definition_id="owned.py::second")
+    original = _AdjacencyIndex()
+    original.definitions[("owned.py", "same")] = {first, second}
+    original.forward[first] = {second}
+    original.reverse[second] = {first}
+    original.call_lines[(first, second)] = (4,)
+    original.qualified_to_internal["owned.first"] = first
+    original.unresolved_files = {"loss.go"}
+    _reach_cache.save_index(fp, original)
+    path = _reach_cache._cache_path_for(fp)
+    assert path is not None and path.stat().st_mode & 0o777 == 0o600
+    raw = path.read_bytes()
+    assert raw.startswith(b"RAPTOR-REACHABILITY-CACHE-V72\n")
+    document = json.loads(raw[len(_reach_cache._HEADER_MAGIC):])
+    record = next(row for row in document["definitions"] if row[:2] == ["owned.py", "same"])
+    assert {tuple(item) for item in record[2]} == {
+        ("owned.py", "same", 3, "owned.py::first"),
+        ("owned.py", "same", 3, "owned.py::second"),
+    }
+    assert document["unresolved_files"] == ["loss.go"]
+    restored = _reach_cache.load_index(fp)
+    assert restored is not None
+    assert restored.definitions == original.definitions
+    assert restored.forward == original.forward and restored.reverse == original.reverse
+    assert restored.call_lines == original.call_lines
+    assert restored.qualified_to_internal == original.qualified_to_internal
+    assert restored.unresolved_files == {"loss.go"}
+    assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("field", ["parse", "symbols", "quality", "unresolved", "language", "graph-presence"],
+                         ids=["parse", "symbols", "quality", "unresolved", "language", "graph-presence"])
+def test_combined_namespace_retains_upstream_source_identity_dimensions(field):
+    import copy
+
+    inventory = {"parse_fingerprint": "owned-config", "files": [{
+        "path": "owned.py", "sha256": "a" * 64, "language": "python",
+        "call_graph": {"symbol_schema": 1, "graph_quality_schema": 1,
+                       "unresolved_call_schema": 1},
+    }]}
+    if field == "graph-presence":
+        inventory["files"][0]["call_graph"] = {"calls": []}
+    changed = copy.deepcopy(inventory)
+    record = changed["files"][0]
+    if field == "parse":
+        changed["parse_fingerprint"] = "other-config"
+    elif field == "language":
+        record["language"] = "javascript"
+    elif field == "graph-presence":
+        record["call_graph"] = {}
+    else:
+        key = {"symbols": "symbol_schema", "quality": "graph_quality_schema",
+               "unresolved": "unresolved_call_schema"}[field]
+        record["call_graph"][key] = 2
+    before = _reach_cache.compute_fingerprint(inventory)
+    after = _reach_cache.compute_fingerprint(changed)
+    assert before is not None and after is not None and before != after

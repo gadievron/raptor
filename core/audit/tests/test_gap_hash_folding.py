@@ -8,6 +8,8 @@ covered; unverifiable or stale historical entries resurface under current admiss
 
 from __future__ import annotations
 
+import pytest
+
 from core.audit.gaps import compute_gaps
 from core.audit.tests.reuse_foundation_fixtures import current_foundation_fields
 from core.coverage.journal import (
@@ -353,3 +355,6 @@ class TestCrossRunSameNamedSites:
             "one prior-run review must suppress exactly one site; "
             "the unreviewed sibling stays a gap"
         )
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

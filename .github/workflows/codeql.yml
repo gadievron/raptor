@@ -52,14 +52,15 @@ permissions:
 jobs:
   # Per-language path scoping — the analyze matrix gates each entry on
   # its corresponding filter so a python-only PR skips the c-cpp and
-  # actions matrix entries, etc. Reuses tests.yml's compute_filters.py
-  # for filter logic so both workflows stay in sync.
+  # actions matrix entries. Changed-file discovery is shared with Test Suite;
+  # compute_filters.py owns this workflow's per-language decisions.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       codeql_python: ${{ steps.filter.outputs.codeql_python }}
       codeql_cpp: ${{ steps.filter.outputs.codeql_cpp }}
@@ -98,50 +99,8 @@ jobs:
           VERIFIED_COMPARE: ${{ steps.push_base.outputs.compare }}
         run: |
           set -euo pipefail
-          out=/tmp/changed_files.txt
-          : > "$out"
-          # ``--jq`` expressions use ``?`` + ``// []`` to suppress jq's
-          # ``cannot iterate over: null`` error on responses that are
-          # an error object (non-array). No list → compute_filters
-          # forces all filters true.
-          case "$EVENT" in
-            pull_request|pull_request_target)
-              gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
-                --jq '(. // [])[]? | .filename, (.previous_filename // empty)' >> "$out"
-              ;;
-            push)
-              if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-                rm -f "$out"
-              else
-                # The compare API caps ``files`` at 300 entries and
-                # silently returns the FIRST 300 for a bigger diff —
-                # the key stays present, so the "no list" fail-open
-                # path never fires on truncation and a truncated list
-                # could drop the only file matching a language filter.
-                # At the cap, discard the list → full scan.
-                resp=${VERIFIED_COMPARE:-/tmp/compare_response.json}
-                if [[ -z "${VERIFIED_COMPARE:-}" ]]; then
-                  gh api --paginate \
-                    "repos/${REPO}/compare/${BEFORE}...${AFTER}" > "$resp"
-                fi
-                # Include both paths so a source renamed into an ignored
-                # directory still refreshes its previous language analysis.
-                jq -r '(.files // [])[]? | .filename, (.previous_filename // empty)' "$resp" >> "$out"
-                # Rename companions are extra paths, not extra API file entries.
-                files_n=$(jq '(.files // []) | length' "$resp")
-                if (( files_n >= 300 )); then
-                  echo "::notice::compare listed ${files_n} files — at the API's 300-file cap, list may be truncated; forcing full scan"
-                  rm -f "$out"
-                fi
-              fi
-              ;;
-            *)
-              rm -f "$out"
-              ;;
-          esac
-          if [[ -f "$out" ]]; then
-            echo "list=$out" >> "$GITHUB_OUTPUT"
-          fi
+          python3 .github/scripts/ci_changed_files.py --out "$RUNNER_TEMP/changed_files.txt"
+
       - id: filter
         env:
           CHANGED_FILES_LIST: ${{ steps.changed_files.outputs.list }}
@@ -228,6 +187,7 @@ jobs:
       # default ~14GB free is insufficient and overlay silently
       # falls back to full extraction.
       - name: Free disk space for overlay analysis
+        id: overlay_cleanup
         if: steps.gate.outputs.run == 'true' && matrix.language == 'python'
         run: |
           # Diagnostic failure must not prevent the existing cleanup.
@@ -549,6 +509,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Verify all jobs passed
+        id: required_status
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

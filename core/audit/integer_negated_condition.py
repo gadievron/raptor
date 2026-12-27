@@ -19,7 +19,9 @@ def _shape(node, data, language, integer_abi, *, selected=True):
     def text(item):
         return data[item.start_byte:item.end_byte].decode() if item is not None else ''
 
-    if node is None or node.type != 'unary_expression' or text(node.child_by_field_name('operator')) != '!':
+    if (node is None or node.type != 'unary_expression'
+            or text(node.child_by_field_name('operator')) not in (
+                {'!', 'not'} if language == 'cpp' else {'!'})):
         return None
     if selected:
         if not _selected_position(node, data, language):

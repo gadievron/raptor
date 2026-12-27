@@ -42,6 +42,7 @@ def _owned_logger_output(tmp_path):
         owned.setattr(RaptorLogger, "_instance", None)
         owned.setattr(RaptorLogger, "_initialized", False)
         owned.setattr(logger, "handlers", [])
+        owned.setattr(logger, "propagate", logger.propagate)
         try:
             yield
         finally:

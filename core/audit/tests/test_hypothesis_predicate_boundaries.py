@@ -5,7 +5,7 @@ import pytest
 from core.audit.path_feasibility import (
     check_path_feasibility,
     extract_conditions_from_annotation,
-    extract_conditions_from_hypothesis,
+    _extract_conditions_from_hypothesis,
 )
 
 
@@ -15,7 +15,7 @@ from core.audit.path_feasibility import (
 ])
 @pytest.mark.parametrize("keyword", ["if", "when", "assuming"])
 def test_closed_comparison_cannot_end_inside_another_expression(keyword, suffix):
-    assert extract_conditions_from_hypothesis(f"{keyword} (Count > Limit){suffix}") == []
+    assert _extract_conditions_from_hypothesis(f"{keyword} (Count > Limit){suffix}") == []
 
 
 @pytest.mark.parametrize("name", [
@@ -24,13 +24,13 @@ def test_closed_comparison_cannot_end_inside_another_expression(keyword, suffix)
 ])
 @pytest.mark.parametrize("phrase", ["is non-null", "is not null", "is positive", "is non-negative", "must be greater than zero"])
 def test_prose_predicate_cannot_borrow_an_expression_suffix(name, phrase):
-    assert extract_conditions_from_hypothesis(f"{name} {phrase}") == []
+    assert _extract_conditions_from_hypothesis(f"{name} {phrase}") == []
 
 
 @pytest.mark.parametrize("phrase", ["Count is positive", "Count is non-negative", "Ptr is non-null"])
 @pytest.mark.parametrize("suffix", [" || Other", " && Other", " or Other", " and Other", " == 0"])
 def test_prose_predicate_cannot_end_inside_a_boolean_expression(phrase, suffix):
-    assert extract_conditions_from_hypothesis(phrase + suffix) == []
+    assert _extract_conditions_from_hypothesis(phrase + suffix) == []
 
 
 @pytest.mark.parametrize("text", [
@@ -43,7 +43,7 @@ def test_prose_predicate_cannot_end_inside_a_boolean_expression(phrase, suffix):
     "not Count is positive", "NOT (Ptr is non-null)",
 ])
 def test_wrappers_cannot_hide_a_negation_or_boolean_continuation(text):
-    assert extract_conditions_from_hypothesis(text) == []
+    assert _extract_conditions_from_hypothesis(text) == []
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -54,11 +54,11 @@ def test_wrappers_cannot_hide_a_negation_or_boolean_continuation(text):
     ("assuming (Ptr is non-null), continue", "Ptr != NULL"),
 ])
 def test_complete_atomic_predicates_remain_available(text, expected):
-    assert [item.text for item in extract_conditions_from_hypothesis(text)] == [expected]
+    assert [item.text for item in _extract_conditions_from_hypothesis(text)] == [expected]
 
 
 def test_punctuation_keeps_separate_atomic_predicates():
-    conditions = extract_conditions_from_hypothesis("if (Count > Limit), when (Other == 0); Ptr is non-null.")
+    conditions = _extract_conditions_from_hypothesis("if (Count > Limit), when (Other == 0); Ptr is non-null.")
     assert [item.text for item in conditions] == ["Count > Limit", "Other == 0", "Ptr != NULL"]
 
 

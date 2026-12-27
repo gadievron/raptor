@@ -356,6 +356,29 @@ def should_exclude(
     return match_exclusion_reason(filepath, exclude_patterns, target_root)[0]
 
 
+def _filename_glob_pattern(pattern: str) -> bool:
+    """Recognize fnmatch metacharacters without reclassifying literal '['.
+
+    fnmatch accepts a closing bracket as the first class member (after an
+    optional '!'). An unmatched '[' remains a literal pattern and keeps the
+    existing exact path-component semantics. Matching stays with fnmatch.
+    """
+    if "*" in pattern or "?" in pattern:
+        return True
+    last_close = pattern.rfind("]")
+    for index, char in enumerate(pattern):
+        if char != "[":
+            continue
+        start = index + 1
+        if start < len(pattern) and pattern[start] == "!":
+            start += 1
+        if start < len(pattern) and pattern[start] == "]":
+            start += 1
+        if start <= last_close:
+            return True
+    return False
+
+
 def match_exclusion_reason(
     filepath: str,
     exclude_patterns: list[str],
@@ -399,10 +422,9 @@ def match_exclusion_reason(
                 if _pkg_exempt(dir_name, filepath, path_parts_lower, target_root):
                     continue
                 return True, "pattern_match", pattern
-        # Glob pattern — any fnmatch metacharacter, mirroring the
-        # directory branch: a `?`/`[`-only glob (``file?.py``,
-        # ``log[0-9].txt``) is still a glob, not a literal name.
-        elif any(c in pattern for c in "*?["):
+        # Filename glob — preserve valid fnmatch classes/question marks
+        # while an unmatched bracket keeps exact-component semantics.
+        elif _filename_glob_pattern(pattern):
             if fnmatch.fnmatch(os.path.basename(filepath_lower), pattern_lower):
                 return True, "pattern_match", pattern
             # Full-path fnmatch only for path-shaped globs (containing a

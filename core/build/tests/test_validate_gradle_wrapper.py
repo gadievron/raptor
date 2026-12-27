@@ -8,6 +8,7 @@ untrusted repo code, so validation checks it without executing it and
 probes the JVM instead.
 """
 
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -22,11 +23,16 @@ def _gradle_system(tmp_path: Path, command: str) -> BuildSystem:
     )
 
 
+@contextmanager
 def _ok_probe():
-    return mock.patch(
-        "core.build.build_detector._run_trusted",
-        return_value=SimpleNamespace(returncode=0),
-    )
+    with (
+        mock.patch("core.build.build_detector.shutil.which", return_value="/tool"),
+        mock.patch(
+            "core.build.build_detector._run_trusted",
+            return_value=SimpleNamespace(returncode=0),
+        ) as run,
+    ):
+        yield run
 
 
 def test_wrapper_command_probes_java_not_system_gradle(tmp_path):

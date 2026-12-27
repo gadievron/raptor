@@ -1279,6 +1279,7 @@ def format_context_for_prompt(
     knowledge_delivery_sink: Callable[[dict[str, list[dict]]], None] | None = None,
     external_delivery_sink: Callable[[list[dict]], None] | None = None,
     primary_delivery_sink: Callable[[dict], None] | None = None,
+    reference_delivery_sink: Callable | None = None,
 ) -> str:
     """Format a context slice as text for the LLM prompt.
 
@@ -1422,7 +1423,8 @@ def format_context_for_prompt(
         # Preserve the fast source/question packet without source elision.
         # Whole reference sections are optional atomic units; their conditions,
         # prerequisites, applicability metadata and citations are never sliced.
-        glance_references = reference_sections(reference_answers)
+        glance_references = (reference_sections(reference_answers) if reference_delivery_sink is None
+                             else reference_delivery_sink('sections',reference_answers,None,None))
         glance_sections = [PromptSection("glance_source", rendered_glance, 0), *glance_references]
         has_initial_reading = any(answer.selection_origin == "initial" and answer.entries
                                   for answer in reference_answers)
@@ -1444,6 +1446,8 @@ def format_context_for_prompt(
                 "overshoot_tokens":overshoot, "elisions":[]}
         deliver_knowledge_context(kept, omission_reason="glance_reference_too_large",
                                   study_omission_reason="glance_packet")
+        if reference_delivery_sink is not None:
+            reference_delivery_sink('complete',None,kept,rendered_glance)
         if primary_delivery_sink is not None:
             deliver_primary(rendered_glance,glance_material,not overshoot)
         return rendered_glance
@@ -2004,7 +2008,7 @@ def format_context_for_prompt(
     # non-prompt consumer) — 15 paid enrichments once had no renderer
     # at all. Two-direction oracle: test_context_key_closure.py.
     if ctx.get("entry_point_provenance"):
-        # Pre-formatted by format_provenance_for_context (fields go
+        # Pre-formatted by _format_provenance_for_context (fields go
         # through defend_prompt_field there) — instruction-position
         # trusted structure.
         sections.append(PromptSection(
@@ -2026,16 +2030,16 @@ def format_context_for_prompt(
         ))
 
     if ctx.get("feeds_security_decision"):
-        from .mechanical_gates import format_security_decision_for_context
-        sd_text = format_security_decision_for_context(True)
+        from .mechanical_gates import _format_security_decision_for_context
+        sd_text = _format_security_decision_for_context(True)
         if sd_text:
             sections.append(PromptSection(
                 "feeds_security_decision", "\n" + sd_text, 1,
             ))
 
     if ctx.get("constant_dangerous_calls"):
-        from .mechanical_gates import format_constant_dangerous_calls
-        cdc_text = format_constant_dangerous_calls(
+        from .mechanical_gates import _format_constant_dangerous_calls
+        cdc_text = _format_constant_dangerous_calls(
             ctx["constant_dangerous_calls"],
         )
         if cdc_text:
@@ -2044,16 +2048,16 @@ def format_context_for_prompt(
             ))
 
     if ctx.get("type_constraints"):
-        from .mechanical_gates import format_type_constraints
-        tc_text = format_type_constraints(ctx["type_constraints"])
+        from .mechanical_gates import _format_type_constraints
+        tc_text = _format_type_constraints(ctx["type_constraints"])
         if tc_text:
             sections.append(PromptSection(
                 "type_constraints", "\n" + tc_text, 2,
             ))
 
     if ctx.get("universal_preconditions"):
-        from .mechanical_gates import format_universal_preconditions
-        up_text = format_universal_preconditions(
+        from .mechanical_gates import _format_universal_preconditions
+        up_text = _format_universal_preconditions(
             ctx["universal_preconditions"],
         )
         if up_text:
@@ -3012,7 +3016,8 @@ def format_context_for_prompt(
             1,
         ))
 
-    reference_blocks = reference_sections(reference_answers)
+    reference_blocks = (reference_sections(reference_answers) if reference_delivery_sink is None
+                        else reference_delivery_sink('sections',reference_answers,None,None))
     sections.extend(reference_blocks)
     sections.extend(study_sections(study_requests, study_explanations, scope=study_scope))
     sections.extend(caller_context_sections(caller_requests, caller_answers, scope=study_scope))
@@ -3349,6 +3354,8 @@ def format_context_for_prompt(
             deliver_caller_context(kept)
         deliver_claim_context(kept, source_elided=any(item.label == "source" for item in report.elisions))
         rendered_prompt="\n".join(s.text for s in kept)
+        if reference_delivery_sink is not None:
+            reference_delivery_sink('complete',None,kept,rendered_prompt)
         deliver_primary(rendered_prompt,primary_material,
             any(section.label=="source" for section in kept)
             and not any(item.label=="source" for item in report.elisions)
@@ -3365,6 +3372,8 @@ def format_context_for_prompt(
         deliver_caller_context(sections)
     deliver_claim_context(sections)
     rendered_prompt="\n".join(s.text for s in sections)
+    if reference_delivery_sink is not None:
+        reference_delivery_sink('complete',None,sections,rendered_prompt)
     deliver_primary(rendered_prompt,primary_material,
         any(section.label=="source" for section in sections))
     return rendered_prompt

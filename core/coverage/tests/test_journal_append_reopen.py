@@ -48,6 +48,7 @@ def _functions_in(path: Path) -> list[str]:
 
 
 class TestRenameRace:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_swap_between_open_and_flock_lands_on_live_inode(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -60,6 +61,7 @@ class TestRenameRace:
         archived = tmp_path / (JOURNAL_FILENAME + ".pre-compact")
         append_entry(tmp_path, _entry(0))
         original_line = journal.read_bytes()
+        journal_identity = journal.stat()
 
         real_flock = fcntl.flock
         state = {"swapped": False}
@@ -72,9 +74,13 @@ class TestRenameRace:
             # Acquisition is LOCK_NB-first: match the exclusive bit,
             # not the exact op value.
             if op & fcntl.LOCK_EX and not state["swapped"]:
-                state["swapped"] = True
-                os.rename(journal, archived)
-                journal.write_bytes(original_line)  # "compacted" live file
+                held = os.fstat(fd)
+                if (held.st_dev, held.st_ino) == (
+                    journal_identity.st_dev, journal_identity.st_ino,
+                ):
+                    state["swapped"] = True
+                    os.rename(journal, archived)
+                    journal.write_bytes(original_line)  # "compacted" live file
             real_flock(fd, op)
 
         monkeypatch.setattr(fcntl, "flock", racing_flock)
@@ -87,6 +93,7 @@ class TestRenameRace:
         entries = load_entries(tmp_path, fresh=True)
         assert {e.function for e in entries} == {"fn0", "fn1"}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_reopen_retry_is_bounded_and_loud(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -110,6 +117,7 @@ class TestRenameRace:
         assert calls["n"] == journal_mod._APPEND_REOPEN_ATTEMPTS
         assert journal.read_bytes() == before
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_fast_path_single_open_and_lock_cycle(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
@@ -127,12 +135,17 @@ class TestRenameRace:
 
         real_flock = fcntl.flock
         ex_locks = {"n": 0}
+        journal_identity = (tmp_path / JOURNAL_FILENAME).stat()
 
         def counting_flock(fd: int, op: int) -> None:
             # LOCK_NB-first acquisition: count exclusive attempts by
             # the bit, not the exact op value.
             if op & fcntl.LOCK_EX:
-                ex_locks["n"] += 1
+                held = os.fstat(fd)
+                if (held.st_dev, held.st_ino) == (
+                    journal_identity.st_dev, journal_identity.st_ino,
+                ):
+                    ex_locks["n"] += 1
             real_flock(fd, op)
 
         monkeypatch.setattr(journal_mod, "_fd_at_path", counting)
@@ -144,6 +157,7 @@ class TestRenameRace:
         entries = load_entries(tmp_path, fresh=True)
         assert {e.function for e in entries} == {"fn0", "fn1"}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_retry_reresolves_the_active_shard(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:

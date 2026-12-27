@@ -18,7 +18,7 @@ import core.logging as clog
 def level_spy(monkeypatch: pytest.MonkeyPatch) -> list:
     calls: list = []
     monkeypatch.setattr(
-        clog, "set_console_log_level",
+        clog, "_set_console_log_level",
         lambda level, include_root=False: calls.append(level))
     return calls
 

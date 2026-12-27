@@ -1830,7 +1830,7 @@ def dark_verify_statuses(cwe: str):
     return frozenset(statuses)
 
 
-def tool_scope_for_cwe(cwe: str) -> dict[str, str] | None:
+def _tool_scope_for_cwe(cwe: str) -> dict[str, str] | None:
     """Return {tool_name: scope_description} for *cwe*, or None."""
     return _TOOL_SCOPE.get(_normalize_cwe(cwe))
 
@@ -1931,7 +1931,7 @@ def route_hypothesis_to_checkers(
         )
         return cached
 
-    scope = tool_scope_for_cwe(cwe)
+    scope = _tool_scope_for_cwe(cwe)
     if not scope and not library_candidates:
         result = RoutingResult(True, "", "no scope metadata")
         with _routing_cache_lock:

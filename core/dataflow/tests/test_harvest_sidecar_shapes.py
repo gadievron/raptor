@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from core.dataflow.parser_pack_harvest import HarvestSource, harvest_diff_dir
+from core.dataflow.parser_pack_harvest import HarvestSource, _harvest_diff_dir
 
 
 def _source(tmp_path, sidecar):
@@ -21,7 +21,7 @@ def _source(tmp_path, sidecar):
 
 @pytest.mark.parametrize("sidecar", [[], ["CVE-2099-22222"], "CVE-2099-22222", 1, False])
 def test_nonobject_sidecar_is_disclosed_without_losing_diff(tmp_path, sidecar):
-    result = harvest_diff_dir(_source(tmp_path, sidecar))
+    result = _harvest_diff_dir(_source(tmp_path, sidecar))
     assert result.names == {"OWN_parse": {"CVE-2099-11111"}}
     assert result.commits_walked == 1
     assert len(result.errors) == 1
@@ -29,7 +29,7 @@ def test_nonobject_sidecar_is_disclosed_without_losing_diff(tmp_path, sidecar):
 
 
 def test_object_sidecar_retains_additional_provenance(tmp_path):
-    result = harvest_diff_dir(_source(tmp_path, {"cve_id": "CVE-2099-22222"}))
+    result = _harvest_diff_dir(_source(tmp_path, {"cve_id": "CVE-2099-22222"}))
     assert result.names == {"OWN_parse": {"CVE-2099-11111", "CVE-2099-22222"}}
     assert result.commits_walked == 1
     assert result.errors == []

@@ -40,7 +40,7 @@ def test_cc_dispatch_routes_to_cc_worker_cap(monkeypatch):
 def test_cc_dispatch_honours_tuning_override(monkeypatch):
     # End-to-end through the real derive_cc_max_workers: tuning wins.
     monkeypatch.setattr(
-        "core.llm.concurrency.read_tuning_max_llm_workers", lambda: 9,
+        "core.llm.concurrency._read_tuning_max_llm_workers", lambda: 9,
     )
     assert _resolve_auto_max_parallel("") == 9
 
@@ -48,7 +48,7 @@ def test_cc_dispatch_honours_tuning_override(monkeypatch):
 def test_cc_dispatch_default_is_transport_cap(monkeypatch):
     monkeypatch.delenv("RAPTOR_CC_MAX_WORKERS", raising=False)
     monkeypatch.setattr(
-        "core.llm.concurrency.read_tuning_max_llm_workers", lambda: None,
+        "core.llm.concurrency._read_tuning_max_llm_workers", lambda: None,
     )
     from core.llm.concurrency import CC_MAX_WORKERS_DEFAULT
 

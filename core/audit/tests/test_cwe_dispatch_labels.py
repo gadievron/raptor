@@ -8,7 +8,7 @@ from core.audit.cwe_dispatch import (
     is_placeholder_cwe,
     lookup,
     not_tool_verifiable_reason,
-    tool_scope_for_cwe,
+    _tool_scope_for_cwe,
 )
 
 
@@ -27,7 +27,7 @@ def test_review_label_preserves_routing(label, canonical):
     assert lookup(label) is lookup(canonical)
     assert lookup(label) is not None
     assert not is_placeholder_cwe(label)
-    assert tool_scope_for_cwe(label) == tool_scope_for_cwe(canonical)
+    assert _tool_scope_for_cwe(label) == _tool_scope_for_cwe(canonical)
 
 
 def test_titles_preserve_all_dispatch_and_policy_entries():
@@ -47,7 +47,7 @@ def test_titles_preserve_all_dispatch_and_policy_entries():
 ])
 def test_malformed_ambiguous_and_placeholder_labels_do_not_route(label):
     assert lookup(label) is None
-    assert tool_scope_for_cwe(label) is None
+    assert _tool_scope_for_cwe(label) is None
     assert not_tool_verifiable_reason(label) == ''
     assert is_placeholder_cwe(label)
 

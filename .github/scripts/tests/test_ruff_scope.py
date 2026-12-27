@@ -175,14 +175,27 @@ def test_git_inventory_failure_remains_unknown(repo, monkeypatch):
 
 
 def test_ruff_jobs_depend_on_existing_scope_without_new_runner_job():
+    """Check the owned Ruff jobs, not unrelated workflow population."""
+    import re
+
     workflow = (SCRIPTS.parent / 'workflows/lint.yml').read_text()
-    assert 'ruff_run: ${{ steps.ruff_scope.outputs.ruff_run }}' in workflow
-    assert workflow.count('needs.command-metadata.outputs.ruff_run') == 2
-    assert workflow.count('    runs-on:') == 5
-    assert 'xargs -0 -r ruff check --output-format=github --' in workflow
+
+    def job(name):
+        parts = workflow.split(f'\n  {name}:\n', 1)
+        assert len(parts) == 2, f'missing Ruff owner job: {name}'
+        body = re.split(r'\n  [A-Za-z_][A-Za-z0-9_-]*:\n', parts[1], maxsplit=1)[0]
+        return '\n'.join(line for line in body.splitlines() if not line.lstrip().startswith('#'))
+
+    producer = job('command-metadata')
+    assert 'ruff_run: ${{ steps.ruff_scope.outputs.ruff_run }}' in producer
+    for name in ('ruff-pr', 'ruff-tree'):
+        assert 'needs.command-metadata.outputs.ruff_run' in job(name)
+    assert 'xargs -0 -r ruff check --output-format=github --' in job('ruff-pr')
     assert 'CHANGED_FILES:' not in workflow
-    assert "steps.changed.outputs.files" not in workflow
-    assert workflow.count('github.event.merge_group.base_sha') == 3
+    assert 'steps.changed.outputs.files' not in workflow
+    for name in ('ruff-pr', 'command-metadata'):
+        assert 'python3 .github/scripts/ruff_scope.py' in job(name)
+        assert 'github.event.merge_group.base_sha' in job(name)
 
 
 @pytest.mark.parametrize('text', [
@@ -227,3 +240,50 @@ raise SystemExit(int(os.environ['OWNED_RUFF_CODE']))
     assert len(calls) > 1
     assert all(call[:3] == ['check', '--output-format=github', '--'] for call in calls)
     assert [name for call in calls for name in call[3:]] == names
+
+
+
+@pytest.mark.parametrize('extra', ['ruff-lsp==0.0.62', 'mypy==2.4.0'])
+@pytest.mark.parametrize('name', ['module.py', 'docs/guide.md'])
+def test_scope_uses_exact_ruff_requirement_not_tool_name_prefix(repo, extra, name):
+    root = repo / 'pyproject.toml'
+    root.write_text(root.read_text().replace('"ruff==0.15.12"', '"ruff==0.15.12", ' + json.dumps(extra)))
+    result = scope.plan(repo, [write(repo, name)], ['pyproject.toml'])
+    assert result['mode'] == ('files' if name.endswith('.py') else 'skip')
+    assert result['files'] == ([name] if name.endswith('.py') else [])
+
+
+def test_indirect_ruff_constraints_keep_conservative_full_discovery(repo):
+    (repo / 'pyproject.toml').write_text('''[dependency-groups]
+lint = ["ruff==0.15.12", { include-group = "shared" }]
+shared = ["ruff==999.0.0"]
+[tool.ruff]
+target-version = "py312"
+''')
+    assert scope.plan(repo, [write(repo, 'docs/guide.md')], ['pyproject.toml'])['mode'] == 'full'
+
+
+def test_unrelated_job_and_base_reference_do_not_change_ruff_contract(tmp_path, monkeypatch):
+    workflow = (SCRIPTS.parent / 'workflows/lint.yml').read_text()
+    workflow += '''
+  unrelated-advisory:
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      - env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: echo inert source fixture
+'''
+    scripts = tmp_path / '.github/scripts'
+    scripts.mkdir(parents=True)
+    target = tmp_path / '.github/workflows/lint.yml'
+    target.parent.mkdir()
+    target.write_text(workflow)
+    monkeypatch.setitem(globals(), 'SCRIPTS', scripts)
+    test_ruff_jobs_depend_on_existing_scope_without_new_runner_job()
+
+
+
+def test_requirement_reader_changes_keep_full_discovery(repo):
+    name = write(repo, '.github/scripts/ci_tool_requirement.py', '# inert changed source\n')
+    assert scope.plan(repo, [name], ['pyproject.toml'])['mode'] == 'full'

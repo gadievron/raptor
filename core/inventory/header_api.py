@@ -64,6 +64,8 @@ _HEADER_EXTENSIONS = frozenset({".h", ".hpp", ".hxx", ".hh", ".h++"})
 # static-inline bodies and typedef'd function types (`typedef int
 # f(int);` collects `f`) also match. Extra names only WIDEN the
 # public-API set — over-analysis, never suppression.
+# The qualified typedef veto below narrows that legacy typedef over-collect;
+# the upstream statement-position-call limitation is otherwise retained.
 _DECL_RE = re.compile(
     r"(?a)"
     r"(?:^|;|\})[^\S\n]*"
@@ -74,7 +76,7 @@ _DECL_RE = re.compile(
     r"(\w+)"                       # capture: function name
     r"\s*\([^)]{0,4096}\)"         # parameter list
     r"\s*(?:__attribute__\s*\(\([^()]{0,1024}(?:\([^()]{0,1024}\)[^()]{0,1024}){0,8}\)\)\s*){0,8}"
-    r";",                          # ends with `;`
+    r"(?=;)",                      # retain statement boundary for the next declaration
     re.MULTILINE,
 )
 
@@ -184,6 +186,20 @@ def scan_public_api(
     if not target.is_dir():
         return frozenset()
 
+    if include_dirs is not None:
+        scoped_dirs = []
+        for directory in include_dirs:
+            if not directory or "\0" in directory:
+                continue
+            lexical = Path(directory)
+            if lexical.is_absolute() or ".." in lexical.parts:
+                continue
+            normalized = str(lexical)
+            # Keep the existing root-marker policy. Only non-root relative
+            # directories gain their lexical separator/dot aliases here.
+            scoped_dirs.append(directory if normalized == "." else normalized)
+        include_dirs = scoped_dirs
+
     names: set[str] = set()
     headers_scanned = 0
 
@@ -235,6 +251,15 @@ def scan_public_api(
             headers_scanned += 1
             content = _strip_comments(content)
             for m in _DECL_RE.finditer(content):
+                # A function-type typedef has the same trailing name(args)
+                # shape as a prototype, but declares no callable function.
+                # Prefix annotations precede the bounded word/star qualifier
+                # span in _DECL_RE; do not treat their string arguments as
+                # storage-class tokens. Consume the entire match before
+                # refusing, so a split declaration cannot restart mid-type.
+                qualifiers = content[m.start():m.start(1)].rsplit(")", 1)[-1]
+                if re.search(r"(?a)\btypedef\b", qualifiers):
+                    continue
                 name = m.group(1)
                 if name and name not in _SKIP_NAMES and not name.startswith("_"):
                     names.add(name)

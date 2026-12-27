@@ -55,6 +55,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import (
     Any,
+    TYPE_CHECKING,
 )
 from collections.abc import Iterable, Mapping
 
@@ -70,6 +71,10 @@ from core.analysis.dataflow import (
     ReachingDefs,
     reaching_defs,
 )
+
+
+if TYPE_CHECKING:
+    from core.analysis.cfg_builder import CallSite
 
 
 logger = logging.getLogger(__name__)
@@ -976,20 +981,45 @@ def _vertex_cut_siblings_clean(
     repo_root=None,
     ban_tf_system_reads: bool = False,
     union_member_check=None,
+    language: str | None = None,
 ) -> bool:
     """Sibling-argument guard for the value-bound vertex-cut path.
 
-    Java findings only — the guard was evidence-forced when b41's
+    Python sinks require one unambiguous call and every other named
+    argument to reach it exclusively from eligible sanitizer outputs.
+    A cleaned source filename does not prove a sibling destination safe.
+    Nested calls refuse: Python call-site order does not identify the
+    outermost call, and nested argument expressions lack value identity.
+
+    For Java the guard was evidence-forced when b41's
     resolution widening exposed the path as sibling-blind (a
     catalog-sanitized pick suppressed while taint rode the sibling of
     the same call, front-visibly AND helper-fed). Delegates to
     :func:`_siblings_fold_or_refuse` with a resolver kit built from
     the finding's own file; the table/config/conduit hooks are
     deliberately ``None`` — fewer folds only ever REFUSE more, never
-    suppress more. Non-Java callers return ``True`` unchanged: their
-    resolution surface did not widen and no failing fixture exists
-    (the latent single-language question is noted, not guessed at).
+    suppress more. Other language paths retain their existing behaviour.
     """
+    if language == "python":
+        call_sites: tuple[CallSite, ...] = getattr(sink, "call_sites", ()) or ()
+        if len(call_sites) != 1:
+            return False
+        call = call_sites[0]
+        if getattr(call, "arguments_are_direct", False) is not True:
+            return False
+        names = set(call.arg_names) | set(call.arg_deep_names)
+        if sink_arg not in names:
+            return False
+        for name in names - {sink_arg}:
+            definers = rd.at(sink, name)
+            safe_outputs = {
+                binding.node for binding in _matched_bindings
+                if name in binding.output_symbols
+                and not binding.unverified_source_contracts
+            }
+            if not definers or not definers <= safe_outputs:
+                return False
+        return True
     if not java_source_text:
         return True
     try:
@@ -2120,6 +2150,7 @@ def evaluate_finding(
         if not _vertex_cut_siblings_clean(
                 graph, rd, sink, sink_arg,
                 eligible_bindings, proof_callables,
+                language=language,
                 java_source_text=java_source_text,
                 java_file_path=java_file_path,
                 repo_root=repo_root,

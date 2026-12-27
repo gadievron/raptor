@@ -64,7 +64,7 @@ from core.git.security_fixes import (
 from core.run.scratch import scratch_dir
 from core.security.log_sanitisation import sanitise_for_terminal
 
-from ._util import safe_join
+from ._util import _safe_join
 
 logger = logging.getLogger(__name__)
 
@@ -375,7 +375,7 @@ def corroborate_finding(
     """
     target_path = Path(target_path)
 
-    if safe_join(target_path, file_path) is None:
+    if _safe_join(target_path, file_path) is None:
         return GitCorroboration(
             file_path=file_path, available=False,
             reason=f"path escapes target: {file_path}",

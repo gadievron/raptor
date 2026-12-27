@@ -431,7 +431,7 @@ class TestStreamingExtraction(unittest.TestCase):
         from core.archive.compression import (
             _CHUNK_BYTES,
             _OPENERS,
-            decompress_single,
+            _decompress_single,
         )
         content = b"z" * (3 * _CHUNK_BYTES // 2)
         requested = []
@@ -460,7 +460,7 @@ class TestStreamingExtraction(unittest.TestCase):
                     _OPENERS,
                     {"gz": lambda path, mode="rb":
                         _Recorder(real_open(path, mode))}):
-                data = decompress_single(p, "gz", max_bytes=1 << 30)
+                data = _decompress_single(p, "gz", max_bytes=1 << 30)
         self.assertEqual(data, content)
         self.assertTrue(requested)
         self.assertLessEqual(max(requested), _CHUNK_BYTES)

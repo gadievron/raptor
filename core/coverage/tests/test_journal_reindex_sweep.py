@@ -95,6 +95,7 @@ class TestMergeStats:
     mirror of the strip/heal log disclosures, accumulated so a sweep
     threads one dict through many merges."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stats_reports_healed(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -107,6 +108,7 @@ class TestMergeStats:
         assert merge_into_index(project, run, stats=stats) == 1
         assert stats == {"stripped": 0, "healed": 1, "refused": 0}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stats_reports_stripped(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -123,6 +125,7 @@ class TestMergeStats:
         assert merge_into_index(project, run, stats=stats) == 1
         assert stats == {"stripped": 1, "healed": 0, "refused": 0}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stats_accumulate_across_calls(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -136,6 +139,7 @@ class TestMergeStats:
         merge_into_index(project, run, stats=stats)   # clean no-op
         assert stats == {"stripped": 0, "healed": 1, "refused": 0}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_merge_run_into_index_threads_stats_to_subdirs(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -151,6 +155,7 @@ class TestMergeStats:
         assert merge_run_into_index(project, run, stats=stats) == 2
         assert stats == {"stripped": 0, "healed": 2, "refused": 0}
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_omitting_stats_is_the_existing_contract(self, tmp_path):
         project = tmp_path / "project"
         run = project / "run_1"
@@ -185,6 +190,7 @@ class TestMergeStats:
         assert merge_into_index(project, run, stats=stats) == 0
         assert stats.get("unreadable") == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stats_report_no_unreadable_for_absent_or_healthy(self, tmp_path):
         project = tmp_path / "project"
         run_absent = project / "run_1"
@@ -248,6 +254,7 @@ def _plant_live_running_meta(run: Path, monkeypatch) -> None:
 
 
 class TestSweepCore:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_merges_every_run(self, project_env):
         run_a = _make_run(project_env.dir, "scan-20260101-000000")
         run_b = _make_run(project_env.dir, "scan-20260102-000000")
@@ -262,6 +269,7 @@ class TestSweepCore:
         rows = _raw_index_rows(project_env.dir)
         assert len(rows) == 2
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_order_is_oldest_first(self, project_env):
         """Ordering pin. The one genuinely order-sensitive merge case:
         same key, EQUAL ``ts``, different bodies — the first-merged
@@ -283,6 +291,7 @@ class TestSweepCore:
         (row,) = _raw_index_rows(project_env.dir).values()
         assert row["body"] == "older-origin"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_heals_prior_run_damage(self, project_env):
         """Core-level shape of the headline: intact truth in the OLDER
         run, damaged stored copy, one sweep heals it."""
@@ -303,6 +312,7 @@ class TestSweepCore:
         assert journal_mac.verify_row(row, token)
         assert row.get("body") == "reviewed, no concern"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_refuses_while_a_run_is_writing(
         self, project_env, monkeypatch,
     ):
@@ -320,6 +330,7 @@ class TestSweepCore:
         assert "scan-20260101-000000" in str(exc.value)
         assert not (project_env.dir / INDEX_FILENAME).exists()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stale_running_marker_does_not_block(self, project_env):
         """Inherited stale-lock semantics: legacy metadata with no
         recorded owner pid is unverifiable — never block on what
@@ -334,6 +345,7 @@ class TestSweepCore:
         report = _sweep(project_env.name)
         assert report.total_merged == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_skips_imported_runs(self, project_env):
         """Import-restored runs are quarantined wholesale, like
         ``project_run_projections`` — their journals were minted on
@@ -350,6 +362,7 @@ class TestSweepCore:
         assert outcome.skipped_reason and "imported" in outcome.skipped_reason
         assert not (project_env.dir / INDEX_FILENAME).exists()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_skips_runs_that_resolve_elsewhere(
         self, project_env, monkeypatch,
     ):
@@ -385,6 +398,7 @@ class TestSweepCore:
         assert by_name["scan-20260103-000000"].merged == 1
         assert len(_raw_index_rows(project_env.dir)) == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_corrupt_index_refuses_the_sweep(self, project_env):
         """An unreadable index is the very damage class this remedy
         targets — sweeping over it must refuse loudly (naming the
@@ -409,6 +423,7 @@ class TestSweepCore:
         assert "journal reindex --project" in msg
         assert project_env.name in msg
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_unreadable_run_journal_is_disclosed_not_a_clean_no_op(
         self, project_env,
     ):
@@ -432,6 +447,7 @@ class TestSweepCore:
         assert report.unreadable_runs == 1
         assert report.total_merged == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_permission_denied_journal_is_disclosed(self, project_env):
         """Refused-open shape via chmod 000 (skipped for root, which
         chmod does not stop)."""
@@ -453,6 +469,7 @@ class TestSweepCore:
         assert by_name["scan-20260102-000000"].merged == 1
         assert report.unreadable_runs == 1
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_journal_as_directory_is_disclosed(self, project_env):
         run_bad = _make_run(project_env.dir, "scan-20260101-000000")
         (run_bad / JOURNAL_FILENAME).mkdir()
@@ -508,6 +525,7 @@ class TestSweepCli:
             journal_command="reindex", run_dir=run_dir,
             sweep_project=project))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_heals_what_single_reindex_cannot(
         self, project_env, capsys,
     ):
@@ -579,6 +597,7 @@ class TestSweepCli:
         out = capsys.readouterr().out
         assert "0 merged" in out
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_corrupt_index_is_rc1(self, project_env, capsys):
         run = _make_run(project_env.dir, "scan-20260101-000000")
         append_entry(run, _entry())
@@ -590,6 +609,7 @@ class TestSweepCli:
         assert rc == 1
         assert "unreadable" in capsys.readouterr().err
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_unreadable_run_journal_shows_in_summary(
         self, project_env, capsys,
     ):
@@ -607,6 +627,7 @@ class TestSweepCli:
         assert "1 run(s) with unreadable journal(s)" in out
         assert "1 merged" in out
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_refused_rows_show_in_summary(self, project_env, capsys):
         """Trust-gate refusals reach the CLI summary line the same way
         repaired/stripped counts do — the operator running the remedy
@@ -630,6 +651,7 @@ class TestSweepCli:
         assert "0 refused" in out          # the honest run's line
         assert "total: 1 merged" in out
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_live_writer_refusal_is_rc1(
         self, project_env, monkeypatch, capsys,
     ):

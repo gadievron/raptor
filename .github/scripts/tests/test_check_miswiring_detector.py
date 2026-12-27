@@ -14,19 +14,33 @@ Two false-positive classes the daily scan produced:
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
+
+from core.testing.module_registry import module_registry_scope
 
 _SCRIPT = Path(__file__).resolve().parents[1] / "check_miswiring.py"
 
 
 def _load_detector():
-    spec = importlib.util.spec_from_file_location("check_miswiring", _SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    # Preserve a fresh detector for every original loader invocation.
+    with module_registry_scope("check_miswiring") as modules:
+        modules.pop("check_miswiring", None)
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPT.parent), *original_sys_path]
+            import check_miswiring as mod
+
+            if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT:
+                raise ImportError("check_miswiring resolved outside the repository")
+            if (mod.__spec__ is None or mod.__spec__.origin is None
+                    or Path(mod.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("check_miswiring has a foreign import origin")
+            return mod
+        finally:
+            sys.path = original_sys_path
 
 
 @pytest.fixture(scope="module")

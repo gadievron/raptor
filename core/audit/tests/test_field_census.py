@@ -300,7 +300,7 @@ class TestSeedInjectedHypotheses:
 
 class TestFunctionSpansFallback:
     def test_regex_spans(self):
-        spans = fc.function_spans_regex(
+        spans = fc._function_spans_regex(
             "static int helper(struct s *x, int v) {\n"
             "    return v;\n"
             "}\n"
@@ -527,10 +527,10 @@ class TestFunctionSpansHostileRuns:
 
         hostile = "aa bb cc dd ee ff gg hh\n" * 6000
         with cpu_budget(1.0, what="prototype-word-line span scan"):
-            assert fc.function_spans_regex(hostile) == []
+            assert fc._function_spans_regex(hostile) == []
 
     def test_multiline_declaration_still_spans(self):
-        spans = fc.function_spans_regex(
+        spans = fc._function_spans_regex(
             "static void\n"
             "spread(struct s *x,\n"
             "       int v)\n"

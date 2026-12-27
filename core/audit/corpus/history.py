@@ -104,7 +104,7 @@ def pipeline_tree_sha() -> str:
     return ""
 
 
-def label_set_hash(labels: Iterable[Any]) -> str:
+def _label_set_hash(labels: Iterable[Any]) -> str:
     """SHA-256 over the sorted ``function_id:span_sha`` entries."""
     entries = sorted(
         f"{lb.function_id}:{getattr(lb.source, 'span_sha', '') or ''}"
@@ -176,7 +176,7 @@ def _recorded_total_spend(record: dict[str, Any]) -> int | float | None:
         return None
 
 
-def build_run_record(
+def _build_run_record(
     results: list[dict[str, Any]],
     meta: dict[str, Any],
     *,
@@ -252,7 +252,7 @@ def build_run_record(
     }
 
 
-def describe_selection(run_rec: dict[str, Any]) -> str:
+def _describe_selection(run_rec: dict[str, Any]) -> str:
     """Human-readable selection: 'full', 'class=x', 'N label(s)'.
 
     Pre-selection records return '' (unknown — full runs and refires
@@ -272,7 +272,7 @@ def describe_selection(run_rec: dict[str, Any]) -> str:
     return "refire: " + ", ".join(parts) if parts else "refire"
 
 
-def run_profile(run_rec: dict[str, Any]) -> str:
+def _run_profile(run_rec: dict[str, Any]) -> str:
     """The run header's profile, tolerant of pre-profile records.
 
     Every run recorded before the profile field existed ran with all
@@ -281,7 +281,7 @@ def run_profile(run_rec: dict[str, Any]) -> str:
     return run_rec.get("profile") or "deployed"
 
 
-def run_label_kind(run_rec: dict[str, Any]) -> str:
+def _run_label_kind(run_rec: dict[str, Any]) -> str:
     """The run header's label kind, tolerant of pre-kind records.
 
     Every run recorded before the field existed measured real-world
@@ -290,7 +290,7 @@ def run_label_kind(run_rec: dict[str, Any]) -> str:
     return run_rec.get("label_kind") or "real"
 
 
-def build_label_records(
+def _build_label_records(
     results: list[dict[str, Any]],
     *,
     run_id: str,
@@ -334,7 +334,7 @@ def build_label_records(
     return records
 
 
-def append_records(path: Path, records: list[dict[str, Any]]) -> None:
+def _append_records(path: Path, records: list[dict[str, Any]]) -> None:
     """Append records to the JSONL store (append-only, one per line).
 
     Routed through ``core.json.jsonl.append_jsonl`` so concurrent
@@ -378,13 +378,13 @@ def record_run(
         path = Path(store) if store is not None else store_path()
         output = Path(output_path)
         run_id = run_id_for_output(output)
-        run_rec = build_run_record(
+        run_rec = _build_run_record(
             results, meta,
             run_id=run_id,
             timestamp=_timestamp_for_run(run_tag, output),
             tree_sha=pipeline_tree_sha(),
             config=config or {},
-            labels_hash=label_set_hash(labels) if labels else "",
+            labels_hash=_label_set_hash(labels) if labels else "",
             profile=profile,
             selection=selection,
             label_kind=label_kind,
@@ -393,10 +393,10 @@ def record_run(
             lb.function_id: getattr(lb.source, "span_sha", "") or ""
             for lb in (labels or [])
         }
-        label_recs = build_label_records(
+        label_recs = _build_label_records(
             results, run_id=run_id, span_shas=span_shas,
         )
-        append_records(path, [run_rec] + label_recs)
+        _append_records(path, [run_rec] + label_recs)
         print(f"Run history appended to {path} (run {run_id})",
               flush=True)
         return True
@@ -410,7 +410,7 @@ def record_run(
 # Store reading
 # ---------------------------------------------------------------------------
 
-def iter_records(path: Path) -> Iterator[dict[str, Any]]:
+def _iter_records(path: Path) -> Iterator[dict[str, Any]]:
     """Yield store records, skipping malformed lines with a warning.
 
     A corrupt line (interrupted append, manual edit) must not kill
@@ -446,13 +446,13 @@ def iter_records(path: Path) -> Iterator[dict[str, Any]]:
             yield rec
 
 
-def load_store(
+def _load_store(
     path: Path,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """Load (run_headers, label_records_by_run_id) in append order."""
     runs: list[dict[str, Any]] = []
     labels: dict[str, list[dict[str, Any]]] = {}
-    for rec in iter_records(path):
+    for rec in _iter_records(path):
         if rec["record"] == "run":
             runs.append(rec)
         else:
@@ -460,7 +460,7 @@ def load_store(
     return runs, labels
 
 
-def resolve_run(
+def _resolve_run(
     runs: list[dict[str, Any]],
     token: str,
 ) -> dict[str, Any]:
@@ -522,7 +522,7 @@ def _latest_labels(
 # compare
 # ---------------------------------------------------------------------------
 
-def classify_flip(a: dict[str, Any], b: dict[str, Any]) -> str:
+def _classify_flip(a: dict[str, Any], b: dict[str, Any]) -> str:
     """Classify a verdict flip between two records of the same label.
 
     ``errored``: the label now errors.  ``recovered``: it errored
@@ -543,7 +543,7 @@ def classify_flip(a: dict[str, Any], b: dict[str, Any]) -> str:
     return "lateral"
 
 
-def compare_runs(
+def _compare_runs(
     run_a: dict[str, Any],
     run_b: dict[str, Any],
     labels_a: dict[str, dict[str, Any]],
@@ -557,7 +557,7 @@ def compare_runs(
     the refusal is structural (here, not just in the CLI) so every
     programmatic consumer inherits it.
     """
-    kind_a, kind_b = run_label_kind(run_a), run_label_kind(run_b)
+    kind_a, kind_b = _run_label_kind(run_a), _run_label_kind(run_b)
     if kind_a != kind_b:
         msg = (
             f"cannot compare across label kinds: "
@@ -579,7 +579,7 @@ def compare_runs(
                 "to_recorded": "expected" in b, "to": b.get("expected"),
             })
         if a.get("actual") != b.get("actual"):
-            flips.setdefault(classify_flip(a, b), []).append({
+            flips.setdefault(_classify_flip(a, b), []).append({
                 "function_id": fid,
                 "expected": b.get("expected", a.get("expected", "")),
                 "from": a.get("actual", ""),
@@ -652,7 +652,7 @@ def compare_runs(
 _FLIP_ORDER = ("improved", "recovered", "lateral", "regressed", "errored")
 
 
-def format_compare(diff: dict[str, Any]) -> str:
+def _format_compare(diff: dict[str, Any]) -> str:
     """Format the compare report."""
     a, b = diff["run_a"], diff["run_b"]
     lines = []
@@ -660,21 +660,21 @@ def format_compare(diff: dict[str, Any]) -> str:
         f"Compare {a.get('run_id')} ({a.get('timestamp') or '?'}) -> "
         f"{b.get('run_id')} ({b.get('timestamp') or '?'})"
     )
-    if run_label_kind(a) == "synthetic_mutant":
+    if _run_label_kind(a) == "synthetic_mutant":
         lines.append(
             "  Label kind: synthetic_mutant — flips are mutation-"
             "operator regression movements, not real-bug detection "
             "changes"
         )
     for run, tag in ((a, "run a"), (b, "run b")):
-        desc = describe_selection(run)
+        desc = _describe_selection(run)
         if desc and desc != "full":
             lines.append(
                 f"  NOTE: {tag} ({run.get('run_id')}) is a selective "
                 f"refire ({desc}) — flips reflect the refired subset, "
                 f"not a full-run regression"
             )
-    prof_a, prof_b = run_profile(a), run_profile(b)
+    prof_a, prof_b = _run_profile(a), _run_profile(b)
     if (prof_a, prof_b) != ("deployed", "deployed"):
         note = (
             " — PROFILES DIFFER (cold measures raw first-run "
@@ -780,7 +780,7 @@ def format_compare(diff: dict[str, Any]) -> str:
 # runs / trend / stability
 # ---------------------------------------------------------------------------
 
-def format_runs(runs: list[dict[str, Any]]) -> str:
+def _format_runs(runs: list[dict[str, Any]]) -> str:
     """Format the run-header listing."""
     if not runs:
         return "No runs recorded."
@@ -807,7 +807,7 @@ def format_runs(runs: list[dict[str, Any]]) -> str:
             f"{r.get('run_id', '')[:27]:<28} "
             f"{(r.get('timestamp') or '')[:25]:<26} "
             f"{(r.get('pipeline_tree_sha') or '')[:12]:<12} "
-            f"{run_profile(r)[:9]:<9} "
+            f"{_run_profile(r)[:9]:<9} "
             f"{config.get('mode') or ''!s:<10} "
             f"{totals.get('labels', 0):>6} "
             f"{totals.get('matched', 0):>6} "
@@ -815,12 +815,12 @@ def format_runs(runs: list[dict[str, Any]]) -> str:
             f"{total_text:>9} "
             f"{gate_str:<9} "
             f"{'yes' if r.get('imported') else 'no':<9} "
-            f"{run_label_kind(r)}"
+            f"{_run_label_kind(r)}"
         )
     return "\n".join(lines)
 
 
-def format_trend(
+def _format_trend(
     function_id: str,
     runs: list[dict[str, Any]],
     labels_by_run: dict[str, list[dict[str, Any]]],
@@ -843,7 +843,7 @@ def format_trend(
         return f"No history for label {function_id!r}."
     by_kind: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
     for run, rec in rows:
-        kind = rec.get("label_kind") or run_label_kind(run)
+        kind = rec.get("label_kind") or _run_label_kind(run)
         by_kind.setdefault(kind, []).append((run, rec))
     lines = [f"History for {function_id}:"]
     multi = len(by_kind) > 1
@@ -875,7 +875,7 @@ def format_trend(
     return "\n".join(lines)
 
 
-def stability_groups(
+def _stability_groups(
     runs: list[dict[str, Any]],
     labels_by_run: dict[str, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
@@ -908,8 +908,8 @@ def stability_groups(
         label_files = run.get("label_files_sha256")
         key = (
             tree,
-            run_label_kind(run),
-            run_profile(run),
+            _run_label_kind(run),
+            _run_profile(run),
             json.dumps(run.get("config") or {}, sort_keys=True),
             label_set if isinstance(label_set, str) else "",
             label_files if isinstance(label_files, str) else "",
@@ -951,7 +951,7 @@ def stability_groups(
     return out
 
 
-def format_stability(groups: list[dict[str, Any]]) -> str:
+def _format_stability(groups: list[dict[str, Any]]) -> str:
     """Format variance and recorded input-provenance coverage."""
     if not groups:
         return (
@@ -1016,7 +1016,7 @@ def refire_deltas(
     pipeline. Returns [] when the store or the current run is absent.
     """
     try:
-        runs, labels_by_run = load_store(store)
+        runs, labels_by_run = _load_store(store)
     except OSError:
         return []
     order = [r.get("run_id", "") for r in runs]
@@ -1037,7 +1037,7 @@ def refire_deltas(
         # Same-kind priors only: a mutant refire delta against a real
         # run's record (or vice versa) would phrase a cross-kind flip
         # as a fix impact.
-        and run_label_kind(r) == run_label_kind(current)
+        and _run_label_kind(r) == _run_label_kind(current)
     ]
 
     lines: list[str] = []
@@ -1066,7 +1066,7 @@ def refire_deltas(
                 f"{prev_run.get('run_id', '?')} (still {match_tag})"
             )
         else:
-            flip = classify_flip(prev_rec, now)
+            flip = _classify_flip(prev_rec, now)
             lines.append(
                 f"{fid}: {prev_rec.get('actual', '')} -> "
                 f"{now.get('actual', '')} (expected {expected}) — "
@@ -1089,7 +1089,7 @@ def full_run_delta(store: Path, current_run_id: str) -> str | None:
     otherwise use the latest overlapping run with context warnings.
     """
     try:
-        runs, labels_by_run = load_store(store)
+        runs, labels_by_run = _load_store(store)
     except OSError:
         return None
     order = [r.get("run_id", "") for r in runs]
@@ -1107,7 +1107,7 @@ def full_run_delta(store: Path, current_run_id: str) -> str | None:
         # Same-kind priors only — compare_runs refuses cross-kind
         # anyway; filtering here finds the latest COMPARABLE run
         # instead of failing on an interleaved other-kind run.
-        and run_label_kind(r) == run_label_kind(current)
+        and _run_label_kind(r) == _run_label_kind(current)
     ]
     if not prior_runs:
         return None
@@ -1125,7 +1125,7 @@ def full_run_delta(store: Path, current_run_id: str) -> str | None:
             continue
         if fallback is None:
             fallback = (candidate, candidate_labels)
-        if (run_profile(candidate) == run_profile(current)
+        if (_run_profile(candidate) == _run_profile(current)
                 and (candidate.get("config") or {}) == (current.get("config") or {})):
             selected = (candidate, candidate_labels)
             break
@@ -1139,15 +1139,15 @@ def full_run_delta(store: Path, current_run_id: str) -> str | None:
     else:
         note = ""
     prior, labels_a = selected
-    diff = compare_runs(prior, current, labels_a, labels_b)
-    return note + format_compare(diff)
+    diff = _compare_runs(prior, current, labels_a, labels_b)
+    return note + _format_compare(diff)
 
 
 # ---------------------------------------------------------------------------
 # import
 # ---------------------------------------------------------------------------
 
-def import_results(results_path: Path, store: Path) -> str:
+def _import_results(results_path: Path, store: Path) -> str:
     """Back-import a results.json into the store.  Returns the run id.
 
     Tolerates the older result shapes: a bare list (no meta wrapper),
@@ -1210,7 +1210,7 @@ def import_results(results_path: Path, store: Path) -> str:
         if key in meta:
             config[key] = meta[key]
     run_id = run_id_for_output(results_path)
-    run_rec = build_run_record(
+    run_rec = _build_run_record(
         rows, meta,
         run_id=run_id,
         timestamp=_timestamp_for_run(None, results_path),
@@ -1221,8 +1221,8 @@ def import_results(results_path: Path, store: Path) -> str:
         profile=meta.get("profile") or "deployed",
         label_kind=meta.get("label_kind") or "real",
     )
-    label_recs = build_label_records(rows, run_id=run_id)
-    append_records(store, [run_rec] + label_recs)
+    label_recs = _build_label_records(rows, run_id=run_id)
+    _append_records(store, [run_rec] + label_recs)
     return run_id
 
 
@@ -1283,7 +1283,7 @@ def main(argv: list[str] | None = None) -> int:
         rc = 0
         for path in args.results:
             try:
-                run_id = import_results(path, store)
+                run_id = _import_results(path, store)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 _warn(f"import failed for {path}: {exc}")
                 rc = 1
@@ -1291,17 +1291,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Imported {path} as run {run_id} into {store}")
         return rc
 
-    runs, labels_by_run = load_store(store)
+    runs, labels_by_run = _load_store(store)
 
     if args.cmd == "runs":
-        print(format_runs(runs))
+        print(_format_runs(runs))
         return 0
 
     if args.cmd == "compare":
         try:
-            run_a = resolve_run(runs, args.run_a)
-            run_b = resolve_run(runs, args.run_b)
-            diff = compare_runs(
+            run_a = _resolve_run(runs, args.run_a)
+            run_b = _resolve_run(runs, args.run_b)
+            diff = _compare_runs(
                 run_a, run_b,
                 _latest_labels(run_a, labels_by_run),
                 _latest_labels(run_b, labels_by_run),
@@ -1311,12 +1311,12 @@ def main(argv: list[str] | None = None) -> int:
             # compare (mutant floors never mix with real results).
             print(str(exc), file=sys.stderr)
             return 1
-        print(format_compare(diff))
+        print(_format_compare(diff))
         return 0
 
     if args.cmd == "trend":
         try:
-            report = format_trend(args.function_id, runs, labels_by_run)
+            report = _format_trend(args.function_id, runs, labels_by_run)
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1
@@ -1325,7 +1325,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "stability":
         try:
-            report = format_stability(stability_groups(runs, labels_by_run))
+            report = _format_stability(_stability_groups(runs, labels_by_run))
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1

@@ -25,7 +25,7 @@ import subprocess
 from pathlib import Path
 
 
-def bare_console_config_offences(text: str) -> list[int]:
+def _bare_console_config_offences(text: str) -> list[int]:
     """Line numbers of console-handler acquisition outside the
     chokepoint in ``text``.
 
@@ -136,7 +136,7 @@ def _candidates(repo: Path) -> list[str]:
     return rels
 
 
-def runtime_console_offences(repo: Path) -> list[str]:
+def _runtime_console_offences(repo: Path) -> list[str]:
     """``<rel>:<line>`` console-config offences across the tracked
     runtime tree.
 
@@ -153,6 +153,6 @@ def runtime_console_offences(repo: Path) -> list[str]:
             # non-UTF-8 tracked candidate must not kill the sweep.
             continue
         offenders.extend(
-            f"{rel}:{line}" for line in bare_console_config_offences(text)
+            f"{rel}:{line}" for line in _bare_console_config_offences(text)
         )
     return offenders

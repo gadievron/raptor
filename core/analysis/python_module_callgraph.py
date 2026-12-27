@@ -66,6 +66,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections import deque
 from collections.abc import Iterable
+from typing import Literal as _Literal
 
 
 # Sentinel name for the synthetic module entry. Chosen to be
@@ -242,11 +243,23 @@ class _FunctionRecord:
     # :meth:`local_bindings`; the bare-name callee arm refuses to
     # resolve through them (shadow guard).
     _local_bindings: frozenset[str] | None = None
+    _nondef_local_bindings: frozenset[str] | None = None
+    # Private per-build proof cache. Empty means the closed parent refused.
+    _enclosing_direct_targets: dict[str, str] | None = None
+    _enclosing_direct_members: frozenset[int] | None = None
 
     def local_bindings(self) -> frozenset[str]:
         if self._local_bindings is None:
             self._local_bindings = local_binding_names(self.ast_node)
         return self._local_bindings
+
+    def nondef_local_bindings(self) -> frozenset[str]:
+        """Own-scope bindings competing with an ordinary nested function def."""
+        if self._nondef_local_bindings is None:
+            self._nondef_local_bindings = local_binding_names(
+                self.ast_node, _exclude_function_definitions=True,
+            )
+        return self._nondef_local_bindings
 
 
 def _function_params(
@@ -397,7 +410,9 @@ def _definition_header_expressions(node: ast.AST) -> Iterable[ast.AST]:
         yield from (value for value in node.args.kw_defaults if value is not None)
 
 
-def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
+def local_binding_names(
+    fn_ast: ast.AST, *, _exclude_function_definitions: bool = False,
+) -> frozenset[str]:
     """Every name the function's OWN scope binds, flow-insensitively.
 
     The summary/binding joins downstream (``taint_summaries``'s
@@ -427,6 +442,8 @@ def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
       function's names (a walrus inside a comprehension DOES — it is
       an ordinary ``NamedExpr`` in the walk and is collected).
     """
+    # Private negative-only mode ignores function-def name events, while
+    # retaining their eagerly evaluated headers and every other binding kind.
     out: set[str] = set()
     args = getattr(fn_ast, "args", None)
     if args is not None:
@@ -449,7 +466,9 @@ def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
 
     def _walk(node: ast.AST) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            if not isinstance(node, ast.Lambda):
+            if (not isinstance(node, ast.Lambda)
+                    and not (_exclude_function_definitions
+                             and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))):
                 out.add(node.name)
             for expr in _definition_header_expressions(node):
                 _walk(expr)
@@ -661,6 +680,12 @@ def _module_rebound_names(tree: ast.Module) -> frozenset[str]:
         elif isinstance(node, ast.ExceptHandler):
             if node.name:
                 nondef.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)):
+            if node.name:
+                nondef.add(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            if node.rest:
+                nondef.add(node.rest)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for alias in node.names:
                 if alias.asname:
@@ -873,6 +898,12 @@ def module_distrusted_roots(tree: ast.Module) -> frozenset[str]:
         elif isinstance(node, ast.ExceptHandler):
             if node.name:
                 out.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)):
+            if node.name:
+                out.add(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            if node.rest:
+                out.add(node.rest)
         for child in ast.iter_child_nodes(node):
             _walk(child)
 
@@ -2318,22 +2349,360 @@ def _attribute_chain(node: ast.AST) -> list[str] | None:
     return None
 
 
+def _comprehension_shadowed_calls(tree: ast.AST) -> set[int]:
+    """Call roots bound by an enclosing comprehension, never outer locals.
+
+    The first iterator evaluates outside that comprehension's local frame.
+    All targets are lexical locals for its remaining iterators, filters and
+    values, including reads before a later target is assigned. Keep counts
+    while walking instead of copying enclosing name sets for every call.
+    """
+    bound: dict[str, int] = {}
+    blocked: set[int] = set()
+    pending: list[
+        tuple[_Literal["visit"], ast.AST]
+        | tuple[_Literal["enter"], set[str]]
+        | tuple[_Literal["leave"], set[str]]
+    ] = [("visit", tree)]
+    while pending:
+        entry = pending.pop()
+        if entry[0] == "enter":
+            for name in entry[1]:
+                bound[name] = bound.get(name, 0) + 1
+            continue
+        if entry[0] == "leave":
+            for name in entry[1]:
+                if bound[name] == 1:
+                    del bound[name]
+                else:
+                    bound[name] -= 1
+            continue
+        node = entry[1]
+        if isinstance(node, ast.Call) and bound:
+            chain = _attribute_chain(node.func)
+            if chain is not None and chain[0] in bound:
+                blocked.add(id(node))
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            names = set()
+            targets = [generator.target for generator in node.generators]
+            while targets:
+                target = targets.pop()
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+                elif isinstance(target, (ast.Tuple, ast.List)):
+                    targets.extend(target.elts)
+                elif isinstance(target, ast.Starred):
+                    targets.append(target.value)
+                # Attribute and Subscript targets bind no bare names.
+                # Their expressions are still visited through inner below.
+            inner = []
+            for index, generator in enumerate(node.generators):
+                if index:
+                    inner.append(generator.iter)
+                inner.append(generator.target)
+                inner.extend(generator.ifs)
+            inner.extend((node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,))
+            pending.append(("leave", names))
+            pending.extend(("visit", child) for child in reversed(inner))
+            pending.append(("enter", names))
+            pending.append(("visit", node.generators[0].iter))
+        else:
+            pending.extend(("visit", child) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
+def _class_body_shadowed_calls(tree):
+    """Negative-only, source-ordered roots for ordinary class namespaces.
+
+    A declaration establishes class ownership, never a positive callee.
+    Later unknown effects cannot prove the module declaration: retain a
+    root-specific refusal until a direct unconditional deletion removes it.
+    Unsupported class headers and redirected namespaces establish no facts.
+    """
+    blocked = set()
+
+    def target_names(target):
+        names = set()
+        pending = [target]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, ast.Name):
+                names.add(item.id)
+            elif isinstance(item, (ast.Tuple, ast.List)):
+                pending.extend(item.elts)
+            elif isinstance(item, ast.Starred):
+                pending.append(item.value)
+        return names
+
+    def redirected(body):
+        pending = list(body)
+        while pending:
+            node = pending.pop()
+            if isinstance(node, (ast.Global, ast.Nonlocal)):
+                return True
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                     ast.ClassDef, ast.Lambda)):
+                pending.extend(ast.iter_child_nodes(node))
+        return False
+
+    # The readonly flag carries existing uncertain roots through compound
+    # statements without promoting branch-local declarations or deletions.
+    pending = [("visit", tree, None, False)]
+    while pending:
+        action, node, roots, readonly = pending.pop()
+        if action in ("bind", "delete"):
+            if roots is not None and not readonly:
+                if action == "bind":
+                    roots.update(node)
+                else:
+                    roots.difference_update(node)
+            continue
+        if isinstance(node, ast.ClassDef):
+            own = (set() if not (node.bases or node.keywords or node.decorator_list
+                                  or getattr(node, "type_params", ())
+                                  or redirected(node.body)) else None)
+            pending.append(("bind", {node.name}, roots, readonly))
+            pending.extend(("visit", child, own, False) for child in reversed(node.body))
+            pending.extend(("visit", expression, roots, readonly) for expression in
+                           reversed(tuple(_definition_header_expressions(node))))
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            if not isinstance(node, ast.Lambda):
+                pending.append(("bind", {node.name}, roots, readonly))
+            body = [node.body] if isinstance(node, ast.Lambda) else node.body
+            pending.extend(("visit", child, None, False) for child in reversed(body))
+            pending.extend(("visit", expression, roots, readonly) for expression in
+                           reversed(tuple(_definition_header_expressions(node))))
+            continue
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            inner = []
+            for index, generator in enumerate(node.generators):
+                if index:
+                    inner.append(generator.iter)
+                inner.append(generator.target)
+                inner.extend(generator.ifs)
+            inner.extend((node.key, node.value) if isinstance(node, ast.DictComp)
+                         else (node.elt,))
+            pending.extend(("visit", child, None, False) for child in reversed(inner))
+            pending.append(("visit", node.generators[0].iter, roots, readonly))
+            continue
+        if roots is not None:
+            # Only guaranteed evaluation positions may add a new class root.
+            # Keep existing roots through conditional expression branches.
+            if isinstance(node, ast.BoolOp):
+                pending.extend(("visit", value, roots, readonly or index > 0)
+                               for index, value in reversed(tuple(enumerate(node.values))))
+                continue
+            if isinstance(node, ast.IfExp):
+                pending.extend((("visit", node.orelse, roots, True),
+                                ("visit", node.body, roots, True),
+                                ("visit", node.test, roots, readonly)))
+                continue
+            if isinstance(node, ast.Compare):
+                pending.extend(("visit", value, roots, readonly or index > 0)
+                               for index, value in reversed(tuple(enumerate(node.comparators))))
+                pending.append(("visit", node.left, roots, readonly))
+                continue
+            if isinstance(node, ast.Call):
+                chain = _attribute_chain(node.func)
+                if chain is not None and chain[0] in roots:
+                    blocked.add(id(node))
+            if isinstance(node, ast.Assign):
+                names = set()
+                for target in node.targets:
+                    names.update(target_names(target))
+                pending.append(("bind", names, roots, readonly))
+            elif isinstance(node, ast.AnnAssign):
+                if node.value is not None:
+                    pending.append(("bind", target_names(node.target), roots, readonly))
+                # Annotations are deferred and do not establish eager calls.
+                children = [node.target] + ([node.value] if node.value is not None else [])
+                pending.extend(("visit", child, roots, readonly) for child in reversed(children))
+                continue
+            elif isinstance(node, ast.Delete):
+                names = set()
+                for target in node.targets:
+                    names.update(target_names(target))
+                pending.append(("delete", names, roots, readonly))
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                # Explicit imports bind class roots, never positive callees.
+                names = {alias.asname or alias.name.split(".", 1)[0]
+                         for alias in node.names if alias.name != "*"}
+                pending.append(("bind", names, roots, readonly))
+            elif isinstance(node, ast.TypeAlias):
+                # Alias value/type parameters use their own deferred frame.
+                pending.extend(("visit", child, None, False) for child in
+                               reversed(tuple(ast.iter_child_nodes(node))))
+                continue
+            elif isinstance(node, ast.NamedExpr):
+                # The value evaluates before this direct class-namespace bind.
+                # Definition headers retain their enclosing class roots.
+                pending.append(("bind", target_names(node.target), roots, readonly))
+            elif isinstance(node, ast.AugAssign):
+                # Augmented assignment remains outside the direct binder.
+                readonly = True
+            elif isinstance(node, ast.stmt) and not isinstance(node, (ast.Expr, ast.Pass)):
+                readonly = True
+        pending.extend(("visit", child, roots, readonly) for child in
+                       reversed(tuple(ast.iter_child_nodes(node))))
+    return blocked
+
+
+def _function_local_annotation_call_ids(tree: ast.AST) -> set[int]:
+    """Negative caller facts for never-evaluated local variable annotations.
+
+    Keep assignment targets/values and module/class annotation policy intact.
+    The nearest statement scope, not source-line containment, owns AnnAssign.
+    """
+    blocked: set[int] = set()
+    pending = [(tree, False)]
+    while pending:
+        node, function_scope = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function_scope = True
+        elif isinstance(node, (ast.ClassDef, ast.Module)):
+            function_scope = False
+        if function_scope and isinstance(node, ast.AnnAssign):
+            blocked.update(id(child) for child in ast.walk(node.annotation)
+                           if isinstance(child, ast.Call))
+        pending.extend((child, function_scope) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
+def _type_alias_deferred_call_ids(tree: ast.AST) -> set[int]:
+    """Calls owned by lazy alias scopes have no represented eager caller."""
+    blocked: set[int] = set()
+    pending = [(tree, False)]
+    while pending:
+        node, deferred = pending.pop()
+        deferred = deferred or isinstance(node, ast.TypeAlias)
+        if deferred and isinstance(node, ast.Call):
+            blocked.add(id(node))
+        pending.extend((child, deferred) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
+def _lambda_body_callers(tree, function_records):
+    """Exact AST-body ownership for lambda calls; no new public nodes.
+
+    Defaults evaluate in the enclosing scope. Unnamed lambda bodies and
+    colliding (name, row) records have no provable represented caller.
+    Build this RAM-only map once; never rescan bodies for each call.
+    """
+    records = [fr for fr in function_records if isinstance(fr.ast_node, ast.Lambda)]
+    counts = {}
+    for fr in records:
+        key = (fr.qualified_name, fr.lineno)
+        counts[key] = counts.get(key, 0) + 1
+    by_node = {id(fr.ast_node): fr if counts[(fr.qualified_name, fr.lineno)] == 1 else None
+               for fr in records}
+    result = {}
+    stack = [(tree, None)]
+    while stack:
+        node, owner = stack.pop()
+        if isinstance(node, ast.Call) and owner is not None:
+            result[id(node)] = by_node.get(id(owner))
+        if isinstance(node, ast.Lambda):
+            stack.append((node.args, owner))
+            stack.append((node.body, node))
+        else:
+            stack.extend((child, owner) for child in ast.iter_child_nodes(node))
+    return result
+
+
 def _enclosing_function_chain(
     call_node: ast.Call,
     function_records: list[_FunctionRecord],
+    lambda_callers: dict[int, _FunctionRecord | None] | None = None,
 ) -> _FunctionRecord | None:
     """Find the function whose line range contains the call's line
     and whose span is smallest (so a nested method wins over its
     enclosing class scope)."""
+    if lambda_callers is not None and id(call_node) in lambda_callers:
+        return lambda_callers[id(call_node)]
     line = call_node.lineno
     candidates = [
         fr for fr in function_records
         if fr.lineno <= line <= fr.end_lineno
+        and (lambda_callers is None or not isinstance(fr.ast_node, ast.Lambda))
     ]
     if not candidates:
         return None
     candidates.sort(key=lambda fr: fr.end_lineno - fr.lineno)
     return candidates[0]
+
+
+def _closed_enclosing_direct_def(caller, name, records):
+    """Closed lexical sibling/self hint, never a general closure binder."""
+    parent_name, separator, _ = caller.qualified_name.rpartition(".")
+    if not separator or len(records.get(caller.qualified_name, ())) != 1:
+        return None
+    # Closure-visible bindings are preloaded separately from own-scope writes.
+    if name in caller.nondef_local_bindings():
+        return None
+    parents = records.get(parent_name, ())
+    if len(parents) != 1:
+        return None
+    parent = parents[0]
+    tree = parent.ast_node
+    function_types = (ast.FunctionDef, ast.AsyncFunctionDef)
+    if not isinstance(tree, function_types):
+        return None
+    if parent._enclosing_direct_members is None:
+        parent._enclosing_direct_members = frozenset(
+            id(child) for child in tree.body if isinstance(child, function_types)
+        )
+    if id(caller.ast_node) not in parent._enclosing_direct_members:
+        return None
+    if parent._enclosing_direct_targets is None:
+        # Compute once per parent record, including refusal. No call-site
+        # rescans of the parent subtree or target headers.
+        parent._enclosing_direct_targets = {}
+        definitions = []
+        for position, statement in enumerate(tree.body):
+            if isinstance(statement, function_types):
+                args = statement.args
+                if (statement.decorator_list or args.defaults
+                        or any(value is not None for value in args.kw_defaults)
+                        or statement.returns is not None
+                        or getattr(statement, "type_params", ())
+                        or any(arg.annotation is not None for arg in
+                               (*args.posonlyargs, *args.args, *args.kwonlyargs))
+                        or (args.vararg is not None and args.vararg.annotation is not None)
+                        or (args.kwarg is not None and args.kwarg.annotation is not None)):
+                    return None
+                definitions.append(statement)
+            elif isinstance(statement, ast.Pass):
+                continue
+            elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str):
+                continue
+            elif (isinstance(statement, ast.Return)
+                  and position == len(tree.body) - 1
+                  and isinstance(statement.value, ast.Name)
+                  and any(child.name == statement.value.id for child in definitions)):
+                continue
+            else:
+                return None
+        call_names = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Global, ast.Nonlocal, ast.ClassDef, ast.Lambda)):
+                return None
+            if isinstance(node, ast.Call):
+                if not isinstance(node.func, ast.Name):
+                    return None
+                call_names.add(node.func.id)
+        bindings = parent.nondef_local_bindings()
+        targets = {}
+        for definition in definitions:
+            target_name = definition.name
+            candidates = records.get(parent_name + "." + target_name, ())
+            if (target_name not in bindings
+                    and call_names <= {target_name}
+                    and len(candidates) == 1
+                    and candidates[0].ast_node is definition):
+                targets[target_name] = candidates[0].qualified_name
+        parent._enclosing_direct_targets = targets
+    return parent._enclosing_direct_targets.get(name)
 
 
 def _resolve_callee(
@@ -2381,7 +2750,20 @@ def _resolve_callee(
         if caller is not None:
             nested = f"{caller.qualified_name}.{name}"
             if nested in function_records_by_name:
+                variants = function_records_by_name[nested]
+                if (all(isinstance(record.ast_node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        for record in variants)
+                        and name in caller.nondef_local_bindings()):
+                    # The nested def is not the only binding of this slot.
+                    # Keep the declaration nodes, but do not guess a callee.
+                    return None
                 return nested
+        if caller is not None:
+            enclosing = _closed_enclosing_direct_def(
+                caller, name, function_records_by_name,
+            )
+            if enclosing is not None:
+                return enclosing
         if caller is not None and name in caller.local_bindings():
             # Locally rebound (and not the nested def handled above)
             # — the module-level entry is not the runtime callee.
@@ -2588,7 +2970,17 @@ def build_python_module_callgraph(
     # Module-level calls. A call to a conditionally-redefined name
     # fans out to EVERY variant — which body runs depends on
     # module-import-time state, so the sound graph reaches both.
-    for call, chain in _module_level_calls(tree, fn_records):
+    lambda_callers = _lambda_body_callers(tree, fn_records)
+    type_alias_deferred = _type_alias_deferred_call_ids(tree)
+    local_annotation_deferred = _function_local_annotation_call_ids(tree)
+    comprehension_shadowed = _comprehension_shadowed_calls(tree)
+    class_body_shadowed = _class_body_shadowed_calls(tree)
+    nonlambda_records = [fr for fr in fn_records if not isinstance(fr.ast_node, ast.Lambda)]
+    for call, chain in _module_level_calls(tree, nonlambda_records):
+        if (id(call) in local_annotation_deferred or id(call) in type_alias_deferred
+                or id(call) in lambda_callers
+                or id(call) in comprehension_shadowed or id(call) in class_body_shadowed):
+            continue
         callee = _resolve_callee(chain, None, by_name, class_methods)
         if callee is not None:
             for dst in variants_by_name.get(callee, ()):
@@ -2599,7 +2991,11 @@ def build_python_module_callgraph(
     # fans out across variants, same as above.
     all_calls = _collect_calls(tree)
     for call, chain in all_calls:
-        caller_record = _enclosing_function_chain(call, fn_records)
+        if (id(call) in local_annotation_deferred or id(call) in type_alias_deferred
+                or id(call) in comprehension_shadowed
+                or id(call) in class_body_shadowed):
+            continue
+        caller_record = _enclosing_function_chain(call, fn_records, lambda_callers)
         if caller_record is None:
             continue            # module-level — handled above
         callee_name = _resolve_callee(

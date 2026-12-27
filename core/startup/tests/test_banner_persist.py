@@ -22,7 +22,7 @@ def banner_env(tmp_path, monkeypatch):
     monkeypatch.setattr(init, 'read_logo', lambda *args: 'RAPTOR')
     monkeypatch.setattr(init, 'read_random_quote', lambda: 'quote')
     monkeypatch.setattr(init, 'check_tools', lambda: ([], [], []))
-    monkeypatch.setattr(init, 'check_tool_updates', lambda: set())
+    monkeypatch.setattr(init, '_check_tool_updates', lambda: set())
     monkeypatch.setattr(init, 'check_llm', lambda: ([], []))
     monkeypatch.setattr(init, 'check_env', lambda unavailable: ([], []))
     monkeypatch.setattr(init, 'check_lang', lambda: (None, []))

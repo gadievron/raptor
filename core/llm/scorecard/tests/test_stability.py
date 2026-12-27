@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
+
+from core.testing.key_metadata import _owned_test_key_metadata
+
+from collections.abc import Iterator
+
+import os
+
 import json
 from pathlib import Path
 
@@ -151,6 +159,7 @@ class TestRecordCrossRunStability:
             sc, out_dir=current_dir, results_by_id={},
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_matching_verdicts_record_correct(self, tmp_path: Path):
         prior = [_make_result("F-001", is_exploitable=False)]
         current = {"F-001": _make_result("F-001", is_exploitable=False)}
@@ -166,6 +175,7 @@ class TestRecordCrossRunStability:
         assert ec is not None
         assert ec.correct == 1
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_flipped_verdict_records_incorrect(self, tmp_path: Path):
         prior = [_make_result("F-001", is_exploitable=True)]
         current = {"F-001": _make_result("F-001", is_exploitable=False)}
@@ -212,6 +222,7 @@ class TestRecordCrossRunStability:
             sc, out_dir=current_dir, results_by_id=results,
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_sample_captures_reasoning(self, tmp_path: Path):
         prior = [_make_result("F-001", is_exploitable=True)]
         current = {"F-001": _make_result(
@@ -230,6 +241,7 @@ class TestRecordCrossRunStability:
         assert cell.disagreement_samples[0]["prior_verdict"] == "positive"
         assert "flipped because reasons" in cell.disagreement_samples[0]["this_reasoning"]
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_decision_class_format(self, tmp_path: Path):
         prior = [_make_result("F-001", is_exploitable=True, rule_id="py/sql-injection")]
         current = {"F-001": _make_result(
@@ -257,6 +269,7 @@ class TestRecordCrossRunStability:
             sc, out_dir=current_dir, results_by_id=results,
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_multiple_findings_mixed(self, tmp_path: Path):
         prior = [
             _make_result("F-001", is_exploitable=True),
@@ -302,6 +315,7 @@ class TestSameModelPriorFilter:
         sc = ModelScorecard(path=tmp_path / "scorecard.json")
         return sc, current_dir, current_results
 
+    @pytest.mark.usefixtures("_owned_stability_scorecard_metadata")
     def test_same_model_flip_still_books_instability(self, tmp_path: Path):
         prior = [_make_result("F-001", is_exploitable=True, model="model-a")]
         current = {"F-001": _make_result(
@@ -354,3 +368,9 @@ class TestSameModelPriorFilter:
         assert record_cross_run_stability(
             sc, out_dir=current_dir, results_by_id=results,
         ) == 0
+
+
+@pytest.fixture
+def _owned_stability_scorecard_metadata(_isolated_scorecard_key: None, tmp_path: Path) -> Iterator[None]:
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield

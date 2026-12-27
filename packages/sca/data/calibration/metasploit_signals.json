@@ -1,8 +1,8 @@
 {
   "_source": {
-    "fetched_at": "2026-12-08T17:26:03Z",
+    "fetched_at": "2026-12-22T13:10:40Z",
     "license": "Metasploit Framework is BSD-3-Clause. We embed only module-path references + booleans (a public fact about the framework's contents); no MSF code is stored.",
-    "modules_scanned": 7286,
+    "modules_scanned": 7299,
     "name": "Metasploit Framework module metadata",
     "provenance": "rapid7/metasploit-framework modules_metadata_base.json. We extract the CVE→module-path mapping; framework code itself is not redistributed.",
     "url": "https://raw.githubusercontent.com/rapid7/metasploit-framework/HEAD/db/modules_metadata_base.json"
@@ -8261,13 +8261,9 @@
         "auxiliary_scanner/ntp/ntp_monlist",
         "auxiliary_scanner/ntp/ntp_peer_list_dos",
         "auxiliary_scanner/ntp/ntp_peer_list_sum_dos",
-        "auxiliary_scanner/ntp/ntp_readvar",
         "auxiliary_scanner/ntp/ntp_req_nonce_dos",
         "auxiliary_scanner/ntp/ntp_reslist_dos",
-        "auxiliary_scanner/ntp/ntp_unsettrap_dos",
-        "auxiliary_scanner/portmap/portmap_amp",
-        "auxiliary_scanner/udp/udp_amplification",
-        "auxiliary_scanner/upnp/ssdp_amp"
+        "auxiliary_scanner/ntp/ntp_unsettrap_dos"
       ]
     },
     "CVE-2013-5331": {
@@ -10521,12 +10517,6 @@
         "exploit_linux/http/tr064_ntpserver_cmdinject"
       ]
     },
-    "CVE-2016-10542": {
-      "has_msf_module": true,
-      "module_paths": [
-        "auxiliary_dos/http/ws_dos"
-      ]
-    },
     "CVE-2016-10709": {
       "has_msf_module": true,
       "module_paths": [
@@ -11680,7 +11670,6 @@
       "has_msf_module": true,
       "module_paths": [
         "auxiliary_scanner/http/epmp1000_get_chart_cmd_exec",
-        "auxiliary_scanner/http/epmp1000_ping_cmd_exec",
         "exploit_unix/http/epmp1000_get_chart_cmd_shell",
         "exploit_unix/http/epmp1000_ping_cmd_shell"
       ]
@@ -18703,6 +18692,12 @@
         "exploit_multi/http/invision_customcss_rce"
       ]
     },
+    "CVE-2025-48703": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/control_web_panel_filemanager2_cmd_exec"
+      ]
+    },
     "CVE-2025-48827": {
       "has_msf_module": true,
       "module_paths": [
@@ -18809,6 +18804,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_multi/http/react2shell_unauth_rce_cve_2025_55182"
+      ]
+    },
+    "CVE-2025-57231": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_gather/docmost_fileread_cve_2025_57231"
       ]
     },
     "CVE-2025-57788": {
@@ -19079,6 +19080,18 @@
         "auxiliary_gather/zimbra_ews_mailbox_access"
       ]
     },
+    "CVE-2026-109618": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/cve_2026_109618"
+      ]
+    },
+    "CVE-2026-109619": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/cve_2026_109618"
+      ]
+    },
     "CVE-2026-119618": {
       "has_msf_module": true,
       "module_paths": [
@@ -19095,6 +19108,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_linux/ssh/openssh_musl_crypt_bypass"
+      ]
+    },
+    "CVE-2026-123890": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/vmware/vcenter_srp_auth_bypass"
       ]
     },
     "CVE-2026-1281": {
@@ -19131,6 +19150,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_linux/http/ivanti_epmm_rce"
+      ]
+    },
+    "CVE-2026-142748": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_windows/iis/iis_nemesiis"
       ]
     },
     "CVE-2026-15409": {
@@ -19222,6 +19247,7 @@
     "CVE-2026-22778": {
       "has_msf_module": true,
       "module_paths": [
+        "auxiliary_scanner/http/vllm_anthropic_info_leak",
         "auxiliary_scanner/http/vllm_multimodal_info_leak"
       ]
     },
@@ -19247,6 +19273,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_linux/http/hustoj_problem_import_rce"
+      ]
+    },
+    "CVE-2026-25177": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/ldap/kerberloss"
       ]
     },
     "CVE-2026-25555": {
@@ -19532,6 +19564,12 @@
         "exploit_multi/http/joomla_com_jce_unauth_file_upload_rce"
       ]
     },
+    "CVE-2026-5006": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_gather/vault_approle_metadata_slash_injection"
+      ]
+    },
     "CVE-2026-52806": {
       "has_msf_module": true,
       "module_paths": [
@@ -19542,6 +19580,12 @@
       "has_msf_module": true,
       "module_paths": [
         "auxiliary_gather/4gaboards_users_info_disclosure_cve_2026_53959"
+      ]
+    },
+    "CVE-2026-54236": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_scanner/http/vllm_anthropic_info_leak"
       ]
     },
     "CVE-2026-56274": {
@@ -19724,6 +19768,12 @@
       "has_msf_module": true,
       "module_paths": [
         "auxiliary_gather/langflow_auth_bypass_cve_2026_93680"
+      ]
+    },
+    "CVE-2026-94127": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/f5_bigip_apm_oauth_rce_cve_2026_94127"
       ]
     },
     "CVE-2026-97229": {

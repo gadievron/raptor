@@ -26,7 +26,7 @@ from core.llm.multi_model.panel_log import (
     distinct_models,
     group_by_decision_class,
     group_by_finding,
-    load_from_orchestrated_report,
+    _load_from_orchestrated_report,
     load_from_paths,
 )
 
@@ -39,7 +39,7 @@ from core.llm.multi_model.panel_log import (
 def _finding(
     fid: str, rule_id: str, *,
     analyses: list,
-    extra: dict = None,
+    extra: dict | None = None,
 ) -> dict:
     base = {
         "finding_id": fid,
@@ -83,7 +83,7 @@ def test_two_model_finding_emits_two_records(tmp_path):
             _entry("sonnet", False),
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert len(records) == 2
     assert {r.model for r in records} == {"haiku", "sonnet"}
     assert all(r.finding_id == "F1" for r in records)
@@ -100,7 +100,7 @@ def test_three_model_finding_emits_three_records(tmp_path):
             _entry("m3", False),
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert len(records) == 3
     assert {r.model for r in records} == {"m1", "m2", "m3"}
 
@@ -116,7 +116,7 @@ def test_single_model_finding_skipped(tmp_path):
     path = _write_report(tmp_path / "rep.json", [
         {"finding_id": "F1", "rule_id": "x", "is_exploitable": True},
     ])
-    assert load_from_orchestrated_report(path) == []
+    assert _load_from_orchestrated_report(path) == []
 
 
 def test_finding_with_one_valid_entry_skipped(tmp_path):
@@ -128,7 +128,7 @@ def test_finding_with_one_valid_entry_skipped(tmp_path):
             _entry("m2", "yes"),  # non-bool — dropped
         ]),
     ])
-    assert load_from_orchestrated_report(path) == []
+    assert _load_from_orchestrated_report(path) == []
 
 
 def test_error_entries_dropped(tmp_path):
@@ -140,7 +140,7 @@ def test_error_entries_dropped(tmp_path):
             {"error": "rate limit", "model": "m3"},
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert len(records) == 2
     assert {r.model for r in records} == {"m1", "m2"}
 
@@ -153,7 +153,7 @@ def test_missing_model_dropped(tmp_path):
             {"is_exploitable": True, "ruling": "x"},  # no model
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert len(records) == 2
 
 
@@ -165,7 +165,7 @@ def test_none_is_exploitable_dropped(tmp_path):
             _entry("m3", None),  # explicit None — schema failure
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert len(records) == 2
     assert "m3" not in {r.model for r in records}
 
@@ -184,7 +184,7 @@ def test_missing_rule_id_buckets_as_unknown(tmp_path):
             ],
         },
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert all(r.decision_class == "agentic:unknown" for r in records)
 
 
@@ -194,7 +194,7 @@ def test_custom_decision_class_prefix(tmp_path):
             _entry("m1", True), _entry("m2", False),
         ]),
     ])
-    records = load_from_orchestrated_report(
+    records = _load_from_orchestrated_report(
         path, decision_class_prefix="codeql",
     )
     assert all(r.decision_class == "codeql:x" for r in records)
@@ -206,20 +206,20 @@ def test_custom_decision_class_prefix(tmp_path):
 
 
 def test_missing_file_returns_empty(tmp_path):
-    assert load_from_orchestrated_report(tmp_path / "nope.json") == []
+    assert _load_from_orchestrated_report(tmp_path / "nope.json") == []
 
 
 def test_malformed_json_raises(tmp_path):
     path = tmp_path / "bad.json"
     path.write_text("not json", encoding="utf-8")
     with pytest.raises(ValueError, match="cannot parse"):
-        load_from_orchestrated_report(path)
+        _load_from_orchestrated_report(path)
 
 
 def test_results_not_a_list_returns_empty(tmp_path):
     path = tmp_path / "rep.json"
     path.write_text(json.dumps({"results": "broken"}), encoding="utf-8")
-    assert load_from_orchestrated_report(path) == []
+    assert _load_from_orchestrated_report(path) == []
 
 
 # ---------------------------------------------------------------------------
@@ -291,7 +291,7 @@ def test_group_by_finding(tmp_path):
         _finding("F1", "x", analyses=[_entry("m1", True), _entry("m2", False)]),
         _finding("F2", "y", analyses=[_entry("m1", False), _entry("m2", False)]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     grouped = group_by_finding(records)
     assert set(grouped.keys()) == {"F1", "F2"}
     assert len(grouped["F1"]) == 2
@@ -304,7 +304,7 @@ def test_group_by_decision_class(tmp_path):
         _finding("F2", "y", analyses=[_entry("m1", False), _entry("m2", False)]),
         _finding("F3", "x", analyses=[_entry("m1", True), _entry("m2", True)]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     grouped = group_by_decision_class(records)
     assert set(grouped.keys()) == {"agentic:x", "agentic:y"}
     assert len(grouped["agentic:x"]) == 4  # F1 + F3
@@ -317,7 +317,7 @@ def test_distinct_models_sorted(tmp_path):
             _entry("zeta", True), _entry("alpha", False), _entry("mu", True),
         ]),
     ])
-    records = load_from_orchestrated_report(path)
+    records = _load_from_orchestrated_report(path)
     assert distinct_models(records) == ["alpha", "mu", "zeta"]
 
 

@@ -450,6 +450,7 @@ def test_rejection_during_a_later_gate_updates_returned_blocked_counts(tmp_path,
     assert result.immediate_verified == 0
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_admission_source_withdrawal_reaches_normal_json_without_erasing_checker_result(tmp_path):
     from core.audit.check_trace import record_check_observation
     from core.audit.findings_export import export_findings, write_graded_findings
@@ -480,6 +481,7 @@ def test_admission_source_withdrawal_reaches_normal_json_without_erasing_checker
     assert out.status == "suspicious" and not out.evidence_tool
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("bound", [True, False])
 def test_rejected_claim_scope_keeps_producer_identity_separate_in_normal_json(tmp_path, bound):
     from core.audit.findings_export import export_findings, write_graded_findings
@@ -538,6 +540,7 @@ def test_failed_rejection_recording_cannot_restore_confirmation(tmp_path, monkey
     assert out.review_result["ihv_tools"] == [STRONG]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_aggregation_retains_all_input_observations_in_signed_trail(tmp_path):
     from core.audit.record import load_verified_audit_log
 
@@ -570,6 +573,7 @@ def test_claim_observation_proposal_is_not_a_scoped_refutation(tmp_path):
     assert result.immediate_verified == 0
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_claim_snapshot_keeps_stale_producer_binding(tmp_path):
     from dataclasses import asdict
 

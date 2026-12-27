@@ -5,7 +5,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.orchestration.context_map_ast_view import enrich_with_ast_view
+
+
+@pytest.fixture
+def _owned_context_map_key_metadata(tmp_path, _isolated_mac_keys):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data"):
+        yield
 
 
 def _project(tmp_path: Path, files: dict) -> Path:
@@ -21,6 +31,7 @@ def _project(tmp_path: Path, files: dict) -> Path:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_enrich_entry_point_and_sink_both_attached(tmp_path):
     target = _project(tmp_path, {
         "src/auth.py": (
@@ -83,6 +94,7 @@ def test_non_dict_context_map(tmp_path):
     assert enrich_with_ast_view("not a dict", target) == 0  # type: ignore[arg-type]
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_entry_with_missing_file_field_skipped(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): pass\n"})
     cmap = {
@@ -97,6 +109,7 @@ def test_entry_with_missing_file_field_skipped(tmp_path):
     assert "ast_view" not in cmap["entry_points"][1]
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_module_level_line_skipped(tmp_path):
     """A line at module scope (not inside any function) shouldn't
     get an ast_view block — there's no host function."""
@@ -115,6 +128,7 @@ def test_module_level_line_skipped(tmp_path):
     assert "ast_view" not in cmap["entry_points"][0]
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_stale_path_skipped(tmp_path):
     """A context-map entry whose file is in the inventory but
     missing on disk now (e.g. moved/deleted between /understand run
@@ -139,6 +153,7 @@ def test_stale_path_skipped(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_idempotent_rerun(tmp_path):
     target = _project(tmp_path, {
         "src/x.py": "def f():\n    g()\n    return 1\n",
@@ -158,6 +173,7 @@ def test_idempotent_rerun(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_alternate_field_names(tmp_path):
     """Some context maps emit ``file_path`` instead of ``file`` and
     ``line_start`` instead of ``line``. The enricher accepts either
@@ -182,6 +198,7 @@ def test_alternate_field_names(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_inventory_injection_avoids_rebuild(tmp_path):
     """When the caller supplies an inventory (e.g. a sibling enricher
     already built one), the enricher uses it rather than rebuilding."""
@@ -204,6 +221,7 @@ def test_inventory_injection_avoids_rebuild(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_context_map_key_metadata")
 def test_non_dict_entries_skipped(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f():\n    return 1\n"})
     cmap = {

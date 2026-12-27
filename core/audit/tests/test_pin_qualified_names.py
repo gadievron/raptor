@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 
-from core.audit.gaps import _classify_unmatched_pin, gap_keys, hoist_pins
+from core.audit.gaps import _classify_unmatched_pin, _gap_keys, hoist_pins
 
 
 def _gap(file, name, class_name=None, priority=3):
@@ -26,10 +26,10 @@ def _gap(file, name, class_name=None, priority=3):
 
 class TestGapKeys:
     def test_bare_function(self):
-        assert gap_keys(_gap("a.c", "f")) == {"a.c:f"}
+        assert _gap_keys(_gap("a.c", "f")) == {"a.c:f"}
 
     def test_python_class_method(self):
-        keys = gap_keys(_gap("m.py", "is_auth_limited",
+        keys = _gap_keys(_gap("m.py", "is_auth_limited",
                              class_name="BaseSecurityManager"))
         assert keys == {
             "m.py:is_auth_limited",
@@ -38,7 +38,7 @@ class TestGapKeys:
 
     def test_go_pointer_receiver_star_already_stripped(self):
         # GoExtractor stores class_name with the ``*`` stripped.
-        keys = gap_keys(_gap("file.go", "Cancel", class_name="atomicFile"))
+        keys = _gap_keys(_gap("file.go", "Cancel", class_name="atomicFile"))
         assert "file.go:atomicFile.Cancel" in keys
 
 

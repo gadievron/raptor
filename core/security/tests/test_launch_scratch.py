@@ -34,7 +34,7 @@ def bound(tmp_path, monkeypatch):
     monkeypatch.setattr(launch_scratch, '_refresh_delegation', lambda entry: None)
     monkeypatch.setattr(sessions, '_identity_for', lambda pid: {'starttime': '1', 'boot_id': 'boot'})
     monkeypatch.setattr(sessions, '_identity_matches', lambda pid, fields: True)
-    assert sessions.record_session('project', 12345, 'credential') == 12345
+    assert sessions._record_session('project', 12345, 'credential') == 12345
     entry = sessions._sessions_dir() / '12345'
     fields = sessions._parse_entry(entry)
     fields['scratch_metadata'] = str(metadata)
@@ -52,7 +52,7 @@ def test_session_record_wins_over_both_injected_environment_paths(bound, monkeyp
     assert RaptorConfig.get_safe_env()['TMPDIR'] == str(root / 'tmp')
     monkeypatch.setenv('TMPDIR', '/changed/later')
     assert RaptorConfig.get_safe_env()['TMPDIR'] == str(root / 'tmp')
-    assert sessions.record_session('changed-project', 12345) == 12345
+    assert sessions._record_session('changed-project', 12345) == 12345
     assert sessions._parse_entry(sessions._sessions_dir() / '12345')['scratch_metadata'] == str(metadata)
 
 
@@ -149,7 +149,7 @@ root.mkdir(parents=True,mode=0o700)
 metadata=launch_scratch.create(root)
 # A Python proxy stands in for the real frontend's process name on both OSes.
 sessions._comm=lambda p:'claude'
-assert sessions.record_session('project',pid,'credential-'+str(pid))==pid
+assert sessions._record_session('project',pid,'credential-'+str(pid))==pid
 entry=sessions._sessions_dir()/str(pid)
 fields=sessions._parse_entry(entry)
 fields['scratch_metadata']=str(metadata)

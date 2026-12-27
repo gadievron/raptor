@@ -126,7 +126,35 @@ def go_declaration_name(node: Any, source: bytes) -> str | None:
 
 def go_definition_id(node: Any, source_sha256: str) -> str:
     """Physical named declaration identity after header/source admission."""
+    return _go_definition_id_for_extent(source_sha256, node.type, node.start_byte, node.end_byte)
+
+
+def _go_definition_id_for_extent(source_sha256, node_type, start, end):
+    """Existing identity algorithm over supplied extents; never recover geometry."""
     import hashlib
     from core.json import dumps_canonical
     return hashlib.sha256(dumps_canonical(
-        [source_sha256, "go", node.type, node.start_byte, node.end_byte]).encode()).hexdigest()
+        [source_sha256, "go", node_type, start, end]).encode()).hexdigest()
+
+
+def go_function_definition_matches_capture(row, source_sha256, source_bytes):
+    """Validate already captured ordinary-function extent/ID consistency only.
+
+    This is not a parser or live-source authenticator. The caller separately
+    matches the independent inventory captured-file SHA. Old/malformed rows
+    never gain an extent or a definition identity from the digest.
+    """
+    if (type(row) is not dict or type(source_sha256) is not str
+            or len(source_sha256) != 64
+            or any(c not in '0123456789abcdef' for c in source_sha256)
+            or type(source_bytes) is not int or not 1 <= source_bytes <= 65536
+            or row.get('kind') != 'function' or row.get('method') is not False):
+        return False
+    if any(type(row.get(key)) is not int for key in ('start_byte', 'end_byte', 'line_start', 'line_end')):
+        return False
+    start, end = row['start_byte'], row['end_byte']
+    if (not 0 <= start < end <= source_bytes
+            or not 1 <= row['line_start'] <= row['line_end'] <= source_bytes):
+        return False
+    return (type(row.get('id')) is str and row['id'] == _go_definition_id_for_extent(
+        source_sha256, 'function_declaration', start, end))

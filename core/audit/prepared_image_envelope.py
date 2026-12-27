@@ -32,7 +32,7 @@ class EnvelopeOnly:
     observed_child_context: bool = field(default=False, init=False)
 
 
-def inspect_header(header, artifact_bytes, *, max_artifact_bytes, max_inodes, max_ids):
+def _inspect_header(header, artifact_bytes, *, max_artifact_bytes, max_inodes, max_ids):
     """Parse exactly96 untrusted bytes under explicit scalar budgets.
 
     Caller metadata is not independently measured backing identity. Returned
@@ -151,7 +151,7 @@ def probe_owned_header(owner, reference, *, max_artifact_bytes, max_inodes, max_
     if before.identity.byte_count > max_artifact_bytes:
         return EnvelopeRefusal('artifact exceeds inspection budget')
     header = owner._read(reference, 0, _HEADER.size)
-    result = inspect_header(header, before.identity.byte_count,
+    result = _inspect_header(header, before.identity.byte_count,
                             max_artifact_bytes=max_artifact_bytes,
                             max_inodes=max_inodes, max_ids=max_ids)
     if type(result) is not EnvelopeOnly:

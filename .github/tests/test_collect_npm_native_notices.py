@@ -1,7 +1,9 @@
 """Native publisher archives are streamed, integrity checked and never extracted."""
 import base64
 import hashlib
-import importlib.util
+import importlib
+import sys
+from unittest.mock import patch as _import_path
 import io
 import json
 from pathlib import Path
@@ -10,9 +12,14 @@ import tarfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("npm_native", ROOT / ".devcontainer/collect-npm-native-notices.py")
-tool = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(tool)
+_expected_helper = (ROOT / ".devcontainer/collect-npm-native-notices.py").resolve()
+with _import_path.object(sys, "path", [str(_expected_helper.parent), *sys.path]):
+    tool = importlib.import_module("collect-npm-native-notices")
+if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_helper:
+    raise ImportError("npm archive helper belongs to a different checkout")
+if (tool.__spec__ is None or tool.__spec__.origin is None
+        or Path(tool.__spec__.origin).resolve() != _expected_helper):
+    raise ImportError("npm archive helper has a foreign import origin")
 PACKAGE = {"name": "@anthropic-ai/claude-code-linux-x64", "version": "1.0.0", "license": "SEE LICENSE IN LICENSE.md"}
 PAYLOAD = b"\x7fELF" + b"native payload" * 100
 

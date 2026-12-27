@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import textwrap
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +15,17 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('macos_allocation_recovery', ROOT / '.github/scripts/retry_macos_allocation.py')
 recovery = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(recovery)
+
+yaml_spec = importlib.util.spec_from_file_location('recovery_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
+def _workflow_source(text):
+    try:
+        return workflow_source.load_mapping(text)
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
 
 
 class API:
@@ -276,26 +286,44 @@ def test_cli_writes_auditable_summary_without_mutating_existing_content(api, mon
 
 
 def test_recovery_workflow_matches_sources_and_only_loads_trusted_code():
-    workflow = (ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()
-    names = ast.literal_eval(re.search(r'(?m)^    workflows: (\[[^\n]+\])$', workflow)[1])
-    expected = []
-    for source in recovery.MACOS_JOBS:
-        text = (ROOT / source).read_text()
-        expected.append(re.search(r'(?m)^name: (.+)$', text)[1].strip('"\''))
-    assert set(names) == set(expected)
-    assert 'types: [completed]' in workflow
-    assert 'github.event.workflow_run.run_attempt == 1' in workflow
-    assert "github.event.workflow_run.conclusion == 'failure'" in workflow
-    assert "github.event.workflow_run.conclusion == 'timed_out'" in workflow
-    assert 'permissions: {}' in workflow
-    assert 'runs-on: ubuntu-latest' in workflow
-    assert 'ref: ${{ github.sha }}' in workflow
-    assert 'persist-credentials: false' in workflow
-    assert 'uses: actions/cache' not in workflow
-    assert 'uses: actions/download-artifact' not in workflow
-    assert 'ref: ${{ github.event.workflow_run.head_sha }}' not in workflow
-    assert workflow.count('        run:') == 2
-    assert '          python3 .github/scripts/retry_macos_allocation.py --apply' in workflow
+    workflow = _workflow_source((ROOT / '.github/workflows/macos-runner-recovery.yml').read_text())
+    trigger = workflow['on']['workflow_run']
+    names = trigger['workflows']
+    assert isinstance(names, list) and all(isinstance(name, str) for name in names)
+    expected = {_workflow_source((ROOT / source).read_text())['name'] for source in recovery.MACOS_JOBS}
+    assert set(names) == expected
+    assert trigger.get('types') == ['completed']
+    assert workflow.get('permissions') == {}
+    jobs = workflow['jobs']
+    recover = jobs['recover']
+    assert recover.get('runs-on') == 'ubuntu-latest'
+    condition = recover.get('if', '')
+    assert 'github.event.workflow_run.run_attempt == 1' in condition
+    assert "github.event.workflow_run.conclusion == 'failure'" in condition
+    assert "github.event.workflow_run.conclusion == 'timed_out'" in condition
+    steps = recover['steps']
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    checkouts = [step for step in steps if step.get('uses', '').startswith('actions/checkout@')]
+    assert len(checkouts) == 1, 'trusted recovery checkout missing or ambiguous'
+    command = 'python3 .github/scripts/retry_macos_allocation.py --apply'
+    def invokes_recovery(step):
+        run = step.get('run', '')
+        assert isinstance(run, str), 'literal recovery script required'
+        commands = [line.strip() for line in run.splitlines()
+                    if line.strip() and not line.lstrip().startswith('#')]
+        return commands == [command]
+    assert sum(invokes_recovery(step) for step in steps) == 1, 'recovery command missing or ambiguous'
+    for job in jobs.values():
+        for step in job.get('steps', []):
+            action = step.get('uses', '')
+            assert not action.startswith(('actions/cache', 'actions/download-artifact'))
+            if action.startswith('actions/checkout@'):
+                inputs = step.get('with', {})
+                assert inputs.get('ref') == '${{ github.sha }}'
+                assert inputs.get('persist-credentials') == 'false'
+    # Protect the report-only job directly; do not mirror a workflow-wide
+    # run-block count that rejects unrelated harmless reporting steps.
+    assert _retry_limit_script((ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()).strip()
 
 
 def test_inspection_is_read_only_by_default(api):
@@ -322,35 +350,35 @@ def test_deleted_unrelated_fork_metadata_does_not_break_freshness_check(api):
 
 
 
+def _retry_limit_script(workflow):
+    job = _workflow_source(workflow)['jobs']['retry-limit']
+    assert job.get('runs-on') == 'ubuntu-latest'
+    assert job.get('permissions') == {}
+    assert job.get('timeout-minutes') == '2'
+    condition = job.get('if', '')
+    assert 'github.event.workflow_run.run_attempt == 2 &&' in condition
+    assert "conclusion == 'failure'" in condition
+    assert "conclusion == 'timed_out'" in condition
+    steps = job.get('steps')
+    assert isinstance(steps, list) and len(steps) == 1
+    step = steps[0]
+    assert isinstance(step, dict) and 'uses' not in step
+    assert step.get('shell') == 'bash'
+    body = step.get('run')
+    assert isinstance(body, str) and body.strip(), 'retry-limit script missing'
+    return body
+
+
 def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
     import os
 
-    # This lane installs pytest only. Inspect the literal job and shell block
-    # with stdlib tools, retaining the no-checkout/no-permissions assertions.
+    # Exercise the actual decoded report script, retaining no-checkout and
+    # no-permissions field checks. No recovery/API command is executed here.
     workflow = (ROOT / '.github/workflows/macos-runner-recovery.yml').read_text()
-    jobs = workflow.split('\njobs:\n', 1)[1]
-    match = re.search(r'^  retry-limit:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)',
-                      jobs, re.M | re.S)
-    assert match is not None, 'retry-limit job missing'
-    job = match[1]
-    assert re.search(r'^    runs-on: ubuntu-latest$', job, re.M)
-    assert re.search(r'^    permissions: \{\}$', job, re.M)
-    assert re.search(r'^    timeout-minutes: 2$', job, re.M)
-    condition = re.search(r'^    if: >-\n((?:      .*\n)+)', job, re.M)
-    assert condition is not None, 'retry-limit requires an explicit condition'
-    assert 'github.event.workflow_run.run_attempt == 2 &&' in condition[1]
-    assert "conclusion == 'failure'" in condition[1]
-    assert "conclusion == 'timed_out'" in condition[1]
-    steps = re.split(r'^      - ', job, flags=re.M)[1:]
-    assert len(steps) == 1
-    step = steps[0]
-    assert not re.search(r'^\s+uses:', step, re.M)
-    assert re.search(r'^        shell: bash$', step, re.M)
-    body = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', step, re.M)
-    assert body is not None, 'retry-limit must run a literal shell block'
+    script = _retry_limit_script(workflow)
     summary = tmp_path / 'summary.md'
     summary.write_text('Earlier summary\n')
-    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', textwrap.dedent(body[1])],
+    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script],
                             cwd=tmp_path, capture_output=True, text=True, check=True,
                             env={**os.environ, 'GITHUB_STEP_SUMMARY': str(summary)})
     assert summary.read_text() == 'Earlier summary\n' + result.stdout
@@ -358,3 +386,267 @@ def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
     assert 'no further retry was requested' in result.stdout
     assert 'no assigned runner' in result.stdout
     assert 'manual rerun remains available' in result.stdout
+
+
+@pytest.fixture
+def recovery_report(tmp_path, monkeypatch):
+    assert Path(recovery.__file__).resolve() == ROOT / '.github/scripts/retry_macos_allocation.py'
+    event = tmp_path / 'event.json'
+    event.write_text(json.dumps({'workflow_run': {'id': 7}}))
+    summary = tmp_path / 'summary'
+    decision = {'retried': False, 'reason': 'owned inspection decision'}
+    client = object()
+    calls = []
+
+    def constructor(repository):
+        assert repository == 'owner/owned'
+        return client
+
+    def decide(fake_client, run, *, apply):
+        assert fake_client is client and run == {'id': 7}
+        calls.append(apply)
+        return deepcopy(decision)
+
+    monkeypatch.setattr(recovery, 'GitHub', constructor)
+    monkeypatch.setattr(recovery, 'recover', decide)
+    monkeypatch.setenv('GITHUB_EVENT_PATH', str(event))
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/owned')
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    return SimpleNamespace(event=event, summary=summary, decision=decision, calls=calls)
+
+
+def _recovery_summary_sink(monkeypatch, summary, stage, error, close_error=None):
+    events = []
+    real_open = Path.open
+
+    class Sink:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.close()
+
+        def write(self, text):
+            events.append('write')
+            if stage == 'write':
+                raise error
+            return len(text)
+
+        def close(self):
+            events.append('close')
+            if close_error is not None:
+                raise close_error
+            if stage == 'close':
+                raise error
+
+    def opened(path, *args, **kwargs):
+        if path != summary:
+            return real_open(path, *args, **kwargs)
+        events.append('open')
+        if stage == 'open':
+            raise error
+        return Sink()
+
+    monkeypatch.setattr(Path, 'open', opened)
+    return events
+
+
+def _assert_inspection_report(state, capsys):
+    assert state.calls == [False], 'reporting changed or repeated the decision call'
+    assert json.loads(capsys.readouterr().out) == state.decision
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+def test_recovery_summary_io_cannot_invalidate_decision(recovery_report, monkeypatch, capsys, stage):
+    state = recovery_report
+    events = _recovery_summary_sink(monkeypatch, state.summary, stage, OSError('owned summary refusal'))
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert events.count('close') == (0 if stage == 'open' else 1)
+
+
+def test_recovery_summary_environment_is_optional(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY')
+    events = _recovery_summary_sink(monkeypatch, state.summary, 'open', AssertionError('absent sink opened'))
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert events == []
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_recovery_summary_preserves_protected_stops(recovery_report, monkeypatch, capsys, stage, kind):
+    state = recovery_report
+    error = KeyboardInterrupt('owned reporting stop') if kind == 'interrupt' else SystemExit(17)
+    _recovery_summary_sink(monkeypatch, state.summary, stage, error)
+    with pytest.raises(type(error)) as caught:
+        recovery.main([])
+    assert caught.value is error
+    _assert_inspection_report(state, capsys)
+
+
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_recovery_summary_close_io_preserves_protected_write_stop(recovery_report, monkeypatch, capsys, kind):
+    state = recovery_report
+    error = KeyboardInterrupt('owned write stop') if kind == 'interrupt' else SystemExit(17)
+    events = _recovery_summary_sink(monkeypatch, state.summary, 'write', error,
+                                    close_error=OSError('owned close refusal'))
+    with pytest.raises(type(error)) as caught:
+        recovery.main([])
+    assert caught.value is error and events.count('close') == 1
+    _assert_inspection_report(state, capsys)
+
+
+def test_recovery_decision_failure_stays_fatal(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    error = OSError('owned decision failure')
+
+    def fail(*args, **kwargs):
+        state.calls.append(kwargs['apply'])
+        raise error
+
+    monkeypatch.setattr(recovery, 'recover', fail)
+    with pytest.raises(OSError) as caught:
+        recovery.main([])
+    assert caught.value is error and state.calls == [False]
+    assert not state.summary.exists() and capsys.readouterr().out == ''
+
+
+def test_recovery_event_read_failure_stays_fatal(recovery_report, capsys):
+    state = recovery_report
+    state.event.unlink()
+    with pytest.raises(FileNotFoundError):
+        recovery.main([])
+    assert state.calls == [] and not state.summary.exists()
+    assert capsys.readouterr().out == ''
+
+
+def test_recovery_empty_summary_target_keeps_logged_decision(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', '')
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert not state.summary.exists()
+
+
+def _owned_recovery_workflow():
+    """Stable source fixture: live workflows supply titles, not layout."""
+    names = [_workflow_source((ROOT / path).read_text())['name'] for path in recovery.MACOS_JOBS]
+    return ('name: Owned recovery source fixture\non:\n  workflow_run:\n    workflows: ' + json.dumps(names) + '\n    types: [completed]\n' + '''
+permissions: {}
+jobs:
+  recover:
+    if: >-
+      github.event.workflow_run.run_attempt == 1 &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    permissions: {contents: read, actions: write, checks: read, pull-requests: read}
+    steps:
+      - uses: actions/checkout@owned-source-only
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Owned recovery command
+        run: |
+          python3 .github/scripts/retry_macos_allocation.py --apply
+  retry-limit:
+    if: >-
+      github.event.workflow_run.run_attempt == 2 &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Owned report
+        shell: bash
+        run: |
+          echo owned-source-only
+''')
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('original', True), ('block-workflows', True), ('extra-report-run', True), ('named-report-run', True), ('command-with-comments', True),
+    ('ref-env-decoy', False), ('credentials-env-decoy', False),
+    ('attempt-comment-decoy', False), ('command-comment-decoy', False),
+])
+def test_recovery_workflow_checks_actual_fields_not_unrelated_text(monkeypatch, variant, accepted):
+    path = ROOT / '.github/workflows/macos-runner-recovery.yml'
+    original_read = Path.read_text
+    source = _owned_recovery_workflow()
+    if variant == 'block-workflows':
+        match = re.search(r'(?m)^    workflows: (\[[^\n]+\])$', source)
+        names = ast.literal_eval(match[1])
+        source = source.replace(match[0], '    workflows:\n' + '\n'.join('      - ' + json.dumps(name) for name in names), 1)
+    elif variant == 'extra-report-run':
+        source = source.replace('    steps:\n', '    steps:\n      - run: echo owned-source-only\n', 1)
+    elif variant == 'command-with-comments':
+        command = '          python3 .github/scripts/retry_macos_allocation.py --apply'
+        source = source.replace(command, '          # Explain the trusted invocation.\n' + command + '\n          # Keep its result.', 1)
+    elif variant == 'named-report-run':
+        source = source.replace('    steps:\n', '    steps:\n      - name: Owned extra report\n        run: echo owned-source-only\n', 1)
+    elif variant == 'ref-env-decoy':
+        source = source.replace('ref: ${{ github.sha }}', 'ref: ${{ github.event.workflow_run.head_branch }}', 1)
+        source = source.replace('        with:\n', '        env:\n          DECOY: "ref: ${{ github.sha }}"\n        with:\n', 1)
+    elif variant == 'credentials-env-decoy':
+        source = source.replace('persist-credentials: false', 'persist-credentials: true', 1)
+        source = source.replace('        with:\n', '        env:\n          DECOY: "persist-credentials: false"\n        with:\n', 1)
+    elif variant == 'attempt-comment-decoy':
+        source = source.replace('run_attempt == 1', 'run_attempt >= 1', 1)
+        source = '# github.event.workflow_run.run_attempt == 1\n' + source
+    elif variant == 'command-comment-decoy':
+        command = '          python3 .github/scripts/retry_macos_allocation.py --apply'
+        assert source.count(command) == 1
+        source = source.replace(command, '          echo owned-source-only\n          # ' + command, 1)
+    else:
+        assert variant == 'original'
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **k: source if p == path else original_read(p, *a, **k))
+    if accepted:
+        test_recovery_workflow_matches_sources_and_only_loads_trusted_code()
+    else:
+        with pytest.raises(AssertionError):
+            test_recovery_workflow_matches_sources_and_only_loads_trusted_code()
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('original', True), ('quoted-job', True), ('inline-condition', True),
+    ('inline-script', True), ('multiline-permissions', True),
+    ('nonempty-permissions', False), ('checkout-first', False), ('duplicate-job', False),
+])
+def test_retry_limit_source_reads_actual_job_values(variant, accepted):
+    source = _owned_recovery_workflow()
+    if variant == 'quoted-job':
+        source = source.replace('  retry-limit:\n', '  "retry-limit":\n', 1)
+    elif variant == 'inline-condition':
+        header, tail = source.split('  retry-limit:\n', 1)
+        match = re.search(r'    if: >-\n((?:      .*\n)+)', tail)
+        condition = ' '.join(line.strip() for line in match[1].splitlines())
+        tail = tail.replace(match[0], '    if: ' + json.dumps(condition) + '\n', 1)
+        source = header + '  retry-limit:\n' + tail
+    elif variant == 'inline-script':
+        script = _retry_limit_script(source)
+        header, tail = source.split('  retry-limit:\n', 1)
+        match = re.search(r'        run: \|\n((?:          .*\n|\n)+)', tail)
+        tail = tail.replace(match[0], '        run: ' + json.dumps(script) + '\n', 1)
+        source = header + '  retry-limit:\n' + tail
+    elif variant == 'multiline-permissions':
+        header, tail = source.split('  retry-limit:\n', 1)
+        source = header + '  retry-limit:\n' + tail.replace('    permissions: {}', '    permissions: {\n    }', 1)
+    elif variant == 'nonempty-permissions':
+        header, tail = source.split('  retry-limit:\n', 1)
+        source = header + '  retry-limit:\n' + tail.replace('    permissions: {}', '    permissions: {contents: read}', 1)
+    elif variant == 'checkout-first':
+        source = source.replace('      - name: Owned report',
+                                '      - uses: actions/checkout@owned', 1)
+    elif variant == 'duplicate-job':
+        tail = source.split('  retry-limit:\n', 1)[1]
+        source += '\n  retry-limit:\n' + tail
+    else:
+        assert variant == 'original'
+    if accepted:
+        assert _retry_limit_script(source).strip()
+    else:
+        with pytest.raises(AssertionError):
+            _retry_limit_script(source)

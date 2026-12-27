@@ -47,12 +47,14 @@ def resolve(outcome, config, tools=None):
     return result.outcomes[0]
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("tools", [None, {"joern": True, "semgrep": True}])
 def test_dispatch_and_class_coverage_do_not_prove_refutation(tmp_path, monkeypatch, tools):
     outcome, config = case(tmp_path, monkeypatch)
     assert resolve(outcome, config, tools).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("tools", [None, {"joern": False}, {"joern": True}])
 def test_matching_refutation_resolves_without_an_availability_guess(tmp_path, monkeypatch, tools):
     outcome, config = case(tmp_path, monkeypatch)
@@ -62,6 +64,7 @@ def test_matching_refutation_resolves_without_an_availability_guess(tmp_path, mo
     assert final.claim_refutations == outcome.claim_refutations
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("field,value", [
     ("file", "other.c"), ("function", "Other"), ("line_start", 12),
     ("hypothesis", "a different concern"),
@@ -73,6 +76,7 @@ def test_refutation_cannot_clear_a_different_scope(tmp_path, monkeypatch, field,
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_each_active_claim_needs_a_refutation(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     outcome.hypotheses = [{"mechanism": "unvalidated redirect target", "confidence": "high"}]
@@ -82,6 +86,7 @@ def test_each_active_claim_needs_a_refutation(tmp_path, monkeypatch):
     assert resolve(outcome, config, {"joern": True}).status == "clean"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_model_dictionary_cannot_mint_refutation_authority(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     outcome.claim_refutations = ({"file": outcome.file, "function": outcome.function,
@@ -90,6 +95,7 @@ def test_model_dictionary_cannot_mint_refutation_authority(tmp_path, monkeypatch
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_malformed_typed_receipt_is_not_authority(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     outcome.claim_refutations = (ClaimRefutation(outcome.file, outcome.function, outcome.line,
@@ -97,6 +103,7 @@ def test_malformed_typed_receipt_is_not_authority(tmp_path, monkeypatch):
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("invalid", [None, 7, "refuted", {"verdict": "refuted"}])
 def test_malformed_receipt_collection_stays_unresolved(tmp_path, monkeypatch, invalid):
     outcome, config = case(tmp_path, monkeypatch)
@@ -106,6 +113,7 @@ def test_malformed_receipt_collection_stays_unresolved(tmp_path, monkeypatch, in
     assert resolve(outcome, config, {"joern": True}).status == "clean"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_receipt_survives_promotion_and_gate_demotion(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     retain(outcome, config)
@@ -114,6 +122,7 @@ def test_receipt_survives_promotion_and_gate_demotion(tmp_path, monkeypatch):
     assert demoted.claim_refutations == outcome.claim_refutations
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_failed_write_does_not_attach_refutation(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     def fail(*args):
@@ -129,6 +138,7 @@ def test_failed_write_does_not_attach_refutation(tmp_path, monkeypatch):
     assert resolve(outcome, config, {"joern": True}).status == "dark"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_real_sweep_refutation_survives_g2_and_final_resolution(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     rule = tmp_path / "query.yaml"
@@ -146,6 +156,7 @@ def test_real_sweep_refutation_survives_g2_and_final_resolution(tmp_path, monkey
     assert resolve(demoted, config, {"joern": False}).status == "clean"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_model_response_cannot_populate_pipeline_refutations(tmp_path, monkeypatch):
     from core.audit.llm_review import make_review_fn
     from core.audit.tests.test_llm_review import FakeLLMClient
@@ -159,6 +170,7 @@ def test_model_response_cannot_populate_pipeline_refutations(tmp_path, monkeypat
     assert reviewed.claim_refutations == ()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_proactive_negative_is_retained_for_final_resolution(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     outcome.hypothesis = "integer overflow in length addition"
@@ -174,6 +186,7 @@ def test_proactive_negative_is_retained_for_final_resolution(tmp_path, monkeypat
     assert resolve(validated, config, {"joern": False}).status == "clean"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_resweep_negative_is_retained_for_final_resolution(tmp_path, monkeypatch):
     outcome, config = case(tmp_path, monkeypatch)
     outcome.body = "Unresolved SQL query concern"

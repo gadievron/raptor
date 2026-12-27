@@ -652,7 +652,7 @@ class _FwObject:
     framework: str
     # Constructor-declared route prefix ("" when none) — composed
     # into every pattern registered on the object, matching the
-    # framework's own semantics (straight concatenation).
+    # framework's own prefix composition semantics.
     prefix: str
 
 
@@ -1045,10 +1045,17 @@ def _http_methods_for(
     return ("GET",)
 
 
-def _compose_pattern(prefix: str, pattern: str) -> str:
-    """Constructor-declared prefix + local pattern — straight
-    concatenation, matching Flask blueprint and FastAPI router
-    semantics."""
+def _compose_pattern(
+    prefix: str, pattern: str, *, framework: str | None = None,
+) -> str:
+    """Compose constructor prefix and local rule, without mount inference.
+
+    Flask joins a nonempty prefix/rule at one slash boundary. FastAPI
+    and legacy callers retain concatenation, including internal slashes.
+    An empty rule keeps the original prefix, including its trailing slash.
+    """
+    if framework == FRAMEWORK_FLASK and prefix and pattern:
+        return "/".join((prefix.rstrip("/"), pattern.lstrip("/")))
     return f"{prefix}{pattern}" if prefix else pattern
 
 
@@ -1138,7 +1145,7 @@ def _decorator_routes(
                     facts.path, df.line, REASON_DYNAMIC_PATTERN,
                     obj.framework, detail=df.name)
                 continue
-            pattern = _compose_pattern(obj.prefix, args.string_args[0][1])
+            pattern = _compose_pattern(obj.prefix, args.string_args[0][1], framework=obj.framework)
             _emit_route(
                 asm, framework=obj.framework, pattern=pattern,
                 syntax=model.pattern_syntax,
@@ -1242,8 +1249,23 @@ def _call_routes(
                 facts.path, site.line, REASON_DYNAMIC_PATTERN,
                 obj.framework, detail=".".join(chain))
             continue
-        handler_chain = (args.kw_refs.get(model.handler_kwarg)
-                         or _first_positional_ref(args))
+        # Flask's slot 1 is the endpoint LABEL; view_func is slot 2.
+        # FastAPI's endpoint callable is slot 1. Never borrow another
+        # reference merely because it appears earlier in the argument facts.
+        handler_pos = 2 if obj.framework == FRAMEWORK_FLASK else 1
+        known_handler_keyword = any(model.handler_kwarg in values for values in (
+            args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs))
+        handler_chain = None
+        cls_chain = None
+        if args.arg_count > handler_pos:
+            if not known_handler_keyword:
+                handler_chain = next((chain for pos, chain in args.ref_args
+                                      if pos == handler_pos), None)
+                cls_chain = next((chain for pos, chain in args.call_ref_args
+                                  if pos == handler_pos), None)
+        else:
+            handler_chain = args.kw_refs.get(model.handler_kwarg)
+            cls_chain = args.kw_call_refs.get(model.handler_kwarg)
         middleware: tuple[MiddlewareEntry, ...] = ()
         truncated = False
         resolved: tuple[str, str, int] | None = None
@@ -1255,15 +1277,13 @@ def _call_routes(
         if resolved is None:
             # Also accept the class-view form
             # (``view_func=V.as_view(...)`` / positional call ref).
-            cls_chain = (args.kw_call_refs.get(model.handler_kwarg)
-                         or _first_positional_call_ref(args))
             if cls_chain is not None and cls_chain[-1] == "as_view":
                 cls = _resolve_class_view(asm, facts, cls_chain[:-1])
                 if cls is not None:
                     handler_id, verbs = cls
                     _emit_route(
                         asm, framework=obj.framework,
-                        pattern=_compose_pattern(obj.prefix, pattern_lit),
+                        pattern=_compose_pattern(obj.prefix, pattern_lit, framework=obj.framework),
                         syntax=model.pattern_syntax,
                         http_methods=verbs or ("GET",),
                         handler=handler_id, middleware=(),
@@ -1281,7 +1301,7 @@ def _call_routes(
             asm, idx, hfile, bare, hline)
         _emit_route(
             asm, framework=obj.framework,
-            pattern=_compose_pattern(obj.prefix, pattern_lit),
+            pattern=_compose_pattern(obj.prefix, pattern_lit, framework=obj.framework),
             syntax=model.pattern_syntax,
             http_methods=_http_methods_for(model, "", args),
             handler=handler_id, middleware=middleware,
@@ -1290,23 +1310,8 @@ def _call_routes(
         )
 
 
-def _first_positional_ref(
-    args: CallArgumentFacts,
-) -> list[str] | None:
-    """First name/attribute-chain argument past the pattern slot."""
-    for pos, chain in args.ref_args:
-        if pos >= 1:
-            return chain
-    return None
 
 
-def _first_positional_call_ref(
-    args: CallArgumentFacts,
-) -> list[str] | None:
-    for pos, chain in args.call_ref_args:
-        if pos >= 1:
-            return chain
-    return None
 
 
 def _urlconf_route(
@@ -1316,6 +1321,16 @@ def _urlconf_route(
     """One Django ``path()`` / ``re_path()`` / legacy ``url()``
     registration."""
     args = site.args
+    # The producer supplies only first-positional-literal registration sites.
+    # Preserve the known duplicate-pattern veto within this Django consumer;
+    # keyword-only patterns have no producer site and are not admitted here.
+    dotted_callee = _dotted_for_chain(site.chain, facts.import_table)
+    pattern_keyword = ("regex" if dotted_callee == "django.conf.urls.url" else
+                       "route" if dotted_callee in _DJANGO_URLCONF_CALLS else None)
+    if (args.arg_count >= 1 and pattern_keyword is not None
+            and any(pattern_keyword in values for values in (
+                args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs))):
+        pattern_lit = None
     if pattern_lit is None:
         asm.add_unresolved(
             facts.path, site.line, REASON_DYNAMIC_PATTERN,
@@ -1325,7 +1340,20 @@ def _urlconf_route(
     # ``include(...)`` mounts a sub-urlconf — an explicit marker;
     # the included module's own registrations are extracted
     # separately (un-prefixed, see the known-gaps note).
-    call_ref = _first_positional_call_ref(args)
+    # Django's view is positional slot 1 or the explicit view keyword.
+    # Later kwargs/name references cannot supply a missing dynamic view.
+    if args.arg_count >= 2:
+        if any("view" in values for values in (
+                args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs)):
+            asm.add_unresolved(
+                facts.path, site.line, REASON_HANDLER_UNRESOLVED,
+                FRAMEWORK_DJANGO, detail=".".join(site.chain))
+            return
+        call_ref = next((chain for pos, chain in args.call_ref_args if pos == 1), None)
+        handler_chain = next((chain for pos, chain in args.ref_args if pos == 1), None)
+    else:
+        call_ref = args.kw_call_refs.get("view")
+        handler_chain = args.kw_refs.get("view")
     if call_ref is not None and call_ref[-1] == "include":
         asm.add_unresolved(
             facts.path, site.line, REASON_INCLUDE_NOT_FOLLOWED,
@@ -1354,7 +1382,6 @@ def _urlconf_route(
         )
         return
 
-    handler_chain = _first_positional_ref(args)
     if handler_chain is None:
         asm.add_unresolved(
             facts.path, site.line, REASON_HANDLER_UNRESOLVED,

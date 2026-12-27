@@ -1,6 +1,6 @@
 """Distributor notices require source, attribution and checksum correspondence."""
 import hashlib
-import importlib.util
+import sys
 import io
 from pathlib import Path
 import tarfile
@@ -10,16 +10,26 @@ import pytest
 from core.testing.module_registry import module_registry_scope
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('debian_cargo_notices', ROOT / '.devcontainer/debian_cargo_notices.py')
-with module_registry_scope(SPEC.name) as modules:
-    tool = importlib.util.module_from_spec(SPEC)
-    modules[SPEC.name] = tool
-    SPEC.loader.exec_module(tool)
+with module_registry_scope('debian_cargo_notices') as modules:
+    modules.pop("debian_cargo_notices", None)
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(ROOT / ".devcontainer"), *_original_sys_path]
+        import debian_cargo_notices as tool
+
+        _expected_tool = (ROOT / ".devcontainer/debian_cargo_notices.py").resolve()
+        if tool.__file__ is None or Path(tool.__file__).resolve() != _expected_tool:
+            raise ImportError("debian_cargo_notices resolved outside the repository")
+        if (tool.__spec__ is None or tool.__spec__.origin is None
+                or Path(tool.__spec__.origin).resolve() != _expected_tool):
+            raise ImportError("debian_cargo_notices has a foreign import origin")
+    finally:
+        sys.path = _original_sys_path
 
 @pytest.fixture(scope="module", autouse=True)
 def _registered_helpers():
-    with module_registry_scope(SPEC.name) as modules:
-        modules[SPEC.name] = tool
+    with module_registry_scope('debian_cargo_notices') as modules:
+        modules['debian_cargo_notices'] = tool
         yield
 
 

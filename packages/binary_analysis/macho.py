@@ -14,6 +14,7 @@ import logging
 import plistlib
 import struct
 import subprocess
+import sys
 import xml.parsers.expat
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
@@ -244,6 +245,9 @@ def _find_app_bundle(path: Path) -> Path | None:
 
 
 def _run_readonly_tool(argv: list[str]) -> str:
+    # Header/plist intake is portable; these optional host tools are not.
+    if sys.platform != "darwin":
+        return ""
     # Sandbox seam, documented deliberately: codesign/otool parse
     # attacker-controlled Mach-O bytes under run_trusted (safe env +
     # rlimits) rather than the full mount-ns/Landlock/seccomp sandbox

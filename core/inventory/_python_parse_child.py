@@ -163,7 +163,7 @@ def _alternate(raw: bytes, request_id: str, loss: str) -> dict[str, Any]:
                         "name": spelling, "kind": "function" if node.type == "function_definition" else "class",
                         "line_start": node.start_point[0] + 1,
                         "line_end": node.end_point[0] + 1,
-                        "signature": raw[node.start_byte:min(node.end_byte, node.start_byte + 512)].decode("utf-8", errors="replace").split("\n", 1)[0],
+                        "signature": raw[node.start_byte:min(node.end_byte, node.start_byte + 512)].decode("utf-8", errors="replace").split("\n", 1)[0],  # line-model: disclose only the raw first-LF AST-node prefix, including any CR; AST byte/row coordinates stay original
                     })
                     if len(definitions) >= MAX_OBSERVATIONS:
                         reply["losses"].append("observation-budget")

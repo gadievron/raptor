@@ -26,7 +26,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 
 
 @contextmanager
-def original_case(tmp_path,sdk_clients):
+def original_case(tmp_path,sdk_clients,*,study_job_call_limit=2):
     target=tmp_path/'target';target.mkdir()
     texts={'first.py':'def first():\n    return 1\n',
            'second.py':'def second():\n    return 2\n',
@@ -43,7 +43,7 @@ def original_case(tmp_path,sdk_clients):
     config.llm_client=bundle.client
     config._knowledge_checkpoint_requirement='required'
     config._knowledge_checkpoint_policy='bc63-core-v1'
-    config.study_job_call_limit=2
+    config.study_job_call_limit=study_job_call_limit
     config.run_deadline_monotonic=monotonic()+60
     inventory={'files':[{'path':'fourth.py','items':[{'kind':'function','name':'invoker',
         'line_start':1,'line_end':2}]}]}

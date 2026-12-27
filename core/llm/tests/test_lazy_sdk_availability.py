@@ -95,3 +95,102 @@ def test_availability_names_remain_discoverable_without_sdk_probes(monkeypatch):
     assert 'OPENAI_SDK_AVAILABLE' in dir(config)
     assert 'OPENAI_SDK_AVAILABLE' in config.__all__
     assert detection._SDK_AVAILABILITY == {}
+
+
+@pytest.mark.parametrize('case', [
+    'idle', 'present', 'missing', 'runtime', 'timeout', 'base', 'override',
+])
+def test_lazy_instructor_feature_and_export_contract(tmp_path, case):
+    script = r'''
+import os, sys, importlib.abc
+from types import ModuleType
+sys.path.insert(0, os.environ['RAPTOR_DIR'])
+case = os.environ['INSTRUCTOR_CASE']
+seen = []
+errors = {'missing': ImportError, 'runtime': RuntimeError,
+          'timeout': TimeoutError, 'base': BaseException}
+class NoInstructor(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'instructor':
+            seen.append(fullname)
+            raise errors.get(case, ImportError)('blocked optional SDK')
+sys.meta_path.insert(0, NoInstructor())
+from core.llm import providers
+assert seen == []
+assert 'instructor' not in sys.modules
+assert 'INSTRUCTOR_AVAILABLE' not in vars(providers)
+assert 'INSTRUCTOR_AVAILABLE' in dir(providers)
+assert '__all__' in dir(providers)
+if case == 'idle':
+    assert seen == []
+elif case == 'override':
+    module = ModuleType('instructor')
+    sys.modules['instructor'] = module
+    providers.INSTRUCTOR_AVAILABLE = False
+    provider = object.__new__(providers.OpenAICompatibleProvider)
+    provider._init_instructor(lambda: seen.append('factory'))
+    assert provider.instructor_client is None
+    assert seen == []
+    assert providers.instructor is module
+    providers.extra_public_name_after_definition = object()
+    names = providers.__all__
+    assert type(names) is list
+    assert names.count('instructor') == 1
+    assert names.count('INSTRUCTOR_AVAILABLE') == 1
+    assert names.index('instructor') + 1 == names.index('INSTRUCTOR_AVAILABLE')
+    assert names.index('INSTRUCTOR_AVAILABLE') + 1 == names.index('LLMResponse')
+    assert 'extra_public_name_after_definition' not in names
+    assert providers.INSTRUCTOR_AVAILABLE is False
+    assert seen == []
+elif case == 'present':
+    module = ModuleType('instructor')
+    sys.modules['instructor'] = module
+    marker = object()
+    provider = object.__new__(providers.OpenAICompatibleProvider)
+    provider._init_instructor(lambda: marker)
+    assert provider.instructor_client is marker
+    assert providers.INSTRUCTOR_AVAILABLE is True
+    assert providers.instructor is module
+    assert providers._instructor_available() is True
+    assert seen == []
+elif case == 'missing':
+    provider = object.__new__(providers.OpenAICompatibleProvider)
+    provider._init_instructor(lambda: seen.append('factory'))
+    assert provider.instructor_client is None
+    assert providers.INSTRUCTOR_AVAILABLE is False
+    assert providers._instructor_available() is False
+    assert seen == ['instructor']
+    names = providers.__all__
+    assert 'INSTRUCTOR_AVAILABLE' in names
+    assert 'instructor' not in names
+    assert seen == ['instructor', 'instructor']
+    try:
+        providers.instructor
+    except AttributeError as error:
+        assert isinstance(error.__cause__, ImportError)
+    else:
+        raise AssertionError('missing module must remain absent')
+else:
+    provider = object.__new__(providers.OpenAICompatibleProvider)
+    try:
+        provider._init_instructor(lambda: seen.append('factory'))
+    except errors[case] as error:
+        assert str(error) == 'blocked optional SDK'
+    else:
+        raise AssertionError('optional SDK fault did not propagate')
+    assert seen == ['instructor']
+    assert 'INSTRUCTOR_AVAILABLE' not in vars(providers)
+    assert 'instructor' not in vars(providers)
+'''
+    # Preserve the actual admitted parent cache under -I; PYTHON* env
+    # variables cannot configure isolated children. Only an unprofiled
+    # parent with no prefix uses this test's own temporary cache.
+    cache_prefix = sys.pycache_prefix
+    if cache_prefix is None:
+        cache_prefix = str(tmp_path / 'pycache')
+    env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+           'HOME': str(tmp_path), 'RAPTOR_DIR': str(ROOT), 'INSTRUCTOR_CASE': case}
+    result = subprocess.run([sys.executable, '-I', '-X', 'pycache_prefix=' + cache_prefix, '-c', script],
+                            cwd=tmp_path, env=env, text=True,
+                            capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr

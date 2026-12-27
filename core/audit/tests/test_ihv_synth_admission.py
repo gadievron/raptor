@@ -117,6 +117,7 @@ def test_selected_claim_cwe_controls_synthesis_policy(tmp_path):
     assert final.review_result["cwe_class"] == "CWE-252"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize("producer_bound", [False, True])
 def test_exclusion_reaches_normal_json_with_honest_producer_scope(tmp_path, producer_bound):
     from core.audit.findings_export import export_findings, write_graded_findings

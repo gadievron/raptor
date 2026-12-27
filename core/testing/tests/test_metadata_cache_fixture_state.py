@@ -99,9 +99,15 @@ def _prepare(case, fail_at=None):
     ]
     steps = []
 
-    class Patch(pytest.MonkeyPatch):
+    class Patch:
+        def __init__(self):
+            self._patch = pytest.MonkeyPatch()
+
+        def __getattr__(self, name):
+            return getattr(self._patch, name)
+
         def setattr(self, *args, **kwargs):
-            super().setattr(*args, **kwargs)
+            self._patch.setattr(*args, **kwargs)
             steps.append(None)
             if len(steps) == fail_at:
                 raise RuntimeError("injected setup failure")
@@ -135,7 +141,7 @@ def _prepare(case, fail_at=None):
         "model_resolution": owner,
         "_reset_cache_for_tests": reset,
         "clear_cache": reset,
-        "reset_probe_cache": reset,
+        "_reset_probe_cache": reset,
         "_clear_cache": reset,
         "__builtins__": dict(vars(__import__("builtins")), __import__=fixture_import),
     }

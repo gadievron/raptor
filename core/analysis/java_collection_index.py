@@ -287,6 +287,11 @@ def _enclosing_block_end(n) -> int:
     while cur is not None:
         if cur.type in ("block", "constructor_body"):
             return cur.end_byte
+        if cur.type in {
+            "field_declaration", "constant_declaration", "class_body",
+            "enum_body", "interface_body", "annotation_type_body",
+        }:
+            return -1  # A field cannot borrow an enclosing creator's block.
         cur = cur.parent
     return -1
 
@@ -431,8 +436,25 @@ def build_local_collection_index(
             # Object overload (remove("x")) and non-literal indices
             # are not — leave the receiver unconsumed so the leftover
             # scan untracks it (today's conservative behavior).
-            i = _int_literal(args[0])
-            if i is None:
+            operand = args[0]
+            # Parentheses retain overload identity. A reference cast
+            # selects remove(Object), not the positional overload.
+            cast_limits = []
+            while operand is not None:
+                if operand.type == "parenthesized_expression":
+                    operand = next((c for c in operand.children if c.is_named), None)
+                elif operand.type == "cast_expression":
+                    limit = {"byte": 127, "short": 32767, "char": 65535,
+                             "int": 2147483647}.get(
+                                 _text(operand.child_by_field_name("type")))
+                    if limit is None:
+                        return False
+                    cast_limits.append(limit)
+                    operand = operand.child_by_field_name("value")
+                else:
+                    break
+            i = _int_literal(operand)
+            if i is None or any(not 0 <= i <= limit for limit in cast_limits):
                 return False
             idx._list_ops.setdefault(recv, []).append(
                 (ln, col, _linear_block_id(call), "remove", i, None))
@@ -487,6 +509,8 @@ def build_local_collection_index(
                 idx._lhs_writers[key] = idx._lhs_writers.get(key, 0) + 1
                 kind = _fresh_collection_kind(value, idx._resolver) if value is not None \
                     else None
+                if kind is not None and _enclosing_block_end(n) < 0:
+                    kind = None  # Only an owned local block can vouch freshness.
                 if kind is not None:
                     # Second fresh declaration of the same name is
                     # shadowing the index can't order — untrack.

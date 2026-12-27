@@ -76,7 +76,7 @@ def classify(message: str) -> str | None:
     return None
 
 
-def is_security_fix(subject_or_message: str) -> bool:
+def _is_security_fix(subject_or_message: str) -> bool:
     """True when the text matches any security-fix pattern."""
     return classify(subject_or_message) is not None
 
@@ -85,6 +85,5 @@ __all__ = [
     "GREP_UNION",
     "SECURITY_FIX_PATTERNS",
     "classify",
-    "is_security_fix",
     "match_categories",
 ]

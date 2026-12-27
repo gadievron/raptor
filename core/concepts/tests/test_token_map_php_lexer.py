@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from core.concepts.token_map import build_token_map
+from core.concepts.token_map import _build_token_map
 
 MODEL = {
     "token_checks": [
@@ -33,7 +33,7 @@ MODEL = {
 def _single(root: Path, source: str) -> dict:
     entry = root / "entry.php"
     entry.write_text(source, encoding="utf-8")
-    payload = build_token_map(
+    payload = _build_token_map(
         MODEL, [{"entry": "entry", "file": "entry.php"}], root,
     )
     return payload["entries"][0]

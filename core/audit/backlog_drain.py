@@ -312,7 +312,7 @@ def _is_bad_path(file_path: str) -> bool:
         parts and ":" in parts[0])
 
 
-def load_backlog(
+def _load_backlog(
     run_dir: Path,
 ) -> tuple[dict[str, Any], list[DarkRow], list[dict[str, Any]]]:
     """Load and validate the backlog artifact.
@@ -441,7 +441,7 @@ def load_backlog(
     return data, kept, malformed
 
 
-def load_pending_questions(
+def _load_pending_questions(
     run_dir: Path,
     explicit: Path | None = None,
     *,
@@ -535,7 +535,7 @@ def _held_questions(
     return held
 
 
-def plan_rows(
+def _plan_rows(
     rows: Sequence[DarkRow],
     pending_questions: Sequence[dict[str, Any]],
 ) -> list[RowPlan]:
@@ -747,11 +747,11 @@ def rank(
 ) -> tuple[list[RowPlan], DrainReport]:
     """Plan-only pass (the ``backlog list`` surface): load, rank,
     report — no LLM spend, no writes."""
-    artifact, rows, malformed = load_backlog(Path(run_dir))
-    pending, study_source = load_pending_questions(
+    artifact, rows, malformed = _load_backlog(Path(run_dir))
+    pending, study_source = _load_pending_questions(
         Path(run_dir), study_answers,
     )
-    plans = plan_rows(rows, pending)
+    plans = _plan_rows(rows, pending)
     report = DrainReport()
     report.malformed = len(malformed)
     report.refused = sum(1 for p in plans if not p.attemptable)
@@ -988,7 +988,7 @@ def reimport(run_dir: Path, graded_path: Path) -> ReimportReport:
 
     run_dir = Path(run_dir)
     _refuse_live_run(run_dir)
-    artifact, rows, _malformed = load_backlog(run_dir)
+    artifact, rows, _malformed = _load_backlog(run_dir)
     findings = _load_graded_findings(graded_path)
     dark = [f for f in findings if isinstance(f, dict) and is_dark_row(f)]
 
@@ -1232,7 +1232,7 @@ def regrade(run_dir: Path, overlay_path: Path) -> RegradeReport:
     """
     run_dir = Path(run_dir)
     _refuse_live_run(run_dir)
-    artifact, rows, _malformed = load_backlog(run_dir)
+    artifact, rows, _malformed = _load_backlog(run_dir)
     overlay = _load_regrade_overlay(overlay_path)
 
     report = RegradeReport(
@@ -1412,9 +1412,9 @@ def drain(
         raise BacklogError(f"target path is not a directory: {target_path}")
     _refuse_live_run(run_dir)
 
-    artifact, rows, malformed = load_backlog(run_dir)
-    pending, study_source = load_pending_questions(run_dir, study_answers)
-    plans = plan_rows(rows, pending)
+    artifact, rows, malformed = _load_backlog(run_dir)
+    pending, study_source = _load_pending_questions(run_dir, study_answers)
+    plans = _plan_rows(rows, pending)
 
     run_id = "backlog-drain-" + datetime.now(timezone.utc).strftime(
         "%Y%m%d-%H%M%S")
@@ -1790,9 +1790,6 @@ __all__ = [
     "ReimportReport",
     "RowPlan",
     "drain",
-    "load_backlog",
-    "load_pending_questions",
-    "plan_rows",
     "rank",
     "regrade",
     "reimport",

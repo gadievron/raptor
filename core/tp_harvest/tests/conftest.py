@@ -16,6 +16,8 @@ a planted claim.
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -110,33 +112,37 @@ def target_tree(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def run_dir(tmp_path: Path, target_tree: Path,
-            _isolated_witness_mac_key) -> Path:
-    run = tmp_path / "run"
-    run.mkdir()
-    (run / ".raptor-run.json").write_text(
-        json.dumps({
-            "version": 2,
-            "command": "validate",
-            "timestamp": "2026-01-01T00:00:00+00:00",
-            "status": "completed",
-            "target_path": str(target_tree),
-        }),
-        encoding="utf-8",
-    )
-    findings = [
-        make_verified_finding(run),
-        make_finding(
-            id="FIND-2", function="main", line=9, final_status="ruled_out",
-            status="ruled_out", ruling={"status": "ruled_out", "reason": "dead"},
-        ),
-        make_finding(
-            id="FIND-3", function="main", line=10,
-            final_status="confirmed_unverified", status="confirmed_unverified",
-            ruling={"status": "confirmed_unverified",
-                    "reason": "witness pending"},
-        ),
-    ]
-    (run / "findings.json").write_text(
-        json.dumps({"stage": "1", "findings": findings}), encoding="utf-8",
-    )
-    return run
+            _isolated_witness_mac_key) -> Iterator[Path]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home):
+        run = tmp_path / "run"
+        run.mkdir()
+        (run / ".raptor-run.json").write_text(
+            json.dumps({
+                "version": 2,
+                "command": "validate",
+                "timestamp": "2026-01-01T00:00:00+00:00",
+                "status": "completed",
+                "target_path": str(target_tree),
+            }),
+            encoding="utf-8",
+        )
+        findings = [
+            make_verified_finding(run),
+            make_finding(
+                id="FIND-2", function="main", line=9, final_status="ruled_out",
+                status="ruled_out", ruling={"status": "ruled_out", "reason": "dead"},
+            ),
+            make_finding(
+                id="FIND-3", function="main", line=10,
+                final_status="confirmed_unverified", status="confirmed_unverified",
+                ruling={"status": "confirmed_unverified",
+                        "reason": "witness pending"},
+            ),
+        ]
+        (run / "findings.json").write_text(
+            json.dumps({"stage": "1", "findings": findings}), encoding="utf-8",
+        )
+        yield run

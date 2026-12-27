@@ -186,6 +186,13 @@ def test_knowledge_and_external_context_use_one_cycle_reservation(tmp_path):
     assert cycle.complete(packet.pass_id, (request.request_id, *packet.external_context_ids))
 
 
+@pytest.fixture
+def _owned_late_publication_metadata(request, stale):
+    if not stale:
+        request.getfixturevalue("_owned_audit_key_metadata")
+
+
+@pytest.mark.usefixtures("_owned_late_publication_metadata")
 @pytest.mark.parametrize("stale", [False, True], ids=["publish", "source-changed"])
 def test_actual_late_orchestrator_preserves_prior_until_owned_publication(owned, monkeypatch, stale):
     path, cfg, runtime, client, review, ctx, prior = owned

@@ -236,13 +236,14 @@
   },
   "core/audit/codeql_validation.py\u001f_CPP_IDENT_RE": {
    "digests": [
-    "fe9709dc408c"
+    "4e04cf5906ef"
    ],
-   "exp": 1.0,
+   "exp": null,
    "rules": [
     "C"
    ],
-   "verdict": "linear"
+   "verdict": "linear",
+   "note": "Source-reviewed digest migration from fe9709dc408c to 4e04cf5906ef. Historical oracle exponent 1.0 applies only to fe9709dc408c; no current-pattern timing measurement is claimed, so the current exp is null. The namespace segment prefix changed from [A-Za-z_~] to ~?[A-Za-z_]: a destructor marker must precede an identifier instead of forming a bare or digit-leading name. This adds only a bounded optional literal; every unbounded repetition, disjoint identifier/:: delimiter boundary and optional <...> tail is unchanged. The literal ~ and identifier-start class are disjoint, and the required identifier still cannot consume the :: separator. The linear disposition is retained by this explicit structural argument, not by regenerating or inventing an oracle result."
   },
   "core/audit/compiler_sweep.py\u001f_CLANG_DIAG_RE": {
    "digests": [

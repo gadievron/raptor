@@ -113,6 +113,65 @@ def _builtin_scalar_value(node, source, depth=0):
     return False
 
 
+def _sizeof_c_array_counts(type_node):
+    """Return contributing array counts for a closed abstract C type, or unknown.
+
+    Declarator constructors bind from the innermost declarator outward. A
+    pointer constructor makes subsequent pointed-to counts irrelevant to the
+    sizeof result; earlier array constructors still contribute their counts.
+    No storage sizes or expression ranges are inferred.
+    """
+    if type_node.type != "type_descriptor":
+        return None
+    base = type_node.child_by_field_name("type")
+    declarator = type_node.child_by_field_name("declarator")
+    children = [child for child in type_node.named_children if child.type != "comment"]
+    if (base is None or base.type not in {"primitive_type", "sized_type_specifier"}
+            or any(child not in (base, declarator) for child in children)):
+        return None
+    work = [0]
+
+    def constructors(node, depth):
+        if node is None:
+            return ()  # the builtin base has no remaining constructors
+        work[0] += 1
+        if depth > 32 or work[0] > 64:
+            return None
+        children = [child for child in node.named_children if child.type != "comment"]
+        if node.type == "abstract_parenthesized_declarator":
+            if (len(children) != 1 or not any(child.type == "(" for child in node.children)
+                    or not any(child.type == ")" for child in node.children)):
+                return None
+            return constructors(children[0], depth + 1)
+        inner = node.child_by_field_name("declarator")
+        if node.type == "abstract_pointer_declarator":
+            if (not any(child.type == "*" for child in node.children)
+                    or any(child != inner for child in children)):
+                return None
+            tail = (("pointer", None),)
+        elif node.type == "abstract_array_declarator":
+            size = node.child_by_field_name("size")
+            if (size is None or not any(child.type == "[" for child in node.children)
+                    or not any(child.type == "]" for child in node.children)
+                    or any(child not in (inner, size) for child in children)):
+                return None
+            tail = (("array", size),)
+        else:
+            return None  # functions, attributes and unknown declarators retain old traversal
+        preceding = constructors(inner, depth + 1)
+        return None if preceding is None else preceding + tail
+
+    order = constructors(declarator, 0)
+    if order is None:
+        return None
+    counts = []
+    for kind, size in order:
+        if kind == "pointer":
+            break
+        counts.append(size)
+    return tuple(counts)
+
+
 def initializer_may_use_value(value, source: bytes, variable: str, *, language="c") -> bool:
     """Whether a C initializer may convert this variable's integer value.
 
@@ -162,7 +221,8 @@ def initializer_may_use_value(value, source: bytes, variable: str, *, language="
             # runtime dimensions, so retain possible value uses there.
             type_node = node.child_by_field_name("type")
             if type_node is not None:
-                stack.extend(type_node.named_children)
+                counts = _sizeof_c_array_counts(type_node) if language == "c" else None
+                stack.extend(type_node.named_children if counts is None else counts)
             continue
         if kind == "generic_expression":
             # The controlling expression is unevaluated; result arms may

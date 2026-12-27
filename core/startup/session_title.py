@@ -50,7 +50,7 @@ def _context() -> tuple[str | None, str | None] | None:
     return project, record['target']
 
 
-def hook_output(payload) -> dict:
+def _hook_output(payload) -> dict:
     if not isinstance(payload, dict):
         return {}
     event = payload.get('hook_event_name')
@@ -94,7 +94,7 @@ def main(argv: Sequence[str] = ()) -> int:
         data = sys.stdin.buffer.read(65537)
         if len(data) > 65536:
             return 0
-        output = hook_output(loads(data, max_bytes=65536))
+        output = _hook_output(loads(data, max_bytes=65536))
         if output:
             print(json.dumps(output, ensure_ascii=True))
     except (OSError, ValueError, TypeError, RuntimeError, RecursionError):

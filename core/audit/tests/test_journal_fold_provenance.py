@@ -11,6 +11,7 @@ reports. These tests invert the original proof-of-concept.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,13 @@ def _isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_fold_key_metadata(
+    _isolated_mac_keys, _isolated_key, request: pytest.FixtureRequest,
+) -> None:
+    request.getfixturevalue("_owned_audit_key_metadata")
+
+
 SOURCE = "int f(void) { return system(cmd); }\n"
 
 
@@ -47,10 +55,11 @@ def _real_hash(target: Path) -> str:
 
 
 def _entry(**kw) -> ReviewJournalEntry:
-    base = dict(ts=now_iso(), run_id="run-x", file="a.c", function="f",
-                verdict="clean", source_hash="", line_start=1, line_end=1)
-    base.update(kw)
-    return ReviewJournalEntry(**base)
+    entry = ReviewJournalEntry(
+        ts=now_iso(), run_id="run-x", file="a.c", function="f",
+        verdict="clean", source_hash="", line_start=1, line_end=1,
+    )
+    return replace(entry, **kw)
 
 
 def _fold(entries, target, reuse_sink=None):
@@ -90,6 +99,7 @@ def test_correct_hash_prefix_shorter_than_full_does_not_credit(
     assert _fold([_entry(source_hash=real[:6])], target) == set()
 
 
+@pytest.mark.usefixtures("_owned_fold_key_metadata")
 def test_unverifiable_token_row_demotes_to_unstamped_tier(
     tmp_path: Path, target: Path,
 ) -> None:
@@ -135,6 +145,7 @@ def test_unstamped_finding_class_row_never_hash_credits(
             [_entry(source_hash=real, verdict=verdict)], target) == set()
 
 
+@pytest.mark.usefixtures("_owned_fold_key_metadata")
 def test_verified_finding_class_row_keeps_credit(
     tmp_path: Path, target: Path,
 ) -> None:
@@ -163,6 +174,7 @@ def test_unstamped_row_never_enters_reuse_sink(target: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_fold_key_metadata")
 def test_appended_row_is_stamped_and_folds_with_reuse(
     tmp_path: Path, target: Path,
 ) -> None:
@@ -178,6 +190,7 @@ def test_appended_row_is_stamped_and_folds_with_reuse(
     assert "a.c:f" in reuse_sink
 
 
+@pytest.mark.usefixtures("_owned_fold_key_metadata")
 def test_verified_row_with_empty_hash_keeps_suppression(
     tmp_path: Path, target: Path,
 ) -> None:
@@ -190,6 +203,7 @@ def test_verified_row_with_empty_hash_keeps_suppression(
     assert _fold([loaded], target) == {"a.c:f"}
 
 
+@pytest.mark.usefixtures("_owned_fold_key_metadata")
 def test_verified_stale_row_resurfaces(tmp_path: Path, target: Path) -> None:
     out = tmp_path / "run"
     real = _real_hash(target)

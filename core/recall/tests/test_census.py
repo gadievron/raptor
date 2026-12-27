@@ -7,7 +7,7 @@ import json
 from core.recall.census import (
     UNCLASSIFIED,
     build_census,
-    classify_source,
+    _classify_source,
     render_census_markdown,
 )
 
@@ -37,21 +37,21 @@ PLAIN_SRC = "String x = doSomething(param);\n"
 
 class TestClassifySource:
     def test_esapi_outranks_allowlist(self):
-        primary, matched = classify_source(ESAPI_SRC)
+        primary, matched = _classify_source(ESAPI_SRC)
         assert primary == "esapi_encoder"
         assert "allowlist_or_table" in matched
 
     def test_owasp_encoder(self):
-        assert classify_source(ENCODER_SRC)[0] == "owasp_java_encoder"
+        assert _classify_source(ENCODER_SRC)[0] == "owasp_java_encoder"
 
     def test_prepared_statement(self):
-        assert classify_source(PREPARED_SRC)[0] == "prepared_statement"
+        assert _classify_source(PREPARED_SRC)[0] == "prepared_statement"
 
     def test_table_lookup(self):
-        assert classify_source(TABLE_SRC)[0] == "allowlist_or_table"
+        assert _classify_source(TABLE_SRC)[0] == "allowlist_or_table"
 
     def test_unclassified_is_honest(self):
-        primary, matched = classify_source(PLAIN_SRC)
+        primary, matched = _classify_source(PLAIN_SRC)
         assert primary == UNCLASSIFIED
         assert matched == []
 
@@ -113,39 +113,39 @@ class TestBuildCensus:
 
 class TestCweAwareIdiomPrimary:
     def test_encoder_not_primary_for_pathtrav(self):
-        from core.recall.census import classify_source
+        from core.recall.census import _classify_source
         text = ('bar = cond ? "safe" : param;\n'
                 'switch (c) { case 1: x = "a"; }\n'
                 'out.println(ESAPI.encoder().encodeForHTML(fileName));')
-        primary, matched = classify_source(text, "CWE-22")
+        primary, matched = _classify_source(text, "CWE-22")
         assert "esapi_encoder" in matched
         assert primary == "allowlist_or_table"
 
     def test_encoder_primary_for_xss(self):
-        from core.recall.census import classify_source
+        from core.recall.census import _classify_source
         text = 'out.println(ESAPI.encoder().encodeForHTML(param));'
-        primary, _ = classify_source(text, "CWE-79")
+        primary, _ = _classify_source(text, "CWE-79")
         assert primary == "esapi_encoder"
 
     def test_prepared_statement_demoted_below_selection(self):
-        from core.recall.census import classify_source
+        from core.recall.census import _classify_source
         text = ('java.util.HashMap<String, Object> map = null;\n'
                 'switch (c) { case 1: break; }\n'
                 'st = conn.prepareStatement(sql);')
-        primary, matched = classify_source(text, "CWE-89")
+        primary, matched = _classify_source(text, "CWE-89")
         assert "prepared_statement" in matched
         assert primary == "allowlist_or_table"
 
     def test_prepared_statement_still_primary_when_alone(self):
-        from core.recall.census import classify_source
-        primary, _ = classify_source("conn.prepareStatement(sql);", "CWE-89")
+        from core.recall.census import _classify_source
+        primary, _ = _classify_source("conn.prepareStatement(sql);", "CWE-89")
         assert primary == "prepared_statement"
 
 
 class TestJulietProbeAndWindow:
     def test_juliet_constant_source_probe(self):
-        from core.recall.census import classify_source
-        primary, matched = classify_source(
+        from core.recall.census import _classify_source
+        primary, matched = _classify_source(
             "/* goodG2B1() - use goodsource and badsink */\n"
             'String data = "foo"; stmt.execute("SELECT " + data);',
             "CWE-89")
@@ -153,8 +153,8 @@ class TestJulietProbeAndWindow:
         assert "juliet_constant_source_g2b" in matched
 
     def test_probe_inert_without_marker(self):
-        from core.recall.census import classify_source
-        primary, _ = classify_source(
+        from core.recall.census import _classify_source
+        primary, _ = _classify_source(
             'stmt.execute("SELECT " + data);', "CWE-89")
         assert primary != "juliet_constant_source_g2b"
 

@@ -2,7 +2,7 @@
 
 import json
 
-from core.dataflow.llm_extractor import extract_from_content
+from core.dataflow.llm_extractor import _extract_from_content
 
 
 def test_extractor_declines_nonexistent_source_locations():
@@ -16,7 +16,7 @@ def test_extractor_declines_nonexistent_source_locations():
         return json.dumps({"validators": [item]})
 
     for content in ("pass", "pass\n", "pass\r\n", "pass  # before\u2028after\n"):
-        candidates, errors = extract_from_content(
+        candidates, errors = _extract_from_content(
             file_path="app.py", content=content, extractor=scripted_response,
         )
         assert not errors
@@ -25,7 +25,7 @@ def test_extractor_declines_nonexistent_source_locations():
     for content, line in (("pass\n", 2), ("", 1), ("pass\n", True)):
         item["source_line"] = line
         cache = {}
-        candidates, errors = extract_from_content(
+        candidates, errors = _extract_from_content(
             file_path="app.py", content=content, extractor=scripted_response, cache=cache,
         )
         assert candidates == (), (repr(content), repr(line))
@@ -45,7 +45,7 @@ def test_extractor_cache_keeps_source_file_identity():
 
     cache = {}
     for file_path in ("first.py", "second.py", "second.py"):
-        candidates, errors = extract_from_content(
+        candidates, errors = _extract_from_content(
             file_path=file_path, content="pass\n", extractor=scripted_response, cache=cache,
         )
         assert not errors

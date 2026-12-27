@@ -22,6 +22,8 @@ from core.llm.providers import StructuredResponse
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from packages.ghidra.model import REDatabase, REFunction
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 
 @pytest.fixture
 def binary_case(tmp_path, monkeypatch):

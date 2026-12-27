@@ -10,7 +10,7 @@ from .config import ModelConfig, _entry_auth_resolvable, _get_default_primary_mo
 logger = logging.getLogger(__name__)
 
 
-def model_uses_metered_api(model: ModelConfig | None) -> bool:
+def _model_uses_metered_api(model: ModelConfig | None) -> bool:
     """Require an API route, not a catalog price or CLI token valuation.
 
     A subscription-authenticated CLI and local inference do not have a
@@ -44,7 +44,7 @@ def can_estimate_api_spend(model_names: Sequence[str] = ()) -> bool:
             model = (_get_default_primary_model(offline=True)
                      if name == "default" else
                      _pinned_llm_config(name, offline=True).primary_model)
-            if not model_uses_metered_api(model):
+            if not _model_uses_metered_api(model):
                 return False
         return True
     except Exception:

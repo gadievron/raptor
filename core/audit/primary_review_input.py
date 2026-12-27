@@ -220,15 +220,27 @@ def _dispatch_state(receipt):
 def primary_input_scope(receipt):
     if type(receipt) is not PrimaryReviewInput or not receipt.current(receipt.context):
         raise SourceFoundationUnavailable("original_primary_input_not_issued_or_current")
-    with _RUN_OWNER_LOCK,receipt.owner.registry.lock,_ISSUED_LOCK:
-        state=_issued(receipt)
-        if (state is None or state["active"] or state["retired"]
-                or not receipt.owner.registry.active
+    with _RUN_OWNER_LOCK,receipt.owner.registry.lock:
+        # Preserve refusal of an already-used receipt before owner helpers run.
+        with _ISSUED_LOCK:
+            state=_issued(receipt)
+            if (state is None or state["active"] or state["retired"]
+                    or not receipt.owner.registry.active):
+                raise SourceFoundationUnavailable("original_primary_dispatch_already_used")
+        # Owner checks can acquire the panel lock. Do not retain the input
+        # registry lock across them: panel-side allocations can run weakref
+        # cleanup which needs that registry lock on another worker.
+        if (not receipt.owner.registry.active
                 or not _original_owner_current(receipt.owner)):
             raise SourceFoundationUnavailable("original_primary_dispatch_already_used")
-        state["active"]=True
-        original_state=state
-        original_binding=state["binding"]()
+        with _ISSUED_LOCK:
+            state=_issued(receipt)
+            if (state is None or state["active"] or state["retired"]
+                    or not receipt.owner.registry.active):
+                raise SourceFoundationUnavailable("original_primary_dispatch_already_used")
+            state["active"]=True
+            original_state=state
+            original_binding=state["binding"]()
     token=_active_primary.set(receipt)
     try:
         from .ordinary_primary_native import original_ordinary_capture
@@ -292,6 +304,7 @@ def original_primary_formatting(receipt,ctx):
         if state is None or state["formatter_claimed"]:
             raise SourceFoundationUnavailable("original_formatter_already_used")
         state["formatter_claimed"]=True
+        state["formatter_marker"]=marker
     token=_active_formatter.set((receipt,marker))
     def sink(event):
         active=_active_formatter.get()
@@ -651,8 +664,14 @@ class PrimaryReviewInput:
         # or retirement during that measurement must win the final pure check.
         if _dispatch_state(self) is None or not self.current(ctx):
             return False
-        with _RUN_OWNER_LOCK,self.owner.registry.lock,self.runtime._lock,_ISSUED_LOCK:
-            return _original_dispatch_lifetime_current(self,ctx)
+        with _RUN_OWNER_LOCK,self.owner.registry.lock,self.runtime._lock:
+            if not original_input_lifetime_current(self,ctx):
+                return False
+            # Retirement/invalidation must still win the final registry CAS.
+            with _ISSUED_LOCK:
+                state = _dispatch_state(self)
+                return (state is not None and self.owner.registry.active
+                    and not self.runtime._closed)
 
     def current(self, ctx):
         from .orchestrator import is_shutdown_requested
@@ -861,9 +880,13 @@ def original_primary_admission_current(receipt,ctx):
         return False
     with _ISSUED_LOCK:
         state=_dispatch_state(receipt)
-        return (state is not None and state["committed"] and not state["invalid"]
-            and state["event_values"] is not None
-            and receipt.deliveries.rows==((state["event_values"][2],True),))
+        if not (state is not None and state["committed"] and not state["invalid"]
+                and state["event_values"] is not None
+                and receipt.deliveries.rows==((state["event_values"][2],True),)):
+            return False
+        from .ordinary_primary_publication import _original_scalar_reference_endpoint
+        original=_original_scalar_reference_endpoint('original_scalar_reference_admission_current')
+        return original(receipt,ctx,state['event_values'],state['formatter_marker'])
 
 
 def _require_completion_or_publication(*args, **kwargs):

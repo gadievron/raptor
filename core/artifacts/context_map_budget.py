@@ -313,7 +313,7 @@ def _cap_synth_entries(context_map: dict[str, Any],
     return _cap_list_entries(eps, synth_indices, overshoot)
 
 
-def enforce_context_map_budget(
+def _enforce_context_map_budget(
     context_map: dict[str, Any],
     *,
     budget_bytes: int = CONTEXT_MAP_PRODUCER_BUDGET_BYTES,
@@ -441,7 +441,7 @@ def save_context_map(
     list of lossy degradation descriptions applied — empty when the
     compact encoding alone fit the budget.
     """
-    applied = enforce_context_map_budget(
+    applied = _enforce_context_map_budget(
         context_map, budget_bytes=budget_bytes,
     )
     write_bytes_atomically(
@@ -456,6 +456,5 @@ def save_context_map(
 __all__ = [
     "CONTEXT_MAP_CONSUMER_MAX_BYTES",
     "CONTEXT_MAP_PRODUCER_BUDGET_BYTES",
-    "enforce_context_map_budget",
     "save_context_map",
 ]

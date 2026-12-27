@@ -29,12 +29,31 @@ def mk_var(name: str, width: int) -> Any:
     return z3.BitVec(name, width)
 
 
+def _decimal_numeral(value: int) -> str:
+    """Encode an admitted integer without changing decimal conversion settings."""
+    try:
+        return str(value)
+    except ValueError:
+        negative = value < 0
+        magnitude = -value if negative else value
+        chunks = []
+        while magnitude:
+            magnitude, remainder = divmod(magnitude, 1_000_000_000)
+            chunks.append(remainder)
+        if not chunks:
+            return "0"
+        digits = str(chunks.pop()) + "".join(f"{chunk:09d}" for chunk in reversed(chunks))
+        return "-" + digits if negative else digits
+
+
 def mk_val(v: int, width: int) -> Any:
     """Create an integer bit pattern, wrapping modulo ``2**width``."""
     require_width(width)
     if type(v) is not int:
         raise ValueError("bitvector value must be an integer")
-    return z3.BitVecVal(v, width)
+    if v.bit_length() >= width:
+        v %= 1 << width
+    return z3.BitVecVal(_decimal_numeral(v), width)
 
 
 def le(a: Any, b: Any, signed: bool) -> Any:

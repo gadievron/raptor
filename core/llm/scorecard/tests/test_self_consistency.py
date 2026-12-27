@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
 
 from core.llm.scorecard.scorecard import EventType, ModelScorecard
 from core.llm.scorecard.self_consistency import (
     record_self_consistency_outcomes,
 )
+
+
+@pytest.fixture
+def _owned_self_consistency_metadata(
+    _isolated_scorecard_key: None, tmp_path: Path
+) -> Iterator[None]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data", tmp_path):
+        yield
 
 
 def _make_result(finding_id, *, is_exploitable=True, retried=False,
@@ -39,10 +52,11 @@ class TestRecordSelfConsistencyOutcomes:
             sc, results_by_id=results, verdicts_pre_retry={"F-001": True},
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_held_verdict_records_correct(self, tmp_path: Path):
         sc = ModelScorecard(path=tmp_path / "sc.json")
         results = {"F-001": _make_result("F-001", is_exploitable=True, retried=True)}
-        pre = {"F-001": True}
+        pre: dict[str, bool | None] = {"F-001": True}
         n = record_self_consistency_outcomes(
             sc, results_by_id=results, verdicts_pre_retry=pre,
         )
@@ -51,10 +65,11 @@ class TestRecordSelfConsistencyOutcomes:
         ec = cell.events[EventType.SELF_CONSISTENCY]
         assert ec.correct == 1
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_flipped_verdict_records_incorrect(self, tmp_path: Path):
         sc = ModelScorecard(path=tmp_path / "sc.json")
         results = {"F-001": _make_result("F-001", is_exploitable=False, retried=True)}
-        pre = {"F-001": True}
+        pre: dict[str, bool | None] = {"F-001": True}
         n = record_self_consistency_outcomes(
             sc, results_by_id=results, verdicts_pre_retry=pre,
         )
@@ -63,6 +78,7 @@ class TestRecordSelfConsistencyOutcomes:
         ec = cell.events[EventType.SELF_CONSISTENCY]
         assert ec.incorrect == 1
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_flipped_captures_sample(self, tmp_path: Path):
         sc = ModelScorecard(path=tmp_path / "sc.json")
         sc.retain_samples = True
@@ -70,7 +86,7 @@ class TestRecordSelfConsistencyOutcomes:
             "F-001", is_exploitable=False, retried=True,
             reasoning="On second look this is safe",
         )}
-        pre = {"F-001": True}
+        pre: dict[str, bool | None] = {"F-001": True}
         record_self_consistency_outcomes(
             sc, results_by_id=results, verdicts_pre_retry=pre,
         )
@@ -87,12 +103,13 @@ class TestRecordSelfConsistencyOutcomes:
             sc, results_by_id=results, verdicts_pre_retry={},
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_decision_class_format(self, tmp_path: Path):
         sc = ModelScorecard(path=tmp_path / "sc.json")
         results = {"F-001": _make_result(
             "F-001", retried=True, rule_id="cpp/buffer-overflow",
         )}
-        pre = {"F-001": True}
+        pre: dict[str, bool | None] = {"F-001": True}
         record_self_consistency_outcomes(
             sc, results_by_id=results, verdicts_pre_retry=pre,
         )
@@ -114,6 +131,7 @@ class TestRecordSelfConsistencyOutcomes:
         # never cast (the raw read coerced "yes" into a truthy
         # "held" outcome).
         sc = ModelScorecard(path=tmp_path / "sc.json")
+        junk: str | int | list[object] | dict[str, object]
         for junk in ("yes", "true", 1, [], {}):
             results = {"F-001": _make_result(
                 "F-001", is_exploitable=junk, retried=True)}
@@ -130,6 +148,7 @@ class TestRecordSelfConsistencyOutcomes:
             sc, results_by_id=results, verdicts_pre_retry={"F-001": True},
         ) == 0
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_multiple_mixed(self, tmp_path: Path):
         sc = ModelScorecard(path=tmp_path / "sc.json")
         results = {
@@ -137,7 +156,7 @@ class TestRecordSelfConsistencyOutcomes:
             "F-002": _make_result("F-002", is_exploitable=False, retried=True),
             "F-003": _make_result("F-003", is_exploitable=True),
         }
-        pre = {"F-001": True, "F-002": True, "F-003": True}
+        pre: dict[str, bool | None] = {"F-001": True, "F-002": True, "F-003": True}
         n = record_self_consistency_outcomes(
             sc, results_by_id=results, verdicts_pre_retry=pre,
         )
@@ -197,6 +216,7 @@ class TestJunkPreVerdictAbstains:
         assert n == 0
         assert sc.get_stat("agentic:r", "m") is None
 
+    @pytest.mark.usefixtures("_owned_self_consistency_metadata")
     def test_real_bool_pre_verdict_still_grades(self, tmp_path):
         sc = ModelScorecard(tmp_path / "sc.json")
         n = record_self_consistency_outcomes(

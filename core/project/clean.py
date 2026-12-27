@@ -486,7 +486,7 @@ def plan_sources_sweep(project, delete_dirs=()) -> dict[str, Any]:
     return _estimate_plan(stats)
 
 
-def refresh_sources_plan(project, plan: dict[str, Any],
+def _refresh_sources_plan(project, plan: dict[str, Any],
                          delete_dirs=()) -> dict[str, Any]:
     """Re-vet a :func:`plan_sources_sweep` plan IMMEDIATELY before
     execution. The operator confirm wait between plan and execute is
@@ -538,7 +538,7 @@ def execute_sources_sweep(project, plan: dict[str, Any], delete_dirs=(),
     # an execution-time safety check spared. Existing runs still own their
     # archive references regardless of what was intended at plan time.
     gone = [path for path in delete_dirs if not os.path.lexists(path)]
-    refreshed = refresh_sources_plan(project, plan, gone)
+    refreshed = _refresh_sources_plan(project, plan, gone)
     if refreshed["delete_dirs"]:
         execute_clean(refreshed,
                       output_path=output_path or project.output_path)

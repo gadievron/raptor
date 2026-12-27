@@ -4,9 +4,9 @@
 from core.audit.condition_binding import (
     check_all_bindings,
     check_guard_binding,
-    extract_field_accesses,
-    extract_identifiers,
-    extract_sink_arg_identifiers,
+    _extract_field_accesses,
+    _extract_identifiers,
+    _extract_sink_arg_identifiers,
 )
 from core.audit.condition_extraction import GuardCondition, SinkGuard
 
@@ -46,76 +46,76 @@ def _sg(
 
 class TestExtractIdentifiers:
     def test_simple_variable(self):
-        ids = extract_identifiers("len < sizeof(buf)")
+        ids = _extract_identifiers("len < sizeof(buf)")
         assert "len" in ids
         assert "buf" in ids
         assert "sizeof" not in ids
 
     def test_excludes_keywords(self):
-        ids = extract_identifiers("if (ptr != NULL)")
+        ids = _extract_identifiers("if (ptr != NULL)")
         assert "ptr" in ids
         assert "NULL" not in ids
         assert "if" not in ids
 
     def test_field_access(self):
-        ids = extract_identifiers("ctx.user.is_admin")
+        ids = _extract_identifiers("ctx.user.is_admin")
         assert "ctx" in ids
         assert "user" in ids
         assert "is_admin" in ids
 
     def test_numeric_not_matched(self):
-        ids = extract_identifiers("x > 1024")
+        ids = _extract_identifiers("x > 1024")
         assert "x" in ids
         assert "1024" not in ids
 
     def test_empty_string(self):
-        assert extract_identifiers("") == frozenset()
+        assert _extract_identifiers("") == frozenset()
 
 
 class TestExtractFieldAccesses:
     def test_dot_access(self):
-        fields = extract_field_accesses("ctx.user")
+        fields = _extract_field_accesses("ctx.user")
         assert "ctx" in fields
         assert "ctx.user" in fields
 
     def test_arrow_access(self):
-        fields = extract_field_accesses("ptr->len")
+        fields = _extract_field_accesses("ptr->len")
         assert "ptr" in fields
         assert "ptr.len" in fields
 
     def test_no_field_access(self):
-        fields = extract_field_accesses("x + y")
+        fields = _extract_field_accesses("x + y")
         assert fields == frozenset()
 
 
 class TestExtractSinkArgIdentifiers:
     def test_simple_call(self):
         source = "void f() {\n    memcpy(dst, src, len);\n}"
-        ids = extract_sink_arg_identifiers(source, 2, "memcpy")
+        ids = _extract_sink_arg_identifiers(source, 2, "memcpy")
         assert "dst" in ids
         assert "src" in ids
         assert "len" in ids
 
     def test_field_in_args(self):
         source = "void f() {\n    memcpy(buf->data, src, ctx->len);\n}"
-        ids = extract_sink_arg_identifiers(source, 2, "memcpy")
+        ids = _extract_sink_arg_identifiers(source, 2, "memcpy")
         assert "buf" in ids
         assert "ctx" in ids
         assert "buf.data" in ids
 
     def test_dotted_api(self):
         source = "def f():\n    subprocess.call(cmd)\n"
-        ids = extract_sink_arg_identifiers(source, 2, "subprocess.call")
+        ids = _extract_sink_arg_identifiers(source, 2, "subprocess.call")
         assert "cmd" in ids
 
     def test_invalid_line(self):
         source = "x = 1"
-        ids = extract_sink_arg_identifiers(source, 99, "foo")
+        ids = _extract_sink_arg_identifiers(source, 99, "foo")
         assert ids == frozenset()
 
     def test_multiline_call(self):
         source = "void f() {\n    memcpy(\n        dst,\n        src,\n        len\n    );\n}"
-        ids = extract_sink_arg_identifiers(source, 2, "memcpy")
+        ids = _extract_sink_arg_identifiers(source, 2, "memcpy")
         assert "dst" in ids
         assert "src" in ids
         assert "len" in ids

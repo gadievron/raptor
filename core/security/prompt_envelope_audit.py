@@ -102,7 +102,7 @@ _PROMPT_CONSTRUCTION_FILES = (
     "packages/cve_env/cve_env/agent/prompts.py",
     "packages/cve_env/cve_env/agent/loop.py",
     # /audit auxiliary prompt flows (enveloped via core.audit._util.
-    # envelope_prompt / build_prompt — locked here so they can't
+    # _envelope_prompt / build_prompt — locked here so they can't
     # regress to raw interpolation)
     "core/audit/llm_summaries.py",
     # per-gap review-prompt renderer (mechanical-findings /

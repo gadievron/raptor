@@ -2,6 +2,8 @@
 import copy
 import json
 
+import pytest
+
 from core.audit import check_trace
 from core.audit.claims import ClaimRevision
 from core.audit.claim_verification import ClaimVerification
@@ -10,6 +12,8 @@ from core.audit.orchestrator import ReviewOutcome
 from core.audit.report import generate_report
 from core.audit.report_document import build_audit_document
 from core.reporting.renderers import get_renderer
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
 
 
 def test_actual_publisher_shadow_reaches_json_and_markdown_without_upgrading(tmp_path):

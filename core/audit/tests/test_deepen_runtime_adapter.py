@@ -1,12 +1,15 @@
 """Actual deepen dispatch retains the shared invocation/publication owner."""
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 import pytest
 
 from core.audit import llm_review, orchestrator as orch
 from core.audit.knowledge_runtime import AuditKnowledgeRuntime
 from core.audit.llm_review import make_review_fn
 from core.llm.providers import StructuredResponse
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 SOURCE = "def caller(value):\n    return value\n"
 
@@ -76,9 +79,12 @@ def test_fresh_deepen_does_not_inherit_prior_claim_receipt(actual):
 
 
 @pytest.mark.slow
-def test_actual_pipeline_keeps_runtime_open_through_deepen(tmp_path, monkeypatch):
+def test_actual_pipeline_keeps_runtime_open_through_deepen(tmp_path, monkeypatch, sdk_clients):
     import json
     from core.audit import capabilities
+    from core.audit.run_lock import acquire_run_lock
+    from core.json import save_json
+    from core.run.metadata import tracked_run
     from core.testing.audit_shutdown import isolated_audit_shutdown
     from core.testing.wallclock import wall_deadline
 
@@ -93,32 +99,54 @@ def test_actual_pipeline_keeps_runtime_open_through_deepen(tmp_path, monkeypatch
     monkeypatch.setattr(orch, "_run_mechanical_detectors", lambda *a, **k: ({}, set()))
     monkeypatch.setattr(orch, "_proactive_validate", lambda outcome, *a, **k: outcome)
     monkeypatch.setattr(capabilities, "probe_capabilities", lambda *a, **k: capabilities.AuditCapabilities())
-    prompts = []
-    class Client:
-        _attempt_admission_protocol = 1
+    save_json(out / "audit-run-config.json", {"target_path": str(target.resolve()),
+        "checkpoint_io_timeout_s": 30.0})
+    handle = acquire_run_lock(out, "owned deepen pipeline")
+    assert handle is not None and handle.held
+    with ExitStack() as lifetime:
+        lifetime.callback(handle.release)
+        lifetime.enter_context(tracked_run(out, "audit", target=str(target.resolve())))
+        bundle = sdk_clients(cap=20.0, token_cap=1000000, run_dir=out, max_calls=20)
+        client = bundle.client
+        prompts = []
 
-        def is_budget_exhausted(self):
-            return False
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            prompts.append(prompt)
-            return StructuredResponse(result={"status": "suspicious", "body": "Unresolved concern",
-                "hypothesis": "Validation needs inspection"}, raw="", cost=0, model="scripted")
-    client = Client()
-    monkeypatch.setattr(orch, "_run_llm_client", lambda cfg: client)
-    config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=checklist,
-        max_workers=1, batch_sloc_threshold=0, resume=False, prefilter=False, validate=False,
-        immediate_verify=False, sweep_validate_findings=False, max_refinements=0,
-        deepen_suspicious=True, open_discovery=False, sage_recall=False, iris=False,
-        adversarial=False, joern_overrides={"enabled": False}, llm_budget_client=client)
-    with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float("inf"), what="owned deepen pipeline"):
-        result = orch.run_orchestrator(config, make_review_fn(client, escalate_clean=False))
-    assert len(prompts) == 2
-    assert "Selection policy: deepen-quality-v1" in prompts[1]
-    assert len(result.outcomes) == 1
-    trace = json.loads((out / "knowledge-results.json").read_text())
-    completed = [event for event in trace["events"] if event["event"] == "continuation_completed"]
-    assert len(completed) == 1 and completed[0]["delivered_request_ids"]
-    assert trace["units"][0]["all_model_calls"] == 2
+        def observe_request(request):
+            messages = json.loads(request.content)["messages"]
+            user = [message["content"] for message in messages if message["role"] == "user"]
+            assert user and all(type(content) is str for content in user)
+            prompts.append("\n".join(user))
+
+        def response(row):
+            payload = {"status": "suspicious", "body": "Unresolved concern",
+                "hypothesis": "Validation needs inspection", "counter_hypothesis": "",
+                "counter_direction": "refutes_vuln", "hypotheses": [], "cwe": "",
+                "verdict_rationale": "Validation needs inspection"}
+            message = row["choices"][0]["message"]
+            if message.get("tool_calls"):
+                message["tool_calls"][0]["function"]["arguments"] = json.dumps(payload)
+            else:
+                message["content"] = json.dumps(payload)
+            return row
+
+        bundle.state["handler"] = observe_request
+        bundle.state["transform"] = response
+        config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=checklist,
+            max_workers=1, batch_sloc_threshold=0, resume=False, prefilter=False, validate=False,
+            immediate_verify=False, sweep_validate_findings=False, max_refinements=0,
+            deepen_suspicious=True, open_discovery=False, sage_recall=False, iris=False,
+            adversarial=False, joern_overrides={"enabled": False}, llm_budget_client=client)
+        config._knowledge_checkpoint_requirement = "required"
+        config._knowledge_checkpoint_policy = "bc63-core-v1"
+        with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float("inf"), what="owned deepen pipeline"):
+            result = orch.run_orchestrator(config, make_review_fn(client, escalate_clean=False))
+        assert len(prompts) == 2
+        assert "Selection policy: deepen-quality-v1" in prompts[1]
+        assert len(result.outcomes) == 1
+        trace = json.loads((out / "knowledge-results.json").read_text())
+        completed = [event for event in trace["events"] if event["event"] == "continuation_completed"]
+        assert len(completed) == 1 and completed[0]["delivered_request_ids"]
+        assert trace["units"][0]["all_model_calls"] == 2
+        assert len(bundle.state["requests"]) == client._governed_calls == 2
+        assert not client.is_budget_exhausted(), "count oracle requires paid-call headroom"
+        assert not client.pending_usage_reservations
+        assert not client._prepared_resource_reservations

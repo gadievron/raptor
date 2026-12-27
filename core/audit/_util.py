@@ -27,7 +27,7 @@ SAFE_COCCI_RULE_RE = re.compile(
 )
 
 
-def safe_join(base: Path, relative: str) -> Path | None:
+def _safe_join(base: Path, relative: str) -> Path | None:
     """Join *base* + *relative* and verify the result stays under *base*.
 
     Returns None when the path contains ``..`` segments or resolves
@@ -42,12 +42,12 @@ def safe_join(base: Path, relative: str) -> Path | None:
     return confine(base, relative)
 
 
-def is_valid_identifier(name: str) -> bool:
+def _is_valid_identifier(name: str) -> bool:
     """True when *name* looks like a C / Python identifier."""
-    return bool(IDENTIFIER_RE.match(name))
+    return bool(IDENTIFIER_RE.fullmatch(name))
 
 
-def safe_joern_name(value: str) -> str | None:
+def _safe_joern_name(value: str) -> str | None:
     """Validate and escape a name for Joern/Scala string interpolation.
 
     Returns the escaped string, or None when the value is unsafe.
@@ -60,7 +60,7 @@ def safe_joern_name(value: str) -> str | None:
             validate_substitution_value,
         )
     except ImportError:
-        if not _IDENTIFIER_QUALIFIED_RE.match(value):
+        if not _IDENTIFIER_QUALIFIED_RE.fullmatch(value):
             return None
         return (
             value.replace("\\", "\\\\")
@@ -71,12 +71,12 @@ def safe_joern_name(value: str) -> str | None:
     return escape_scala_string(value)
 
 
-def safe_joern_name_lenient(value: str) -> str | None:
+def _safe_joern_name_lenient(value: str) -> str | None:
     """Validate and escape a name for Joern query interpolation.
 
     Returns the escaped string or None if the value is unsafe.
 
-    Sibling of :func:`safe_joern_name` with an identical primary path
+    Sibling of :func:`_safe_joern_name` with an identical primary path
     (``packages.joern.runner`` validate + escape) but a LENIENT
     ImportError fallback: dotted names are accepted when stripping
     ``.`` / ``_`` leaves ``str.isalnum()`` content (so unicode
@@ -105,7 +105,7 @@ def safe_joern_name_lenient(value: str) -> str | None:
     return escape_scala_string(value)
 
 
-def find_function_in_checklist(
+def _find_function_in_checklist(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,
@@ -124,25 +124,25 @@ def find_function_in_checklist(
     return None
 
 
-def find_function_line(
+def _find_function_line(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,
 ) -> int:
     """Return ``line_start`` for a function, or 0 if not found."""
-    item = find_function_in_checklist(checklist, file_path, function_name)
+    item = _find_function_in_checklist(checklist, file_path, function_name)
     if item:
         return item.get("line_start", 0) or 0
     return 0
 
 
-def find_function_lines(
+def _find_function_lines(
     checklist: dict[str, Any],
     file_path: str,
     function_name: str,
 ) -> tuple[int, int]:
     """Return ``(line_start, line_end)`` for a function, or ``(0, 0)``."""
-    item = find_function_in_checklist(checklist, file_path, function_name)
+    item = _find_function_in_checklist(checklist, file_path, function_name)
     if item:
         return (
             item.get("line_start", 0) or 0,
@@ -151,7 +151,7 @@ def find_function_lines(
     return (0, 0)
 
 
-def extract_context_map_set(
+def _extract_context_map_set(
     context_map: dict[str, Any] | None,
     section: str,
     *,
@@ -248,7 +248,7 @@ def extract_sink_sets(
         if _is_security_sink(item):
             security.add(key)
     if not all_sinks:
-        all_sinks = extract_context_map_set(context_map, "sinks")
+        all_sinks = _extract_context_map_set(context_map, "sinks")
         security = all_sinks
     return security, all_sinks
 
@@ -267,7 +267,7 @@ _FUNC_DEF_IMPL = _FUNC_DEF_RE
 _ENCLOSING_RE_MODULE = re
 _ENCLOSING_MATCH_IMPL = re.match
 
-def find_enclosing_function(lines: list, target_line: int) -> str:
+def _find_enclosing_function(lines: list, target_line: int) -> str:
     """Walk backwards from *target_line* (0-indexed) to find the enclosing def."""
     if type(lines) is not list:
         # Keep provider lookup before subscription for indexable adapters.
@@ -287,7 +287,7 @@ def find_enclosing_function(lines: list, target_line: int) -> str:
     return "<module>"
 
 
-def extract_functions_from_source(source: str) -> list:
+def _extract_functions_from_source(source: str) -> list:
     """Extract (name, start_line_1indexed, body_text) for each def in *source*.
 
     Returns a list of 3-tuples. Used by mechanical detectors that need
@@ -337,7 +337,7 @@ def extract_functions_from_source(source: str) -> list:
 
 # Native dependencies captured where the extraction implementation is defined.
 _FUNCTION_EXTRACTION_NATIVE_STATE = (
-    extract_functions_from_source, extract_functions_from_source.__code__,
+    _extract_functions_from_source, _extract_functions_from_source.__code__,
     _FUNC_DEF_RE, _FUNC_DEF_IMPL, type, str, len,
 )
 
@@ -357,7 +357,7 @@ STATUS_GLYPHS = {
 }
 
 
-def format_progress_line(idx: int, total: int, outcome: Any) -> str:
+def _format_progress_line(idx: int, total: int, outcome: Any) -> str:
     """Render one review-progress line for the operator stream.
 
     ``idx < 0`` is the protocol's "print body verbatim" channel used
@@ -380,7 +380,7 @@ def format_progress_line(idx: int, total: int, outcome: Any) -> str:
     )
 
 
-def envelope_prompt(
+def _envelope_prompt(
     system: str,
     blocks: Any,
     slots: dict[str, Any] | None = None,

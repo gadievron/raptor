@@ -144,8 +144,19 @@ def main(argv=None) -> int:
     decision = recover(GitHub(os.environ['GITHUB_REPOSITORY']), event.get('workflow_run', {}), apply=args.apply)
     text = json.dumps(decision, indent=2) + '\n'
     print(text)
-    with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
-        summary.write('### macOS runner recovery\n\n```json\n' + text + '```\n')
+    if path := os.environ.get('GITHUB_STEP_SUMMARY'):
+        summary = None
+        try:
+            summary = Path(path).open('a')
+            summary.write('### macOS runner recovery\n\n```json\n' + text + '```\n')
+        except OSError:
+            pass  # The decision is already complete and printed to the job log.
+        finally:
+            if summary is not None:
+                try:
+                    summary.close()
+                except OSError:
+                    pass  # Preserve protected write stops during ordinary close failure.
     return 0
 
 

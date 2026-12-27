@@ -70,6 +70,20 @@ class TestScaAllowedHosts:
             assert host == host.lower(), f"{host} is not lowercase"
 
 
+def test_anthropic_host_preserved_for_keyless_dispatcher(monkeypatch):
+    from core.llm import egress
+    from packages.sca import compose_proxy_hosts
+
+    monkeypatch.setattr(egress, "derive_allowlist", lambda config: set())
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("RAPTOR_LLM_SOCKET", "/tmp/raptor-dispatcher-test.sock")
+    monkeypatch.delenv("RAPTOR_LLM_TOKEN_FD", raising=False)
+    assert "api.anthropic.com" not in compose_proxy_hosts()
+
+    monkeypatch.setenv("RAPTOR_LLM_TOKEN_FD", "7")
+    assert "api.anthropic.com" in compose_proxy_hosts()
+
+
 # ---------------------------------------------------------------------------
 # Cross-repo parity
 # ---------------------------------------------------------------------------

@@ -177,7 +177,7 @@ def load_go_package(
     here — :func:`check_goroutine_isolation` decides membership from
     the parsed tree, where a comment or encoding quirk cannot fool it.
     """
-    from ._util import safe_join
+    from ._util import _safe_join
 
     try:
         # rel_file arrives on outcome records (LLM-writable): confine
@@ -187,7 +187,7 @@ def load_go_package(
         # adjudication"), never a verdict. The sibling reads below
         # deliberately stay containment-free (resolve-then-read):
         # only the anchor entry is record-derived.
-        anchor = safe_join(Path(target_path), rel_file)
+        anchor = _safe_join(Path(target_path), rel_file)
         if anchor is None or anchor.suffix != ".go" \
                 or not anchor.is_file():
             return None

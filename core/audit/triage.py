@@ -16,7 +16,7 @@ from core.inventory.binary_builder import BINARY_PATH_PREFIX
 from core.source import read_text_capped, split_lines
 from core.source.lines import slice_text
 
-from ._util import safe_join
+from ._util import _safe_join
 from .vendored_detector import (
     KIND_GENERATED,
     VendorVerdict,
@@ -721,7 +721,7 @@ def _vendor_file_dangerous(
     incompleteness named (unlike the stack-buffer veto's documented
     fail-open-toward-SKIP, which preserves pre-veto behaviour — here
     fail-open would contradict the check's anti-plant purpose)."""
-    resolved = safe_join(target_path, file_path)
+    resolved = _safe_join(target_path, file_path)
     if resolved is None:
         return None
     got = read_text_capped(resolved)
@@ -745,7 +745,7 @@ def _read_function_source(gap: dict[str, Any], target_path: Path) -> str:
     Path-traversal-safe via ``safe_join``; any read failure returns ""
     (the veto then simply doesn't fire — fail-open toward SKIP keeps
     the pre-veto behaviour rather than inventing review load)."""
-    resolved = safe_join(target_path, gap.get("file", ""))
+    resolved = _safe_join(target_path, gap.get("file", ""))
     if resolved is None:
         return ""
     start = int(gap.get("line_start") or 0)

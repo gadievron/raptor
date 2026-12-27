@@ -9,7 +9,7 @@ import pytest
 
 from core.llm import cc_probe
 from core.llm.cc_probe import (
-    extract_model_from_envelope,
+    _extract_model_from_envelope,
     probe_cc_session_model,
 )
 
@@ -26,7 +26,7 @@ class TestExtractModel:
     def test_single_model(self):
         env = {"modelUsage": {"anthropic.claude-fable-5": {
             "outputTokens": 5}}}
-        assert extract_model_from_envelope(env) == (
+        assert _extract_model_from_envelope(env) == (
             "anthropic.claude-fable-5"
         )
 
@@ -35,17 +35,17 @@ class TestExtractModel:
             "claude-haiku-4-5": {"outputTokens": 3},
             "anthropic.claude-fable-5": {"outputTokens": 812},
         }}
-        assert extract_model_from_envelope(env) == (
+        assert _extract_model_from_envelope(env) == (
             "anthropic.claude-fable-5"
         )
 
     def test_missing_usage(self):
-        assert extract_model_from_envelope({}) is None
-        assert extract_model_from_envelope({"modelUsage": {}}) is None
+        assert _extract_model_from_envelope({}) is None
+        assert _extract_model_from_envelope({"modelUsage": {}}) is None
 
     def test_usage_without_token_counts(self):
         env = {"modelUsage": {"m1": {}}}
-        assert extract_model_from_envelope(env) == "m1"
+        assert _extract_model_from_envelope(env) == "m1"
 
 
 class TestCachePathOverride:

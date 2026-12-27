@@ -19,7 +19,7 @@ from core.llm.cwe_strategies import (
     load_all,
     pick_strategies,
 )
-from core.llm.cwe_strategies.loader import builtin_profile, merge_signals
+from core.llm.cwe_strategies.loader import builtin_profile, _merge_signals
 
 
 @pytest.fixture(scope="module")
@@ -97,7 +97,7 @@ class TestBundle:
         supplements = builtin_profile("linux_kernel") or {}
         extra = supplements.get(name)
         if extra is not None:
-            sig = merge_signals(sig, extra)
+            sig = _merge_signals(sig, extra)
         has_any = sig.paths or sig.includes or sig.function_keywords
         assert has_any, (
             f"{name} has no signals (even with the kernel profile) — "

@@ -10,7 +10,7 @@ restrict_reads allowlist — leaving same-UID /proc/<pid>/environ
 credential reads open to the very code the helper labels untrusted.
 
 Now every override-degraded run_untrusted / run_untrusted_networked
-call warns (per call, not once) and withdraws /proc from the read
+call warns (per call, not once) and withdraws ambient /proc and /sys from the read
 allowlist via omit_proc_reads.
 """
 
@@ -108,6 +108,7 @@ class TestDegradedRunUntrusted:
                 "grant")
             # The rest of the system allowlist survives.
             assert "/usr" in readable
+            assert "/sys" not in readable
 
     def test_restrict_reads_false_still_warns(
             self, tmp_path, caplog, degraded_override):
@@ -156,4 +157,4 @@ class TestHealthyHostKeepsProc:
             pass
         readable = preexec_recorder[-1].get("readable_paths") or []
         assert "/proc" not in readable
-        assert "/sys" in readable
+        assert "/sys" not in readable

@@ -22,8 +22,8 @@ def guard(text, **kwargs):
 ])
 def test_unsupported_complete_predicates_never_contribute_fragments(text):
     assert integer_conjunction(text) is None
-    assert bridge.extract_bounds_constraints(guard(text)) == []
-    assert bridge.constraints_for_guard(guard(text)) is None
+    assert bridge._extract_bounds_constraints(guard(text)) == []
+    assert bridge._constraints_for_guard(guard(text)) is None
     assert bridge._constraints_from_guard_text(text) is None
 
 
@@ -35,13 +35,13 @@ def test_unsupported_complete_predicates_never_contribute_fragments(text):
 ])
 def test_complete_supported_predicates_keep_exact_meaning(text, expected):
     assert integer_conjunction(text) == expected
-    atoms = bridge.extract_bounds_constraints(guard(text))
+    atoms = bridge._extract_bounds_constraints(guard(text))
     assert [(c.variable, c.operator, c.bound_value) for c in atoms] == expected
 
 
 @pytest.mark.parametrize("value", ["10 + 20", "10U", "010", "replacement", "1 && y < 2"])
 def test_constant_resolution_cannot_insert_replacement_expressions(value):
-    assert bridge.constraints_for_guard(guard("x < LIMIT", LIMIT=value)) is None
+    assert bridge._constraints_for_guard(guard("x < LIMIT", LIMIT=value)) is None
 
 
 def test_numeric_constants_and_reversed_comparisons_still_resolve():
@@ -139,7 +139,7 @@ def test_bitvector_bridge_cannot_wrap_buffer_sizes(size):
 def test_copy_fallback_agrees_with_native_model_and_replays_witness(text, size, expected):
     pytest.importorskip("z3")
     condition = guard(text)
-    constraints = bridge.constraints_for_guard(condition)
+    constraints = bridge._constraints_for_guard(condition)
     # Sufficiency proofs require the size-argument binding; bind every
     # constrained variable so both backends keep their False verdicts.
     idents = sorted({c.variable for c in constraints})
@@ -158,7 +158,7 @@ def test_copy_fallback_agrees_with_native_model_and_replays_witness(text, size, 
 @pytest.mark.parametrize("api", ["malloc", "calloc", "unknown", "object.unknown"])
 def test_copy_fallback_cannot_certify_an_unsupported_sink(api):
     condition = guard("x >= 0 && x < 10")
-    result = bridge._arithmetic_check(bridge.constraints_for_guard(condition), condition, 16, api)
+    result = bridge._arithmetic_check(bridge._constraints_for_guard(condition), condition, 16, api)
     assert result.feasible is None
     assert result.guard_sufficient is None
 
@@ -170,7 +170,7 @@ def test_public_sufficiency_adapter_keeps_variables_independent_without_z3(monke
     condition.resolvable = True
     sink = SinkGuard(sink_file="owned.c", sink_line=1, sink_function="copy",
                      sink_api="memcpy", guards=[condition], unconditional=False)
-    results = bridge.check_guard_sufficiency(sink, buffer_size=16)
+    results = bridge._check_guard_sufficiency(sink, buffer_size=16)
     assert len(results) == 1
     assert results[0].feasible is True
     assert results[0].guard_sufficient is False

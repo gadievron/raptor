@@ -126,6 +126,7 @@ def test_store_lock_degrades_after_bounded_wait(
 
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_journal_append_fails_loudly_after_bounded_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ):
@@ -174,6 +175,7 @@ def test_journal_append_fails_loudly_after_bounded_wait(
 
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_journal_append_expiry_warning_carries_row_loss(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,

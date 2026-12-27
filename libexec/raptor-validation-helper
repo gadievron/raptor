@@ -4630,7 +4630,7 @@ def _rank_priority_targets(checklist: dict, out_dir) -> None:
                 f"sinks_resolved: {_resolved(t.get('sinks_resolved'))}",
             ])
 
-        client = LLMClient()
+        initial_client = LLMClient()
         # Standalone-CLI transport resolution (see the witness-stage
         # site): self-serve the dispatcher route, else fall back to
         # the claudecode session transport, else degrade with ONE
@@ -4638,7 +4638,7 @@ def _rank_priority_targets(checklist: dict, out_dir) -> None:
         from core.llm.session_fallback import client_with_session_fallback
         transport_notes: list[str] = []
         client = client_with_session_fallback(
-            client, "validate-rank", run_dir=Path(out_dir),
+            initial_client, "validate-rank", run_dir=Path(out_dir),
             notice=transport_notes.append)
         if client is None:
             reason = (transport_notes[-1] if transport_notes
@@ -5242,7 +5242,7 @@ def _quarantine_part(parts_dir: Path, part_name: str, sha: str,
         bounded.append(
             f"...[+{len(reasons) - _REASON_MAX_COUNT} more reason(s) "
             "elided — the part file retains the full content]")
-    record = {
+    record: dict[str, Any] = {
         # ``part`` stays byte-exact: it is the join key that names the
         # on-disk part file and this record's own filename (it is a
         # real filename on this filesystem, so its length is already
@@ -5456,12 +5456,13 @@ def _assemble_b(
     paths_doc = paths_doc if isinstance(paths_doc, list) else []
     tree = load_json(workdir / "attack-tree.json")
     tree = tree if isinstance(tree, dict) else {}
-    nodes = tree.get("nodes") if isinstance(tree.get("nodes"), list) else []
+    raw_nodes = tree.get("nodes")
+    nodes = raw_nodes if isinstance(raw_nodes, list) else []
     disproven_doc = load_json(workdir / "disproven.json")
     disproven_doc = (disproven_doc if isinstance(disproven_doc, dict)
                      else {})
-    disproven = (disproven_doc.get("disproven")
-                 if isinstance(disproven_doc.get("disproven"), list) else [])
+    raw_disproven = disproven_doc.get("disproven")
+    disproven = raw_disproven if isinstance(raw_disproven, list) else []
     surface = load_json(workdir / "attack-surface.json")
     surface = surface if isinstance(surface, dict) else {}
 
@@ -5484,7 +5485,7 @@ def _assemble_b(
     merged_names = []
 
     for name, data, sha, _sanitised in parts:
-        conflicts = []
+        conflicts: list[str] = []
         part_updates = data.get("updates") or {}
         # Update keys, entry ids, and owner part names are
         # producer-chosen: excerpt them before they join a reason
@@ -5541,7 +5542,7 @@ def _assemble_b(
     if not root:
         node_ids = {n.get("id") for n in nodes}
         if "ROOT" not in node_ids:
-            referenced = set()
+            referenced: set[object] = set()
             for n in nodes:
                 referenced.update(
                     x for x in str(n.get("leads_to") or "").split(",") if x)

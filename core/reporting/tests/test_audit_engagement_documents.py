@@ -144,7 +144,7 @@ def test_capture_failure_refreshes_summary_instead_of_showing_stale_success(tmp_
         monkeypatch.setattr(builder, "build_audit_document", fail)
     else:
         import core.engagement.report as builder
-        monkeypatch.setattr(builder, "build_engagement_document", fail)
+        monkeypatch.setattr(builder, "_build_engagement_document", fail)
     result, _ = publish(kind, factory(), tmp_path)
     assert result.errors
     summary = json.loads((tmp_path / "summary.json").read_text())

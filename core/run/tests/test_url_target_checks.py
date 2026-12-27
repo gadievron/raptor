@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from core.run.output import TargetMismatchError, _check_target_mismatch, volatile_target_reason
+from core.run.output import TargetMismatchError, _check_target_mismatch, _volatile_target_reason
 
 
 def test_volatile_reason_names_urls_instead_of_misdiagnosing():
-    reason = volatile_target_reason("https://example.test")
+    reason = _volatile_target_reason("https://example.test")
 
     assert reason is not None
     assert "URL" in reason
@@ -92,13 +92,13 @@ class TestNonAbsoluteProjectTargets:
         planted.mkdir()
         (planted / "code.c").write_text("int main;")
         monkeypatch.chdir(tmp_path)
-        reason = volatile_target_reason("(imported)")
+        reason = _volatile_target_reason("(imported)")
         assert reason is not None
         assert "absolute" in reason
 
     def test_volatile_reason_flags_relative_path(self):
-        assert volatile_target_reason("src/app") is not None
+        assert _volatile_target_reason("src/app") is not None
 
     def test_volatile_reason_keeps_absolute_checkout_fine(self, tmp_path):
         (tmp_path / "code.c").write_text("int main;")
-        assert volatile_target_reason(str(tmp_path)) is None
+        assert _volatile_target_reason(str(tmp_path)) is None

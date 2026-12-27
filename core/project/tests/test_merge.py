@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import ClassVar
 
-from core.project.merge import merge_findings, merge_runs, verify_merge
+from core.project.merge import merge_findings, merge_runs, _verify_merge
 
 
 class TestMergeFindings(unittest.TestCase):
@@ -324,22 +324,22 @@ class TestVerifyMerge(unittest.TestCase):
 
     def test_valid_merge(self):
         merged = [{"id": "F-001"}, {"id": "F-002"}, {"id": "F-003"}]
-        self.assertTrue(verify_merge(merged, 5, 3))
+        self.assertTrue(_verify_merge(merged, 5, 3))
 
     def test_empty_merge_fails(self):
-        self.assertFalse(verify_merge([], 5, 3))
+        self.assertFalse(_verify_merge([], 5, 3))
 
     def test_fewer_than_unique_fails(self):
         merged = [{"id": "F-001", "file": "a.c", "function": "main", "line": 10}]
-        self.assertFalse(verify_merge(merged, 5, 3))
+        self.assertFalse(_verify_merge(merged, 5, 3))
 
     def test_more_than_source_total_fails(self):
         """Dedup can only reduce — a merge that 'invents' findings beyond
         the source total is invalid. Regression: source_findings_count
         was an unused parameter, so this bound was never checked."""
         merged = [{"id": f"F-{i:03d}"} for i in range(4)]
-        self.assertFalse(verify_merge(merged, 3, 3))
-        self.assertTrue(verify_merge(merged, 4, 4))
+        self.assertFalse(_verify_merge(merged, 3, 3))
+        self.assertTrue(_verify_merge(merged, 4, 4))
 
 
 class TestMergeRuns(unittest.TestCase):

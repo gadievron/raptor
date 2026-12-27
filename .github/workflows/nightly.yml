@@ -150,7 +150,12 @@ jobs:
           if-no-files-found: ignore
 
   slow-integration:
+    name: Slow and integration (${{ matrix.slow_partition }})
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'full'
+    strategy:
+      fail-fast: false
+      matrix:
+        slow_partition: [main, caller-panel]
     # Playwright 1.60.0 has no Ubuntu 26 dependency/browser support.
     # Keep the native browser lane on its supported LTS image.
     runs-on: ubuntu-24.04
@@ -160,6 +165,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Prepare private Linux test temporary directories
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ci-safe-temp
+
 
       - name: Enable unprivileged user namespaces
         # Ubuntu 24.04 runners block unprivileged user namespaces via
@@ -336,8 +346,8 @@ jobs:
           path: ${{ runner.temp }}/apt-debs
           key: apt-debs-${{ steps.native_venv.outputs.platform-key }}-llvm21-radare2-${{ steps.native_venv.outputs.week }}-${{ hashFiles('.github/scripts/apt_history_window.py') }}-v3
 
-      # RAPTOR_MAX_SESSION_SECONDS: tier wallclock tripwire (root
-      # conftest). Nightly #193 measured 1829s for the expanded slow tier.
+      # RAPTOR_MAX_SESSION_SECONDS: per-partition wallclock tripwire (root
+      # conftest). Keep the complete caller-panel module on its own lane.
       # Allow 45 minutes for tests, with 15 additional minutes in the job
       # timeout for setup and report uploads. Keep the tripwire enabled so
       # further growth remains visible before the job is forcibly cancelled.
@@ -348,6 +358,7 @@ jobs:
         env:
           RAPTOR_RANDOMISE_TESTS: ${{ github.run_id }}
           RAPTOR_MAX_SESSION_SECONDS: '2700'
+          SLOW_PARTITION: ${{ matrix.slow_partition }}
         run: |
           source $VENV_PATH/bin/activate
           # .github test dirs included for their slow-marked
@@ -359,30 +370,38 @@ jobs:
           # module ordering. Use two workers on the existing runner;
           # no extra toolchain installs. Mixed slow/integration cases belong
           # to the integration phase so they execute once per nightly.
+          export RAPTOR_PYTEST_GUARD_ATTEMPT="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+          export RAPTOR_PYTEST_GUARD_REPORT="$RUNNER_TEMP/slow-guards.json"
+          case "$SLOW_PARTITION" in
+            main)
           python .github/scripts/pytest_session_watchdog.py \
             --budget-seconds "$RAPTOR_MAX_SESSION_SECONDS" \
             --progress "$RUNNER_TEMP/slow-progress.jsonl" \
             --diagnostic-prefix "$RUNNER_TEMP/slow-watchdog" -- \
             python -m pytest -p core.testing.pytest_progress -n 2 --dist loadfile --no-loadscope-reorder -m "slow and not integration" core packages engine .github/tests .github/scripts/tests \
             --ignore=engine/semgrep/tests \
+            --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py --ignore=core/audit/tests/test_original_caller_panel_continuation_sdk.py -q --durations=25 \
+            --junitxml="$RUNNER_TEMP/slow.xml"
+              ;;
+            caller-panel)
+          python .github/scripts/pytest_session_watchdog.py \
+            --budget-seconds "$RAPTOR_MAX_SESSION_SECONDS" \
+            --progress "$RUNNER_TEMP/slow-progress.jsonl" \
+            --diagnostic-prefix "$RUNNER_TEMP/slow-watchdog" -- \
+            python -m pytest -p core.testing.pytest_progress -n 2 --dist loadfile --no-loadscope-reorder -m "slow and not integration" core/audit/tests/test_original_caller_panel_continuation_sdk.py \
+            --ignore=engine/semgrep/tests \
             --deselect=packages/semgrep/tests/test_runner.py::TestSandboxMetadataIntegration --ignore=packages/codeql/tests/test_pack_dependency_resolution.py -q --durations=25 \
             --junitxml="$RUNNER_TEMP/slow.xml"
-
-      # Full-collection lane, so --full: a count below the recorded
-      # one is stale headroom worth a warning, not a filtered subset.
-      - name: Check slow-lane skip count against its recorded budget
-        if: ${{ !cancelled() && (steps.slow_tests.outcome == 'success' || steps.slow_tests.outcome == 'failure') }}
-        run: |
-          python3 .github/scripts/check_skip_budget.py \
-            --lane nightly-slow --full \
-            --junit-xml "$RUNNER_TEMP/slow.xml"
+              ;;
+            *) echo "Unknown slow partition" >&2; exit 2 ;;
+          esac
 
       - name: Run integration tests (retry failed cases once)
         id: integration_tests
         # Preserve integration coverage after a slow-test or skip-budget
         # failure. Require the slow step to have run so setup failures
         # do not launch tests in an unprepared environment.
-        if: ${{ !cancelled() && (steps.slow_tests.outcome == 'success' || steps.slow_tests.outcome == 'failure') }}
+        if: ${{ !cancelled() && matrix.slow_partition == 'main' && (steps.slow_tests.outcome == 'success' || steps.slow_tests.outcome == 'failure') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -436,7 +455,7 @@ jobs:
       # The effective report retains first-pass successes/skips and replaces
       # only failed cases. Both raw attempts remain available as artifacts.
       - name: Check integration skip count against its recorded budget
-        if: ${{ !cancelled() && (steps.integration_tests.outcome == 'success' || steps.integration_tests.outcome == 'failure') }}
+        if: ${{ !cancelled() && matrix.slow_partition == 'main' && (steps.integration_tests.outcome == 'success' || steps.integration_tests.outcome == 'failure') }}
         run: |
           python3 .github/scripts/check_skip_budget.py \
             --lane nightly-integration --full \
@@ -474,9 +493,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: nightly-slow-integration-results
+          name: nightly-slow-integration-results-${{ matrix.slow_partition }}
           path: |
             ${{ runner.temp }}/slow.xml
+            ${{ runner.temp }}/slow-guards.json
             ${{ runner.temp }}/slow-progress.jsonl
             ${{ runner.temp }}/slow-watchdog.json
             ${{ runner.temp }}/slow-watchdog.xml
@@ -485,6 +505,38 @@ jobs:
             ${{ runner.temp }}/integration.xml
           retention-days: 14
           if-no-files-found: ignore
+
+  slow-skip-budget:
+    name: Complete slow-lane skip budget
+    needs: slow-integration
+    if: ${{ always() && !cancelled() && needs.slow-integration.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Download main slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-main
+          path: ${{ runner.temp }}/slow-reports/main
+      - name: Download caller-panel slow report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nightly-slow-integration-results-caller-panel
+          path: ${{ runner.temp }}/slow-reports/caller-panel
+      - name: Check complete slow-lane skip count
+        run: |
+          python3 .github/scripts/check_skip_budget.py \
+            --lane nightly-slow --full \
+            --junit-xml "$RUNNER_TEMP/slow-reports/main/slow.xml" \
+            --junit-xml "$RUNNER_TEMP/slow-reports/caller-panel/slow.xml"
 
   java-query-regressions:
     name: Java query regressions

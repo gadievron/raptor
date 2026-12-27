@@ -15,6 +15,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from core.audit.binary_honesty import (
     BINARY_DISABLED_CHANNELS,
     REFUTATION_GATES,
@@ -24,6 +26,9 @@ from core.audit.binary_honesty import (
     record_gate_engagement,
     summarize_gate_engagement,
 )
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
 
 
 def _outcome(file="binary:demo", function="fcn_handler",

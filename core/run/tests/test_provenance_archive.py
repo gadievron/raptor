@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from core.run.provenance import (
     archive_snapshot,
-    archive_target_identity,
+    _archive_target_identity,
     build_start_manifest,
     public_view,
 )
@@ -48,7 +48,7 @@ class TestArchiveTargetIdentity(unittest.TestCase):
             d = Path(d)
             ap = d / "a.zip"
             _zip(ap, {"f": b"x"})
-            b = archive_target_identity(ap)
+            b = _archive_target_identity(ap)
             self.assertEqual(b["source"], "archive")
             self.assertRegex(b["archive_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(b["archive_name"], "a.zip")
@@ -57,7 +57,7 @@ class TestArchiveTargetIdentity(unittest.TestCase):
 
     def test_non_archive_none(self):
         with TemporaryDirectory() as d:
-            self.assertIsNone(archive_target_identity(Path(d) / "missing.zip"))
+            self.assertIsNone(_archive_target_identity(Path(d) / "missing.zip"))
 
 
 class TestBuildStartManifestTargetIdentity(unittest.TestCase):

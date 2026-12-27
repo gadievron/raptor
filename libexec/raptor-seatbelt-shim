@@ -61,9 +61,17 @@ Linux fork-backend path).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, TypedDict
+
 import faulthandler
 import signal
 import sys
+
+if TYPE_CHECKING:
+    class _Lineage(TypedDict):
+        pids: dict[int, int | None]
+        pgids: set[int]
+
 
 faulthandler.enable()
 if hasattr(signal, "SIGUSR1"):
@@ -461,7 +469,7 @@ def main() -> int:
 
     # Forward common termination signals to the child group rather than
     # dying and orphaning it.
-    child_holder = {}
+    child_holder: dict[str, int] = {}
 
     def _forward(sig, _frame):
         pid = child_holder.get("pid")
@@ -630,7 +638,7 @@ def main() -> int:
     # double-fork daemon whose intermediate was seen alive in ANY
     # snapshot stays attributable after the intermediate dies.
     live_holder = {"table": None}
-    lineage = {"pids": {}, "pgids": set()}
+    lineage: _Lineage = {"pids": {}, "pgids": set()}
     _protect = {os.getpid(), os.getppid()}
 
     def _note_lineage(table):
@@ -738,6 +746,7 @@ def main() -> int:
                 except Exception:
                     pass
         if death_fd is not None:
+            ready: list[int] | tuple[()]
             try:
                 ready, _, _ = _select.select([death_fd], [], [], 0.1)
             except InterruptedError:

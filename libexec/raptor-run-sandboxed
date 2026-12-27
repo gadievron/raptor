@@ -76,7 +76,7 @@ Exit codes:
 import logging
 import subprocess
 import sys
-from typing import TextIO
+from typing import Never, TextIO
 
 # RAPTOR imports
 raptor_dir = str(__import__("pathlib").Path(__file__).resolve().parents[1])  # libexec -> raptor
@@ -104,7 +104,7 @@ from core.security.log_sanitisation import (  # noqa: E402
 )
 
 
-def _die(msg: str, code: int = 1) -> None:
+def _die(msg: str, code: int = 1) -> Never:
     # Exception lanes route through here with text that can quote the
     # sandboxed child's bytes (TimeoutExpired carries partial output;
     # OSError quotes attacker-chosen paths) — escape control/bidi

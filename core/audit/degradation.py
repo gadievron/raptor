@@ -174,7 +174,7 @@ _DEGRADATION_MATRIX: list[Fallback] = [
 _FALLBACK_BY_TOOL = {f.tool: f for f in _DEGRADATION_MATRIX}
 
 
-def get_fallback(tool: str) -> Fallback | None:
+def _get_fallback(tool: str) -> Fallback | None:
     return _FALLBACK_BY_TOOL.get(tool.lower())
 
 
@@ -209,7 +209,7 @@ def assess_degradation(
             report.available.append(tool)
             continue
 
-        fallback = get_fallback(tool)
+        fallback = _get_fallback(tool)
         if fallback is not None:
             report.degraded.append(fallback)
         else:
@@ -242,7 +242,7 @@ def format_degradation_report(report: DegradationReport) -> str:
     return "\n".join(lines)
 
 
-def format_capabilities_table(
+def _format_capabilities_table(
     capabilities: dict[str, bool],
 ) -> str:
     """Format capabilities as a markdown table for the audit report."""
@@ -254,7 +254,7 @@ def format_capabilities_table(
         avail = "Yes" if capabilities[tool] else "No"
         fallback = ""
         if not capabilities[tool]:
-            fb = get_fallback(tool)
+            fb = _get_fallback(tool)
             fallback = fb.fallback_tool if fb else "none"
         lines.append(f"| {tool} | {avail} | {fallback} |")
     return "\n".join(lines)

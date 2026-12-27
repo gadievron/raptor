@@ -45,7 +45,10 @@ def _sizeof_symbol(text):
 
 
 def _tokenize(text: str) -> list[str]:
-    if not isinstance(text, str) or len(text) > MAX_TEXT_CHARS:
+    if not isinstance(text, str):
+        raise ParseError("expression exceeds text budget")
+    text = str.__str__(text)
+    if len(text) > MAX_TEXT_CHARS:
         raise ParseError("expression exceeds text budget")
     tokens: list[str] = []
     pos = 0
@@ -148,7 +151,11 @@ class _ExprParser:
                 raise ParseError(
                     "leading-zero integer literals require source literal semantics"
                 )
-            return ("int", int(tok))
+            try:
+                value = int(tok)
+            except ValueError as exc:
+                raise ParseError("integer literal exceeds conversion budget") from exc
+            return ("int", value)
         if re.fullmatch(IDENTIFIER, tok):
             return ("var", tok)
         msg = f"unexpected token {tok!r}"

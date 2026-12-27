@@ -179,7 +179,7 @@ def _render_detail(label: str, value: Any) -> str:
     return f"## {label}\n\n{sanitise_string(rendered, max_chars=10_000)}\n"
 
 
-def render_finding_markdown(finding: dict[str, Any], *, index: int = 1) -> str:
+def _render_finding_markdown(finding: dict[str, Any], *, index: int = 1) -> str:
     """Render one finding as a portable Markdown handoff artifact."""
     fingerprint = _finding_fingerprint(finding)
     lines: list[str] = [f"# {_md_heading(_finding_title(finding))}", ""]
@@ -212,7 +212,7 @@ def _severity_key(finding: dict[str, Any]) -> tuple[int, str]:
     return (-severity_rank(severity), severity)
 
 
-def render_grouped_findings_markdown(
+def _render_grouped_findings_markdown(
     findings: Iterable[dict[str, Any]],
     project_name: str,
     *,
@@ -424,7 +424,7 @@ def _clear_generated_findings_dir(findings_dir: Path) -> None:
         raise OSError(f"Cannot remove generated findings tree: {findings_dir}")
 
 
-def export_findings_directory(
+def _export_findings_directory(
     findings: Iterable[dict[str, Any]], output_dir: Path, *,
     project_name: str = "project",
     sca_findings: Iterable[dict[str, Any]] = (),
@@ -514,7 +514,7 @@ def _write_findings_directory(
     jsonl_records = []
     aggregate_path = findings_dir / f"{_slug(project_name, fallback='project')}.md"
     aggregate_path.write_text(
-        render_grouped_findings_markdown(
+        _render_grouped_findings_markdown(
             findings, project_name, sca_findings=sca_findings,
             readjudication=readjudication,
         ),
@@ -530,7 +530,7 @@ def _write_findings_directory(
         markdown_path = bucket_dir / f"{stem}.md"
         json_path = bucket_dir / f"{stem}.json"
 
-        markdown_path.write_text(render_finding_markdown(finding, index=index), encoding="utf-8")
+        markdown_path.write_text(_render_finding_markdown(finding, index=index), encoding="utf-8")
         save_json(json_path, finding, sort_keys=True)
 
         record = {
@@ -780,7 +780,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
                               extensions={"raptor.project": {"name": project.name, "selection": [],
                                                               "merge_policy": "project-origin-status-recency/v1"}})
         save_json(report_dir / "findings.json", {"findings": [], "sca_findings": []})
-        export_findings_directory([], project.output_path, project_name=project.name)
+        _export_findings_directory([], project.output_path, project_name=project.name)
         result = complete_reporting(empty, report_dir, stem="project-report", options=report_options, stream=stream,
                                     expected_generation=expected_generation)
         result.errors.extend(_write_project_delta(baseline_context, empty, report_dir, report_options))
@@ -791,7 +791,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
 
     # Merge findings — code findings + SCA dependency findings (the
     # latter discovered from each run's sca/ subdir; surfaced in their
-    # own section of the report, see render_grouped_findings_markdown).
+    # own section of the report, see _render_grouped_findings_markdown).
     # get_run_dirs returns NEWEST-first; both merge folds take
     # later-overrides-earlier order, so pass oldest-first or the
     # oldest run wins every tie (inverting the latest-wins contract).
@@ -852,7 +852,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
         logger.warning("re-adjudication detection failed", exc_info=True)
         readjudication_queued = 0
 
-    findings_export = export_findings_directory(
+    findings_export = _export_findings_directory(
         merged,
         project.output_path,
         project_name=project.name,

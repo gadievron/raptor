@@ -8,23 +8,38 @@ tripwire, not a firewall against hardcoded alternate providers.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from tempfile import mkdtemp
+from socketserver import TCPServer
+from tempfile import mkdtemp, mkstemp
 
 import pytest
 
 _KEY: pytest.StashKey[tuple[Listener, Path, dict[str, str | None]]] = pytest.StashKey()
+_MODELS: pytest.StashKey[tuple[Path, str]] = pytest.StashKey()
 _CREDENTIALS = (
     "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY",
     "MISTRAL_API_KEY",
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "AWS_PROFILE", "GOOGLE_APPLICATION_CREDENTIALS",
 )
+
+
+class _NumericLoopbackHTTPServer(HTTPServer):
+    """Keep the real HTTP listener without reverse-resolving its numeric bind."""
+
+    def server_bind(self):
+        if self.server_address[0] != "127.0.0.1":
+            raise ValueError("tripwire requires its numeric IPv4 loopback bind")
+        TCPServer.server_bind(self)
+        self.server_name = self.server_address[0]
+        self.server_port = self.server_address[1]
 
 
 class Listener:
@@ -97,7 +112,7 @@ class Listener:
                     pass  # Disconnects cannot erase the recorded request.
 
         journal.parent.mkdir(parents=True, exist_ok=True)
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = _NumericLoopbackHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
         self.thread = threading.Thread(
             target=lambda: self.server.serve_forever(poll_interval=0.05),
@@ -161,11 +176,13 @@ def pytest_configure(config):
         raise pytest.UsageError("LLM hostname tripwire is not ready")
     _publish(listener)
     model_file = directory / f"{worker}-models.json"
-    model_file.write_text(json.dumps({"models": [{
+    model_text = json.dumps({"models": [{
         "provider": "openai", "model": "gpt-5.2", "api_key": "ci-tripwire",
         "api_base": listener.url, "timeout": 2,
-    }]}), encoding="utf-8")
+    }]})
+    model_file.write_text(model_text, encoding="utf-8")
     model_file.chmod(0o600)
+    config.stash[_MODELS] = (model_file, model_text)
     changes = {"RAPTOR_CONFIG": str(model_file),
                "OPENAI_BASE_URL": listener.url,
                "RAPTOR_CC_TRANSPORT_DISABLED": "1"}
@@ -181,6 +198,85 @@ def pytest_configure(config):
         else:
             os.environ[name] = value
     config.stash[_KEY] = (listener, directory, previous)
+
+
+@contextmanager
+def owned_models_configuration(
+        pytestconfig: pytest.Config, root: Path) -> Iterator[None]:
+    """Publish the tripwire default inside a caller-owned resource interval.
+
+    Callers establish their private root before entry and finish dependent
+    cleanup before exit. Explicit configurations and inactive plugins are left
+    intact. Files remain stable after exit; their enclosing root retains its
+    existing cleanup owner. This context does not register or retire key state.
+    """
+    models = pytestconfig.stash.get(_MODELS, None)
+    if models is None or os.environ.get("RAPTOR_CONFIG") != str(models[0]):
+        yield
+        return
+    if not isinstance(root, Path):
+        raise TypeError("LLM tripwire requires an original Path-valued root")
+    _, model_text = models
+    directory = Path(mkdtemp(prefix="raptor-tripwire-models-", dir=root))
+    descriptor, model_path = mkstemp(prefix="models-", suffix=".json", dir=directory)
+    output = None
+    primary: BaseException | None = None
+    failures: list[BaseException] = []
+    try:
+        # The producer retains descriptor ownership through stream flush/close.
+        output = os.fdopen(descriptor, "w", encoding="utf-8", closefd=False)
+        output.write(model_text)
+        output.flush()
+    except BaseException as error:
+        primary = error
+    if output is not None:
+        try:
+            output.close()
+        except BaseException as error:
+            failures.append(error)
+    try:
+        os.close(descriptor)
+    except BaseException as error:
+        failures.append(error)
+    if primary is not None or failures:
+        from core.llm.budget_errors import LLMBudgetExceededError
+        from core.security._retirement_exception import exception_state
+
+        selected = (primary if primary is not None and (
+            not isinstance(primary, Exception) or isinstance(primary, LLMBudgetExceededError)
+        ) else next((error for error in failures if not isinstance(error, Exception)
+                     or isinstance(error, LLMBudgetExceededError)),
+                    primary if primary is not None else failures[0]))
+        selected_error, trace = exception_state(selected)
+        raise BaseException.with_traceback(selected_error, trace)
+    # Leave bytes and inode intact through all dependent cleanup. Pytest owns
+    # the enclosing case directory's original retention and cleanup lifetime.
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("RAPTOR_CONFIG", model_path)
+        yield
+
+
+
+@pytest.fixture(autouse=True)
+def _case_models_configuration(
+        request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> Iterator[None]:
+    """Keep the default config inside an already-requested case root.
+
+    Autouse setup precedes dependent case fixtures and teardown follows their
+    resource retirement. The private patch is independent of test undo stacks;
+    explicit case configurations still win. Collection and tmp-free controls
+    retain the original process bootstrap resource.
+    """
+    default_path, _ = pytestconfig.stash[_MODELS]
+    if ("tmp_path" not in request.fixturenames
+            or os.environ.get("RAPTOR_CONFIG") != str(default_path)):
+        yield
+        return
+    case_root = request.getfixturevalue("tmp_path")
+    if not isinstance(case_root, Path):
+        raise TypeError("LLM tripwire requires the original Path-valued tmp_path")
+    with owned_models_configuration(pytestconfig, case_root):
+        yield
 
 
 @pytest.hookimpl(optionalhook=True)

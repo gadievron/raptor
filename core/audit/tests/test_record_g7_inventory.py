@@ -12,6 +12,8 @@ feeds it the checklist directly.
 
 from __future__ import annotations
 
+import pytest
+
 import importlib.util
 import json
 import sys
@@ -225,3 +227,6 @@ class TestG7ChecklistInventory:
         captured = capsys.readouterr()
         assert rc == 1
         assert "G7 REACHABILITY" in captured.err
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

@@ -457,3 +457,6 @@ class TestSkippedMemoReplay:
         assert len(runs) == 1, "second dispatch must be a memo hit"
         assert tiers["coccinelle"].skipped == 2
         assert tiers["coccinelle"].refuted == 0
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

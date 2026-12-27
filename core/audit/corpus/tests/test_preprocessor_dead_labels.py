@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from core.audit.corpus.lint import PIN_OK, verify_pin
+from core.audit.corpus.lint import PIN_OK, _verify_pin
 from core.audit.corpus.run_corpus import _label_preprocessor_dead
 from core.audit.corpus.label import load_label
 
@@ -103,7 +103,7 @@ class TestLintNotesPreprocessorDead:
         tree.mkdir()
         (tree / "a.c").write_text(_DEAD_SOURCE, encoding="utf-8")
         label = self._label_file(tmp_path, _DEAD_START, _DEAD_END)
-        check = verify_pin(label, tree)
+        check = _verify_pin(label, tree)
         assert check.outcome == PIN_OK
         assert check.preprocessor_dead is True
         assert "preprocessor-dead" in check.detail
@@ -118,7 +118,7 @@ class TestLintNotesPreprocessorDead:
         label = SimpleNamespace(
             function_id="a.c:live_fn", source=label.source,
         )
-        check = verify_pin(label, Path(tree))
+        check = _verify_pin(label, Path(tree))
         assert check.outcome == PIN_OK
         assert check.preprocessor_dead is False
         assert check.detail == ""

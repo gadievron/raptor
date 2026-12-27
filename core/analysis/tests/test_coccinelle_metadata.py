@@ -46,10 +46,10 @@ def test_aliases_inherit_owner_role_and_dynamic_rules_remain_distinct(tmp_path):
     _rule(tmp_path, "weak", "detection", "weak_variant")
     _rule(tmp_path, "strong", "verification", "strong_variant")
     for name in ("weak", "weak_variant"):
-        assert metadata.curated_rule_role(name, tmp_path) == "detection"
+        assert metadata._curated_rule_role(name, tmp_path) == "detection"
     for name in ("strong", "strong_variant"):
-        assert metadata.curated_rule_role(name, tmp_path) == "verification"
-    assert metadata.curated_rule_role("hypothesis-generated", tmp_path) is None
+        assert metadata._curated_rule_role(name, tmp_path) == "verification"
+    assert metadata._curated_rule_role("hypothesis-generated", tmp_path) is None
 
 
 @pytest.mark.parametrize("roles", [("verification", "verification"), ("verification", "detection")])
@@ -57,7 +57,7 @@ def test_aliases_inherit_owner_role_and_dynamic_rules_remain_distinct(tmp_path):
 def test_conflicting_ownership_is_detection_even_for_a_filename(tmp_path, roles, collision):
     _rule(tmp_path, "first", roles[0], collision)
     _rule(tmp_path, "second", roles[1], collision)
-    assert metadata.curated_rule_role(collision, tmp_path) == "detection"
+    assert metadata._curated_rule_role(collision, tmp_path) == "detection"
 
 
 def test_complete_library_is_read_once_and_cached_by_root(tmp_path, monkeypatch):
@@ -73,19 +73,19 @@ def test_complete_library_is_read_once_and_cached_by_root(tmp_path, monkeypatch)
         return read(path, *args, **kwargs)
 
     monkeypatch.setattr(metadata, "read_text_gated", observed)
-    assert metadata.curated_rule_role("report", root) == "verification"
-    assert metadata.curated_rule_role("owner", root) == "verification"
-    assert metadata.curated_rule_role("unknown", root) is None
-    assert metadata.curated_rule_role("report", other) == "detection"
+    assert metadata._curated_rule_role("report", root) == "verification"
+    assert metadata._curated_rule_role("owner", root) == "verification"
+    assert metadata._curated_rule_role("unknown", root) is None
+    assert metadata._curated_rule_role("report", other) == "detection"
     assert reads == [(root / "owner.cocci").resolve(), (other / "owner.cocci").resolve()]
 
 
 def test_missing_library_is_conservative_and_retryable(tmp_path):
     root = tmp_path / "missing"
-    assert metadata.curated_rule_role("unknown", root) == "detection"
+    assert metadata._curated_rule_role("unknown", root) == "detection"
     _rule(root, "owner", "verification", "report")
-    assert metadata.curated_rule_role("report", root) == "verification"
-    assert metadata.curated_rule_role("unknown", root) is None
+    assert metadata._curated_rule_role("report", root) == "verification"
+    assert metadata._curated_rule_role("unknown", root) is None
 
 
 @pytest.mark.parametrize("problem", ["encoding", "size", "directory", "symlink"])
@@ -105,19 +105,19 @@ def test_incomplete_or_unsafe_metadata_cannot_look_dynamic(tmp_path, monkeypatch
         outside.write_text('// @role: verification\n{"rule": "forged"}\n')
         broken.symlink_to(outside)
     assert path.is_file()
-    assert metadata.curated_rule_role("unknown", root) == "detection"
-    assert metadata.curated_rule_role("report", root) == "detection"
+    assert metadata._curated_rule_role("unknown", root) == "detection"
+    assert metadata._curated_rule_role("report", root) == "detection"
     if problem == "directory":
         broken.rmdir()
     else:
         broken.unlink()
-    assert metadata.curated_rule_role("report", root) == "verification"
+    assert metadata._curated_rule_role("report", root) == "verification"
 
 
 @pytest.mark.parametrize("name", ["../outside", "/absolute", "with/slash", "with\\slash", "bad\x00id"])
 def test_receipt_ids_do_not_become_filesystem_paths(tmp_path, name):
     _rule(tmp_path, "owner", "verification")
-    assert metadata.curated_rule_role(name, tmp_path) == "detection"
+    assert metadata._curated_rule_role(name, tmp_path) == "detection"
 
 
 def test_is_detection_rule_id_unset_raptor_dir_raises(monkeypatch):

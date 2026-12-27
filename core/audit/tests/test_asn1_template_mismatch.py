@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import textwrap
 
-from core.audit.asn1_template_mismatch import scan_source, scan_sources
+from core.audit.asn1_template_mismatch import _scan_source, scan_sources
 
 _TEMPLATE = textwrap.dedent("""\
     ASN1_SEQUENCE(OTHER) = {
@@ -28,7 +28,7 @@ class TestPositive:
                 return ASN1_TYPE_cmp(a->d.addr, b->d.addr);
             }
         """)
-        findings = scan_source("x.c", src)
+        findings = _scan_source("x.c", src)
         assert len(findings) == 1
         f = findings[0]
         assert f.field == "addr"
@@ -46,7 +46,7 @@ class TestNegatives:
                 return ASN1_TYPE_cmp(a->value, b->value);
             }
         """)
-        assert scan_source("x.c", src) == []
+        assert _scan_source("x.c", src) == []
 
     def test_string_cmp_access_does_not_fire(self):
         # The fixed shape: the slot is compared as what the template
@@ -57,7 +57,7 @@ class TestNegatives:
                 return ASN1_STRING_cmp(a->d.addr, b->d.addr);
             }
         """)
-        assert scan_source("x.c", src) == []
+        assert _scan_source("x.c", src) == []
 
     def test_no_template_in_unit_stays_silent(self):
         src = textwrap.dedent("""\
@@ -66,7 +66,7 @@ class TestNegatives:
                 return ASN1_TYPE_cmp(a->value, b->value);
             }
         """)
-        assert scan_source("x.c", src) == []
+        assert _scan_source("x.c", src) == []
 
     def test_access_of_unknown_field_stays_silent(self):
         src = _TEMPLATE + textwrap.dedent("""\
@@ -75,7 +75,7 @@ class TestNegatives:
                 return ASN1_TYPE_cmp(a->d.unrelated, b->d.unrelated);
             }
         """)
-        assert scan_source("x.c", src) == []
+        assert _scan_source("x.c", src) == []
 
 
 class TestScanSources:

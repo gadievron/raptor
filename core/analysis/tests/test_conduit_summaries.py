@@ -17,7 +17,7 @@ from core.analysis.java_wrapper_summaries import (  # noqa: E402
     CONDUIT_JOIN,
     CONDUIT_PARAM,
     conduit_call_map,
-    derive_conduit_summaries,
+    _derive_conduit_summaries,
     make_conduit_fold_resolver,
 )
 
@@ -35,7 +35,7 @@ _HANDLE = ("    public void handle(String x, java.io.PrintWriter out) {\n"
 
 
 def _summaries(source: str):
-    s, decisions = derive_conduit_summaries(source, (3, 3))
+    s, decisions = _derive_conduit_summaries(source, (3, 3))
     return s, decisions
 
 

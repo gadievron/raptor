@@ -15,11 +15,17 @@ from core.run.report_identity import valid_identity
 
 
 @pytest.fixture(autouse=True)
-def release_test_run_lock(tmp_path):
-    yield
-    handle = original_process_run_lock(tmp_path / "audit" / RUN_LOCK_NAME)
-    if handle is not None:
-        handle.release()
+def release_test_run_lock(tmp_path, monkeypatch):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    with _owned_test_key_metadata(tmp_path):
+        try:
+            yield
+        finally:
+            handle = original_process_run_lock(tmp_path / "audit" / RUN_LOCK_NAME)
+            if handle is not None:
+                handle.release()
 
 
 def _case(tmp_path, monkeypatch):

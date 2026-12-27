@@ -51,7 +51,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ._util import safe_join
+from ._util import _safe_join
 from .sweep import SweepResult, file_substrate_coverage, is_confirm_only_coccinelle_rule
 from .sweep_memo import SweepMemo, hash_file
 
@@ -188,7 +188,7 @@ def _eligible(root: Path, fp: str) -> bool:
     # as the serial path would refuse it. A lexical-only check would
     # let a degraded (bare-run) sandbox tier read the out-of-tree
     # content and pin a verdict the serial gate refuses to compute.
-    if safe_join(root, fp) is None:
+    if _safe_join(root, fp) is None:
         return False
     full = root / fp
     try:

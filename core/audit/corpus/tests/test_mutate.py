@@ -57,7 +57,7 @@ def _lines(src):
 
 class TestFindSite:
     def test_drop_return_check(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(RET_CHECK_SRC), (1, 5), "drop-return-check",
         )
         assert site == 3
@@ -65,13 +65,13 @@ class TestFindSite:
 
     def test_drop_return_check_callee_filter(self):
         with pytest.raises(MutationError, match="no-matching-site"):
-            mutate.find_site(
+            mutate._find_site(
                 _lines(RET_CHECK_SRC), (1, 5), "drop-return-check",
                 callee="other_fn",
             )
 
     def test_drop_guard_two_line(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(GUARD_TWO_LINE_SRC), (1, 7), "drop-guard",
         )
         assert site == 3
@@ -86,12 +86,12 @@ class TestFindSite:
             "    return 0;\n"
             "}\n",
         )
-        edits, site = mutate.find_site(src, (1, 6), "drop-guard")
+        edits, site = mutate._find_site(src, (1, 6), "drop-guard")
         assert site == 3
         assert edits == [(3, 3, [])]
 
     def test_flip_bound(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(LOOP_SRC), (1, 8), "flip-bound",
         )
         assert site == 4
@@ -105,14 +105,14 @@ class TestFindSite:
             "    return 0;\n"
             "}\n",
         )
-        edits, site = mutate.find_site(src, (1, 5), "flip-bound")
+        edits, site = mutate._find_site(src, (1, 5), "flip-bound")
         assert site == 3
         assert edits[0][2] == [
             "    if (p->len > (1 << 4)) return -1;",
         ]
 
     def test_swap_order(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(ORDER_SRC), (1, 6), "swap-order",
         )
         assert site == 3
@@ -122,12 +122,12 @@ class TestFindSite:
 
     def test_remove_pair_release_requires_callee(self):
         with pytest.raises(MutationError, match="callee-required"):
-            mutate.find_site(
+            mutate._find_site(
                 _lines(ORDER_SRC), (1, 6), "remove-pair-release",
             )
 
     def test_remove_pair_release(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(ORDER_SRC), (1, 6), "remove-pair-release",
             callee="lock_drop",
         )
@@ -143,13 +143,13 @@ class TestFindSite:
             "    return -1;\n"
             "}\n",
         )
-        edits, site = mutate.find_site(src, (1, 6), "drop-null-arm")
+        edits, site = mutate._find_site(src, (1, 6), "drop-null-arm")
         assert site == 3
         assert edits == [(3, 3, ["    if (p->len < max)"])]
 
     def test_drop_null_arm_refuses_simple_guards(self):
         with pytest.raises(MutationError, match="no-matching-site"):
-            mutate.find_site(
+            mutate._find_site(
                 _lines(GUARD_TWO_LINE_SRC), (1, 7), "drop-null-arm",
             )
 
@@ -162,14 +162,14 @@ class TestFindSite:
             "    return 0;\n"
             "}\n",
         )
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             src, (1, 6), "drop-paired-check",
         )
         assert site == 3
         assert edits == [(3, 3, [])]
 
     def test_shift_bound(self):
-        edits, site = mutate.find_site(
+        edits, site = mutate._find_site(
             _lines(LOOP_SRC), (1, 8), "shift-bound",
         )
         assert site == 4
@@ -189,17 +189,17 @@ class TestFindSite:
             "}\n",
         )
         with pytest.raises(MutationError, match="no-matching-site"):
-            mutate.find_site(src, (1, 8), "shift-bound")
+            mutate._find_site(src, (1, 8), "shift-bound")
 
     def test_line_out_of_span_refused(self):
         with pytest.raises(MutationError, match="line-out-of-span"):
-            mutate.find_site(
+            mutate._find_site(
                 _lines(ORDER_SRC), (1, 6), "flip-bound", line=40,
             )
 
     def test_no_site_enumerated_refusal(self):
         with pytest.raises(MutationError, match="no-matching-site"):
-            mutate.find_site(
+            mutate._find_site(
                 _lines(RET_CHECK_SRC), (1, 5), "swap-order",
             )
 
@@ -303,7 +303,7 @@ class TestSiteFinderPatternPins:
 
 class TestBuildMutantLabel:
     def test_label_validates_and_applies(self):
-        label = mutate.build_mutant_label(
+        label = mutate._build_mutant_label(
             GUARD_TWO_LINE_SRC,
             repo_key="demo", ref="abc123",
             file="src/h.c", function="h", span=(1, 7),
@@ -318,7 +318,7 @@ class TestBuildMutantLabel:
         assert "if (!p)" not in mutated
 
     def test_rationale_states_floor_framing_and_excerpt(self):
-        label = mutate.build_mutant_label(
+        label = mutate._build_mutant_label(
             RET_CHECK_SRC,
             repo_key="demo", ref="abc123",
             file="src/g.c", function="g", span=(1, 5),
@@ -329,7 +329,7 @@ class TestBuildMutantLabel:
         assert "dev_read(fd)" in label.rationale
 
     def test_cwe_override(self):
-        label = mutate.build_mutant_label(
+        label = mutate._build_mutant_label(
             ORDER_SRC,
             repo_key="demo", ref="abc123",
             file="src/w.c", function="w", span=(1, 6),
@@ -355,7 +355,7 @@ class TestRationaleSanitisation:
             "    return 0;\n"
             "}\n"
         )
-        label = mutate.build_mutant_label(
+        label = mutate._build_mutant_label(
             src,
             repo_key="demo", ref="abc123",
             file="src/z.c", function="z", span=(1, 5),

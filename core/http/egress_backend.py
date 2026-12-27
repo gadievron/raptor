@@ -95,7 +95,7 @@ def _process_is_sandboxed() -> bool:
         return False
 
 
-def seatbelt_parent_proxy_url() -> str | None:
+def _seatbelt_parent_proxy_url() -> str | None:
     """Parent egress-proxy URL for a seatbelt child behind it, else None."""
     if sys.platform != "darwin":
         return None
@@ -123,7 +123,7 @@ class EgressClient(UrllibClient):
         allowed_hosts: Iterable[str],
         user_agent: str = DEFAULT_USER_AGENT,
     ) -> None:
-        proxy_url = seatbelt_parent_proxy_url()
+        proxy_url = _seatbelt_parent_proxy_url()
         if proxy_url is None:
             from core.sandbox.proxy import get_proxy
             proxy = get_proxy(list(allowed_hosts))

@@ -328,6 +328,15 @@ def compose_proxy_hosts(target: Path | None = None) -> list:
     hosts = list(SCA_ALLOWED_HOSTS)
     seen = set(hosts)
 
+    # The agentic dispatcher consumes the provider key before spawning
+    # this worker, so auto-detection below cannot see an explicit
+    # Anthropic selection. Keep its endpoint reachable in that mode.
+    if (os.getenv("RAPTOR_LLM_SOCKET")
+            and os.getenv("RAPTOR_LLM_TOKEN_FD")
+            and "api.anthropic.com" not in seen):
+        hosts.append("api.anthropic.com")
+        seen.add("api.anthropic.com")
+
     # LLM API hosts — SCA pipeline stages (optimise, whatif, etc.)
     # use LLM calls. Include the well-known provider API hosts so
     # the egress proxy permits model-resolution and inference.

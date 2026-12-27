@@ -31,7 +31,7 @@ The per-process cache exists for hot callers (per-finding probes) and
 caches negative results too. It is OPT-IN per call site: callers whose
 tests patch ``subprocess.run`` per-test (the norm for version()
 surfaces) pass ``use_cache=False`` and stay hermetic without knowing
-about this module's state. :func:`reset_probe_cache` is the test hook.
+about this module's state. :func:`_reset_probe_cache` is the test hook.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from core.run.scratch import scratch_dir
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["ToolInfo", "probe", "reported_version", "reset_probe_cache"]
+__all__ = ["ToolInfo", "probe", "reported_version"]
 
 # (?<!\d) pins the match to the start of its digit run (a bare
 # leading \d+ re-scans a digit run from every position — quadratic);
@@ -208,7 +208,7 @@ def probe(
     return info
 
 
-def reset_probe_cache() -> None:
+def _reset_probe_cache() -> None:
     """Clear the probe cache (test hook)."""
     with _CACHE_LOCK:
         _CACHE.clear()

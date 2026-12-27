@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.audit.gaps import _fold_journal_into_covered
 from core.audit.report import _apply_journal_verdict_overrides
 from core.audit.context import _wrap_operator_note
@@ -47,6 +49,7 @@ class TestIndexKey:
         assert e.index_key.startswith("a.c:f:opus:")
         assert e.index_key != e.key  # widened past file:function
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_multi_model_preserved_in_index(self, tmp_path: Path):
         run = tmp_path / "run1"
         run.mkdir()
@@ -107,6 +110,7 @@ class TestWrapOperatorNote:
 
 
 class TestFoldJournalIntoCovered:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_folds_per_run_journal(self, tmp_path: Path):
         run = tmp_path / "run"
         run.mkdir()
@@ -115,6 +119,7 @@ class TestFoldJournalIntoCovered:
         _fold_journal_into_covered(covered, out_dir=run, project_dir=None)
         assert "a.c:f1" in covered
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_folds_project_index(self, tmp_path: Path):
         run = tmp_path / "run"
         run.mkdir()
@@ -145,6 +150,7 @@ class TestFoldJournalIntoCovered:
 
 
 class TestImportJournal:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_imports_journal_entries_as_audit_marks(self, tmp_path: Path):
         run = tmp_path / "run"
         run.mkdir()
@@ -162,6 +168,7 @@ class TestImportJournal:
         tools = store.who_checked_function("src/a.c", 10, 20)
         assert "audit" in tools
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_agentic_producer_uses_agentic_label(self, tmp_path: Path):
         run = tmp_path / "run"
         run.mkdir()

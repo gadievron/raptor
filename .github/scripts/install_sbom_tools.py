@@ -34,7 +34,10 @@ def install(pins: dict, out: Path) -> None:
         matches = [member for member in archive.getmembers() if member.name == entry["member"]]
         if len(matches) != 1 or not matches[0].isfile() or not 0 < matches[0].size <= MAX_BYTES:
             raise ValueError("invalid Syft archive member")
-        payload = archive.extractfile(matches[0]).read(MAX_BYTES + 1)
+        member_stream = archive.extractfile(matches[0])
+        if member_stream is None:
+            raise ValueError("invalid Syft archive member")
+        payload = member_stream.read(MAX_BYTES + 1)
         if len(payload) != matches[0].size:
             raise ValueError("truncated Syft binary")
     out.mkdir(parents=True, exist_ok=False)

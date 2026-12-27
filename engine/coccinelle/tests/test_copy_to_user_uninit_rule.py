@@ -268,7 +268,7 @@ def test_immediate_byte_array_decay_has_bounded_source_contract(tmp_path):
 
 @pytest.mark.integration
 def test_array_decay_receipt_is_detection_only_and_scopes_to_its_function(tmp_path):
-    from core.analysis.coccinelle_metadata import curated_rule_role
+    from core.analysis.coccinelle_metadata import _curated_rule_role
     from core.audit.sweep import run_coccinelle_file_sweep, scope_coccinelle_result
 
     source = (
@@ -283,7 +283,7 @@ def test_array_decay_receipt_is_detection_only_and_scopes_to_its_function(tmp_pa
     assert result.outcome == "confirmed"
     assert len(result.matches) == 1
     assert result.matches[0]["rule"] == "copy_to_user_uninit"
-    assert curated_rule_role(result.matches[0]["rule"], _RULE.parent) == "detection"
+    assert _curated_rule_role(result.matches[0]["rule"], _RULE.parent) == "detection"
     raw = scope_coccinelle_result(
         result, target_path=tmp_path, function_name="raw", line_start=1, line_end=1, language="c",
     )

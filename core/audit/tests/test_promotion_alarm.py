@@ -395,6 +395,7 @@ class TestGateFailsClosed:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 class TestJournalChokepoint:
     def test_forged_promotion_at_journal_write_fires(self, tmp_path):
         from core.audit.collector import append_journal_for_outcome

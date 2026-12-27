@@ -23,6 +23,8 @@ from urllib.request import urlopen
 
 
 SPEC = importlib.util.spec_from_file_location("install_npm_notices", Path(__file__).with_name("install-npm-notices.py"))
+if SPEC is None or SPEC.loader is None:
+    raise ImportError("npm notice installer has no supported source loader")
 INSTALLER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INSTALLER)
 regular_path = INSTALLER.regular_path

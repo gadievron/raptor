@@ -4,11 +4,9 @@ import ast
 import importlib.util
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys
-import textwrap
 from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 
@@ -19,6 +17,10 @@ SCRIPT = ROOT / '.github/scripts/pytest_retry_reports.py'
 spec = importlib.util.spec_from_file_location('retry_reports_under_test', SCRIPT)
 reports = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reports)
+
+yaml_spec = importlib.util.spec_from_file_location('retry_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
 
 
 def guard_receipt(directory, **changes):
@@ -259,19 +261,21 @@ def test_matching_failed_cache_authorizes_targeted_retry(tmp_path):
 
 
 def integration_step():
-    # This CI lane installs pytest only. Read the concrete literal shell block
-    # without importing a YAML parser (or evaluating workflow expressions).
-    source = (ROOT / '.github/workflows/nightly.yml').read_text()
-    jobs = source.split('\njobs:\n', 1)[1]
-    job = re.search(r'^  slow-integration:\n(.*?)(?=^  [A-Za-z0-9_-]+:|\Z)',
-                    jobs, re.M | re.S)
-    assert job is not None, 'slow-integration job missing'
-    steps = re.split(r'^      - ', job[1], flags=re.M)[1:]
-    integration = next(step for step in steps
-                       if re.search(r'^        id: integration_tests$', step, re.M))
-    body = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', integration, re.M)
-    assert body is not None, 'integration command must remain a literal shell block'
-    return textwrap.dedent(body[1]), steps
+    try:
+        source = workflow_source.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    jobs = source.get('jobs')
+    assert isinstance(jobs, dict), 'workflow jobs missing'
+    job = jobs.get('slow-integration')
+    assert isinstance(job, dict), 'slow-integration job missing'
+    steps = job.get('steps')
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps), 'literal steps missing'
+    owners = [step for step in steps if step.get('id') == 'integration_tests']
+    assert len(owners) == 1, 'expected one integration_tests step'
+    body = owners[0].get('run')
+    assert isinstance(body, str) and body.strip(), 'integration script missing'
+    return body, steps
 
 
 def test_workflow_uses_isolated_cache_and_complete_effective_report():
@@ -283,12 +287,20 @@ def test_workflow_uses_isolated_cache_and_complete_effective_report():
     assert 'pytest_retry_reports.py eligible' in body
     assert 'pytest_retry_reports.py merge' in body
     assert 'exit "$retry_rc"' in body
-    budget = next(step for step in steps if step.startswith('name: Check integration skip count'))
-    assert '--junit-xml "$RUNNER_TEMP/integration.xml"' in budget
-    assert "steps.integration_tests.outcome == 'failure'" in budget
-    upload = next(step for step in steps if step.startswith('name: Upload test results\n'))
-    assert 'integration-attempt-*.xml' in upload
-    assert '/integration.xml' in upload
+    budgets = [step for step in steps if step.get('name', '').startswith('Check integration skip count')]
+    assert len(budgets) == 1, 'expected one integration skip-budget step'
+    budget = budgets[0]
+    assert '--junit-xml "$RUNNER_TEMP/integration.xml"' in budget.get('run', '')
+    assert "steps.integration_tests.outcome == 'failure'" in budget.get('if', '')
+    uploads = [step for step in steps if step.get('name') == 'Upload test results']
+    assert len(uploads) == 1, 'expected one test-results upload step'
+    inputs = uploads[0].get('with')
+    assert isinstance(inputs, dict), 'upload inputs missing'
+    paths = inputs.get('path')
+    assert isinstance(paths, str), 'literal upload paths missing'
+    assert {'${{ runner.temp }}/integration-attempt-*.xml',
+            '${{ runner.temp }}/integration.xml'} <= set(paths.splitlines())
+
 
 
 @pytest.mark.slow
@@ -492,3 +504,61 @@ def test_worker_cannot_emit_controller_guard_receipt(tmp_path):
     namespace, session, path = root_guard_namespace(tmp_path, worker=True)
     namespace['_write_global_guard_report'](session, complete=True)
     assert not path.exists()
+
+
+@pytest.mark.parametrize('layout', ['named', 'id-first', 'quoted-job', 'single-line', 'folded', 'flow-step'])
+def test_integration_source_reader_follows_yaml_fields(monkeypatch, layout):
+    command = 'echo owned-source-only'
+    job = 'slow-integration'
+    step = '      - name: Owned source fixture\n        id: integration_tests\n        run: |\n          ' + command + '\n'
+    expected = command
+    if layout == 'id-first':
+        step = '      - id: integration_tests\n        name: Owned source fixture\n        run: |\n          ' + command + '\n'
+    elif layout == 'quoted-job':
+        job = '"slow-integration"'
+    elif layout == 'single-line':
+        step = step.replace('run: |\n          ' + command, 'run: ' + command)
+    elif layout == 'folded':
+        step = step.replace('run: |', 'run: >-') + '          continued\n'
+        expected += ' continued'
+    elif layout == 'flow-step':
+        step = '      - {id: integration_tests, run: ' + json.dumps(command) + '}\n'
+    source = 'jobs:\n  ' + job + ':\n    steps:\n' + step
+    original_read = Path.read_text
+    path = ROOT / '.github/workflows/nightly.yml'
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **k: source if p == path else original_read(p, *a, **k))
+    body, _ = integration_step()
+    assert body.strip() == expected
+
+
+@pytest.mark.parametrize('fault', ['duplicate-owner', 'missing-owner', 'missing-run'])
+def test_integration_source_reader_refuses_ambiguous_owner(monkeypatch, fault):
+    step = '      - name: Owned fixture\n        id: integration_tests\n        run: |\n          echo owned-source-only\n'
+    if fault == 'duplicate-owner':
+        step *= 2
+    elif fault == 'missing-owner':
+        step = step.replace('id: integration_tests', 'id: unrelated')
+    else:
+        step = step.replace('        run: |\n          echo owned-source-only\n', '')
+    source = 'jobs:\n  slow-integration:\n    steps:\n' + step
+    original_read = Path.read_text
+    path = ROOT / '.github/workflows/nightly.yml'
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **k: source if p == path else original_read(p, *a, **k))
+    with pytest.raises(AssertionError):
+        integration_step()
+
+
+@pytest.mark.parametrize('report', ['integration-attempt-*.xml', 'integration.xml'])
+def test_retry_report_upload_evidence_cannot_come_from_env(monkeypatch, report):
+    path = ROOT / '.github/workflows/nightly.yml'
+    original_read = Path.read_text
+    source = original_read(path)
+    line = '            ${{ runner.temp }}/' + report + '\n'
+    assert source.count(line) == 1
+    source = source.replace(line, '', 1)
+    marker = '      - name: Upload test results\n'
+    assert marker in source
+    source = source.replace(marker, marker + '        env:\n          DECOY: "${{ runner.temp }}/' + report + '"\n', 1)
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **k: source if p == path else original_read(p, *a, **k))
+    with pytest.raises(AssertionError):
+        test_workflow_uses_isolated_cache_and_complete_effective_report()

@@ -1,11 +1,18 @@
 """Scripted caller requests through the actual scheduler and default analysis lookup.
 
 The scripted response selects a recorded identity from the actual first prompt.
-This tests metadata availability, request routing and publication, not model
-judgment, binary extraction, build correspondence, native execution or concurrent
-panels. The coalesced type request is fixture-scripted, not model discovery.
+Setup compiles an owned executable and performs the original raw backend import
+and export before the SDK exists. The assertions cover metadata availability,
+request routing and publication, not model judgment, extraction correctness,
+build correspondence, native execution or concurrent panels. The coalesced type
+request is fixture-scripted, not model discovery. Unavailable compiler/backend
+prerequisites skip setup and establish no qualification.
 """
+from contextlib import ExitStack
 import hashlib
+from pathlib import Path
+import shutil
+import subprocess
 import json
 import re
 
@@ -19,18 +26,94 @@ from core.audit.orchestrator import OrchestratorConfig, run_orchestrator
 from core.audit.record import load_verified_audit_log
 from core.inventory import save_checklist
 from core.inventory.binary_builder import build_binary_checklist
-from core.json import dumps_canonical
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
-from packages.ghidra.model import REDatabase, REFunction, REType, REXref
+from core.audit.tests.test_original_native_binary_pipeline import _trusted_fixture_jvm_environment
+
+
+@pytest.fixture(scope="module")
+def owned_caller_executable_bytes(tmp_path_factory):
+    if not Path('/usr/local/bin/analyzeHeadless').is_file():
+        pytest.skip('genuine original Ghidra raw-import prerequisite unavailable')
+    compiler = shutil.which('cc')
+    if compiler is None:
+        pytest.skip('compiler for owned binary prerequisite unavailable')
+    root = tmp_path_factory.mktemp('caller-binary-compiler')
+    source = root / 'owned.c'
+    source.write_text('struct Packet { unsigned length; };\n'
+                      'volatile struct Packet packet;\n'
+                      '__attribute__((noinline)) unsigned f(unsigned n) { return n+1; }\n'
+                      '__attribute__((noinline)) unsigned caller(unsigned n) { return f(n); }\n'
+                      'int main(void) { packet.length=1; return (int)caller(packet.length); }\n')
+    target = root / 'owned'
+    subprocess.run([compiler, '-O0', '-g', '-o', str(target), str(source)],
+                   check=True, capture_output=True, timeout=30)
+    return target.read_bytes()
+
+
+@pytest.fixture
+def original_caller_binary_case(tmp_path, owned_caller_executable_bytes, monkeypatch, change):
+    from packages.ghidra.binary_pipeline import original_native_inventory_operation
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    target = tmp_path / 'owned.bin'
+    target.write_bytes(owned_caller_executable_bytes)
+    out = tmp_path / 'out'
+    out.mkdir()
+    backend = Path('/usr/local/bin/analyzeHeadless')
+    (out / 'audit-run-config.json').write_text(json.dumps({
+        'target_path': str(target), 'binary_native_backend_path': str(backend)}))
+    operation_config = OrchestratorConfig(target_path=target, out_dir=out)
+    # Genuine setup precedes SDK creation. Keep the original producer/read
+    # lifetime active through the entire audit, restoring JVM env first.
+    with ExitStack() as cache:
+        operation = cache.enter_context(original_native_inventory_operation(
+            operation_config, backend_path=backend, timeout=300))
+        with pytest.MonkeyPatch.context() as backend_environment:
+            from packages.ghidra import headless
+            original_jvm_environment = headless._jvm_scoped_env
+            def fixture_jvm_environment(work_path):
+                return _trusted_fixture_jvm_environment(work_path, original_jvm_environment)
+            backend_environment.setattr(headless, '_jvm_scoped_env', fixture_jvm_environment)
+            module, read = cache.enter_context(operation.setup())
+        database = read.database
+        target_function, = [function for function in database.functions if function.name == 'f']
+        caller_function, = [function for function in database.functions if function.name == 'caller']
+        assert type(target_function.address) is int and type(caller_function.address) is int
+        assert target_function.address != caller_function.address
+        assert type(caller_function.size) is int and caller_function.size > 0
+        assert type(target_function.decompilation) is str and target_function.decompilation.strip()
+        assert type(caller_function.decompilation) is str and caller_function.decompilation.strip()
+        assert any(xref.kind == 'call' and xref.to_addr == target_function.address
+                   and caller_function.address <= xref.from_addr < caller_function.address + caller_function.size
+                   for xref in database.xrefs)
+        packet, = [item for item in database.types if item.name == 'Packet']
+        assert type(packet.fields) is list
+        assert all(type(field) is dict for field in packet.fields)
+        length, = [field for field in packet.fields if field.get('name') == 'length']
+        expected = {'function_name': target_function.name, 'function_address': target_function.address,
+                    'function_body': target_function.decompilation,
+                    'caller_name': caller_function.name, 'caller_address': caller_function.address,
+                    'caller_body': caller_function.decompilation,
+                    'Packet_name': packet.name, 'Packet_size': packet.size,
+                    'length_field': dict(length),
+                    'Packet_fields': tuple(dict(field) for field in packet.fields)}
+        assert module.current() and read.current()
+        assertions_completed = []
+        yield target, out, database, read.path, owned_caller_executable_bytes, expected, assertions_completed
+        # Reached only after all changed-case audit/currentness/accounting/no-ACK
+        # assertions returned successfully. The original producer still refuses
+        # the deliberately changed borrowed parsed view; do not restore it.
+        if change == 'changed_caller' and assertions_completed == [True]:
+            with pytest.raises(ValueError, match='^binary pipeline changed during consumer callback$'):
+                cache.close()
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("change", ["healthy", "changed_caller", "coalesced",
                                     "coalesced_omitted_subject", "coalesced_omitted_caller"])
-def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk_clients, change):
+def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk_clients, change,
+                                                     original_caller_binary_case):
     import core.audit.binary_context as context_module
     import core.audit.llm_review as review_module
-    import core.inventory.binary_builder as builder
 
     coalesced = change.startswith("coalesced")
     omitted_field = {"coalesced_omitted_subject": "binary_subject_context",
@@ -54,39 +137,28 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
         # invocation-owned delivery sinks still decide what reached the prompt.
         monkeypatch.setattr(review_module, "format_context_for_prompt", omit_one_context)
 
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setattr(orchestrator, "_run_mechanical_detectors", lambda *a, **k: ({}, set()))
     monkeypatch.setattr(capabilities, "probe_capabilities", lambda *a, **k: capabilities.AuditCapabilities())
     monkeypatch.setattr(orchestrator, "_study_consumer", lambda *a, **k: None)
     monkeypatch.setattr(orchestrator, "_check_layer_disagreement", lambda *a, **k: None)
     monkeypatch.setattr(context_module, "_lazy_decompile",
                         lambda *a, **k: pytest.fail("caller control dispatched a binary backend"))
-    monkeypatch.setattr(builder, "_binary_provenance_block", lambda *a: {"probe": "not_requested"})
-    monkeypatch.setattr(builder, "_module_identity_block", lambda *a: {})
-    target, out = tmp_path / "owned.bin", tmp_path / "out"
-    module_bytes = b"owned scheduler caller fixture, not executable"
-    target.write_bytes(module_bytes)
-    database = REDatabase(source_tool="fixture", binary_path=str(target.with_name("previous-name.bin")),
-        metadata={"binary_sha256": hashlib.sha256(module_bytes).hexdigest()},
-        functions=[
-            REFunction(name="f", address=4096, size=32, source_tool="fixture",
-                       decompilation="unsigned f(unsigned n) { return n + 1; }"),
-            REFunction(name="caller", address=8192, size=32, source_tool="fixture",
-                       decompilation="unsigned caller(unsigned n) { return f(n); }"),
-        ], xrefs=[REXref(from_addr=8196, to_addr=4096, kind="call", source_tool="fixture")])
-    if coalesced:
-        database.types.append(REType(name="Packet", kind="struct", size=16, source_tool="fixture",
-            fields=[{"name": "length", "type": "unsigned int", "offset": None}]))
-    checklist = build_binary_checklist(database, binary_path=target)
-    entry, = checklist["files"]
-    # This is an explicitly scoped one-unit audit, not whole-module coverage.
-    entry["items"] = [item for item in entry["items"] if item["address"] == 4096]
-    item, = entry["items"]
-    checklist.update(total_items=1, total_functions=1)
+    target, out, database, artifact, module_bytes, expected_facts, assertions_completed = original_caller_binary_case
+    expected_caller_body_json = json.dumps(expected_facts['caller_body'], ensure_ascii=False)
+    checklist = build_binary_checklist(database, binary_path=target,
+                                       min_size=1, include_auto_named=True)
+    matches = [(entry, item) for entry in checklist['files'] for item in entry['items']
+               if item['name'] == expected_facts['function_name']
+               and item['address'] == expected_facts['function_address']]
+    entry, item = matches[0] if len(matches) == 1 else (None, None)
+    assert entry is not None and item is not None
+    # Narrow only scheduling; preserve genuine builder/module provenance.
+    checklist = {**checklist, 'files': [{**entry, 'items': [item]}]}
+    entry, = checklist['files']
+    item, = entry['items']
+    assert type(entry.get('sha256')) is str and entry['sha256'] == hashlib.sha256(module_bytes).hexdigest()
     item.update(pinned=True, force_review=True)
     save_checklist(out, checklist)
-    artifact = out / "re-database.json"
-    artifact.write_text(dumps_canonical(database.to_dict()))
     original_analysis = load_redb_binding(artifact).projection_sha256
     original_artifact_bytes = artifact.read_bytes()
     bundle = sdk_clients(cap=20.0, token_cap=1000000, run_dir=out)
@@ -103,8 +175,8 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
             # that its former disk path stays unchanged after selection.
             accepted = load_redb_binding(artifact)
             assert accepted.projection_sha256 == original_analysis
-            caller, = [function for function in accepted.database.functions if function.address == 8192]
-            caller.decompilation = "unsigned caller(unsigned n) { return f(n + 9); }"
+            caller, = [function for function in accepted.database.functions if function.address == expected_facts["caller_address"]]
+            caller.decompilation += "\n/* owned parsed-view drift after selection */"
             assert accepted.file_current() and not accepted.current()
             assert artifact.read_bytes() == original_artifact_bytes
             changed.append(True)
@@ -127,8 +199,9 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
             assert identities["module_file"] == entry["path"]
             assert "previous-name" not in identities["module_file"]
             caller, = identities["callers"]
-            assert caller == {"function": "caller", "address": 8192}
-            assert "return f(n);" not in prompt and "Binary related-code context" not in prompt
+            assert caller == {"function": expected_facts["caller_name"],
+                              "address": expected_facts["caller_address"]}
+            assert expected_caller_body_json not in prompt and "Binary related-code context" not in prompt
             if coalesced:
                 assert "Packet" not in prompt and "Recovered binary type context" not in prompt
             selected_caller.update(file=identities["module_file"], function=caller["function"],
@@ -175,11 +248,11 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
     prompts = [json.loads(request.content)["messages"] for request in bundle.state["requests"]]
     second = "\n".join(message["content"] for message in prompts[1] if message["role"] == "user")
     if omitted_field == "binary_caller_context":
-        assert "Binary related-code context" not in second and "return f(n);" not in second
-        assert '"caller_address":8192' not in second
+        assert "Binary related-code context" not in second and expected_caller_body_json not in second
+        assert f'"caller_address":{expected_facts["caller_address"]}' not in second
     else:
-        assert "Binary related-code context" in second and "return f(n);" in second
-        assert '"caller_address":8192' in second
+        assert "Binary related-code context" in second and expected_caller_body_json in second
+        assert f'"caller_address":{expected_facts["caller_address"]}' in second
         assert "recorded_direct_call_xref_not_execution" in second
     assert "binary:previous-name" not in second
     if omitted_field == "binary_subject_context":
@@ -222,15 +295,22 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
     context_entries = [row for row in entries if row.source_hash.startswith("bin:ctx1:")]
     completed = [event for event in history["events"] if event["event"] == "continuation_completed"]
     caller_answers = [event for event in history["events"] if event["event"] == "binary_caller_answer"]
-    assert caller_answers and caller_answers[0]["material"]["caller_address"] == 8192
+    assert caller_answers and caller_answers[0]["material"]["caller_address"] == expected_facts["caller_address"]
     if coalesced:
         assert all(answer["status"] == "partial" for answer in caller_answers)
         subject_answers = [event for event in history["events"] if event["event"] == "binary_subject_answer"]
         assert subject_answers and all(answer["status"] == "partial" for answer in subject_answers)
         material = subject_answers[0]["material"]
         assert material["subject"] == "Packet" and material["fields"][0]["name"] == "length"
-        assert material["fields"][0]["offset_bytes"] is None
-        assert material["fields"][0]["size_bytes"] is None and material["signedness"] == "unknown"
+        assert material["size_bytes"] == expected_facts["Packet_size"]
+        assert len(material["fields"]) == len(expected_facts["Packet_fields"])
+        for delivered, recorded in zip(material["fields"], expected_facts["Packet_fields"]):
+            assert delivered["name"] == recorded.get("name")
+            assert delivered["type_text"] == recorded.get("type")
+            assert delivered["offset_bytes"] == recorded.get("offset")
+            assert delivered["size_bytes"] == recorded.get("size")
+            assert delivered["signedness"] == "unknown"
+        assert material["signedness"] == "unknown"
         assert "source_quote" not in material
     if change in ("healthy", "coalesced"):
         assert not changed and result.clean == 1
@@ -265,3 +345,4 @@ def test_binary_caller_request_reaches_main_scheduler(tmp_path, monkeypatch, sdk
         # Earlier paid assessments/ordinary journal rows remain historical;
         # absence of a new context acknowledgement does not erase them.
     assert target.read_bytes() == module_bytes
+    assertions_completed.append(True)

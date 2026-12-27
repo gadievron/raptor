@@ -102,8 +102,8 @@ class VulnerabilityAnalysis:
     ``DataflowValidation.error``, which grew the field for exactly
     this class.
     """
-    is_true_positive: bool
-    is_exploitable: bool
+    is_true_positive: bool | None
+    is_exploitable: bool | None
     exploitability_score: float  # 0.0-1.0
     severity_assessment: str
     reasoning: str

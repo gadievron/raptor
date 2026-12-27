@@ -416,6 +416,9 @@ def pytest_sessionfinish(session, exitstatus):
         evidence.EvidenceFile.close(HANDLE)
 '''
     seed = seed.replace("JOB_VALUE", repr(str(job))).replace("REPORT_VALUE", repr(str(report))).replace("SANDBOX_VALUE", repr(guard == "sandbox"))
+    if guard == "root":
+        seed = "import atexit as _diagnostic_atexit\nimport faulthandler as _diagnostic_fault\nimport os as _diagnostic_os\nimport stat as _diagnostic_stat\n_diagnostic_stderr = _diagnostic_os.fdopen(_diagnostic_os.dup(2), 'wb', buffering=0)\nassert _diagnostic_stat.S_ISFIFO(_diagnostic_os.fstat(_diagnostic_stderr.fileno()).st_mode), 'diagnostic must precede pytest fd capture'\nassert not _diagnostic_os.get_inheritable(_diagnostic_stderr.fileno())\n_diagnostic_stderr.write(b'CI child diagnostic: stable original stderr FIFO; one shot 20s\\n')\n_diagnostic_fault.dump_traceback_later(20, repeat=False, file=_diagnostic_stderr, exit=False)\ndef _diagnostic_close():\n    try:\n        _diagnostic_fault.cancel_dump_traceback_later()\n    finally:\n        _diagnostic_stderr.close()\n_diagnostic_atexit.register(_diagnostic_close)\n" + seed
+        seed = seed.replace("def pytest_configure(config):\n", "def pytest_configure(config):\n    _diagnostic_timeout = config.getini('faulthandler_timeout')\n    assert type(_diagnostic_timeout) in (int, float) and _diagnostic_timeout == 0, 'existing pytest timer must not be overridden'\n    _diagnostic_stderr.write(b'CI child diagnostic: configure entered; pytest timer zero\\n')\n")
     (job / "caller_seed.py").write_text(seed)
     (job / "test_lifetime.py").write_text('''from pathlib import Path
 import caller_seed

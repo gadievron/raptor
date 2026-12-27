@@ -20,23 +20,27 @@ def test_results_fixture_closes_connection(deny_schema, tmp_path):
         for n in ast.parse(text).body
         if isinstance(n, ast.FunctionDef) and n.name == "_results_db"
     )
+    assert not node.decorator_list
     assert (
         hashlib.sha256(ast.get_source_segment(text, node).encode()).hexdigest()
         == "815348337e21c396d4898f53a4ddf005d46516db1b4ffb167f49396aaf8006b4"
     )
     production = root / "core/dataflow/cvefix_walk.py"
     pt = production.read_text()
-    assert (
-        hashlib.sha256(pt.encode()).hexdigest()
-        == "3f2988aceedf257fb6ebb107dd994b9d42047c75d9f3a0347b7e42bbbf9ae487"
-    )
-    schema_node = next(
+    schema_nodes = [
         n
         for n in ast.parse(pt).body
         if isinstance(n, ast.Assign)
         and any(isinstance(t, ast.Name) and t.id == "_SCHEMA" for t in n.targets)
+    ]
+    assert len(schema_nodes) == 1
+    schema = ast.literal_eval(schema_nodes[0].value)
+    assert schema == (
+        "CREATE TABLE IF NOT EXISTS walk_results ("
+        "fix_hash TEXT, cve_id TEXT, cwe TEXT, repo_language TEXT,"
+        "repo_url TEXT, parent_hash TEXT, status TEXT, before_count INT,"
+        "after_count INT, ts REAL, PRIMARY KEY (fix_hash, cwe))"
     )
-    schema = ast.literal_eval(schema_node.value)
     connections, denials = [], []
 
     def authorize(action, *args):

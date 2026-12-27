@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from core.coverage.importer import _function_ranges, backfill
 from core.coverage.store import CoverageStore, iter_inventory_functions
 
@@ -32,6 +34,7 @@ class TestBinaryRanges:
         rows = list(iter_inventory_functions(_binary_checklist()))
         assert rows == [("binary:target", "vuln", 0x1000, 0x107f, "function")]
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_journal_entry_reaches_store_view(self, tmp_path):
         from core.audit.journal import (
             ReviewJournalEntry,

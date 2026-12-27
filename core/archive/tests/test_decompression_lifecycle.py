@@ -73,10 +73,10 @@ def test_decoder_reads_only_the_remaining_allowance_plus_a_probe(tmp_path, decod
     opened = decoders(fmt)
     if payload_size > budget:
         with pytest.raises(DecompressionLimitExceeded) as caught:
-            compression.decompress_single(source, fmt, max_bytes=budget)
+            compression._decompress_single(source, fmt, max_bytes=budget)
         assert caught.value.cap == 'total_bytes'
     else:
-        assert compression.decompress_single(source, fmt, max_bytes=budget) == payload
+        assert compression._decompress_single(source, fmt, max_bytes=budget) == payload
     assert len(opened) == 1 and opened[0].closed
     total = 0
     for requested, returned in opened[0].reads:
@@ -100,7 +100,7 @@ def test_invalid_budget_refuses_before_opening_input(tmp_path, monkeypatch, fmt,
         raise AssertionError('invalid budget reached decoder')
     monkeypatch.setitem(compression._OPENERS, fmt, refuse_open)
     with pytest.raises(ValueError, match='non-negative integer'):
-        compression.decompress_single(tmp_path / 'missing', fmt, max_bytes=budget)
+        compression._decompress_single(tmp_path / 'missing', fmt, max_bytes=budget)
     assert opened == []
 
 
@@ -110,7 +110,7 @@ def test_budget_kind_survives_decoder_close_failure(tmp_path, decoders, fmt, cle
     source = write_source(tmp_path, fmt, b'payload')
     opened = decoders(fmt, cleanup=cleanup_type('secondary decoder close'))
     with pytest.raises(DecompressionLimitExceeded) as caught:
-        compression.decompress_single(source, fmt, max_bytes=1)
+        compression._decompress_single(source, fmt, max_bytes=1)
     assert caught.value.cap == 'total_bytes'
     assert any(cleanup_type.__name__ in note for note in caught.value.__notes__)
     assert opened[0].closed and len(opened[0].exits) == 1
@@ -124,7 +124,7 @@ def test_decoder_read_failure_keeps_its_cause_and_closes_input(tmp_path, decoder
     primary = primary_type('primary decoder read')
     opened = decoders(fmt, primary=primary, cleanup=cleanup_type('secondary decoder close'))
     with pytest.raises(ArchiveError if primary_type is OSError else primary_type) as caught:
-        compression.decompress_single(source, fmt)
+        compression._decompress_single(source, fmt)
     if primary_type is OSError:
         assert caught.value.__cause__ is primary
         assert 'primary decoder read' in str(caught.value)

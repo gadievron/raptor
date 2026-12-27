@@ -24,7 +24,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 from collections.abc import Callable
-from typing import Generic, NoReturn, TypeVar, cast
+from typing import Generic, NoReturn, TypedDict, TypeVar, cast
 
 # Add the repo root to sys.path. resolve() first: invoked through a
 # symlink (or relatively on interpreters that don't absolutise
@@ -51,6 +51,49 @@ from core.security.cc_trust import check_repo_claude_trust, set_trust_override
 from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = get_logger()
+
+
+class _ThreatModelSummary(TypedDict, total=False):
+    enabled: bool
+    completed: bool
+    refresh: bool
+    allow_stale: bool
+    entry_points: int
+    trust_boundaries: int
+    sinks: int
+    unchecked_flows: int
+    hardcoded_literal_count: int
+    generated_candidates: int
+    threat_model_json: str | None
+    threat_model_markdown: str | None
+    candidate_sarif: str | None
+    context_map: str | None
+    skipped_reason: str | None
+    reused_context_map: bool
+    stale_files: list[str]
+    reused_graph: str
+    model_preserved: bool
+    model_refreshed: bool
+    model_migrated: bool
+    threat_model_report: str
+    threat_model_lint: str
+    threat_model_drift: str
+    threats: str
+    threats_count: int
+    controls_count: int
+    evidence_count: int
+    lint_issues: int
+    drifted: bool
+    verified_outcomes_linked: int
+
+
+class _AgenticReport(TypedDict, total=False):
+    timestamp: str
+    repository: str
+    duration_seconds: float
+    tools_used: dict[str, bool]
+    phases: dict
+    outputs: dict
 
 
 def _parent_death_preexec() -> Callable[[], None] | None:
@@ -364,9 +407,9 @@ def _materialise_threat_model_phase(
     prepass_result,
     refresh: bool = False,
     allow_stale: bool = False,
-) -> dict:
+) -> _ThreatModelSummary:
     """Create project/run threat-model artefacts from an understand pre-pass."""
-    summary = {
+    summary: _ThreatModelSummary = {
         "enabled": True,
         "completed": False,
         "refresh": bool(refresh),
@@ -498,7 +541,7 @@ def _materialise_threat_model_phase(
         mgr = None
 
     project_backed = project is not None
-    if project_backed:
+    if project is not None:
         json_path, markdown_path = project_threat_model_paths(project)
     else:
         json_path = out_dir / "threat-model.json"
@@ -732,7 +775,7 @@ def _write_threat_model_candidate_sarif(context_map: dict, sarif_path: Path) -> 
     return len(results)
 
 
-def _print_threat_model_phase(summary: dict) -> None:
+def _print_threat_model_phase(summary: _ThreatModelSummary) -> None:
     print("\n" + "=" * 70)
     print("THREAT MODEL PHASE")
     print("=" * 70)
@@ -922,8 +965,8 @@ def run_command_streaming(
                 pass
             token_fd = None
 
-        stdout_lines = []
-        stderr_lines = []
+        stdout_lines: list[str] = []
+        stderr_lines: list[str] = []
 
         # Create threads to read stdout and stderr concurrently.
         #
@@ -983,6 +1026,8 @@ def run_command_streaming(
         return process.returncode, stdout, stderr
 
     except subprocess.TimeoutExpired:
+        if process is None:
+            raise
         logger.error("Command timed out: %s", description)
         # Reap properly: kill THEN wait. Pre-fix `process.kill()`
         # alone left the child as a zombie until the OS reaped it
@@ -1189,7 +1234,7 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
     env.setdefault("UBSAN_OPTIONS", "abort_on_error=1:symbolize=1:print_stacktrace=1")
 
     for crash_file in crash_files:
-        entries = []
+        entries: list[dict[str, str | int | bool]] = []
         if not crash_file.is_file():
             # Same basename key as the replayed path below — a mixed
             # absolute-path/basename summary would silently detach
@@ -2999,6 +3044,8 @@ def main() -> int:
 
     parser = build_parser()
     args = parser.parse_args()
+    if args.check_mitigations and not args.binary:
+        parser.error("--check-mitigations requires --binary")
     from core.reporting.options import options_from_args
     report_options = options_from_args(args, parser)
 
@@ -3515,8 +3562,7 @@ def main() -> int:
             # --binary is action='append' (list) for binary-oracle's
             # hybrid multi-binary case; mitigation analysis is per-binary,
             # so analyse the FIRST declared binary.
-            binary_path = (
-                str(Path(args.binary[0])) if args.binary else None)
+            binary_path = str(Path(args.binary[0]))
             mitigation_result = analyze_binary(
                 binary_path,
                 output_dir=str(out_dir),
@@ -3564,7 +3610,7 @@ def main() -> int:
     # so each CC dispatch site below re-invokes check_repo_claude_trust
     # immediately before dispatching (the scan cache is keyed on a
     # config-file fingerprint, so an unchanged repo re-checks for free).
-    check_repo_claude_trust(original_repo_path)
+    check_repo_claude_trust(str(original_repo_path))
 
     # ========================================================================
     # PHASE 1: CODE SCANNING (Semgrep + CodeQL)
@@ -3611,7 +3657,7 @@ def main() -> int:
             args.understand = True
 
     prepass_result = None
-    threat_model_phase = {"enabled": bool(args.threat_model), "completed": False}
+    threat_model_phase: _ThreatModelSummary = {"enabled": bool(args.threat_model), "completed": False}
     # Serial pre-scan execution is required ONLY when --threat-model
     # consumes the context map before the scanners launch (the phase's
     # candidate SARIF joins all_sarif_files ahead of the scanner spawn).
@@ -3632,7 +3678,7 @@ def main() -> int:
             agentic_out_dir=out_dir,
             max_cost_usd=helper_max_cost_usd,
             # Re-check at dispatch time — the pre-scan verdict may be stale.
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
         )
         if prepass_result.ran:
             logger.info(
@@ -3661,7 +3707,7 @@ def main() -> int:
 
         if args.threat_model_only:
             report_file = out_dir / "raptor_agentic_report.json"
-            final_report = {
+            final_report: _AgenticReport = {
                 "repository": str(original_repo_path),
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "duration_seconds": time.time() - workflow_start,
@@ -3839,8 +3885,8 @@ def main() -> int:
     codeql_cmd = None
     semgrep_proc = None
     codeql_proc = None
-    semgrep_drain = None
-    codeql_drain = None
+    semgrep_drain: _PipeDrainer
+    codeql_drain: _PipeDrainer
 
     # Propagate sandbox CLI flags to the scanner subprocesses. Without
     # this, `python raptor.py agentic --audit` would set audit mode in
@@ -4238,7 +4284,7 @@ def main() -> int:
                 # Re-check at dispatch time — the pre-scan verdict may
                 # be stale by the time the lane actually dispatches.
                 block_cc_dispatch=check_repo_claude_trust(
-                    original_repo_path),
+                    str(original_repo_path)),
             )
 
         _understand_bg = _BackgroundPhase(
@@ -5578,7 +5624,7 @@ def main() -> int:
                 llm_config=llm_config,
                 # Re-check at dispatch time — scanning phases ran untrusted
                 # target code after the pre-scan; the verdict may be stale.
-                block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+                block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
                 accept_weakened_defenses=args.accept_weakened_defenses,
                 dataflow_validation_enabled=not getattr(args, "no_validate_dataflow", False),
                 deep_validate=getattr(args, "deep_validate", False),
@@ -5632,7 +5678,7 @@ def main() -> int:
             args, llm_env,
             # Re-check at dispatch time — the pre-scan verdict may be
             # stale (scanning ran untrusted target code since).
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
         )
         if _audit_skip is None:
             audit_postpass = run_audit_postpass(
@@ -5679,7 +5725,7 @@ def main() -> int:
             analysis_report=validate_input_report,
             max_cost_usd=helper_max_cost_usd,
             # Re-check at dispatch time — the pre-scan verdict may be stale.
-            block_cc_dispatch=check_repo_claude_trust(original_repo_path),
+            block_cc_dispatch=check_repo_claude_trust(str(original_repo_path)),
             allow_unreachable=getattr(args, "allow_unreachable", False),
             # --gap-audit: the sibling audit run's findings join the
             # selection, so one validate pass covers both pipelines.
@@ -6289,7 +6335,7 @@ def main() -> int:
         orch = orchestration_result.get("orchestration", {})
         mode = orch.get("mode", "unknown")
         if mode == "cc_dispatch":
-            via = "Claude Code"
+            via: str | None = "Claude Code"
         elif mode == "external_llm":
             via = orch.get("analysis_model") or "external LLM"
         elif mode == "cc_fallback":
@@ -6343,7 +6389,7 @@ def main() -> int:
         metadata["Model"] = via
 
     # Build extra summary (scanning/dedup metrics go before findings counts)
-    extra_summary = {}
+    extra_summary: dict[str, int | str] = {}
     if threat_model_phase.get("completed"):
         extra_summary["Threat model candidates"] = threat_model_phase.get("generated_candidates", 0)
         extra_summary["Unchecked flows"] = threat_model_phase.get("unchecked_flows", 0)

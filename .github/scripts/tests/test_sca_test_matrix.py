@@ -1,17 +1,25 @@
 """SCA sizing may change parallelism, never which files pytest receives."""
 from __future__ import annotations
 
-import importlib.util
+import sys
 import json
 from pathlib import Path
 
 import pytest
 
-_spec = importlib.util.spec_from_file_location(
-    "sca_test_matrix", Path(__file__).resolve().parents[1] / "sca_test_matrix.py",
-)
-_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_module)
+_original_sys_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parents[1]), *_original_sys_path]
+    import sca_test_matrix as _module
+
+    _expected_tool = (Path(__file__).resolve().parents[1] / "sca_test_matrix.py").resolve()
+    if _module.__file__ is None or Path(_module.__file__).resolve() != _expected_tool:
+        raise ImportError("sca_test_matrix resolved outside the repository")
+    if (_module.__spec__ is None or _module.__spec__.origin is None
+            or Path(_module.__spec__.origin).resolve() != _expected_tool):
+        raise ImportError("sca_test_matrix has a foreign import origin")
+finally:
+    sys.path = _original_sys_path
 sca_matrix = _module.sca_matrix
 
 

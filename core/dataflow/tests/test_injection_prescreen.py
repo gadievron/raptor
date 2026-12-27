@@ -22,7 +22,7 @@ from core.dataflow.smt_barrier import ValidatorSpec, extract_validator_from_line
 from core.dataflow.injection_prescreen import (
     PrescreenVerdict,
     prescreen_finding,
-    sink_classes_for_rule,
+    _sink_classes_for_rule,
     snapshot_stats,
 )
 
@@ -144,17 +144,17 @@ class TestSinkClassMapping:
         ("semgrep.python.path-traversal.open", {"pathtrav"}),
     ])
     def test_rule_patterns(self, rule_id, expected):
-        assert set(sink_classes_for_rule(rule_id)) == expected
+        assert set(_sink_classes_for_rule(rule_id)) == expected
 
     def test_non_injection_rules_map_to_nothing(self):
         for rule_id in ("cpp/integer-overflow", "py/weak-crypto",
                         "js/prototype-pollution", ""):
-            assert sink_classes_for_rule(rule_id) == frozenset()
+            assert _sink_classes_for_rule(rule_id) == frozenset()
 
     def test_explicit_cwe_fallback(self):
-        assert "pathtrav" in sink_classes_for_rule("custom/rule-1",
+        assert "pathtrav" in _sink_classes_for_rule("custom/rule-1",
                                                    cwe="CWE-22")
-        assert "sqli" in sink_classes_for_rule("custom/rule-1", cwe="CWE-89")
+        assert "sqli" in _sink_classes_for_rule("custom/rule-1", cwe="CWE-89")
 
 
 # ---------------------------------------------------------------------------
@@ -883,11 +883,11 @@ class TestArgvContextDangerModel:
     )
 
     def test_rule_and_cwe_put_argv_class_in_play(self):
-        classes = sink_classes_for_rule(
+        classes = _sink_classes_for_rule(
             "java/command-line-injection", "CWE-88",
         )
         assert "cmdi_argv" in classes
-        assert "cmdi_argv" in sink_classes_for_rule(
+        assert "cmdi_argv" in _sink_classes_for_rule(
             "js/command-line-injection",
         )
 

@@ -56,13 +56,13 @@ class TestSpecInferenceClass:
 
 class TestGlanceBatchClass:
     def test_batch_system_prompt_carries_framing(self):
-        from core.audit.batch_glance import format_batch_prompt
+        from core.audit.batch_glance import _format_batch_prompt
 
         ctxs = [{
             "file": "a.c", "function": "f", "source": "int f(void){}",
             "line_start": 1, "line_end": 1,
         }]
-        _user, system = format_batch_prompt(ctxs)
+        _user, system = _format_batch_prompt(ctxs)
         assert SECURITY_AUDIT_FRAMING in system
 
 
@@ -85,9 +85,9 @@ class TestRuleRefinementClass:
 
 class TestAdversarialRefuteClass:
     def test_refutation_system_prompt_carries_framing(self):
-        from core.audit.adversarial_refute import build_refutation_prompt
+        from core.audit.adversarial_refute import _build_refutation_prompt
 
-        _user, system = build_refutation_prompt(
+        _user, system = _build_refutation_prompt(
             "a.c", "f", "hypothesis", "body", "int f(void){}",
         )
         assert SECURITY_AUDIT_FRAMING in system

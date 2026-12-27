@@ -8,19 +8,19 @@ from core.testing.wallclock import cpu_budget
 
 from core.audit.mechanical_gates import (
     _classify_entry_points,
-    build_feeds_security_map,
-    build_provenance_map,
-    build_security_decision_set,
-    dedup_callers,
-    detect_constant_dangerous_calls,
-    detect_universal_preconditions,
-    extract_type_constraints,
+    _build_feeds_security_map,
+    _build_provenance_map,
+    _build_security_decision_set,
+    _dedup_callers,
+    _detect_constant_dangerous_calls,
+    _detect_universal_preconditions,
+    _extract_type_constraints,
     format_callee_defenses,
-    format_provenance_for_context,
-    format_security_decision_for_context,
-    format_type_constraints,
-    format_universal_preconditions,
-    sort_callers_by_constraint,
+    _format_provenance_for_context,
+    _format_security_decision_for_context,
+    _format_type_constraints,
+    _format_universal_preconditions,
+    _sort_callers_by_constraint,
 )
 
 
@@ -76,7 +76,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-1", "handle_req", "http")],
             edges=[_edge("handle_req", "do_work")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert "app.py:do_work" in prov
         tags = prov["app.py:do_work"]
         assert len(tags) == 1
@@ -88,7 +88,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-2", "cli_main", "cli")],
             edges=[_edge("cli_main", "run_task")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:run_task"][0]["trust"] == "trusted"
 
     def test_trust_level_cannot_override_untrusted_type(self):
@@ -100,7 +100,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-3", "handler", "http", trust_level="internal_value")],
             edges=[_edge("handler", "work")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:work"][0]["trust"] == "untrusted"
 
     def test_attacker_controlled_trust_level(self):
@@ -108,7 +108,7 @@ class TestBuildProvenanceMap:
             entries=[_ep("EP-4", "ws_handler", "websocket", trust_level="attacker_controlled")],
             edges=[_edge("ws_handler", "parse")],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert prov["app.py:parse"][0]["trust"] == "untrusted"
 
     def test_multiple_eps_reach_same_function(self):
@@ -122,7 +122,7 @@ class TestBuildProvenanceMap:
                 _edge("cli_main", "shared_fn"),
             ],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         tags = prov["app.py:shared_fn"]
         assert len(tags) == 2
         trusts = {t["trust"] for t in tags}
@@ -136,17 +136,17 @@ class TestBuildProvenanceMap:
                 _edge("middle", "deep"),
             ],
         )
-        prov = build_provenance_map(cm)
+        prov = _build_provenance_map(cm)
         assert "app.py:deep" in prov
         assert prov["app.py:deep"][0]["ep_id"] == "EP-1"
 
     def test_empty_edges_returns_empty(self):
         cm = _context_map(entries=[_ep("EP-1", "foo")], edges=[])
-        assert build_provenance_map(cm) == {}
+        assert _build_provenance_map(cm) == {}
 
     def test_empty_entries_returns_empty(self):
         cm = _context_map(entries=[], edges=[_edge("a", "b")])
-        assert build_provenance_map(cm) == {}
+        assert _build_provenance_map(cm) == {}
 
     def test_threat_model_trusted_names(self):
         cm = _context_map(
@@ -154,7 +154,7 @@ class TestBuildProvenanceMap:
             edges=[_edge("load_config", "parse_yaml")],
         )
         tm = {"trusted_inputs": ["load_config (config loader)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:parse_yaml"][0]["trust"] == "trusted"
 
     def test_threat_model_untrusted_names(self):
@@ -163,20 +163,20 @@ class TestBuildProvenanceMap:
             edges=[_edge("upload_handler", "save_file")],
         )
         tm = {"untrusted_inputs": ["upload_handler (user upload)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:save_file"][0]["trust"] == "untrusted"
 
 
 class TestFormatProvenanceForContext:
     def test_all_trusted_message(self):
         prov = [{"ep_id": "EP-1", "ep_name": "cli_main", "trust": "trusted", "ep_type": "cli"}]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "ONLY from trusted" in text
         assert "NOT attacker-controlled" in text
 
     def test_untrusted_message(self):
         prov = [{"ep_id": "EP-1", "ep_name": "handler", "trust": "untrusted", "ep_type": "http"}]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "UNTRUSTED" in text
 
     def test_mixed_message(self):
@@ -184,12 +184,12 @@ class TestFormatProvenanceForContext:
             {"ep_id": "EP-1", "ep_name": "handler", "trust": "untrusted", "ep_type": "http"},
             {"ep_id": "EP-2", "ep_name": "cli", "trust": "trusted", "ep_type": "cli"},
         ]
-        text = format_provenance_for_context(prov)
+        text = _format_provenance_for_context(prov)
         assert "UNTRUSTED" in text
         assert "trusted" in text.lower()
 
     def test_empty_returns_empty(self):
-        assert format_provenance_for_context([]) == ""
+        assert _format_provenance_for_context([]) == ""
 
 
 # ── B: Callee defenses ──
@@ -251,39 +251,39 @@ class TestFormatCalleeDefenses:
 class TestBuildSecurityDecisionSet:
     def test_auth_function_detected(self):
         cm = _context_map(edges=[_edge("handler", "authenticate_user")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:authenticate_user" in keys
 
     def test_crypto_function_detected(self):
         cm = _context_map(edges=[_edge("handler", "encrypt_data")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:encrypt_data" in keys
 
     def test_plain_function_not_detected(self):
         cm = _context_map(edges=[_edge("handler", "format_output")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:format_output" not in keys
 
     def test_sanitize_detected(self):
         cm = _context_map(edges=[_edge("handler", "sanitize_input")])
-        keys = build_security_decision_set(cm)
+        keys = _build_security_decision_set(cm)
         assert "app.py:sanitize_input" in keys
 
     def test_empty_edges(self):
-        assert build_security_decision_set(_context_map()) == frozenset()
+        assert _build_security_decision_set(_context_map()) == frozenset()
 
 
 class TestBuildFeedsSecurityMap:
     def test_caller_of_auth_detected(self):
         cm = _context_map(edges=[_edge("handler", "check_access")])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:handler" in feeds
 
     def test_non_security_caller_not_detected(self):
         cm = _context_map(edges=[_edge("handler", "format_text")])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:handler" not in feeds
 
     def test_transitive_not_included(self):
@@ -291,24 +291,24 @@ class TestBuildFeedsSecurityMap:
             _edge("entry", "middleware"),
             _edge("middleware", "verify_token"),
         ])
-        sec_keys = build_security_decision_set(cm)
-        feeds = build_feeds_security_map(cm, security_keys=sec_keys)
+        sec_keys = _build_security_decision_set(cm)
+        feeds = _build_feeds_security_map(cm, security_keys=sec_keys)
         assert "app.py:middleware" in feeds
         assert "app.py:entry" not in feeds
 
 
 class TestFormatSecurityDecisionForContext:
     def test_with_callees(self):
-        text = format_security_decision_for_context(True, ["check_access", "verify_token"])
+        text = _format_security_decision_for_context(True, ["check_access", "verify_token"])
         assert "SECURITY CALL-GRAPH HINT" in text
         assert "check_access" in text
 
     def test_without_callees(self):
-        text = format_security_decision_for_context(True)
+        text = _format_security_decision_for_context(True)
         assert "SECURITY CALL-GRAPH HINT" in text
 
     def test_not_feeds_returns_empty(self):
-        assert format_security_decision_for_context(False) == ""
+        assert _format_security_decision_for_context(False) == ""
 
 
 # ── D: Constant argument detection ──
@@ -319,7 +319,7 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             x = eval("1 + 2")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert results[0]["call"] == "eval"
         assert results[0]["line"] == 1
@@ -328,7 +328,7 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             x = eval(user_input)
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
     def test_module_constant(self):
@@ -336,7 +336,7 @@ class TestDetectConstantDangerousCalls:
             CMD = "ls -la"
             result = eval(CMD)
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert "'ls -la'" in results[0]["args"][0]
 
@@ -345,7 +345,7 @@ class TestDetectConstantDangerousCalls:
             import subprocess
             subprocess.run(["echo", "hello"])
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
         assert "subprocess.run" in results[0]["call"]
 
@@ -353,27 +353,27 @@ class TestDetectConstantDangerousCalls:
         src = textwrap.dedent("""\
             f = open("/etc/hostname", "r")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 1
 
     def test_mixed_args_not_detected(self):
         src = textwrap.dedent("""\
             f = open(user_path, "r")
         """)
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
     def test_non_python_skipped(self):
-        results = detect_constant_dangerous_calls("eval('x')", "test.c")
+        results = _detect_constant_dangerous_calls("eval('x')", "test.c")
         assert results == []
 
     def test_syntax_error_handled(self):
-        results = detect_constant_dangerous_calls("def (broken", "test.py")
+        results = _detect_constant_dangerous_calls("def (broken", "test.py")
         assert results == []
 
     def test_no_args_skipped(self):
         src = "exec()\n"
-        results = detect_constant_dangerous_calls(src, "test.py")
+        results = _detect_constant_dangerous_calls(src, "test.py")
         assert len(results) == 0
 
 
@@ -394,16 +394,16 @@ class TestSortCallersByConstraint:
                 error_paths=["raise ValueError"],
             ),
         }
-        sorted_ = sort_callers_by_constraint(callers, taint_summaries=summaries)
+        sorted_ = _sort_callers_by_constraint(callers, taint_summaries=summaries)
         assert sorted_[0]["name"] == "validated"
 
     def test_no_summaries_preserves_order(self):
         callers = [{"file": "a.py", "name": "a"}, {"file": "a.py", "name": "b"}]
-        result = sort_callers_by_constraint(callers, taint_summaries=None)
+        result = _sort_callers_by_constraint(callers, taint_summaries=None)
         assert result == callers
 
     def test_empty_callers(self):
-        assert sort_callers_by_constraint([], taint_summaries={}) == []
+        assert _sort_callers_by_constraint([], taint_summaries={}) == []
 
     def test_missing_summary_sorts_last(self):
         callers = [
@@ -416,7 +416,7 @@ class TestSortCallersByConstraint:
                 preconditions=[_FakePrecondition("x", ["valid"])],
             ),
         }
-        sorted_ = sort_callers_by_constraint(callers, taint_summaries=summaries)
+        sorted_ = _sort_callers_by_constraint(callers, taint_summaries=summaries)
         assert sorted_[0]["name"] == "known"
 
 
@@ -429,7 +429,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  10  process(data, 'utf-8')"},
             {"file": "b.py", "name": "fn2", "call_site": "  20  process(data, 'utf-8')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
         assert result[0]["same_pattern_count"] == 2
 
@@ -438,7 +438,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  10  process(data, 'utf-8')"},
             {"file": "b.py", "name": "fn2", "call_site": "  20  process(data, 'binary')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_no_call_site_treated_as_unique(self):
@@ -446,11 +446,11 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1"},
             {"file": "b.py", "name": "fn2"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_empty_callers(self):
-        assert dedup_callers([]) == []
+        assert _dedup_callers([]) == []
 
     def test_representative_preserves_info(self):
         callers = [
@@ -458,7 +458,7 @@ class TestDedupCallers:
             {"file": "b.py", "name": "fn2", "line_start": 20, "call_site": "  20  run('ls')"},
             {"file": "c.py", "name": "fn3", "line_start": 30, "call_site": "  30  run('ls')"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
         assert result[0]["same_pattern_count"] == 3
         assert len(result[0]["same_pattern_callers"]) == 2
@@ -469,7 +469,7 @@ class TestDedupCallers:
             {"file": "b.py", "name": "fn2"},
             {"file": "c.py", "name": "fn3", "call_site": "  30  do(y)"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         # do(x) and do(y) normalise to same pattern (variables → _)
         assert len(result) == 2
 
@@ -478,7 +478,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": '  10  run("ls")'},
             {"file": "b.py", "name": "fn2", "call_site": '  20  run("rm")'},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 2
 
     def test_line_numbers_stripped_for_comparison(self):
@@ -486,7 +486,7 @@ class TestDedupCallers:
             {"file": "a.py", "name": "fn1", "call_site": "  42  check(val)"},
             {"file": "b.py", "name": "fn2", "call_site": "  99  check(val)"},
         ]
-        result = dedup_callers(callers)
+        result = _dedup_callers(callers)
         assert len(result) == 1
 
 
@@ -505,7 +505,7 @@ class TestDetectUniversalPreconditions:
             "a.py:fn2": _FakeSummary("fn2", [_FakePrecondition("path", ["valid path"])]),
             "a.py:fn3": _FakeSummary("fn3", [_FakePrecondition("path", ["no .."])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 1
         assert result[0]["param"] == "path"
         assert result[0]["n_callers"] == "3"
@@ -521,7 +521,7 @@ class TestDetectUniversalPreconditions:
             "a.py:fn2": _FakeSummary("fn2"),
             "a.py:fn3": _FakeSummary("fn3", [_FakePrecondition("x", ["check"])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 0
 
     def test_single_caller_not_universal(self):
@@ -529,15 +529,15 @@ class TestDetectUniversalPreconditions:
         summaries = {
             "a.py:fn1": _FakeSummary("fn1", [_FakePrecondition("x", ["check"])]),
         }
-        result = detect_universal_preconditions(callers, summaries)
+        result = _detect_universal_preconditions(callers, summaries)
         assert len(result) == 0
 
     def test_no_summaries(self):
         callers = [{"file": "a.py", "name": "fn1"}]
-        assert detect_universal_preconditions(callers, None) == []
+        assert _detect_universal_preconditions(callers, None) == []
 
     def test_no_callers(self):
-        assert detect_universal_preconditions([], {}) == []
+        assert _detect_universal_preconditions([], {}) == []
 
 
 class TestFormatUniversalPreconditions:
@@ -546,7 +546,7 @@ class TestFormatUniversalPreconditions:
             "param": "path", "conditions": "not empty, no ..",
             "n_callers": "4", "arg_verified": "true",
         }]
-        text = format_universal_preconditions(preconds)
+        text = _format_universal_preconditions(preconds)
         assert "ALL 4 callers" in text
         assert "CANNOT reach" in text
         assert "path" in text
@@ -555,12 +555,12 @@ class TestFormatUniversalPreconditions:
         # No arg_verified field (legacy shape) — must not render the
         # definitive suppression instruction.
         preconds = [{"param": "path", "conditions": "not empty", "n_callers": "4"}]
-        text = format_universal_preconditions(preconds)
+        text = _format_universal_preconditions(preconds)
         assert "CANNOT" not in text
         assert "path" in text
 
     def test_empty(self):
-        assert format_universal_preconditions([]) == ""
+        assert _format_universal_preconditions([]) == ""
 
 
 # ── E-4: Type constraint extraction ──
@@ -572,7 +572,7 @@ class TestExtractTypeConstraints:
             def process(count: int, name: str) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
@@ -583,7 +583,7 @@ class TestExtractTypeConstraints:
             def toggle(flag: bool) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "toggle")
+        results = _extract_type_constraints(src, "test.py", "toggle")
         assert len(results) == 1
         assert results[0]["type"] == "bool"
 
@@ -592,7 +592,7 @@ class TestExtractTypeConstraints:
             def greet(name: str) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "greet")
+        results = _extract_type_constraints(src, "test.py", "greet")
         assert len(results) == 0
 
     def test_python_no_annotation_skipped(self):
@@ -600,7 +600,7 @@ class TestExtractTypeConstraints:
             def process(data):
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 0
 
     def test_python_path_type(self):
@@ -609,7 +609,7 @@ class TestExtractTypeConstraints:
             def load(p: Path) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "load")
+        results = _extract_type_constraints(src, "test.py", "load")
         assert len(results) == 1
         assert "path type" in results[0]["constraint_note"]
 
@@ -618,7 +618,7 @@ class TestExtractTypeConstraints:
             def set_mode(mode: MyEnum) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "set_mode")
+        results = _extract_type_constraints(src, "test.py", "set_mode")
         assert len(results) == 1
         assert "enum" in results[0]["constraint_note"]
 
@@ -628,47 +628,47 @@ class TestExtractTypeConstraints:
                 def run(self, count: int) -> None:
                     pass
         """)
-        results = extract_type_constraints(src, "test.py", "run")
+        results = _extract_type_constraints(src, "test.py", "run")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_c_int_param(self):
         src = "int process(int count, char *name) {\n    return 0;\n}\n"
-        results = extract_type_constraints(src, "test.c", "process")
+        results = _extract_type_constraints(src, "test.c", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
 
     def test_c_pointer_not_constrained(self):
         src = "void handle(char *buf) {}\n"
-        results = extract_type_constraints(src, "test.c", "handle")
+        results = _extract_type_constraints(src, "test.c", "handle")
         assert len(results) == 0
 
     def test_rust_numeric_param(self):
         src = "fn process(count: u32, name: &str) -> Result<()> {\n    Ok(())\n}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_go_int_param(self):
         src = "func Process(count int, name string) error {\n    return nil\n}\n"
-        results = extract_type_constraints(src, "test.go", "Process")
+        results = _extract_type_constraints(src, "test.go", "Process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
         assert results[0]["type"] == "int"
 
     def test_java_int_param(self):
         src = "public void process(int count, String name) {\n}\n"
-        results = extract_type_constraints(src, "test.java", "process")
+        results = _extract_type_constraints(src, "test.java", "process")
         assert len(results) == 1
         assert results[0]["param"] == "count"
 
     def test_unknown_extension_returns_empty(self):
-        results = extract_type_constraints("fn x", "test.xyz", "x")
+        results = _extract_type_constraints("fn x", "test.xyz", "x")
         assert results == []
 
     def test_syntax_error_returns_empty(self):
-        results = extract_type_constraints("def (broken", "test.py", "broken")
+        results = _extract_type_constraints("def (broken", "test.py", "broken")
         assert results == []
 
     def test_wrong_function_name_returns_empty(self):
@@ -676,7 +676,7 @@ class TestExtractTypeConstraints:
             def other(count: int) -> None:
                 pass
         """)
-        results = extract_type_constraints(src, "test.py", "process")
+        results = _extract_type_constraints(src, "test.py", "process")
         assert len(results) == 0
 
 
@@ -729,16 +729,16 @@ class TestTypeConstraintPatternFloodPerformance:
         # kernel-style split C declaration and generic/receiver
         # shapes.
         c_src = "static int\nkern(unsigned int flags, size_t len)\n{\n}\n"
-        assert extract_type_constraints(c_src, "k.c", "kern")
+        assert _extract_type_constraints(c_src, "k.c", "kern")
         java_src = (
             "protected static Map<String, Integer> gen(long id, "
             "boolean flag) { return null; }"
         )
-        assert extract_type_constraints(java_src, "G.java", "gen")
+        assert _extract_type_constraints(java_src, "G.java", "gen")
         rust_src = "pub fn generic<T: Send>(n: usize, item: T) -> T { item }"
-        assert extract_type_constraints(rust_src, "g.rs", "generic")
+        assert _extract_type_constraints(rust_src, "g.rs", "generic")
         go_src = "func (s *Server) Handle(count int, name string) {}"
-        assert extract_type_constraints(go_src, "h.go", "Handle")
+        assert _extract_type_constraints(go_src, "h.go", "Handle")
 
     def test_long_c_prototype_still_enriched(self):
         # Direction check for the C arm's raised parameter cap:
@@ -750,7 +750,7 @@ class TestTypeConstraintPatternFloodPerformance:
         ) + ",\n    unsigned int flags"
         assert 400 < len(params) <= 1000
         src = f"static void dlg_get_reg(\n{params})\n{{\n}}\n"
-        results = extract_type_constraints(src, "d.c", "dlg_get_reg")
+        results = _extract_type_constraints(src, "d.c", "dlg_get_reg")
         assert any(r["param"] == "flags" for r in results)
 
     def test_declaration_past_caps_unenriched(self):
@@ -760,39 +760,39 @@ class TestTypeConstraintPatternFloodPerformance:
         params_520 = ", ".join(f"int p{i}" for i in range(60))
         assert 400 < len(params_520) < 1000
         java_src = f"public void wide({params_520}) {{}}"
-        assert extract_type_constraints(java_src, "W.java", "wide") == []
+        assert _extract_type_constraints(java_src, "W.java", "wide") == []
         # The same list stays inside the C arm's higher cap...
-        assert extract_type_constraints(
+        assert _extract_type_constraints(
             f"int wide({params_520}) {{}}", "w.c", "wide",
         )
         # ...and past 1000 chars the C arm stops enriching too.
         params_1200 = ", ".join(f"int q{i}" for i in range(140))
         assert len(params_1200) > 1000
         c_src = f"int huge({params_1200}) {{}}"
-        assert extract_type_constraints(c_src, "w.c", "huge") == []
+        assert _extract_type_constraints(c_src, "w.c", "huge") == []
 
 
 class TestFormatTypeConstraints:
     def test_format_output(self):
         constraints = [{"param": "n", "type": "int", "constraint_note": "numeric"}]
-        text = format_type_constraints(constraints)
+        text = _format_type_constraints(constraints)
         assert "TYPE CONSTRAINTS" in text
         assert "`n`" in text
         assert "`int`" in text
 
     def test_empty(self):
-        assert format_type_constraints([]) == ""
+        assert _format_type_constraints([]) == ""
 
 
 class TestRustRefTypeDetection:
     def test_ref_str_skipped(self):
         src = "fn process(name: &str) -> () {}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert all(r["param"] != "name" for r in results)
 
     def test_ref_u8_slice_skipped(self):
         src = "fn process(buf: &[u8]) -> () {}\n"
-        results = extract_type_constraints(src, "test.rs", "process")
+        results = _extract_type_constraints(src, "test.rs", "process")
         assert all(r["param"] != "buf" for r in results)
 
 
@@ -891,10 +891,10 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(buf, n)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(data, m)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
-        text = format_universal_preconditions(result)
+        text = _format_universal_preconditions(result)
         assert "CANNOT" not in text
         assert "observation" in text.lower()
 
@@ -903,10 +903,10 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(size, buf)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(size, data)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "true"
-        text = format_universal_preconditions(result)
+        text = _format_universal_preconditions(result)
         assert "CANNOT reach" in text
 
     def test_missing_call_site_downgrades_to_observation(self):
@@ -914,10 +914,10 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1"},
             {"file": "a.py", "name": "fn2"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert len(result) == 1
         assert result[0]["arg_verified"] == "false"
-        assert "CANNOT" not in format_universal_preconditions(result)
+        assert "CANNOT" not in _format_universal_preconditions(result)
 
     def test_attribute_of_other_object_not_matched(self):
         # `obj.size` is not the caller's guarded local `size`.
@@ -925,7 +925,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(obj.size)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(obj.size)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert result[0]["arg_verified"] == "false"
 
     def test_one_unverified_caller_downgrades_all(self):
@@ -933,7 +933,7 @@ class TestUniversalPreconditionArgVerification:
             {"file": "a.py", "name": "fn1", "call_site": "process(size, buf)"},
             {"file": "a.py", "name": "fn2", "call_site": "process(data, m)"},
         ]
-        result = detect_universal_preconditions(callers, self._summaries())
+        result = _detect_universal_preconditions(callers, self._summaries())
         assert result[0]["arg_verified"] == "false"
 
 
@@ -952,7 +952,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("file", "sink_a"), _edge("parsing", "sink_b")],
         )
         tm = {"trusted_inputs": ["local config file parsing"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "untrusted"
         assert prov["app.py:sink_b"][0]["trust"] == "untrusted"
 
@@ -962,7 +962,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("parsing", "sink_a")],
         )
         tm = {"untrusted_inputs": ["all network parsing paths"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_whole_item_name_still_matches(self):
@@ -971,7 +971,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("argv", "sink_a")],
         )
         tm = {"trusted_inputs": ["argv"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_identifier_token_in_prose_still_matches(self):
@@ -980,7 +980,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("load_config", "sink_a")],
         )
         tm = {"trusted_inputs": ["the load_config startup path"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_call_signature_token_still_matches(self):
@@ -989,7 +989,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("loadconf", "sink_a")],
         )
         tm = {"trusted_inputs": ["loadconf(path) at startup"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "trusted"
 
     def test_untrusted_identifier_still_classifies(self):
@@ -998,7 +998,7 @@ class TestThreatModelItemTokenisation:
             edges=[_edge("upload_handler", "sink_a")],
         )
         tm = {"untrusted_inputs": ["upload_handler (user upload)"]}
-        prov = build_provenance_map(cm, threat_model=tm)
+        prov = _build_provenance_map(cm, threat_model=tm)
         assert prov["app.py:sink_a"][0]["trust"] == "untrusted"
 
 
@@ -1016,7 +1016,7 @@ class TestConstantScopeHoles:
             "    CMD = user_input\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_tuple_rebind_invalidates(self):
         src = (
@@ -1024,7 +1024,7 @@ class TestConstantScopeHoles:
             "CMD, OTHER = get_user_input(), 2\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_for_binder_invalidates(self):
         src = (
@@ -1033,7 +1033,7 @@ class TestConstantScopeHoles:
             "    pass\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_walrus_invalidates(self):
         src = (
@@ -1041,7 +1041,7 @@ class TestConstantScopeHoles:
             "if (CMD := input()):\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_parameter_shadow_invalidates(self):
         src = (
@@ -1049,7 +1049,7 @@ class TestConstantScopeHoles:
             "def f(CMD):\n"
             "    os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_import_alias_invalidates(self):
         src = (
@@ -1057,16 +1057,16 @@ class TestConstantScopeHoles:
             "import evil as CMD\n"
             "os.system(CMD)\n"
         )
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_plain_rebind_still_invalidates(self):
         # The landed plain-rebind invalidation keeps working.
         src = "CMD = 'ls -l'\nCMD = input()\nos.system(CMD)\n"
-        assert detect_constant_dangerous_calls(src, "a.py") == []
+        assert _detect_constant_dangerous_calls(src, "a.py") == []
 
     def test_unshadowed_constant_still_detected(self):
         src = "CMD = 'ls -l'\nos.system(CMD)\n"
-        hits = detect_constant_dangerous_calls(src, "a.py")
+        hits = _detect_constant_dangerous_calls(src, "a.py")
         assert hits and hits[0]["call"] == "os.system"
 
 
@@ -1084,7 +1084,7 @@ class TestUniversalPreconditionUniverseGate:
             "a.c:c1": _FakeSummary("c1", [_FakePrecondition("buf", ["buf != NULL"])]),
             "a.c:c2": _FakeSummary("c2", [_FakePrecondition("buf", ["buf != NULL"])]),
         }
-        assert detect_universal_preconditions(callers, summaries) == []
+        assert _detect_universal_preconditions(callers, summaries) == []
 
 
 class TestCalleeDefenseSemantics:

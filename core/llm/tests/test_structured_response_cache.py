@@ -32,9 +32,24 @@ _client = make_test_client
 _install_provider = install_provider
 
 
+import os
+from collections.abc import Iterator
+
+import pytest
+
+from core.testing.key_metadata import _owned_test_key_metadata
+
+
+@pytest.fixture
+def _owned_cache_key_metadata(_isolated_cache_mac_key, tmp_path: Path) -> Iterator[None]:
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield
+
+
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_repeat_call_is_served_from_cache(tmp_path: Path) -> None:
     """Same prompt + schema → provider invoked exactly once across two
     calls. Second call returns ``cached=True`` with zero cost."""
@@ -83,6 +98,7 @@ def test_structured_cache_key_no_delimiter_injection(
     assert k1 == client._get_structured_cache_key("B:C", "A", "m", schema)
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_different_schema_does_not_collide(tmp_path: Path) -> None:
     """Same prompt with two different schemas → provider invoked twice.
     A naïve implementation that hashes only the prompt would serve the
@@ -100,6 +116,7 @@ def test_different_schema_does_not_collide(tmp_path: Path) -> None:
     assert fake.calls == 2
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_schema_key_order_does_not_affect_cache(tmp_path: Path) -> None:
     """Two schemas that differ only in dict insertion order must hash
     to the same key — otherwise consumers that build schemas from
@@ -121,6 +138,7 @@ def test_schema_key_order_does_not_affect_cache(tmp_path: Path) -> None:
     assert fake.calls == 1
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_different_system_prompt_does_not_collide(tmp_path: Path) -> None:
     """system_prompt is part of the cache key — changing it must miss."""
     client = _client(tmp_path)
@@ -151,6 +169,7 @@ def test_caching_disabled_skips_persistence(tmp_path: Path) -> None:
         assert not list(client.config.cache_dir.iterdir())
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_cache_file_lives_under_structured_prefix(tmp_path: Path) -> None:
     """Structured cache entries are filed under a ``structured-`` prefix
     so ops can grep them and so they can't collide with the unstructured
@@ -165,6 +184,7 @@ def test_cache_file_lives_under_structured_prefix(tmp_path: Path) -> None:
     assert len(files) == 1
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_corrupt_cache_falls_through_to_provider(tmp_path: Path) -> None:
     """A truncated/corrupt cache entry must be treated as a miss
     rather than crashing the call. ``core.json.load_json`` already
@@ -189,6 +209,7 @@ def test_corrupt_cache_falls_through_to_provider(tmp_path: Path) -> None:
     assert fake.calls == 2
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_unstructured_cache_remains_untouched(tmp_path: Path) -> None:
     """Sanity: the new structured cache helpers must not have broken
     the existing ``generate()`` cache path (no shared file names, no
@@ -211,6 +232,7 @@ def test_unstructured_cache_remains_untouched(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_kwargs_partition_cache(tmp_path: Path) -> None:
     """Two calls that differ only in a non-model_config kwarg
     (e.g. ``temperature``) must miss against each other. Without this
@@ -256,6 +278,7 @@ class _RecordingHandler:
         return [r.getMessage() for r in self.records]
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_kwargs_plumbed_to_provider(tmp_path: Path) -> None:
     """Caller-supplied generation kwargs (notably ``temperature``)
     must reach the provider's ``generate_structured`` call — pre-fix
@@ -272,6 +295,7 @@ def test_kwargs_plumbed_to_provider(tmp_path: Path) -> None:
     assert fake.last_kwargs.get("temperature") == 0.5
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_no_warning_when_kwargs_empty(tmp_path: Path) -> None:
     """Plain calls (no kwargs) must not produce the noisy warning —
     consumers calling correctly should see clean logs."""
@@ -364,6 +388,7 @@ def test_concurrent_distinct_keys_run_in_parallel(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_ttl_expired_entry_treated_as_miss(tmp_path: Path) -> None:
     """An entry whose ``timestamp`` is older than ``cache_ttl_seconds``
     must miss on read so the provider is re-queried. We back-date the
@@ -394,6 +419,7 @@ def test_ttl_expired_entry_treated_as_miss(tmp_path: Path) -> None:
     assert fake.calls == 2, "stale entry should have forced a refetch"
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_ttl_unset_keeps_entries_indefinitely(tmp_path: Path) -> None:
     """No TTL configured → an entry from epoch 0 still serves a hit.
     Defends the no-TTL path so operators aren't surprised by hidden
@@ -421,6 +447,7 @@ def test_ttl_unset_keeps_entries_indefinitely(tmp_path: Path) -> None:
     assert r.cached is True
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_entries_without_timestamp_serve_as_fresh(tmp_path: Path) -> None:
     """An AUTHENTICATED entry that lacks a ``timestamp`` field is
     treated as fresh (TTL only applies going forward). Note the
@@ -451,6 +478,7 @@ def test_entries_without_timestamp_serve_as_fresh(tmp_path: Path) -> None:
     assert r.cached is True
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_eviction_drops_oldest_when_over_cap(tmp_path: Path) -> None:
     """Save N+overflow entries with cache_max_entries=N → directory
     settles at exactly N files, with the oldest evicted."""
@@ -478,6 +506,7 @@ def test_eviction_drops_oldest_when_over_cap(tmp_path: Path) -> None:
     assert len(files) == 5, f"expected 5 entries after eviction, got {len(files)}"
 
 
+@pytest.mark.usefixtures("_owned_cache_key_metadata")
 def test_eviction_disabled_when_cap_unset(tmp_path: Path) -> None:
     """No cap → cache grows unbounded. Defends the default behaviour
     (no surprise eviction for operators who haven't opted in)."""

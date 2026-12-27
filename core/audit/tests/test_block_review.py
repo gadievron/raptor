@@ -16,9 +16,9 @@ from core.audit.block_review import (
     ComplexityProfile,
     CC_THRESHOLD,
     TAINT_BRANCH_THRESHOLD,
-    analyze_complexity,
+    _analyze_complexity,
     build_block_review_plan,
-    compute_cyclomatic_complexity,
+    _compute_cyclomatic_complexity,
     format_block_context,
     try_build_cfg,
     _count_paths_to_dangerous,
@@ -156,30 +156,30 @@ class _FakeTaintApprox:
 class TestCyclomaticComplexity:
     def test_linear_cc_is_1(self):
         cfg = _linear_cfg(3)
-        assert compute_cyclomatic_complexity(cfg) == 1
+        assert _compute_cyclomatic_complexity(cfg) == 1
 
     def test_single_branch_cc_is_2(self):
         cfg = _branching_cfg(1)
-        assert compute_cyclomatic_complexity(cfg) == 2
+        assert _compute_cyclomatic_complexity(cfg) == 2
 
     def test_five_branches_cc_is_6(self):
         cfg = _branching_cfg(5)
-        assert compute_cyclomatic_complexity(cfg) == 6
+        assert _compute_cyclomatic_complexity(cfg) == 6
 
     def test_empty_cfg_returns_1(self):
         cfg = _CFG(_nodes=[], _adj={})
-        assert compute_cyclomatic_complexity(cfg) == 1
+        assert _compute_cyclomatic_complexity(cfg) == 1
 
     def test_loop_adds_complexity(self):
         cfg = _loop_cfg()
-        cc = compute_cyclomatic_complexity(cfg)
+        cc = _compute_cyclomatic_complexity(cfg)
         # entry->cond, cond->body, cond->exit, body->cond = 4 edges, 4 nodes
         assert cc == 2
 
     def test_single_node_cc_is_1(self):
         node = _Node(kind="entry")
         cfg = _CFG(_nodes=[node], _adj={id(node): []})
-        assert compute_cyclomatic_complexity(cfg) == 1
+        assert _compute_cyclomatic_complexity(cfg) == 1
 
 
 # ---- Branch detection ----
@@ -403,21 +403,21 @@ class TestPathCounting:
 class TestComplexityProfile:
     def test_simple_function_no_block_review(self):
         cfg = _linear_cfg(3)
-        profile = analyze_complexity(cfg)
+        profile = _analyze_complexity(cfg)
         assert profile.cyclomatic_complexity == 1
         assert profile.needs_block_review is False
 
     def test_complex_with_tainted_branches_triggers(self):
         cfg = _branching_cfg(12)
         approx = _FakeTaintApprox(params=["x0", "x1", "x2", "x3"])
-        profile = analyze_complexity(cfg, taint_approx=approx)
+        profile = _analyze_complexity(cfg, taint_approx=approx)
         assert profile.cyclomatic_complexity > CC_THRESHOLD
         assert profile.taint_relevant_branches > TAINT_BRANCH_THRESHOLD
         assert profile.needs_block_review is True
 
     def test_high_cc_but_no_taint_branches_no_trigger(self):
         cfg = _branching_cfg(12)
-        profile = analyze_complexity(cfg)
+        profile = _analyze_complexity(cfg)
         assert profile.cyclomatic_complexity > CC_THRESHOLD
         assert profile.taint_relevant_branches == 0
         assert profile.needs_block_review is False
@@ -445,7 +445,7 @@ class TestComplexityProfile:
         cfg = _CFG(entry_node=entry, exit_node=exit_n,
                     _nodes=nodes, _adj=adj)
         approx = _FakeTaintApprox(params=["buf"])
-        profile = analyze_complexity(cfg, taint_approx=approx)
+        profile = _analyze_complexity(cfg, taint_approx=approx)
         assert profile.path_to_sink_count >= 4
         assert profile.needs_block_review is True
 
@@ -476,7 +476,7 @@ class TestComplexityProfile:
         adj = {id(entry): [stmt], id(stmt): [exit_n], id(exit_n): []}
         cfg = _CFG(entry_node=entry, exit_node=exit_n,
                     _nodes=nodes, _adj=adj)
-        profile = analyze_complexity(cfg)
+        profile = _analyze_complexity(cfg)
         assert profile.dangerous_calls >= 1
 
     def test_callee_names_not_in_taint(self):
@@ -501,12 +501,12 @@ class TestComplexityProfile:
             params=[],
             dangerous_flows={0: [("memcpy", 1)]},
         )
-        profile = analyze_complexity(cfg, taint_approx=approx)
+        profile = _analyze_complexity(cfg, taint_approx=approx)
         assert profile.taint_relevant_branches == 0
 
     def test_no_taint_approx(self):
         cfg = _branching_cfg(3)
-        profile = analyze_complexity(cfg, taint_approx=None)
+        profile = _analyze_complexity(cfg, taint_approx=None)
         assert profile.taint_relevant_branches == 0
         assert profile.path_to_sink_count == 0
 
@@ -652,7 +652,7 @@ class TestTaintPropagation:
                     _nodes=nodes, _adj=adj)
         approx = _FakeTaintApprox(params=taint_params)
         with patch(
-            "core.audit.block_review.analyze_complexity",
+            "core.audit.block_review._analyze_complexity",
             return_value=ComplexityProfile(
                 cyclomatic_complexity=20,
                 taint_relevant_branches=5,
@@ -1201,7 +1201,7 @@ class TestE2ERealTarget:
         approx_map = extract_taint_approx_c(source)
         approx = approx_map.get("parse_headers")
 
-        profile = analyze_complexity(cfg, taint_approx=approx)
+        profile = _analyze_complexity(cfg, taint_approx=approx)
         assert profile.cyclomatic_complexity > CC_THRESHOLD
         assert profile.taint_relevant_branches > 0
         assert profile.needs_block_review is True
@@ -1225,7 +1225,7 @@ class TestE2ERealTarget:
         cfg = try_build_cfg("reqparse.c", "to_lowercase", target_path)
         if cfg is None:
             pytest.skip("C tree-sitter grammar not available")
-        profile = analyze_complexity(cfg)
+        profile = _analyze_complexity(cfg)
         assert profile.needs_block_review is False
 
     def test_evidence_index_populates_sink_narrowing(self, target_path):

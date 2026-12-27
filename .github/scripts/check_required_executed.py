@@ -107,7 +107,14 @@ def collect_cases(junit_path: Path) -> list[tuple[str, str, str | None]]:
         skipped = case.find("skipped")
         reason: str | None = None
         if skipped is not None:
-            reason = (skipped.get("message") or skipped.text or "").strip()
+            # Pytest collection skips have no runtime skip type and carry
+            # their actual reason in text, including class collection skips.
+            if (skipped.get("type") is None
+                    and skipped.get("message") == "collection skipped"
+                    and skipped.text and skipped.text.strip()):
+                reason = skipped.text.strip()
+            else:
+                reason = (skipped.get("message") or skipped.text or "").strip()
         cases.append((case.get("classname") or "",
                       case.get("name") or "", reason))
     return cases
@@ -137,6 +144,7 @@ def check_families(
             (classname, name, reason)
             for classname, name, reason in cases
             if any(classname == p or classname.startswith(p + ".")
+                   or (not classname and reason is not None and name == p)
                    for p in prefixes)
         ]
         if not matched:

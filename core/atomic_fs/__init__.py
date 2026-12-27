@@ -186,6 +186,34 @@ def _close_write_fd(fd: int, *, write_failed: bool) -> None:
             pass  # Diagnostics must not replace the active operation error.
 
 
+def _require_scoped_atomic_descriptor(descriptor_scope):
+    """Require the actual active ledger before any selected write effects."""
+    from core.security._journal_child_descriptors import DescriptorScope, active_scope
+    if type(descriptor_scope) is not DescriptorScope or active_scope() is not descriptor_scope:
+        from core.security._journal_refusal import JournalProtectionRefused
+        raise JournalProtectionRefused("original atomic descriptor scope required")
+    descriptor_scope.require_active()
+    from core.security._journal_grant_exclusions import finish_original_owned_grants
+    return finish_original_owned_grants
+
+
+def _open_scoped_atomic_descriptor(path, flags, mode, descriptor_scope):
+    """Allocate in an explicit original ledger; this grants no path authority."""
+    _require_scoped_atomic_descriptor(descriptor_scope)
+    record = descriptor_scope.open(path, flags, mode, opener=os.open)
+    return record.fd, record
+
+
+def _close_scoped_atomic_descriptor(descriptor_scope, record, primary, finish):
+    """Keep allocator close ownership and transport faults to outer retirement."""
+    faults = []
+    try:
+        descriptor_scope.close(record)
+    except BaseException as error:
+        faults.append(error)
+    finish(primary, faults)
+
+
 def write_text_atomically(
     path: str | Path,
     content: str,
@@ -195,6 +223,7 @@ def write_text_atomically(
     mode: int | None = None,
     replace: bool = True,
     root: Path | None = None,
+    _descriptor_scope=None,
 ) -> None:
     """Write ``content`` (str) to ``path`` atomically.
 
@@ -205,6 +234,8 @@ def write_text_atomically(
 
     ``mode`` semantics: see :func:`write_bytes_atomically`.
     """
+    descriptor_options = ({} if _descriptor_scope is None else
+                          {"_descriptor_scope": _descriptor_scope})
     write_bytes_atomically(
         path,
         content.encode(encoding),
@@ -212,6 +243,7 @@ def write_text_atomically(
         mode=mode,
         replace=replace,
         root=root,
+        **descriptor_options,
     )
 
 
@@ -250,6 +282,7 @@ def write_bytes_atomically(
     mode: int | None = None,
     replace: bool = True,
     root: Path | None = None,
+    _descriptor_scope=None,
 ) -> None:
     """Write bytes or an iterable of byte chunks to ``path`` atomically.
 
@@ -284,6 +317,12 @@ def write_bytes_atomically(
     destination is a regular file (guards the operator-chmod case),
     else uses 0o644.
     """
+    finish_scoped = None
+    if _descriptor_scope is not None:
+        finish_scoped = _require_scoped_atomic_descriptor(_descriptor_scope)
+    if _descriptor_scope is not None and root is not None:
+        from core.security._journal_refusal import JournalProtectionRefused
+        raise JournalProtectionRefused("scoped beneath-root atomic writes not supported")
     _validate_mode(mode)
     path = Path(path)
     if root is not None:
@@ -314,13 +353,20 @@ def write_bytes_atomically(
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     flags |= getattr(os, "O_NOFOLLOW", 0)
 
-    fd = os.open(tmp, flags, effective_mode)
+    if _descriptor_scope is None:
+        fd = os.open(tmp, flags, effective_mode)
+        descriptor_record = None
+    else:
+        fd, descriptor_record = _open_scoped_atomic_descriptor(
+            tmp, flags, effective_mode, _descriptor_scope,
+        )
     try:
         # The close lives in a finally that starts IMMEDIATELY after
         # the open succeeds, so every exception path — including a
         # BaseException raised inside the fchmod window — closes the
         # fd before the outer handler unlinks the tempfile.
         write_failed = False
+        write_primary = None
         try:
             try:
                 # O_CREAT + mode gets umask-adjusted. Explicit fchmod
@@ -356,11 +402,15 @@ def write_bytes_atomically(
                         )
                     written += n
             os.fsync(fd)
-        except BaseException:
+        except BaseException as error:
+            write_primary = error
             write_failed = True
             raise
         finally:
-            _close_write_fd(fd, write_failed=write_failed)
+            if _descriptor_scope is None:
+                _close_write_fd(fd, write_failed=write_failed)
+            else:
+                _close_scoped_atomic_descriptor(_descriptor_scope, descriptor_record, write_primary, finish_scoped)
         # Atomic rename. Same-FS on POSIX is atomic by spec; the
         # tempfile sits in the same directory to guarantee that.
         # Cross-FS raises EXDEV — but tmp lives in path.parent so
@@ -375,16 +425,27 @@ def write_bytes_atomically(
         # support directory fsync — silent fallback is fine.
         try:
             flush_failed = False
-            dir_fd = os.open(parent, os.O_RDONLY)
+            flush_primary = None
+            if _descriptor_scope is None:
+                dir_fd = os.open(parent, os.O_RDONLY)
+                directory_record = None
+            else:
+                dir_fd, directory_record = _open_scoped_atomic_descriptor(
+                    parent, os.O_RDONLY, 0o600, _descriptor_scope,
+                )
             try:
                 os.fsync(dir_fd)
             except OSError:
                 pass  # Best-effort flush is complete before directory close.
-            except BaseException:
+            except BaseException as error:
+                flush_primary = error
                 flush_failed = True
                 raise
             finally:
-                _close_write_fd(dir_fd, write_failed=flush_failed)
+                if _descriptor_scope is None:
+                    _close_write_fd(dir_fd, write_failed=flush_failed)
+                else:
+                    _close_scoped_atomic_descriptor(_descriptor_scope, directory_record, flush_primary, finish_scoped)
         except OSError:
             pass
     except BaseException:

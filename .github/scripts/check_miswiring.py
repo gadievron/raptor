@@ -51,6 +51,64 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Literal, NotRequired, TypedDict
+
+    CallShape = (tuple[Literal["name"], str, None]
+                 | tuple[Literal["attr"], str, str]
+                 | tuple[Literal["complex"], None, None])
+    CallSite = tuple[int, CallShape, str | None, tuple[str, ...], bool, bool, int]
+    SerializationMark = tuple[Literal["const", "name", "attrname", "call"], str]
+    SerializationEvent = (tuple[Literal["assign"], tuple[str, ...], str]
+                          | tuple[Literal["ann"], str, frozenset[str]]
+                          | tuple[Literal["args"], tuple[tuple[str, frozenset[str]], ...]])
+    ArtifactOccurrence = tuple[str, int, Literal["write", "read", "mention"], bool]
+    ArgSite = tuple[int, str | None, object]
+
+    class SwallowFinding(TypedDict):
+        kind: str
+        file: str
+        line: int
+        func_span: tuple[int, int]
+        types: list[str]
+        broad: bool
+        category: str
+        in_test: bool
+        would_eat_miswire: bool
+        miswire_xref_lines: list[int]
+        try_calls: list[str]
+
+    class Finding(TypedDict, total=False):
+        kind: str
+        file: str
+        line: int
+        name: object
+        in_test: bool
+        exported_in_all: bool
+        detail: str
+        writers: list[str]
+        readers: list[str]
+        mentions: list[str]
+        test_refs: int
+        func_span: tuple[int, int]
+        types: list[str]
+        broad: bool
+        category: str
+        would_eat_miswire: bool
+        miswire_xref_lines: list[int]
+        try_calls: list[str]
+        sym: str
+
+    class ReportClass(TypedDict, total=False):
+        findings: list[Finding]
+        suppressions: dict[str, int]
+        informational: NotRequired[list[Finding]]
+
+    class Report(TypedDict):
+        root: str
+        classes: dict[str, ReportClass]
 
 # ---------------------------------------------------------------- walking
 
@@ -248,13 +306,13 @@ class ClassInfo:
         self.lineno = node.lineno
         self.path = path
         self.bases = [dec_name(b) for b in node.bases]
-        self.methods = {}       # name -> FuncDef
+        self.methods: dict[str,FuncDef] = {}       # name -> FuncDef
         self.decorators = [dec_name(d) for d in node.decorator_list]
-        self.fields = []        # (name, lineno) AnnAssign class fields
+        self.fields: list[tuple[str,int]] = []        # (name, lineno) AnnAssign class fields
         # identifier words in direct-body AnnAssign annotations (raw,
         # unfiltered) — the nested-dataclass serialization closure
         # intersects them with the global class-name set
-        self.field_ann_words = set()
+        self.field_ann_words: set[str] = set()
         # references to this class's own name inside its own subtree —
         # mirrors what ``ast.walk(ci.node)`` used to count
         self.own_refs = 0
@@ -335,31 +393,31 @@ class Module:
     )
 
     def __init__(self, path, modnames) -> None:
-        self.path = path
-        self.modnames = modnames        # list of dotted aliases
-        self.funcs = []                 # all FuncDefs (incl. methods, nested)
-        self.classes = {}               # name -> ClassInfo
-        self.imports = {}               # local alias -> ("mod"|"sym", target)
-        self.import_modules = {}        # alias -> dotted module
-        self.top_names = set()          # all top-level bindings
-        self.star_import = False
-        self.has_module_getattr = False
-        self.all_exports = None
-        self.name_load_counts = Counter()   # Name loads per identifier
-        self.attr_load_counts = Counter()   # Attribute attr per identifier
-        self.str_words = Counter()      # identifier-ish words in str constants
-        self.import_uses = []           # (imported symbol name, from module)
-        self.assigned_attrs = set()     # attr names ever assigned (kwargs)
-        self.call_sites = []            # walk-ordered call-site facts
-        self.artifact_occs = []         # (base, lineno, cls, is_test)
-        self.swallow_findings = []      # walk-ordered dicts, xref placeholder
-        self.swallow_not_silent = 0
-        self.ser_events = []            # walk-ordered ident-type events
-        self.ser_marks = []             # serialization-argument descriptors
-        self.add_arg_sites = []         # (lineno, opt, dest)
-        self.env_read_names = set()
-        self.env_write_events = []      # (name, "global"|"child_env")
-        self.word_tokens = frozenset()  # \bWORD\b-equivalent token set
+        self.path: Path = path
+        self.modnames: list[str] = modnames        # list of dotted aliases
+        self.funcs: list[FuncDef] = []                 # all FuncDefs (incl. methods, nested)
+        self.classes: dict[str, ClassInfo] = {}               # name -> ClassInfo
+        self.imports: dict[str, tuple[Literal["mod", "sym"], str]] = {}               # local alias -> ("mod"|"sym", target)
+        self.import_modules: dict[str,str] = {}        # alias -> dotted module
+        self.top_names: set[str] = set()          # all top-level bindings
+        self.star_import: bool = False
+        self.has_module_getattr: bool = False
+        self.all_exports: list[str] | None = None
+        self.name_load_counts: Counter[str] = Counter()   # Name loads per identifier
+        self.attr_load_counts: Counter[str] = Counter()   # Attribute attr per identifier
+        self.str_words: Counter[str] = Counter()      # identifier-ish words in str constants
+        self.import_uses: list[tuple[str,str,int]] = []           # (imported symbol name, from module)
+        self.assigned_attrs: set[str] = set()     # attr names ever assigned (kwargs)
+        self.call_sites: list[CallSite] = []            # walk-ordered call-site facts
+        self.artifact_occs: list[ArtifactOccurrence] = []         # (base, lineno, cls, is_test)
+        self.swallow_findings: list[SwallowFinding] = []      # walk-ordered dicts, xref placeholder
+        self.swallow_not_silent: int = 0
+        self.ser_events: list[SerializationEvent] = []            # walk-ordered ident-type events
+        self.ser_marks: list[SerializationMark] = []             # serialization-argument descriptors
+        self.add_arg_sites: list[ArgSite] = []         # (lineno, opt, dest)
+        self.env_read_names: set[str] = set()
+        self.env_write_events: list[tuple[str, Literal["global", "child_env"]]] = []      # (name, "global"|"child_env")
+        self.word_tokens: frozenset[str] = frozenset()  # \bWORD\b-equivalent token set
 
 
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -372,21 +430,21 @@ class _FactVisitor(ast.NodeVisitor):
     """One traversal collecting every per-file fact (schema above)."""
 
     def __init__(self, m: Module, lines: list, rel_noext_parts: tuple) -> None:
-        self.m = m
-        self.lines = lines
-        self.rel_noext_parts = rel_noext_parts
-        self.class_stack = []
-        self.func_stack = []
-        self._depth = 0
-        self._seq = 0
-        self.is_test = ("tests" in m.path.parts
+        self.m: Module = m
+        self.lines: list[str] = lines
+        self.rel_noext_parts: tuple[str,...] = rel_noext_parts
+        self.class_stack: list[ClassInfo] = []
+        self.func_stack: list[FuncDef] = []
+        self._depth: int = 0
+        self._seq: int = 0
+        self.is_test: bool = ("tests" in m.path.parts
                         or m.path.name.startswith("test_"))
         # (depth, seq)-keyed buffers, sorted to walk order after the pass
-        self.art_raw = []       # (depth, seq, lineno, base)
-        self.call_raw = []      # (depth, seq, site-tuple)
-        self.swallow_raw = []   # (depth, seq, [finding, ...])
-        self.ser_ev_raw = []    # (depth, seq, event-tuple)
-        self.addarg_raw = []    # (depth, seq, (lineno, opt, dest))
+        self.art_raw: list[tuple[int,int,int,str]] = []       # (depth, seq, lineno, base)
+        self.call_raw: list[tuple[int,int,CallSite]] = []      # (depth, seq, site-tuple)
+        self.swallow_raw: list[tuple[int,int,list[SwallowFinding]]] = []   # (depth, seq, [finding, ...])
+        self.ser_ev_raw: list[tuple[int,int,SerializationEvent]] = []    # (depth, seq, event-tuple)
+        self.addarg_raw: list[tuple[int,int,ArgSite]] = []    # (depth, seq, (lineno, opt, dest))
         self._dispatch = {
             ast.ClassDef: self.handle_classdef,
             ast.FunctionDef: self.handle_def,
@@ -637,6 +695,7 @@ class _FactVisitor(ast.NodeVisitor):
                     break
             if owner is not None and owner is self.func_stack[0]:
                 cname = self.class_stack[-1].name
+        shape: CallShape
         if isinstance(f, ast.Name):
             shape = ("name", f.id, None)
         elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
@@ -668,7 +727,11 @@ class _FactVisitor(ast.NodeVisitor):
                 if k.arg == "dest" and isinstance(k.value, ast.Constant):
                     dest = k.value.value
             if opt is not None or dest is not None:
-                dest = dest or opt.lstrip("-").replace("-", "_")
+                if not dest:
+                    if opt is None:
+                        # Keep the original malformed no-option/falsey-dest refusal.
+                        raise AttributeError("'NoneType' object has no attribute 'lstrip'")
+                    dest = opt.lstrip("-").replace("-", "_")
                 self.addarg_raw.append(
                     (self._depth, self._seq, (node.lineno, opt, dest)))
         # wholesale-serialization marks
@@ -694,7 +757,7 @@ class _FactVisitor(ast.NodeVisitor):
     # -- swallowed exceptions ----------------------------------------------
 
     def handle_with(self, node) -> None:
-        found = []
+        found: list[SwallowFinding] = []
         for item in node.items:
             ce = item.context_expr
             if isinstance(ce, ast.Call) and dec_name(ce.func).endswith("suppress"):
@@ -702,7 +765,7 @@ class _FactVisitor(ast.NodeVisitor):
                 broad = any(t in ("Exception", "BaseException") for t in types)
                 span = (node.body[0].lineno,
                         node.body[-1].end_lineno or node.body[0].lineno)
-                calls = []
+                calls: list[str] = []
                 for b in node.body:
                     calls.extend(dec_name(n.func) or "<complex>"
                                  for n in ast.walk(b) if isinstance(n, ast.Call))
@@ -725,7 +788,7 @@ class _FactVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def handle_try(self, node) -> None:
-        found = []
+        found: list[SwallowFinding] = []
         try_span = (node.body[0].lineno,
                     node.body[-1].end_lineno or node.body[0].lineno)
         for h in node.handlers:
@@ -736,7 +799,7 @@ class _FactVisitor(ast.NodeVisitor):
             cat, _stmts = res
             types, broad = exc_types(h)
             # calls made in try body (for triage aid)
-            calls = []
+            calls: list[str] = []
             for b in node.body:
                 for n in ast.walk(b):
                     if isinstance(n, ast.Call):
@@ -765,7 +828,7 @@ def _ann_words(node) -> set:
     parent intersects with the global class-name set, which is only
     known after every file is parsed.
     """
-    found = set()
+    found: set[str] = set()
     if node is None:
         return found
     for n in ast.walk(node):
@@ -835,6 +898,7 @@ def parse_module(path: Path, root: Path):
 
     # -- artifact occurrences (write/read/mention classification) --------
     raw = []
+    cls: Literal["write", "read", "mention"]
     n_lines = len(lines)
     for _d, _s, lineno, base in sorted(v.art_raw):
         line = lines[lineno - 1] if lineno <= n_lines else ""
@@ -912,11 +976,11 @@ def default_jobs() -> int:
 class RepoIndex:
     def __init__(self, root: Path) -> None:
         self.root = root
-        self.modules = {}           # dotted name -> Module (first alias wins)
-        self.module_list = []
-        self.text_files = []        # (path, text) non-python corpus
-        self.text_idents = set()    # all identifier-ish words in text corpus
-        self.suppressions = Counter()
+        self.modules: dict[str, Module] = {}           # dotted name -> Module (first alias wins)
+        self.module_list: list[Module] = []
+        self.text_files: list[tuple[Path, str]] = []        # (path, text) non-python corpus
+        self.text_idents: set[str] = set()    # all identifier-ish words in text corpus
+        self.suppressions: Counter[str] = Counter()
 
     def build(self, jobs: int = 1) -> None:
         py_paths = []
@@ -1035,7 +1099,7 @@ def _assigned_attribute_names(idx: RepoIndex) -> set:
 
 def check_calls(idx: RepoIndex):
     findings = []
-    sup = Counter()
+    sup: Counter[str] = Counter()
     assigned_attrs = _assigned_attribute_names(idx)
 
     # top-level plain-function defs by name, per module (join accelerator;
@@ -1144,9 +1208,9 @@ def check_calls(idx: RepoIndex):
             target = None
             bound = False
             label = None
-            skind, sbase, sattr = shape
-            if skind == "name":
-                r = resolve_name_target(mod, sbase)
+            _, sbase, sattr = shape
+            if shape[0] == "name":
+                r = resolve_name_target(mod, shape[1])
                 if r is None:
                     sup["unresolved_name"] += 1
                     continue
@@ -1162,12 +1226,12 @@ def check_calls(idx: RepoIndex):
                     target, bound, label = fd, True, f"{obj.name}()"
                 else:
                     target, bound, label = obj, False, sbase
-            elif skind == "attr":
+            elif shape[0] == "attr":
                 base = sbase
                 if base in ("self", "cls"):
                     cname = encl_cname
                     if cname and cname in mod.classes:
-                        got = find_method(mod.classes[cname], sattr)
+                        got = find_method(mod.classes[cname], shape[2])
                         if got == "ambiguous":
                             sup["self_method_base_unresolvable"] += 1
                             continue
@@ -1288,7 +1352,7 @@ def check_calls(idx: RepoIndex):
 
 def check_imports(idx: RepoIndex):
     findings = []
-    sup = Counter()
+    sup: Counter[str] = Counter()
     for mod in idx.module_list:
         for name, from_mod, lineno in mod.import_uses:
             tmod = idx.resolve_module(from_mod)
@@ -1344,13 +1408,13 @@ REGISTRATION_DECORATOR_HINTS = (
 
 def find_dead(idx: RepoIndex):
     findings = []
-    sup = Counter()
+    sup: Counter[str] = Counter()
 
     # global usage maps
-    name_use = Counter()        # Name loads per identifier
-    attr_use = Counter()        # Attribute attr per identifier
-    str_use = Counter()         # identifier words inside string constants
-    import_use = Counter()      # ImportFrom of the symbol name
+    name_use: Counter[str] = Counter()        # Name loads per identifier
+    attr_use: Counter[str] = Counter()        # Attribute attr per identifier
+    str_use: Counter[str] = Counter()         # identifier words inside string constants
+    import_use: Counter[str] = Counter()      # ImportFrom of the symbol name
     for mod in idx.module_list:
         name_use.update(mod.name_load_counts)
         attr_use.update(mod.attr_load_counts)
@@ -1537,7 +1601,7 @@ def _locator_reads(funcs: list, lines: list, lineno: int,
 
 
 def find_artifacts(idx: RepoIndex):
-    sup = Counter()
+    sup: Counter[str] = Counter()
     occ = defaultdict(list)     # basename -> [(path, line_no, cls)]
     for mod in idx.module_list:
         for base, lineno, cls, is_test in mod.artifact_occs:
@@ -1635,7 +1699,7 @@ def exc_types(handler: ast.ExceptHandler):
 
 def find_swallowed(idx: RepoIndex, kwarg_findings):
     findings = []
-    sup = Counter()
+    sup: Counter[str] = Counter()
     kwarg_lines = defaultdict(set)
     for f in kwarg_findings:
         if "line" in f:
@@ -1701,10 +1765,10 @@ def _resolve_mark(desc: tuple, ident_types: dict, all_classes: set):
 
 def find_serialized_classes(idx: RepoIndex) -> set:
     """Names of in-repo classes that flow through wholesale serialization."""
-    all_classes = set()
+    all_classes: set[str] = set()
     for mod in idx.module_list:
         all_classes.update(mod.classes)
-    serialized = set()
+    serialized: set[str] = set()
 
     for mod in idx.module_list:
         # identifier -> class name, from constructor assignments, variable/
@@ -1713,15 +1777,14 @@ def find_serialized_classes(idx: RepoIndex) -> set:
         # RECLASSIFY an orphan as consumed, never to create a finding.
         # Replayed from the walk-ordered event list (last write wins,
         # exactly as the old single-dict build over ``ast.walk``).
-        ident_types = {}
+        ident_types: dict[str, str] = {}
         for ev in mod.ser_events:
-            tag = ev[0]
-            if tag == "assign":
+            if ev[0] == "assign":
                 _, idents, cname = ev
                 if cname in all_classes:
                     for ident in idents:
                         ident_types[ident] = cname
-            elif tag == "ann":
+            elif ev[0] == "ann":
                 _, ident, words = ev
                 cands = words & all_classes
                 if len(cands) == 1:
@@ -1739,7 +1802,7 @@ def find_serialized_classes(idx: RepoIndex) -> set:
     # Nested-dataclass closure: asdict()/model_dump()/json recurse into
     # dataclass-typed fields, so serializing the parent serializes every
     # nested class too (incl. through List[...]/Dict[...] containers).
-    nested = defaultdict(set)       # class name -> field-annotation classes
+    nested: dict[str, set[str]] = defaultdict(set)       # class name -> field-annotation classes
     for mod in idx.module_list:
         for ci in mod.classes.values():
             nested[ci.name] |= ci.field_ann_words & all_classes
@@ -1768,10 +1831,10 @@ SHELLREAD_RE = re.compile(r"\$\{?([A-Z][A-Z0-9_]{2,})\b")
 def find_plumbing(idx: RepoIndex):
     findings = []
     info = []           # non-failing classifications (census stays honest)
-    sup = Counter()
-    attr_use = Counter()
-    str_use = Counter()
-    name_use = Counter()
+    sup: Counter[str] = Counter()
+    attr_use: Counter[object] = Counter()
+    str_use: Counter[object] = Counter()
+    name_use: Counter[object] = Counter()
     for mod in idx.module_list:
         attr_use.update(mod.attr_load_counts)
         str_use.update(mod.str_words)
@@ -1895,7 +1958,7 @@ FAILING_CLASSES = ("kwargs", "imports", "dead", "artifacts", "plumbing")
 DEFAULT_BASELINE = Path(__file__).resolve().parent / "miswiring_baseline.json"
 
 
-def finding_key(cls: str, f: dict, root: Path) -> str:
+def finding_key(cls: str, f: "Finding", root: Path) -> str:
     """Stable baseline key: class + kind + relative file + symbol.
 
     Deliberately excludes line numbers so unrelated edits do not
@@ -1982,7 +2045,7 @@ def main() -> int:
     print(f"[miswiring] indexed {len(idx.module_list)} python modules, "
           f"{len(idx.text_files)} text files", file=sys.stderr)
 
-    report = {"root": str(root), "classes": {}}
+    report: Report = {"root": str(root), "classes": {}}
     kwarg_findings = []
     if "kwargs" in only or "swallowed" in only:
         f, s = check_calls(idx)
@@ -2022,7 +2085,8 @@ def main() -> int:
         print(f"{line}, suppressions: {data['suppressions']}")
 
     # -- swallowed census (informational) --------------------------------
-    swallowed = report["classes"].get("swallowed", {}).get("findings", [])
+    swallowed_class: ReportClass = report["classes"].get("swallowed", {})
+    swallowed = swallowed_class.get("findings", [])
     if swallowed:
         prod = [f for f in swallowed if not f["in_test"]]
         broad = sum(1 for f in prod if f["broad"])
@@ -2041,9 +2105,10 @@ def main() -> int:
         print(f"[miswiring] wrote {args.json}", file=sys.stderr)
 
     # -- baseline compare -------------------------------------------------
-    current: dict[str, dict] = {}
+    current: dict[str, Finding] = {}
     for cls in FAILING_CLASSES:
-        for f in report["classes"].get(cls, {}).get("findings", []):
+        current_class: ReportClass = report["classes"].get(cls, {})
+        for f in current_class.get("findings", []):
             current[finding_key(cls, f, root)] = f
 
     if args.write_baseline:
@@ -2069,8 +2134,8 @@ def main() -> int:
         print(f"\n[miswiring] {len(new)} NEW finding(s) not in "
               f"{args.baseline.name}:")
         for k, f in sorted(new.items()):
-            line = f.get("line")
-            loc = f"{f.get('file', '')}:{line}" if line else f.get("file", "")
+            finding_line = f.get("line")
+            loc = f"{f.get('file', '')}:{finding_line}" if finding_line else f.get("file", "")
             print(f"  {k}\n      at {loc}\n      {f.get('detail', '')[:200]}")
         print(
             "\nFix the miswiring (preferred), or if the finding is a "

@@ -153,7 +153,7 @@ def _candidate_lines(span: tuple[int, int], line: int | None) -> range:
     return range(span[0], span[1] + 1)
 
 
-def find_site(
+def _find_site(
     lines: list[str],
     span: tuple[int, int],
     operator: str,
@@ -408,7 +408,7 @@ def _dimension_hits(
     return hits
 
 
-def check_detection(
+def _check_detection(
     clean_texts: dict[str, str],
     mutated_texts: dict[str, str],
     *,
@@ -455,7 +455,7 @@ def check_detection(
 
 # ── label assembly ─────────────────────────────────────────────────
 
-def build_mutant_label(
+def _build_mutant_label(
     text: str,
     *,
     repo_key: str,
@@ -474,7 +474,7 @@ def build_mutant_label(
     """
     from .label import FunctionLabel, SourcePin, compute_span_sha
 
-    edits, site_line = find_site(
+    edits, site_line = _find_site(
         text.split("\n"), span, operator, callee=callee, line=line,  # line-model: universal-newline read_contained upstream (no \r survives the decode) and the view must be build_mutation_spec's exact raw split — split_lines drops the trailing empty element, shifting its len(lines) edit bound
     )
     spec = build_mutation_spec(
@@ -621,7 +621,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        label = build_mutant_label(
+        label = _build_mutant_label(
             text,
             repo_key=args.repo_key,
             ref=args.ref,
@@ -655,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.domain_model, max_bytes=64 * 1024 * 1024,
             )
         mutated = apply_mutation_to_text(text, label)
-        outcome = check_detection(
+        outcome = _check_detection(
             {args.file: text},
             {args.file: mutated},
             operator=args.operator,

@@ -158,7 +158,7 @@ def run_analysis_loop(
     repo_path: Path,
     out_dir: Path,
     findings: list[dict[str, Any]],
-    make_client: Callable[[Any], Any],
+    make_client: Callable[[], Any],
 ) -> dict[str, dict[str, Any]]:
     """Drive ``process_findings`` hermetically over *findings*.
 
@@ -260,7 +260,7 @@ def run_replay_case(case_dir: Path, tmp_dir: Path) -> CaseResult:
     no ``repo/`` snapshot).
     """
     from core.llm.config import LLMConfig
-    from core.llm.transcript import TranscriptLLMClient, build_llm_client
+    from core.llm.transcript import TranscriptLLMClient, TranscriptReplayer, build_llm_client
 
     transcript = case_dir / _TRANSCRIPT_NAME
     if not transcript.is_file():
@@ -307,6 +307,8 @@ def run_replay_case(case_dir: Path, tmp_dir: Path) -> CaseResult:
         )
     client = client_box[0]
     session = client.transcript_session
+    if not isinstance(session, TranscriptReplayer):
+        raise ReplayEvalFailure("replay client did not retain a replay transcript session")
     failures = _expectation_mismatches(records, expected)
 
     if session.misses:

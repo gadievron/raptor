@@ -4,14 +4,14 @@ import builtins
 from contextlib import contextmanager
 import copy
 import functools
-import importlib.util
 from pathlib import Path
 import sys
 from types import FunctionType, ModuleType, SimpleNamespace
 import unittest
+from unittest.mock import patch as _import_path
 
 import pytest
-from core.testing.module_registry import module_registry_scope
+from core.testing.module_registry import fresh_module_tree
 from core.testing.module_state import isolated_module_state
 from core.testing.module_views import module_function_view
 
@@ -22,12 +22,15 @@ _SOURCE = _ROOT / _FILE
 
 @pytest.fixture(scope='module')
 def census():
-    name = '_owned_census_data_predicates'
-    with module_registry_scope(name) as modules:
-        spec = importlib.util.spec_from_file_location(name, _ROOT / _FILE)
-        module = importlib.util.module_from_spec(spec)
-        modules[name] = module
-        spec.loader.exec_module(module)
+    path = (_ROOT / _FILE).resolve()
+    with fresh_module_tree("test_redos_idiom_census"):
+        with _import_path.object(sys, "path", [str(path.parent), *sys.path]):
+            import test_redos_idiom_census as module
+        if module.__file__ is None or Path(module.__file__).resolve() != path:
+            raise ImportError("Census helper belongs to a different checkout")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != path):
+            raise ImportError("Census helper has a foreign import origin")
         yield module
 
 
@@ -125,9 +128,15 @@ def test_members_preserve_borrowed_exfil_cache(census, state, mode):
     contents = borrowed.copy() if borrowed is not None else None
     failure = KeyboardInterrupt('owned interruption') if mode.endswith('interrupt') else RuntimeError('owned failure')
     publications, reached = [], []
-    class Patcher(pytest.MonkeyPatch):
+    class Patcher:
+        def __init__(self):
+            self._patcher = pytest.MonkeyPatch()
+
+        def undo(self):
+            self._patcher.undo()
+
         def setattr(self, obj, name, value, *args, **kwargs):
-            super().setattr(obj, name, value, *args, **kwargs)
+            self._patcher.setattr(obj, name, value, *args, **kwargs)
             if obj is exfil and name == '_RULES_CACHE':
                 publications.append(name)
                 if mode.startswith('setup_'):
@@ -172,9 +181,15 @@ def test_planted_selfchecks_restore_paths_and_cache(census, kind, state, mode, f
     path, path_contents = sys.path, sys.path.copy()
     failure = KeyboardInterrupt('owned interruption') if mode.endswith('interrupt') else RuntimeError('owned failure')
     publications, reached = [], []
-    class Patcher(pytest.MonkeyPatch):
+    class Patcher:
+        def __init__(self):
+            self._patcher = pytest.MonkeyPatch()
+
+        def undo(self):
+            self._patcher.undo()
+
         def setattr(self, obj, name, value, *args, **kwargs):
-            super().setattr(obj, name, value, *args, **kwargs)
+            self._patcher.setattr(obj, name, value, *args, **kwargs)
             if (obj is pf and name == '_PATTERNS_DIR') or (obj is exfil and name in ('_DATA_FILE', '_RULES_CACHE')):
                 publications.append(name)
                 if mode.startswith('setup_') and name == fault_field:
@@ -246,9 +261,15 @@ def test_nested_data_arm_preserves_borrowed_exfil_cache(census, state, mode):
     failure = KeyboardInterrupt('owned interruption') if mode.endswith('interrupt') else RuntimeError('owned failure')
     publications, reached = [], []
 
-    class Patcher(pytest.MonkeyPatch):
+    class Patcher:
+        def __init__(self):
+            self._patcher = pytest.MonkeyPatch()
+
+        def undo(self):
+            self._patcher.undo()
+
         def setattr(self, obj, name, value, *args, **kwargs):
-            super().setattr(obj, name, value, *args, **kwargs)
+            self._patcher.setattr(obj, name, value, *args, **kwargs)
             if obj is exfil and name == '_RULES_CACHE':
                 publications.append(name)
                 if mode.startswith('setup_'):

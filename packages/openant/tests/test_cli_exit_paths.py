@@ -540,13 +540,13 @@ _FAKE_MAIN_FAIL_PLANT_BIGINT = _FAKE_MAIN_FAIL_PLANT_INF.replace(
 
 
 def _stub_no_orjson(base: Path) -> dict:
-    """Env overlay simulating a host without orjson: core.json's
+    """Env overlay simulating a host without MeteorJSON: core.json's
     optional import hits ImportError and falls back to stdlib json —
     the path on which 1e309 parses to inf."""
     stub = base / "no-orjson"
     stub.mkdir()
-    (stub / "orjson.py").write_text(
-        'raise ImportError("simulated host without orjson")\n')
+    (stub / "meteorjson.py").write_text(
+        'raise ImportError("simulated host without meteorjson")\n')
     return {"PYTHONPATH": str(stub)}
 
 

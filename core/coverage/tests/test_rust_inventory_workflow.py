@@ -34,6 +34,18 @@ EXPECTED = {
 }
 
 
+@pytest.fixture
+def _owned_rust_inventory_key_metadata(_isolated_mac_keys, tmp_path):
+    import os
+    from pathlib import Path
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home, tmp_path):
+        yield
+
+
 def _build_checklist_cli(tmp_path, monkeypatch):
     parser = _ts_parser_for('rust')
     if parser is None:
@@ -62,6 +74,7 @@ def _keys(gaps):
     return {(g['file'], g['name']) for g in gaps}
 
 
+@pytest.mark.usefixtures("_owned_rust_inventory_key_metadata")
 def test_rust_cli_marks_preserve_examination_review_and_gap_identity(tmp_path, monkeypatch):
     target, out, checklist = _build_checklist_cli(tmp_path, monkeypatch)
     items = {(file['path'], item['name']): item for file in checklist['files'] for item in file['items']}
@@ -116,6 +129,7 @@ def test_rust_cli_marks_preserve_examination_review_and_gap_identity(tmp_path, m
     assert ('platform/ffi.rs', 'Api') in _keys(compute_gaps(checklist, list(load_records(out)), out_dir=out))
 
 
+@pytest.mark.usefixtures("_owned_rust_inventory_key_metadata")
 def test_method_review_does_not_credit_same_line_trait_or_changed_layout(tmp_path, monkeypatch):
     from core.coverage.store_summary import coverage_view, file_breakdown, _build_store
     from core.inventory import build_inventory
@@ -151,6 +165,7 @@ def test_method_review_does_not_credit_same_line_trait_or_changed_layout(tmp_pat
     assert ('trait.rs', 'Access') not in {(row['file'], row['function']) for row in after['llm_gap_functions']}
 
 
+@pytest.mark.usefixtures("_owned_rust_inventory_key_metadata")
 def test_later_cross_run_withdrawal_wins_independent_of_directory_order(tmp_path, monkeypatch):
     from core.coverage.store_summary import coverage_view
 
@@ -182,6 +197,7 @@ def test_later_cross_run_withdrawal_wins_independent_of_directory_order(tmp_path
         assert ('platform/ffi.rs', 'Api') not in {(row['file'], row['function']) for row in view['llm_gap_functions']}
 
 
+@pytest.mark.usefixtures("_owned_rust_inventory_key_metadata")
 def test_equal_time_signed_mark_withdrawal_is_ambiguous_in_either_order(tmp_path, monkeypatch):
     from dataclasses import replace
     from core.coverage.journal import append_entry

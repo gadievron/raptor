@@ -118,7 +118,7 @@ def test_offline_scan_preserves_launcher_with_existing_grants(tmp_path, monkeypa
 
 def test_offline_scan_uses_resolved_identity_for_actual_runtime_grants(tmp_path):
     source = Path(__file__).resolve().parents[3] / "core/sandbox/python_paths.py"
-    spec = importlib.util.spec_from_file_location("owned_python_paths", source)
+    spec = importlib.util.spec_from_file_location("core.sandbox._owned_python_paths", source)
     actual_paths = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(actual_paths)
     launcher, dispatcher = _launcher(tmp_path)

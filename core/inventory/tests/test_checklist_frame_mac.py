@@ -36,6 +36,7 @@ from core.inventory import (
     update_checklist,
 )
 from core.inventory import checklist_frame_mac as cm
+from core.testing.module_bindings import patch_module_attribute
 
 
 @pytest.fixture(autouse=True)
@@ -624,3 +625,56 @@ def test_frame_sink_silent_on_missing_slot(tmp_path: Path) -> None:
     seen: list[str] = []
     assert read_checklist(_out(tmp_path), frame_sink=seen.append) == {}
     assert seen == []
+
+
+@pytest.mark.parametrize("replacement", [False, True])
+def test_key_creator_dispatch_preserves_custom_reader_guard(monkeypatch, replacement):
+    """The default uses core I/O; injected readers remain core-guarded."""
+    calls = []
+    reader_calls = []
+
+    def foreign_reader(path):
+        reader_calls.append(path)
+        raise AssertionError("dispatch must not invoke a reader")
+
+    if replacement:
+        monkeypatch.setattr(cm, "_read_existing_key", foreign_reader)
+    selected = cm._read_existing_key
+
+    def capture(path, **kwargs):
+        calls.append((path, kwargs))
+        return None
+
+    patch_module_attribute(monkeypatch, cm, "mac_key", "load_or_create_key", capture)
+    assert cm._legacy_load_or_create_key() is None
+    assert reader_calls == []
+    assert len(calls) == 1
+    path, kwargs = calls[0]
+    assert path == cm._key_path()
+    assert kwargs == {
+        "key_len": 32,
+        "warn": cm._warn_once_suspect_key,
+        "read_existing": selected if replacement else None,
+        "recreate_hint": "a fresh key is created on the next checklist write",
+    }
+
+
+def test_default_reader_alias_cannot_invoke_foreign_io(monkeypatch):
+    """Even matching mutable aliases only choose core's default branch."""
+    reader_calls = []
+    selected = []
+
+    def foreign_reader(path):
+        reader_calls.append(path)
+        raise AssertionError("alias selection must not invoke a reader")
+
+    def capture(path, **kwargs):
+        selected.append(kwargs["read_existing"])
+        return None
+
+    monkeypatch.setattr(cm, "_read_existing_key", foreign_reader)
+    monkeypatch.setattr(cm, "_DEFAULT_READ_EXISTING_KEY", foreign_reader)
+    patch_module_attribute(monkeypatch, cm, "mac_key", "load_or_create_key", capture)
+    assert cm._legacy_load_or_create_key() is None
+    assert selected == [None]
+    assert reader_calls == []

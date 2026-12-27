@@ -15,12 +15,12 @@ import json
 
 from core.analysis._joern_lines import (
     MarkerChunkAssembler,
-    chunk_marker,
+    _chunk_marker,
     parse_marker_records,
 )
 
 _M = "JOERN_FLOW:"
-_CM = chunk_marker(_M)
+_CM = _chunk_marker(_M)
 
 
 def _record(code: str = "memcpy(dst, src, n)") -> str:
@@ -34,7 +34,7 @@ def _record(code: str = "memcpy(dst, src, n)") -> str:
 def _chunks(rec: str, size: int = 24, marker: str = _M) -> list[str]:
     """Chunk lines for *rec* exactly as the Scala emitter builds them."""
     parts = [rec[i:i + size] for i in range(0, len(rec), size)]
-    cm = chunk_marker(marker)
+    cm = _chunk_marker(marker)
     return [
         f"{cm}{i + 1}/{len(parts)}/{len(p)}:{p}"
         for i, p in enumerate(parts)
@@ -64,8 +64,8 @@ def _java_escape(text: str) -> str:
 
 class TestChunkMarker:
     def test_derivation(self):
-        assert chunk_marker("JOERN_FLOW:") == "JOERN_FLOW_PART:"
-        assert chunk_marker("JOERN_CALLER:") == "JOERN_CALLER_PART:"
+        assert _chunk_marker("JOERN_FLOW:") == "JOERN_FLOW_PART:"
+        assert _chunk_marker("JOERN_CALLER:") == "JOERN_CALLER_PART:"
 
 
 class TestReassembly:

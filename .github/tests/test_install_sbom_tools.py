@@ -1,6 +1,7 @@
 """Publication tooling is checksum-pinned and never extracts archive paths."""
 import hashlib
-import importlib.util
+import sys
+from unittest.mock import patch
 import io
 from pathlib import Path
 import tarfile
@@ -8,9 +9,10 @@ import tarfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("install_sbom_tools", ROOT / ".github/scripts/install_sbom_tools.py")
-TOOLS = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(TOOLS)
+with patch.object(sys, "path", [str(ROOT / ".github/scripts"), *sys.path]):
+    import install_sbom_tools as TOOLS
+if TOOLS.__file__ is None or Path(TOOLS.__file__).resolve() != (ROOT / ".github/scripts/install_sbom_tools.py").resolve():
+    raise ImportError("install_sbom_tools belongs to a different checkout")
 
 
 def archive(*, duplicate=False, symlink=False):
@@ -67,3 +69,33 @@ def test_invalid_archives_leave_no_partial_tool(tmp_path, monkeypatch, problem):
     if problem == "existing": out.mkdir()
     with pytest.raises(ValueError): TOOLS.install(source, out)
     assert not (out / "syft").exists()
+
+
+def test_regular_archive_member_without_stream_is_refused(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    raw = archive()
+    member = tarfile.TarInfo("syft")
+    member.size = 1
+
+    class ArchiveWithoutStream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *errors):
+            return None
+
+        def getmembers(self):
+            return [member]
+
+        def extractfile(self, selected):
+            assert selected is member
+            return None
+
+    monkeypatch.setattr(TOOLS, "urlopen", lambda *args, **kwargs: io.BytesIO(raw))
+    monkeypatch.setattr(TOOLS, "tarfile", SimpleNamespace(
+        open=lambda **kwargs: ArchiveWithoutStream()))
+    out = tmp_path / "tools"
+    with pytest.raises(ValueError, match="invalid Syft archive member"):
+        TOOLS.install(pins(raw), out)
+    assert not out.exists()

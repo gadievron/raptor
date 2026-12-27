@@ -512,8 +512,8 @@ def check_callback_lifetime_cross(
             # interpolated into a query the unsandboxed JVM executes.
             # Rejection is counted as a degraded cancel check, not a
             # clean bill — same discipline as a failed refuter query.
-            from ._util import safe_joern_name
-            safe_free_func = safe_joern_name(str(free_func))
+            from ._util import _safe_joern_name
+            safe_free_func = _safe_joern_name(str(free_func))
             if safe_free_func is None:
                 logger.debug(
                     "callback_lifetime: free-site method name %r "

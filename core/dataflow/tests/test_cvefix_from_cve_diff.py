@@ -12,7 +12,7 @@ import json
 
 from core.dataflow.cvefix_loader import (
     CveFixPair,
-    infer_language_from_paths,
+    _infer_language_from_paths,
     load_pairs_from_cve_diff_runs,
 )
 
@@ -108,10 +108,10 @@ def test_provenance_failures_and_limit(tmp_path):
 
 
 def test_language_majority_vote():
-    assert infer_language_from_paths(
+    assert _infer_language_from_paths(
         ["a.cc", "b.cpp", "include/x.h"]) == "C++"
-    assert infer_language_from_paths(["only.h"]) == "C"
-    assert infer_language_from_paths(["Makefile"]) == ""
+    assert _infer_language_from_paths(["only.h"]) == "C"
+    assert _infer_language_from_paths(["Makefile"]) == ""
 
 
 def test_alias_filename_votes_use_existing_dataset_language_vocabulary():
@@ -119,8 +119,8 @@ def test_alias_filename_votes_use_existing_dataset_language_vocabulary():
                            ("mod.mts", "TypeScript"), ("mod.cts", "TypeScript"),
                            ("mod.MTS", "TypeScript"), ("legacy.C", "C++"),
                            ("legacy.c", "C")):
-        assert infer_language_from_paths([path]) == expected
-    assert infer_language_from_paths(["one.pyw", "two.PYW", "one.mts"]) == "Python"
-    assert infer_language_from_paths(["one.pyw", "one.mts", "two.cts"]) == "TypeScript"
-    assert infer_language_from_paths(["one.pyw", "one.cts"]) == "Python"
-    assert infer_language_from_paths(["notes.unknown"]) == ""
+        assert _infer_language_from_paths([path]) == expected
+    assert _infer_language_from_paths(["one.pyw", "two.PYW", "one.mts"]) == "Python"
+    assert _infer_language_from_paths(["one.pyw", "one.mts", "two.cts"]) == "TypeScript"
+    assert _infer_language_from_paths(["one.pyw", "one.cts"]) == "Python"
+    assert _infer_language_from_paths(["notes.unknown"]) == ""

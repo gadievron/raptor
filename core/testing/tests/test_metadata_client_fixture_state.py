@@ -19,7 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = [
-    ("packages/cve_diff/tests/unit/infra/test_github_client.py", "_isolate", "github", 9),
+    ("packages/cve_diff/tests/unit/infra/test_github_client.py", "_isolate", "github", 8),
     ("packages/cve_diff/tests/unit/infra/conftest.py", "_isolated_api_events", "events", 2),
     ("packages/cve_diff/tests/unit/agent/test_forge_hosts.py", "_isolated_forge_client", "forge", 1),
     ("packages/cve_env/tests/unit/test_arch.py", "_isolated_host_arch", "arch", 2),
@@ -53,7 +53,7 @@ def _client():
         urllib_backend, {"_DEFAULT_CIRCUIT_BREAKER": urllib_backend._HostCircuitBreaker()},
         lock=urllib_backend._DEFAULT_CIRCUIT_BREAKER_LOCK,
     ), pytest.MonkeyPatch.context() as patch:
-        patch.setattr(egress_backend, "seatbelt_parent_proxy_url", lambda: "http://127.0.0.1:1")
+        patch.setattr(egress_backend, "_seatbelt_parent_proxy_url", lambda: "http://127.0.0.1:1")
         client = egress_backend.EgressClient(allowed_hosts={"api.github.com"})
     pool = client._http.connection_from_url("https://api.github.com")
     return client, pool
@@ -152,13 +152,28 @@ def _prepare(case, tmp_path, fail_at=None):
         if calls == fail_at:
             raise RuntimeError("injected setup failure")
 
-    class Patch(pytest.MonkeyPatch):
+    class Patch:
+        def __init__(self):
+            self._patch = pytest.MonkeyPatch()
+
+        def __getattr__(self, name):
+            return getattr(self._patch, name)
+
+        @classmethod
+        @contextmanager
+        def context(cls):
+            patch = cls()
+            try:
+                yield patch
+            finally:
+                patch.undo()
+
         def setattr(self, *args, **kwargs):
-            super().setattr(*args, **kwargs)
+            self._patch.setattr(*args, **kwargs)
             after_write()
 
         def setitem(self, *args, **kwargs):
-            super().setitem(*args, **kwargs)
+            self._patch.setitem(*args, **kwargs)
             after_write()
 
     helper = _view("core.testing.module_state")
@@ -337,7 +352,7 @@ def test_metadata_fixture_restores_partial_setup(case, fail_at, tmp_path):
 @pytest.mark.parametrize("mode", ["normal", "close", "first-write-fault", "last-write-fault"])
 def test_github_fixture_restores_exact_token_presence(original, mode, tmp_path):
     namespace, owner, patch_type, _, restored, cleanup = _prepare(CASES[0], tmp_path,
-        1 if mode == "first-write-fault" else 9 if mode == "last-write-fault" else None)
+        1 if mode == "first-write-fault" else CASES[0][3] if mode == "last-write-fault" else None)
     generator = None
     try:
         with pytest.MonkeyPatch.context() as environment:

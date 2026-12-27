@@ -20,7 +20,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from core.audit.cross_entry import Limits
-from core.audit.cross_entry.catalogue import Catalogue, retrieval_terms
+from core.audit.cross_entry.catalogue import Catalogue, _retrieval_terms
 
 
 def _tree(tmp_path: Path, count: int = 5) -> tuple[Path, Path]:
@@ -126,7 +126,7 @@ def test_batched_indexing_output_matches_single_shot(tmp_path):
     # extraction over the fixture sources.
     expected = sorted(
         (term, "0.c")
-        for term in retrieval_terms(
+        for term in _retrieval_terms(
             "void f0(struct state *p) { p->len = 0; }"
         )
     )

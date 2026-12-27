@@ -5,7 +5,7 @@ import pytest
 from core.dataflow.finding import Finding, Step
 from core.dataflow.label import GroundTruth
 from core.dataflow.owasp_corpus_generator import write_corpus
-from core.dataflow.run_corpus import iter_corpus
+from core.dataflow.run_corpus import _iter_corpus
 
 
 def test_writer_reserves_label_suffix_and_preserves_roundtrip(tmp_path):
@@ -20,4 +20,4 @@ def test_writer_reserves_label_suffix_and_preserves_roundtrip(tmp_path):
         assert not out.exists()
     out = tmp_path / "valid"
     assert write_corpus([pair("a"), pair("a.labelled")], out) == 2
-    assert [f.finding_id for f, _ in iter_corpus(out)] == ["a", "a.labelled"]
+    assert [f.finding_id for f, _ in _iter_corpus(out)] == ["a", "a.labelled"]

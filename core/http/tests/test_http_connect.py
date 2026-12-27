@@ -202,7 +202,7 @@ def test_http_lane_keeps_existing_port_restriction(endpoint, proxy, monkeypatch)
         label="http-test", allowed_hosts=["127.0.0.1"],
         allowed_ports=[1 if target_port != 1 else 2],
     )
-    monkeypatch.setattr(egress_backend, "seatbelt_parent_proxy_url",
+    monkeypatch.setattr(egress_backend, "_seatbelt_parent_proxy_url",
                         lambda: f"http://127.0.0.1:{lane_port}")
     with closing(EgressClient(["127.0.0.1"])) as client:
         with pytest.raises(HttpError):

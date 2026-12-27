@@ -62,7 +62,7 @@ DEFAULT_QUERY_PREFIX = (
 )
 
 
-def build_chains(
+def _build_chains(
     candidates: list[dict[str, Any]],
     edges: Iterable[tuple[str, str]],
 ) -> list[dict[str, Any]]:
@@ -161,7 +161,7 @@ def localize(
             texts.setdefault(
                 str(cand["function"]), str(cand.get("text") or ""),
             )
-    chains = build_chains(candidates, edges)
+    chains = _build_chains(candidates, edges)
     chains_truncated = 0
     # The floor and the slice must agree: guarding with max(1, ...)
     # but slicing with the raw value emptied the chain list for

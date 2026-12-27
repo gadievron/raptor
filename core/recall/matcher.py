@@ -110,7 +110,7 @@ def _cwe_matches(expected_cwe: str, produced_cwe: Any,
     return family and got in cwe_siblings(expected_cwe)
 
 
-def finding_matches(expected: ExpectedFinding, produced: dict[str, Any],
+def _finding_matches(expected: ExpectedFinding, produced: dict[str, Any],
                     tolerance: Tolerance) -> bool:
     """Full tolerance check for one (expected, produced) pair."""
     return (
@@ -162,7 +162,7 @@ def match_findings(
     results: list[MatchResult] = []
     for exp in expected:
         candidates = by_basename.get(path_basename(exp.file), [])
-        hits = [p for p in candidates if finding_matches(exp, p, tolerance)]
+        hits = [p for p in candidates if _finding_matches(exp, p, tolerance)]
         tools = sorted({str(p.get("tool")) for p in hits if p.get("tool")})
         results.append(MatchResult(expected=exp, matched=bool(hits),
                                    tools=tools, hits=hits))

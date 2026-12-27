@@ -10,7 +10,7 @@ re-implemented the detection from a different mix of fields
 absent keys); each got it slightly wrong.
 
 A single ``status`` value on each finding dict is the source of
-truth. Helpers (``is_actionable``, ``needs_review``, ``is_skipped``)
+truth. Helpers (``_is_actionable``, ``needs_review``, ``is_skipped``)
 let consumers ask the question they actually care about without
 re-deriving the rules.
 
@@ -197,7 +197,7 @@ def get_status(finding: dict) -> str:
     return derive_status(finding)
 
 
-def is_actionable(finding: dict) -> bool:
+def _is_actionable(finding: dict) -> bool:
     """True when the finding was successfully analysed and its
     verdict is trustworthy. Headline ''Exploitable / FP'' counts
     derive from this set."""
@@ -258,7 +258,6 @@ __all__ = [
     "derive_status",
     "get_status",
     # predicates
-    "is_actionable",
     "is_errored",
     "is_skipped",
     "is_terminal",

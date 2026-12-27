@@ -1618,3 +1618,109 @@ def test_scanner_dispatch_preserves_current_visitor_and_foreign_names(mode):
     expected = observe(ast.NodeVisitor.visit)
     assert expected
     assert observe(audit._Scanner.visit) == expected
+
+
+def _mechanical_identity_source():
+    import ast
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[3] / "core/inventory/call_graph.py"
+    source = path.read_text(encoding="utf-8")
+    wanted = {"_python_private_method_facts", "_python_definition_facts",
+              "_normalise_python_private_methods", "_normalise_python_definitions"}
+    functions = [node for node in ast.parse(source).body
+                 if isinstance(node, ast.FunctionDef) and node.name in wanted]
+    assert len(functions) == len(wanted)
+    return "\n\n".join(ast.get_source_segment(source, node) for node in functions)
+
+
+@pytest.mark.parametrize("padding", ["", "\n# unrelated line movement\n\n"])
+def test_source_bound_mechanical_fact_dispositions(padding):
+    source = padding + _mechanical_identity_source()
+    raw = audit_source(source, "core/inventory/call_graph.py")
+    assert {(v.func_name, v.detail) for v in raw} == {
+        ("_python_private_method_facts", "candidates"),
+        ("_python_definition_facts", "raw"),
+        ("_python_definition_facts", "node"),
+    }
+    assert filter_allowlisted(raw) == []
+
+
+@pytest.mark.parametrize("change", [
+    "print-raw", "dict-message", "normalizer-output", "missing-normalizer",
+    "unknown-contract", "digest-mismatch", "malformed-contract", "missing-contract",
+    "missing-context", "unparseable-source", "other-file",
+])
+def test_source_bound_dispositions_fail_closed(change):
+    from dataclasses import replace
+
+    from core.security import report_writer_audit as audit
+
+    source = _mechanical_identity_source()
+    rel = "core/inventory/call_graph.py"
+    if change == "print-raw":
+        marker = "    return _normalise_python_definitions(rows)"
+        assert source.count(marker) == 1
+        source = source.replace(marker, "    print(raw)\n" + marker)
+    elif change == "dict-message":
+        marker = 'rows.append({"raw": raw, "name": node.name,'
+        assert source.count(marker) == 1
+        source = source.replace(marker, 'rows.append({"message": payload["title"], "raw": raw, "name": node.name,')
+    elif change == "normalizer-output":
+        marker = "    return copied"
+        assert source.count(marker) == 1
+        source = source.replace(marker, "    print(value[0]['title'])\n" + marker)
+    elif change == "missing-normalizer":
+        source = source.replace("def _normalise_python_definitions(", "def unbound_normalizer(", 1)
+    elif change == "unparseable-source":
+        source += "\ndef incomplete("
+    elif change == "other-file":
+        rel = "owned/other.py"
+    raw = audit_source(source, rel)
+    assert raw
+    entries = audit._ALLOWLIST
+    if change in {"unknown-contract", "digest-mismatch", "malformed-contract", "missing-contract"}:
+        bound = [entry for entry in entries if entry.source_contracts]
+        assert len(bound) == 3
+        replacements = []
+        for entry in bound:
+            contract = entry.source_contracts
+            if change == "unknown-contract":
+                contract = tuple(sorted((*contract, ("unknown_function", "0" * 64))))
+            elif change == "digest-mismatch":
+                contract = ((contract[0][0], "0" * 64), *contract[1:])
+            elif change == "missing-contract":
+                contract = ()
+            else:
+                contract = None
+            replacements.append(replace(entry, source_contracts=contract))
+        entries = tuple(entry for entry in entries if not entry.source_contracts) + tuple(replacements)
+    elif change == "missing-context":
+        raw = [replace(v, source_contracts=()) for v in raw]
+    remaining = filter_allowlisted(raw, entries)
+    assert remaining
+    if change in {"print-raw", "dict-message", "normalizer-output", "missing-normalizer", "unparseable-source"}:
+        assert any(v.kind == "audited_source_contract" for v in remaining)
+    if change == "print-raw":
+        print_line = next(index for index, line in enumerate(source.splitlines(), 1)
+                          if line.strip() == "print(raw)")
+        assert any(v.kind == "unsanitised_llm_value" and v.detail == "raw"
+                   and v.func_name == "_python_definition_facts"
+                   and v.line == print_line for v in remaining)
+    if change == "dict-message":
+        assert any(v.kind == "unsanitised_llm_value" and v.detail == "title" for v in remaining)
+    if change == "normalizer-output":
+        assert any(v.kind == "unsanitised_llm_value" and v.detail == "title"
+                   and v.func_name == "_normalise_python_private_methods" for v in remaining)
+
+
+@pytest.mark.parametrize("method", ["append", "extend"])
+def test_returned_report_dictionaries_keep_original_sink_findings(method):
+    value = "{'message': finding['title']}"
+    if method == "extend":
+        value = "[" + value + "]"
+    source = ("def report(finding):\n    rows = []\n    rows." + method
+              + "(" + value + ")\n    return rows\n")
+    findings = filter_allowlisted(audit_source(source, "owned/report.py"))
+    assert any(v.kind == "unsanitised_llm_value" and v.detail == "title"
+               for v in findings)

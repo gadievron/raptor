@@ -48,7 +48,7 @@ def test_real_symbol_graph_roundtrip_and_retained_data_are_charged(language, sou
     restored = graph.FileCallGraph.from_dict(data)
     assert restored.to_dict() == data
     retained = _deep_size((restored.scopes, restored.definitions, restored.excluded_regions))
-    assert graph.estimate_call_graph_bytes(restored) >= retained
+    assert graph._estimate_call_graph_bytes(restored) >= retained
     assert restored.calls[0].scope_id == original.calls[0].scope_id
     assert restored.calls[0].start_byte == original.calls[0].start_byte
     assert restored.calls[0].lookup_mode == original.calls[0].lookup_mode
@@ -60,7 +60,7 @@ def test_go_unresolved_events_remain_charged_and_roundtrip():
     assert original.unresolved_calls and original.calls
     restored = graph.FileCallGraph.from_dict(json.loads(json.dumps(original.to_dict())))
     assert restored.to_dict() == original.to_dict()
-    assert graph.estimate_call_graph_bytes(restored) > graph.estimate_call_graph_bytes(graph.FileCallGraph())
+    assert graph._estimate_call_graph_bytes(restored) > graph._estimate_call_graph_bytes(graph.FileCallGraph())
     assert graph.INDIRECTION_UNRESOLVED_CALL in restored.indirection
 
 

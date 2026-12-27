@@ -506,7 +506,7 @@ class RenameExternalRunsTest(unittest.TestCase):
     def test_rename_repoints_external_pinned_run(self):
         from core.json import load_json, save_json
         from core.project import sessions
-        sessions.record_session("myapp", pid=os.getpid())
+        sessions._record_session("myapp", pid=os.getpid())
         ext = Path(self.tmpdir.name) / "elsewhere" / "scan_x"
         ext.mkdir(parents=True)
         save_json(ext / ".raptor-run.json", {

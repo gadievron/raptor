@@ -22,6 +22,7 @@ _SCRIPTS = {
 }
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 @pytest.mark.parametrize('language', ['python', 'php', 'python-bom'])
 def test_inventoried_script_caller_uses_captured_content(tmp_path, language):
     if language == 'php' and _ts_parser_for('php') is None:
@@ -89,3 +90,4 @@ def test_unknown_interpreter_does_not_acquire_a_definition_parser():
 def test_python_signature_does_not_promote_invalid_source(source):
     assert _definition_reason('caller.py', 'caller', 1, 2, source) == \
         'caller_definition_parser_unavailable'
+

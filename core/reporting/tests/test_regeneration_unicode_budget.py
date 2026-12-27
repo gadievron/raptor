@@ -5,7 +5,7 @@ import json
 import pytest
 
 from core.reporting.document import MAX_JSON_BYTES, ReportDocument, encode
-from core.reporting.writer import load_document, regenerate
+from core.reporting.writer import _load_document, regenerate
 
 
 def test_unicode_saved_document_refusal_preserves_prior_export(tmp_path):
@@ -22,7 +22,7 @@ def test_unicode_saved_document_refusal_preserves_prior_export(tmp_path):
     destination = tmp_path / "export.json"
     destination.write_bytes(b"previous export")
 
-    restored = load_document(source)
+    restored = _load_document(source)
     assert len(restored.metadata["payload"]) == count
     with pytest.raises(ValueError, match="Reporting JSON exceeds"):
         regenerate(source, destination, format="json")

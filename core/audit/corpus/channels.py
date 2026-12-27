@@ -60,7 +60,7 @@ def validate_channel_name(channel: str) -> str:
     return channel
 
 
-def list_channels(base: Path | None = None) -> list[str]:
+def _list_channels(base: Path | None = None) -> list[str]:
     """Sorted channel names under the channels dir ([] when absent).
 
     A directory whose name violates the channel charset is an error,
@@ -78,7 +78,7 @@ def list_channels(base: Path | None = None) -> list[str]:
     return names
 
 
-def channel_labels_dir(channel: str, base: Path | None = None) -> Path:
+def _channel_labels_dir(channel: str, base: Path | None = None) -> Path:
     """Path of one channel's micro-corpus dir (existence not implied)."""
     root = base if base is not None else CHANNELS_DIR
     return root / validate_channel_name(channel)
@@ -97,12 +97,12 @@ def load_channel_labels(
     field inherit the directory channel for grouping purposes only —
     the on-disk file is never rewritten.
     """
-    labels_dir = channel_labels_dir(channel, base)
+    labels_dir = _channel_labels_dir(channel, base)
     if not labels_dir.is_dir():
         # A malformed SIBLING dir must not mask this error with its
         # own — the listing is best-effort context here.
         try:
-            available: str = ", ".join(list_channels(base)) or "none"
+            available: str = ", ".join(_list_channels(base)) or "none"
         except ChannelCorpusError:
             available = "unlistable (malformed sibling channel dir)"
         msg = (

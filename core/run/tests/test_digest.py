@@ -7,7 +7,7 @@ import types
 from pathlib import Path
 
 from core.run.digest import (
-    last_activity_age_s,
+    _last_activity_age_s,
     read_run_digest,
     render_run_digest,
     render_run_status,
@@ -67,7 +67,7 @@ class TestReader:
         os.utime(tmp_path, (old, old))
         (tmp_path / "llm-telemetry.jsonl").write_text("",
                                                       encoding="utf-8")
-        age = last_activity_age_s(tmp_path)
+        age = _last_activity_age_s(tmp_path)
         assert age is not None and age < 60
 
     def test_telemetry_counters_and_live_spend(self, tmp_path):

@@ -51,7 +51,7 @@ def _envelope(
     clear (no base64, no datamark sentinels) while keeping the nonce
     envelope, tag-forgery neutralization, autofetch stripping, and
     slot discipline — the same opt-out ``core.audit._util
-    .envelope_prompt`` reserves for the security-extraction classes,
+    ._envelope_prompt`` reserves for the security-extraction classes,
     for the same measured reason (the extraction ask over an encoded
     payload is hard-refused; over plaintext it succeeds).
     """

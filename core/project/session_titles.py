@@ -71,7 +71,7 @@ def _legacy_state(directory: Path, name: str) -> dict | None:
     return value
 
 
-def title_request(state: dict, desired: str, current: str | None) -> tuple[dict, str | None]:
+def _title_request(state: dict, desired: str, current: str | None) -> tuple[dict, str | None]:
     """Pure transition, serialized by the caller; None means no custom title."""
     if (not isinstance(state, dict) or set(state) != set(_initial_state())
             or type(state['v']) is not int or state['v'] != 1
@@ -124,7 +124,7 @@ def request_title(directory: Path, frontend: str, session_id: str, desired: str,
             state = _legacy_state(legacy_directory, path.name)
         if state is None:
             state = _initial_state()
-        updated, requested = title_request(state, desired, current)
+        updated, requested = _title_request(state, desired, current)
         if updated != existing:
             save_json(path, updated, mode=0o600)
         return requested

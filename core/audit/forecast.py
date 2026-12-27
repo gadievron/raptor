@@ -455,7 +455,7 @@ def format_forecast_lines(fc: dict[str, Any]) -> list[str]:
     return lines
 
 
-def actual_phase_split(breakdown: dict[str, Any]) -> dict[str, Any]:
+def _actual_phase_split(breakdown: dict[str, Any]) -> dict[str, Any]:
     """Collapse a cost-breakdown.json document onto the forecast's
     three-phase model. Tolerates missing/extra phases and keys."""
     phases = breakdown.get("phases") if isinstance(breakdown, dict) else None
@@ -513,7 +513,7 @@ def save_forecast(out_dir: Path, fc: dict[str, Any],
     return path
 
 
-def load_forecast(out_dir: Path) -> dict[str, Any] | None:
+def _load_forecast(out_dir: Path) -> dict[str, Any] | None:
     """The run's persisted pre-spend forecast, or None."""
     path = Path(out_dir) / FORECAST_FILENAME
     if not path.is_file():
@@ -528,7 +528,7 @@ def load_forecast(out_dir: Path) -> dict[str, Any] | None:
     return doc if isinstance(doc, dict) else None
 
 
-def calibration_entry(
+def _calibration_entry(
     forecast: dict[str, Any],
     breakdown: dict[str, Any],
     *,
@@ -539,7 +539,7 @@ def calibration_entry(
     ``within_band`` and ``central_error_ratio`` make the calibration
     file directly greppable for drift without re-deriving anything.
     """
-    actual = actual_phase_split(breakdown)
+    actual = _actual_phase_split(breakdown)
     central = forecast.get("usd_central")
     total = actual["total_spend_usd"]
     ratio = None
@@ -568,7 +568,7 @@ def calibration_entry(
     }
 
 
-def append_calibration(path: Path, entry: dict[str, Any]) -> None:
+def _append_calibration(path: Path, entry: dict[str, Any]) -> None:
     """Append one calibration record (single-line JSON). Best-effort
     with a size cap so the artifact cannot grow without bound."""
     path = Path(path)
@@ -595,7 +595,7 @@ def record_run_calibration(out_dir: Path) -> dict[str, Any] | None:
     no ledger — never raises."""
     out_dir = Path(out_dir)
     try:
-        forecast = load_forecast(out_dir)
+        forecast = _load_forecast(out_dir)
         if (not forecast or forecast.get("outcome") == "forecast_only"
                 or forecast.get("usd_estimate_available") is False):
             return None
@@ -613,15 +613,15 @@ def record_run_calibration(out_dir: Path) -> dict[str, Any] | None:
         # out_dir ("." from inside the run dir) has name == "" — the
         # calibration record would carry no run attribution (see
         # resolved_run_id).
-        entry = calibration_entry(forecast, breakdown,
+        entry = _calibration_entry(forecast, breakdown,
                                   run_id=resolved_run_id(out_dir))
-        append_calibration(out_dir / CALIBRATION_FILENAME, entry)
+        _append_calibration(out_dir / CALIBRATION_FILENAME, entry)
         # Project-level accumulation, keyed off the same marker gap
         # computation uses for prior-verdict folding: the journal
         # index identifies a project directory.
         project_dir = out_dir.parent
         if (project_dir / INDEX_FILENAME).is_file():
-            append_calibration(project_dir / CALIBRATION_FILENAME, entry)
+            _append_calibration(project_dir / CALIBRATION_FILENAME, entry)
         return entry
     except Exception:  # noqa: BLE001 — completion tail must never fail a run
         logger.warning("forecast: calibration recording failed",

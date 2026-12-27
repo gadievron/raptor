@@ -129,29 +129,61 @@ _WORD_OPERATOR_RE = re.compile(
 _GROUPED_NAMES = re.compile(r'[ \t]*[A-Za-z_]\w*(?:[ \t]+[A-Za-z_]\w*)*[ \t]*')
 
 
-def _rewrite_word_operators(code: str) -> str:
+def _rewrite_word_operators(code: str, protected_spans=()) -> str:
+    # Guard context spans comments without changing raw match eligibility.
+    # Literal contents cannot supply parentheses or grouped type names.
+    masked_context = list(code)
+    for start, end, comment in protected_spans:
+        for index in range(start, end):
+            if code[index] not in '\r\n':
+                masked_context[index] = ' ' if comment else '~'
+    context = ''.join(masked_context)
+
     # A grouped name followed by an alias and unary +/- or a call is also
     # a possible C cast: `(Type) equals - 1` or `(Type) equals (1)`.
     # Preserve that ambiguity for the parser instead of inventing a
     # comparison with an operand named Type.
     opens = []
     matching_open = {}
-    for index, char in enumerate(code):
+    for index, char in enumerate(context):
         if char == '(':
             opens.append(index)
         elif char == ')' and opens:
             matching_open[index] = opens.pop()
 
+    last_actual_rewrite = -1
+    protected_index = 0
+
     def replace(match: re.Match[str]) -> str:
-        left = match.start() - 1
+        nonlocal last_actual_rewrite, protected_index
+        # Include both immediate operand characters, just as a code-piece
+        # match must have its lookbehind and lookahead inside that piece.
+        first = match.start() - 1
+        after = match.end() + 1
+        while (
+            protected_index < len(protected_spans)
+            and protected_spans[protected_index][1] <= first
+        ):
+            protected_index += 1
+        if (
+            protected_index < len(protected_spans)
+            and protected_spans[protected_index][0] < after
+        ):
+            return match.group()
+        left = first
         if code[left] == ')' and code[match.end()] in '+-(':
             opening = matching_open.get(left)
-            if opening is not None and _GROUPED_NAMES.fullmatch(code, opening + 1, left):
+            if (
+                opening is not None
+                and _GROUPED_NAMES.fullmatch(context, opening + 1, left)
+                and not (opening < last_actual_rewrite < left)
+            ):
                 before = opening - 1
-                while before >= 0 and code[before] in ' \t':
+                while before >= 0 and context[before] in ' \t':
                     before -= 1
-                if before < 0 or not (code[before].isalnum() or code[before] in '_)]'):
+                if before < 0 or not (context[before].isalnum() or context[before] in '_)]'):
                     return match.group()
+        last_actual_rewrite = match.start()
         return ' ' + _WORD_OPERATORS[match.group(1).casefold()] + ' '
 
     return _WORD_OPERATOR_RE.sub(replace, code)
@@ -195,16 +227,28 @@ def canonicalise(text: str) -> str:
         if code and not code.isspace():
             for pat, repl in _REWRITES:
                 code = pat.sub(repl, code)
-            code = _rewrite_word_operators(code)
         return _WHITESPACE_RUN.sub(' ', code)
 
     # Keep literals and comments byte-for-byte. Their punctuation and
     # English text do not belong to the condition grammar.
     pieces = []
+    protected_spans = []
     start = 0
+    offset = 0
     for span in non_code_spans(out):
-        pieces.append(rewrite_code(out[start:span.start]))
-        pieces.append(out[span.start:span.end])
+        code = rewrite_code(out[start:span.start])
+        if start == 0:
+            code = code.lstrip()
+        pieces.append(code)
+        offset += len(code)
+        opaque = out[span.start:span.end]
+        pieces.append(opaque)
+        protected_spans.append((offset, offset + len(opaque), span.comment))
+        offset += len(opaque)
         start = span.end
-    pieces.append(rewrite_code(out[start:]))
-    return ''.join(pieces).strip()
+    # Trim only outer code, stopping at either protected boundary.
+    tail = rewrite_code(out[start:]).rstrip()
+    if start == 0:
+        tail = tail.lstrip()
+    pieces.append(tail)
+    return _rewrite_word_operators(''.join(pieces), protected_spans)

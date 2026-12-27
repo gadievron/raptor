@@ -33,6 +33,7 @@ import stat as _stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from core.security._journal_refusal import JournalProtectionRefused
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ def _audit_log_shard_name(n: int) -> str:
     return f".audit-log.{n:03d}.jsonl"
 
 
-def audit_log_paths(out_dir: Path) -> list[Path]:
+def audit_log_paths(out_dir: Path, *, _losses=None) -> list[Path]:
     """The audit log's contiguous shard set, in append order.
 
     Mirrors ``core.coverage.journal.journal_shard_paths``: always
@@ -167,16 +168,19 @@ def audit_log_paths(out_dir: Path) -> list[Path]:
     while n <= _AUDIT_LOG_MAX_SHARDS:
         p = out_dir / _audit_log_shard_name(n)
         try:
-            if not p.exists():
-                break
+            os.lstat(p)
+        except FileNotFoundError:
+            break
         except OSError:
+            if _losses is not None:
+                _losses["shard_discovery_failed"] = _losses.get("shard_discovery_failed", 0) + 1
             break
         paths.append(p)
         n += 1
     return paths
 
 
-def _audit_log_orphan_names(out_dir: Path, known: int) -> list[str]:
+def _audit_log_orphan_names(out_dir: Path, known: int, *, _losses=None) -> list[str]:
     """Numbered shard files BEYOND the contiguous set — evidence that
     an interior shard was deleted (rows silently invisible), so the
     load must disclose incompleteness rather than pretend the
@@ -185,6 +189,8 @@ def _audit_log_orphan_names(out_dir: Path, known: int) -> list[str]:
     try:
         candidates = sorted(p.name for p in Path(out_dir).iterdir())
     except OSError:
+        if _losses is not None:
+            _losses["directory_discovery_failed"] = _losses.get("directory_discovery_failed", 0) + 1
         return names
     for name in candidates:
         m = _AUDIT_LOG_SHARD_RE.match(name)
@@ -239,11 +245,10 @@ def audit_log_append_path(out_dir: Path) -> Path:
 class AuditLogDisclosure:
     """What the loader could NOT give its caller, made visible.
 
-    ``complete`` is True only when every on-disk trail byte was
-    parsed. Consumers that suppress work based on row PRESENCE (the
-    resume workqueue filter) should warn on an incomplete load: the
-    missing rows fail toward re-review (safe, expensive), never
-    toward a wrong verdict.
+    ``complete`` reports no observed omissions under admitted intake and
+    discovery, never undeleted/ordered/full history or a current-epoch proof.
+    Presence-only consumers may continue with observed rows and a warning;
+    absence-dependent consumers must refuse known intake or filter loss.
     """
 
     complete: bool = True
@@ -266,6 +271,7 @@ class AuditLogDisclosure:
     #: always counts. Either way the survivors must not masquerade as
     #: the whole trail.
     missing_shards: tuple[str, ...] = ()
+    parse_loss_counts: tuple[tuple[str, int], ...] = ()
 
     @property
     def reason(self) -> str:
@@ -274,6 +280,9 @@ class AuditLogDisclosure:
         if self.complete:
             return ""
         bits: list[str] = []
+        if self.parse_loss_counts:
+            bits.append("observed parser/intake loss: " + ", ".join(
+                f"{name}={count}" for name, count in self.parse_loss_counts))
         if self.tail_read_shards:
             bits.append(
                 "over-budget shard(s) read as bounded newest tail: "
@@ -293,9 +302,7 @@ class AuditLogDisclosure:
         return "; ".join(bits)
 
 
-def load_audit_log_disclosed(
-    out_dir: Path,
-) -> tuple[list[dict[str, Any]], AuditLogDisclosure]:
+def load_audit_log_disclosed(out_dir: Path, *, original_record_out=None) -> tuple[list[dict[str, Any]], AuditLogDisclosure]:
     """Load the audit event log's contiguous shard set, disclosing
     anything the budgets kept out.
 
@@ -305,25 +312,35 @@ def load_audit_log_disclosed(
     consumer read [] for the rest of the run) degrades to a bounded
     NEWEST-tail read of that shard, loudly, with the loss recorded in
     the returned :class:`AuditLogDisclosure`. Rows keep append order
-    across shards, so last-row-per-key consumers see the true last
-    row either way.
+    across observed shards. This is not a complete-history, deletion/order
+    or latest-at-append proof; absence-sensitive gates must inspect loss.
     """
-    from core.json import load_jsonl
+    from core.json.jsonl import load_jsonl_disclosed
     from core.source.streams import owned_fd
 
+    if original_record_out is not None:
+        from core.coverage import journal_mac
+        from core.audit._record_input import _original_input_owner
+        owner, _scope = _original_input_owner(original_record_out)
+        if journal_mac.require_existing_key_verification(out_dir=out_dir) is not owner:
+            raise journal_mac.mac_key.ExistingKeyRefused("original audit read association changed")
     rows: list[dict[str, Any]] = []
+    parse_losses: dict[str, int] = {}
     total_bytes = 0
     tail_read: list[str] = []
     row_capped: list[str] = []
-    paths = audit_log_paths(out_dir)
+    paths = audit_log_paths(out_dir, _losses=parse_losses)
     shards_read = 0
     absent: list[str] = []
     unreadable: list[str] = []
     for p in paths:
         try:
             st = os.lstat(p)
-        except OSError:
+        except FileNotFoundError:
             absent.append(p.name)
+            continue
+        except OSError:
+            unreadable.append(p.name)
             continue
         # Present-but-unreadable is a different loss class from
         # absent: an entry EXISTS at a contiguous shard name and its
@@ -336,14 +353,19 @@ def load_audit_log_disclosed(
         if not _stat.S_ISREG(st.st_mode):
             unreadable.append(p.name)
             continue
-        try:
-            from core.atomic_fs import open_hardened_read
-            probe_fd = open_hardened_read(p)
-        except OSError:
-            unreadable.append(p.name)
-            continue
-        with owned_fd(probe_fd, close_fd=os.close):
-            size = os.fstat(probe_fd).st_size
+        if original_record_out is None:
+            try:
+                from core.atomic_fs import open_hardened_read
+                probe_fd = open_hardened_read(p)
+            except OSError:
+                unreadable.append(p.name)
+                continue
+            with owned_fd(probe_fd, close_fd=os.close):
+                size = os.fstat(probe_fd).st_size
+        else:
+            # Diagnostic size only. Actual parser takes its budget from the
+            # SAME admitted opened FD; no unregistered probe/reopen in strict.
+            size = st.st_size
         shards_read += 1
         total_bytes += size
         if size > _AUDIT_LOG_MAX_BYTES:
@@ -352,21 +374,26 @@ def load_audit_log_disclosed(
         # input that carries suppression authority — same intake rule
         # as the journal's per-shard caps. oversize_tail: an
         # over-budget shard degrades to its newest tail instead of
-        # [] (nothing suppresses for the unread span — over-review).
-        shard_rows = load_jsonl(
+        # []; lost head rows are disclosed for absence-sensitive consumers.
+        original_options = ({} if original_record_out is None else
+                            {"original_record_out": original_record_out})
+        shard_rows, intake = load_jsonl_disclosed(
             p,
             max_total_bytes=_AUDIT_LOG_MAX_BYTES,
             max_line_bytes=_AUDIT_LOG_MAX_LINE_BYTES,
             oversize_tail=True,
             max_records=_AUDIT_LOG_MAX_ROWS_PER_SHARD,
+            **original_options,
         )
+        for reason, count in intake.loss_counts:
+            parse_losses[reason] = parse_losses.get(reason, 0) + count
         if len(shard_rows) >= _AUDIT_LOG_MAX_ROWS_PER_SHARD:
             # At-bound is indistinguishable from over-bound from out
             # here; flagging the exact-full shard too errs toward
             # disclosure (over-review direction).
             row_capped.append(p.name)
         rows.extend(shard_rows)
-    orphans = _audit_log_orphan_names(out_dir, len(paths))
+    orphans = _audit_log_orphan_names(out_dir, len(paths), _losses=parse_losses)
     # An ABSENT shard counts as loss only when some LATER shard was
     # read: the empty dir (no trail yet) reads shard 1 as absent too,
     # and that must stay a complete-empty load. shard 1 absent with
@@ -375,13 +402,14 @@ def load_audit_log_disclosed(
     lost = set(unreadable) | (set(absent) if shards_read else set())
     missing = tuple(p.name for p in paths if p.name in lost)
     disclosure = AuditLogDisclosure(
-        complete=not (tail_read or row_capped or orphans or missing),
+        complete=not (tail_read or row_capped or orphans or missing or parse_losses),
         total_bytes=total_bytes,
         shards=shards_read,
         tail_read_shards=tuple(tail_read),
         row_capped_shards=tuple(row_capped),
         orphan_shards=tuple(orphans),
         missing_shards=missing,
+        parse_loss_counts=tuple(sorted(parse_losses.items())),
     )
     if not disclosure.complete:
         logger.warning(
@@ -429,64 +457,13 @@ def load_audit_log(out_dir: Path) -> list[dict[str, Any]]:
 
 
 def load_verified_audit_log(out_dir: Path) -> list[dict[str, Any]]:
-    """Rows of the audit event log whose run-bound integrity token
-    verifies — the loader for AUTHORITY-bearing consumers.
-
-    The log lives in the target-writable run dir; any consumer whose
-    read SUPPRESSES work or relaxes a gate (resume dedup, fail_open
-    census-site deferral, the end-of-run re-log join, cmd_record's
-    mechanical gates) must judge only rows this install minted for
-    THIS run directory, or a planted row steers the decision
-    (``core.coverage.journal_mac``, audit-log domain, run-bound).
-    Unstamped (pre-MAC legacy or forged), tampered, and cross-run-
-    replayed rows are dropped here and thereby fail toward
-    NOT-suppressing — the same tolerant-reader compromise as the
-    journal's unstamped tier. Telemetry consumers (strategy stats,
-    critique, gate-engagement summaries) keep reading
-    :func:`load_audit_log` directly: dropped rows keep their
-    telemetry value, they just never carry authority. The consumer
-    census test pins which readers sit on which side.
-    """
-    from core.coverage import journal_mac
-    binding = journal_mac.audit_log_run_binding(out_dir)
-    verified: list[dict[str, Any]] = []
-    dropped = 0
-    rows, disclosure = load_audit_log_disclosed(out_dir)
-    if not disclosure.complete:
-        # Fail-closed stays per-row (unverifiable rows drop below);
-        # incompleteness only SHRINKS the set — every absent row
-        # fails toward NOT suppressing / NOT relaxing, so a partial
-        # trail cannot grant anything. But authority consumers must
-        # hear about it: their decisions now rest on the newest tail
-        # of the trail only.
-        logger.warning(
-            "audit log: authority-bearing read at %s is operating on "
-            "an INCOMPLETE trail (%s) — absent rows grant nothing "
-            "(affected work re-reviews); rotate the trail to restore "
-            "the full record", out_dir, disclosure.reason,
-        )
-    for row in rows:
-        if not isinstance(row, dict):
-            dropped += 1
-            continue
-        if journal_mac.verify_audit_log_row(
-            row, row.get(journal_mac.TOKEN_KEY), binding,
-        ):
-            verified.append(row)
-        else:
-            dropped += 1
-    if dropped:
-        logger.warning(
-            "audit log: %d row(s) without a verifying integrity token "
-            "excluded from an authority-bearing read (telemetry "
-            "consumers still see them; affected functions/sites "
-            "re-review)", dropped,
-        )
+    """Compatibility per-row view; absence is not proof of no prior record."""
+    verified, _disclosure, _dropped = _load_verified_audit_log_disclosed(out_dir)
     return verified
 
 
 def stamp_audit_log_row(
-    entry: dict[str, Any], out_dir: Path,
+    entry: dict[str, Any], out_dir: Path, *, expected_data_home: Path | None = None,
 ) -> dict[str, Any]:
     """The entry with its integrity token minted (a copy).
 
@@ -503,14 +480,49 @@ def stamp_audit_log_row(
     stamped = {
         k: v for k, v in entry.items() if k != journal_mac.TOKEN_KEY
     }
-    token = journal_mac.mint_audit_log_row(
+    token = (journal_mac.mint_audit_log_row(
         stamped, journal_mac.audit_log_run_binding(out_dir))
+        if expected_data_home is None else journal_mac.mint_audit_log_row(
+            stamped, journal_mac.audit_log_run_binding(out_dir),
+            expected_data_home=expected_data_home))
     if token:
         stamped[journal_mac.TOKEN_KEY] = token
     return stamped
 
 
-def append_audit_log(out_dir: Path, entry: dict[str, Any]) -> None:
+def append_audit_log(out_dir: Path, entry: dict[str, Any], *,
+                     expected_data_home: Path | None = None) -> None:
+    """Append an entry to the audit event log.
+
+    Uses the shared ``core.json.jsonl`` byte writer so the trail gets the
+    same O_APPEND line-atomicity and O_NOFOLLOW symlink refusal as
+    every other JSONL trail writer, and stamped with the audit-log
+    integrity token (see :func:`stamp_audit_log_row`) — the row
+    lands on disk with the ``integrity`` key appended and otherwise
+    byte-identical to *entry* (compact separators).
+
+    The append target is shard-resolved (:func:`audit_log_append_path`):
+    once the active shard crosses the roll threshold, appends move to
+    the next numbered sibling, keeping every shard under the reader's
+    per-shard budget. The integrity stamp is per-row and run-bound —
+    it does not bind the row to a file name — so rows verify
+    unchanged whichever shard they land in.
+    """
+    if expected_data_home is None:
+        return _append_audit_log_body(out_dir, entry)
+    from core.security._journal_refusal import original_journal_protection_check
+    from core.startup._journal_initial_origin import require_initial_journal_origin
+    from core.security.mac_key import _original_normal_custody, _original_parent_data_exclusion
+    # Genuine association precedes config metadata, mkdir, material and every
+    # artifact lock. No returned observation owns this lexical lifetime.
+    with original_journal_protection_check():
+        require_initial_journal_origin(expected_data_home)
+        with _original_normal_custody(), _original_parent_data_exclusion():
+            return _append_audit_log_body(out_dir, entry, expected_data_home=expected_data_home)
+
+
+def _append_audit_log_body(out_dir: Path, entry: dict[str, Any], *,
+                     expected_data_home: Path | None = None) -> None:
     """Append an entry to the audit event log.
 
     Uses the shared ``core.json.jsonl`` byte writer so the trail gets the
@@ -529,8 +541,16 @@ def append_audit_log(out_dir: Path, entry: dict[str, Any]) -> None:
     """
     import json
 
+    from core.security._private_key_store import require_original_artifact_directory
+    require_original_artifact_directory(out_dir)
+
     from core.json.jsonl import _append_jsonl_bytes
-    stamped = stamp_audit_log_row(entry, out_dir)
+    stamped = (stamp_audit_log_row(entry, out_dir) if expected_data_home is None else
+               stamp_audit_log_row(entry, out_dir, expected_data_home=expected_data_home))
+    original_destination = None
+    if expected_data_home is not None:
+        from core.security._journal_writer_destination import prepare_original_writer_destination
+        original_destination = prepare_original_writer_destination(expected_data_home)
     # Write/read parity for the per-line budget: the reader skips a
     # line over _AUDIT_LOG_MAX_LINE_BYTES as malformed, so a row that
     # big is invisible to every consumer from the moment it lands.
@@ -551,7 +571,12 @@ def append_audit_log(out_dir: Path, entry: dict[str, Any]) -> None:
             "will skip it. Trim the row's payload at the call site.",
             out_dir, line_bytes, _AUDIT_LOG_MAX_LINE_BYTES,
         )
-    _append_jsonl_bytes(audit_log_append_path(out_dir), line)
+    if original_destination is None:
+        _append_jsonl_bytes(audit_log_append_path(out_dir), line)
+    else:
+        _append_jsonl_bytes(
+            audit_log_append_path(out_dir), line,
+            _original_destination=original_destination)
 
 
 def _compute_hash(
@@ -559,15 +584,36 @@ def _compute_hash(
     file_path: str,
     line_start: int,
     line_end: int | None,
+    *, expected_data_home: Path | None = None, out_dir: Path | None = None,
 ) -> str | None:
     """Compute source hash for staleness detection.
 
-    Returns None if the source file is missing or hashing failed —
-    callers treat a missing hash as ``source_hash=""`` on journal
-    entries, which effectively disables staleness checks for that
-    function (safe over-review, not silent miss).
+    The legacy unowned branch returns None for missing or failed input.
+    Strict selected-root input instead propagates custody, decoding, size,
+    read and retirement failures; none become a missing hash or success.
+    Its complete bounded text is hashed only after reader retirement.
+    Neither branch proves complete history or current epoch at append.
     """
     full_path = target_path / file_path
+    if expected_data_home is not None:
+        # Strict custody/input faults must never enter the legacy best-effort
+        # catch below. Hash only text from the same admitted opened object.
+        from core.coverage import journal_mac
+        from core.security.mac_key import ExistingKeyRefused
+        from core.audit._record_input import read_original_record_text
+        from core.staleness import hash_spans_text
+        from .context import fallback_span_end
+        if out_dir is None:
+            raise ExistingKeyRefused("strict source hash requires original run binding")
+        if journal_mac._verification_context_if_present() is not None:
+            raise ExistingKeyRefused("strict source hash requires its own reader scope")
+        with journal_mac.existing_key_verification(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+            require_material_custody=True,
+        ):
+            text = read_original_record_text(full_path, out_dir=out_dir)
+        end = fallback_span_end(line_start, line_end)
+        return hash_spans_text(text, [(line_start, end)])[0]
     if not full_path.exists():
         return None
 
@@ -586,6 +632,7 @@ def _compute_hash(
     except Exception:  # noqa: BLE001 — best-effort: missing hash only widens review
         logger.debug("hash computation failed for %s:%d", file_path, line_start)
         return None
+
 
 def binary_item_hash(file_entry: dict, item: dict) -> str | None:
     """Staleness anchor for a binary checklist item.
@@ -633,9 +680,31 @@ def _as_int(value: Any) -> int | None:
 
 def binary_source_hash(
     out_dir: Path, file_path: str, function_name: str,
+    *, expected_data_home: Path | None = None,
 ) -> str | None:
     """Write-time twin of :func:`binary_item_hash` — resolves the
     item from the run's checklist."""
+    if expected_data_home is not None:
+        from core.coverage import journal_mac
+        from core.security.mac_key import ExistingKeyRefused
+        from core.inventory import read_checklist
+        if journal_mac._verification_context_if_present() is not None:
+            raise ExistingKeyRefused("strict binary hash requires its own reader scope")
+        with journal_mac.existing_key_verification(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+            require_material_custody=True,
+        ):
+            cl = read_checklist(out_dir, original_record_out=out_dir)
+        # The original digest/addr/size classifier runs only after all input
+        # descriptors and owning reader resources have retired.
+        for fe in (cl or {}).get("files", []):
+            if fe.get("path") != file_path:
+                continue
+            items = fe.get("items", fe.get("functions", [])) or []
+            for item in items:
+                if item.get("name") == function_name:
+                    return binary_item_hash(fe, item)
+        return None
     try:
         from pathlib import Path as _Path
 
@@ -654,3 +723,100 @@ def binary_source_hash(
             file_path, function_name, exc_info=True,
         )
     return None
+
+
+
+
+def _load_verified_audit_log_disclosed(out_dir: Path, *, original_record_out=None):
+    """Rows of the audit event log whose run-bound integrity token
+    verifies — the loader for AUTHORITY-bearing consumers.
+
+    The log lives in the target-writable run dir; any consumer whose
+    read SUPPRESSES work or relaxes a gate (resume dedup, fail_open
+    census-site deferral, the end-of-run re-log join, cmd_record's
+    mechanical gates) must judge only rows this install minted for
+    THIS run directory, or a planted row steers the decision
+    (``core.coverage.journal_mac``, audit-log domain, run-bound).
+    Unstamped (pre-MAC legacy or forged), tampered, and cross-run-
+    replayed rows are dropped here and thereby fail toward
+    NOT-suppressing — the same tolerant-reader compromise as the
+    journal's unstamped tier. Telemetry consumers (strategy stats,
+    critique, gate-engagement summaries) keep reading
+    :func:`load_audit_log` directly: dropped rows keep their
+    telemetry value, they just never carry authority. The consumer
+    census test pins which readers sit on which side.
+    """
+    from core.coverage import journal_mac
+    binding = journal_mac.audit_log_run_binding(out_dir)
+    verified: list[dict[str, Any]] = []
+    dropped = 0
+    rows, disclosure = (load_audit_log_disclosed(out_dir) if original_record_out is None else
+                        load_audit_log_disclosed(out_dir, original_record_out=original_record_out))
+    if not disclosure.complete:
+        # Per-row authenticity does not make absence authoritative. G3 is
+        # non-monotone under missing records; strict record intake below
+        # refuses known loss. Compatibility presence consumers retain rows.
+        logger.warning(
+            "audit log: authority-bearing read at %s is operating on "
+            "an INCOMPLETE trail (%s); absence cannot establish complete "
+            "history or a no-prior-record gate", out_dir, disclosure.reason,
+        )
+    for row in rows:
+        if not isinstance(row, dict):
+            dropped += 1
+            continue
+        if journal_mac.verify_audit_log_row(
+            row, row.get(journal_mac.TOKEN_KEY), binding,
+        ):
+            verified.append(row)
+        else:
+            dropped += 1
+    if dropped:
+        logger.warning(
+            "audit log: %d row(s) without a verifying integrity token "
+            "excluded from an authority-bearing read (telemetry "
+            "consumers still see them; affected functions/sites "
+            "re-review)", dropped,
+        )
+    return verified, disclosure, dropped
+
+
+class AuditLogGateInputRefused(JournalProtectionRefused):
+    """Known input loss cannot justify absence-dependent original gates."""
+
+
+def load_existing_record_intake(
+    out_dir: Path, *, expected_data_home: Path, body_file=None, hypothesis_file=None,
+):
+    """File intake and authenticated rows under one original reader scope.
+
+    No known loss does NOT attest undeleted, ordered history. This API only
+    prevents parser/filter/budget losses from masquerading as complete input.
+    Security acceptance of observable-list G3 remains a separate condition.
+    """
+    from core.coverage import journal_mac
+    from core.security.mac_key import ExistingKeyRefused
+
+    from core.audit._record_input import RecordInputRefused, read_original_record_text
+
+    if body_file == "-" or hypothesis_file == "-":
+        raise RecordInputRefused("owning record does not accept stdin; provide a regular --body-file path")
+    if journal_mac._verification_context_if_present() is not None:
+        raise ExistingKeyRefused("record gate read requires its own verification scope")
+    with journal_mac.existing_key_verification(
+        expected_data_home=expected_data_home, out_dir=out_dir,
+        require_material_custody=True,
+    ):
+        body = (None if body_file is None else
+                read_original_record_text(body_file, out_dir=out_dir))
+        hypothesis = (None if hypothesis_file is None else
+                      read_original_record_text(hypothesis_file, out_dir=out_dir).strip())
+        verified, disclosure, dropped = _load_verified_audit_log_disclosed(
+            out_dir, original_record_out=out_dir)
+        if not disclosure.complete or dropped:
+            raise AuditLogGateInputRefused(
+                "record gate input has known loss; preserve and inspect the original trail",
+            )
+    return body, hypothesis, verified
+
+

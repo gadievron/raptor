@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from itertools import chain
 from typing import Any
 
-from ._util import safe_joern_name_lenient as _safe_name
+from ._util import _safe_joern_name_lenient as _safe_name
 
 logger = logging.getLogger(__name__)
 

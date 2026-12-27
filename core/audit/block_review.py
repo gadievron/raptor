@@ -84,7 +84,7 @@ class BlockReviewPlan:
     source_lines: list[str] = field(default_factory=list)
 
 
-def compute_cyclomatic_complexity(cfg) -> int:
+def _compute_cyclomatic_complexity(cfg) -> int:
     """Compute cyclomatic complexity from a CFG.
 
     CC = edges - nodes + 2 (for a single connected component).
@@ -137,7 +137,7 @@ def _get_sanitizer_callables(cwe: str, language: str) -> frozenset[str]:
         return frozenset()
 
 
-def analyze_complexity(
+def _analyze_complexity(
     cfg,
     *,
     taint_approx=None,
@@ -153,7 +153,7 @@ def analyze_complexity(
         Used to count taint-relevant branches and paths to sinks.
     """
     nodes = list(cfg.nodes())
-    cc = compute_cyclomatic_complexity(cfg)
+    cc = _compute_cyclomatic_complexity(cfg)
 
     dangerous = _get_dangerous_targets()
 
@@ -284,7 +284,7 @@ def build_block_review_plan(
     language
         "python", "c", "cpp" — for sanitizer catalog lookup.
     """
-    profile = analyze_complexity(cfg, taint_approx=taint_approx)
+    profile = _analyze_complexity(cfg, taint_approx=taint_approx)
     if not profile.needs_block_review:
         return None
 

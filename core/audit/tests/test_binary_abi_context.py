@@ -94,6 +94,7 @@ def test_universal_image_keeps_platform_unknown_without_selecting_a_slice(tmp_pa
     assert result['contradicted_fields'] == []
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_pipeline_records_each_binary_assumption_before_dispatch(tmp_path, monkeypatch):
     from core.audit import pipeline, llm_review, orchestrator
     from core.audit.record import load_verified_audit_log

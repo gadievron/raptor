@@ -261,7 +261,7 @@ def _node(row):
 
 
 @pytest.mark.parametrize("index", [
-    pytest.param(index, id=row["file"] + ":" + str(row["line"]), marks=pytest.mark.skipif(
+    pytest.param(index, id=f"{row['file']}:{row['line']}", marks=pytest.mark.skipif(
         sys.platform != "linux" and "landlock_probe" in row["file"], reason="Linux Landlock probe namespace contracts",
     ))
     for index, row in enumerate(_SITES)
@@ -382,7 +382,7 @@ def test_startup_local_import_shares_owned_capture_and_cache(tmp_path, borrowed)
             scope.setattr(native.toolprobe.subprocess, "run", capture)
             assert native.startup._cached_cli_version("fixture-tool") == "1.2.3"
             assert calls == [[str(binary), "--version"]]
-            native.toolprobe.reset_probe_cache()
+            native.toolprobe._reset_probe_cache()
             assert cache == before_cache
             for module, before in snapshots:
                 _namespace(module, before)

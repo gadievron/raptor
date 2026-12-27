@@ -10,7 +10,7 @@ from core.inventory.call_graph import (
     FileCallGraph,
     _ts_tree,
     build_reverse_edges,
-    estimate_call_graph_bytes,
+    _estimate_call_graph_bytes,
     extract_call_graph_go,
 )
 from core.testing.reachability_state import isolated_reachability_caches
@@ -119,7 +119,7 @@ def test_real_json_roundtrip_keeps_events_counts_and_absence_uncertainty():
     result = function_called(inv, "unseen.Target")
     assert result.verdict == Verdict.UNCERTAIN and not result.evidence
     assert entry_reachability(inv, InternalFunction("owned.go", "hidden", 9)) == "uncertain"
-    assert estimate_call_graph_bytes(restored) > estimate_call_graph_bytes(FileCallGraph())
+    assert _estimate_call_graph_bytes(restored) > _estimate_call_graph_bytes(FileCallGraph())
 
 
 def test_dynamic_unresolved_call_blocks_absence_without_fabricated_parse_error():

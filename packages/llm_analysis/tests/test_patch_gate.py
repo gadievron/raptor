@@ -715,7 +715,7 @@ class TestAgentPatchPathE2E:
 class TestReportSurface:
 
     def test_patch_gate_line_rendered_and_sanitised(self):
-        from core.reporting.findings import build_finding_detail
+        from core.reporting.findings import _build_finding_detail
         finding = {
             "rule_id": "cpp/unbounded-write",
             "file_path": "vuln.c",
@@ -729,12 +729,12 @@ class TestReportSurface:
                 "reliable": True,
             },
         }
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         assert "Patch gate:" in section.content
         assert "detector: silenced" in section.content
 
     def test_unreliable_gate_flagged_in_report(self):
-        from core.reporting.findings import build_finding_detail
+        from core.reporting.findings import _build_finding_detail
         finding = {
             "rule_id": "r",
             "file_path": "vuln.c",
@@ -746,7 +746,7 @@ class TestReportSurface:
                 "reliable": False,
             },
         }
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         assert "unreliable" in section.content
 
 

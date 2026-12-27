@@ -11,7 +11,7 @@ from core.testing.module_state import isolated_module_state
 
 @pytest.fixture(params=['stdlib', 'native'])
 def backend(request):
-    native = None if request.param == 'stdlib' else pytest.importorskip('orjson')
+    native = None if request.param == 'stdlib' else pytest.importorskip('meteorjson')
     with isolated_module_state(utils, {'_orjson': native}):
         yield
 

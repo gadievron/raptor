@@ -341,7 +341,7 @@ def write_summary(summary: OperatorSummary, output_dir: Path) -> None:
     write_bytes_atomically(output_dir / "summary.md", render_operator_summary(summary, markdown=True).encode(), root=output_dir)
 
 
-def load_document(path: Path) -> ReportDocument:
+def _load_document(path: Path) -> ReportDocument:
     if Path(path).is_dir():
         return load_committed_report(Path(path))[1]
     try:
@@ -428,7 +428,7 @@ def regenerate(document_path: Path, destination: Path, *, format: str = "markdow
         captured_context, document, _ = load_committed_report(Path(document_path))
         artifacts = [*captured_context.artifacts, *document.extensions.get("raptor.artifacts", [])]
     else:
-        document = load_document(document_path)
+        document = _load_document(document_path)
         artifacts = document.extensions.get("raptor.artifacts", [])
     result = render_document(document, format)
     if Path(document_path).resolve() == Path(destination).resolve():

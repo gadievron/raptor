@@ -17,6 +17,7 @@ import pytest
 
 from core.coverage import journal_mac
 from core.coverage.journal import is_function_grade, load_entries
+from core.testing.key_metadata import _owned_test_key_metadata
 from packages.llm_analysis.journal_emit import (
     build_journal_body,
     derive_verdict,
@@ -169,35 +170,37 @@ class TestRunAttribution:
         # Fresh per-test key dir: the receipt assertion below must not
         # depend on (or touch) the developer's real journal-MAC key.
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        target = _target(tmp_path)
-        out = tmp_path / "agentic_run"
-        out.mkdir()
-        monkeypatch.chdir(out)
+        with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+            target = _target(tmp_path)
+            out = tmp_path / "agentic_run"
+            out.mkdir()
+            monkeypatch.chdir(out)
 
-        emitted = journal_orchestrated_results(
-            Path("."), target, [_result()], checklist=_checklist(target),
-        )
+            emitted = journal_orchestrated_results(
+                Path("."), target, [_result()], checklist=_checklist(target),
+            )
 
-        assert emitted == 1
-        entries = load_entries(out, fresh=True)
-        assert len(entries) == 1
-        entry = entries[0]
-        assert entry.run_id == "agentic_run"
-        # Receipt-bearing: the attribution rides under the row MAC, so
-        # whatever run_id lands here is sealed into the durable record.
-        assert journal_mac.entry_provenance(entry) == journal_mac.ROW_VERIFIED
+            assert emitted == 1
+            entries = load_entries(out, fresh=True)
+            assert len(entries) == 1
+            entry = entries[0]
+            assert entry.run_id == "agentic_run"
+            # Receipt-bearing: the attribution rides under the row MAC, so
+            # whatever run_id lands here is sealed into the durable record.
+            assert journal_mac.entry_provenance(entry) == journal_mac.ROW_VERIFIED
 
     def test_absolute_out_dir_stamp_is_the_basename(
             self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         # Differential pin: lifecycle callers pass absolute run dirs,
         # and there the stamp stays exactly the pre-existing basename.
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        target = _target(tmp_path)
-        out = tmp_path / "agentic_run"
-        out.mkdir()
-        assert journal_orchestrated_results(
-            out, target, [_result()], checklist=_checklist(target)) == 1
-        assert load_entries(out, fresh=True)[0].run_id == "agentic_run"
+        with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+            target = _target(tmp_path)
+            out = tmp_path / "agentic_run"
+            out.mkdir()
+            assert journal_orchestrated_results(
+                out, target, [_result()], checklist=_checklist(target)) == 1
+            assert load_entries(out, fresh=True)[0].run_id == "agentic_run"
 
 
 class TestVerdictAndBodyHelpers:

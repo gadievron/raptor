@@ -6,10 +6,22 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from core.orchestration.agentic_passes import (
     ReachabilityPrepassResult,
     run_reachability_prepass,
 )
+
+
+@pytest.fixture
+def _owned_prepass_key_metadata(_isolated_mac_keys):
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"])):
+        yield
 
 
 def _project(tmp_path: Path, files: dict) -> Path:
@@ -41,6 +53,7 @@ def _write_checklist(out_dir: Path, files_funcs: dict) -> Path:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_runs_unconditionally_marks_dead_function(tmp_path):
     """Prepass fires regardless of whether --understand is set,
     marking dead-code functions priority=low."""
@@ -87,6 +100,7 @@ def test_skipped_when_checklist_missing(tmp_path):
     assert result.skipped_reason == "agentic checklist not yet built"
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_inventory_returned_for_downstream_use(tmp_path):
     """The inventory built by the prepass is returned so the
     agentic launcher can thread it to /validate / codeql / etc.
@@ -107,6 +121,7 @@ def test_inventory_returned_for_downstream_use(tmp_path):
     assert "src/x.py" in paths
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_no_marks_when_all_functions_alive(tmp_path):
     """All functions are reachable from project source →
     marked_count = 0, prepass ran successfully."""
@@ -131,6 +146,7 @@ def test_no_marks_when_all_functions_alive(tmp_path):
     assert result.marked_count == 0
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_handles_malformed_checklist(tmp_path):
     """Checklist.json present but corrupt → ran=False with a
     diagnostic skipped_reason."""
@@ -149,6 +165,7 @@ def test_handles_malformed_checklist(tmp_path):
         assert result.skipped_reason
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_enrichment_failure_reports_not_ran(tmp_path, monkeypatch):
     """An enrichment crash must honour the documented contract —
     ran=False with a non-None skipped_reason (pre-fix it claimed
@@ -173,6 +190,7 @@ def test_enrichment_failure_reports_not_ran(tmp_path, monkeypatch):
     assert result.inventory is not None
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_duration_recorded(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): pass\n"})
     out_dir = tmp_path / "agentic-out"
@@ -281,6 +299,7 @@ def test_mark_unreachable_concurrent_writer_markers_survive(
     assert data["files"][0]["items"][0]["priority"] == "low"
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_mark_unreachable_preserves_project_symlink(tmp_path, monkeypatch):
     """Project mode: checklist.json in the run dir is a symlink to the
     project-level checklist. The write must go through the symlink,
@@ -353,6 +372,7 @@ def test_mark_unreachable_no_write_when_nothing_marked(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_heavy_discovery_runs_outside_checklist_flock(tmp_path, monkeypatch):
     """Frida evidence discovery and the per-function reverse-closure
     walk must run BEFORE update_checklist takes the cross-process
@@ -425,6 +445,7 @@ def test_heavy_discovery_runs_outside_checklist_flock(tmp_path, monkeypatch):
     assert funcs["alive"].get("caller_count_direct") is not None
 
 
+@pytest.mark.usefixtures("_owned_prepass_key_metadata")
 def test_precomputed_caller_context_matches_lazy_path(tmp_path):
     """compute_caller_context + apply produces the same fields as the
     lazy in-place computation (the pre-split behaviour)."""

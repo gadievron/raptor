@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +15,19 @@ from packages.binary_analysis.graph_store import (  # noqa: E402
     BinaryGraphStore,
     graph_path_for_run,
 )
+
+
+@pytest.fixture(autouse=True)
+def _owned_graph_store_key_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[None]:
+    """Keep synthetic stores' provenance metadata owned through consumption."""
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_root = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_root))
+    with _owned_test_key_metadata(data_root, tmp_path):
+        yield
 
 
 def _write_store(run_dir, sha, binary_path, caller_name, callee_name):

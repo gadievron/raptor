@@ -3,6 +3,14 @@
 A publication retry is one fresh dependency G commit inside the original live
 processor. It never retries a model, clears an old ticket, or revives a unit.
 """
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_DARK = _AuditStatus.DARK.value
+_AUDIT_STATUS_DORMANT = _AuditStatus.DORMANT.value
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
 from contextvars import ContextVar
 from math import isfinite
 from threading import RLock
@@ -311,7 +319,7 @@ def _canonical_once(value,outcome,acknowledgement):
     material=g._g_read(ticket,'material')
     fields=g._material_values(outcome)
     status,cost,error=fields['status'],fields['cost_usd'],fields['error_class']
-    if (type(status) is not str or status not in ('finding','suspicious','clean','dormant','dark')
+    if (type(status) is not str or status not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_CLEAN, _AUDIT_STATUS_DORMANT, _AUDIT_STATUS_DARK,)
             or fields['reused'] is not False
             or type(cost) not in (int,float) or not (finite)(cost) or cost<0
             or not (error is None or type(error) is str and error=='')):
@@ -362,10 +370,15 @@ def _canonical_once(value,outcome,acknowledgement):
             or type(session_row) is not tuple or len(session_row)!=2 or session_row[0] is not session
             or type(session_pin) is not tuple or len(session_pin)!=11 or session_pin[0] is not session
             or session_pin[1] is not session_row[1] or type(session_pin[1]) is not dict
-            or type(session_pin[2]) is not tuple or len(session_pin[2])!=12
+            or type(session_pin[2]) is not tuple or len(session_pin[2])!=13
             or session_pin[2][4] is not aggregate or type(session_pin[4]) is not tuple
             or not any(actual is member_key for actual in session_pin[4])
-            or type(session_pin[2][11]) is not tuple or len(session_pin[2][11])!=9):
+            or type(session_pin[2][11]) is not tuple or len(session_pin[2][11])!=9
+            or type(session_pin[2][12]) is not tuple or len(session_pin[2][12])!=3
+            or type(session_pin[2][12][0]) is not dict
+            or type(session_pin[2][12][1]) is not int or session_pin[2][12][1]<=0
+            or (session_pin[2][12][2] is not None
+                and (type(session_pin[2][12][2]) is not int or session_pin[2][12][2]<=0))):
         raise ValueError('original_panel_publication_participant_session_changed')
     aggregate_fields=g._reasoned_owner_data(aggregate)
     if (aggregate_fields is None or aggregate_fields['registry'] is not owner_fields['registry']

@@ -107,6 +107,11 @@ class CallSite:
     # deep names leave the default; the sink resolver uses it only
     # when it contains exactly one name.
     arg_deep_names: frozenset[str] = frozenset()
+    # Syntactic evidence only: every positional/keyword argument is a
+    # direct Name or Constant, with no starred or keyword unpacking.
+    # This proves neither taint freedom nor the callee's identity.
+    # Old/manual producers without this evidence remain unverified.
+    arguments_are_direct: bool = False
 
 
 @dataclass(frozen=True)
@@ -625,6 +630,12 @@ def _extract_statement_payload(
                 assigned_names=assigned_map.get(id(child), frozenset()),
                 lineno=child.lineno,
                 col_offset=getattr(child, "col_offset", 0),
+                arguments_are_direct=(
+                    all(isinstance(arg, (ast.Name, ast.Constant)) for arg in child.args)
+                    and all(keyword.arg is not None
+                            and isinstance(keyword.value, (ast.Name, ast.Constant))
+                            for keyword in child.keywords)
+                ),
             )
             site_records.append((
                 child.lineno, getattr(child, "col_offset", 0), site,
@@ -1088,6 +1099,12 @@ class _PythonCFGBuilder:
                     assigned_names=frozenset(),
                     lineno=child.lineno,
                     col_offset=getattr(child, "col_offset", 0),
+                    arguments_are_direct=(
+                        all(isinstance(arg, (ast.Name, ast.Constant)) for arg in child.args)
+                        and all(keyword.arg is not None
+                                and isinstance(keyword.value, (ast.Name, ast.Constant))
+                                for keyword in child.keywords)
+                    ),
                 ))
         frozen_defs = frozenset(defs)
         escapes, sites = self._apply_scope_escape(

@@ -188,21 +188,21 @@ def analyse_intra_function(
 
     results: list[IntraFunctionAsymmetry] = []
 
-    cleanup = check_cleanup_consistency(
+    cleanup = _check_cleanup_consistency(
         source, min_paths=max(2, min_branches - 1),
         domain_model=domain_model, target_path=target_path,
     )
     if cleanup:
         results.extend(cleanup)
 
-    ops = check_operator_consistency(source)
+    ops = _check_operator_consistency(source)
     if ops:
         results.extend(ops)
 
     return results
 
 
-def check_cleanup_consistency(
+def _check_cleanup_consistency(
     source: str,
     *,
     min_paths: int = 2,
@@ -329,7 +329,7 @@ def _cleanup_scan_definitely_empty(lines, min_paths, cleanup_re, source=None) ->
     return True
 
 
-def check_operator_consistency(
+def _check_operator_consistency(
     source: str,
 ) -> list[IntraFunctionAsymmetry]:
     """Find comparison operator deviations within a function.

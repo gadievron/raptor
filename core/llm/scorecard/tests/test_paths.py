@@ -10,10 +10,23 @@ a stray ledger into the target tree and fragmented the history.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 
 from core.llm.scorecard.paths import default_scorecard_path
 from core.llm.scorecard.scorecard import ModelScorecard
+
+
+@pytest.fixture
+def _owned_path_scorecard_metadata(
+    _isolated_scorecard_key: None, tmp_path: Path
+) -> Iterator[None]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data", tmp_path):
+        yield
 
 
 class TestDefaultScorecardPath:
@@ -37,6 +50,7 @@ class TestDefaultScorecardPath:
         with pytest.raises(KeyError):
             default_scorecard_path()
 
+    @pytest.mark.usefixtures("_owned_path_scorecard_metadata")
     def test_existing_ledger_at_resolved_path_still_loads(
         self, monkeypatch, tmp_path,
     ):
@@ -68,6 +82,7 @@ class TestConsumerResolution:
         cfg = LLMConfig(primary_model=None, fallback_models=[])
         assert cfg.scorecard_path == tmp_path / "out" / "llm_scorecard.json"
 
+    @pytest.mark.usefixtures("_owned_path_scorecard_metadata")
     def test_tool_evidence_default_uses_shared_resolver(
         self, monkeypatch, tmp_path,
     ):
@@ -98,6 +113,7 @@ class TestConsumerResolution:
         assert n == 1
         assert sc_path.is_file()
 
+    @pytest.mark.usefixtures("_owned_path_scorecard_metadata")
     def test_validate_feedback_default_uses_shared_resolver(
         self, monkeypatch, tmp_path,
     ):
@@ -121,6 +137,7 @@ class TestConsumerResolution:
 
 
 class TestLazyDefaults:
+    @pytest.mark.usefixtures("_owned_path_scorecard_metadata")
     def test_cli_and_audit_defaults_resolve_at_invocation(
         self, monkeypatch, tmp_path,
     ):

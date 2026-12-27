@@ -190,7 +190,7 @@ def import_checked_by(store: CoverageStore, checklist: dict[str, Any]) -> int:
     (``core.audit.gaps._fold_journal_into_covered``) and
     :func:`import_functions_analysed`'s ``_hash_current``.
     """
-    from core.audit._util import safe_join
+    from core.audit._util import _safe_join
     from core.hash import sha256_bytes
     from core.inventory import checklist_mac
 
@@ -219,7 +219,7 @@ def import_checked_by(store: CoverageStore, checklist: dict[str, Any]) -> int:
         key = (path, stored)
         if key not in currency_cache:
             ok = False
-            resolved = safe_join(Path(target), path)
+            resolved = _safe_join(Path(target), path)
             if resolved is not None and resolved.is_file():
                 try:
                     ok = sha256_bytes(resolved.read_bytes()) == stored
@@ -396,7 +396,7 @@ def import_journal(
     return marks
 
 
-def import_record(
+def _import_record(
     store: CoverageStore,
     record: dict[str, Any],
     total_lines: dict[str, int],
@@ -901,7 +901,7 @@ def import_run_dir(
                 "in %s", type(rec).__name__, run_dir)
             continue
         try:
-            total += import_record(store, rec, total_lines, prov)
+            total += _import_record(store, rec, total_lines, prov)
             total += import_functions_analysed(
                 store, rec, ranges, inv_paths, prov,
                 checklist_target=_checklist_target(checklist))

@@ -310,6 +310,34 @@ def _redact_url_inner(raw_url: str) -> str:
     return urlunsplit((parsed.scheme, netloc, parsed.path, query, fragment))
 
 
+def redact_url_field(value: str) -> str:
+    """Redact credentials from one complete URL field.
+
+    Keep ordinary fields verbatim. Structured fields need whole-parameter
+    redaction: quotes inside a URL are not surrounding prose delimiters.
+    Oversized or malformed fields are masked without changing stored data.
+    """
+    if len(value) > 8192:
+        return "[REDACTED oversized URL]"
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return "[REDACTED malformed URL]"
+    has_userinfo = "@" in parsed.netloc
+    has_secret_parameters = any(
+        is_secret_field_name(key)
+        for component in (parsed.query, parsed.fragment)
+        for key, _value in parse_qsl(component, keep_blank_values=True)
+    )
+    if not has_userinfo and not has_secret_parameters:
+        return value
+    if has_userinfo:
+        # Usernames may themselves be tokens. The existing formatter below
+        # replaces this non-secret placeholder while retaining the host.
+        parsed = parsed._replace(netloc="***@" + parsed.netloc.rsplit("@", 1)[1])
+    return _redact_url_inner(urlunsplit(parsed))
+
+
 def redact_secrets(value: object, *, reveal_secrets: bool = False) -> str:
     """Redact common secret material from a string unless explicitly disabled.
 

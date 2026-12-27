@@ -14,7 +14,7 @@ def _clean(monkeypatch):
     monkeypatch.delenv("RAPTOR_BEDROCK_MAX_WORKERS", raising=False)
     monkeypatch.delenv("RAPTOR_CC_MAX_WORKERS", raising=False)
     import core.llm.concurrency as conc
-    monkeypatch.setattr(conc, "read_tuning_max_llm_workers", lambda: None)
+    monkeypatch.setattr(conc, "_read_tuning_max_llm_workers", lambda: None)
     # Warning memo is per-process — reset for test isolation.
     monkeypatch.setattr(conc, "_posture_warning_emitted", False)
 
@@ -117,7 +117,7 @@ class TestPostureCeilings:
         import core.llm.concurrency as conc
         _primary(monkeypatch, "bedrock", self.MODEL)
         _set_tuning(monkeypatch, {"llm_account_posture": "shared"})
-        monkeypatch.setattr(conc, "read_tuning_max_llm_workers",
+        monkeypatch.setattr(conc, "_read_tuning_max_llm_workers",
                             lambda: 24)
         assert conc.derive_max_workers(self.MODEL) == 24
 

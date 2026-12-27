@@ -26,7 +26,12 @@ SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "requi
 
 
 @pytest.fixture
-def sdk_clients(monkeypatch, tmp_path):
+def _sdk_main_metadata():
+    """Select MAIN-created metadata retirement inside sdk_clients."""
+
+
+@pytest.fixture
+def sdk_clients(monkeypatch, tmp_path, request):
     monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "private"))
     monkeypatch.setattr(providers, "_stream_transport_enabled", lambda: False)
@@ -131,7 +136,17 @@ def sdk_clients(monkeypatch, tmp_path):
             client.enable_prepared_admission()
         return SimpleNamespace(client=client, provider=provider, state=state, sink=sink)
 
-    with isolated_module_state(telemetry, {"_sink": sink}, lock=telemetry._sink_lock):
+    # This opt-in uses the final data home and needs no local dependency in
+    # modules that import sdk_clients without selecting MAIN ownership.
+    if "_sdk_main_metadata" in request.fixturenames:
+        from core.testing.key_metadata import _owned_test_key_metadata
+        metadata_lifetime = _owned_test_key_metadata(tmp_path / "private", tmp_path)
+    else:
+        from contextlib import nullcontext
+        metadata_lifetime = nullcontext()
+    # The outer owner retires after provider close and telemetry restoration,
+    # before pytest restores the environment.
+    with metadata_lifetime, isolated_module_state(telemetry, {"_sink": sink}, lock=telemetry._sink_lock):
         try:
             yield make
         finally:
@@ -219,15 +234,19 @@ def test_concurrent_permitted_envelopes_fit_one_global_cap(sdk_clients, resource
                 first.result(timeout=1)
                 pytest.fail("first request did not reach scripted transport")
             second = pool.submit(_generate, b, prompt="separate")
-            with pytest.raises(LLMGovernorExceededError if resource == "tokens" else LLMBudgetExceededError):
-                second.result(timeout=5)
+            # The first quote occupies capacity temporarily; the second
+            # call waits for its actual usage to settle.
+            assert not second.done()
         finally:
             release.set()
         first.result(timeout=5)
-    assert len(b.state["requests"]) == 1
-    assert b.client._prepared_resource_reservations == {} and b.client._governed_tokens == 6
+        second.result(timeout=5)
+    assert len(b.state["requests"]) == 2
+    assert b.client._prepared_resource_reservations == {}
+    assert b.client._governed_tokens == 12
     _generate(b)
-    assert len(b.state["requests"]) == 2 and b.client._governed_tokens == 12
+    assert len(b.state["requests"]) == 3
+    assert b.client._governed_tokens == 18
 
 
 def test_small_token_cap_refuses_before_wire_without_changing_the_limit(sdk_clients):
@@ -370,6 +389,7 @@ def test_unknown_writer_cannot_resurrect_a_settled_hold(sdk_clients, tmp_path, m
     assert b.client.reported_spend_usd == pytest.approx(0.0000375)
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_persistence_refusal_survives_secondary_cleanup_cancellation(sdk_clients, tmp_path, monkeypatch):
     b = sdk_clients(run_dir=tmp_path / "run")
     def refuse_admission(row):
@@ -428,6 +448,7 @@ def test_late_overrun_preserves_actual_usage_and_allows_existing_holds_to_drain(
 @pytest.mark.parametrize("failure", ["malformed", "truncated"])
 def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_path, monkeypatch, failure):
     """Each admitted generation books once; malformed samples may retry."""
+    pytest.importorskip("instructor")
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
 
@@ -484,6 +505,7 @@ def test_paid_validation_preserves_protected_telemetry_cancellation(
     These callbacks interrupt AFTER the first actual paid sample is settled
     or held unknown; no second purchase or invented zero usage may follow.
     """
+    pytest.importorskip("instructor")
     b = sdk_clients(run_dir=tmp_path / "run", retries=2, usage=usage)
     def malformed(response):
         response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "{"
@@ -844,6 +866,7 @@ def test_absolute_deadline_protocol_rejects_invalid_bound_without_dispatch(sdk_c
 
 
 @pytest.mark.parametrize("after_commit", [200.75, 202.0], ids=["remaining", "expired"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_absolute_deadline_rechecked_after_durable_admission(sdk_clients, tmp_path, monkeypatch, after_commit):
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
@@ -891,6 +914,7 @@ def test_absolute_deadline_keeps_usage_from_an_already_dispatched_call(sdk_clien
     assert len(b.state["requests"]) == 1 and b.client.pending_usage_reservations == []
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_prepared_fallback_prices_each_identified_attempt_once(sdk_clients, tmp_path):
     b = sdk_clients(run_dir=tmp_path / "run")
     fallback = ModelConfig(provider="openai", model_name="gpt-4o-mini", api_key="inert",
@@ -989,6 +1013,7 @@ def test_runtime_validity_after_signed_admission_before_wire(sdk_clients, tmp_pa
         runtime.close()
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_runtime_validity_healthy_sdk_attempt_charges_once(sdk_clients, tmp_path):
     from core.audit.llm_review import make_review_fn
     from core.audit.knowledge_runtime import AuditKnowledgeRuntime
@@ -1034,6 +1059,7 @@ def test_runtime_validity_healthy_sdk_attempt_charges_once(sdk_clients, tmp_path
 
 
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_actual_structured_hook_governor_preserves_exact_stop_without_wire_or_strike(
         sdk_clients, tmp_path, monkeypatch, kind):
     bundle = sdk_clients(kind, run_dir=tmp_path / "hook-stop", token_cap=1,
@@ -1042,10 +1068,10 @@ def test_actual_structured_hook_governor_preserves_exact_stop_without_wire_or_st
     raised = []
     acquisitions = []
 
-    def observe_acquisition(quote, identity, hold):
+    def observe_acquisition(quote, identity, hold, *, attempt_validity=None):
         acquisitions.append(identity["attempt_id"])
         try:
-            return original(quote, identity, hold)
+            return original(quote, identity, hold, attempt_validity=attempt_validity)
         except LLMGovernorExceededError as error:
             raised.append(error)
             raise

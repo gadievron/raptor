@@ -12,9 +12,14 @@ _ACTION = Path(__file__).resolve().parents[1] / "actions/setup-venv/action.yml"
 
 
 def _steps():
-    # This action has flat, block-style steps. Keep CI's stdlib+pytest-only
-    # contract: extract scalar fields, including folded expressions, by indent.
-    return [part.splitlines() for part in re.split(r"(?m)^    - name: ", _ACTION.read_text())[1:]]
+    # Flat block-style steps, including unnamed ones. Preserve the display
+    # label for existing flow tests and expose every first scalar to _field.
+    result = []
+    for part in re.split(r"(?m)^    - ", _ACTION.read_text())[1:]:
+        lines = part.splitlines()
+        label = lines[0].removeprefix("name: ") if lines[0].startswith("name: ") else ""
+        result.append([label, "      " + lines[0], *lines[1:]])
+    return result
 
 
 def _field(lines, key, indent=6):
@@ -137,11 +142,24 @@ def test_failed_rebuild_is_not_saved_or_used():
 
 
 def test_no_executable_environment_can_restore_an_old_lock_prefix():
+    expected = "${{ steps.venv-key.outputs.key }}"
+    consumers, keys = [], []
     for step in _steps():
         assert _field(step, "restore-keys", indent=8) == ""
-    keys = [_field(step, "key", indent=8) for step in _steps() if _field(step, "key", indent=8)]
-    assert len(keys) == 3
-    assert set(keys) == {"${{ steps.venv-key.outputs.key }}"}
+        key = _field(step, "key", indent=8)
+        if key:
+            keys.append(key)
+        uses = _field(step, "uses")
+        if not uses:
+            continue
+        literal = re.fullmatch(r"""(['"]?)([^'"\s]+)\1(?:[ \t]+#.*)?[ \t]*""", uses)
+        assert (literal and "${{" not in literal[2]
+                and ("@" in literal[2] or literal[2].startswith("./"))), "unsupported action reference"
+        if literal[2].lower().startswith(("actions/cache@", "actions/cache/")):
+            consumers.append(step)
+            assert key == expected, "every cache consumer needs the exact venv identity"
+    assert consumers, "no cache consumers discovered"
+    assert keys and set(keys) == {expected}
 
 
 @pytest.mark.parametrize('existing,expected', [('', True), ('/owned/uv-cache', False)])
@@ -164,6 +182,8 @@ def test_native_rebuild_keeps_method_extras_active_env_and_failure_status(tmp_pa
     import textwrap
 
     rebuild = next(lines for lines in _steps() if lines[0].startswith('Rebuild venv ('))
+    link_mode = _field(rebuild, 'UV_LINK_MODE', indent=8)
+    assert link_mode == 'copy'
     start = rebuild.index('      run: |')
     script = textwrap.dedent('\n'.join(rebuild[start + 1:]))
     tools = tmp_path / 'tools with spaces'
@@ -174,7 +194,7 @@ def test_native_rebuild_keeps_method_extras_active_env_and_failure_status(tmp_pa
 import json, os, pathlib, shlex, sys
 args = sys.argv[1:]
 with pathlib.Path(os.environ['UV_RECORD']).open('a') as record:
-    record.write(json.dumps({{'args': args, 'active': os.environ.get('VIRTUAL_ENV')}}) + '\\n')
+    record.write(json.dumps({{'args': args, 'active': os.environ.get('VIRTUAL_ENV'), 'link_mode': os.environ.get('UV_LINK_MODE')}}) + '\\n')
 if args[0] == 'venv':
     target = pathlib.Path(args[-1])
     (target / 'bin').mkdir(parents=True)
@@ -193,7 +213,8 @@ else:
     record = tmp_path / 'uv-record.jsonl'
     env = dict(os.environ, PATH=str(tools) + ':/usr/bin:/bin', VENV_PATH=str(venv),
                VENV_CACHE_INSTALL_METHOD=method, UV_EXPORT_EXTRA_ARGS=extras,
-               UV_RECORD=str(record), INSTALL_EXIT=str(status))
+               UV_RECORD=str(record), INSTALL_EXIT=str(status), UV_LINK_MODE='hardlink')
+    env['UV_LINK_MODE'] = link_mode
     env.pop('VIRTUAL_ENV', None)
     result = subprocess.run(
         ['/bin/bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
@@ -202,8 +223,9 @@ else:
     assert result.returncode == status, result.stdout + result.stderr
     calls = [json.loads(line) for line in record.read_text().splitlines()]
     assert calls[0] == {'args': ['venv', '--clear', '--python', str(tools / 'python3'), str(venv)],
-                        'active': None}
+                        'active': None, 'link_mode': 'copy'}
     assert all(call['active'] == str(venv) for call in calls[1:])
+    assert all(call['link_mode'] == 'copy' for call in calls)
     if method == 'sync':
         assert [call['args'] for call in calls[1:]] == [
             ['sync', '--locked', '--active', *expected_extras],
@@ -243,3 +265,37 @@ def test_native_permission_repair_handles_a_venv_path_with_spaces(tmp_path):
     for name in ['python', 'python3', f'python{sys.version_info.major}.{sys.version_info.minor}']:
         assert (binary / name).resolve() == Path(sys.executable).resolve()
     assert tool.stat().st_mode & 0o111 == 0o111
+
+
+@pytest.mark.parametrize('kind,accepted', [
+    ('one', True), ('three', True), ('four', True), ('missing-key', False),
+    ('wrong-key', False), ('prefix', False), ('empty', False),
+    ('unnamed-good', True), ('unnamed-wrong-key', False), ('computed-owner', False),
+])
+def test_exact_cache_key_guard_checks_consumers_not_fixed_population(tmp_path, monkeypatch, kind, accepted):
+    count = 0 if kind == 'empty' else 1 if kind in {'one', 'unnamed-good'} else 4 if kind in {'four', 'wrong-key'} else 3
+    blocks = []
+    for index in range(count):
+        first = 'uses: actions/cache/restore@' + 'a' * 40 if kind == 'unnamed-good' else f'name: Owned cache {index}'
+        block = '    - ' + first + '\n'
+        if kind != 'unnamed-good':
+            block += '      uses: actions/cache/restore@' + 'a' * 40 + '\n'
+        block += '      with:\n'
+        if kind != 'missing-key' or index != count - 1:
+            key = 'old-lock-prefix' if kind == 'wrong-key' and index == count - 1 else '${{ steps.venv-key.outputs.key }}'
+            block += '        key: ' + key + '\n'
+        if kind == 'prefix' and index == count - 1:
+            block += '        restore-keys: old-lock-prefix\n'
+        blocks.append(block)
+    if kind == 'unnamed-wrong-key':
+        blocks.append('    - uses: actions/cache/save@' + 'a' * 40 + '\n      with:\n        key: old-lock-prefix\n')
+    elif kind == 'computed-owner':
+        blocks.append('    - name: Unknown action owner\n      uses: ${{ env.OWNER }}\n')
+    source = tmp_path / 'action.yml'
+    source.write_text('runs:\n  using: composite\n  steps:\n' + ''.join(blocks))
+    monkeypatch.setitem(globals(), '_ACTION', source)
+    if accepted:
+        test_no_executable_environment_can_restore_an_old_lock_prefix()
+    else:
+        with pytest.raises(AssertionError):
+            test_no_executable_environment_can_restore_an_old_lock_prefix()

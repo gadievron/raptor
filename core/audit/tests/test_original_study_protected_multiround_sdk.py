@@ -387,9 +387,43 @@ def test_actual_study_protected_history_and_two_rounds(
                 if fault == 'commit-cancel' and value == 'published':
                     observed['fault'] = fault
                     raise protected
-        sys.setprofile(observe)
-        threading.setprofile(observe)
+        targeted_observer=None
         try:
+            # JIT-only adaptation: preserve the original profile route for every
+            # other case, prior handlers, or unsupported all-thread monitoring.
+            if (billing_jit_window is not None and original_profile is None
+                    and original_threads is None):
+                from core.audit.tests._targeted_frame_observer import (
+                    AllThreadMonitoringUnavailable, TargetedFrameObserver,
+                )
+                observer_codes=(study_failure._partial_views_current.__code__,
+                    original_billing_code,
+                    study_failure.capture_original_study_partial_terminal.__code__,
+                    study_failure.capture_original_study_partial_failure.__code__,
+                    study_failure.original_study_partial_known_billing.__code__,
+                    AuditKnowledgeRuntime.__init__.__code__,
+                    AuditKnowledgeRuntime.begin_original_ordinary_source_dispatch.__code__,
+                    panel.capture_original_member_return.__code__,
+                    producer.capture_original_caller_reservation.__code__,
+                    producer.prepare_original_caller_panel.__code__,
+                    producer._WORKER_CODE,
+                    producer.bind_original_context_panel_worker.__code__,
+                    producer.invoke_original_caller_panel.__code__,
+                    producer._MainProcessing.__enter__.__code__,
+                    g.original_live_acknowledged.__code__,
+                    producer._original_counter_functions.__code__,
+                    ordinary_commit.write_original_commit.__code__,
+                    producer.publish_original_caller_panel.__code__,)
+                observer_codes=tuple({id(code):code for code in observer_codes}.values())
+                targeted_observer=TargetedFrameObserver(
+                    observe,tuple((code,{'call','return'}) for code in observer_codes),
+                    all_threads=True,
+                )
+                try:targeted_observer.start()
+                except AllThreadMonitoringUnavailable:targeted_observer=None
+            if targeted_observer is None:
+                sys.setprofile(observe)
+                threading.setprofile(observe)
             with isolated_audit_shutdown(orch):
                 if billing_jit_window is not None:
                     with pytest.raises(primary.SourceFoundationUnavailable):
@@ -427,11 +461,23 @@ def test_actual_study_protected_history_and_two_rounds(
                 else:
                     result = orch.run_orchestrator(config, review)
         finally:
-            sys.setprofile(original_profile)
-            threading.setprofile(original_threads)
-            billing_reader[2].__code__=original_billing_code
-            billing_reader[2].__defaults__=original_billing_defaults
-            billing_reader[0][billing_reader[1]]=billing_reader[2]
+            observer_primary=sys.exception()
+            observer_cleanup_errors=[]
+            if targeted_observer is not None:
+                try:targeted_observer.close()
+                except BaseException as error:observer_cleanup_errors.append(error)
+            try:sys.setprofile(original_profile)
+            except BaseException as error:observer_cleanup_errors.append(error)
+            try:threading.setprofile(original_threads)
+            except BaseException as error:observer_cleanup_errors.append(error)
+            try:billing_reader[2].__code__=original_billing_code
+            except BaseException as error:observer_cleanup_errors.append(error)
+            try:billing_reader[2].__defaults__=original_billing_defaults
+            except BaseException as error:observer_cleanup_errors.append(error)
+            try:billing_reader[0][billing_reader[1]]=billing_reader[2]
+            except BaseException as error:observer_cleanup_errors.append(error)
+            if observer_primary is None and observer_cleanup_errors:
+                raise observer_cleanup_errors[0]
         store = bundle.client._attempt_reservation_store
         runtime = observed['runtime']
         assert runtime._closed and not runtime._active and not runtime._active_units

@@ -4,7 +4,7 @@ The pass (core.audit.llm_summaries) was unwired from the audit body in
 a pipeline rework and silently produced nothing for weeks.
 This test pins the restored wiring at the integration level: a real
 ``run_orchestrator`` run over a tiny hermetic C target, with the LLM
-stubbed at the client boundary, must
+scripted at the genuine SDK HTTP transport boundary, must
 
 1. call the budget client under the ``summary`` call class for the
    connected-but-unsummarized functions,
@@ -23,11 +23,19 @@ the population the pass exists for.  No network, no real LLM.
 
 from __future__ import annotations
 
+from contextlib import ExitStack, contextmanager
 import json
-from typing import Any
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+
+from core.audit.run_lock import acquire_run_lock
+from core.json import save_json
+from core.run.metadata import tracked_run
+from core.llm import telemetry
+from core.testing.llm_env import isolated_egress_state
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as _sdk_clients_fixture
 
 pytestmark = pytest.mark.slow
 
@@ -111,56 +119,6 @@ int handle_request(char *out, const char *pkt, int pkt_len)
 """
 
 
-class _StubBudgetClient:
-    """Budget-client stand-in: canned summary JSON for ``summary``
-    calls, telemetry emitted like the real client so the end-of-run
-    reconciliation has a class ledger to book."""
-
-    recommended_max_workers = 1
-    total_cost = 0.0
-
-    def __init__(self):
-        self.calls: list[dict[str, Any]] = []
-
-    def is_budget_exhausted(self) -> bool:
-        return False
-
-    def generate(self, prompt, **kwargs):
-        self.calls.append({"prompt": prompt, **kwargs})
-        call_class = kwargs.get("call_class", "unclassified")
-        self.total_cost += 0.02
-        from core.llm import telemetry
-
-        telemetry.emit(
-            call_class=call_class, cost_usd=0.02, duration_s=0.01,
-            tokens_in=100, tokens_out=50,
-        )
-        from types import SimpleNamespace
-
-        return SimpleNamespace(
-            content=_SUMMARY_JSON if call_class == "summary" else "{}",
-            cost=0.02,
-        )
-
-
-class _CapturingReviewClient:
-    """Review-client stand-in for make_review_fn: records every review
-    prompt, returns a clean verdict."""
-
-    def __init__(self):
-        self.prompts: list[str] = []
-
-    def generate_structured(self, prompt, schema, **kwargs):
-        self.prompts.append(prompt)
-        from types import SimpleNamespace
-
-        return SimpleNamespace(
-            result={"status": "clean", "body": "stub review"},
-            cost=0.01,
-            model="stub-model",
-        )
-
-
 @pytest.fixture(scope="module")
 def wired_run(tmp_path_factory):
     base = tmp_path_factory.mktemp("summary_wiring")
@@ -197,36 +155,88 @@ def wired_run(tmp_path_factory):
     from core.audit.llm_review import make_review_fn
     from core.audit.orchestrator import OrchestratorConfig, run_orchestrator
 
-    budget_client = _StubBudgetClient()
-    review_client = _CapturingReviewClient()
+    save_json(out / "audit-run-config.json", {"target_path": str(target.resolve()),
+        "checkpoint_io_timeout_s": 30.0})
+    handle = acquire_run_lock(out, "owned summary wiring SDK fixture")
+    assert handle is not None and handle.held
+    with ExitStack() as lifetime:
+        lifetime.callback(handle.release)
+        lifetime.enter_context(tracked_run(out, "audit", target=str(target.resolve())))
+        lifetime.enter_context(isolated_egress_state())
+        patcher = lifetime.enter_context(pytest.MonkeyPatch.context())
+        # Reuse the existing genuine fixture body with module-owned teardown.
+        sdk_clients = lifetime.enter_context(contextmanager(_sdk_clients_fixture.__wrapped__)(patcher, base))
+        bundle = sdk_clients(cap=20.0, token_cap=1000000, run_dir=out)
+        review_prompts = []
+        actual_sinks = []
 
-    config = OrchestratorConfig(
-        target_path=target,
-        out_dir=out,
-        inventory=checklist,
-        llm_budget_client=budget_client,
-        force=True,
-        resume=False,
-        prefilter=False,
-        validate=False,
-        sweep_validate_findings=False,
-        clean_check=False,
-        deepen_suspicious=False,
-        propagate_constraints=False,
-        enable_session_context=False,
-        on_demand_synthesis=False,
-        verdict_reuse=False,
-        include_stale=False,
-        max_workers=1,
-        # Exercise summary/client wiring without starting an unrelated JVM.
-        joern_overrides={"enabled": False},
-    )
-    # The real summary discovery, context merge, clients and ledger stay
-    # wired. The unrelated detector battery has dedicated integration tests.
-    with patch("core.audit.orchestrator._run_mechanical_detectors",
-               return_value=({}, set())):
-        result = run_orchestrator(config, make_review_fn(review_client))
-    return result, budget_client, review_client
+        def observe_request(request):
+            sink = telemetry.current_sink()
+            assert type(sink) is telemetry.TelemetrySink
+            assert sink.path == out / telemetry.TELEMETRY_FILENAME
+            if actual_sinks:
+                assert sink is actual_sinks[0]
+            else:
+                actual_sinks.append(sink)
+            body = json.loads(request.content)
+            if body.get("tools"):
+                user = [message["content"] for message in body["messages"] if message["role"] == "user"]
+                assert user and all(type(content) is str for content in user)
+                review_prompts.append("\n".join(user))
+
+        def response(row):
+            message = row["choices"][0]["message"]
+            if message.get("tool_calls"):
+                payload = {"status": "clean", "body": "stub review", "hypothesis": "",
+                    "counter_hypothesis": "", "counter_direction": "refutes_vuln",
+                    "hypotheses": [], "cwe": "", "verdict_rationale": "No scripted finding"}
+                message["tool_calls"][0]["function"]["arguments"] = json.dumps(payload)
+            else:
+                request = json.loads(bundle.state["requests"][-1].content)
+                system = "\n".join(message["content"] for message in request["messages"]
+                                    if message["role"] == "system")
+                is_summary = "You are extracting a function's behavioural summary" in system
+                message["content"] = _SUMMARY_JSON if is_summary else "{}"
+            return row
+
+        bundle.state["handler"] = observe_request
+        bundle.state["transform"] = response
+        config = OrchestratorConfig(
+            target_path=target,
+            out_dir=out,
+            inventory=checklist,
+            llm_budget_client=bundle.client,
+            force=True,
+            resume=False,
+            prefilter=False,
+            validate=False,
+            sweep_validate_findings=False,
+            clean_check=False,
+            deepen_suspicious=False,
+            propagate_constraints=False,
+            enable_session_context=False,
+            on_demand_synthesis=False,
+            verdict_reuse=False,
+            include_stale=False,
+            max_workers=1,
+            # Exercise summary/client wiring without starting an unrelated JVM.
+            joern_overrides={"enabled": False},
+        )
+        config._knowledge_checkpoint_requirement = "required"
+        config._knowledge_checkpoint_policy = "bc63-core-v1"
+        # The real discovery, context merge, SDK clients and ledger stay wired.
+        with patch("core.audit.orchestrator._run_mechanical_detectors", return_value=({}, set())):
+            result = run_orchestrator(config, make_review_fn(bundle.client))
+        assert len(actual_sinks) == 1
+        projection = actual_sinks[0].attempt_projection()
+        assert not projection["conflicts"] and not projection["write_failed"]
+        assert not bundle.client.pending_usage_reservations
+        assert not bundle.client._prepared_resource_reservations
+        # These returned objects are assertion DATA, never SDK capabilities.
+        budget_observations = SimpleNamespace(calls=projection["attempts"])
+        review_observations = SimpleNamespace(prompts=review_prompts)
+    return result, budget_observations, review_observations
+
 
 
 class TestSummaryPassWiring:

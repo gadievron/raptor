@@ -36,6 +36,7 @@ with (_path_patch.object(sys, "path", sys.path.copy())
         KNOWN_DEAD,
         dead_public_exports,
         main,
+        referenced_names,
     )
 
 
@@ -183,6 +184,43 @@ class TestCensusClassification:
         # The module-level wrapper itself IS a dead candidate.
         assert "outer_wrapper_function" in dead
 
+    def test_reference_inventory_is_fresh_across_add_and_remove(self, tmp_path):
+        name = "public_reference_function"
+        tree = _plant(tmp_path, {
+            "core/owned/target.py": f"def {name}():\n    return None\n",
+        })
+        assert dead_public_exports(tree) == ({name}, 1)
+        caller = "packages/owned/new_reference.py"
+        _plant(tree, {caller: f"from core.owned.target import {name}\n"})
+        assert dead_public_exports(tree) == (set(), 1)
+        (tree / caller).unlink()
+        assert dead_public_exports(tree) == ({name}, 1)
+
+    @pytest.mark.parametrize("caller,referenced", [
+        ("libexec/tests/caller.sh", False),
+        ("libexec/fixtures/caller.sh", False),
+        ("libexec/.cache/caller.sh", False),
+        ("libexec/__pycache__/caller.sh", False),
+        ("libexec/node_modules/caller.sh", False),
+        ("libexec/scripts/caller.sh", False),
+        ("libexec/caller.sh", True),
+        ("libexec/tools/caller.sh", True),
+        ("libexec/core/testing/caller.sh", True),
+        ("libexec/tests_extra/caller.sh", True),
+        ("libexec/tools/.caller.sh", True),
+    ])
+    def test_supplemental_launchers_preserve_runtime_directory_exclusions(
+        self, tmp_path, caller, referenced,
+    ):
+        name = "public_reference_function"
+        tree = _plant(tmp_path, {
+            "core/owned/target.py": f"def {name}():\n    return None\n",
+            caller: f"#!/bin/sh\n# {name}\n",
+        })
+        dead, total = dead_public_exports(tree)
+        assert total == 1
+        assert dead == (set() if referenced else {name})
+
 
 class TestGateDirections:
     def test_within_budget_passes_and_over_budget_fails(
@@ -284,3 +322,217 @@ def test_gate_is_wired_into_the_pr_gate_and_daily_sweep() -> None:
     assert wired in sweep, (
         "dead-public-export ratchet dropped from the daily sweep"
     )
+
+
+
+def _write_reference_bytes(root, relative, source):
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(source)
+    return path
+
+
+class TestPythonReferenceDecoding:
+    @pytest.mark.parametrize("definition_encoding,caller_encoding,caller_kind", [
+        ("utf-8", "latin-1", "module"),
+        ("latin-1", "latin-1", "module"),
+        ("latin-1", "utf-8", "module"),
+        ("utf-8", "utf-8-sig", "module"),
+        ("utf-8", "latin-1", "launcher"),
+    ])
+    def test_valid_python_callers_keep_unicode_exports_live(
+            self, tmp_path, definition_encoding, caller_encoding, caller_kind):
+        name = "caf\u00e9_public_function"
+        definition = f"# coding: {definition_encoding}\ndef {name}():\n    return None\n"
+        _write_reference_bytes(tmp_path, "core/owned/target.py", definition.encode(definition_encoding))
+        cookie = "utf-8" if caller_encoding == "utf-8-sig" else caller_encoding
+        header = "#!/usr/bin/env python3\n" if caller_kind == "launcher" else ""
+        caller = header + f"# coding: {cookie}\nfrom core.owned.target import {name}\n{name}()\n"
+        relative = "libexec/owned-python" if caller_kind == "launcher" else "packages/owned/caller.py"
+        _write_reference_bytes(tmp_path, relative, caller.encode(caller_encoding))
+        assert Path(dead_public_exports.__code__.co_filename).resolve() == SCRIPT.resolve()
+        assert dead_public_exports(tmp_path) == (set(), 1)
+
+    @pytest.mark.parametrize("encoding,referenced", [("utf-8", True), ("latin-1", False)])
+    def test_non_python_shell_text_keeps_utf8_replacement_policy(self, tmp_path, encoding, referenced):
+        name = "caf\u00e9_public_function"
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               f"def {name}():\n    return None\n".encode("utf-8"))
+        shell = f"#!/bin/sh\n# coding: {encoding}\n# {name}\n"
+        _write_reference_bytes(tmp_path, "libexec/owned-shell", shell.encode(encoding))
+        assert dead_public_exports(tmp_path) == (set() if referenced else {name}, 1)
+
+    @pytest.mark.parametrize("caller", [
+        b"# coding: owned_unknown_codec\npublic_reference_function()\n",
+        b"# coding: utf-8\n# invalid byte \xff\npublic_reference_function()\n",
+        b"\xef\xbb\xbf# coding: latin-1\npublic_reference_function()\n",
+        b"# coding: base64_codec\npublic_reference_function()\n",
+    ])
+    def test_invalid_reference_encodings_keep_original_text_fallback(self, tmp_path, caller):
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               b"def public_reference_function():\n    return None\n")
+        _write_reference_bytes(tmp_path, "packages/owned/caller.py", caller)
+        assert dead_public_exports(tmp_path) == (set(), 1)
+
+    def test_python_decoding_keeps_near_identifier_boundaries(self, tmp_path):
+        name = "public_reference_function"
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               f"def {name}():\n    return None\n".encode("utf-8"))
+        caller = f"# coding: latin-1\n\u00e9{name} = lambda: None\n\u00e9{name}()\n"
+        _write_reference_bytes(tmp_path, "packages/owned/caller.py", caller.encode("latin-1"))
+        assert dead_public_exports(tmp_path) == ({name}, 1)
+
+    def test_invalid_candidate_encoding_still_refuses(self, tmp_path, capsys):
+        _write_reference_bytes(tmp_path, "core/owned/target.py",
+                               b"# coding: owned_unknown_codec\ndef public_reference_function():\n    pass\n")
+        assert main(["--root", str(tmp_path), "--budget", "0"]) == 1
+        assert "unparseable module" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("suffix", [".py", ""])
+    def test_missing_reference_read_still_propagates(self, tmp_path, suffix):
+        path = _write_reference_bytes(tmp_path, "core/owned/target.py",
+                                      b"def public_reference_function():\n    return None\n")
+        with pytest.raises(FileNotFoundError):
+            referenced_names({"public_reference_function": path}, [tmp_path / ("missing" + suffix)])
+
+
+class TestDocumentedPublicApiExceptions:
+    def _fixture(self, tmp_path, *, extra_dead=False):
+        import hashlib
+        import json
+
+        root = _plant(tmp_path / "tree", {
+            "core/pkg/alpha.py":
+                "def dead_public_function_name():\n    return None\n",
+            "docs/public.md":
+                "Public API: `dead_public_function_name` is supported for external callers.\n",
+        })
+        if extra_dead:
+            _plant(root, {"core/pkg/beta.py":
+                         "def remaining_public_function():\n    return None\n"})
+        doc = root / "docs/public.md"
+        payload = {
+            "authority": [{"kind": "standing_user_approval",
+                           "exact_text": "Direct user documented-public-API approval"}],
+            "approved": [{
+                "qualified_name": "core/pkg/alpha.py:dead_public_function_name",
+                "documentation_path": "docs/public.md",
+                "documentation_sha256": hashlib.sha256(doc.read_bytes()).hexdigest(),
+                "evidence_quote": doc.read_text().strip(),
+                "approval_basis": "Direct user documented-public-API approval",
+            }],
+        }
+        manifest = tmp_path / "exceptions.json"
+        manifest.write_text(json.dumps(payload))
+        return root, manifest, payload
+
+    def _helper(self, root, manifest):
+        from check_dead_public_exports import _documented_public_api_exceptions
+        return _documented_public_api_exceptions(root, manifest)
+
+    def test_exact_documented_symbol_passes_zero_budget(self, tmp_path, capsys):
+        root, manifest, _ = self._fixture(tmp_path)
+        approved = self._helper(root, manifest)
+        assert approved == {"core/pkg/alpha.py:dead_public_function_name":
+                            root / "core/pkg/alpha.py"}
+        assert main(["--root", str(root), "--budget", "0",
+                     "--public-api-exceptions", str(manifest)]) == 0
+        output = capsys.readouterr().out.lower()
+        assert "raw" in output and "approved" in output and "unapproved" in output
+
+    def test_remaining_unapproved_symbol_still_fails_zero_budget(self, tmp_path):
+        root, manifest, _ = self._fixture(tmp_path, extra_dead=True)
+        assert main(["--root", str(root), "--budget", "0",
+                     "--public-api-exceptions", str(manifest)]) == 1
+
+    def test_default_does_not_apply_documented_exceptions(self, tmp_path):
+        root, _, _ = self._fixture(tmp_path)
+        assert main(["--root", str(root), "--budget", "0"]) == 1
+
+    def test_list_retains_raw_approved_name(self, tmp_path, capsys):
+        root, manifest, _ = self._fixture(tmp_path)
+        assert main(["--root", str(root), "--budget", "0", "--list",
+                     "--public-api-exceptions", str(manifest)]) == 0
+        assert "dead_public_function_name" in capsys.readouterr().out
+
+    def test_wrong_module_identity_cannot_exempt_same_basename(self, tmp_path):
+        import json
+        root, manifest, payload = self._fixture(tmp_path)
+        _plant(root, {"core/pkg/wrong.py": "def another_public_function():\n    pass\n"})
+        payload["approved"][0]["qualified_name"] = "core/pkg/wrong.py:dead_public_function_name"
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError):
+            self._helper(root, manifest)
+
+    @pytest.mark.parametrize("fault", [
+        "stale_sha", "missing_doc", "duplicate", "doc_escape", "source_escape",
+        "missing_symbol", "empty_basis", "absent_quote", "ordinary_doc", "all_only",
+    ])
+    def test_invalid_or_nonpublic_evidence_is_rejected(self, tmp_path, fault):
+        import hashlib
+        import json
+        root, manifest, payload = self._fixture(tmp_path)
+        entry = payload["approved"][0]
+        if fault == "stale_sha":
+            entry["documentation_sha256"] = "0" * 64
+        elif fault == "missing_doc":
+            (root / "docs/public.md").unlink()
+        elif fault == "duplicate":
+            payload["approved"].append(dict(entry))
+        elif fault == "doc_escape":
+            entry["documentation_path"] = "../outside.md"
+        elif fault == "source_escape":
+            entry["qualified_name"] = "../outside.py:dead_public_function_name"
+        elif fault == "missing_symbol":
+            entry["qualified_name"] = "core/pkg/alpha.py:missing_public_function"
+        elif fault == "empty_basis":
+            entry["approval_basis"] = ""
+        elif fault == "absent_quote":
+            entry["evidence_quote"] = "Public API: this exact quote is absent."
+        else:
+            text = ("The function dead_public_function_name computes a value."
+                    if fault == "ordinary_doc" else
+                    '__all__ = ["dead_public_function_name"]')
+            (root / "docs/public.md").write_text(text)
+            entry["documentation_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+            entry["evidence_quote"] = text
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError):
+            self._helper(root, manifest)
+
+    def test_bad_json_is_rejected(self, tmp_path):
+        root, manifest, _ = self._fixture(tmp_path)
+        manifest.write_text("{invalid json")
+        with pytest.raises(ValueError):
+            self._helper(root, manifest)
+
+
+class TestDocumentedPublicApiEvidenceForms:
+    def test_exact_named_public_surface_prose_is_supported(self, tmp_path):
+        import hashlib
+        import json
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        text = "# dead_public_function_name is included in the public surface too;\n"
+        (root / "docs/public.md").write_text(text)
+        entry = payload["approved"][0]
+        entry["evidence_quote"] = text.strip()
+        entry["documentation_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        manifest.write_text(json.dumps(payload))
+        assert main(["--root", str(root), "--budget", "0",
+                     "--public-api-exceptions", str(manifest)]) == 0
+
+    def test_separate_supported_usage_excerpts_remain_exact(self, tmp_path):
+        import hashlib
+        import json
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        text = ("from core.pkg.alpha import dead_public_function_name\n\n"
+                "# Caller setup is separate from the documented call.\n"
+                "dead_public_function_name()\n")
+        (root / "docs/public.md").write_text(text)
+        entry = payload["approved"][0]
+        entry["evidence_quote"] = ("from core.pkg.alpha import dead_public_function_name; "
+                                   "dead_public_function_name()")
+        entry["documentation_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        manifest.write_text(json.dumps(payload))
+        assert main(["--root", str(root), "--budget", "0",
+                     "--public-api-exceptions", str(manifest)]) == 0

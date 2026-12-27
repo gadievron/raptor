@@ -61,7 +61,7 @@ _GLANCE_QUESTION_SECURITY = (
 )
 
 
-def format_batch_prompt(
+def _format_batch_prompt(
     contexts: list[dict[str, Any]],
     *,
     model_id: str = "",
@@ -75,7 +75,7 @@ def format_batch_prompt(
     """
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     mode = contexts[0].get("review_mode", "security") if contexts else "security"
     question = (
@@ -121,10 +121,10 @@ def format_batch_prompt(
     # Datamarked-plaintext rendering: the glance ask is verdict-shaped
     # ("classify these functions"), and its base64 form joins the
     # measured hard-refusal conjunction (opaque payload + security
-    # ask) — see envelope_prompt's no_base64_payload notes for the
+    # ask) — see _envelope_prompt's no_base64_payload notes for the
     # measurements. Datamarking stays: it still breaks up
     # instruction-shaped sequences inside the reviewed source.
-    return envelope_prompt(
+    return _envelope_prompt(
         system, blocks, slots, model_id=model_id, no_base64_payload=True,
     )
 
@@ -146,7 +146,7 @@ _BATCH_STATUSES = frozenset((
 ))
 
 
-def parse_batch_response(
+def _parse_batch_response(
     raw: str,
     contexts: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -301,7 +301,7 @@ def make_batch_review_fn(
         keyed match. Raises whatever ``generate`` raises — the caller
         decides between error-routing and refusal bisection.
         """
-        prompt, system_prompt = format_batch_prompt(
+        prompt, system_prompt = _format_batch_prompt(
             contexts,
             model_id=model_name or getattr(llm_client, "model_name", "") or "",
         )
@@ -361,7 +361,7 @@ def make_batch_review_fn(
         cost = getattr(response, "cost", 0.0)
         per_cost = cost / len(contexts) if contexts else 0.0
 
-        results = parse_batch_response(raw_text, contexts)
+        results = _parse_batch_response(raw_text, contexts)
 
         # Keyed lookup by file:function:line_start (line_start is the
         # echo field the schema requires the model to copy). A bare

@@ -13,14 +13,14 @@ from core.run.provenance import (
     aggregate_provenance,
     build_start_manifest,
     detect_engines,
-    environment_snapshot,
+    _environment_snapshot,
     format_manifest_block,
     format_provenance_rollup,
     format_repro_short,
     format_sha_short,
     harness_model_entry,
     public_view,
-    run_deterministically_reproducible,
+    _run_deterministically_reproducible,
     run_engines,
     run_framework_sha,
     run_manifest,
@@ -442,11 +442,11 @@ class TestBuildStartManifestTarget(unittest.TestCase):
 class TestEnvironmentSnapshot(unittest.TestCase):
 
     def test_has_python_os_arch(self):
-        env = environment_snapshot()
+        env = _environment_snapshot()
         self.assertIn("python", env)
         self.assertTrue(env["python"])
         # Coarse os/arch only — not the fingerprinting platform.platform()
-        # string. See environment_snapshot docstring.
+        # string. See _environment_snapshot docstring.
         self.assertIn("os", env)
         self.assertIn("arch", env)
         self.assertNotIn("platform", env)
@@ -532,13 +532,13 @@ class TestStandardCompletionProvenance(unittest.TestCase):
     commands (scan/codeql)."""
 
     def test_deterministic_only_for_static_rule_commands(self):
-        from core.run.provenance import is_deterministically_reproducible
-        self.assertTrue(is_deterministically_reproducible("scan"))
-        self.assertTrue(is_deterministically_reproducible("codeql"))
+        from core.run.provenance import _is_deterministically_reproducible
+        self.assertTrue(_is_deterministically_reproducible("scan"))
+        self.assertTrue(_is_deterministically_reproducible("codeql"))
         # LLM-mediated (agentic/validate/understand) and stochastic/runtime
         # (fuzz/web) commands are not — nor is an unknown command.
         for cmd in ("agentic", "validate", "understand", "fuzz", "web", None):
-            self.assertFalse(is_deterministically_reproducible(cmd))
+            self.assertFalse(_is_deterministically_reproducible(cmd))
 
     def test_engines_detected_for_any_command(self):
         from core.run.provenance import standard_completion_provenance
@@ -911,7 +911,7 @@ class TestManifestReadAccessors(unittest.TestCase):
         self.assertEqual(run_target(md)["commit"], "4f2a9b1c")
         self.assertEqual(run_framework_sha(md), "9668aa8c")
         self.assertEqual(run_timestamp(md), "2026-05-24T16:00:00+00:00")
-        self.assertIs(run_deterministically_reproducible(md), False)
+        self.assertIs(_run_deterministically_reproducible(md), False)
 
     def test_degrades_gracefully_on_none_and_unavailable(self):
         # None input and the 'unavailable' stamp both yield empty/None — never
@@ -922,7 +922,7 @@ class TestManifestReadAccessors(unittest.TestCase):
             self.assertEqual(run_models(md), [])
             self.assertIsNone(run_target(md))
             self.assertIsNone(run_framework_sha(md))
-            self.assertIsNone(run_deterministically_reproducible(md))
+            self.assertIsNone(_run_deterministically_reproducible(md))
 
     def test_missing_fields_return_empty_not_raise(self):
         # A manifest that predates a field (e.g. no det_repro / no target yet)
@@ -932,7 +932,7 @@ class TestManifestReadAccessors(unittest.TestCase):
         self.assertEqual(run_engines(md), {})
         self.assertEqual(run_models(md), [])
         self.assertIsNone(run_target(md))
-        self.assertIsNone(run_deterministically_reproducible(md))
+        self.assertIsNone(_run_deterministically_reproducible(md))
         self.assertEqual(run_framework_sha(md), "abc")
         self.assertEqual(run_timestamp(md), "2026-05-25T00:00:00+00:00")
 

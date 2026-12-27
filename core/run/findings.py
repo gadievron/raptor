@@ -78,7 +78,7 @@ _STAMP_PATHS: tuple = (
 )
 
 
-def build_provenance_ref(run_dir: Path) -> dict[str, Any] | None:
+def _build_provenance_ref(run_dir: Path) -> dict[str, Any] | None:
     """Build the per-finding ProvenanceRef for ``run_dir``.
 
     Returns ``None`` if the run dir has no ``.raptor-run.json`` (an
@@ -128,7 +128,7 @@ def stamp_findings_in_run(run_dir: Path) -> dict[str, int]:
     """
     counts = {"files_stamped": 0, "findings_stamped": 0, "files_skipped": 0}
     run_dir = Path(run_dir)
-    ref = build_provenance_ref(run_dir)
+    ref = _build_provenance_ref(run_dir)
     if ref is None:
         logger.debug("No manifest in %s; skipping stamping.", run_dir)
         return counts
@@ -221,7 +221,7 @@ def _is_canonical_ref(candidate: Any, ref: dict[str, Any]) -> bool:
 
 def is_canonical_ref_shape(candidate: Any) -> bool:
     """Whether *candidate* has the exact SHAPE of a canonical stamp
-    produced by :func:`build_provenance_ref`.
+    produced by :func:`_build_provenance_ref`.
 
     Strict shape/field validation, no run directory needed:
 

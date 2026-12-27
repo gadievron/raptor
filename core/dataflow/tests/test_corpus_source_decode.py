@@ -5,7 +5,7 @@ import json
 import pytest
 
 from core.dataflow import Finding, GroundTruth, Step, VERDICT_TRUE_POSITIVE
-from core.dataflow.run_corpus import iter_corpus
+from core.dataflow.run_corpus import _iter_corpus
 
 
 def test_corpus_rejects_malformed_utf8_preserving_valid_unicode(tmp_path):
@@ -18,10 +18,10 @@ def test_corpus_rejects_malformed_utf8_preserving_valid_unicode(tmp_path):
     }
     for path, raw in records.items():
         path.write_bytes(raw)
-    assert list(iter_corpus(tmp_path)) == [(finding, label)]
+    assert list(_iter_corpus(tmp_path)) == [(finding, label)]
     for malformed in records:
         for path, raw in records.items():
             path.write_bytes(raw)
         malformed.write_bytes(records[malformed].replace("�".encode("utf-8"), b"\xff"))
         with pytest.raises(UnicodeDecodeError):
-            list(iter_corpus(tmp_path))
+            list(_iter_corpus(tmp_path))

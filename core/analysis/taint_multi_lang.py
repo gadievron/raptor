@@ -172,8 +172,14 @@ _JAVA_FUNC = re.compile(
     r"(\w+)\s*\(([^)]{0,400})\)\s*(?:throws\s[^{]{0,400})?\{"
 )
 
+_GO_RECEIVER_TYPE_ARGS = (
+    r"(?=\[[^\]]{1,400}\])"
+    r"\[\s*+[^\W\d]\w*+(?:\s*+,\s*+[^\W\d]\w*+)*(?:\s*+,)?\s*+\]"
+)
+
 _GO_FUNC = re.compile(
-    r"func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(([^)]{0,400})\)"
+    r"func\s++(?:\(\s*+(?:\w+\s++)?\*?\w+"
+    rf"(?:\s*+{_GO_RECEIVER_TYPE_ARGS})?\s*+\)\s++)?(?!func\b)(\w+)\s*+\(([^)]{{0,400}})\)"
 )
 
 # The whitespace before the parameter list rides inside the optional
@@ -202,6 +208,7 @@ def _extract_summaries_generic(
     extract_preconditions: Callable,
     extract_callees: Callable,
     extract_extra_flows: Callable | None = None,
+    *, _param_occurs: Callable | None = None,
 ) -> dict[str, Any]:
     """Shared extraction logic for all language extractors.
 
@@ -217,7 +224,9 @@ def _extract_summaries_generic(
 
     for func_name, params, body_start, body_end in extract_functions(content):
         body = content[body_start:body_end]
-        taint_rules = _find_flows_to_sinks(params, body, sinks)
+        taint_rules = _find_flows_to_sinks(
+            params, body, sinks, _param_occurs=_param_occurs,
+        )
         extra_flows = (
             extract_extra_flows(params, body) if extract_extra_flows else []
         )
@@ -271,31 +280,117 @@ def _extract_summaries_generic(
     return results
 
 
-def extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _java_js_formal_occurs(param: str, argument: str) -> bool:
+    # Keep the existing word approximation unless a complete ordinary dotted
+    # selector proves that a same-spelled member is not the formal receiver.
+    if re.search(rf"\b{re.escape(param)}\b", argument) is None:
+        return False
+    components = [value.strip(" \t") for value in argument.split(".")]
+    if len(components) > 1 and all(
+        value.isascii() and value.replace("$", "_").isidentifier()
+        for value in (param, *components)
+    ):
+        return components[0] == param
+    return True
+
+
+def _extract_java_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Java source."""
     return _extract_summaries_generic(
         content, file_path, _extract_java_functions, _JAVA_SINKS,
         _extract_java_preconditions, _extract_callees_java,
+        _param_occurs=_java_js_formal_occurs,
     )
 
 
-def extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from JavaScript/TypeScript source."""
     return _extract_summaries_generic(
         content, file_path, _extract_js_functions, _JS_SINKS,
         _extract_js_preconditions, _extract_callees_js,
+        _param_occurs=_java_js_formal_occurs,
     )
 
 
-def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
-    return _extract_summaries_generic(
-        content, file_path, _extract_go_functions, _GO_SINKS,
-        _extract_go_preconditions, _extract_callees_go,
+    result_shapes: dict[int, tuple[list[str], int] | None] = {}
+    active_results = None
+    active_receiver_name = None
+    receiver_bindings: dict[tuple[str, int, int], str] = {}
+    receiver_info: dict[tuple[str, int, int], tuple[str, str]] = {}
+    records = []
+    raw_content = content
+    ordinary_declarations: dict[str, list[int]] = {}
+    source_functions: frozenset[str] = frozenset()
+    content = _go_code_only(content)
+    # A visible package/local/receiver binding adds another same-name token.
+    # Comments and literal payloads cannot declare a boolean identifier.
+    # This veto is deliberately conservative, not package-wide binding proof.
+    literal_condition_names = set()
+    for token in ("true", "false"):
+        occurrences = re.finditer(rf"\b{token}\b", content)
+        if next(occurrences, None) is not None and next(occurrences, None) is None:
+            literal_condition_names.add(token)
+    literal_conditions = frozenset(literal_condition_names)
+
+    def functions(source):
+        nonlocal active_results, active_receiver_name, source_functions
+        parsed = _extract_go_functions(
+            source, result_shapes, receiver_info=receiver_info, receiver_bindings=receiver_bindings,
+            ordinary_declarations=ordinary_declarations,
+        )
+        source_functions = _go_source_declared_builtin_calls(
+            raw_content, source, parsed, ordinary_declarations,
+        )
+        for record in parsed:
+            active_results = result_shapes[record[2]]
+            active_receiver_name = receiver_bindings.get((record[0], record[2], record[3]))
+            records.append(record)
+            yield record
+
+    def flows(params, body):
+        return _extract_go_alias_flows(
+            params, body, active_results, literal_conditions,
+            local_names=(active_receiver_name,) if active_receiver_name is not None else (),
+        )
+
+    def callees(body):
+        return _extract_callees_go(body, source_functions=source_functions)
+
+    results = _extract_summaries_generic(
+        content, file_path, functions, _GO_SINKS,
+        _extract_go_preconditions, callees,
+        extract_extra_flows=flows, _param_occurs=_go_formal_occurs,
     )
+    counts: dict[str, int] = {}
+    for name, _params, _start, _end in records:
+        counts[name] = counts.get(name, 0) + 1
+    # The public short-name map cannot represent distinct declarations with
+    # the same name (for example methods on different receiver types).
+    # Missing means no summary, not an empty/clean summary for either owner.
+    for name, count in counts.items():
+        if count > 1:
+            results.pop(name, None)
+    for name, _params, start, end in records:
+        receiver = receiver_info.get((name, start, end))
+        if (counts[name] != 1 or receiver is None or receiver[0] != "exec"
+                or receiver[1] == "exec" or name not in results):
+            continue
+        body = content[start:end].rstrip()
+        if not body.endswith("}") or any(ch in "{}" for ch in body[:-1]):
+            continue  # Nested scopes/closures can shadow the formal receiver.
+        for rule in results[name].taint_rules:
+            if _go_exec_receiver_owns_flow(
+                body, rule.source_param, rule.sink_call, rule.sink_arg_index,
+            ):
+                # Preserve the data path as a declared-member hint, not a
+                # claim to the external package or a resolved runtime target.
+                rule.sink_call = receiver[1] + "." + rule.sink_call.rsplit(".", 1)[-1]
+    return results
 
 
-def extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Rust source."""
     return _extract_summaries_generic(
         content, file_path, _extract_rust_functions, _RUST_SINKS,
@@ -303,7 +398,7 @@ def extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
     )
 
 
-def extract_php_summaries(content: str, file_path: str) -> dict[str, Any]:
+def _extract_php_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from PHP source."""
     return _extract_summaries_generic(
         content, file_path, _extract_php_functions, _PHP_SINKS,
@@ -319,6 +414,7 @@ def _find_flows_to_sinks(
     params: list[str],
     body: str,
     sinks: set[str],
+    *, _param_occurs: Callable | None = None,
 ) -> list[tuple[int, str, int]]:
     """Find parameter→sink flows in a function body.
 
@@ -343,7 +439,10 @@ def _find_flows_to_sinks(
             args = [a.strip() for a in args_str.split(",")]
             for arg_idx, arg in enumerate(args):
                 for param_idx, param in enumerate(params):
-                    if re.search(rf"\b{re.escape(param)}\b", arg):
+                    if _param_occurs is None:
+                        if re.search(rf"\b{re.escape(param)}\b", arg):
+                            flows.append((param_idx, sink, arg_idx))
+                    elif _param_occurs(param, arg):
                         flows.append((param_idx, sink, arg_idx))
 
     seen: set[tuple[int, str, int]] = set()
@@ -579,10 +678,121 @@ def _extract_callees_js(body: str) -> list[str]:
 
 # -- Go helpers --
 
+def _go_formal_occurs(param: str, arg: str) -> bool:
+    """Use the qualified Go formal/member predicate only on the Go route."""
+    occurrences = re.finditer(rf"\b{re.escape(param)}\b", arg)
+    return any(not re.search(
+        r"(?<![\w.$])[A-Za-z_][A-Za-z_0-9]*[ \t]*\.[ \t]*$",
+        arg[:occurrence.start()],
+    ) for occurrence in occurrences)
+
+
+
+
+
+def _go_code_only(content: str) -> str:
+    """Blank non-code interiors, retaining quotes, lines and character offsets.
+
+    This is lexical filtering for the existing heuristic scans, not a Go
+    parser. Quoted payloads cannot supply calls, parameters or separators.
+    """
+    pieces = []
+    start = pos = 0
+    size = len(content)
+    while pos < size:
+        quote = content[pos]
+        if quote in ('"', "'", "`"):
+            end = pos + 1
+            while end < size and content[end] != quote:
+                end += 2 if quote != "`" and content[end] == "\\" else 1
+            end = min(end, size)
+            pieces.append(content[start:pos + 1])
+            pieces.append("".join(ch if ch in "\r\n" else " "
+                                  for ch in content[pos + 1:end]))
+            if end < size:
+                pieces.append(content[end])
+                end += 1
+            start = pos = end
+        elif content.startswith("//", pos) or content.startswith("/*", pos):
+            if content[pos + 1] == "/":
+                end = content.find("\n", pos + 2)
+                end = size if end < 0 else end
+            else:
+                end = content.find("*/", pos + 2)
+                end = size if end < 0 else end + 2
+            pieces.append(content[start:pos])
+            pieces.append("".join(ch if ch in "\r\n" else " "
+                                  for ch in content[pos:end]))
+            start = pos = end
+        else:
+            pos += 1
+    pieces.append(content[start:])
+    return "".join(pieces)
+
+
+def _go_exec_receiver_owns_flow(body: str, param: str, sink: str, arg_index: int) -> bool:
+    """Require every contributing call to use this bare bound receiver.
+
+    Mixed/bare/indirect calls keep the original hint. The caller has already
+    established one uniquely named, simple void method with receiver exec.
+    """
+    if sink not in ("exec.Command", "exec.CommandContext"):
+        return False
+    short = sink.rsplit(".", 1)[-1]
+    pattern = re.compile(rf"\b{re.escape(short)}\s*\(([^){{}}]{{0,400}})\)")
+    found = False
+    for match in pattern.finditer(body):
+        args = match.group(1).split(",")
+        if arg_index >= len(args) or not re.search(rf"\b{re.escape(param)}\b", args[arg_index]):
+            continue
+        pos = match.start() - 1
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        if pos < 0 or body[pos] != ".":
+            return False
+        pos -= 1
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        end = pos + 1
+        while pos >= 0 and (body[pos].isalnum() or body[pos] == "_"):
+            pos -= 1
+        if body[pos + 1:end] != "exec":
+            return False
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        if pos >= 0 and body[pos] == ".":
+            return False
+        found = True
+    return found
+
 
 _MAX_GO_PARAM_CHARS = 400
 _MAX_GO_SIGNATURE_DEPTH = 16
 _GO_GROUP_CLOSE = {"(": ")", "[": "]", "{": "}"}
+
+
+def _go_identifier(name: str) -> bool:
+    """Go names use underscore, Unicode letters and decimal digits."""
+    return bool(name) and (name[0] == "_" or name[0].isalpha()) and all(
+        ch == "_" or ch.isalpha() or ch.isdecimal() for ch in name[1:]
+    )
+
+
+def _go_unwrap_inert_group(value: str) -> str:
+    """Remove whole grouping parentheses, preserving all other expressions.
+
+    This is value identity only: calls, selectors and operators still pass
+    through the existing conservative copy/argument checks unchanged.
+    """
+    original = value
+    while value.startswith("("):
+        group = _go_signature_group(value, 0, min(len(value), 402))
+        if group is None or group[0] != len(value) or group[1]:
+            break
+        value = value[1:-1].strip()
+    if _go_identifier(value) or value == '""' or re.fullmatch(r"[0-9]+", value):
+        return value
+    return original
 
 
 def _go_signature_group(
@@ -699,6 +909,10 @@ def _go_signature_body(content: str, start: int, limit: int) -> int | None:
 
 def _extract_go_functions(
     content: str,
+    result_shapes: dict[int, tuple[list[str], int] | None] | None = None,
+    *, receiver_info: dict[tuple[str, int, int], tuple[str, str]] | None = None,
+    receiver_bindings: dict[tuple[str, int, int], str] | None = None,
+    ordinary_declarations: dict[str, list[int]] | None = None,
 ) -> list[tuple[str, list[str], int, int]]:
     """Extract Go function definitions."""
     results = []
@@ -730,8 +944,71 @@ def _extract_go_functions(
             content, open_pos, next_start, scan_state,
         )
         if body_end > body_start:
+            if result_shapes is not None:
+                shape = _go_result_shape(content[group[0]:open_pos])
+                if shape is not None and (
+                    any(name in params for name in shape[0] if name != "_")
+                    or len(params) + len(shape[0]) > 128
+                ):
+                    shape = None
+                result_shapes[body_start] = shape
+            if receiver_info is not None or receiver_bindings is not None:
+                header = content[match.start():match.start(1)]
+                receiver = re.match(r"func\s++\(\s*+(\w+)\s++\*?(\w+)", header)
+                if receiver is not None:
+                    key = (name, body_start, body_end)
+                    if receiver_bindings is not None:
+                        # Every admitted receiver is a local value binding,
+                        # including methods with results/callback parameters.
+                        receiver_bindings[key] = receiver.group(1)
+                    if receiver_info is not None and not content[match.end():open_pos].strip():
+                        # Retagging keeps its narrower simple-void contract.
+                        receiver_first, receiver_second = receiver.group(1, 2)
+                        receiver_info[key] = (receiver_first, receiver_second)
+            if (ordinary_declarations is not None
+                    and re.fullmatch(r"func\s+", content[match.start():match.start(1)])):
+                ordinary_declarations.setdefault(name, []).append(match.start(1))
             results.append((name, params, body_start, body_end))
     return results
+
+
+def _go_parenthesized_param_type(text: str) -> bool:
+    """Admit bounded parenthesized simple/callback types, never value calls."""
+    group = _go_signature_group(text, 0, len(text))
+    if not text.startswith("(") or group is None or group[0] != len(text):
+        return False
+    inner = text[1:-1].strip()
+    if _go_simple_result_type(inner):
+        return True
+    callback = re.match(r"func\s*\(", inner)
+    if callback is None:
+        return False
+    opening = callback.end() - 1
+    args = _go_signature_group(inner, opening, len(inner))
+    if args is None:
+        return False
+    starts = [opening + 1] + [comma + 1 for comma in args[1]]
+    ends = args[1] + [args[0] - 1]
+    parts = [inner[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()
+    if any(not part for part in parts):
+        return False
+    if not all(_go_simple_result_type(part) for part in parts):
+        pending = False
+        for part in parts:
+            tokens = part.split()
+            if len(tokens) == 1 and _go_identifier(tokens[0]):
+                pending = True
+            elif (len(tokens) == 2 and _go_identifier(tokens[0])
+                  and _go_simple_result_type(tokens[1])):
+                pending = False
+            else:
+                return False
+        if pending:
+            return False
+    result = inner[args[0]:].strip()
+    return not result or _go_result_shape(result) is not None
 
 
 def _parse_go_params(params_str: str) -> list[str] | None:
@@ -742,24 +1019,479 @@ def _parse_go_params(params_str: str) -> list[str] | None:
     group = _go_signature_group(wrapped, 0, len(wrapped))
     if group is None:
         return None
-    params = []
     starts = [1] + [comma + 1 for comma in group[1]]
     ends = group[1] + [len(wrapped) - 1]
-    for start, end in zip(starts, ends):
-        part = wrapped[start:end]
-        part = part.strip()
-        if not part:
-            continue
-        # Go: "name type" or "name, name type"
+    parts = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()
+    if any(not part for part in parts):
+        return None
+    if all(_go_simple_result_type(part) for part in parts):
+        # With no named declaration, these tokens are types, not bindings.
+        # Blank slots preserve positional arity without inventing formal names.
+        return ["_"] * len(parts)
+    pending: list[str]
+    params, pending = [], []
+    for part in parts:
         tokens = part.split()
-        if tokens:
-            name = tokens[0]
-            if name.startswith("*") or name.startswith("..."):
-                name = name.lstrip("*.")
-            if not name.isidentifier():
+        leading = re.match(r"[^\W\d]\w*", part)
+        if leading is None:
+            # Retain the legacy explicitly typed name-prefix API forms;
+            # an unnamed pointer type alone must not become a formal name.
+            legacy = tokens[0].lstrip("*.") if tokens[0].startswith(("*", "...")) else ""
+            if len(tokens) < 2 or not _go_identifier(legacy):
                 return None
-            params.append(name)
+            params.extend([*pending, legacy])
+            pending = []
+            continue
+        if not _go_identifier(leading.group()):
+            return None
+        name = leading.group()
+        if name in {
+            "break", "case", "chan", "const", "continue", "default", "defer", "else",
+            "fallthrough", "for", "func", "go", "goto", "if", "import", "interface",
+            "map", "package", "range", "return", "select", "struct", "switch", "type", "var",
+        }:
+            return None  # An unnamed type keyword is never a formal binding.
+        remainder = part[leading.end():]
+        if remainder.startswith("("):
+            if not _go_parenthesized_param_type(remainder):
+                return None
+        elif len(tokens) == 1 and _go_identifier(part):
+            pending.append(part)
+            continue
+        elif len(tokens) < 2 or not remainder[:1].isspace():
+            return None
+        params.extend([*pending, name])
+        pending = []
+    if pending or len(set(params) - {"_"}) != len([p for p in params if p != "_"]):
+        return None
     return params
+
+
+def _go_simple_result_type(text: str) -> bool:
+    """Recognize one identifier type or a bounded slice of identifier types."""
+    levels = 0
+    while text.startswith("[]"):
+        levels += 1
+        if levels > 8:
+            return False
+        text = text[2:]
+    return _go_identifier(text)
+
+
+def _go_result_shape(text: str) -> tuple[list[str], int] | None:
+    """Recover simple result names/arity, without guessing complex types."""
+    text = text.strip()
+    if len(text) > _MAX_GO_PARAM_CHARS:
+        return None
+    if not text:
+        return [], 0
+    if _go_simple_result_type(text):
+        return [], 1
+    group = _go_signature_group(text, 0, len(text))
+    if not text.startswith("(") or group is None or group[0] != len(text):
+        return None
+    starts = [1] + [comma + 1 for comma in group[1]]
+    ends = group[1] + [len(text) - 1]
+    parts = [text[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()  # A trailing comma is legal in a result list.
+    if any(not part for part in parts) or len(parts) > 128:
+        return None
+    if all(_go_simple_result_type(part) for part in parts):
+        return [], len(parts)  # Unnamed simple result types.
+    names, pending = [], []
+    for part in parts:
+        tokens = part.split()
+        if len(tokens) == 1 and _go_identifier(tokens[0]):
+            pending.append(tokens[0])
+        elif (len(tokens) == 2 and _go_identifier(tokens[0])
+              and _go_simple_result_type(tokens[1])):
+            names.extend([*pending, tokens[0]])
+            pending = []
+        else:
+            return None
+    if pending or len(set(names) - {"_"}) != len([n for n in names if n != "_"]):
+        return None
+    return names, len(names)
+
+
+def _go_mask_copy_body(body: str) -> str | None:
+    """Mask literals/comments before bounded Go copy scans.
+
+    Incomplete literals or bodies remain unsupported. Callers admit only
+    their specific scope shapes, never evidence of taint freedom.
+    """
+    body = body.rstrip()
+    if not body.endswith("}") or len(body) > _MAX_BODY_CHARS:
+        return None
+    body = body[:-1]
+    masked = []
+    pos = 0
+    while pos < len(body):
+        ch = body[pos]
+        if ch in ('"', "'", "`"):
+            quote = ch
+            pos += 1
+            while pos < len(body) and body[pos] != quote:
+                if quote != "`" and body[pos] == "\\":
+                    pos += 1
+                pos += 1
+            if pos >= len(body):
+                return None
+            pos += 1
+            # Retain string kind for inert concatenation; rune/numeric
+            # constants must not masquerade as string operands.
+            masked.append('""' if quote in ('"', "`") else "0")
+        elif body.startswith("//", pos):
+            end = body.find("\n", pos + 2)
+            pos = len(body) if end < 0 else end
+        elif body.startswith("/*", pos):
+            end = body.find("*/", pos + 2)
+            if end < 0:
+                return None
+            masked.append("\n" if "\n" in body[pos:end] else " ")
+            pos = end + 2
+        else:
+            masked.append(ch)
+            pos += 1
+    return "".join(masked)
+
+
+def _go_alias_statements(body: str) -> list[str] | None:
+    """Keep the original straight-line scope and statement budget."""
+    code = _go_mask_copy_body(body)
+    if code is None or "{" in code or "}" in code:
+        return None
+    # A var group introduces sequential declaration specs, not a local scope.
+    # Expand only complete bounded groups at an existing statement boundary;
+    # each spec must still pass the original initialized-declaration checks.
+    grouped_var = re.compile(r"(?:\A|(?<=[;\n]))[ \t]*var\s*\(")
+    pieces = []
+    position = 0
+    while match := grouped_var.search(code, position):
+        opening = code.find("(", match.start(), match.end())
+        group = _go_signature_group(code, opening, opening + 402)
+        if group is None:
+            return None
+        following = code[group[0]:].lstrip(" \t\r")
+        if following and following[0] not in ";\n":
+            return None
+        specs = [part.strip() for part in re.split(
+            r"[;\n]", code[opening + 1:group[0] - 1],
+        ) if part.strip()]
+        pieces.append(code[position:match.start()])
+        pieces.append(";".join("var " + spec for spec in specs))
+        position = group[0]
+    pieces.append(code[position:])
+    code = "".join(pieces)
+    # Newlines after '(' or ',' inside a complete bounded group do not end a
+    # Go statement. Other line endings keep the old split/refusal behavior;
+    # in particular an identifier followed by newline inserts a semicolon.
+    logical_parts = []
+    position = 0
+    while (opening := code.find("(", position)) >= 0:
+        group = _go_signature_group(code, opening, opening + 402)
+        if group is None:
+            break  # Preserve earlier evidence before an unsupported suffix.
+        segment = code[opening:group[0]]
+        previous = ""
+        continuation = True
+        for ch in segment:
+            if ch == "\n" and previous not in ("(", ","):
+                continuation = False
+                break
+            if not ch.isspace():
+                previous = ch
+        logical_parts.append(code[position:opening])
+        logical_parts.append(segment.replace("\n", " ") if continuation else segment)
+        position = group[0]
+    logical_parts.append(code[position:])
+    code = "".join(logical_parts)
+    statements = [part.strip() for part in re.split(r"[;\n]", code) if part.strip()]
+    return statements if len(statements) <= 128 else None
+
+
+def _go_value_origins(
+    right: str, bindings: dict[str, set[int]], *, literal_only: bool = False,
+) -> list[set[int]] | None:
+    """Read an inert expression list against one pre-assignment environment."""
+    group = _go_signature_group("(" + right + ")", 0, len(right) + 2)
+    if group is None or group[0] != len(right) + 2:
+        return None
+    wrapped = "(" + right + ")"
+    starts = [1] + [comma + 1 for comma in group[1]]
+    ends = group[1] + [len(wrapped) - 1]
+    values = [
+        _go_unwrap_inert_group(wrapped[start:end].strip())
+        for start, end in zip(starts, ends)
+    ]
+    pending = []
+    for value in values:
+        if literal_only and (
+            value in bindings
+            or not (value in ("true", "false", '""') or re.fullmatch(r"[0-9]+", value))
+        ):
+            return None
+        if value in bindings:
+            pending.append(set(bindings[value]))
+        elif value in ("true", "false", "nil", '""') or re.fullmatch(r"[0-9]+", value):
+            pending.append(set())
+        elif "+" in value:
+            # A string literal forces built-in string + in valid Go.
+            operands = [operand.strip() for operand in value.split("+")]
+            if '""' not in operands or any(
+                operand != '""' and operand not in bindings for operand in operands
+            ):
+                return None
+            origins: set[int] = set()
+            for operand in operands:
+                origins.update(bindings.get(operand, ()))
+            pending.append(origins)
+        else:
+            return None
+    return pending
+
+
+def _extract_go_branch_return_flows(
+    params: list[str], body: str, result_shape: tuple[list[str], int] | None,
+    literal_conditions: frozenset[str] | None = None,
+    *, local_names: tuple[str, ...] = (),
+) -> list[tuple[str, int, str, int]]:
+    """Union at most two inert alternatives through the existing copy rules.
+
+    This is a bounded may-origin hint, not a CFG or a clean-return proof.
+    Nested branches, branch-local declarations and calls stay unsupported.
+    """
+    if result_shape is None or result_shape[1] == 0:
+        return []
+    code = _go_mask_copy_body(body)
+    if code is None or len([p for p in re.split(r"[;\n]", code) if p.strip()]) > 128:
+        return []
+    conditions = list(re.finditer(r"\bif\b", code))
+    if len(conditions) != 1:
+        return []
+    prefix = code[:conditions[0].start()]
+    boundary = prefix.rstrip(" \t\r")
+    if boundary and boundary[-1] not in ";\n":
+        return []
+    rest = code[conditions[0].end():].lstrip()
+    opening = rest.find("{")
+    closing = rest.find("}", opening + 1)
+    if opening < 0 or closing < 0:
+        return []
+    condition = rest[:opening].strip()
+    if not re.fullmatch(r"!?\s*[A-Za-z_]\w*", condition):
+        return []
+    negate = condition.startswith("!")
+    name = condition.lstrip("!").strip()
+    if name == "_" or name not in {*params, "true", "false"}:
+        return []
+    # Parameters/result names can shadow predeclared boolean identifiers.
+    if name in ("true", "false") and (
+        name not in (literal_conditions or ()) or name in [*params, *result_shape[0]]
+    ):
+        return []
+    before = _go_alias_statements(prefix + "}")
+    if before is None:
+        return []
+    for statement in before:
+        operator = ":=" if ":=" in statement else "="
+        left, separator, _ = statement.partition(operator)
+        if separator and name in re.findall(r"[A-Za-z_]\w*", left):
+            return []  # Do not assume a reassigned condition is still unknown.
+    first = rest[opening + 1:closing]
+    suffix = rest[closing + 1:].lstrip()
+    second = ""
+    if re.match(r"else\b", suffix):
+        suffix = suffix[len("else"):].lstrip()
+        if not suffix.startswith("{"):
+            return []
+        end = suffix.find("}", 1)
+        if end < 0:
+            return []
+        second, suffix = suffix[1:end], suffix[end + 1:]
+    if any("{" in part or "}" in part for part in (prefix, first, second, suffix)):
+        return []
+    # Branch scopes never introduce names or execute calls in this inference.
+    if any(":=" in part or re.search(r"\bvar\b", part)
+           or _GO_CALLEE_RE.search(part) for part in (first, second)):
+        return []
+    branches = [first, second]
+    if name in ("true", "false"):
+        branches = [first if ((name == "true") != negate) else second]
+    seen = set(_find_flows_to_sinks(params, body, _GO_SINKS, _param_occurs=_go_formal_occurs))
+    flows = []
+    for branch in branches:
+        straight = ";".join((prefix, branch, suffix)) + "}"
+        for source, index, sink, position in _extract_go_alias_flows(
+            params, straight, result_shape, literal_conditions, local_names=local_names,
+        ):
+            key = (index, sink, position)
+            if key not in seen and len(seen) < 30:
+                seen.add(key)
+                flows.append((source, index, sink, position))
+    return flows
+
+
+def _extract_go_alias_flows(
+    params: list[str], body: str,
+    result_shape: tuple[list[str], int] | None = None,
+    literal_conditions: frozenset[str] | None = None,
+    *, local_names: tuple[str, ...] = (),
+) -> list[tuple[str, int, str, int]]:
+    """Add parameter→copy→sink hints, preserving Go parallel assignment.
+
+    Only identifier copies, literal-anchored string joins and literal
+    overwrites are modelled. Stop at unsupported statements rather than
+    guessing call returns, pointer writes,
+    unmodelled control flow or callback effects. Existing direct hints remain unchanged.
+    """
+    statements = _go_alias_statements(body)
+    if statements is None:
+        return _extract_go_branch_return_flows(
+            params, body, result_shape, literal_conditions, local_names=local_names,
+        )
+    if (
+        (result_shape is None or result_shape[1] == 0)
+        and not any("=" in statement for statement in statements)
+    ):
+        return []
+    bindings = {name: {index} for index, name in enumerate(params) if name != "_"}
+    result_names, result_count = result_shape if result_shape is not None else ([], 0)
+    bindings.update((name, set()) for name in result_names if name != "_")
+    bindings.update((name, set()) for name in local_names if name != "_" and name not in bindings)
+    direct = set(_find_flows_to_sinks(params, body, _GO_SINKS, _param_occurs=_go_formal_occurs))
+    seen = set(direct)
+    flows = []
+    for statement in statements:
+        if re.match(r"return(?:\s|$|\()", statement) and result_shape is not None:
+            value = statement[len("return"):].strip()
+            pending = (_go_value_origins(value, bindings) if value else
+                       [set(bindings.get(name, ())) for name in result_names])
+            if pending is not None:
+                if len(pending) == result_count:
+                    for position, origins in enumerate(pending):
+                        for index in sorted(origins):
+                            key = (index, "return", position)
+                            if key not in seen and len(seen) < 30:
+                                seen.add(key)
+                                flows.append((params[index], index, "return", position))
+                break
+            # A returned call may still have its original sink-argument hint;
+            # never infer that its result is a raw passthrough.
+        constant_declaration = statement.startswith("const ") or statement.startswith("const\t")
+        declaration = (constant_declaration or statement.startswith("var ")
+                       or statement.startswith("var\t"))
+        if declaration:
+            # Only initialized identifier declarations, optionally string,
+            # share the copy rules. Complex types stay unsupported.
+            match = re.fullmatch(
+                r"(?:var|const)\s++(\w++(?:\s*+,\s*+\w++)*)"
+                r"(?:\s++string)?\s*+=(?:\s(?=[\s\S]))*+(\S.*|[^\S\n])", statement,
+            )
+            if match is None:
+                break
+            names = [name.strip() for name in match.group(1).split(",")]
+            if not all(_go_identifier(name) for name in names):
+                break
+            if any(name in bindings for name in names if name != "_"):
+                break  # var cannot redeclare a binding in the same scope.
+            statement = match.group(1) + " := " + match.group(2)
+        # Nested argument calls can overwrite an alias before a later
+        # argument is evaluated. Do not infer copies through such effects.
+        calls = list(_GO_CALLEE_RE.finditer(statement))
+        if len(calls) > 1:
+            break
+        unsupported_call = False
+        for call in calls:
+            sink = call.group(1)
+            if sink not in _GO_SINKS or sink.split(".")[0] in bindings:
+                unsupported_call = True
+                break
+            opening = statement.find("(", call.start(), call.end())
+            group = _go_signature_group(statement, opening, opening + 402)
+            if group is None:
+                unsupported_call = True
+                break
+            prefix = statement[:call.start()].strip()
+            # go/defer evaluate direct arguments at this statement. Only an
+            # inert defer may preserve bindings for the following statement.
+            supported_context = prefix in ("", "return", "go", "defer")
+            if not supported_context:
+                prefix_operator = ":=" if ":=" in prefix else "="
+                lhs, separator, remainder = prefix.partition(prefix_operator)
+                supported_context = bool(separator) and not remainder.strip() and all(
+                    _go_identifier(name.strip()) for name in lhs.split(",")
+                )
+            if not supported_context or statement[group[0]:].strip():
+                unsupported_call = True
+                break
+            starts = [opening + 1] + [comma + 1 for comma in group[1]]
+            ends = group[1] + [group[0] - 1]
+            arguments = [
+                _go_unwrap_inert_group(statement[start:end].strip())
+                for start, end in zip(starts, ends)
+            ]
+            if group[1] and arguments[-1] == "":
+                arguments.pop()  # One optional final comma is not an argument.
+            for position, argument in enumerate(arguments):
+                if not argument.endswith("..."):
+                    continue
+                variadic_at = (1 if sink == "exec.Command" else
+                               2 if sink == "exec.CommandContext" else None)
+                if (position != variadic_at or position != len(arguments) - 1
+                        or prefix in ("go", "defer")):
+                    unsupported_call = True
+                    break
+                # The slice is passed unchanged at this direct call. Do not
+                # model deferred/concurrent element reads or slice expressions.
+                arguments[position] = _go_unwrap_inert_group(argument[:-3].strip())
+            if unsupported_call:
+                break
+            if any(not _go_identifier(argument) and argument != '""'
+                   and not re.fullmatch(r"[0-9]+", argument)
+                   for argument in arguments):
+                unsupported_call = True
+                break
+            for arg_index, argument in enumerate(arguments):
+                for index in sorted(bindings.get(argument, ())):
+                    key = (index, sink, arg_index)
+                    if key not in seen and len(seen) < 30:
+                        seen.add(key)
+                        flows.append((params[index], index, sink, arg_index))
+        if unsupported_call:
+            break
+        if (calls and prefix == "defer"
+                and calls[0].group(1) in ("exec.Command", "exec.CommandContext")):
+            # Callee/arguments above are names or literals with no nested
+            # evaluation calls. The deferred function has not executed yet.
+            # Keep this capability limited to the supported exec builders.
+            # Ordinary/go calls and other deferred sinks retain their barriers.
+            continue
+        operator = ":=" if ":=" in statement else "="
+        left, separator, right = statement.partition(operator)
+        names = [name.strip() for name in left.split(",")]
+        if (not separator or not all(_go_identifier(name) for name in names)
+                or len(set(names) - {"_"}) != len([n for n in names if n != "_"])):
+            # A call may mutate a value through an alias or receiver. Keep
+            # evidence for this call, but do not assume bindings survive it.
+            break
+        if operator == "=" and any(name not in bindings and name != "_" for name in names):
+            break
+        if (operator == ":=" and not declaration
+                and all(name in bindings or name == "_" for name in names)):
+            break
+        pending = _go_value_origins(right, bindings, literal_only=constant_declaration)
+        if (pending is None or len(pending) != len(names)
+                or len(bindings) + len(names) > 128):
+            break
+        # All RHS values use the old environment, including a,b = b,a.
+        for name, origins in zip(names, pending):
+            if name != "_":
+                bindings[name] = origins
+    return flows
 
 
 def _extract_go_preconditions(
@@ -779,11 +1511,87 @@ def _extract_go_preconditions(
     return preconditions
 
 
+_GO_BUILTIN_CALLEE_NOISE = frozenset({
+    "make", "len", "cap", "append", "copy", "delete", "close", "new",
+})
+
+
+def _go_source_declared_builtin_calls(raw, code, records, declarations):
+    """Closed same-file declaration/call roles, not a package or value binder.
+
+    Unknown imports, declarations, selectors and non-call uses retain the
+    builtin stoplist. Only new callee spelling hints use this bounded proof.
+    """
+    if len(raw) > 65536 or len(code) != len(raw) or len(records) > 128:
+        return frozenset()
+    # Default import names require external package knowledge. This closed
+    # subset needs only the canonical standard exec import used by the source
+    # declaration; aliases, groups, dot/other imports remain unsupported here.
+    for number, match in enumerate(re.finditer(r"\bimport\b", code), 1):
+        if number > 16:
+            return frozenset()
+        end = raw.find("\n", match.start())
+        line = raw[match.start():len(raw) if end < 0 else end]
+        if re.fullmatch(r'import[ \t]+"os/exec"[ \t]*(?://[^\r\n]*)?\r?', line) is None:
+            return frozenset()
+    spans = []
+    previous_end = total = 0
+    for _name, _params, start, end in sorted(records, key=lambda row: row[2]):
+        if not 0 <= previous_end <= start < end <= len(code):
+            return frozenset()
+        previous_end = end
+        total += end - start
+        if total > 65536 or code[end - 1] != "}":
+            return frozenset()
+        body = code[start:end - 1]
+        if "{" not in body and "}" not in body:
+            spans.append((start, end - 1))
+    allowed = set()
+    for name in _GO_BUILTIN_CALLEE_NOISE:
+        declared = declarations.get(name, ())
+        if len(declared) != 1:
+            continue  # Methods do not establish an ordinary package function.
+        positions = []
+        for match in re.finditer(rf"\b{re.escape(name)}\b", code):
+            positions.append((match.start(), match.end()))
+            if len(positions) > 128:
+                break
+        if len(positions) > 128 or not positions:
+            continue
+        clear = True
+        for start, end in positions:
+            opening = end
+            while opening < len(code) and code[opening] in " \t":
+                opening += 1
+            if opening >= len(code) or code[opening] != "(":
+                clear = False
+                break  # Parameter, local, field, import alias or value use.
+            if start == declared[0]:
+                continue
+            if not any(first <= start and end <= last for first, last in spans):
+                clear = False
+                break  # Header/interface/method or unsupported nested context.
+            previous = start - 1
+            while previous >= 0 and code[previous].isspace():
+                previous -= 1
+            if previous >= 0 and code[previous] == ".":
+                clear = False
+                break
+            if _go_signature_group(code, opening, opening + 402) is None:
+                clear = False
+                break
+        if clear:
+            allowed.add(name)
+    return frozenset(allowed)
+
+
 # Word-start anchor + bounded chain — see _JAVA_CALLEE_RE.
 _GO_CALLEE_RE = re.compile(r"(?<!\w)(\w{1,200}(?:\.\w{1,200}){0,20})\s*\(")
 
 
-def _extract_callees_go(body: str) -> list[str]:
+def _extract_callees_go(
+    body: str, *, source_functions: frozenset[str] = frozenset(),
+) -> list[str]:
     """Extract function calls from Go body."""
     pattern = _GO_CALLEE_RE
     callees: list[str] = []
@@ -791,8 +1599,9 @@ def _extract_callees_go(body: str) -> list[str]:
     for match in pattern.finditer(body):
         callee = match.group(1)
         if callee in ("if", "for", "switch", "select", "go", "defer",
-                      "return", "range", "func", "make", "len", "cap",
-                      "append", "copy", "delete", "close", "new"):
+                      "return", "range", "func"):
+            continue
+        if callee in _GO_BUILTIN_CALLEE_NOISE and callee not in source_functions:
             continue
         if callee not in seen:
             seen.add(callee)
@@ -844,6 +1653,10 @@ def _parse_rust_params(params_str: str) -> list[str]:
         # every body match for the param).
         colon_idx = part.find(":")
         if colon_idx > 0:
+            # A namespace separator in a comma-split type fragment is not
+            # the single colon between a formal pattern and its type.
+            if part[colon_idx:colon_idx + 2] == "::":
+                continue
             name_part = part[:colon_idx].strip()
             name_part = name_part.lstrip("&").strip()
             name_part = re.sub(r"^mut\s+", "", name_part).strip()
@@ -1228,14 +2041,14 @@ def extract_summaries_for_file(
     lang = _LANG_EXTENSIONS.get(ext)
 
     if lang == "java":
-        return extract_java_summaries(content, file_path)
+        return _extract_java_summaries(content, file_path)
     if lang in ("javascript", "typescript"):
-        return extract_js_summaries(content, file_path)
+        return _extract_js_summaries(content, file_path)
     if lang == "go":
-        return extract_go_summaries(content, file_path)
+        return _extract_go_summaries(content, file_path)
     if lang == "rust":
-        return extract_rust_summaries(content, file_path)
+        return _extract_rust_summaries(content, file_path)
     if lang == "php":
-        return extract_php_summaries(content, file_path)
+        return _extract_php_summaries(content, file_path)
 
     return {}

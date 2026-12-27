@@ -145,7 +145,7 @@ def generate_manifest(clone_dir: Path, *, cwes: list[int] | None = None,
     }
 
 
-def generate_per_cwe_manifests(
+def _generate_per_cwe_manifests(
         clone_dir: Path, *, cwes: list[int] | None = None,
         limit: int | None = None) -> dict[int, dict]:
     """Split the Benchmark's ground truth into one manifest per CWE.
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.per_cwe:
-            manifests = generate_per_cwe_manifests(
+            manifests = _generate_per_cwe_manifests(
                 args.clone_dir, cwes=args.cwe or None, limit=args.limit)
         else:
             manifest = generate_manifest(

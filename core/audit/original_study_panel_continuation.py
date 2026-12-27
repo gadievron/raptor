@@ -57,7 +57,9 @@ def _read_policy_fields(obj, layout):
             or type.__getattribute__(cls, '__mro__') is not mro
             or len(mro) != 3 or mro[1] is not SourceDispatchLedger
             or type(dictionary) is not GetSetDescriptorType
-            or dictionary.__objclass__ is not mro[1]
+            or (dictionary.__objclass__ is not mro[1]
+                and not (dictionary.__objclass__ is object
+                    and type.__getattribute__(mro[1],'__dict__').get('__dict__') is dictionary))
             or dictionary.__name__ != '__dict__' or slots is not None
             or names != ('_job_call_limit',)):
         raise ValueError('original_study_panel_semantic_layout_changed')
@@ -136,10 +138,15 @@ def seal_original_study_panel_policy(runtime_type, config_type):
     semantic_cls, _, semantic_mro, semantic_dictionary, _, semantic_observed = semantic_empty
     dictionary = physical_layout[3]
     if (semantic_dictionary is not dictionary
-            or type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is not None or len(semantic_mro) != 3
+            or (type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is not None
+                and not (type(dictionary) is GetSetDescriptorType
+                    and dictionary.__objclass__ is object
+                    and type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is dictionary)) or len(semantic_mro) != 3
             or semantic_mro[1] is not SourceDispatchLedger
             or type(dictionary) is not GetSetDescriptorType
-            or dictionary.__objclass__ is not SourceDispatchLedger
+            or (dictionary.__objclass__ is not SourceDispatchLedger
+                and not (dictionary.__objclass__ is object
+                    and type.__getattribute__(SourceDispatchLedger,'__dict__').get('__dict__') is dictionary))
             or dictionary.__name__ != '__dict__'):
         raise ValueError('original_study_panel_semantic_inheritance_changed')
     absent = g._read_g_fields.__globals__['_ABSENT']

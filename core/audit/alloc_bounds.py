@@ -150,7 +150,7 @@ def _allocation_count(size_node, element_text, element_size, data, abi, language
     return text(names[0]), "count-times-sizeof"
 
 
-def bind_alloc_access(source, hypothesis, *, language, integer_abi=None):
+def _bind_alloc_access(source, hypothesis, *, language, integer_abi=None):
     """Build a symbolic-extent obligation without guessing allocator behavior."""
     abi = resolve_integer_abi(integer_abi)
     claim = parse_array_access_claim(hypothesis)
@@ -358,7 +358,7 @@ def check_alloc_bounds(source, hypothesis, *, language, integer_abi=None):
     if not has_array_read_goal(hypothesis):
         return {"alloc_bounds_status": "unavailable", "violation": None,
                 "reason": "closed positive array access goal required"}
-    access = bind_alloc_access(source, hypothesis, language=language, integer_abi=integer_abi)
+    access = _bind_alloc_access(source, hypothesis, language=language, integer_abi=integer_abi)
     details = {"alloc_bounds_status": "unavailable", "reason": access.reason, "violation": None}
     if access.status != "bound" or not _z3_available():
         return details

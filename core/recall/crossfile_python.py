@@ -297,7 +297,7 @@ def _provenance(seed: int, case_id: str) -> dict[str, Any]:
             "seed": seed, "case": case_id}
 
 
-def generate_fixtures(
+def _generate_fixtures(
     out_dir: Path, *, seed: int = 1, cases_per_class: int = 2,
     classes: list[str] | None = None,
 ) -> tuple[dict, list[GeneratedCase], str]:
@@ -385,7 +385,7 @@ def generate_fixtures(
     return manifest, cases, sha
 
 
-def emit_channel_labels(
+def _emit_channel_labels(
     cases: list[GeneratedCase], *, repo: Path, sha: str, seed: int,
     channel: str, bug_class: str, repo_key: str, labels_dir: Path,
     clean_bug_class: str = "clean", labeled_at: str = "",
@@ -484,13 +484,13 @@ def main(argv: list[str] | None = None) -> int:
         p.error("--channel requires --bug-class and --repo-key")
 
     try:
-        manifest, cases, sha = generate_fixtures(
+        manifest, cases, sha = _generate_fixtures(
             args.out_dir, seed=args.seed,
             cases_per_class=args.cases_per_class,
             classes=args.classes or None)
         label_paths: list[Path] = []
         if args.channel:
-            label_paths = emit_channel_labels(
+            label_paths = _emit_channel_labels(
                 cases, repo=args.out_dir / "repo", sha=sha,
                 seed=args.seed, channel=args.channel,
                 bug_class=args.bug_class, repo_key=args.repo_key,

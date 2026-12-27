@@ -22,12 +22,12 @@ from core.audit.cocci_flow import (
     CWE_FLOW_TEMPLATES,
     FLOW_TEMPLATES,
     chain_entry_for_cwe,
-    extract_flow_binding,
-    flow_template_for_cwe,
+    _extract_flow_binding,
+    _flow_template_for_cwe,
     flow_template_for_hypothesis,
-    render_flow_rule,
+    _render_flow_rule,
     run_flow_cocci_sweep,
-    victim_expr_valid,
+    _victim_expr_valid,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "cocci_flow"
@@ -41,14 +41,14 @@ class TestVictimValidation:
         "buf", "conn->buf", "a.b", "req->hdr->len", "s.f.g", "_x9",
     ])
     def test_valid(self, expr):
-        assert victim_expr_valid(expr)
+        assert _victim_expr_valid(expr)
 
     @pytest.mark.parametrize("expr", [
         "", "9x", "a b", "a->b; free(x)", "a->", "->b", "a..b",
         'x"; @@', "a->b(", "buf[0]", "*p", "a+b",
     ])
     def test_invalid(self, expr):
-        assert not victim_expr_valid(expr)
+        assert not _victim_expr_valid(expr)
 
 
 # ── rendering ────────────────────────────────────────────────────────
@@ -56,7 +56,7 @@ class TestVictimValidation:
 
 class TestRenderFlowRule:
     def test_uaf_binds_victim_and_free_fn(self):
-        r = render_flow_rule(
+        r = _render_flow_rule(
             "use_after_free", victim="conn->buf", free_fn="kfree",
         )
         assert r is not None
@@ -73,7 +73,7 @@ class TestRenderFlowRule:
     def test_uaf_unspelled_free_fn_renders_whole_family(self):
         # No spelled function → the constraint is the whole free
         # family, never a guessed literal free().
-        r = render_flow_rule("use_after_free", victim="conn->buf")
+        r = _render_flow_rule("use_after_free", victim="conn->buf")
         assert r is not None
         assert (
             "identifier FN = {kfree_sensitive, devm_kfree, kfree_rcu, "
@@ -81,20 +81,20 @@ class TestRenderFlowRule:
         )
 
     def test_double_free_binds(self):
-        r = render_flow_rule("double_free", victim="ptr")
+        r = _render_flow_rule("double_free", victim="ptr")
         assert r is not None
         assert "FN@p(ptr);" in r
         assert "kfree" in r and "vfree" in r  # family-wide constraint
         assert "when != ptr = E1" in r
 
     def test_double_fetch_binds(self):
-        r = render_flow_rule("double_fetch", victim="uptr")
+        r = _render_flow_rule("double_fetch", victim="uptr")
         assert r is not None
         assert "FN@p(D2, uptr, S2);" in r
         assert "copy_from_user" in r and "__copy_from_user" in r
 
     def test_unchecked_return_binds_func(self):
-        r = render_flow_rule("unchecked_return", func="kmalloc")
+        r = _render_flow_rule("unchecked_return", func="kmalloc")
         assert r is not None
         assert "V = kmalloc(...)" in r
         assert "when != if (<+... V ...+>) S1" in r
@@ -102,25 +102,25 @@ class TestRenderFlowRule:
         assert "V = kmalloc(...);" not in r
 
     def test_missing_binding_returns_none(self):
-        assert render_flow_rule("use_after_free") is None
-        assert render_flow_rule("unchecked_return") is None
+        assert _render_flow_rule("use_after_free") is None
+        assert _render_flow_rule("unchecked_return") is None
 
     def test_invalid_victim_returns_none(self):
-        assert render_flow_rule(
+        assert _render_flow_rule(
             "use_after_free", victim="x; rm -rf /",
         ) is None
-        assert render_flow_rule("double_free", victim="a b") is None
+        assert _render_flow_rule("double_free", victim="a b") is None
 
     def test_invalid_helper_fn_returns_none(self):
-        assert render_flow_rule(
+        assert _render_flow_rule(
             "use_after_free", victim="buf", free_fn="free; bad",
         ) is None
-        assert render_flow_rule(
+        assert _render_flow_rule(
             "unchecked_return", func="mal loc",
         ) is None
 
     def test_unknown_template_returns_none(self):
-        assert render_flow_rule("nonsense", victim="buf") is None
+        assert _render_flow_rule("nonsense", victim="buf") is None
 
 
 # ── dispatch ─────────────────────────────────────────────────────────
@@ -140,11 +140,11 @@ class TestDispatch:
 
     @pytest.mark.parametrize("cwe,expected", sorted(CWE_FLOW_TEMPLATES.items()))
     def test_cwe_dispatch(self, cwe, expected):
-        assert flow_template_for_cwe(cwe) == expected
-        assert flow_template_for_cwe(cwe.split("-")[1]) == expected
+        assert _flow_template_for_cwe(cwe) == expected
+        assert _flow_template_for_cwe(cwe.split("-")[1]) == expected
 
     def test_cwe_dispatch_unknown(self):
-        assert flow_template_for_cwe("CWE-89") is None
+        assert _flow_template_for_cwe("CWE-89") is None
 
     def test_chain_entry(self):
         entry = chain_entry_for_cwe("CWE-416")
@@ -164,63 +164,63 @@ class TestDispatch:
 
 class TestExtractFlowBinding:
     def test_uaf_field_path(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "use_after_free",
             "use-after-free of conn->buf: kfree(conn->buf) then deref",
         )
         assert b == {"victim": "conn->buf", "free_fn": "kfree"}
 
     def test_uaf_backtick(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "use_after_free", "`ctx` is used after being freed",
         )
         assert b is not None
         assert b["victim"] == "ctx"
 
     def test_uaf_default_free_fn(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "use_after_free", "`node` is used after release of the slot",
         )
         assert b == {"victim": "node"}
 
     def test_double_free_victim(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "double_free", "double free of `req` when init fails",
         )
         assert b is not None and b["victim"] == "req"
 
     def test_double_fetch_from_phrasing(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "double_fetch",
             "header re-fetched from `uarg` after validation",
         )
         assert b is not None and b["victim"] == "uarg"
 
     def test_unchecked_return_named_fn(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "unchecked_return",
             "return value of kmalloc is dereferenced without check",
         )
         assert b == {"func": "kmalloc"}
 
     def test_unchecked_return_allocator_hint(self):
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "unchecked_return",
             "missing null check: fopen result used directly",
         )
         assert b == {"func": "fopen"}
 
     def test_no_identifier_binds_nothing(self):
-        assert extract_flow_binding(
+        assert _extract_flow_binding(
             "use_after_free", "the memory is freed twice somewhere",
         ) is None
-        assert extract_flow_binding(
+        assert _extract_flow_binding(
             "unchecked_return", "a return value is not checked",
         ) is None
 
     def test_prose_words_never_bind(self):
         # "freed twice" / "the pointer" must not bind prose as victims.
-        assert extract_flow_binding(
+        assert _extract_flow_binding(
             "double_free", "freeing the same pointer twice",
         ) is None
 
@@ -228,7 +228,7 @@ class TestExtractFlowBinding:
         # The literal `free` inside "use-after-free" is prose, not a
         # spelled function — binding it rendered a rule that can never
         # match kernel kfree code and minted a false 'refuted'.
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "use_after_free",
             "use-after-free of `conn->buf`: the buffer is freed twice "
             "and then used after being freed on the error path",
@@ -237,11 +237,11 @@ class TestExtractFlowBinding:
 
     def test_code_context_fn_binds(self):
         # Backticked or call-shaped spellings ARE code context.
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "double_free", "double free of `req`: `kfree` runs twice",
         )
         assert b == {"victim": "req", "free_fn": "kfree"}
-        b = extract_flow_binding(
+        b = _extract_flow_binding(
             "double_free", "double free of `req`: kfree(req) twice",
         )
         assert b == {"victim": "req", "free_fn": "kfree"}

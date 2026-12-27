@@ -66,7 +66,7 @@ def run_json_child(entry: str, request: Any, *, env: dict, timeout: int = 10, la
     cpu = max(1, math.ceil(timeout))
     io_failed = False
     try:
-        with tempfile.TemporaryDirectory(prefix='raptor-smt-child-', dir=subprocess_tmpdir()) as scratch:
+        with preserving_stream_error(tempfile.TemporaryDirectory(prefix='raptor-smt-child-', dir=subprocess_tmpdir())) as scratch:
             policy = inspection_options(None, sys.executable, scratch)
             policy['tool_paths'] = list(dict.fromkeys([*policy['tool_paths'], *paths, _CHILD_SCRIPT_PATH]))
             command = inspection_command([sys.executable, '-I', '-B', _CHILD_SCRIPT_PATH,

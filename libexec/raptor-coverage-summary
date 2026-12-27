@@ -586,6 +586,13 @@ def _cmd_mark(mark_targets: list, run_dir: Path | None,
         records = load_records(run_dir)
         llm_record = None
         for r in records:
+            if not isinstance(r, dict):
+                print(
+                    "ERROR: cannot edit legacy list-shaped coverage records; "
+                    "a per-tool record object is required.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
             if r.get("tool") == tool_label:
                 llm_record = r
                 break
@@ -724,6 +731,13 @@ def _cmd_unmark(unmark_targets, run_dir, map_grade: bool = False):
         records = load_records(run_dir)
         llm_record = None
         for r in records:
+            if not isinstance(r, dict):
+                print(
+                    "ERROR: cannot edit legacy list-shaped coverage records; "
+                    "a per-tool record object is required.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
             if r.get("tool") == tool_label:
                 llm_record = r
                 break

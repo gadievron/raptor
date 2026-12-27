@@ -67,7 +67,8 @@ def main() -> int:
     elif args.evidence:
         payload = {"evidence": query_evidence(db_path, tier=args.tier)}
     else:
-        payload = graph_summary(db_path)
+        summary = graph_summary(db_path)
+        payload = summary
     if args.json or args.edges or args.evidence:
         # ensure_ascii: this JSON goes to the operator terminal; JSON
         # escapes C0 but passes C1 controls (single-byte CSI/OSC) raw
@@ -77,25 +78,25 @@ def main() -> int:
                          ensure_ascii=True, default=str))
         complete_graph_report(args, payload, db_path, 0)
         return 0
-    if not payload.get("exists"):
+    if not summary.get("exists"):
         print(f"✗ Binary graph: not found ({db_path})", file=sys.stderr)
         complete_graph_report(args, payload, db_path, 1)
         return 1
     # The graph rows derive from the analysed (hostile) binary —
     # paths and kind/tier labels are attacker-influenced bytes.
-    print(f"Binary graph: {_sft(str(payload['path']), max_len=300)}")
-    latest = payload.get("latest_snapshot") or {}
+    print(f"Binary graph: {_sft(str(summary['path']), max_len=300)}")
+    latest = summary.get("latest_snapshot") or {}
     if latest:
         print(f"Target: {_sft(str(latest.get('binary_path', '')), max_len=300)}")
         print(f"SHA-256: {_sft(str(latest.get('binary_sha256', '')), max_len=64)}")
     print("Nodes:")
-    for kind, count in sorted((payload.get("nodes") or {}).items()):
+    for kind, count in sorted((summary.get("nodes") or {}).items()):
         print(f"  {_sft(str(kind), max_len=64)}: {count}")
     print("Edges:")
-    for kind, count in sorted((payload.get("edges") or {}).items()):
+    for kind, count in sorted((summary.get("edges") or {}).items()):
         print(f"  {_sft(str(kind), max_len=64)}: {count}")
     print("Evidence:")
-    for tier, count in sorted((payload.get("evidence") or {}).items()):
+    for tier, count in sorted((summary.get("evidence") or {}).items()):
         print(f"  {_sft(str(tier), max_len=64)}: {count}")
     complete_graph_report(args, payload, db_path, 0)
     return 0

@@ -42,6 +42,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -76,14 +77,19 @@ def _load_inventory_module(root: Path) -> ModuleType:
 
 def tracked_paths(root: Path) -> list[str]:
     listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=root, capture_output=True, text=True, check=True, timeout=60,
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=root, capture_output=True, check=True, timeout=60,
+        env={name: value for name, value in os.environ.items()
+             if not name.startswith("GIT_")},
     )
-    return sorted(set(listed.stdout.splitlines()))
+    return sorted(set(path for path in
+                      listed.stdout.decode("utf-8", errors="strict").split("\0")
+                      if path))
 
 
 def _bounded(items: list, label: str) -> str:
-    shown = ", ".join(str(item) for item in items[:_REPORT_LIMIT])
+    shown = ", ".join(repr(item) if isinstance(item, str) else str(item)
+                      for item in items[:_REPORT_LIMIT])
     extra = len(items) - _REPORT_LIMIT
     suffix = f" (+{extra} more)" if extra > 0 else ""
     return f"{label}: {shown}{suffix}"
@@ -137,16 +143,20 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
         failures.append(_bounded(
             stale, "catalogue witnesses no longer derived — remove "
             "after review"))
-    changed = [
-        path for path, digest in catalogue["sources"].items()
-        if not (root / path).is_file()
-        or hashlib.sha256(
-            (root / path).read_bytes()).hexdigest() != digest]
+    changed = []
+    for path, digest in catalogue["sources"].items():
+        candidate = root / path
+        exists = candidate.is_file()
+        current = (hashlib.sha256(candidate.read_bytes()).hexdigest()
+                   if exists else "MISSING")
+        if not exists or current != digest:
+            changed.append((path, digest, current))
     if changed:
         failures.append(_bounded(
             sorted(changed),
             "launch command/environment producers changed — review "
-            "their launch ownership and refresh the pinned sha256"))
+            "their launch ownership and refresh the pinned sha256 "
+            "(path, reviewed, current)"))
 
     routers: dict[str, str] = {}
     undecodable: list[str] = []
@@ -180,13 +190,16 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
             "undecodable shell router(s) — the closure cannot review "
             "their routing; re-encode as UTF-8"))
     if routers != catalogue["shell_routers"]:
-        drifted = sorted(
-            set(routers.items())
-            ^ set(catalogue["shell_routers"].items()))
+        reviewed = catalogue["shell_routers"]
+        drifted = [
+            (path, reviewed.get(path, "MISSING"), routers.get(path, "MISSING"))
+            for path in sorted(set(routers) | set(reviewed))
+            if path not in routers or path not in reviewed
+            or routers[path] != reviewed[path]]
         failures.append(_bounded(
-            [path for path, _ in drifted],
+            drifted,
             "shell routing changed — review transitive Python launch "
-            "ownership and refresh shell_routers"))
+            "ownership and refresh shell_routers (path, reviewed, current)"))
     return failures
 
 
@@ -201,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         paths = tracked_paths(root)
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
         print(f"error: git file listing failed: {exc}", file=sys.stderr)
         return 2
 

@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from core.run.toolprobe import ToolInfo, probe, reset_probe_cache
+from core.run.toolprobe import ToolInfo, probe, _reset_probe_cache
 
 from core.testing.module_bindings import patch_module_attribute
 
@@ -210,7 +210,7 @@ class TestCache:
             mock_run.return_value = MagicMock(
                 stdout="1.0\n", stderr="", returncode=0)
             probe("sometool", use_cache=True)
-            reset_probe_cache()
+            _reset_probe_cache()
             probe("sometool", use_cache=True)
             assert mock_run.call_count == 2
 

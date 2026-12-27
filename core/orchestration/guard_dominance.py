@@ -289,7 +289,7 @@ def apply_to_findings(
             }
             blocker = f"joern:guard-dominance — {reason}"
             for path in paths_by_finding.get(finding.get("id", ""), []):
-                clamp_path_proximity(path, blocker)
+                _clamp_path_proximity(path, blocker)
                 stats["demoted_paths"] += 1
         elif result.outcome == "confirmed":
             stats["corroborated"] += 1
@@ -301,7 +301,7 @@ def apply_to_findings(
     return stats
 
 
-def clamp_path_proximity(path: dict[str, Any], blocker: str) -> None:
+def _clamp_path_proximity(path: dict[str, Any], blocker: str) -> None:
     """Soft-demote an attack path using the shared reachability clamp
     when available.
 

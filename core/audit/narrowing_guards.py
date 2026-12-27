@@ -152,7 +152,7 @@ class NarrowingGuardContext:
             value = low if edge == "MIN" else high
         else:
             match = re.fullmatch(
-                r"(-?)\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)([uUlL]*)", text
+                r"(-?)\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)((?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?)", text
             )
             if not match:
                 return None
@@ -255,15 +255,42 @@ class NarrowingGuardContext:
             and node.named_children[-1].type == "return_statement"
         )
 
+    def _if_condition(self, statement):
+        """Only an ordinary C++ if's sole expression can supply guard credit."""
+        condition = statement.child_by_field_name("condition")
+        if self.language != "cpp":
+            return condition
+        if condition is None or condition.type != "condition_clause":
+            return None
+        value = condition.child_by_field_name("value")
+        if (value is None or condition.child_by_field_name("initializer") is not None
+                or [child for child in condition.named_children if child.type != "comment"] != [value]
+                or _unwrap(value).type not in {"binary_expression", "unary_expression"}):
+            return None  # declarations, initializers and unknown clauses stay unmodeled
+        # constexpr/consteval markers can be anonymous tokens on the parent,
+        # outside the condition clause. Do not silently drop such a marker.
+        prefix = [child for child in statement.children
+                  if child.end_byte <= condition.start_byte and child.type != "comment"]
+        if len(prefix) != 1 or prefix[0].type != "if" or self._node_source(prefix[0]) != "if":
+            return None
+        return value
+
     def _walk(self, block, target, interval, variable, source_range):
-        for child in block.named_children:
+        children = (
+            (block,)
+            if block.type == "if_statement" and self._if_condition(block) is not None
+            else block.named_children
+        )
+        for child in children:
             if child.start_byte <= target.start_byte < child.end_byte:
                 if child == target or child.type == "declaration":
                     return source_range if self._effects(child, variable) else interval
                 if child.type == "compound_statement":
                     return self._walk(child, target, interval, variable, source_range)
                 if child.type == "if_statement":
-                    condition = child.child_by_field_name("condition")
+                    condition = self._if_condition(child)
+                    if condition is None:
+                        return None
                     state = (
                         source_range if self._effects(condition, variable) else interval
                     )
@@ -284,7 +311,9 @@ class NarrowingGuardContext:
             if child.end_byte > target.start_byte:
                 break
             if child.type == "if_statement":
-                condition = child.child_by_field_name("condition")
+                condition = self._if_condition(child)
+                if condition is None:
+                    return None
                 if self._effects(condition, variable):
                     interval = source_range
                     continue  # comparisons before a mutation do not bound its result

@@ -152,7 +152,7 @@ ExtractorFn = Callable[[PromptBundle], str | None]
 # ---------------------------------------------------------------------
 
 
-def build_cache_key(
+def _build_cache_key(
     *,
     file_content_sha: str,
     language: str,
@@ -184,7 +184,7 @@ def _file_sha(content: str) -> str:
 # ---------------------------------------------------------------------
 
 
-def build_extraction_bundle(
+def _build_extraction_bundle(
     file_path: str,
     content: str,
     *,
@@ -321,7 +321,7 @@ def _parse_response(
 # ---------------------------------------------------------------------
 
 
-def extract_from_content(
+def _extract_from_content(
     *,
     file_path: str,
     content: str,
@@ -339,7 +339,7 @@ def extract_from_content(
     language = detect_language(file_path) or "unknown"
     model_family = model_id or "default"
 
-    cache_key = build_cache_key(
+    cache_key = _build_cache_key(
         file_content_sha=sha,
         language=language,
         model_family=model_family,
@@ -348,7 +348,7 @@ def extract_from_content(
     if cache is not None and cache_key in cache:
         return cache[cache_key], []
 
-    bundle = build_extraction_bundle(file_path, content, model_id=model_id)
+    bundle = _build_extraction_bundle(file_path, content, model_id=model_id)
     raw = extractor(bundle)
     if raw is None:
         return (), [f"{file_path}: extractor returned no response"]
@@ -435,7 +435,7 @@ def extract_from_files(
             all_errors.append(f"{rel}: source read truncated; extraction covers a prefix only")
         content = got[0]
 
-        candidates, errors = extract_from_content(
+        candidates, errors = _extract_from_content(
             file_path=rel,
             content=content,
             extractor=extractor,

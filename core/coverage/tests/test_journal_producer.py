@@ -9,6 +9,8 @@ index collapse must not let a newer finding-grade entry shadow an older
 audit verdict.
 """
 
+import pytest
+
 from core.coverage.journal import (
     ReviewJournalEntry,
     entry_producer,
@@ -106,6 +108,7 @@ class TestIsFunctionGrade:
         assert is_function_grade(_entry(run_id="validate_20260101"))
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestLatestFunctionGradeIndex:
     def test_finding_grade_entries_excluded(self, tmp_path):
         project = tmp_path / "project"
@@ -162,6 +165,7 @@ class TestLatestFunctionGradeIndex:
         }
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 class TestPerSiteIndexKeys:
     """Same-named items at different spans (macro redefinitions, C++
     overloads) must not evict each other at merge time, and legacy

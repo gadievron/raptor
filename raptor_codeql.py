@@ -229,7 +229,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     # A zero budget still produces a selection summary without initializing
     # LLM or exploit components. Selection finishes before any analysis starts.
     llm_client = None
-    autonomous_analyzer = None
+    autonomous_analyzer: AutonomousCodeQLAnalyzer
     if candidates:
         llm_client = get_llm_client()
         if not llm_client:

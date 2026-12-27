@@ -25,9 +25,44 @@ import sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from typing import TypedDict, Unpack
+
+    class _EntryOptional(TypedDict, total=False):
+        line_start: int
+        line_end: int | None
+        strategies: list[str]
+        model: str | None
+        body: str
+        cwe: str | None
+        cost_usd: float | None
+        validate_verdict: str | None
+        prior_review: str | None
+        lesson: str | None
+        provisional: bool | None
+        reused: bool | None
+        producer: str | None
+
+    class _EntryFields(_EntryOptional):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
+
+    class _EntryOverrides(_EntryOptional, total=False):
+        ts: str
+        run_id: str
+        file: str
+        function: str
+        verdict: str
+        source_hash: str
 
 import core.coverage.journal as journal_mod
 import core.coverage.journal_compact as journal_compact
@@ -54,13 +89,16 @@ from core.coverage.journal_compact import (
     is_spend_carrier,
 )
 
+pytestmark = pytest.mark.usefixtures("_owned_coverage_key_metadata")
+
+
 #: Essay-sized review body — the mega-audit journal shape is a MEDIAN
 #: row in the tens of KiB, dominated by prose bodies.
 _BODY = "adversarial review prose, hypotheses and receipts. " * 45
 
 
-def _entry(i: int, **over) -> ReviewJournalEntry:
-    fields = dict(
+def _entry(i: int, **over: Unpack[_EntryOverrides]) -> ReviewJournalEntry:
+    fields: _EntryFields = dict(
         ts=now_iso(),
         run_id="audit-run",
         file=f"src/f{i % 7}.c",
@@ -383,7 +421,7 @@ class TestHardStops:
         orig_writer = journal_compact._spend_carrier_line
 
         def forged(entry: ReviewJournalEntry, raw: dict,
-                   *args: object) -> bytes | None:
+                   *args: str) -> bytes | None:
             # *args: tolerate additive positional params on the real
             # writer (the slim tier's archive-suffix) — this double
             # only forges the cost value.
@@ -464,7 +502,7 @@ class TestHostileRows:
         orig_writer = journal_compact._spend_carrier_line
 
         def forged(entry: ReviewJournalEntry, raw: dict,
-                   *args: object) -> bytes | None:
+                   *args: str) -> bytes | None:
             # *args: tolerate additive positional params on the real
             # writer (the slim tier's archive-suffix) — this double
             # only forges the cost value.

@@ -10,7 +10,6 @@ make the gate vacuous.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
@@ -30,11 +29,20 @@ _PROBE_PATH = "core/testing/tests/test_probe.py"
 
 @pytest.fixture(scope="module")
 def gate():
-    spec = importlib.util.spec_from_file_location(
-        "check_launch_contracts", _SCRIPT)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    import sys
+
+    original_sys_path = sys.path
+    try:
+        sys.path = [str(_SCRIPT.parent), *original_sys_path]
+        import check_launch_contracts as module
+    finally:
+        sys.path = original_sys_path
+    if module.__file__ is None or Path(module.__file__).resolve() != _SCRIPT.resolve():
+        raise ImportError("check_launch_contracts resolved outside the repository")
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("check_launch_contracts has a foreign import origin")
+    return module
 
 
 def _tree(tmp_path: Path) -> tuple[Path, list[str]]:
@@ -197,3 +205,173 @@ def test_live_tree_closure_is_green(gate) -> None:
     the live tree exactly."""
     paths = gate.tracked_paths(_REPO)
     assert gate.closure_failures(_REPO, paths) == []
+
+
+@pytest.mark.parametrize("name", [
+    "normal.py", "with spaces.py", "caf\u00e9.py", 'with"quote.py', "with\nnewline.py",
+])
+def test_tracked_paths_preserves_nul_delimited_names(gate, tmp_path, monkeypatch, name):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(stdout=(name + "\0").encode("utf-8"))
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(gate, "os", SimpleNamespace(environ={"LANG": "owned-test"}))
+        scoped.setattr(gate, "subprocess", SimpleNamespace(run=run))
+        assert gate.tracked_paths(tmp_path) == [name]
+        assert calls == [(["git", "ls-files", "--cached", "--others",
+                           "--exclude-standard", "-z"],
+                          {"cwd": tmp_path, "capture_output": True,
+                           "check": True, "timeout": 60,
+                           "env": {"LANG": "owned-test"}})]
+
+
+def test_tracked_paths_keeps_sorted_unique_and_empty_listing(gate, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    outputs = iter([b"z.py\0a.py\0z.py\0", b""])
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=next(outputs))))
+    assert gate.tracked_paths(tmp_path) == ["a.py", "z.py"]
+    assert gate.tracked_paths(tmp_path) == []
+
+
+def test_tracked_paths_rejects_non_utf8(gate, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=b"bad-\xff.py\0")))
+    with pytest.raises(UnicodeDecodeError):
+        gate.tracked_paths(tmp_path)
+
+
+def test_non_utf8_listing_is_a_usage_error(gate, tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    _write_catalogue(tmp_path, {})
+    monkeypatch.setattr(gate, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(stdout=b"bad-\xff.py\0"),
+        SubprocessError=gate.subprocess.SubprocessError))
+    assert gate.main(["--root", str(tmp_path)]) == 2
+    assert "git file listing failed" in capsys.readouterr().err
+
+
+
+def test_path_diagnostics_escape_control_characters(gate):
+    path = "line\n::warning::\r\tname.py"
+    report = gate._bounded([path], "paths")
+    assert repr(path) in report
+    assert "\n" not in report and "\r" not in report and "\t" not in report
+
+
+
+@pytest.mark.parametrize("missing_digest", ["old-missing", "MISSING"])
+def test_pin_diagnostics_retain_sorted_reviewed_current_and_missing(
+        gate, tmp_path, monkeypatch, missing_digest):
+    import hashlib
+    from types import SimpleNamespace
+
+    (tmp_path / "z.py").write_bytes(b"current-z")
+    (tmp_path / "a.py").write_bytes(b"current-a")
+    reviewed = {"z.py": "old-z", "missing.py": missing_digest, "a.py": "old-a"}
+    _write_catalogue(tmp_path, {
+        "sites": [], "sources": reviewed, "shell_routers": {}})
+    monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
+        inventory=lambda root, paths: [],
+        source_witnesses=lambda root, paths, rows: reviewed))
+    original_read = Path.read_bytes
+    reads = []
+
+    def read(path):
+        if path.parent == tmp_path:
+            reads.append(path.name)
+        return original_read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    failures = gate.closure_failures(tmp_path, [])
+    assert len(failures) == 1
+    report = failures[0]
+    assert repr(("a.py", "old-a", hashlib.sha256(b"current-a").hexdigest())) in report
+    assert repr(("missing.py", missing_digest, "MISSING")) in report
+    assert repr(("z.py", "old-z", hashlib.sha256(b"current-z").hexdigest())) in report
+    assert report.index("'a.py'") < report.index("'missing.py'") < report.index("'z.py'")
+    assert sorted(reads) == ["a.py", "z.py"]
+
+
+def test_router_diagnostics_show_reviewed_current_and_missing(gate, tmp_path, monkeypatch):
+    import hashlib
+    from types import SimpleNamespace
+
+    router = tmp_path / "bin/route"
+    router.parent.mkdir()
+    body = b"#!/bin/sh\nexec python3 route.py\n"
+    router.write_bytes(body)
+    _write_catalogue(tmp_path, {
+        "sites": [], "sources": {},
+        "shell_routers": {"bin/route": "old", "bin/retired": "old-retired"}})
+    monkeypatch.setattr(gate, "_load_inventory_module", lambda root: SimpleNamespace(
+        inventory=lambda root, paths: [], source_witnesses=lambda *args: {},
+        shell_routes=lambda *args: {"delegates": True, "modules": []}))
+    failures = gate.closure_failures(tmp_path, ["bin/route"])
+    assert len(failures) == 1
+    report = failures[0]
+    assert repr(("bin/retired", "old-retired", "MISSING")) in report
+    assert repr(("bin/route", "old", hashlib.sha256(body).hexdigest())) in report
+    assert report.index("'bin/retired'") < report.index("'bin/route'")
+
+
+
+@pytest.mark.parametrize('redirected', [False, True])
+def test_tracked_paths_keeps_root_and_scrubs_only_git_environment(
+        gate, tmp_path, monkeypatch, redirected):
+    from types import SimpleNamespace
+
+    preserved = {
+        'PATH': '/owned/bin', 'HOME': '/owned/home', 'LANG': 'owned-locale',
+        'GIT': 'literal-name', 'git_dir': 'lowercase-name', 'X_GIT_DIR': 'ordinary-name',
+    }
+    inherited = dict(preserved)
+    if redirected:
+        inherited.update({
+            'GIT_DIR': '/other/repo.git', 'GIT_WORK_TREE': '/other/tree',
+            'GIT_INDEX_FILE': '/other/index', 'GIT_CONFIG': '/other/config',
+            'GIT_CONFIG_GLOBAL': '/other/global', 'GIT_CONFIG_SYSTEM': '/other/system',
+            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_PARAMETERS': 'redirected',
+            'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.worktree',
+            'GIT_CONFIG_VALUE_0': '/other/worktree', 'GIT_FUTURE_SETTING': 'unknown',
+        })
+    original = dict(inherited)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        effective = kwargs.get('env', inherited)
+        output = b'other.py\0' if 'GIT_DIR' in effective else b'owned.py\0'
+        return SimpleNamespace(stdout=output)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(gate, 'os', SimpleNamespace(environ=inherited))
+        scoped.setattr(gate, 'subprocess', SimpleNamespace(run=run))
+        assert gate.tracked_paths(tmp_path) == ['owned.py']
+        assert calls == [(['git', 'ls-files', '--cached', '--others',
+                           '--exclude-standard', '-z'],
+                          {'cwd': tmp_path, 'capture_output': True,
+                           'check': True, 'timeout': 60, 'env': preserved})]
+        assert calls[0][1]['env'] is not inherited
+        assert inherited == original
+
+
+def test_normal_gate_import_keeps_root_under_check_loader(gate, tmp_path):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for root, label in ((first, "first"), (second, "second")):
+        source = root / "core/testing/cli_launch_inventory.py"
+        source.parent.mkdir(parents=True)
+        source.write_text("ROOT_LABEL = " + repr(label) + "\n")
+    assert gate._load_inventory_module(first).ROOT_LABEL == "first"
+    assert gate._load_inventory_module(second).ROOT_LABEL == "second"
+    assert gate._load_inventory_module(first).ROOT_LABEL == "first"

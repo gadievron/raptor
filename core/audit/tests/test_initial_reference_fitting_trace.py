@@ -1,5 +1,7 @@
 """Initial panel attempts retain selected material and actual fitting separately."""
 
+import pytest
+
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
@@ -11,6 +13,7 @@ from core.audit.orchestrator import OrchestratorConfig, StudyQueue
 from core.llm.providers import StructuredResponse
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_initial_panel_artifacts_retain_each_attempts_actual_reference_fitting(tmp_path, monkeypatch):
     source = "unsigned short f(unsigned n) { return n; }"
     (tmp_path / "unit.c").write_text(source + "\n")

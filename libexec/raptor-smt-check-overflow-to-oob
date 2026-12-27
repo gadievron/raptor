@@ -67,11 +67,11 @@ def main() -> int:
         description="Stage E SMT verb for CWE-680 (overflow → buffer overflow).",
     )
     p.add_argument("--count", required=True,
-                   help="Identifier/literal naming the count operand")
+                   help="Atomic identifier, integer literal, or balanced call-shaped count operand")
     p.add_argument("--element-size", required=True, dest="element_size",
-                   help="Identifier/literal naming the per-element size")
+                   help="Atomic identifier, integer literal, or balanced call-shaped element size")
     p.add_argument("--index", required=True,
-                   help="Identifier naming the loop index at the write site")
+                   help="Atomic identifier, integer literal, or balanced call-shaped index operand")
     p.add_argument("--profile", default="uint32",
                    help="Bitvector profile name (default: uint32)")
     p.add_argument("--guard", action="append", default=[],

@@ -10,7 +10,7 @@ import json
 
 from core.dataflow.llm_bridge import (
     make_evidence_collector,
-    make_llm_extractor,
+    _make_llm_extractor,
 )
 from core.dataflow.sanitizer_evidence import (
     PROVENANCE_LLM,
@@ -83,7 +83,7 @@ def test_extractor_forwards_system_and_user_messages_to_generate():
     client = MagicMock()
     client.generate.return_value = _FakeResponse(content='{"validators": []}')
 
-    extractor = make_llm_extractor(client)
+    extractor = _make_llm_extractor(client)
     bundle = _bundle(system="sys text", user_content="user text")
     result = extractor(bundle)
 
@@ -102,7 +102,7 @@ def test_extractor_uses_classify_task_type_by_default():
     client = MagicMock()
     client.generate.return_value = _FakeResponse(content='{"validators": []}')
 
-    make_llm_extractor(client)(_bundle())
+    _make_llm_extractor(client)(_bundle())
 
     assert client.generate.call_args.kwargs["task_type"] == TaskType.CLASSIFY
 
@@ -111,7 +111,7 @@ def test_extractor_task_type_overridable():
     client = MagicMock()
     client.generate.return_value = _FakeResponse(content='{"validators": []}')
 
-    make_llm_extractor(client, task_type=TaskType.ANALYSE)(_bundle())
+    _make_llm_extractor(client, task_type=TaskType.ANALYSE)(_bundle())
 
     assert client.generate.call_args.kwargs["task_type"] == TaskType.ANALYSE
 
@@ -122,7 +122,7 @@ def test_extractor_returns_none_on_client_exception():
     client = MagicMock()
     client.generate.side_effect = RuntimeError("rate limit")
 
-    extractor = make_llm_extractor(client)
+    extractor = _make_llm_extractor(client)
     assert extractor(_bundle()) is None
 
 
@@ -130,7 +130,7 @@ def test_extractor_returns_none_when_response_lacks_content_attr():
     client = MagicMock()
     client.generate.return_value = object()  # no .content
 
-    extractor = make_llm_extractor(client)
+    extractor = _make_llm_extractor(client)
     assert extractor(_bundle()) is None
 
 
@@ -138,7 +138,7 @@ def test_extractor_forwards_empty_response_content_verbatim():
     client = MagicMock()
     client.generate.return_value = _FakeResponse(content="")
 
-    extractor = make_llm_extractor(client)
+    extractor = _make_llm_extractor(client)
     # Empty string is distinct from None — caller will record a
     # parse error rather than a transport error.
     assert extractor(_bundle()) == ""

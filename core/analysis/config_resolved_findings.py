@@ -89,7 +89,26 @@ def _selector_family(node: Node) -> str | None:
     obj = node.child_by_field_name("object")
     if obj is None:
         return None
-    receiver = _text(obj).rsplit(".", 1)[-1]
+    receiver = _text(obj)
+    # Even a canonical-looking dotted receiver can begin with a known
+    # parameter value (e.g. java.security.MessageDigest is a field chain).
+    base = receiver.split(".", 1)[0]
+    method = _enclosing_method(node)
+    parameters = method.child_by_field_name("parameters") if method is not None else None
+    if parameters is not None:
+        for parameter in parameters.named_children:
+            name = parameter.child_by_field_name("name")
+            if name is not None and _text(name) == base:
+                return None
+    if "." in receiver:
+        # A foreign qualified class is not a platform selector merely because
+        # its final component shares a sanctioned JDK class name.
+        qualified = {
+            "java.security.MessageDigest": "hash",
+            "javax.crypto.Cipher": "cipher",
+            "java.security.SecureRandom": "prng",
+        }
+        return qualified.get(receiver)
     return _API_CLASSES.get(receiver)
 
 
@@ -112,8 +131,12 @@ def _single_method_def(method_node, name: str):
             left = n.child_by_field_name("left")
             if left is not None and left.type == "identifier" \
                     and _text(left) == name:
-                count += 1
-                rhs = n.child_by_field_name("right")
+                operator = n.child_by_field_name("operator")
+                if operator is None or _text(operator) != "=":
+                    count += 2  # compound/unknown writes are not RHS aliases
+                else:
+                    count += 1
+                    rhs = n.child_by_field_name("right")
         elif n.type == "update_expression":
             for ch in n.children:
                 if ch.type == "identifier" and _text(ch) == name:
@@ -175,6 +198,12 @@ def scan_java_source(source_text: str, file_path: str,
             continue
         if rhs.type != "method_invocation":
             stats["skipped_nonconfig_def"] += 1
+            continue
+        # A sole textual write is not evidence for a use that precedes it,
+        # nor for a different enclosing method's deferred body.
+        if (rhs.end_byte > node.start_byte
+                or _enclosing_method(rhs) != method_node):
+            stats["skipped_nonpreceding_def"] += 1
             continue
         res = resolver.resolve_call(rhs, allow_default=True)
         if not res.resolved:

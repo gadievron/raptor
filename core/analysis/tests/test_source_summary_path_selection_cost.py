@@ -45,7 +45,7 @@ def test_selection_retains_sorted_eligible_prefix(tmp_path, monkeypatch, cap, co
 
     monkeypatch.setattr(stage, "read_contained_bytes", observed_read)
     monkeypatch.setattr(stage, "nsmallest", observed_select)
-    monkeypatch.setattr(stage, "derive_source_summaries", forbidden_parse)
+    monkeypatch.setattr(stage, "_derive_source_summaries", forbidden_parse)
     summaries, refusals, scanned = stage.scan_tree(root, max_files=cap)
     assert summaries == [] and scanned == count
     assert reads == expected[:count]
@@ -69,7 +69,7 @@ def test_selection_keeps_contained_read_and_source_cap_refusals(tmp_path, monkey
     def forbidden_parse(source):
         pytest.fail("oversized and outside-root inputs must not enter the Java parser")
 
-    monkeypatch.setattr(stage, "derive_source_summaries", forbidden_parse)
+    monkeypatch.setattr(stage, "_derive_source_summaries", forbidden_parse)
     summaries, refusals, scanned = stage.scan_tree(root, max_files=2)
     assert summaries == [] and scanned == 2
     assert refusals == {"source_cap_hit": 1, "unreadable": 1}

@@ -79,9 +79,9 @@ esac
     monkeypatch.setenv('RUSTUP_HOME', str(rustup_home))
     monkeypatch.setattr(capability, 'exec_workdir', lambda: scratch)
     monkeypatch.setattr(cargofuzz_runner, 'exec_workdir', lambda: scratch)
-    toolprobe.reset_probe_cache()
+    toolprobe._reset_probe_cache()
     yield SimpleNamespace(tools=tools, nested=nested, scratch=scratch)
-    toolprobe.reset_probe_cache()
+    toolprobe._reset_probe_cache()
 
 
 @pytest.mark.parametrize('consumer', [

@@ -982,8 +982,12 @@ class _RvaResolver:
         )
 
     def resolve(self, rva: int) -> _RvaTarget | None:
-        """Resolve one RVA. ``None`` = unmapped (no section claims
-        it and it is outside the header region)."""
+        """Resolve one RVA without changing the existing private record API."""
+        span = self._resolve_span(rva)
+        return None if span is None else _RvaTarget(*span)
+
+    def _resolve_span(self, rva: int) -> tuple[int | None, int, int] | None:
+        """Shared mapping policy; reads need its three values, not a record."""
         if rva < 0:
             return None
         i = bisect.bisect_right(self._seg_starts, rva) - 1
@@ -992,19 +996,14 @@ class _RvaResolver:
             extent = self._virtual_extent(sec)
             delta = rva - sec.virtual_address
             raw_avail = sec.raw_size - delta if delta < sec.raw_size else 0
-            return _RvaTarget(
-                file_offset=(sec.raw_offset + delta)
-                if raw_avail > 0 else None,
-                raw_available=raw_avail,
-                virtual_available=extent - delta,
+            return (
+                (sec.raw_offset + delta) if raw_avail > 0 else None,
+                raw_avail,
+                extent - delta,
             )
         if rva < self._size_of_headers:       # header region — (c)
             remaining = self._size_of_headers - rva
-            return _RvaTarget(
-                file_offset=rva,
-                raw_available=remaining,
-                virtual_available=remaining,
-            )
+            return (rva, remaining, remaining)
         return None
 
     def read(self, f: BinaryIO, rva: int, length: int) -> bytes | None:
@@ -1025,18 +1024,19 @@ class _RvaResolver:
         """
         if length <= 0:
             return b""
-        target = self.resolve(rva)
-        if target is None:
+        span = self._resolve_span(rva)
+        if span is None:
             return None
-        want = min(length, target.virtual_available)
-        n_raw = min(want, target.raw_available)
+        file_offset, raw_available, virtual_available = span
+        want = min(length, virtual_available)
+        n_raw = min(want, raw_available)
         data = b""
         if n_raw > 0:
-            if (target.file_offset is None
-                    or target.file_offset > _MAX_SEEK_OFFSET):
+            if (file_offset is None
+                    or file_offset > _MAX_SEEK_OFFSET):
                 return None
             try:
-                f.seek(target.file_offset)
+                f.seek(file_offset)
                 data = f.read(n_raw)
             except OSError:
                 # Belt-and-braces behind the offset screen: a kernel

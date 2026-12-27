@@ -1412,13 +1412,13 @@ class TestRefireLoop:
         run_corpus.main([
             "--output", str(tmp_path / "r1.json"), "--label", "a.c:f",
         ])
-        runs, _ = history_mod.load_store(tmp_path / "history.jsonl")
+        runs, _ = history_mod._load_store(tmp_path / "history.jsonl")
         assert runs[-1]["selection"] == {"class": None, "labels": ["a.c:f"]}
 
         self._wire(tmp_path, monkeypatch, labels,
                    {"a.c:f": "finding", "a.c:g": "finding"})
         run_corpus.main(["--output", str(tmp_path / "r2.json")])
-        runs, _ = history_mod.load_store(tmp_path / "history.jsonl")
+        runs, _ = history_mod._load_store(tmp_path / "history.jsonl")
         assert runs[-1]["selection"] == "full"
 
     def test_refire_prints_delta_against_prior_run(
@@ -2434,7 +2434,7 @@ class TestLabelOverlayHash:
         expected = run_corpus._label_files_sha256(labels_dir)
         assert expected
         assert _meta_of(out)["label_files_sha256"] == expected
-        runs, _ = history_mod.load_store(history_path)
+        runs, _ = history_mod._load_store(history_path)
         assert runs, "run was not recorded in history"
         assert runs[-1]["label_files_sha256"] == expected
 
@@ -2605,7 +2605,7 @@ class TestResumeStateClearedOnCompletion:
             argv=["--out", str(out_dir)],
         )
         assert (rc1, rc2) == (0, 0)
-        runs, _ = history_mod.load_store(history_path)
+        runs, _ = history_mod._load_store(history_path)
         assert len(runs) == 2
         # Each record carries its own single-invocation wall — the
         # second run does not inherit the first's segments.

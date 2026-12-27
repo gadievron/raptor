@@ -54,17 +54,20 @@ def test_api_timing_discloses_only_phase(resolver, monkeypatch, phase, endpoint)
 
 
 @pytest.mark.parametrize("stage", ["clock-start", "clock-end", "format", "stderr"])
-@pytest.mark.parametrize("observer_error", [RuntimeError, KeyboardInterrupt], ids=["error", "interrupt"])
+@pytest.mark.parametrize("observer_error", [RuntimeError, KeyboardInterrupt, SystemExit],
+                         ids=["error", "interrupt", "exit"])
 @pytest.mark.parametrize("primary", ["success", "json-error", "api-error"])
-def test_api_outcome_survives_observer_failure(resolver, monkeypatch, stage, observer_error, primary):
+def test_api_failure_priority_and_observer_stop_contract(
+        resolver, monkeypatch, stage, observer_error, primary):
     endpoint = "repos/private/sentinel/compare/base...head"
     calls = []
     primary_error = subprocess.CalledProcessError(7, ["gh", "api", endpoint])
     clock_calls = 0
+    observer_failure = observer_error("owned observer stop")
 
     class BadFormat(float):
         def __format__(self, spec):
-            raise observer_error("format observer")
+            raise observer_failure
 
     class EndTick:
         def __sub__(self, other):
@@ -73,14 +76,14 @@ def test_api_outcome_survives_observer_failure(resolver, monkeypatch, stage, obs
     class Sink(io.StringIO):
         def write(self, text):
             if stage == "stderr":
-                raise observer_error("stderr observer")
+                raise observer_failure
             return super().write(text)
 
     def clock():
         nonlocal clock_calls
         clock_calls += 1
         if stage == ("clock-start" if clock_calls == 1 else "clock-end"):
-            raise observer_error("clock observer")
+            raise observer_failure
         return 10.0 if clock_calls == 1 else EndTick() if stage == "format" else 10.375
 
     def run(argv, **kwargs):
@@ -92,7 +95,13 @@ def test_api_outcome_survives_observer_failure(resolver, monkeypatch, stage, obs
     monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=clock))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=Sink()))
-    if primary == "success":
+    protected = observer_error in (KeyboardInterrupt, SystemExit)
+    stopped_before_api = protected and stage == "clock-start"
+    if stopped_before_api or (protected and primary == "success"):
+        with pytest.raises(observer_error) as error:
+            resolver._api(endpoint)
+        assert error.value is observer_failure
+    elif primary == "success":
         assert resolver._api(endpoint) == {"ok": True}
     elif primary == "json-error":
         with pytest.raises(json.JSONDecodeError) as error:
@@ -102,14 +111,16 @@ def test_api_outcome_survives_observer_failure(resolver, monkeypatch, stage, obs
         with pytest.raises(subprocess.CalledProcessError) as error:
             resolver._api(endpoint)
         assert error.value is primary_error
-    assert calls == [(["gh", "api", endpoint], {
+    assert calls == ([] if stopped_before_api else [(["gh", "api", endpoint], {
         "capture_output": True, "text": True, "timeout": 20, "check": True,
-    })]
+    })])
 
 
 @pytest.mark.parametrize("primary_error", [KeyboardInterrupt("primary"), SystemExit(9)],
                          ids=["keyboard-interrupt", "system-exit"])
-def test_primary_interrupt_survives_diagnostic_failure(resolver, monkeypatch, primary_error):
+@pytest.mark.parametrize("observer_error", [RuntimeError, KeyboardInterrupt, SystemExit])
+def test_primary_interrupt_survives_diagnostic_failure(
+        resolver, monkeypatch, primary_error, observer_error):
     ticks = iter([10.0, 10.375])
 
     def run(*args, **kwargs):
@@ -117,7 +128,7 @@ def test_primary_interrupt_survives_diagnostic_failure(resolver, monkeypatch, pr
 
     class Sink:
         def write(self, text):
-            raise RuntimeError("diagnostic failed")
+            raise observer_error("diagnostic failed")
 
     monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
@@ -163,7 +174,7 @@ def test_lint_invariant_rider_also_uses_verified_base():
     assert "actions: read" in block
 
 
-@pytest.mark.skipif(not shutil.which("bash") or not shutil.which("jq"), reason="native shell and jq")
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 @pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
 @pytest.mark.parametrize("scenario", ["cancelled-predecessor", "pre-policy", "compare-cap"])
 def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scenario):
@@ -217,8 +228,7 @@ def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scena
     script = harness._extract_changed_files_run(ROOT / ".github/workflows" / workflow)
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    script = script.replace("/tmp/changed_files.txt", str(scratch / "changed_files.txt"))
-    script = script.replace("/tmp/compare_response.json", str(scratch / "response.json"))
+    env["RUNNER_TEMP"] = str(scratch)
     output.write_text("")
     result = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=30)
@@ -232,3 +242,87 @@ def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scena
         assert not listed.exists() and "list=" not in output.read_text()
         if scenario == "pre-policy":
             assert values["base"] == "0" * 40 and values["compare"] == ""
+
+
+@pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
+def test_scope_job_declares_required_metadata_read_permissions(workflow):
+    source = (ROOT / ".github/workflows" / workflow).read_text()
+    block = job_block(source, "changes")
+    # A job-level permissions map replaces the inherited workflow map.
+    permissions = block if "    permissions:\n" in block else source.split("\njobs:\n", 1)[0]
+    lines = {line.strip() for line in permissions.splitlines()}
+    for role in ("contents", "actions", "pull-requests"):
+        assert role + ": read" in lines, f"{workflow}: metadata reader lacks {role}: read"
+
+
+
+@pytest.mark.parametrize("primary_kind", ["api", "json"])
+@pytest.mark.parametrize("observer_error", [KeyboardInterrupt, SystemExit])
+def test_pending_api_or_json_error_keeps_identity(
+        resolver, monkeypatch, primary_kind, observer_error):
+    endpoint = "repos/owned/fixture/compare/base...head"
+    primary_error = (subprocess.CalledProcessError(7, ["gh", "api", endpoint])
+                     if primary_kind == "api" else json.JSONDecodeError("owned invalid", "invalid", 0))
+    observer_failure = observer_error("owned diagnostic stop")
+    calls = []
+    ticks = iter([10.0, 10.375])
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        if primary_kind == "api":
+            raise primary_error
+        return SimpleNamespace(stdout="invalid")
+
+    def decode(text):
+        assert text == "invalid"
+        raise primary_error
+
+    class Sink:
+        def write(self, text):
+            raise observer_failure
+
+    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    monkeypatch.setattr(resolver, "json", SimpleNamespace(loads=decode))
+    monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=Sink()))
+    with pytest.raises(type(primary_error)) as error:
+        resolver._api(endpoint)
+    assert error.value is primary_error
+    assert calls == [(["gh", "api", endpoint], {
+        "capture_output": True, "text": True, "timeout": 20, "check": True,
+    })]
+
+
+@pytest.mark.parametrize("stage", ["clock-start", "clock-end"])
+@pytest.mark.parametrize("observer_error", [KeyboardInterrupt, SystemExit])
+def test_outer_handled_exception_does_not_hide_new_observer_stop(
+        resolver, monkeypatch, stage, observer_error):
+    endpoint = "repos/owned/fixture/actions/runs/123/jobs?filter=all"
+    observer_failure = observer_error("owned observer stop")
+    calls = []
+    clock_calls = 0
+
+    def clock():
+        nonlocal clock_calls
+        clock_calls += 1
+        if (stage == "clock-start" and clock_calls == 1
+                or stage == "clock-end" and clock_calls == 2):
+            raise observer_failure
+        return 10.0 if clock_calls == 1 else 10.375
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(stdout='{"ok": true}')
+
+    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=clock))
+    monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=io.StringIO()))
+    try:
+        raise RuntimeError("outer already-handled exception")
+    except RuntimeError:
+        with pytest.raises(observer_error) as error:
+            resolver._api(endpoint)
+    assert error.value is observer_failure
+    assert calls == ([] if stage == "clock-start" else [(["gh", "api", endpoint], {
+        "capture_output": True, "text": True, "timeout": 20, "check": True,
+    })])

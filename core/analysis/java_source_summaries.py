@@ -140,15 +140,44 @@ def _param_types(decl: Node) -> tuple[str, ...] | None:
     return tuple(out)
 
 
+
+def _request_receiver_type(type_node: Node | None) -> bool:
+    """Keep bare receiver seeds distinct from visible same-unit types.
+
+    Qualified spellings retain the existing erasure policy. This is a
+    lexical shadow check, not a new import requirement or a type binder.
+    """
+    if type_node is None:
+        return False
+    spelling = _text(type_node).strip()
+    if _simple_type(spelling) not in SOURCE_RECEIVER_TYPES:
+        return False
+    if spelling not in SOURCE_RECEIVER_TYPES:
+        return True
+    scope = type_node.parent
+    while scope is not None:
+        for child in scope.children:
+            if child.type in {
+                "class_declaration", "interface_declaration", "enum_declaration",
+                "record_declaration", "annotation_type_declaration",
+            }:
+                declared_name = child.child_by_field_name("name")
+                if declared_name is not None and _text(declared_name) == spelling:
+                    return False
+        scope = scope.parent
+    return True
+
+
 def _request_typed_params(decl) -> dict[str, str]:
     """Parameter name → simple type, for source-receiver-typed params."""
     names = _param_names(decl)
     types = _param_types(decl)
-    if names is None or types is None or len(names) != len(types):
+    params = decl.child_by_field_name("parameters")
+    if names is None or types is None or params is None or len(names) != len(types):
         return {}
     return {
-        n: t for n, t in zip(names, types)
-        if t in SOURCE_RECEIVER_TYPES
+        name: kind for name, kind, param in zip(names, types, params.named_children)
+        if _request_receiver_type(param.child_by_field_name("type"))
     }
 
 
@@ -165,7 +194,7 @@ def _frozen_request_fields(cls_node: Node) -> frozenset[str]:
         if child.type != _FIELD_DECL:
             continue
         tnode = child.child_by_field_name("type")
-        if tnode is None or _simple_type(_text(tnode)) not in SOURCE_RECEIVER_TYPES:
+        if tnode is None or not _request_receiver_type(tnode):
             continue
         for d in child.children:
             if d.type == "variable_declarator":
@@ -226,6 +255,8 @@ def _classify_source_return(
     frozen_fields: frozenset[str],
     locals_map: dict[str, Any],
     composable: dict[tuple[str, int], SourceSummary],
+    *, null_param_callees: frozenset[tuple[str, int]] = frozenset(),
+    parameter_names: frozenset[str] = frozenset(),
 ) -> str:
     """Return ``"param" | "field" | "compose"`` when *expr* provably
     carries a source value; raise :class:`_Refused` otherwise."""
@@ -256,16 +287,32 @@ def _classify_source_return(
             args = node.child_by_field_name("arguments")
             argc = sum(1 for c in args.children if c.is_named) if args is not None else 0
             if mname in SOURCE_METHODS and obj is not None:
-                if obj.type == _IDENT and (
-                    _text(obj) in request_params or _text(obj) in frozen_fields
-                ):
-                    return "param" if _text(obj) in request_params else "field"
+                if obj.type == _IDENT:
+                    receiver = _text(obj)
+                    if receiver in request_params:
+                        return "param"
+                    if receiver in frozen_fields:
+                        if receiver in locals_map or receiver in parameter_names:
+                            msg = "source_receiver_local_override"
+                            raise _Refused(msg)
+                        return "field"
                 if obj.type == _FIELD_ACCESS and _text(obj).startswith("this."):
                     if _text(obj)[len("this."):] in frozen_fields:
                         return "field"
                 msg = "source call on unproven receiver"
                 raise _Refused(msg)
             if obj is None and (mname, argc) in composable:
+                callee = composable[(mname, argc)]
+                # A parameter-derived source needs a receiver value. With
+                # every actual argument a direct null literal, none can
+                # supply that receiver; do not emit a composed source row.
+                # Other argument shapes retain the existing heuristic policy.
+                if (callee.via == "param" and (mname, argc) in null_param_callees
+                        and argc > 0 and args is not None
+                        and all(child.type == "null_literal"
+                                for child in args.children if child.is_named)):
+                    msg = "null_source_receiver_arguments"
+                    raise _Refused(msg)
                 return "compose"
             msg = "wrapped_call"
             raise _Refused(msg)
@@ -273,7 +320,83 @@ def _classify_source_return(
         raise _Refused(msg)
 
 
-def derive_source_summaries(java_source: str) -> DeriveResult:
+def _closed_null_param_callees(root, cls_node, methods) -> frozenset[tuple[str, int]]:
+    """Negative-only proof, not a general composition/overload binder."""
+    if (cls_node.parent is None or cls_node.parent.type != "program"
+            or any(child.type in {"superclass", "super_interfaces", "extends_interfaces", "type_parameters"}
+                   for child in cls_node.children)):
+        return frozenset()
+    raw_source = root.text
+    if (root.has_error or not isinstance(raw_source, bytes) or len(raw_source) > 65536
+            or b"\\u" in raw_source
+            or any(byte not in (9, 10, 13) and not 32 <= byte <= 126 for byte in raw_source)):
+        return frozenset()
+    imports_by_name: dict[str, list[str]] = {name: [] for name in SOURCE_RECEIVER_TYPES}
+    for child in root.children:
+        if child.type == "import_declaration":
+            spelling = _text(child).strip()
+            if spelling.endswith(".*;"):
+                return frozenset()  # No unknown imported type namespace proof.
+            for name in SOURCE_RECEIVER_TYPES:
+                if spelling.rsplit(".", 1)[-1] == name + ";":
+                    imports_by_name[name].append(spelling)
+    imported = set()
+    for name, spellings in imports_by_name.items():
+        suffix = "servlet.http.HttpServletRequest" if name == "HttpServletRequest" else "servlet.ServletRequest"
+        if len(spellings) == 1 and spellings[0] in {
+                f"import javax.{suffix};", f"import jakarta.{suffix};"}:
+            imported.add(name)
+    # A same-unit type spelling is not the imported platform receiver.
+    for child in _iter_named(root):
+        if child.type in {"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"}:
+            name = child.child_by_field_name("name")
+            if name is not None:
+                imported.discard(_text(name))
+    proven = set()
+    for key, decls in methods.items():
+        if len(decls) != 1:
+            continue
+        decl = decls[0]
+        if not ("final" in _modifiers(cls_node)
+                or any(modifier in _modifiers(decl) for modifier in ("private", "static", "final"))):
+            continue  # An overridable callee may execute a different body.
+        if any(child.type == "type_parameters" for child in decl.children):
+            continue
+        body = decl.child_by_field_name("body")
+        statements = [child for child in body.children if child.is_named
+                      and child.type not in {"line_comment", "block_comment"}] if body is not None else []
+        if len(statements) != 1 or statements[0].type != "return_statement":
+            continue  # No assignment, alias, local type, or other receiver rewrite.
+        values = [child for child in statements[0].children if child.is_named
+                  and child.type not in {"line_comment", "block_comment"}]
+        if len(values) != 1 or values[0].type != _INVOCATION:
+            continue
+        call = values[0]
+        obj = call.child_by_field_name("object")
+        method = call.child_by_field_name("name")
+        # Do not use _param_types' simple-name reduction for this proof.
+        # Foreign-qualified types may legally have static source methods
+        # callable through null; only the actual bare imported type binds.
+        params = set()
+        formal_list = decl.child_by_field_name("parameters")
+        if formal_list is not None:
+            for formal in formal_list.children:
+                if formal.type != "formal_parameter":
+                    continue
+                type_node = formal.child_by_field_name("type")
+                name_node = formal.child_by_field_name("name")
+                if (type_node is not None and type_node.type == "type_identifier"
+                        and _text(type_node) in imported and name_node is not None
+                        and name_node.type == _IDENT):
+                    params.add(_text(name_node))
+        if (obj is not None and obj.type == _IDENT
+                and _text(obj) in params and method is not None
+                and _text(method) in SOURCE_METHODS):
+            proven.add(key)
+    return frozenset(proven)
+
+
+def _derive_source_summaries(java_source: str) -> DeriveResult:
     """Derive source-wrapper summaries for one compilation unit."""
     result = DeriveResult()
     parser = _parser()
@@ -313,6 +436,7 @@ def derive_source_summaries(java_source: str) -> DeriveResult:
                 continue
             methods.setdefault((_text(mn), len(names)), []).append(m)
 
+        null_param_callees = _closed_null_param_callees(root, cls.node, methods)
         composable: dict[tuple[str, int], SourceSummary] = {}
         for _pass in (1, 2):
             for (mname, arity), decls in methods.items():
@@ -340,7 +464,9 @@ def derive_source_summaries(java_source: str) -> DeriveResult:
                         mbody, names, strict_state=False)
                     via = _classify_source_return(
                         ret_expr, _request_typed_params(decl),
-                        frozen_fields, locals_map, composable)
+                        frozen_fields, locals_map, composable,
+                        null_param_callees=null_param_callees,
+                        parameter_names=frozenset(names))
                 except _Refused as r:
                     if _pass == 2:
                         result.refuse(r.reason)
@@ -410,7 +536,7 @@ def scan_tree(
         text = data.decode("utf-8", errors="replace")
         if "ServletRequest" not in text:
             continue        # cheap pre-filter: no receiver type mentioned
-        r = derive_source_summaries(text)
+        r = _derive_source_summaries(text)
         summaries.extend(r.summaries)
         for k, v in r.refusals.items():
             refusals[k] = refusals.get(k, 0) + v

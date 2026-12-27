@@ -118,7 +118,26 @@ def _assert_verified(row: dict, body: str) -> None:
     assert row.get("body") == body
 
 
+@pytest.fixture
+def _rotated_merge_data_home(tmp_path_factory):
+    return tmp_path_factory.mktemp("xdg-rotated")
+
+
+@pytest.fixture
+def _owned_rotating_merge_key_metadata(
+    _isolated_mac_keys, tmp_path, _rotated_merge_data_home,
+):
+    import os
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home, tmp_path, _rotated_merge_data_home):
+        yield
+
+
 class TestMergeTrustGate:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_future_ts_unstamped_row_cannot_demote_verified_row(
         self, tmp_path,
     ):
@@ -141,6 +160,7 @@ class TestMergeTrustGate:
         assert merge_run_into_index(project, planted) == 0
         _assert_verified(_single_row(project), "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_refusal_is_disclosed_in_stats(self, tmp_path):
         """The refused replacement reaches the caller-visible stats
         channel (same contract as ``stripped``/``healed``) — a sweep
@@ -163,6 +183,7 @@ class TestMergeTrustGate:
         assert stats.get("stripped", 0) == 0
         assert stats.get("healed", 0) == 0
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_re_merge_stays_refused_and_idempotent(self, tmp_path):
         """The pre-fix demotion RE-APPLIED on every merge. Post-fix,
         re-merging the planted run is a genuine no-op: nothing merges
@@ -185,6 +206,7 @@ class TestMergeTrustGate:
         assert index_path.read_bytes() == after_first
         _assert_verified(_single_row(project), "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_verified_newer_row_still_replaces_verified_older(
         self, tmp_path,
     ):
@@ -226,6 +248,7 @@ class TestMergeTrustGate:
         assert row.get("body") == "newer unstamped"
         assert journal_mac.TOKEN_KEY not in row
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_equal_ts_planted_row_still_never_displaces_verified(
         self, tmp_path,
     ):
@@ -245,8 +268,9 @@ class TestMergeTrustGate:
         assert merge_into_index(project, planted) == 0
         _assert_verified(_single_row(project), "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_rotating_merge_key_metadata")
     def test_unverifiable_stored_row_earns_no_refusal_authority(
-        self, tmp_path, tmp_path_factory, monkeypatch,
+        self, tmp_path, _rotated_merge_data_home, monkeypatch,
     ):
         """A stored token that does not positively verify under THIS
         install's key (rotated key, foreign index) grants no refusal
@@ -265,7 +289,7 @@ class TestMergeTrustGate:
 
         # Rotate the install key: the stored token now fails verify.
         monkeypatch.setenv(
-            "XDG_DATA_HOME", str(tmp_path_factory.mktemp("xdg-rotated")))
+            "XDG_DATA_HOME", str(_rotated_merge_data_home))
         stored = _single_row(project)
         assert not journal_mac.verify_row(
             stored, stored.get(journal_mac.TOKEN_KEY))
@@ -277,6 +301,7 @@ class TestMergeTrustGate:
         assert merge_into_index(project, run_b) == 1
         assert _single_row(project).get("body") == "newer unstamped"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_stale_key_outage_sample_never_refuses_verifying_row(
         self, tmp_path, monkeypatch,
     ):
@@ -335,6 +360,7 @@ class TestVerifiedSupersedesNeverVerified:
       copy retakes the slot, re-merging the squat is refused.
     """
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_verified_row_supersedes_future_ts_squat(self, tmp_path):
         """HEADLINE (merge level): squat first on the FREE key, honest
         verified row (older, real ``ts``) second — the verified row
@@ -360,6 +386,7 @@ class TestVerifiedSupersedesNeverVerified:
         assert stats.get("refused") == 1
         _assert_verified(_single_row(project), "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_squat_supersession_through_the_sweep(self, project_env):
         """The sweep form: the squat rides a planted MARKER-LESS dir
         whose name sorts OLDEST, so the sweep merges it first — the
@@ -390,6 +417,7 @@ class TestVerifiedSupersedesNeverVerified:
         _assert_verified(_single_row(project_env.dir),
                          "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_never_verified_older_never_displaces_verified_newer(
         self, tmp_path,
     ):
@@ -411,6 +439,7 @@ class TestVerifiedSupersedesNeverVerified:
         assert merge_into_index(project, planted) == 0
         _assert_verified(_single_row(project), "verified newer")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_key_outage_stands_down_to_latest_wins(
         self, tmp_path, monkeypatch,
     ):
@@ -440,8 +469,9 @@ class TestVerifiedSupersedesNeverVerified:
         assert stats.get("stripped", 0) == 0   # strip guarded too
         assert _single_row(project).get("body") == "free-key squat"
 
+    @pytest.mark.usefixtures("_owned_rotating_merge_key_metadata")
     def test_rotated_key_incoming_earns_no_supersession(
-        self, tmp_path, tmp_path_factory, monkeypatch,
+        self, tmp_path, _rotated_merge_data_home, monkeypatch,
     ):
         """A token minted under ANOTHER install's key is not positive
         verification here: the incoming row earns no supersession
@@ -461,7 +491,7 @@ class TestVerifiedSupersedesNeverVerified:
 
         # Rotate the install key: the honest token now fails verify.
         monkeypatch.setenv(
-            "XDG_DATA_HOME", str(tmp_path_factory.mktemp("xdg-rotated")))
+            "XDG_DATA_HOME", str(_rotated_merge_data_home))
         stats: dict[str, int] = {}
         assert merge_into_index(project, honest, stats=stats) == 0
         assert stats.get("stripped") == 1
@@ -487,6 +517,7 @@ class TestVerifiedSupersedesNeverVerified:
         assert merge_into_index(project, run_b) == 0
         assert _single_row(project).get("body") == "newer unstamped"
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_garbage_token_stored_newer_still_superseded(self, tmp_path):
         """A stored squat wearing a FAILING token (not merely
         tokenless) is equally never-verified: the verified older
@@ -511,6 +542,7 @@ class TestVerifiedSupersedesNeverVerified:
         assert stats.get("refused", 0) == 0
         _assert_verified(_single_row(project), "honest verified")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_garbage_token_future_squat_superseded_winner_verifies(
         self, tmp_path,
     ):
@@ -544,6 +576,7 @@ class TestEvictionRestoreRegistration:
 
     @pytest.mark.parametrize("ts_rel", ["equal", "older"],
                              ids=["heal-arm", "supersede-arm"])
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_eviction_restores_prior_through_repair_and_supersede(
         self, tmp_path, monkeypatch, ts_rel,
     ):
@@ -619,6 +652,7 @@ class TestSweepTrustGate:
     (no run metadata at all), admitted by the legacy containment
     probe, and reached automatically — no operator names it."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_planted_markerless_dir_cannot_demote_via_sweep(
         self, project_env,
     ):
@@ -647,6 +681,7 @@ class TestSweepTrustGate:
         _assert_verified(_single_row(project_env.dir),
                          "reviewed, no concern")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_sweep_outcome_surfaces_refused(self, project_env):
         """The merge's ``stats["refused"]`` count reaches the per-run
         ``RunOutcome`` and the report total, the same channel

@@ -21,7 +21,7 @@ pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_java")
 
 from core.analysis.java_taint_freedom import (  # noqa: E402
-    derive_tf_helpers,
+    _derive_tf_helpers,
     make_tf_helper_resolver,
 )
 
@@ -43,13 +43,13 @@ class TestHelperSummaries:
             "        return d;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert idx.ok
         assert ("src", 0) in idx.taint_free
 
     def test_single_literal_return_qualifies(self):
         src = _cls("    private String v() { return \"x\"; }\n")
-        assert ("v", 0) in derive_tf_helpers(src).taint_free
+        assert ("v", 0) in _derive_tf_helpers(src).taint_free
 
     def test_parameter_flow_refuses(self):
         src = _cls(
@@ -58,7 +58,7 @@ class TestHelperSummaries:
             "        return \"x\";\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("pick", 1) not in idx.taint_free
         assert idx.refused.get("return-not-taint-free")
 
@@ -72,7 +72,7 @@ class TestHelperSummaries:
             "        return d;\n"
             "    }\n"
         )
-        assert ("src", 0) not in derive_tf_helpers(src).taint_free
+        assert ("src", 0) not in _derive_tf_helpers(src).taint_free
 
     def test_unknown_call_refuses(self):
         src = _cls(
@@ -81,7 +81,7 @@ class TestHelperSummaries:
             "        return d;\n"
             "    }\n"
         )
-        assert ("src", 0) not in derive_tf_helpers(src).taint_free
+        assert ("src", 0) not in _derive_tf_helpers(src).taint_free
 
     def test_compound_write_refuses(self):
         src = _cls(
@@ -91,7 +91,7 @@ class TestHelperSummaries:
             "        return d;\n"
             "    }\n"
         )
-        assert ("src", 1) not in derive_tf_helpers(src).taint_free
+        assert ("src", 1) not in _derive_tf_helpers(src).taint_free
 
     def test_overload_ambiguity_refuses(self):
         src = _cls(
@@ -99,7 +99,7 @@ class TestHelperSummaries:
             "    private String v(int a, int b) { return \"y\"; }\n"
             "    private String v(int a) { return \"z\"; }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("v", 1) not in idx.taint_free
         # the unambiguous 2-arity overload still qualifies
         assert ("v", 2) in idx.taint_free
@@ -108,11 +108,11 @@ class TestHelperSummaries:
         src = _cls(
             "    private String v(String... a) { return \"x\"; }\n"
         )
-        assert not derive_tf_helpers(src).taint_free
+        assert not _derive_tf_helpers(src).taint_free
 
     def test_void_helper_refuses(self):
         src = _cls("    private void v() { return; }\n")
-        assert ("v", 0) not in derive_tf_helpers(src).taint_free
+        assert ("v", 0) not in _derive_tf_helpers(src).taint_free
 
     def test_recursive_helper_refuses(self):
         src = _cls(
@@ -122,7 +122,7 @@ class TestHelperSummaries:
             "    }\n"
             "    private String w() { return v(); }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         # v's body calls w() — an unknown call to the folder (no
         # helper-of-helper summaries in v1), so both refuse.
         assert ("v", 0) not in idx.taint_free
@@ -185,7 +185,7 @@ class TestHelperResolver:
         assert danger is None or danger(call, None, 0) is None
 
     def test_summary_records_string_members(self):
-        from core.analysis.java_taint_freedom import derive_tf_helpers
+        from core.analysis.java_taint_freedom import _derive_tf_helpers
         src = _cls(
             "    private boolean f = false;\n"
             "    private String v() {\n"
@@ -194,7 +194,7 @@ class TestHelperResolver:
             "        return d;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("v", 0) in idx.taint_free
         assert idx.str_members[("v", 0)] == frozenset({"foo"})
 
@@ -418,7 +418,7 @@ class TestFieldStoreScopeDiscipline:
             "        return data;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert idx.ok
         assert ("get", 1) not in idx.taint_free, (
             "field store counted as a local write — returns-taint-free "
@@ -434,7 +434,7 @@ class TestFieldStoreScopeDiscipline:
             "        return d;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("get", 0) in idx.taint_free
 
     def test_field_shadowing_local_refuses(self):
@@ -449,7 +449,7 @@ class TestFieldStoreScopeDiscipline:
             "        return flag ? r : d;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("get", 1) not in idx.taint_free
 
     def test_inherited_field_shadow_read_refuses(self):
@@ -470,7 +470,7 @@ class TestFieldStoreScopeDiscipline:
             "    }\n"
             "}\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert idx.ok
         assert ("get", 1) not in idx.taint_free, (
             "un-vouched read bound the inherited field — "
@@ -495,7 +495,7 @@ class TestFieldStoreScopeDiscipline:
             "    }\n"
             "}\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert idx.ok
         assert ("get", 1) not in idx.taint_free
 
@@ -510,7 +510,7 @@ class TestFieldStoreScopeDiscipline:
             "        return e;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("get", 1) in idx.taint_free
 
     def test_block_scoped_declarator_does_not_vouch_outer_store(self):
@@ -524,7 +524,7 @@ class TestFieldStoreScopeDiscipline:
             "        return data;\n"
             "    }\n"
         )
-        idx = derive_tf_helpers(src)
+        idx = _derive_tf_helpers(src)
         assert ("get", 1) not in idx.taint_free
 
 

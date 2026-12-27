@@ -116,7 +116,7 @@ class _FileEntry:
     unsupported: bool = False
 
 
-def parse_properties_strict(text: str) -> _FileEntry:
+def _parse_properties_strict(text: str) -> _FileEntry:
     """Strict ``.properties`` grammar: ``key=value`` per line, ``#`` or
     ``!`` comments, blank lines. Any backslash anywhere, or a
     non-comment line without ``=``, marks the whole file unsupported.
@@ -213,7 +213,7 @@ class _FileIndex:
             entry = _FileEntry(unsupported=True)
         else:
             try:
-                entry = parse_properties_strict(content[0].decode("utf-8", errors="strict"))
+                entry = _parse_properties_strict(content[0].decode("utf-8", errors="strict"))
             except UnicodeDecodeError:
                 entry = _FileEntry(unsupported=True)
         self._parsed[path] = entry
@@ -415,12 +415,14 @@ def _platform_properties_creation(value, accepted_types: frozenset[str]) -> bool
 
 
 def _receiver_discipline(method_node, receiver: str,
-                         get_node: Node, accepted_types: frozenset[str]) -> tuple[str | None, str]:
+                         get_node: Node, accepted_types: frozenset[str], *,
+                         resource_hint: list[str] | None = None) -> tuple[str | None, str]:
     """(resource_basename, refusal). Walks the enclosing method once:
     classifies every appearance of ``receiver`` and extracts the single
     load resource literal. Any unclassified appearance refuses."""
     get_row = get_node.start_point[0] + 1
     new_props = 0
+    creation_node: Node | None = None
     load_rows: list[int] = []
     load_node: Node | None = None
     resource: str | None = None
@@ -437,6 +439,7 @@ def _receiver_discipline(method_node, receiver: str,
             if name is not None and _text(name) == receiver:
                 if _platform_properties_creation(value, accepted_types):
                     new_props += 1
+                    creation_node = n
                     claimed.add((name.start_point[0], name.start_point[1]))
                 # a declarator with any other initializer is an
                 # unverified receiver; the identifier scan below will
@@ -479,7 +482,24 @@ def _receiver_discipline(method_node, receiver: str,
         return None, "receiver_escapes"
     if dynamic_resource or resource is None:
         return None, "dynamic_resource"
-    if load_node is None or not _load_dominates_get(load_node, get_node):
+    # A same-spelled declaration in another lexical body is not this
+    # receiver's creation. Prove the declaration owns BOTH uses and precedes
+    # the load, rather than borrowing a lambda/class/sibling/future binding.
+    declaration = creation_node.parent if creation_node is not None else None
+    scope = declaration.parent if declaration is not None else None
+    local_scope = (scope is not None and (
+        scope.type in _BLOCK_TYPES or (
+            scope.type == "for_statement" and any(
+                child == declaration for child in scope.children_by_field_name("init")))))
+    if (declaration is None or declaration.type != "local_variable_declaration"
+            or not local_scope or scope is None or load_node is None
+            or declaration.end_byte > load_node.start_byte
+            or not (scope.start_byte <= load_node.start_byte
+                    and load_node.end_byte <= scope.end_byte
+                    and scope.start_byte <= get_node.start_byte
+                    and get_node.end_byte <= scope.end_byte)):
+        return None, "receiver_not_local"
+    if not _load_dominates_get(load_node, get_node):
         return None, "conditional_load"
     # >=: a load sharing the get's row could execute AFTER it (the
     # one-liner 'get(...); load(...)' spelling) — row order cannot
@@ -489,6 +509,8 @@ def _receiver_discipline(method_node, receiver: str,
     basename = resource.rsplit("/", 1)[-1]
     if not basename.endswith(".properties"):
         return None, "not_properties_file"
+    if resource_hint is not None:
+        resource_hint.append(resource)  # Only after the original receiver/load proof.
     return basename, ""
 
 
@@ -551,8 +573,10 @@ class ConfigResolver:
         method_node = _enclosing_method(node)
         if method_node is None:
             return self._refuse("no_enclosing_method")
+        resource_hints: list[str] = []
         basename, refusal = _receiver_discipline(
-            method_node, _text(obj), node, self._properties_types)
+            method_node, _text(obj), node, self._properties_types,
+            resource_hint=resource_hints)
         if refusal:
             return self._refuse(refusal)
 
@@ -563,6 +587,7 @@ class ConfigResolver:
         if not matches:
             return self._refuse("file_not_found")
         holders: list[tuple[Path, list[str]]] = []
+        missing_key_paths: list[Path] = []
         unsupported = False
         for path in matches:
             entry = self._index.parsed(path)
@@ -572,6 +597,8 @@ class ConfigResolver:
             values = entry.entries.get(key)
             if values:
                 holders.append((path, values))
+            else:
+                missing_key_paths.append(path)
         if len(holders) > 1:
             return self._refuse("file_ambiguous")
         if unsupported:
@@ -583,6 +610,22 @@ class ConfigResolver:
         path, values = holders[0]
         if len(values) > 1:
             return self._refuse("key_duplicated")
+        # A qualified literal must not borrow a value from a differently
+        # spelled candidate when a matching suffix explicitly lacks the key.
+        # This is negative provenance only, never a classpath/path resolver.
+        hint = resource_hints[0] if len(resource_hints) == 1 else ""
+        relative_hint = hint[1:] if hint.startswith("/") else hint
+        parts = relative_hint.split("/")
+        if (len(matches) > 1 and 2 <= len(parts) <= 64 and len(hint) <= 4096
+                and hint.isascii()
+                and all(part not in {"", ".", ".."}
+                        and all(character.isalnum() or character in "_.-"
+                                for character in part) for part in parts)):
+            suffix = tuple(parts)
+            if (path.parts[-len(parts):] != suffix
+                    and any(candidate.parts[-len(parts):] == suffix
+                            for candidate in missing_key_paths)):
+                return self._refuse("file_ambiguous")
         self.stats["resolved"] += 1
         return ConfigResolution(
             value=values[0], key=key, config_file=str(path),

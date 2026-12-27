@@ -73,7 +73,7 @@ def policy_entrypoints(path: Path) -> list[str]:
             # expressions cannot match them, so never unparse incidental
             # method calls (or their potentially large receiver subtrees).
             parts = []
-            receiver = target
+            receiver: ast.expr = target
             while isinstance(receiver, ast.Attribute):
                 parts.append(receiver.attr)
                 receiver = receiver.value
@@ -118,6 +118,7 @@ def node_exists(root: Path, selector: str, *, trees: dict | None = None) -> bool
     path = root / filename
     if not path.is_file() or not parts:
         return False
+    node: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
     try:
         if trees is None:
             node = ast.parse(path.read_text(encoding='utf-8'))
@@ -138,7 +139,7 @@ def registry_errors(root: Path, registry: dict) -> list[str]:
     errors = []
     # Local to this census: repeated selectors share an AST, while a later
     # census still sees source/test mutations rather than stale cached trees.
-    trees = {}
+    trees: dict[Path, ast.Module] = {}
     rows = registry['wrappers']
     indexed = {row['source']: row for row in rows}
     if len(indexed) != len(rows):

@@ -704,7 +704,7 @@ def _resolve_from_parsed_cpp(
 
     cfg = build_cpp_intraproc_cfg(
         source_text, fn_name, language=parsed.language,
-        _ts_tree=ts_tree,
+        _ts_tree=ts_tree, at_line=fn_start,
     )
     if cfg is None:
         return ResolutionFailure(

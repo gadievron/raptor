@@ -62,7 +62,7 @@ _NOISE_NAMES = frozenset({
 })
 
 
-def extract_weaknesses(
+def _extract_weaknesses(
     hypotheses: list[dict[str, Any]],
     function: str = "",
     file: str = "",
@@ -572,10 +572,10 @@ def append_journal_for_outcome(
             # concatenated) so drift in EITHER endpoint resurfaces
             # the edge. Empty when uncomputable — the entry then
             # journals without drift evidence, same as functions.
-            from .edge_review import edge_source_hash
+            from .edge_review import _edge_source_hash
             callee_span = gap.get("edge_callee_span") or ()
             if (gap.get("edge_callee_file") and len(callee_span) == 2):
-                source_hash = edge_source_hash(
+                source_hash = _edge_source_hash(
                     target_path,
                     outcome.file,
                     (gap.get("line_start", 0), gap.get("line_end")
@@ -677,7 +677,7 @@ def append_journal_for_outcome(
     if hypotheses_list:
         review_result = getattr(outcome, "review_result", None)
         _cwe = (review_result.get("cwe") if review_result else None) or None
-        ws = extract_weaknesses(
+        ws = _extract_weaknesses(
             hypotheses_list,
             function=outcome.function,
             file=outcome.file,
@@ -993,6 +993,17 @@ def append_journal_for_outcome(
         from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
         if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
             raise  # Preserve actual typed after-effect append/flush stop identity.
+        from core.security.log_sanitisation import (
+            sanitise_exception_message, sanitise_for_terminal,
+        )
+        # Ordinary append failures still withhold the acknowledgement. Bound
+        # and escape exception text; keep the full traceback at DEBUG.
+        logger.warning(
+            "journal append failed (%s): %s; no acknowledgement recorded "
+            "(full traceback at DEBUG)",
+            sanitise_for_terminal(type(error).__name__, max_len=80),
+            sanitise_exception_message(error),
+        )
         logger.debug(
             "journal append failed for %s:%s",
             outcome.file, outcome.function, exc_info=True,

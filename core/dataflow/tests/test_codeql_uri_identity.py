@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from core.dataflow.adapters.codeql import from_dataflow_path, from_sarif_result
 from packages.codeql.dataflow_validator import DataflowValidator
-from core.dataflow.finding_diff import diff_sarif_data
+from core.dataflow.finding_diff import _diff_sarif_data
 from core.dataflow.llm_extractor import extract_from_files
 
 
@@ -17,7 +17,7 @@ def test_codeql_uri_identity_and_source_lookup_decode_once(tmp_path):
     upper, lower = record("case%3Bname.py"), record("case%3bname.py")
     a, b = from_sarif_result(upper), from_sarif_result(lower)
     assert a.finding_id == b.finding_id
-    diff = diff_sarif_data({"runs": [{"results": [upper]}]}, {"runs": [{"results": [lower]}]})
+    diff = _diff_sarif_data({"runs": [{"results": [upper]}]}, {"runs": [{"results": [lower]}]})
     assert diff.suppressed_ids == ()
     assert diff.new_ids == ()
     assert diff.still_flagged_ids == (a.finding_id,)

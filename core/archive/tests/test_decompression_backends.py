@@ -41,7 +41,7 @@ def test_backend_selection_and_registry_use_private_imports(tmp_path, entry, ava
             with compression._zstd_open(source) as reader:
                 assert reader.read() == b'payload'
         else:
-            assert compression.decompress_single(source, 'zst') == b'payload'
+            assert compression._decompress_single(source, 'zst') == b'payload'
     assert calls == [('native' if available else 'fallback', source, 'rb')]
     assert compression._OPENERS is inherited_registry
     assert compression._zstd_open is inherited_opener
@@ -68,7 +68,7 @@ def test_native_open_failure_does_not_invoke_fallback(tmp_path, entry, failure_t
             if entry == 'direct':
                 compression._zstd_open(tmp_path / 'missing')
             else:
-                compression.decompress_single(tmp_path / 'missing', 'zst')
+                compression._decompress_single(tmp_path / 'missing', 'zst')
         if expected is ArchiveError:
             assert caught.value.__cause__ is failure
         else:

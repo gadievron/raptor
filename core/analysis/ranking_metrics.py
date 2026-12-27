@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 
-def auc(scored: Sequence[tuple[float, bool]]) -> float | None:
+def _auc(scored: Sequence[tuple[float, bool]]) -> float | None:
     """Area under the ROC curve via the Mann-Whitney statistic, tie-aware.
 
     ``scored`` is a sequence of ``(score, is_positive)`` pairs. The
@@ -49,4 +49,4 @@ def auc(scored: Sequence[tuple[float, bool]]) -> float | None:
     return (sum_ranks_pos - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg)
 
 
-__all__ = ["auc"]
+__all__ = []

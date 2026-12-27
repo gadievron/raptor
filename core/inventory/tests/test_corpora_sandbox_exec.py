@@ -42,6 +42,39 @@ class _Recorder:
 
 
 class TestRunBuildStep:
+    @pytest.mark.parametrize("network", [False, True])
+    @pytest.mark.parametrize("out_of_tree", [False, True])
+    def test_build_read_scope_is_enforced_for_offline_and_fetch_steps(
+            self, tmp_path, monkeypatch, network, out_of_tree):
+        work = tmp_path / "build"
+        work.mkdir()
+        resolver = tmp_path / "resolver.conf"
+        resolver.write_text("nameserver 192.0.2.53\n", encoding="utf-8")
+        monkeypatch.setattr(_sandbox_exec, "_RESOLVER_CONFIG", resolver)
+        rec = _Recorder()
+        scope = tmp_path if out_of_tree else None
+        with scoped_function_imports(
+            _sandbox_exec, ("run_build_step",), {"core.sandbox": sandbox_mod},
+        ) as imports:
+            getattr(imports, "core.sandbox").run = rec
+            _sandbox_exec.run_build_step(
+                ["make", "all"], cwd=work, scope=scope, timeout=10,
+                network=network, extra_env={"CFLAGS": "-O0"},
+            )
+        assert len(rec.calls) == 1
+        command, kwargs = rec.calls[0]
+        assert command == ["make", "all"]
+        assert kwargs["restrict_reads"] is True
+        assert kwargs["block_network"] is (not network)
+        assert kwargs["target"] == kwargs["output"] == str(scope or work)
+        assert kwargs["cwd"] == str(work)
+        assert kwargs["env_caller_filtered"] is True
+        assert kwargs["env"]["CFLAGS"] == "-O0"
+        if network:
+            assert kwargs["etc_overlay"] == {str(resolver): str(resolver)}
+        else:
+            assert "etc_overlay" not in kwargs
+
     def test_sandboxed_network_blocked_env_sanitised(
             self, tmp_path, monkeypatch):
         rec = _Recorder()
@@ -183,7 +216,7 @@ class TestRunBuildStep:
         assert len(rec.calls) == 1
         assert rec.calls[0][1]["block_network"] is False
         assert "etc_overlay" not in rec.calls[0][1]
-        assert "restrict_reads" not in rec.calls[0][1]
+        assert rec.calls[0][1]["restrict_reads"] is True
 
     def test_nonzero_exit_raises_calledprocesserror(
             self, tmp_path, monkeypatch):

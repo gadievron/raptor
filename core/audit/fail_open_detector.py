@@ -175,11 +175,11 @@ def _extract_functions(
     source: str, *, _preparation: FunctionPreparation | None = None,
 ) -> list:
     """Extract (name, start_line, body) for each top-level/method def."""
-    from ._util import extract_functions_from_source
+    from ._util import _extract_functions_from_source
     if _preparation is None:
-        return extract_functions_from_source(source)
+        return _extract_functions_from_source(source)
     return _preparation.get(
-        source, extract_functions_from_source, _preparation_consumers_native,
+        source, _extract_functions_from_source, _preparation_consumers_native,
     )
 
 

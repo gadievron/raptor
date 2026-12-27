@@ -1,5 +1,8 @@
 """Parsed analysis inputs remain bound through current review reuse."""
 import pytest
+from core.audit.tests.test_binary_view_coverage import (
+    _owned_current_view_key_metadata as _owned_current_view_key_metadata,
+)
 from hashlib import sha256
 from core.json import dumps_canonical
 from core.audit.binary_context import load_redb_binding
@@ -18,10 +21,10 @@ from packages.ghidra.model import REDatabase,REFunction
 
 
 @pytest.mark.parametrize('surface', ['journal', 'projection'])
+@pytest.mark.usefixtures('_owned_current_view_key_metadata')
 def test_changed_signature_same_body_cannot_inherit_review(tmp_path,monkeypatch,surface):
     import core.audit.binary_context as context_module
     monkeypatch.setattr(context_module,'_lazy_decompile',lambda *a,**k:pytest.fail('cache proof started a backend'))
-    monkeypatch.setenv('XDG_DATA_HOME',str(tmp_path/'data'))
     target,out=tmp_path/'owned.bin',tmp_path/'out'
     target.write_bytes(b'owned input bytes, not executable')
     db=REDatabase(source_tool='ghidra',binary_path=str(target),functions=[
@@ -96,6 +99,7 @@ def test_original_analysis_projection_cannot_be_dropped_or_restamped(owned_binar
     assert any(event['event'] == 'review_assessment' for event in runtime.events())
 
 
+@pytest.mark.usefixtures('_owned_audit_key_metadata')
 def test_unknown_projection_keeps_live_view_review_without_new_cache_credit(tmp_path):
     from core.audit.tests.test_binary_view_snapshot import _inputs
     target, read, checklist, key = _inputs(tmp_path)

@@ -265,6 +265,7 @@ def _read_audit_log(out_dir: Path) -> list[dict[str, Any]]:
 
 class TestDurableDisclosure:
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_collector_writes_prompt_budget_row(
         self, tmp_path: Path,
     ) -> None:
@@ -278,6 +279,7 @@ class TestDurableDisclosure:
         rows = _read_audit_log(tmp_path)
         assert rows[0]["prompt_budget"] == _budget_event()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_collector_omits_key_without_event(
         self, tmp_path: Path,
     ) -> None:
@@ -289,6 +291,7 @@ class TestDurableDisclosure:
         rows = _read_audit_log(tmp_path)
         assert "prompt_budget" not in rows[0]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_commit_outcome_writes_prompt_budget_row(
         self, tmp_path: Path,
     ) -> None:

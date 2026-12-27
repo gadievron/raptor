@@ -33,26 +33,26 @@ def _clean(monkeypatch):
 
 class TestModeMapping:
     def test_off_is_default(self):
-        c = cfg.config_for_mode("off")
+        c = cfg._config_for_mode("off")
         assert (c.value_bound_enabled, c.lexical_fallback_enabled) == (
             False, True,
         )
         assert c.parity_log_path is None
 
     def test_on_enables_gate_keeps_lexical(self):
-        c = cfg.config_for_mode("on")
+        c = cfg._config_for_mode("on")
         assert (c.value_bound_enabled, c.lexical_fallback_enabled) == (
             True, True,
         )
 
     def test_strict_enables_gate_drops_lexical(self):
-        c = cfg.config_for_mode("strict")
+        c = cfg._config_for_mode("strict")
         assert (c.value_bound_enabled, c.lexical_fallback_enabled) == (
             True, False,
         )
 
     def test_shadow_behaves_off_but_logs(self, tmp_path):
-        c = cfg.config_for_mode("shadow", run_dir=str(tmp_path))
+        c = cfg._config_for_mode("shadow", run_dir=str(tmp_path))
         # Suppression behaviour identical to off …
         assert (c.value_bound_enabled, c.lexical_fallback_enabled) == (
             False, True,
@@ -66,29 +66,29 @@ class TestModeMapping:
         # The footgun-1 guarantee: no mode yields gate off AND lexical
         # off simultaneously.
         for mode in cfg.VALID_MODES:
-            c = cfg.config_for_mode(mode)
+            c = cfg._config_for_mode(mode)
             assert c.value_bound_enabled or c.lexical_fallback_enabled
 
     def test_invalid_mode_raises(self):
         with pytest.raises(ValueError):
-            cfg.config_for_mode("bogus")
+            cfg._config_for_mode("bogus")
 
 
 class TestParityLogFootgun:
     def test_boolean_value_becomes_default_path(self, tmp_path):
         # Footgun 2: "1" must NOT become a file literally named '1'.
-        c = cfg.config_for_mode("on", parity_log="1", run_dir=str(tmp_path))
+        c = cfg._config_for_mode("on", parity_log="1", run_dir=str(tmp_path))
         assert c.parity_log_path == str(
             tmp_path / cfg.DEFAULT_PARITY_LOG_NAME
         )
 
     def test_explicit_path_preserved(self, tmp_path):
         p = str(tmp_path / "custom.jsonl")
-        c = cfg.config_for_mode("on", parity_log=p)
+        c = cfg._config_for_mode("on", parity_log=p)
         assert c.parity_log_path == p
 
     def test_default_path_falls_back_to_cwd(self):
-        c = cfg.config_for_mode("shadow")
+        c = cfg._config_for_mode("shadow")
         assert c.parity_log_path == os.path.join(
             ".", cfg.DEFAULT_PARITY_LOG_NAME
         )

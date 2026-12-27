@@ -97,21 +97,19 @@ class CapabilityControls(unittest.TestCase):
     def test_all_unsupported_packet_families_refuse(self):
         tree = ast.parse((SOURCE / 'original_source_continuation.py').read_text())
         original = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'prepare_original_scalar')
-        reasons = {REASON, 'original_scalar_external_continuation_unavailable',
+        reasons = {'original_scalar_external_continuation_unavailable',
                    'original_scalar_empty_continuation_unavailable', 'original_scalar_width_continuation_unavailable'}
         guards = [node for node in original.body if isinstance(node, ast.If)
                   and any(isinstance(child, ast.Raise) and isinstance(child.exc, ast.Call)
                           and child.exc.args and isinstance(child.exc.args[0], ast.Constant)
                           and child.exc.args[0].value in reasons for child in ast.walk(node))]
-        self.assertEqual(len(guards), 4)
+        self.assertEqual(len(guards), 3)
         fn = ast.FunctionDef(name='select', args=ast.arguments(posonlyargs=[], args=[ast.arg(arg='width'), ast.arg(arg='packet')],
             kwonlyargs=[], kw_defaults=[], defaults=[]), body=guards + [ast.Return(value=ast.Constant('supported'))], decorator_list=[])
         ns = {}
         exec(compile(ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[])), '<packet-control>', 'exec'), ns)
         baseline = dict(references=(), external_context_ids=(), explanations=(object(),), caller_contexts=())
-        cases = [(1, {**baseline, 'references': (object(),)}, REASON),
-                 (1, {**baseline, 'references': (object(),), 'external_context_ids': ('x',)}, REASON),
-                 (1, {**baseline, 'external_context_ids': ('x',)}, 'original_scalar_external_continuation_unavailable'),
+        cases = [(1, {**baseline, 'external_context_ids': ('x',)}, 'original_scalar_external_continuation_unavailable'),
                  (1, {**baseline, 'explanations': ()}, 'original_scalar_empty_continuation_unavailable'),
                  (2, baseline, 'original_scalar_width_continuation_unavailable')]
         for width, packet, reason in cases:
@@ -119,6 +117,27 @@ class CapabilityControls(unittest.TestCase):
                 ns['select'](width, packet)
         self.assertEqual(ns['select'](1, baseline), 'supported')
         self.assertEqual(ns['select'](1, {**baseline, 'explanations': (), 'caller_contexts': (object(),)}), 'supported')
+
+        # References now have an original source-issued authority gate. Exercise
+        # that actual function's refusal paths rather than requiring the removed
+        # blanket family ban. This pure control grants no runtime/source receipt.
+        reference = next(node for node in tree.body
+                         if isinstance(node, ast.FunctionDef) and node.name == '_reference_prepare')
+        reference_ns = {'_storage': lambda *args: {},
+                        '_RUNTIME_STORAGE': object(), '_RUNTIME_TYPE': object()}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[reference], type_ignores=[])),
+                     '<reference-refusal-control>', 'exec'), reference_ns)
+        for packet, reason in (
+            ({**baseline, 'references': (object(),)}, 'original_scalar_reference_requires_reference_only_packet'),
+            ({**baseline, 'references': (object(),), 'external_context_ids': ('x',)},
+             'original_scalar_reference_requires_reference_only_packet'),
+            ({**baseline, 'references': (object(),), 'explanations': ()},
+             'original_scalar_reference_source_issuer_unavailable'),
+        ):
+            with self.assertRaises(ValueError) as caught:
+                reference_ns['_reference_prepare'](object(), object(), object(), packet)
+            self.assertIs(type(caught.exception), ValueError)
+            self.assertEqual(caught.exception.args, (reason,))
 
     def test_truly_legacy_early_returns_remain_none(self):
         tree = ast.parse((SOURCE / 'original_source_continuation.py').read_text())

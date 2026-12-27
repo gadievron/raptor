@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.dataflow.corpus_sources import CorpusPinError, PinnedSource, parse_pinned_sources
+from core.dataflow.corpus_sources import CorpusPinError, PinnedSource, _parse_pinned_sources
 
 
 @pytest.mark.parametrize(
@@ -17,7 +17,7 @@ from core.dataflow.corpus_sources import CorpusPinError, PinnedSource, parse_pin
 )
 def test_ambiguous_pin_document_is_refused(text):
     with pytest.raises(CorpusPinError):
-        parse_pinned_sources(text)
+        _parse_pinned_sources(text)
 
 
 def test_qualified_pin_and_annotation_remain_supported():
@@ -26,4 +26,4 @@ def test_qualified_pin_and_annotation_remain_supported():
         "- Pinned sha (vulnerable): `ABCDEF1` (before the fix)\n"
         "- Local path: `out/fixture/`\n"
     )
-    assert parse_pinned_sources(text) == [PinnedSource("Fixture", "abcdef1", "out/fixture")]
+    assert _parse_pinned_sources(text) == [PinnedSource("Fixture", "abcdef1", "out/fixture")]

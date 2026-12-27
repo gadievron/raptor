@@ -29,7 +29,7 @@ def test_path_rename_cannot_reuse_old_cache(tmp_path, monkeypatch):
         assert sources == renamed
         calls.append(True)
         return rebuilt
-    monkeypatch.setattr(ci, "build_clone_index", fake_builder)
+    monkeypatch.setattr(ci, "_build_clone_index", fake_builder)
     monkeypatch.setattr(core_json, "save_json", lambda *args, **kwargs: None)
     assert ci.load_or_build_clone_index(renamed, tmp_path) is rebuilt
     assert calls == [True]

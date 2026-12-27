@@ -554,9 +554,30 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
                 callback_count[0]=0
                 raise writer_protected
             monkeypatch.setattr(jsonl,'_append_jsonl_bytes',append_with_retained_failure)
-        threading.setprofile(observe)
-        sys.setprofile(observe)
+        targeted_observer=None
         try:
+            from core.audit.tests._targeted_frame_observer import (
+                AllThreadMonitoringUnavailable, TargetedFrameObserver,
+            )
+            # These two faults need a later-created RLock's C-call witness.
+            # Prior profile chains and unsupported monitoring retain the exact legacy path.
+            if (fault not in ('close-extra-capsule','close-rebased-capsule')
+                    and original is None and original_threads is None):
+                observer_codes=list(target_codes)
+                if binding_tamper is not None:
+                    for code in (binding_capture,binding_write):
+                        if id(code) not in {id(target) for target in observer_codes}:
+                            observer_codes.append(code)
+                proposed_observer=TargetedFrameObserver(
+                    observe,tuple((code,{'call','return'}) for code in observer_codes),
+                    all_threads=True,
+                )
+                targeted_observer=proposed_observer
+                try:proposed_observer.start()
+                except AllThreadMonitoringUnavailable:targeted_observer=None
+            if targeted_observer is None:
+                threading.setprofile(observe)
+                sys.setprofile(observe)
             with isolated_audit_shutdown(orch):
                 if fault in strict_retired_faults | strict_incomplete_faults | {'protected-stop','retained-writer-poison-stop','counter-historical-ack'}:
                     try:result=orch.run_orchestrator(config,review)
@@ -613,8 +634,15 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
             raise
         finally:
             sibling_release.set()
-            sys.setprofile(original)
-            threading.setprofile(original_threads)
+            observer_primary=sys.exception()
+            observer_cleanup_errors=[]
+            if targeted_observer is not None:
+                try:targeted_observer.close()
+                except BaseException as error:observer_cleanup_errors.append(error)
+            try:sys.setprofile(original)
+            except BaseException as error:observer_cleanup_errors.append(error)
+            try:threading.setprofile(original_threads)
+            except BaseException as error:observer_cleanup_errors.append(error)
             foreign_release.set()
             if foreign_thread is not None:foreign_thread.join(5)
             if 'catalogue_original' in seen:g._CALLER_PANEL_BINDINGS=seen['catalogue_original']
@@ -638,6 +666,8 @@ def test_actual_original_caller_panel_keeps_reservation_and_both_histories(
                 function.__dict__['original_caller_cleanup_custody']=custody
             if 'cell' in seen:
                 cell,saved=seen['cell'];cell.cell_contents=saved
+            if observer_primary is None and observer_cleanup_errors:
+                raise observer_cleanup_errors[0]
     assert not observer_errors,observer_errors
     assert checks and all(value for _,value in checks), [name for name,value in checks if not value]
     assert not lock.held and load_run_metadata(out)['reporting_identity']==identity

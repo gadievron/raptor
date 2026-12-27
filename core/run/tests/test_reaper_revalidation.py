@@ -66,7 +66,7 @@ def family(request, tmp_path, monkeypatch):
     elif kind == 'run-dir':
         sweep = lambda: reaper.reap_stale_runs(root, now)
     elif kind == 'pid-dir':
-        sweep = lambda: reaper.reap_dead_pid_dirs(root, 'owned-')
+        sweep = lambda: reaper._reap_dead_pid_dirs_guarded(root, 'owned-')
     else:
         sweep = lambda: reaper.reap_stale_tmp(now)
     return SimpleNamespace(kind=kind, root=root, target=paths[0], other=paths[1],

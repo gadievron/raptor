@@ -1,5 +1,4 @@
 """Exercise runner scheduling without launching native confinement probes."""
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -15,9 +14,13 @@ import pytest
 def runner(monkeypatch, tmp_path):
     scripts = Path(__file__).resolve().parents[1] / 'scripts'
     with patch.object(sys, 'path', [str(scripts), *sys.path]):
-        spec = importlib.util.spec_from_file_location('parallel_wrapper_runner', scripts / 'run_sandbox_wrapper_tests.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        import run_sandbox_wrapper_tests as module
+    expected = (scripts / 'run_sandbox_wrapper_tests.py').resolve()
+    if module.__file__ is None or Path(module.__file__).resolve() != expected:
+        raise ImportError('wrapper scheduler belongs to a different checkout')
+    if (module.__spec__ is None or module.__spec__.origin is None
+            or Path(module.__spec__.origin).resolve() != expected):
+        raise ImportError('wrapper scheduler has a foreign import origin')
     registry = {'wrappers': [{'contracts': ['owned::contract']}], 'native': [
         {'id': f'family-{index}', 'platforms': {
             platform: {'tests': [f'owned::case_{index}'], 'expected': 1}

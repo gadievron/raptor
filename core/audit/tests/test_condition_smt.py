@@ -11,14 +11,14 @@ from core.audit.condition_smt import (
     _extract_lock_object,
     check_all_sufficiency,
     check_early_release,
-    check_guard_sufficiency,
+    _check_guard_sufficiency,
     check_lock_discipline,
     check_lock_domain,
     check_off_by_one,
     check_path_feasibility,
     check_signed_mismatch,
-    constraints_for_guard,
-    extract_bounds_constraints,
+    _constraints_for_guard,
+    _extract_bounds_constraints,
 )
 
 # ---------------------------------------------------------------------------
@@ -57,7 +57,7 @@ def _sg(
 class TestExtractBoundsConstraints:
     def test_simple_less_than(self):
         g = _guard("len < 1024", resolvable=True, concrete_values={"MAX_SIZE": "1024"})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         assert len(constraints) >= 1
         found = [c for c in constraints if c.variable == "len"]
         assert found
@@ -66,7 +66,7 @@ class TestExtractBoundsConstraints:
 
     def test_less_equal(self):
         g = _guard("n <= 256", resolvable=True, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         found = [c for c in constraints if c.variable == "n"]
         assert found
         assert found[0].operator == "<="
@@ -74,7 +74,7 @@ class TestExtractBoundsConstraints:
 
     def test_greater_than(self):
         g = _guard("size > 0", resolvable=True, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         found = [c for c in constraints if c.variable == "size"]
         assert found
         assert found[0].operator == ">"
@@ -82,7 +82,7 @@ class TestExtractBoundsConstraints:
 
     def test_hex_value(self):
         g = _guard("offset < 0x1000", resolvable=True, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         found = [c for c in constraints if c.variable == "offset"]
         assert found
         assert found[0].bound_value == 4096
@@ -93,14 +93,14 @@ class TestExtractBoundsConstraints:
             resolvable=True,
             concrete_values={"MAX_BUF": "4096"},
         )
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         found = [c for c in constraints if c.variable == "len"]
         assert found
         assert found[0].bound_value == 4096
 
     def test_reversed_comparison(self):
         g = _guard("256 >= count", resolvable=True, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         found = [c for c in constraints if c.variable == "count"]
         assert found
         assert found[0].operator == "<="
@@ -108,13 +108,13 @@ class TestExtractBoundsConstraints:
 
     def test_no_numeric_value(self):
         g = _guard("len < other_var", resolvable=False, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         # other_var is not numeric, so no constraint extracted
         assert len(constraints) == 0
 
     def test_not_resolvable_still_extracts_literals(self):
         g = _guard("x < 100", resolvable=True, concrete_values={})
-        constraints = extract_bounds_constraints(g)
+        constraints = _extract_bounds_constraints(g)
         assert len(constraints) >= 1
 
 
@@ -131,7 +131,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"MAX_SIZE": "4096"},
         )
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         # Guard allows up to 4095, buffer is 256 → insufficient
         r = results[0]
@@ -150,7 +150,7 @@ class TestCheckGuardSufficiency:
         # Sufficiency proofs additionally require the size-argument
         # binding: the guarded variable must be what the sink copies.
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is False  # overflow NOT feasible
@@ -166,7 +166,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"MAXSZ": "1024"},
         )
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg, buffer_size=4096)
+        results = _check_guard_sufficiency(sg, buffer_size=4096)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is True
@@ -175,7 +175,7 @@ class TestCheckGuardSufficiency:
     def test_no_resolvable_guards(self):
         g = _guard("len < limit", resolvable=False, concrete_values={})
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert results == []
 
     def test_no_buffer_size(self):
@@ -185,7 +185,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"MAX": "1024"},
         )
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg)  # no buffer_size
+        results = _check_guard_sufficiency(sg)  # no buffer_size
         assert len(results) >= 1
         # Without buffer_size, can't do arithmetic check
         r = results[0]
@@ -206,7 +206,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"MAX_SIZE": "4096", "LIMIT": "256"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is False  # tightest constraint fits
@@ -222,7 +222,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"MAX_SIZE": "4096", "MID": "1024"},
         )
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is True  # even tightest is too loose
@@ -235,7 +235,7 @@ class TestCheckGuardSufficiency:
             concrete_values={"X": "100"},
         )
         sg = _sg("memcpy", [g])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         if results:
             d = results[0].to_dict()
             assert "guard_text" in d
@@ -283,7 +283,7 @@ class TestNonProofsAreInconclusive:
             "x < LIMIT", resolvable=True, concrete_values={"LIMIT": "10"},
         )
         sg = _sg("system", [g])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) >= 1
         for r in results:
             assert r.guard_sufficient is not True
@@ -296,7 +296,7 @@ class TestNonProofsAreInconclusive:
             "n > N0", resolvable=True, concrete_values={"N0": "0"},
         )
         sg = _sg("malloc", [g])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) >= 1
         for r in results:
             assert r.guard_sufficient is not True
@@ -388,7 +388,7 @@ class TestBlindSpotSufficientGuardIsBoost:
             concrete_values={"LIMIT": "128"},
         )
         sg = _sg("memcpy", [g], line=10, sink_args=["dst", "src", "n"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         assert results[0].feasible is False
         assert results[0].guard_sufficient is True
@@ -400,7 +400,7 @@ class TestBlindSpotSufficientGuardIsBoost:
 class TestConstraintsForGuard:
     def test_required_polarity_passes_through(self):
         g = _guard("len < 256", resolvable=True, concrete_values={})
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert len(cs) >= 1
         assert cs[0].operator == "<"
         assert cs[0].bound_value == 256
@@ -410,7 +410,7 @@ class TestConstraintsForGuard:
             text="len < 256", category="bounds", polarity="excluded",
             line=1, resolvable=True, concrete_values={},
         )
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert len(cs) >= 1
         assert cs[0].operator == ">="
         assert cs[0].bound_value == 256
@@ -424,7 +424,7 @@ class TestConstraintsForGuard:
             polarity="negated_guard",
             line=1, resolvable=True, concrete_values={},
         )
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert len(cs) >= 1
         assert cs[0].operator == "<="
         assert cs[0].bound_value == 256
@@ -435,14 +435,14 @@ class TestConstraintsForGuard:
             polarity="negated_guard",
             line=1, resolvable=True, concrete_values={},
         )
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_excluded_lte_becomes_gt(self):
         g = GuardCondition(
             text="n <= 100", category="bounds", polarity="excluded",
             line=1, resolvable=True, concrete_values={},
         )
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         found = [c for c in cs if c.variable == "n"]
         assert found
         assert found[0].operator == ">"
@@ -453,7 +453,7 @@ class TestConstraintsForGuard:
             text="x < 10", category="bounds", polarity="excluded",
             line=1, resolvable=True, concrete_values={},
         )
-        cs = constraints_for_guard(g, respect_polarity=False)
+        cs = _constraints_for_guard(g, respect_polarity=False)
         assert cs[0].operator == "<"
 
 
@@ -465,28 +465,28 @@ class TestBooleanStructureGate:
 
     def test_disjunction_returns_none(self):
         g = _guard("n == 0 || n == 1", resolvable=True, concrete_values={})
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_logical_not_returns_none(self):
         g = _guard(
             "!(len < 1024) && len < 2048",
             resolvable=True, concrete_values={},
         )
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_ternary_returns_none(self):
         g = _guard(
             "(mode ? a : b) < 10", resolvable=True, concrete_values={},
         )
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_python_or_returns_none(self):
         g = _guard("n == 0 or n == 1", resolvable=True, concrete_values={})
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_not_equal_is_not_logical_not(self):
         g = _guard("n != 0", resolvable=True, concrete_values={})
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert cs is not None
         assert cs[0].operator == "!="
 
@@ -499,7 +499,7 @@ class TestBooleanStructureGate:
             polarity="excluded", line=1, resolvable=True,
             concrete_values={},
         )
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_excluded_partial_extraction_returns_none(self):
         # ``flag && a < 10`` extracts only one atom; negating it alone
@@ -509,20 +509,20 @@ class TestBooleanStructureGate:
             polarity="excluded", line=1, resolvable=True,
             concrete_values={},
         )
-        assert constraints_for_guard(g) is None
+        assert _constraints_for_guard(g) is None
 
     def test_excluded_single_atom_still_negates(self):
         g = GuardCondition(
             text="a < 10", category="bounds", polarity="excluded",
             line=1, resolvable=True, concrete_values={},
         )
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert cs is not None
         assert cs[0].operator == ">="
 
     def test_required_conjunction_still_extracts(self):
         g = _guard("a > 0 && a < 10", resolvable=True, concrete_values={})
-        cs = constraints_for_guard(g)
+        cs = _constraints_for_guard(g)
         assert cs is not None
         assert len(cs) == 2
 
@@ -1989,7 +1989,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"MAXR": "8", "MAXA": "3"},
         )
         sg = _sg("malloc", [g], sink_args=["n * size"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) >= 1
         for r in results:
             assert r.feasible is True
@@ -2008,7 +2008,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"MAXR": "8"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is True
@@ -2026,7 +2026,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"MAXR": "4096"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is True
@@ -2044,7 +2044,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"CAP": "128"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         assert results[0].feasible is False
         assert results[0].guard_sufficient is True
@@ -2055,7 +2055,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"CAP": "4096"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         assert results[0].feasible is True
         assert results[0].guard_sufficient is False
@@ -2071,7 +2071,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"CAP": "128"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len + hdr_len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         r = results[0]
         assert r.feasible is True
@@ -2088,7 +2088,7 @@ class TestSizeArgumentBinding:
             resolvable=True, concrete_values={"CAP": "128"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "64"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         assert len(results) >= 1
         assert results[0].feasible is None
 
@@ -2102,9 +2102,9 @@ class TestSizeArgumentBinding:
             "len >= 0 && len < CAP",
             resolvable=True, concrete_values={"CAP": "128"},
         )
-        flagged = check_guard_sufficiency(
+        flagged = _check_guard_sufficiency(
             _sg("memcpy", [loose]), buffer_size=256)
-        proved = check_guard_sufficiency(
+        proved = _check_guard_sufficiency(
             _sg("memcpy", [tight]), buffer_size=256)
         assert flagged[0].feasible is True
         assert proved[0].feasible is None
@@ -2248,7 +2248,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"BIG": str(1 << 61)},
         )
         sg = _sg("malloc", [g], sink_args=["n * 16"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) == 1
         r = results[0]
         assert r.feasible is True
@@ -2264,7 +2264,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "1000"},
         )
         sg = _sg("malloc", [g], sink_args=["n * 16"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) == 1
         r = results[0]
         assert r.feasible is False
@@ -2280,7 +2280,7 @@ class TestAllocWrapSourceBound:
             "n <= CAP", resolvable=True, concrete_values={"CAP": "1000"},
         )
         sg = _sg("malloc", [g], sink_args=["n * 16"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert results[0].feasible is True
 
     def test_triple_product_wrap_not_missed(self):
@@ -2295,7 +2295,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"B": bound},
         )
         sg = _sg("malloc", [g], sink_args=["n * m * k"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert len(results) == 1
         r = results[0]
         assert r.feasible is True
@@ -2309,7 +2309,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "4096"},
         )
         sg = _sg("calloc", [g], sink_args=["n", "m"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert results[0].feasible is False
         assert results[0].oracle == "alloc-wrap/source-bound"
 
@@ -2320,7 +2320,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"B": str(1 << 40)},
         )
         sg = _sg("calloc", [g], sink_args=["n", "m"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert results[0].feasible is True
         assert results[0].oracle == "alloc-wrap/source-bound"
 
@@ -2331,7 +2331,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "1000"},
         )
         sg = _sg("malloc", [g], sink_args=["n * sizeof(struct item)"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         r = results[0]
         assert r.feasible is False
         assert r.oracle == "alloc-wrap/source-bound"
@@ -2344,7 +2344,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "100"},
         )
         sg = _sg("malloc", [g], sink_args=["len + hdr"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert results[0].feasible is False
         assert results[0].oracle == "alloc-wrap/source-bound"
 
@@ -2358,7 +2358,7 @@ class TestAllocWrapSourceBound:
             "n >= 0 && n <= B",
             resolvable=True, concrete_values={"B": str(1 << 60)},
         )
-        results = check_guard_sufficiency(_sg(
+        results = _check_guard_sufficiency(_sg(
             "malloc", [at], sink_args=["n * 16"]))
         assert results[0].feasible is True
         assert results[0].witness is not None
@@ -2368,7 +2368,7 @@ class TestAllocWrapSourceBound:
             "n >= 0 && n <= B",
             resolvable=True, concrete_values={"B": str((1 << 60) - 1)},
         )
-        results = check_guard_sufficiency(_sg(
+        results = _check_guard_sufficiency(_sg(
             "malloc", [under], sink_args=["n * 16"]))
         assert results[0].feasible is False
         assert results[0].oracle == "alloc-wrap/source-bound"
@@ -2383,7 +2383,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "1000"},
         )
         sg = _sg("malloc", [g], sink_args=["n"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         assert results[0].feasible is None
         assert results[0].guard_sufficient is None
 
@@ -2399,7 +2399,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "100"},
         )
         sg = _sg("malloc", [g], sink_args=["(size_t)n * m"])
-        results = check_guard_sufficiency(sg)
+        results = _check_guard_sufficiency(sg)
         r = results[0]
         assert r.feasible is None
         assert r.guard_sufficient is None
@@ -2434,7 +2434,7 @@ class TestAllocWrapSourceBound:
             resolvable=True, concrete_values={"CAP": "1000"},
         )
         sg = _sg("malloc", [g], sink_args=["n * 16"])
-        d = check_guard_sufficiency(sg)[0].to_dict()
+        d = _check_guard_sufficiency(sg)[0].to_dict()
         assert d.get("oracle") == "alloc-wrap/source-bound"
 
 
@@ -2453,7 +2453,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"CAP": "100"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len + hdr"])
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         assert len(results) == 1
         r = results[0]
         assert r.feasible is True
@@ -2473,7 +2473,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"CAP": "100"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len + hdr"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         r = results[0]
         assert r.feasible is False
         assert r.guard_sufficient is True
@@ -2489,7 +2489,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"B": str(1 << 40)},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len * hdr"])
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         r = results[0]
         assert r.feasible is True
         assert r.oracle == "copy-bound/source-bound"
@@ -2505,7 +2505,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"CAP": "100"},
         )
         sg = _sg("strncat", [g], sink_args=["dst", "src", "n"])
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         r = results[0]
         assert r.feasible is None
         assert r.guard_sufficient is None
@@ -2520,7 +2520,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"CAP": "128"},
         )
         sg = _sg("strncat", [g], sink_args=["dst", "src", "n"])
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         r = results[0]
         assert r.feasible is True
         assert r.oracle == "copy-bound/source-bound"
@@ -2533,7 +2533,7 @@ class TestCopyBoundSourceBound:
             resolvable=True, concrete_values={"CAP": "128"},
         )
         sg = _sg("memcpy", [g], sink_args=["dst", "src", "len"])
-        results = check_guard_sufficiency(sg, buffer_size=256)
+        results = _check_guard_sufficiency(sg, buffer_size=256)
         r = results[0]
         assert r.feasible is False
         assert r.oracle == "copy-bound/source-bound"
@@ -2550,7 +2550,7 @@ class TestCopyBoundSourceBound:
         sg = _sg(
             "memcpy", [g], sink_args=["dst", "src", "(size_t)len + hdr"],
         )
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         r = results[0]
         assert r.feasible is None
         assert r.guard_sufficient is None
@@ -2568,7 +2568,7 @@ class TestCopyBoundSourceBound:
         sg = _sg(
             "memcpy", [g], sink_args=["dst", "src", "(size_t)len + hdr"],
         )
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         assert results[0].feasible is True
 
     def test_sizeof_scaled_copy_decided_with_stated_assumption(self):
@@ -2581,7 +2581,7 @@ class TestCopyBoundSourceBound:
             "memcpy", [g],
             sink_args=["dst", "src", "count * sizeof(struct item)"],
         )
-        results = check_guard_sufficiency(sg, buffer_size=128)
+        results = _check_guard_sufficiency(sg, buffer_size=128)
         r = results[0]
         # sizeof may be anything in [1, 2**32): 4 * sizeof can exceed
         # 128, so the guard is insufficient under the stated assumption.

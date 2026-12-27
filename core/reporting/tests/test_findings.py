@@ -4,7 +4,7 @@ import re
 import unittest
 
 from core.reporting.findings import (
-    build_finding_detail,
+    _build_finding_detail,
     build_findings_rows,
     build_findings_spec,
     build_findings_summary,
@@ -170,7 +170,7 @@ class TestMarkdownRowEscaping(unittest.TestCase):
 class TestBuildFindingDetail(unittest.TestCase):
 
     def test_has_title_and_attributes(self):
-        section = build_finding_detail(SAMPLE_FINDINGS[0], 1)
+        section = _build_finding_detail(SAMPLE_FINDINGS[0], 1)
         self.assertIn("FIND-0001", section.title)
         self.assertIn("Buffer Overflow", section.title)
         self.assertIn("| Type | Buffer Overflow |", section.content)
@@ -179,19 +179,19 @@ class TestBuildFindingDetail(unittest.TestCase):
 
     def test_reasoning_rendered(self):
         finding = {**SAMPLE_FINDINGS[0], "reasoning": "User input flows to strcpy without bounds check."}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("**Analysis:**", section.content)
         self.assertIn("User input flows to strcpy", section.content)
 
     def test_attack_scenario_rendered(self):
         finding = {**SAMPLE_FINDINGS[0], "attack_scenario": "Send 256-byte payload via stdin."}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("**Attack Scenario:**", section.content)
         self.assertIn("256-byte payload", section.content)
 
     def test_remediation_rendered(self):
         finding = {**SAMPLE_FINDINGS[0], "remediation": "Replace strcpy with strncpy."}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("**Remediation:**", section.content)
         self.assertIn("strncpy", section.content)
 
@@ -201,14 +201,14 @@ class TestBuildFindingDetail(unittest.TestCase):
         so the finding traces back to the producing pipeline."""
         finding = {**SAMPLE_FINDINGS[0],
                    "source_id": "src/auth.c:check_token:88"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn(
             "| Source ID | `src/auth.c:check_token:88` |",
             section.content,
         )
 
     def test_no_source_id_row_when_absent(self):
-        section = build_finding_detail(SAMPLE_FINDINGS[0], 1)
+        section = _build_finding_detail(SAMPLE_FINDINGS[0], 1)
         self.assertNotIn("| Source ID |", section.content)
 
     def test_function_slot_labeled_function_for_code_finding(self):
@@ -217,7 +217,7 @@ class TestBuildFindingDetail(unittest.TestCase):
         ``Function`` in the report."""
         finding = {**SAMPLE_FINDINGS[0], "function": "process_input",
                    "tool": "semgrep"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("| Function | `process_input` |", section.content)
 
     def test_function_slot_labeled_dependency_for_sca_finding(self):
@@ -231,13 +231,13 @@ class TestBuildFindingDetail(unittest.TestCase):
         own repo."""
         finding = {**SAMPLE_FINDINGS[0], "function": "urllib3",
                    "tool": "sca"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("| Dependency | `urllib3` |", section.content)
         self.assertNotIn("| Function | `urllib3` |", section.content)
 
     def test_patch_code_in_code_block(self):
         finding = {**SAMPLE_FINDINGS[0], "patch_code": "strncpy(dst, src, sizeof(dst));"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("**Patch:**", section.content)
         self.assertIn("```", section.content)
         self.assertIn("strncpy(dst, src, sizeof(dst));", section.content)
@@ -246,7 +246,7 @@ class TestBuildFindingDetail(unittest.TestCase):
         finding = {**SAMPLE_FINDINGS[0],
                    "remediation": "Use bounded copy.",
                    "patch_code": "strncpy(dst, src, n);"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("**Remediation:**", section.content)
         self.assertIn("Use bounded copy.", section.content)
         self.assertIn("**Patch:**", section.content)
@@ -254,11 +254,11 @@ class TestBuildFindingDetail(unittest.TestCase):
 
     def test_pipe_in_code_escaped(self):
         finding = {**SAMPLE_FINDINGS[0], "code": "x = a | b;"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("a \\| b", section.content)
 
     def test_no_extra_sections_when_absent(self):
-        section = build_finding_detail(SAMPLE_FINDINGS[1], 2)
+        section = _build_finding_detail(SAMPLE_FINDINGS[1], 2)
         self.assertNotIn("**Analysis:**", section.content)
         self.assertNotIn("**Attack Scenario:**", section.content)
         self.assertNotIn("**Remediation:**", section.content)
@@ -269,47 +269,47 @@ class TestFindingDetailSanitisation(unittest.TestCase):
 
     def test_ansi_in_reasoning_escaped(self):
         finding = {**SAMPLE_FINDINGS[0], "reasoning": "vuln\x1b[31m confirmed\x1b[0m"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("\x1b", section.content)
         self.assertIn("\\x1b", section.content)
 
     def test_ansi_in_attack_scenario_escaped(self):
         finding = {**SAMPLE_FINDINGS[0], "attack_scenario": "send \x07bell payload"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("\x07", section.content)
 
     def test_markdown_heading_in_reasoning_defanged(self):
         finding = {**SAMPLE_FINDINGS[0], "reasoning": "# Injected Heading\nreal analysis"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("# Injected Heading", section.content)
         self.assertIn("Injected Heading", section.content)
 
     def test_patch_code_preserves_hash_include(self):
         finding = {**SAMPLE_FINDINGS[0], "patch_code": "#include <stdio.h>\nint main() {}"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("#include <stdio.h>", section.content)
 
     def test_ansi_in_patch_code_escaped(self):
         finding = {**SAMPLE_FINDINGS[0], "patch_code": "int x\x1b[31m = 0;"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("\x1b", section.content)
         self.assertIn("\\x1b", section.content)
 
     def test_ansi_in_feasibility_verdict_escaped(self):
         finding = {**SAMPLE_FINDINGS[0],
                    "feasibility": {"verdict": "likely\x1b[32m exploitable"}}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("\x1b", section.content)
 
     def test_ansi_in_dataflow_summary_escaped(self):
         finding = {**SAMPLE_FINDINGS[0],
                    "dataflow_summary": "src\x1b[31m -> sink"}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertNotIn("\x1b", section.content)
 
     def test_long_reasoning_capped(self):
         finding = {**SAMPLE_FINDINGS[0], "reasoning": "x" * 5000}
-        section = build_finding_detail(finding, 1)
+        section = _build_finding_detail(finding, 1)
         self.assertIn("…", section.content)
         self.assertLess(len(section.content), 5000)
 
@@ -561,7 +561,7 @@ class TestChainBreaksShapes(unittest.TestCase):
             "file": "a.c", "line": 1,
             "feasibility": {"chain_breaks": chain_breaks},
         }
-        return build_finding_detail(finding, 1).content
+        return _build_finding_detail(finding, 1).content
 
     def test_list_renders_blockers(self):
         content = self._detail(["no gadget", "full RELRO"])

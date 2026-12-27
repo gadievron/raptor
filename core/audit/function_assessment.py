@@ -5,6 +5,12 @@ Conditional claim support remains a separate statement with its own assumptions.
 """
 from __future__ import annotations
 
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+_AUDIT_STATUS_DARK = _AuditStatus.DARK.value
+
+
 from collections import Counter
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -116,7 +122,7 @@ def _compare(outcome, target_root):
     if outcome.status == "finding":
         return {**row, "reason": "stronger_finding_policy_not_migrated"}, None
     proposed = None
-    if decision.status in {"finding", "suspicious"} and outcome.status in {"suspicious", "dark"}:
+    if decision.status in {_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS} and outcome.status in {_AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_DARK}:
         if outcome.hypothesis.strip() or any(isinstance(item, dict) and
                 isinstance(item.get("mechanism"), str) and item["mechanism"].strip()
                 for item in outcome.hypotheses or []):

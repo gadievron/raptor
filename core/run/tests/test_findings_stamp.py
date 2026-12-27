@@ -10,7 +10,7 @@ import pytest
 
 from core.run.findings import (
     PROVENANCE_REFS_FIELD,
-    build_provenance_ref,
+    _build_provenance_ref,
     is_canonical_ref_shape,
     stamp_findings_in_run,
 )
@@ -40,18 +40,18 @@ def monkeypatch(_user_state_in_tmp):
 
 
 def _write_manifest(d: Path, *, ts: str = "2026-05-30T12:00:00+00:00") -> None:
-    """Minimal manifest enough for build_provenance_ref to read."""
+    """Minimal manifest enough for _build_provenance_ref to read."""
     (d / RUN_METADATA_FILE).write_text(json.dumps({
         "command": "scan", "timestamp": ts, "status": "running",
     }))
 
 
-# --- build_provenance_ref ------------------------------------------------
+# --- _build_provenance_ref ------------------------------------------------
 
 
 def test_build_ref_minimal_shape(tmp_path: Path) -> None:
     _write_manifest(tmp_path)
-    ref = build_provenance_ref(tmp_path)
+    ref = _build_provenance_ref(tmp_path)
     assert ref == {
         "run_id": tmp_path.name,
         "manifest_path": RUN_METADATA_FILE,
@@ -69,7 +69,7 @@ def test_build_ref_relative_run_dir_stamps_resolved_run_id(
     run.mkdir()
     _write_manifest(run)
     monkeypatch.chdir(run)
-    ref = build_provenance_ref(Path("."))
+    ref = _build_provenance_ref(Path("."))
     assert ref is not None
     assert ref["run_id"] == "scan_20260928"
     assert is_canonical_ref_shape(ref)
@@ -81,21 +81,21 @@ def test_build_ref_absolute_run_dir_stamp_unchanged(tmp_path: Path) -> None:
     run = tmp_path / "scan_alpha"
     run.mkdir()
     _write_manifest(run)
-    ref = build_provenance_ref(run)
+    ref = _build_provenance_ref(run)
     assert ref is not None
     assert ref["run_id"] == run.name == "scan_alpha"
 
 
 def test_build_ref_returns_none_without_manifest(tmp_path: Path) -> None:
     # No .raptor-run.json — caller must skip stamping, not synthesise a ref.
-    assert build_provenance_ref(tmp_path) is None
+    assert _build_provenance_ref(tmp_path) is None
 
 
 def test_build_ref_ts_optional(tmp_path: Path) -> None:
     # Manifest with no timestamp key — ref omits ``ts`` rather than
     # injecting None or an empty string.
     (tmp_path / RUN_METADATA_FILE).write_text(json.dumps({"command": "scan"}))
-    ref = build_provenance_ref(tmp_path)
+    ref = _build_provenance_ref(tmp_path)
     assert ref is not None
     assert "ts" not in ref
 
@@ -259,7 +259,7 @@ def test_forged_ref_claiming_run_id_does_not_suppress_stamp(
 
     data = json.loads((tmp_path / "findings.json").read_text())
     refs = data[0][PROVENANCE_REFS_FIELD]
-    canonical = build_provenance_ref(tmp_path)
+    canonical = _build_provenance_ref(tmp_path)
     assert canonical in refs, "canonical stamp must be appended"
     assert forged in refs, "existing entries are preserved, not trusted"
 
@@ -268,7 +268,8 @@ def test_forged_ref_with_extra_keys_does_not_suppress_stamp(
     tmp_path: Path,
 ) -> None:
     _write_manifest(tmp_path)
-    canonical = build_provenance_ref(tmp_path)
+    canonical = _build_provenance_ref(tmp_path)
+    assert canonical is not None
     smuggled = dict(canonical)
     smuggled["payload"] = "smuggled-content"
     (tmp_path / "findings.json").write_text(json.dumps([
@@ -301,10 +302,10 @@ def test_canonical_stamp_still_idempotent_after_forged_entry(
 
 
 def test_canonical_shape_accepts_stamped_ref(tmp_path: Path) -> None:
-    """The exact ref build_provenance_ref produces passes the shape
+    """The exact ref _build_provenance_ref produces passes the shape
     check — with and without the optional ``ts``."""
     _write_manifest(tmp_path)
-    ref = build_provenance_ref(tmp_path)
+    ref = _build_provenance_ref(tmp_path)
     assert is_canonical_ref_shape(ref)
     assert is_canonical_ref_shape(
         {"run_id": "scan_20260101-000000", "manifest_path": RUN_METADATA_FILE}

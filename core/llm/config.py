@@ -1256,6 +1256,24 @@ def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
     )
 
 
+def _openai_uses_dispatcher(mc: 'ModelConfig') -> bool:
+    """Whether this OpenAI configuration takes the public dispatcher route.
+
+    An implicit endpoint preserves legacy dispatcher routing. An explicit
+    public endpoint uses it only when keyless; custom gateways stay direct.
+    Token availability is checked separately during model selection and by
+    the authenticated client at construction.
+    """
+    return bool(
+        os.getenv("RAPTOR_LLM_SOCKET")
+        and mc.provider == "openai"
+        and (not mc.api_base
+             or (not mc.api_key
+                 and isinstance(mc.api_base, str)
+                 and mc.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]))
+    )
+
+
 def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     """True when a config-file entry can authenticate at call time.
 
@@ -1266,6 +1284,14 @@ def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     when the environment carries either the bearer token or any SigV4
     credential signal.
     """
+    # The dispatcher consumes these provider keys before the worker is
+    # spawned. A worker with the socket and token FD can authenticate
+    # through that route even though its environment has no API key.
+    if (mc.provider in ("anthropic", "openai", "gemini")
+            and os.getenv("RAPTOR_LLM_SOCKET")
+            and os.getenv("RAPTOR_LLM_TOKEN_FD")
+            and (mc.provider != "openai" or _openai_uses_dispatcher(mc))):
+        return True
     if model_broker(mc.provider) and os.getenv("RAPTOR_LLM_SOCKET"):
         return True  # parent owns the broker credential
     if mc.api_key:
@@ -1677,15 +1703,15 @@ class ModelConfig:
     aws_region: str | None = None
 
     def __repr__(self) -> str:
-        """Dataclass-shaped repr with the API key masked.
+        """Dataclass-shaped repr with API keys and endpoint credentials masked.
 
         Belt-and-braces behind per-call-site redaction: ModelConfig
         instances travel through debug logs, error messages and
         exception args, and the auto-generated dataclass repr printed
         ``api_key`` verbatim — one stray ``%r``/f-string of a config
         object leaked the credential. Masking at the repr chokepoint
-        keeps every present and future format site leak-free instead
-        of relying on each caller to redact. ``str()`` falls through
+        also redacts endpoint userinfo and known secret URL parameters.
+        The stored transport fields stay unchanged. ``str()`` falls through
         to this too (dataclasses define no separate ``__str__``).
         """
         parts = []
@@ -1693,6 +1719,9 @@ class ModelConfig:
             value = getattr(self, f.name)
             if f.name == "api_key" and value:
                 value = "***"
+            elif f.name == "api_base" and isinstance(value, str):
+                from core.security.redaction import redact_url_field
+                value = redact_url_field(value)
             parts.append(f"{f.name}={value!r}")
         return f"{self.__class__.__name__}({', '.join(parts)})"
 

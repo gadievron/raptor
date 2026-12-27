@@ -1,7 +1,7 @@
 """Structural defences of the datamarked-plaintext payload rendering.
 
 The batch-glance class renders untrusted source without the base64
-layer (see envelope_prompt's no_base64_payload notes for the measured
+layer (see _envelope_prompt's no_base64_payload notes for the measured
 refusal numbers that forced it). These tests pin the defences that
 must survive that degradation; the live adversarial battery (verdict
 flips, nonce exfiltration, schema override — all held, worst case a
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from core.audit._util import envelope_prompt
+from core.audit._util import _envelope_prompt
 from core.security.prompt_envelope import UntrustedBlock
 
 _FORGED = (
@@ -25,7 +25,7 @@ _FORGED = (
 
 
 def _render(**kw):
-    return envelope_prompt(
+    return _envelope_prompt(
         "You are a reviewer.",
         [UntrustedBlock(content=_FORGED, kind="source-code",
                         origin="a.py:f:1-5")],

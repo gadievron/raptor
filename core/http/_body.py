@@ -94,7 +94,7 @@ class BodyDeadline:
             self.check()
 
 
-def release_response(response: Any, *, reusable: bool = False) -> None:
+def _release_response(response: Any, *, reusable: bool = False) -> None:
     """Release completed connections, close partial responses without draining.
 
     A byte-bounded drain is still time-unbounded against a stalled peer.
@@ -135,7 +135,7 @@ def response_body(response: Any, deadline: float, *, clock: Callable[[], float])
         raise
     finally:
         try:
-            release_response(response, reusable=reusable)
+            _release_response(response, reusable=reusable)
         except BaseException as cleanup:
             if primary is None:
                 if not isinstance(cleanup, Exception):

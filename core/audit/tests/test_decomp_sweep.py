@@ -19,7 +19,7 @@ import pytest
 from core.audit.decomp_sweep import (
     MAX_JOURNAL_ROWS,
     SWEEP_RECORD_NAME,
-    build_finding_record,
+    _build_finding_record,
     run_decomp_tree_sweep,
 )
 from core.concepts.model import (
@@ -586,7 +586,7 @@ class TestConfidenceCapMechanism:
     ENTRY = {"function": "f", "address": 0x10, "fid": FID}
 
     def _rec(self, confidence: str) -> dict:
-        return build_finding_record(
+        return _build_finding_record(
             binary_file_key="binary:demo", entry=self.ENTRY,
             rule_id="r", tree_file="g0.c", line=3, message="m",
             confidence=confidence,

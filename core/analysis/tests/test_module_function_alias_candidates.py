@@ -4,7 +4,7 @@ from copy import deepcopy
 import pytest
 from core.analysis.package_callgraph import KIND_FUNCTION_ALIAS, TIER_HEURISTIC_DYNAMIC, build_package_callgraph
 from core.inventory import build_inventory
-from core.inventory.call_graph import FileCallGraph, extract_call_graph_python, estimate_call_graph_bytes
+from core.inventory.call_graph import FileCallGraph, extract_call_graph_python, _estimate_call_graph_bytes
 from core.inventory.extractors import PythonExtractor
 
 
@@ -31,7 +31,7 @@ def test_module_alias_reaches_actual_cross_file_package_candidate(tmp_path):
     restored = FileCallGraph.from_dict(consumer["call_graph"])
     assert restored.function_aliases == {"CALLBACK": "helpers.leaf"}
     assert restored.unresolved_call_observations
-    assert estimate_call_graph_bytes(restored) > 0
+    assert _estimate_call_graph_bytes(restored) > 0
     graph = build_package_callgraph(inventory)
     edge, = candidates(graph)
     assert edge.tier == TIER_HEURISTIC_DYNAMIC

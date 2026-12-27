@@ -17,8 +17,8 @@ from core.inventory.include_graph import (
     bootstrap_context_for_file,
     build_include_graph,
     census_qualifier,
-    directly_requestable_library,
-    executed_before,
+    _directly_requestable_library,
+    _executed_before,
     include_facts_for_file,
     load_include_graph,
     save_include_graph,
@@ -96,13 +96,13 @@ class TestDerivation:
             _edge(9, "require", "const_prefix", const_name="APP_PATH",
                   literal_tail="lib/unguarded.php"))
         g = build_include_graph(inv)
-        assert directly_requestable_library(
+        assert _directly_requestable_library(
             g["files"]["lib/unguarded.php"]) is True
         # guarded library: not directly requestable
-        assert directly_requestable_library(
+        assert _directly_requestable_library(
             g["files"]["lib/shared.php"]) is False
         # designed entry: role query is about libraries only
-        assert directly_requestable_library(
+        assert _directly_requestable_library(
             g["files"]["entry_a.php"]) is False
 
     def test_guard_evidence_carried(self):
@@ -576,13 +576,13 @@ class TestWalkIntegration:
 
     def test_executed_before_queries(self):
         g = build_include_graph(self._inventory_dict())
-        assert executed_before(g, "src/e1.php", "lib/shared.php") is True
-        assert executed_before(g, "src/e1.php", "nope.php") is False
-        assert executed_before(g, "nope.php", "lib/shared.php") is None
+        assert _executed_before(g, "src/e1.php", "lib/shared.php") is True
+        assert _executed_before(g, "src/e1.php", "nope.php") is False
+        assert _executed_before(g, "nope.php", "lib/shared.php") is None
         # line-aware: gate.php's own boundary at line 8
-        assert executed_before(
+        assert _executed_before(
             g, "src/e1.php", "inc/gate.php", line=5) is True
-        assert executed_before(
+        assert _executed_before(
             g, "src/e1.php", "inc/gate.php", line=9) is False
 
     def test_bootstrap_context_shape(self):
@@ -647,7 +647,7 @@ class TestWalkIntegration:
         g = build_include_graph(inv)
         # membership guarantee would be True, but the member's own
         # line structure is not trustworthy — unknown, never a guess
-        assert executed_before(
+        assert _executed_before(
             g, "src/e1.php", "lib/shared.php") is None
 
     def test_backslash_disagreement_never_evicts_1a_ref(self):

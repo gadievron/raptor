@@ -53,8 +53,9 @@ never follows a symlink; ``open_exclusive_artifact`` /
 ``append_jsonl``, and kept-fd writes through a ``mkstemp`` fd.
 
 Every remaining site must be adjudicated in ``_ALLOWLIST`` below,
-keyed by (relpath, exact stripped source line) with the reason it is
-safe as written. Both directions are enforced: an unlisted site fails
+keyed by (relpath, reviewed source line) with the reason it is
+safe as written. Complete lines match code tokens, ignoring only non-code
+whitespace/comments; unsupported fragments retain exact matching. Both directions are enforced: an unlisted site fails
 (the class regrew), and a stale entry fails (the site changed or
 moved — re-adjudicate it). Tests, fixtures, conftest and subsystem
 ``scripts/`` dirs are outside the runtime universe and exempt by
@@ -72,7 +73,9 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import io
 import sys
+import tokenize
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -99,22 +102,13 @@ with (_path_patch.object(sys, "path", sys.path.copy())
     # the site is safe as written. Keep entries tight: every one is an
     # adjudication record, not an exemption of convenience.
     _ALLOWLIST: dict[tuple[str, str], str] = {
+        ('packages/binary_analysis/graph_store.py', 'with dest.open("wb") as out:'): 'snapshot copy destination inside a fresh process-private mkdtemp verify dir created two lines above the call; the hazardous side (the source db) is opened O_NOFOLLOW with an fstat regular-file check',
         (
             "packages/binary_analysis/corpus_profile.py",
             "obj_path.write_bytes(_wrap_bpf_object(code))",
         ): (
             "candidate object written into a fresh process-private "
             "TemporaryDirectory created in the enclosing with-block"
-        ),
-        (
-            "packages/binary_analysis/graph_store.py",
-            'with dest.open("wb") as out:',
-        ): (
-            "snapshot copy destination inside a fresh "
-            "process-private mkdtemp verify dir created two "
-            "lines above the call; the hazardous side (the "
-            "source db) is opened O_NOFOLLOW with an fstat "
-            "regular-file check"
         ),
         (
             "packages/fuzzing/afl_runner.py",
@@ -317,20 +311,27 @@ def _flagged_calls(text: str) -> list[tuple[ast.Call, str]]:
     ]
 
 
-# One adjudicated custom-opener call. The complete producer and hardened
-# dependency are pinned: a renamed/misbound opener, changed lambda, extra
+# One adjudicated custom-opener call. The complete producer AST and hardened
+# dependency bytes are pinned: a renamed/misbound opener, changed lambda, extra
 # unreviewed call, or helper modification must return to the hazard census.
 # Builtin open owns descriptor cleanup if text wrapping fails; the delegating
 # opener supplies core.atomic_fs nofollow/nonblock/regular-file admission.
-_TELEMETRY_APPEND_SOURCE = "b94920ef9a18efe135e1b90464c650e82585c547ea6c0f4833dc958d29544805"
+_TELEMETRY_APPEND_MODULE_AST = "e2cc943a68f8322ca70036f8501bc335bacdda2f521ae2eb163b55f743c1dcea"
 _TELEMETRY_APPEND_AST = "b92265c762a9e73fe57289b1fef587567d627fd6c02ae028392fae6cb0b70861"
-_TELEMETRY_APPEND_DEPENDENCY = "78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23"
+_TELEMETRY_APPEND_DEPENDENCY = "9c6741c79bba0c53e4aaa9c691516509e10a39c224482283bfe4e9eeeb169bc9"
 
 
 def _reviewed_hardened_append(rel, source, node, root):
+    if rel != "packages/fuzzing/telemetry.py":
+        return False
+    try:
+        # Parse bytes to honor Python encoding declarations. Keep all module
+        # bindings/literals/docstrings; only source positions/spelling disappear.
+        producer_ast = ast.dump(ast.parse(source.encode()), include_attributes=False)
+    except SyntaxError:
+        return False
     return (
-        rel == "packages/fuzzing/telemetry.py"
-        and hashlib.sha256(source.encode()).hexdigest() == _TELEMETRY_APPEND_SOURCE
+        hashlib.sha256(producer_ast.encode()).hexdigest() == _TELEMETRY_APPEND_MODULE_AST
         and hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
             == _TELEMETRY_APPEND_AST
         and hashlib.sha256((root / "core/atomic_fs/__init__.py").read_bytes()).hexdigest()
@@ -372,12 +373,43 @@ def write_census():
     return _census()
 
 
+def _review_line_code(line):
+    """Compare full statements by AST; keep the existing token/raw fallback."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(line).readline))
+    except (tokenize.TokenError, IndentationError):
+        return ('raw', line)
+    if any(token.type == tokenize.ERRORTOKEN for token in tokens):
+        return ('raw', line)
+    ignored = {tokenize.ENDMARKER, tokenize.NEWLINE, tokenize.NL,
+               tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT, tokenize.ENCODING}
+    code = tuple((token.type, token.string) for token in tokens if token.type not in ignored)
+    if not code:
+        return ('raw', line)
+    try:
+        statement = ast.parse(line.lstrip())
+    except (SyntaxError, ValueError):
+        # Context-only headers and ordinary parse refusals retain the old
+        # token key; no new literal-spelling equivalence is guessed.
+        return ('code', code)
+    return ('ast', ast.dump(statement, include_attributes=False))
+
+
+def _review_site_counts(keys):
+    """Keep the raw census API; count code-equivalent spellings together."""
+    counts = Counter()
+    for (rel, line), count in keys.items():
+        counts[(rel, _review_line_code(line))] += count
+    return counts
+
+
 def test_no_unadjudicated_write_side_sites(write_census) -> None:
     found, _keys = write_census
+    reviewed = {(rel, _review_line_code(line)) for rel, line in _ALLOWLIST}
     unlisted = [
         f"{rel}:{lineno}: [{why}] {line}"
         for rel, line, lineno, why in found
-        if (rel, line) not in _ALLOWLIST
+        if (rel, _review_line_code(line)) not in reviewed
     ]
     assert not unlisted, (
         "write-side symlink/FIFO hazard(s) outside the adjudicated "
@@ -520,10 +552,11 @@ def test_allowlist_entries_still_live(write_census) -> None:
     """A stale entry means the site changed or moved — re-adjudicate
     rather than carry a dead exemption."""
     _found, keys = write_census
+    counts = _review_site_counts(keys)
     stale = [
         f"{rel}: {line}"
         for (rel, line) in _ALLOWLIST
-        if keys[(rel, line)] == 0
+        if counts[(rel, _review_line_code(line))] == 0
     ]
     assert not stale, (
         "allowlist entries no longer match any flagged site "
@@ -535,20 +568,232 @@ def test_allowlist_entries_still_live(write_census) -> None:
 def test_allowlist_entries_match_exactly_one_site(write_census) -> None:
     """An allowlist entry is the adjudication record of ONE site. The
     (relpath, stripped-line) key is not injective: a SECOND hazard
-    with byte-identical source text in the same file would ride the
+    with code-equivalent source text in the same file would ride the
     existing entry straight past the unlisted check with no
     adjudication of its own. Refuse multiplicity — the >1 direction
     that ``test_allowlist_entries_still_live``'s ==0 staleness check
     does not cover — so every new site earns its own entry (rework
     the duplicate line, or route it through a hardened helper)."""
     _found, keys = write_census
+    counts = _review_site_counts(keys)
     multi = [
-        f"{rel}: {line} (matches {keys[(rel, line)]} flagged sites)"
+        f"{rel}: {line} (matches {counts[(rel, _review_line_code(line))]} flagged sites)"
         for (rel, line) in _ALLOWLIST
-        if keys[(rel, line)] > 1
+        if counts[(rel, _review_line_code(line))] > 1
     ]
     assert not multi, (
         "allowlist entries matching more than one flagged site — a "
         "site added after the entry was minted is riding another "
         "site's adjudication:\n" + "\n".join(sorted(multi))
     )
+
+
+
+def _pinned_telemetry_source_and_node():
+    root = repo_root()
+    rel = 'packages/fuzzing/telemetry.py'
+    source = (root / rel).read_text()
+    node = next(node for node, _why in _flagged_calls(source)
+                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+                == _TELEMETRY_APPEND_AST)
+    return root, rel, source, node
+
+
+@_path_pytest.mark.parametrize('formatting', ['leading-comment', 'blank-lines', 'parentheses'])
+def test_adjudicated_append_does_not_need_refresh_for_identical_module_ast(formatting):
+    root, rel, source, _node = _pinned_telemetry_source_and_node()
+    if formatting == 'leading-comment':
+        changed = '# Owned harmless source comment\n' + source
+    elif formatting == 'blank-lines':
+        changed = source.replace('from core.atomic_fs import open_hardened_append',
+                                 '\n\nfrom core.atomic_fs import open_hardened_append')
+    else:
+        changed = source.replace('open_hardened_append(path),', '(open_hardened_append(path)),')
+    assert changed != source
+    # Bytes honor the Python encoding declaration; positions are not binding evidence.
+    assert ast.dump(ast.parse(changed.encode()), include_attributes=False) == ast.dump(ast.parse(source.encode()), include_attributes=False)
+    node = next(node for node, _why in _flagged_calls(changed)
+                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+                == _TELEMETRY_APPEND_AST)
+    assert _reviewed_hardened_append(rel, changed, node, root)
+
+
+@_path_pytest.mark.parametrize('suffix', [
+    '\nopen_hardened_append = unsafe_append\n', '\nopen = unsafe_open\n',
+    '\nopen("owned-extra", "a")\n', '\nEXTRA_BEHAVIOR = 1\n',
+])
+def test_whole_producer_binding_and_additional_code_still_need_review(suffix):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    assert not _reviewed_hardened_append(rel, source + suffix, node, root)
+
+
+def test_append_site_dependency_and_encoding_boundaries_remain_strict(tmp_path):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    wrong_node = ast.parse('open("owned", "a")').body[0].value
+    assert not _reviewed_hardened_append(rel, source, wrong_node, root)
+    assert not _reviewed_hardened_append(rel, '# coding: utf-16\n' + source, node, root)
+    assert not _reviewed_hardened_append(rel, source + '\ninvalid = (', node, root)
+    helper = tmp_path / 'core/atomic_fs/__init__.py'
+    helper.parent.mkdir(parents=True)
+    helper.write_bytes((root / 'core/atomic_fs/__init__.py').read_bytes() + b'\n# Opaque dependency changed\n')
+    assert not _reviewed_hardened_append(rel, source, node, tmp_path)
+
+
+
+def test_append_producer_docstring_data_still_requires_review():
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    changed = source.replace('"""', '"""Owned changed data\n', 1)
+    assert changed != source
+    assert not _reviewed_hardened_append(rel, changed, node, root)
+
+
+@_path_pytest.mark.parametrize('stage', ['parse', 'dependency-read'])
+def test_protected_append_adjudication_stops_propagate(monkeypatch, stage):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        if stage == 'parse':
+            patch.setattr(ast, 'parse', stop)
+        else:
+            original = Path.read_bytes
+            def read(path):
+                if path == root / 'core/atomic_fs/__init__.py':
+                    raise KeyboardInterrupt
+                return original(path)
+            patch.setattr(Path, 'read_bytes', read)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _reviewed_hardened_append(rel, source, node, root)
+
+
+
+def _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed):
+    path = tmp_path / 'packages/web/owned.py'
+    path.parent.mkdir(parents=True)
+    path.write_text(source)
+    monkeypatch.setitem(globals(), 'repo_root', lambda: tmp_path)
+    monkeypatch.setitem(globals(), 'runtime_file_universe', lambda: [path])
+    monkeypatch.setitem(globals(), '_ALLOWLIST', {('packages/web/owned.py', reviewed): 'Owned source-census fixture only'})
+    return _census()
+
+
+@_path_pytest.mark.parametrize('source', [
+    'p.write_text( data )\n', 'p.write_text(data)  # owned explanation\n',
+    'p.write_text(\tdata\t)\n',
+])
+def test_reviewed_complete_line_ignores_only_noncode_formatting(tmp_path, monkeypatch, source):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, 'p.write_text(data)')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+@_path_pytest.mark.parametrize('source,reviewed', [
+    ('target = open(path, "a")\n', 'stream = open(path, "a")'),
+    ('p.write_text("changed")\n', 'p.write_text("original")'),
+    ('p.write_text("#changed")\n', 'p.write_text("#original")'),
+    ('other.write_text(data)\n', 'p.write_text(data)'),
+    ('p.write_text(data); extra()\n', 'p.write_text(data)'),
+    ('p .write_text(\n    data\n)\n', 'p.write_text('),
+])
+def test_reviewed_line_keeps_code_data_targets_and_unknown_fragments_strict(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+
+
+def test_formatted_duplicate_writer_can_never_pass_the_combined_census(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'p.write_text(data)\np.write_text( data ) # another site\n', 'p.write_text(data)')
+    # Before normalization the unreviewed spelling fails; after normalization
+    # multiplicity must still fail. This is not a new writer-safety exemption.
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+        test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+
+def test_review_records_have_distinct_code_keys():
+    keys = [(rel, _review_line_code(line)) for rel, line in _ALLOWLIST]
+    assert len(keys) == len(set(keys)), 'ambiguous code-equivalent review records'
+
+
+def test_formatted_duplicate_is_seen_by_the_multiplicity_guard(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'p.write_text(data)\np.write_text( data ) # another site\n', 'p.write_text(data)')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    with _path_pytest.raises(AssertionError, match='matches 2'):
+        test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+def test_protected_review_tokenizer_stop_propagates(monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(tokenize, 'generate_tokens', stop)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _review_line_code('p.write_text(data)')
+
+
+@_path_pytest.mark.parametrize("source,reviewed", [("p.write_text('owned')\n", 'p.write_text("owned")'), ('p.write_text(r"owned")\n', 'p.write_text("owned")'), ('p.write_text(("owned"))\n', 'p.write_text("owned")'), ('p.write_text("own" "ed")\n', 'p.write_text("owned")'), ('p.write_text("\\u006fwned")\n', 'p.write_text("owned")'), ('stream = open(path, "w", buffering=1_024)\n', 'stream = open(path, "w", buffering=1024)'), ('stream = open(path, "w", buffering=0x400)\n', 'stream = open(path, "w", buffering=1024)')])
+def test_review_records_accept_equivalent_complete_statement_spelling(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+@_path_pytest.mark.parametrize("source,reviewed", [('p.write_text(b"owned")\n', 'p.write_text("owned")'), ('p.write_text(f"owned")\n', 'p.write_text("owned")'), ('p.write_text("own" + "ed")\n', 'p.write_text("owned")'), ('stream = open(path, "w", closefd=True)\n', 'stream = open(path, "w", closefd=1)')])
+def test_review_records_keep_typed_values_and_operators_distinct(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+
+
+
+def test_contextual_review_header_keeps_existing_token_matching(tmp_path, monkeypatch):
+    reviewed = 'with open(path, "w") as stream:'
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'with open( path, "w" ) as stream:\n    pass\n', reviewed)
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+    assert _review_line_code(reviewed)[0] == 'code'
+
+
+def test_lexically_incomplete_review_fragment_remains_exact():
+    original = 'p.write_text('
+    assert _review_line_code(original) == ('raw', original)
+    assert _review_line_code('p .write_text(') != _review_line_code(original)
+
+
+
+def test_literal_spelling_duplicate_is_counted_as_two_review_sites(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        "p.write_text('owned')\np.write_text(\"owned\")\n", 'p.write_text("owned")')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    with _path_pytest.raises(AssertionError, match='matches 2'):
+        test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+def test_protected_statement_parser_stop_propagates(monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(ast, 'parse', stop)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _review_line_code('p.write_text(data)')
+
+
+@_path_pytest.mark.parametrize('error', [SyntaxError, ValueError, UnicodeError])
+def test_ordinary_statement_parse_refusal_preserves_token_key(monkeypatch, error):
+    def refuse(*args, **kwargs):
+        raise error('owned parse refusal')
+    with monkeypatch.context() as patch:
+        patch.setattr(ast, 'parse', refuse)
+        first = _review_line_code('p.write_text("owned")')
+        second = _review_line_code("p.write_text('owned')")
+    assert first[0] == second[0] == 'code'
+    assert first != second

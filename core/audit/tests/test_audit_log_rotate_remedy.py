@@ -220,6 +220,7 @@ class TestRotateSplits:
 
 
 class TestMacSurvivesRotation:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_verified_load_after_rotate(
         self, tmp_path: Path, monkeypatch,
     ):
@@ -476,6 +477,7 @@ class TestConcurrentAppendDetection:
         # Temp files were cleaned up.
         assert not list(tmp_path.glob(".audit-log-rotate.tmp.*"))
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_append_rolling_to_new_shard_mid_rotate_refused(
         self, tmp_path: Path, monkeypatch,
     ):

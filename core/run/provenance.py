@@ -351,7 +351,7 @@ def archive_snapshot(archive_path: Any | None) -> dict[str, Any] | None:
     return {"archive_sha256": digest, "archive_name": p.name, "format": fmt}
 
 
-def archive_target_identity(
+def _archive_target_identity(
     archive_path: Any | None,
 ) -> dict[str, Any] | None:
     """Compose the manifest ``target`` block for an archive target — the
@@ -405,7 +405,7 @@ def detect_engines(out_dir: Any) -> dict[str, str | None]:
 _DETERMINISTIC_COMMANDS = frozenset({"scan", "codeql"})
 
 
-def is_deterministically_reproducible(command: str | None) -> bool:
+def _is_deterministically_reproducible(command: str | None) -> bool:
     """Whether ``command``'s verdict path is deterministic (no LLM, no
     stochastic/runtime component) — i.e. re-running on the same inputs
     reproduces the same findings."""
@@ -429,12 +429,12 @@ def standard_completion_provenance(
     """
     return {
         "engines": detect_engines(out_dir),
-        "deterministically_reproducible": is_deterministically_reproducible(
+        "deterministically_reproducible": _is_deterministically_reproducible(
             command),
     }
 
 
-def environment_snapshot() -> dict[str, Any]:
+def _environment_snapshot() -> dict[str, Any]:
     """Snapshot the runtime environment. Sealed at run START.
 
     Coarse but stable facts about the interpreter and OS the run executed
@@ -477,7 +477,7 @@ def build_start_manifest(repo_dir: Path | None = None,
     manifest: dict[str, Any] = {
         "schema": 1,
         "source_control": source_control_snapshot(repo_dir),
-        "environment": environment_snapshot(),
+        "environment": _environment_snapshot(),
     }
     tgt = target_identity if target_identity is not None else target_snapshot(target)
     if not tgt and target and Path(target).is_dir():
@@ -989,7 +989,7 @@ def run_timestamp(run_metadata: dict[str, Any] | None) -> str | None:
     return ts if isinstance(ts, str) else None
 
 
-def run_deterministically_reproducible(
+def _run_deterministically_reproducible(
     run_metadata: dict[str, Any] | None,
 ) -> bool | None:
     """Whether the run's verdict is a pure function of its inputs (mechanical),

@@ -575,7 +575,7 @@ def _check_litellm_migration() -> None:
             return
 
         # Manual migration guidance
-        sample = generate_sample_config()
+        sample = _generate_sample_config()
         sample_indented = "\n".join("    " + line for line in sample.splitlines())
         print(
             "\n  [raptor] LiteLLM is no longer used. Your config needs migrating.\n"
@@ -599,7 +599,7 @@ def _check_litellm_migration() -> None:
         )
 
 
-def generate_sample_config() -> str:
+def _generate_sample_config() -> str:
     """Generate a sample models.json config from current defaults.
 
     Uses PROVIDER_DEFAULT_MODELS so the example stays in sync with
@@ -849,12 +849,15 @@ def _read_config_models() -> list:
             silent zero-model result would hide the refusal (and its
             remedy) behind whatever downstream fallback runs next.
     """
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._journal_refusal import JournalProtectionRefused
+
     try:
-        from core.json import load_json_with_comments
+        from core.llm._models_config_custody import load_models_config
 
         config_path = _models_config_path()
 
-        data = load_json_with_comments(config_path)
+        data = load_models_config(config_path)
         if data is None:
             return []
 
@@ -880,6 +883,8 @@ def _read_config_models() -> list:
 
         _warn_unknown_roles(model_list, config_path)
         return _apply_anthropic_resolution(model_list)
+    except (LLMBudgetExceededError, JournalProtectionRefused):
+        raise  # A protected consumption refusal must not become parse fallback.
     except WorldReadableModelsConfigError:
         # The refusal must surface — swallowing it into the return-[]
         # posture turns a named, remediable exposure into a silent

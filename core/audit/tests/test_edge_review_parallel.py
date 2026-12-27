@@ -80,7 +80,7 @@ def _stub_scoping(monkeypatch, recs: list[dict]) -> None:
         },
     )
     monkeypatch.setattr(
-        "core.audit.edge_review.compute_edge_gaps",
+        "core.audit.edge_review._compute_edge_gaps",
         lambda obligations, **kw: list(obligations["tier1"]),
     )
 

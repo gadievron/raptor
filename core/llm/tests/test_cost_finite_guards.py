@@ -17,12 +17,13 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
+from typing import Never
 
 ROOT = Path(__file__).resolve().parents[3]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from core.llm.cc_adapter import parse_stream_json_lines  # noqa: E402
+from core.llm.cc_adapter import _parse_stream_json_lines  # noqa: E402
 from core.llm.client import LLMClient  # noqa: E402
 from core.llm.config import LLMConfig, ModelConfig  # noqa: E402
 from core.llm.dispatcher.client import reconcile_child_spend  # noqa: E402
@@ -30,10 +31,10 @@ from core.llm.providers import LLMProvider  # noqa: E402
 
 
 class _Provider(LLMProvider):
-    def generate(self, *a: object, **k: object) -> object:
+    def generate(self, *a: object, **k: object) -> Never:
         raise NotImplementedError
 
-    def generate_structured(self, *a: object, **k: object) -> object:
+    def generate_structured(self, *a: object, **k: object) -> Never:
         raise NotImplementedError
 
 
@@ -48,32 +49,32 @@ class TestParseGate:
         return ['{"type":"result",%s,"usage":{}}' % fields]
 
     def test_nan_cost_refused(self) -> None:
-        res = parse_stream_json_lines(
+        res = _parse_stream_json_lines(
             self._result_line('"total_cost_usd": NaN'))
         assert res.cost_usd == 0.0
 
     def test_infinity_cost_refused(self) -> None:
-        res = parse_stream_json_lines(
+        res = _parse_stream_json_lines(
             self._result_line('"total_cost_usd": Infinity'))
         assert res.cost_usd == 0.0
 
     def test_negative_cost_refused(self) -> None:
-        res = parse_stream_json_lines(
+        res = _parse_stream_json_lines(
             self._result_line('"total_cost_usd": -0.5'))
         assert res.cost_usd == 0.0
 
     def test_bool_cost_refused(self) -> None:
-        res = parse_stream_json_lines(
+        res = _parse_stream_json_lines(
             self._result_line('"total_cost_usd": true'))
         assert res.cost_usd == 0.0
 
     def test_valid_cost_kept(self) -> None:
-        res = parse_stream_json_lines(
+        res = _parse_stream_json_lines(
             self._result_line('"total_cost_usd": 0.42'))
         assert res.cost_usd == 0.42
 
     def test_result_token_fields_refuse_non_ints(self) -> None:
-        res = parse_stream_json_lines([
+        res = _parse_stream_json_lines([
             '{"type":"result","usage":'
             '{"input_tokens": NaN, "output_tokens": true}}'
         ])
@@ -81,7 +82,7 @@ class TestParseGate:
         assert res.output_tokens == 0
 
     def test_assistant_token_fields_refuse_non_ints(self) -> None:
-        res = parse_stream_json_lines([
+        res = _parse_stream_json_lines([
             '{"type":"assistant","message":{"usage":'
             '{"input_tokens": Infinity, "output_tokens": -3,'
             '"cache_read_input_tokens": NaN}}}'
@@ -91,7 +92,7 @@ class TestParseGate:
         assert res.cache_read_tokens == 0
 
     def test_assistant_token_fields_accumulate_valid_ints(self) -> None:
-        res = parse_stream_json_lines([
+        res = _parse_stream_json_lines([
             '{"type":"assistant","message":{"usage":'
             '{"input_tokens": 5, "output_tokens": 7}}}',
             '{"type":"assistant","message":{"usage":'
@@ -133,8 +134,9 @@ class TestLedgerWrites:
         sink._aggregate({"call_class": "c", "cost_usd": 0.5,
                          "duration_s": 0.1})
         assert sink._by_class["c"].cost_usd == 0.5
-        assert sink.mean_call_cost("c") is not None
-        assert math.isfinite(sink.mean_call_cost("c"))
+        mean_cost = sink.mean_call_cost("c")
+        assert mean_cost is not None
+        assert math.isfinite(mean_cost)
 
 
 class TestBudgetComparatorFailsClosed:

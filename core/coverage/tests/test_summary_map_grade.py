@@ -16,6 +16,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from core.coverage.tests.summary_cli_support import REPO_ROOT, run_cli
 
 _run = run_cli
@@ -40,6 +42,7 @@ def _record(run: Path, tool: str) -> dict | None:
     return json.loads(path.read_text())
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_map_grade_mark_records_understand_not_llm(tmp_path):
     run = _run_dir(tmp_path)
     r = _run(str(run), "--mark", "a.c:f1", "--map-grade")
@@ -84,6 +87,7 @@ def test_map_grade_marked_function_stays_in_review_gap(tmp_path):
     assert {g["name"] for g in gaps} == {"f1", "f2"}
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_review_mark_still_deduplicates_gap(tmp_path):
     """The other direction: a genuine review assertion (plain --mark)
     keeps suppressing the function from the review plan."""
@@ -150,6 +154,7 @@ def test_map_grade_unmark_targets_understand_record(tmp_path):
     assert rec["functions_analysed"] == []
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_map_grade_does_not_leak_into_review_unmark(tmp_path):
     """A plain unmark keeps operating on the review record only."""
     run = _run_dir(tmp_path)

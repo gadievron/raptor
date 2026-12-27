@@ -3,11 +3,11 @@
 import time
 
 from core.analysis.taint_multi_lang import (
-    extract_java_summaries,
-    extract_js_summaries,
-    extract_go_summaries,
-    extract_php_summaries,
-    extract_rust_summaries,
+    _extract_java_summaries,
+    _extract_js_summaries,
+    _extract_go_summaries,
+    _extract_php_summaries,
+    _extract_rust_summaries,
     extract_summaries_for_file,
     _extract_callees_go,
     _extract_callees_java,
@@ -38,7 +38,7 @@ public class Foo {
         Runtime.getRuntime().exec(cmd);
     }
 }"""
-        results = extract_java_summaries(src, "Foo.java")
+        results = _extract_java_summaries(src, "Foo.java")
         assert "execute" in results
         s = results["execute"]
         assert len(s.taint_rules) > 0
@@ -52,7 +52,7 @@ public class Foo {
         System.out.println(input);
     }
 }"""
-        results = extract_java_summaries(src, "Foo.java")
+        results = _extract_java_summaries(src, "Foo.java")
         assert "process" in results
         s = results["process"]
         assert any(p.param == "input" for p in s.preconditions)
@@ -64,7 +64,7 @@ public class Foo {
         Statement.executeQuery(sql);
     }
 }"""
-        results = extract_java_summaries(src, "Foo.java")
+        results = _extract_java_summaries(src, "Foo.java")
         assert "query" in results
         s = results["query"]
         assert any(r.source_param == "sql" for r in s.taint_rules)
@@ -114,7 +114,7 @@ class TestCalleeCap:
     def test_summary_callees_match_extractor_cap(self):
         body = self._body_with_calls(40)
         content = f"public void worker(String input) {{\n{body}\n}}\n"
-        summaries = extract_java_summaries(content, "Worker.java")
+        summaries = _extract_java_summaries(content, "Worker.java")
         assert "worker" in summaries
         assert len(summaries["worker"].callees) == _MAX_CALLEES
 
@@ -126,7 +126,7 @@ function handleRequest(userInput, res) {
     eval(userInput);
     res.send("done");
 }"""
-        results = extract_js_summaries(src, "app.js")
+        results = _extract_js_summaries(src, "app.js")
         assert "handleRequest" in results
         s = results["handleRequest"]
         assert any("eval" in r.sink_call for r in s.taint_rules)
@@ -137,7 +137,7 @@ function validate(data) {
     if (data === null) throw new Error("null");
     return data.length;
 }"""
-        results = extract_js_summaries(src, "util.js")
+        results = _extract_js_summaries(src, "util.js")
         assert "validate" in results
         s = results["validate"]
         assert any(p.param == "data" for p in s.preconditions)
@@ -157,7 +157,7 @@ class TestGoExtraction:
 func RunCommand(cmd string, args []string) error {
     return exec.Command(cmd, args...).Run()
 }"""
-        results = extract_go_summaries(src, "cmd.go")
+        results = _extract_go_summaries(src, "cmd.go")
         assert "RunCommand" in results
         s = results["RunCommand"]
         assert any("exec.Command" in r.sink_call or "Command" in r.sink_call
@@ -171,7 +171,7 @@ func Process(conn *net.Conn) {
     }
     conn.Write([]byte("hello"))
 }"""
-        results = extract_go_summaries(src, "net.go")
+        results = _extract_go_summaries(src, "net.go")
         assert "Process" in results
         s = results["Process"]
         assert any(p.param == "conn" for p in s.preconditions)
@@ -181,7 +181,7 @@ func Process(conn *net.Conn) {
 func (s *Server) Handle(input string) {
     db.Query(input)
 }"""
-        results = extract_go_summaries(src, "server.go")
+        results = _extract_go_summaries(src, "server.go")
         assert "Handle" in results
         s = results["Handle"]
         assert any("Query" in r.sink_call for r in s.taint_rules)
@@ -199,7 +199,7 @@ pub fn execute(cmd: &str) -> Result<(), Error> {
     Command::new(cmd).spawn()?;
     Ok(())
 }"""
-        results = extract_rust_summaries(src, "exec.rs")
+        results = _extract_rust_summaries(src, "exec.rs")
         assert "execute" in results
         s = results["execute"]
         assert any("Command" in r.sink_call for r in s.taint_rules)
@@ -212,7 +212,7 @@ fn process(buf: &[u8], len: usize) {
         ptr::copy(buf.as_ptr(), dst, len);
     }
 }"""
-        results = extract_rust_summaries(src, "mem.rs")
+        results = _extract_rust_summaries(src, "mem.rs")
         assert "process" in results
         s = results["process"]
         assert any(p.param == "len" for p in s.preconditions)
@@ -224,7 +224,7 @@ pub fn convert(data: *const u8, size: usize) -> Vec<u8> {
         slice::from_raw_parts(data, size).to_vec()
     }
 }"""
-        results = extract_rust_summaries(src, "conv.rs")
+        results = _extract_rust_summaries(src, "conv.rs")
         assert "convert" in results
         s = results["convert"]
         assert any("from_raw_parts" in r.sink_call for r in s.taint_rules)
@@ -242,7 +242,7 @@ class TestPhpExtraction:
 function run_command($cmd) {
     system($cmd);
 }"""
-        results = extract_php_summaries(src, "run.php")
+        results = _extract_php_summaries(src, "run.php")
         assert "run_command" in results
         s = results["run_command"]
         assert any(
@@ -258,7 +258,7 @@ class Loader {
         require_once($page);
     }
 }"""
-        results = extract_php_summaries(src, "Loader.php")
+        results = _extract_php_summaries(src, "Loader.php")
         assert "loadPage" in results
         assert any(
             r.source_param == "page" and "require" in r.sink_call
@@ -274,7 +274,7 @@ function handle() {
     eval($_GET['code']);
     header("Location: " . $_POST['next']);
 }"""
-        results = extract_php_summaries(src, "handle.php")
+        results = _extract_php_summaries(src, "handle.php")
         rules = results["handle"].taint_rules
         get_rule = next(r for r in rules if r.source_param == "$_GET")
         assert get_rule.sink_call == "eval"
@@ -291,7 +291,7 @@ function render($name) {
     echo "Hello " . $name;
     include $_REQUEST['page'];
 }"""
-        results = extract_php_summaries(src, "render.php")
+        results = _extract_php_summaries(src, "render.php")
         rules = results["render"].taint_rules
         assert any(
             r.source_param == "name" and r.sink_call == "echo"
@@ -308,7 +308,7 @@ function render($name) {
 function list_dir($dir) {
     return `ls $dir`;
 }"""
-        results = extract_php_summaries(src, "sh.php")
+        results = _extract_php_summaries(src, "sh.php")
         assert any(
             r.source_param == "dir" and r.sink_call == "shell_exec"
             for r in results["list_dir"].taint_rules
@@ -321,7 +321,7 @@ function ingest() {
     $raw = unserialize(file_get_contents('php://input'));
     system(getenv('CMD_OVERRIDE'));
 }"""
-        results = extract_php_summaries(src, "ingest.php")
+        results = _extract_php_summaries(src, "ingest.php")
         rules = results["ingest"].taint_rules
         assert any(r.source_param == "php://input" for r in rules)
         assert any(
@@ -339,7 +339,7 @@ function show($name, $id) {
     $n = (int) $id;
     $safe = escapeshellarg($name);
 }"""
-        results = extract_php_summaries(src, "show.php")
+        results = _extract_php_summaries(src, "show.php")
         s = results["show"]
         pre = {(p.param, p.conditions[0]) for p in s.preconditions}
         assert ("name", "sanitized: htmlspecialchars") in pre
@@ -358,7 +358,7 @@ function guard($a, $b) {
     if ($b === null) { return; }
     echo $a . $b;
 }"""
-        results = extract_php_summaries(src, "guard.php")
+        results = _extract_php_summaries(src, "guard.php")
         pre = {(p.param, p.conditions[0])
                for p in results["guard"].preconditions}
         assert ("a", "isset/empty checked") in pre
@@ -375,7 +375,7 @@ interface Store {
 function lookup($key) {
     system($key);
 }"""
-        results = extract_php_summaries(src, "store.php")
+        results = _extract_php_summaries(src, "store.php")
         assert "find" not in results
         assert any(
             r.sink_call == "system"
@@ -392,7 +392,7 @@ function walk($items) {
         }
     }
 }"""
-        results = extract_php_summaries(src, "walk.php")
+        results = _extract_php_summaries(src, "walk.php")
         callees = results["walk"].callees
         assert "process" in callees
         assert "foreach" not in callees
@@ -404,7 +404,7 @@ function walk($items) {
         assert _parse_php_params("") == []
 
     def test_no_functions_yields_empty(self):
-        assert extract_php_summaries("<?php echo 'static';", "s.php") == {}
+        assert _extract_php_summaries("<?php echo 'static';", "s.php") == {}
 
 
 class TestDispatch:
@@ -503,7 +503,7 @@ fn second(y: &str) {
     fs::write(y, "data");
 }
 """
-        results = extract_rust_summaries(src, "lt.rs")
+        results = _extract_rust_summaries(src, "lt.rs")
         assert "first" in results
         assert "second" in results
         assert any(
@@ -822,7 +822,7 @@ function first($a) {
 function second($b) {
     passthru($b);
 }"""
-        results = extract_php_summaries(src, "h.php")
+        results = _extract_php_summaries(src, "h.php")
         assert "first" in results and "second" in results
         assert any(
             r.sink_call == "passthru"

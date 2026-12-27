@@ -835,7 +835,8 @@ def _probe_net_available() -> bool | None:
         if result.returncode != 0:
             logger.debug("Sandbox: network test failed: %s", result.stderr.strip())
             return False
-    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as error:
+        logger.debug("Sandbox: network probe failed: %s", type(error).__name__)
         return False
 
     # Namespace CREATION alone is not the backend: the fork-based spawn

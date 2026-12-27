@@ -7,6 +7,8 @@ from core.audit import orchestrator as orch
 from core.audit.findings_export import export_findings, write_graded_findings
 from core.json import load_json
 
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
 
 SOURCE = "int f(int n) { return n; }"
 RECEIPT = "semgrep:synth-other.c.g.CWE-252.0"

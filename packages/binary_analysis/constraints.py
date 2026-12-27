@@ -60,7 +60,7 @@ def validate_constraint_file(
             f"SMT checked {len(conditions)} explicit path conditions "
             f"using {profile or 'dual-signedness (undeclared profile)'}"
         ),
-        tier=EvidenceTier.SMT_PROVED,
+        tier=EvidenceTier.SMT_PROVED if result.get("feasible") is not None else EvidenceTier.HEURISTIC,
         confidence="confirmed" if result.get("feasible") is not None else "candidate",
         reproducible=True,
         tool="z3",

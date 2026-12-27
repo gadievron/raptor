@@ -7,8 +7,8 @@ from core.audit.path_feasibility import (
     check_flow_trace_feasibility,
     check_path_feasibility,
     extract_conditions_from_annotation,
-    extract_conditions_from_flow_trace,
-    extract_conditions_from_hypothesis,
+    _extract_conditions_from_flow_trace,
+    _extract_conditions_from_hypothesis,
 )
 
 
@@ -20,7 +20,7 @@ class TestExtractConditionsFromFlowTrace:
                 {"file": "b.c", "path_conditions": ["len < MAX"]},
             ],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert len(conds) == 3
         assert conds[0].text == "size > 0"
         assert conds[0].negated is False
@@ -38,7 +38,7 @@ class TestExtractConditionsFromFlowTrace:
                 },
             ],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert len(conds) == 2
         assert conds[1].negated is True
 
@@ -48,7 +48,7 @@ class TestExtractConditionsFromFlowTrace:
                 {"file": "a.c", "path_conditions": ["x > 0"]},
             ],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert len(conds) == 1
 
     def test_definition_as_source(self):
@@ -60,7 +60,7 @@ class TestExtractConditionsFromFlowTrace:
                 },
             ],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert conds[0].source == "src/handler.c:42"
 
     def test_top_level_conditions(self):
@@ -68,13 +68,13 @@ class TestExtractConditionsFromFlowTrace:
             "steps": [],
             "path_conditions": ["global_flag == 1"],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert len(conds) == 1
         assert conds[0].source == "trace"
 
     def test_no_conditions(self):
         trace = {"steps": [{"file": "a.c"}]}
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert conds == []
 
     def test_mixed_step_and_top_level(self):
@@ -84,41 +84,41 @@ class TestExtractConditionsFromFlowTrace:
             ],
             "path_conditions": ["y != NULL"],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert len(conds) == 2
 
 
 class TestExtractConditionsFromHypothesis:
     def test_if_condition(self):
         hyp = "if (size > MAX_BUF) the buffer overflows"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         assert len(conds) >= 1
         assert any("size" in c.text and "MAX_BUF" in c.text for c in conds)
 
     def test_when_condition(self):
         hyp = "when len < 0 the function returns early"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         assert len(conds) >= 1
         assert any("len" in c.text for c in conds)
 
     def test_non_null(self):
         hyp = "assuming ptr is non-null, the dereference is safe"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         assert any(c.text == "ptr != NULL" for c in conds)
 
     def test_positive(self):
         hyp = "count must be positive for the loop to execute"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         assert any(c.text == "count > 0" for c in conds)
 
     def test_no_conditions(self):
         hyp = "the function is safe because it validates all inputs"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         assert conds == []
 
     def test_source_is_hypothesis(self):
         hyp = "if (x == 0) then crash"
-        conds = extract_conditions_from_hypothesis(hyp)
+        conds = _extract_conditions_from_hypothesis(hyp)
         if conds:
             assert conds[0].source == "hypothesis"
 
@@ -262,7 +262,7 @@ class TestCheckFlowTraceFeasibility:
 class TestNonDictStepTolerated:
     def test_non_dict_step_skipped(self):
         from core.audit.path_feasibility import (
-            extract_conditions_from_flow_trace,
+            _extract_conditions_from_flow_trace,
         )
 
         # LLM-authored traces can carry malformed steps; a bare string
@@ -274,7 +274,7 @@ class TestNonDictStepTolerated:
                 {"path_conditions": ["size > 0"], "file": "a.c"},
             ],
         }
-        conds = extract_conditions_from_flow_trace(trace)
+        conds = _extract_conditions_from_flow_trace(trace)
         assert [c.text for c in conds] == ["size > 0"]
 
 
@@ -289,7 +289,7 @@ class TestStrictConditionPolarity:
                 raw = ['Value == 0', {'text': 'Value == 0', 'negated': polarity}]
                 trace = {'steps': [{'path_conditions': raw}]} if location == 'steps' else {'path_conditions': raw}
                 with pytest.raises(ValueError, match='negated must be a boolean'):
-                    extract_conditions_from_flow_trace(trace)
+                    _extract_conditions_from_flow_trace(trace)
                 result = check_flow_trace_feasibility(trace)
                 assert result.feasible is None and result.error == 'negated must be a boolean'
 
@@ -310,7 +310,7 @@ class TestStrictConditionPolarity:
             PathCondition('Value == 0', negated='false')
 
     def test_real_booleans_survive_trace_extraction_and_serialization(self):
-        conditions = extract_conditions_from_flow_trace({'path_conditions': [
+        conditions = _extract_conditions_from_flow_trace({'path_conditions': [
             {'text': 'Value == 0'}, {'text': 'Value == 1', 'negated': False},
             {'text': 'Value == 2', 'negated': True},
         ]})
@@ -322,21 +322,21 @@ class TestStrictConditionPolarity:
 class TestHypothesisPredicateMeaning:
     def test_non_negative_includes_zero_in_both_phrases_and_cases(self):
         for phrase in ('Count is non-negative', 'Count must be non-negative', 'Count is NON-NEGATIVE'):
-            conditions = extract_conditions_from_hypothesis(phrase)
+            conditions = _extract_conditions_from_hypothesis(phrase)
             assert [condition.text for condition in conditions] == ['Count >= 0']
             assert all(condition.source == 'hypothesis' for condition in conditions)
 
     def test_strict_positive_phrases_keep_the_zero_exclusion(self):
         for phrase in ('Count is positive', 'Count must be positive',
                        'Count is greater than zero', 'Count must be greater than zero'):
-            assert [condition.text for condition in extract_conditions_from_hypothesis(phrase)] == ['Count > 0']
+            assert [condition.text for condition in _extract_conditions_from_hypothesis(phrase)] == ['Count > 0']
 
     def test_qualifier_prefixes_do_not_create_predicates(self):
         for phrase in ('Count is positively bounded', 'Count is positive_count',
                        'Count is positive-definite', 'Count is non-negatively bounded',
                        'Count is non-negative_count', 'Ptr is non-nullable',
                        'Ptr is not nullified', 'Ptr is non-null_field'):
-            assert extract_conditions_from_hypothesis(phrase) == []
+            assert _extract_conditions_from_hypothesis(phrase) == []
 
     def test_atomic_comparisons_preserve_all_supported_operator_spellings(self):
         for keyword in ('if', 'when', 'where', 'provided that', 'assuming'):
@@ -344,7 +344,7 @@ class TestHypothesisPredicateMeaning:
                 for right in ('Limit', '12', '0x10'):
                     condition = f'Count {operator} {right}'
                     for fragment in (f'({condition})', f'{condition} then continue'):
-                        extracted = extract_conditions_from_hypothesis(f'{keyword} {fragment}')
+                        extracted = _extract_conditions_from_hypothesis(f'{keyword} {fragment}')
                         assert [item.text for item in extracted] == [condition]
 
     def test_compound_rhs_is_declined_without_backtracking_to_a_shorter_atom(self):
@@ -355,21 +355,21 @@ class TestHypothesisPredicateMeaning:
                       '0.5', '0x10 + 1', 'Limit && Other', 'Limit || Other',
                       'Limit and Other', 'Limit or Other'):
             for fragment in (f'(Count > {right})', f'Count > {right}'):
-                assert extract_conditions_from_hypothesis(f'if {fragment}') == []
+                assert _extract_conditions_from_hypothesis(f'if {fragment}') == []
 
     def test_invalid_operator_spellings_are_not_normalized_into_predicates(self):
         for operator in ('=', '===', '><', '=>', '=<', '<>', '!=='):
-            assert extract_conditions_from_hypothesis(f'if (Count {operator} Limit)') == []
+            assert _extract_conditions_from_hypothesis(f'if (Count {operator} Limit)') == []
 
     def test_parenthesized_conditions_require_their_closing_delimiter(self):
-        assert extract_conditions_from_hypothesis('if (Count > Limit') == []
-        assert extract_conditions_from_hypothesis('if (Count > Limit trailing prose)') == []
-        assert extract_conditions_from_hypothesis('if ( Count > Limit ) then continue')[0].text == 'Count > Limit'
+        assert _extract_conditions_from_hypothesis('if (Count > Limit') == []
+        assert _extract_conditions_from_hypothesis('if (Count > Limit trailing prose)') == []
+        assert _extract_conditions_from_hypothesis('if ( Count > Limit ) then continue')[0].text == 'Count > Limit'
 
     def test_completed_predicates_and_following_conditions_remain_independent(self):
-        conditions = extract_conditions_from_hypothesis('if (Count > Limit), when (Other == 0).')
+        conditions = _extract_conditions_from_hypothesis('if (Count > Limit), when (Other == 0).')
         assert [condition.text for condition in conditions] == ['Count > Limit', 'Other == 0']
-        assert extract_conditions_from_hypothesis('when Count > 0.')[0].text == 'Count > 0'
+        assert _extract_conditions_from_hypothesis('when Count > 0.')[0].text == 'Count > 0'
 
     def test_annotation_metadata_is_preserved_while_body_translation_includes_zero(self):
         conditions = extract_conditions_from_annotation({'path_conditions': 'Count == 0'}, 'Count is non-negative')

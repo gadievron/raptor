@@ -232,11 +232,19 @@ class PythonExtractor:
             stack = [node]
             while stack:
                 current = stack.pop()
-                if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
                 if isinstance(current, ast.Call):
                     return True
-                stack.extend(ast.iter_child_nodes(current))
+                if isinstance(current, ast.Lambda):
+                    stack.extend(current.args.defaults)
+                    stack.extend(default for default in current.args.kw_defaults
+                                 if default is not None)
+                elif isinstance(current, ast.GeneratorExp):
+                    if current.generators:
+                        stack.append(current.generators[0].iter)
+                else:
+                    stack.extend(ast.iter_child_nodes(current))
             return False
 
         statements = (ast.Expr, ast.If, ast.For, ast.AsyncFor, ast.While,
@@ -300,9 +308,10 @@ class PythonExtractor:
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 functions.append(
                     self._extract_function(child, class_name, class_attributes))
-                # Walk into nested functions/classes
-                self._walk(child, functions, class_name=class_name,
-                           class_attributes=class_attributes)
+                # A callable body does not define members of its enclosing
+                # class. A nested ClassDef establishes its own owner below.
+                self._walk(child, functions, class_name=None,
+                           class_attributes=())
             else:
                 # Descend into compound statements (if / try / with /
                 # for / while / match) so functions nested inside them
@@ -322,14 +331,33 @@ class PythonExtractor:
     def _extract_function(self, node: ast.AST, class_name: str | None,
                           class_attributes: Sequence[str] = ()) -> FunctionInfo:
         """Extract a single function with full metadata."""
-        args = node.args.args  # type: ignore[attr-defined]
-        # Build signature
-        arg_strs = []
-        for arg in args:
-            s = arg.arg
+        arguments = node.args  # type: ignore[attr-defined]
+        # Metadata keeps actual source names; only the written signature
+        # carries positional-only / and keyword-only * kind boundaries.
+        args = [*arguments.posonlyargs, *arguments.args]
+        if arguments.vararg is not None:
+            args.append(arguments.vararg)
+        args.extend(arguments.kwonlyargs)
+        if arguments.kwarg is not None:
+            args.append(arguments.kwarg)
+
+        def render(arg, prefix=""):
+            result = prefix + arg.arg
             if arg.annotation:
-                s += f": {ast.unparse(arg.annotation)}"
-            arg_strs.append(s)
+                result += f": {ast.unparse(arg.annotation)}"
+            return result
+
+        arg_strs = [render(arg) for arg in arguments.posonlyargs]
+        if arguments.posonlyargs:
+            arg_strs.append("/")
+        arg_strs.extend(render(arg) for arg in arguments.args)
+        if arguments.vararg is not None:
+            arg_strs.append(render(arguments.vararg, "*"))
+        elif arguments.kwonlyargs:
+            arg_strs.append("*")
+        arg_strs.extend(render(arg) for arg in arguments.kwonlyargs)
+        if arguments.kwarg is not None:
+            arg_strs.append(render(arguments.kwarg, "**"))
         signature = f"def {node.name}({', '.join(arg_strs)})"  # type: ignore[attr-defined]
         if isinstance(node, ast.AsyncFunctionDef):
             signature = "async " + signature
@@ -408,6 +436,78 @@ class JavaScriptExtractor:
     # reasonable bound while refusing pathological input (a single
     # 100 MB minified bundle would otherwise sit in this loop).
     _MAX_JS_LINE = 16 * 1024
+    _SINGLE_ARROW = re.compile(
+        r'^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+'
+        r'([A-Za-z_$][\w$]{0,255})[ \t]*=[ \t]*(?:async[ \t]+)?'
+        r'[A-Za-z_$][\w$]{0,255}[ \t]*=>'
+    )
+
+    # Named generator declarations only: no assignments, object methods,
+    # parameter defaults/destructuring, or TypeScript type syntax.
+    _NAMED_GENERATOR = re.compile(
+        r'^[ \t]*(?:export[ \t]+)?(?:async[ \t]+)?function[ \t]*\*[ \t]*'
+        r'([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*\('
+        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+'
+        r'(?:,[ \t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*)*)?)'
+        r'\)[ \t]*\{'
+    )
+    _GENERATOR_RESERVED = frozenset({
+        "await", "break", "case", "catch", "class", "const", "continue",
+        "debugger", "default", "delete", "do", "else", "enum", "export",
+        "extends", "false", "finally", "for", "function", "if", "implements",
+        "import", "in", "instanceof", "interface", "let", "new", "null",
+        "package", "private", "protected", "public", "return", "static",
+        "super", "switch", "this", "throw", "true", "try", "typeof", "var",
+        "void", "while", "with", "yield",
+    })
+
+    _COMMENT_DECLARATION = re.compile(
+        r'^[ \t]*+(?:(export)[ \t]++)?(?:async[ \t]++)?function[ \t]++'
+        r'(?:\*[ \t]*+)?([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*+\('
+        r'([ \t]*+(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*+)*)?)'
+        r'\)[ \t]*+\{'
+    )
+
+    @classmethod
+    def _comment_declarations(cls, content: str) -> list[tuple[int, str, bool]]:
+        """Optional closed comment-token layout, retaining physical rows.
+
+        This is not a JS lexer. Quotes, templates, escapes, type/JSX angles
+        and all noncomment slashes decline this route before new rows exist.
+        The existing offset mask is used only for ASCII comments here.
+        """
+        if (len(content) > 65536 or any(ch in content for ch in "\"'`\\<>")
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None or '/' in masked or any(
+                line.lstrip(' \t').startswith('#') for line in masked.split('\n')):
+            return []
+        result = []
+        for at, (raw, line) in enumerate(zip(content.split('\n'), masked.split('\n')), 1):
+            if len(line) > cls._MAX_JS_LINE:
+                return []
+            match = cls._COMMENT_DECLARATION.match(line)
+            if match is None or '/*' not in raw[:match.end()]:
+                continue
+            name = match.group(2)
+            params = [part.strip(' \t') for part in match.group(3).split(',')
+                      if part.strip(' \t')]
+            if (name in cls._GENERATOR_RESERVED or len(match.group(3)) > 1000
+                    or len(params) > 32 or len(params) != len(set(params))
+                    or any(part in cls._GENERATOR_RESERVED for part in params)
+                    or raw[match.start(2):match.end(2)] != name):
+                continue
+            result.append((at, name, match.group(1) is not None))
+        return result
+
+    class _CodeEvents(list):
+        """Existing events plus private start-of-line lexical admission."""
+
+        def __init__(self):
+            super().__init__()
+            self.code_lines: set[int] = set()
 
     _REGEX_PREFIX = frozenset('=(:,;!&|?[~^{>%*/')
 
@@ -516,13 +616,15 @@ class JavaScriptExtractor:
         outside strings, template literals, comments and regex
         literals — the same skipping rules as :meth:`_find_end`,
         applied once instead of once per function."""
-        events: list[tuple[int, int]] = []
+        events = JavaScriptExtractor._CodeEvents()
         in_string: str | None = None
         in_regex = False
         in_block_comment = False
         prev_significant = '='
 
         for i, line in enumerate(lines):
+            if not (in_string is not None or in_regex or in_block_comment):
+                events.code_lines.add(i)
             j = 0
             while j < len(line):
                 ch = line[j]
@@ -590,7 +692,7 @@ class JavaScriptExtractor:
 
     @classmethod
     def _fill_line_ends(
-        cls, lines: list[str], functions: list[FunctionInfo],
+        cls, lines: list[str], functions: list[FunctionInfo], *, _events=None,
     ) -> None:
         """Post-pass: fill ``line_end`` for every function that lacks it.
 
@@ -628,7 +730,7 @@ class JavaScriptExtractor:
         ]
         if not todo:
             return
-        events = cls._scan_events(lines)
+        events = cls._scan_events(lines) if _events is None else _events
         m = len(events)
         if m == 0:
             return
@@ -689,12 +791,34 @@ class JavaScriptExtractor:
         seen = set()
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
 
+        # The existing event lexer does not model JSX/type-angle contexts.
+        # Decline only this new capability for that coarse unsupported subset.
+        single_arrow_subset = '<' not in content and all(
+            len(line) <= self._MAX_JS_LINE for line in lines)
+        generator_subset = single_arrow_subset and len(content) <= 64 * 1024 and "\\u" not in content
+        generator_candidates = []
+        single_candidates = []
+        comment_candidates = self._comment_declarations(content)
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_JS_LINE:
                 continue
             stripped = line.lstrip()
             if stripped.startswith(('//', '/*')):
                 continue
+            if single_arrow_subset:
+                single_arrow = self._SINGLE_ARROW.match(line)
+                if single_arrow is not None:
+                    single_candidates.append((i, single_arrow.group(1), stripped.startswith('export ')))
+            if generator_subset:
+                generator = self._NAMED_GENERATOR.match(line)
+                if generator is not None:
+                    name = generator.group(1)
+                    params = [part.strip() for part in generator.group(2).split(',') if part.strip()]
+                    if (name not in self._GENERATOR_RESERVED
+                            and len(generator.group(2)) <= 1000
+                            and len(params) == len(set(params))
+                            and not any(part in self._GENERATOR_RESERVED for part in params)):
+                        generator_candidates.append((i, name, stripped.startswith('export ')))
             for pattern in self.PATTERNS:
                 match = re.search(pattern, line)
                 if match:
@@ -711,9 +835,28 @@ class JavaScriptExtractor:
                         seen.add(name)
                     break
 
-        # Post-pass: fill line_end from one shared event stream (the
-        # CExtractor idiom) instead of a per-header scan to EOF.
-        self._fill_line_ends(lines, functions)
+        # Cheap bounded header discovery precedes the lexical pass. A file
+        # with no admitted headers must not allocate events from rejected text.
+        if not functions and not single_candidates and not generator_candidates and not comment_candidates:
+            return functions
+        events = self._scan_events(lines)
+        code_lines: set[int] | frozenset[int] = getattr(events, 'code_lines', frozenset())
+        by_line = {item.line_start: [item] for item in functions}
+        # Legacy captures and their seen-name choices are authoritative;
+        # adding this capability must not replace an inner/property function.
+        for at, name, exported in single_candidates + generator_candidates + comment_candidates:
+            if (at - 1 not in code_lines or name in seen
+                    or name in ('if', 'for', 'while', 'switch', 'catch')):
+                continue
+            by_line.setdefault(at, []).append(FunctionInfo(
+                name=name, line_start=at, line_end=None,
+                metadata=FunctionMetadata(visibility="exported" if exported else None),
+            ))
+            seen.add(name)
+        functions = [item for at in range(1, len(lines) + 1)
+                     for item in by_line.get(at, ())]
+        # Reuse the same lexical pass for existing span semantics.
+        self._fill_line_ends(lines, functions, _events=events)
         return functions
 
 
@@ -911,6 +1054,98 @@ class CExtractor:
         except Exception:  # noqa: BLE001 — metadata is best-effort
             return None
 
+    _C_LINKAGE_IDENT = r'[A-Za-z_][A-Za-z0-9_]{0,127}'
+    _C_LINKAGE_TYPE = r'(?:void|bool|char|short|int|long|float|double)'
+    _C_LINKAGE_PARAM = _C_LINKAGE_TYPE + r'[ \t]+' + _C_LINKAGE_IDENT
+    _C_LINKAGE_HEAD = re.compile(
+        r'^[ \t]*extern[ \t]+(?P<linkage>"C")[ \t]+'
+        r'(?P<type>' + _C_LINKAGE_TYPE + r')[ \t]+'
+        r'(?P<name>' + _C_LINKAGE_IDENT + r')[ \t]*\('
+        r'(?:[ \t]*(?:void|' + _C_LINKAGE_PARAM
+        + r'(?:[ \t]*,[ \t]*' + _C_LINKAGE_PARAM + r'){0,7}))?'
+        r'[ \t]*\)[ \t]*\{'
+    )
+
+    @classmethod
+    def _c_linkage_functions(cls, filepath: str, content: str) -> list[FunctionInfo]:
+        """Closed C++ extern-C declaration prefix, not a C++ lexer/binder.
+
+        Only a proven linkage quote token is admitted. Unknown source
+        contexts decline this optional route, retaining all legacy rows.
+        Existing brace events still own any returned function end.
+        """
+        path = str(filepath)
+        if not (path.endswith('.C') or path.lower().endswith(('.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx'))):
+            return []
+        if (len(content) > 65536
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        lines = content.split('\n')
+        candidates = {}
+        quotes = set()
+        offset = 0
+        for i, raw in enumerate(lines):
+            line = raw.removesuffix('\r')
+            if len(line) > cls._MAX_C_LINE or '\r' in line:
+                return []
+            match = cls._C_LINKAGE_HEAD.match(line)
+            if match is not None and match.end() <= 4096 and match.group('name') not in cls.RESERVED_WORDS:
+                candidates[i] = (match, offset)
+                quotes.add(offset + match.start('linkage'))
+            offset += len(raw) + 1
+        if not candidates:
+            return []
+        masked = list(content)
+        pos = 0
+        while pos < len(content):
+            if content.startswith('//', pos):
+                stop = content.find('\n', pos + 2)
+                end = len(content) if stop < 0 else stop
+            elif content.startswith('/*', pos):
+                stop = content.find('*/', pos + 2)
+                if stop < 0:
+                    return []
+                end = stop + 2
+            elif pos in quotes and content.startswith('"C"', pos):
+                end = pos + 3
+            elif (content[pos] in "\"'`\\/#"
+                    or any(content.startswith(token, pos) for token in ('??', '%:', '<%', '%>', '<:', ':>'))):
+                return []
+            else:
+                pos += 1
+                continue
+            for at in range(pos, end):
+                if masked[at] not in '\r\n':
+                    masked[at] = ' '
+            pos = end
+        clean = ''.join(masked).split('\n')
+        braces = parens = brackets = 0
+        found = []
+        for i, line in enumerate(clean):
+            candidate = candidates.get(i)
+            if candidate is not None and braces == parens == brackets == 0:
+                match, _offset = candidate
+                name = match.group('name')
+                if line[match.start('name'):match.end('name')] == name:
+                    found.append(FunctionInfo(name=name, line_start=i + 1,
+                        metadata=FunctionMetadata(visibility='extern', return_type=match.group('type'))))
+            for char in line:
+                if char == '{':
+                    braces += 1
+                elif char == '}':
+                    braces -= 1
+                elif char == '(':
+                    parens += 1
+                elif char == ')':
+                    parens -= 1
+                elif char == '[':
+                    brackets += 1
+                elif char == ']':
+                    brackets -= 1
+                if min(braces, parens, brackets) < 0:
+                    return []
+        return found if braces == parens == brackets == 0 else []
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -1025,6 +1260,11 @@ class CExtractor:
 
             i += 1
 
+        for function in self._c_linkage_functions(_filepath, content):
+            if function.name not in seen:
+                functions.append(function)
+                seen.add(function.name)
+        functions.sort(key=lambda function: function.line_start)
         self._fill_line_ends(lines, functions)
         return functions
 
@@ -1374,6 +1614,60 @@ def _count_braces_outside_strings(line: str) -> int:
     return cleaned.count("{") - cleaned.count("}")
 
 
+def _java_regex_code_mask(content: str) -> str | None:
+    """Blank lexical noncode at identical offsets for Java regex fallback.
+
+    This is not Unicode-escape preprocessing or Java grammar validation.
+    Raw Unicode escapes decline this mask: their decoded delimiters/line
+    breaks cannot safely share the physical row model. The caller retains
+    its entire legacy input on decline, never a partial masked prefix.
+    """
+    if "\\u" in content:
+        # Includes ineligible escapes; no guessed preprocessing parity.
+        return None
+    out = list(content)
+    state = "code"
+    i = 0
+    while i < len(content):
+        c = content[i]
+        width = 1
+        if state == "code":
+            if content.startswith("//", i):
+                state, width = "line", 2
+            elif content.startswith("/*", i):
+                state, width = "block", 2
+            elif content.startswith('"""', i):
+                state, width = "text", 3
+            elif c in ("\"", "'"):
+                state = c
+            else:
+                i += 1
+                continue
+        elif state == "line":
+            if c in "\r\n":
+                state = "code"
+        elif state == "block":
+            if content.startswith("*/", i):
+                state, width = "code", 2
+        elif state == "text":
+            if c == "\\":
+                width = min(2, len(content) - i)
+            elif content.startswith('"""', i):
+                state, width = "code", 3
+        elif c == "\\":
+            width = min(2, len(content) - i)
+        elif c == state:
+            state = "code"
+        # Unterminated ordinary literals remain masked instead of making
+        # recovered source text look like a known method declaration.
+        for at in range(i, i + width):
+            if content[at] in "\r\n":
+                continue
+            out[at] = " "
+        i += width
+    return "".join(out)
+
+
 class JavaExtractor:
     """Extract methods from Java files using regex.
 
@@ -1393,6 +1687,55 @@ class JavaExtractor:
     # refusing pathological input.
     PATTERN = r'(?<!\s)((?:public|private|protected|static|\s){1,64})([\w<>\[\]]{1,256})\s+(\w+)\s*\(([^)]{0,1000})\)\s*(?:throws\s[\w,\s]{1,500})?\{'
     _MAX_JAVA_LINE = 16 * 1024
+
+    # Additional ASCII Java method-name domain only. Keep the original
+    # Unicode-word pattern/captures untouched; raw $ spelling is not an alias.
+    _DOLLAR_PATTERN = PATTERN.replace(
+        r"(\w+)", r"([A-Za-z_$][A-Za-z0-9_$]{0,127})", 1,
+    )
+
+    # Contiguous, bounded source type spelling only: no type-resolution claim.
+    # Keep every capture position and the original plain/dollar patterns intact.
+    _QUALIFIED_RETURN_PATTERN = PATTERN.replace(
+        r"([\w<>\[\]]{1,256})",
+        r"((?:[A-Za-z_$][A-Za-z0-9_$]{0,63}\.){1,7}"
+        r"[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\[\]){0,8})",
+        1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
+    _QUALIFIED_THROWS_PATTERN = PATTERN.replace(
+        r"(?:throws\s[\w,\s]{1,500})?",
+        r"throws[ \t]{1,64}[^{};\r\n]{1,500}",
+        1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
+    _EXTENDED_LITERAL_NAME_PATTERN = PATTERN.replace(
+        r"(\w+)", r"([^\s(){};]{1,128})", 1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
+    _QUALIFIED_RETURN_KEYWORDS = frozenset({
+        "abstract", "assert", "boolean", "break", "byte", "case", "catch",
+        "char", "class", "const", "continue", "default", "do", "double",
+        "else", "enum", "extends", "final", "finally", "float", "for",
+        "goto", "if", "implements", "import", "instanceof", "int",
+        "interface", "long", "native", "new", "package", "private",
+        "protected", "public", "return", "short", "static", "strictfp",
+        "super", "switch", "synchronized", "this", "throw", "throws",
+        "transient", "try", "void", "volatile", "while", "true", "false",
+        "null", "_",
+    })
 
     @staticmethod
     def _split_params_respecting_generics(params_str: str) -> list[str]:
@@ -1414,13 +1757,185 @@ class JavaExtractor:
             parts.append("".join(current))
         return parts
 
+    @staticmethod
+    def _extended_literal_java_name(name: str) -> bool:
+        """Admit bounded literal currency/mark names without broadening dollar names.
+
+        Only letter/number-letter/currency/connector starts and ordinary
+        letter/digit/mark continuations are proved. Ignorable format/control
+        characters and raw escape preprocessing are outside this domain.
+        """
+        if not name or len(name) > 128 or "$" in name:
+            return False
+        categories = [unicodedata.category(char) for char in name]
+        if not any(category in {"Sc", "Mn", "Mc"} for category in categories):
+            return False
+        for index, category in enumerate(categories):
+            start = category.startswith("L") or category in {"Nl", "Sc", "Pc"}
+            if not start and (index == 0 or category not in {"Mn", "Mc", "Nd"}):
+                return False
+        return True
+
+    @classmethod
+    def _multiline_parameter_matches(cls, masked: str, raw_content: str):
+        """Find bounded ASCII headers whose parameter list crosses a newline.
+
+        The original name/type/opener must occur on the first physical row.
+        Candidates still need the separate lexical direct-class owner proof.
+        """
+        pattern = cls.PATTERN.replace(
+            r"((?:public|private|protected|static|\s){1,64})",
+            r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+            r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+            1,
+        )
+        lines = masked.split("\n")
+        raw_lines = raw_content.split("\n")
+        additional: dict[int, list[re.Match[str]]] = {}
+        for start, first in enumerate(lines):
+            if "(" not in first or len(raw_lines[start]) > cls._MAX_JAVA_LINE:
+                continue
+            window = first
+            for end in range(start + 1, min(len(lines), start + 8)):
+                if len(raw_lines[end]) > cls._MAX_JAVA_LINE:
+                    break
+                window += "\n" + lines[end]
+                if len(window) > 2048:
+                    break
+                for match in re.finditer(pattern, window):
+                    # No later-row suffix or already-supported one-row header.
+                    if (match.start(3) >= len(first)
+                            or match.start(4) > len(first)
+                            or "\n" not in match.group(4)
+                            # A generic constructor's <T> is not a return type.
+                            or not re.fullmatch(
+                                r"[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z0-9_<>]+>)?(?:\[\]){0,8}",
+                                match.group(2),
+                            )
+                            # Spaced annotation names cannot supply a type.
+                            or first[:match.start()].rstrip(" \t\r\f").endswith("@")
+                            or not all(char in " \t\r\n\f" or "!" <= char <= "~"
+                                       for char in match.group(0))
+                            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))
+                            or match.group(2) in cls._QUALIFIED_RETURN_KEYWORDS - {
+                                "boolean", "byte", "char", "double", "float", "int",
+                                "long", "short", "void",
+                            }
+                            # Annotation argument lists and nested expressions
+                            # need a grammar rather than this closed fallback.
+                            or any(char in match.group(4) for char in "@(){};=")):
+                        continue
+                    additional.setdefault(start + 1, []).append(match)
+                if start + 1 in additional or "{" in lines[end] or ";" in lines[end]:
+                    break
+        return additional
+
+    @classmethod
+    def _qualified_throws_matches(cls, line: str):
+        """Closed one-row qualified exception lists; no exception type binding."""
+        for match in re.finditer(cls._QUALIFIED_THROWS_PATTERN, line):
+            prefix = line[:match.start()].rstrip(" \t\r\f")
+            if (prefix.endswith((".", "@"))
+                    or not re.fullmatch(
+                        r"[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z0-9_<>]+>)?(?:\[\]){0,8}",
+                        match.group(2),
+                    )
+                    or match.group(2) in cls._QUALIFIED_RETURN_KEYWORDS - {
+                        "boolean", "byte", "char", "double", "float", "int",
+                        "long", "short", "void",
+                    }
+                    or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))
+                    or match.group(3) in cls._QUALIFIED_RETURN_KEYWORDS):
+                continue
+            # Parameter annotations/nested expression syntax are outside this
+            # extra path, as are line continuations and raw non-ASCII headers.
+            if (any(char in match.group(4) for char in "@(){};=")
+                    or not all(char in " \t\r\f" or "!" <= char <= "~"
+                               for char in match.group(0))):
+                continue
+            tail = line[match.end(4):match.end()]
+            clause = re.fullmatch(r"\)[ \t]*throws[ \t]+([^{};\r\n]{1,500})\{", tail)
+            if clause is None:
+                continue
+            names = [name.strip(" \t") for name in clause.group(1).split(",")]
+            if not 1 <= len(names) <= 8 or not any("." in name for name in names):
+                continue
+            if any(not re.fullmatch(
+                    r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}", name,
+                    ) or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in name.split("."))
+                   for name in names):
+                continue
+            yield match
+
+    @classmethod
+    def _same_row_direct_member_matches(cls, masked: str, multiline=None):
+        """Prove owners for extra plain and qualified-type headers in named classes.
+
+        Only lexical brace ownership is claimed. Anonymous bodies, initialiser
+        blocks, complex class headers and excessive nesting add no new facts.
+        Existing first-match and dollar-name contracts remain independent.
+        """
+        depth = 0
+        owners: dict[int, str] = {}
+        additional: dict[int, list[tuple[re.Match[str], str]]] = {}
+        multiline = multiline or {}
+        for row, line in enumerate(masked.split("\n"), 1):
+            openings = {
+                match.end() - 1: match.group(1)
+                for match in re.finditer(
+                    r"\bclass[ \t]{1,64}([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]{0,64}\{",
+                    line,
+                )
+            }
+            candidates = {}
+            if len(line) <= cls._MAX_JAVA_LINE:
+                plain = list(re.finditer(cls.PATTERN, line))[1:]
+                qualified = []
+                for match in re.finditer(cls._QUALIFIED_RETURN_PATTERN, line):
+                    # No suffix alias after a spaced/comment-separated dot.
+                    # Modifier-looking prefixes stay part of a type identifier.
+                    if line[:match.start()].rstrip(" \t\r\f").endswith("."):
+                        continue
+                    components = match.group(2).split("[", 1)[0].split(".")
+                    if (match.group(3) in cls._QUALIFIED_RETURN_KEYWORDS
+                            or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in components)):
+                        continue
+                    qualified.append(match)
+                throws = list(cls._qualified_throws_matches(line))
+                for match in [*plain, *qualified, *throws, *multiline.get(row, ())]:
+                    if (match.group(2) != "record" and len(match.group(2)) <= 256
+                            and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
+                        candidates[match.start(3)] = match
+                for match in re.finditer(cls._EXTENDED_LITERAL_NAME_PATTERN, line):
+                    # No shorter return-type alias after a qualified/spaced dot.
+                    if line[:match.start()].rstrip(" \t\r\f").endswith("."):
+                        continue
+                    if (match.group(2) != "record"
+                            and cls._extended_literal_java_name(match.group(3))):
+                        candidates[match.start(3)] = match
+            for column, char in enumerate(line):
+                if column in candidates and depth in owners:
+                    additional.setdefault(row, []).append((candidates[column], owners[depth]))
+                if char == "{":
+                    depth += 1
+                    if depth <= 128 and column in openings:
+                        owners[depth] = openings[column]
+                elif char == "}" and depth:
+                    owners.pop(depth, None)
+                    depth -= 1
+        return additional
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         current_class = None
         brace_depth = 0
         class_depth = -1
 
-        for i, line in enumerate(content.split('\n'), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        masked = _java_regex_code_mask(content)
+        multiline = self._multiline_parameter_matches(masked, content) if masked is not None else {}
+        additional_members = self._same_row_direct_member_matches(masked, multiline) if masked is not None else {}
+        masked_lines = (content if masked is None else masked).split('\n')
+        for i, (raw_line, line) in enumerate(zip(content.split('\n'), masked_lines), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             stripped = line.lstrip()
 
             # Comment-only lines never affect brace depth — count
@@ -1442,11 +1957,45 @@ class JavaExtractor:
 
             # Cap line length before regex match — see PATTERN comment
             # for the ReDoS rationale.
-            if len(line) > self._MAX_JAVA_LINE:
+            if len(raw_line) > self._MAX_JAVA_LINE:
                 continue
 
+            matches = []
+            additional_owners = {}
             match = re.search(self.PATTERN, line)
-            if match:
+            if match is not None:
+                matches.append(match)
+            for candidate, owner in additional_members.get(i, ()):
+                matches.append(candidate)
+                additional_owners[candidate.start(3)] = owner
+            if masked is not None:
+                # New names need the existing exact-offset code mask. The
+                # legacy fallback on unverified raw Unicode input stays as-is.
+                for candidate in re.finditer(self._DOLLAR_PATTERN, line):
+                    if ("$" in candidate.group(3)
+                            # Only the new identifier domain is narrowed: a
+                            # declaration/modifier keyword is not a return
+                            # type (records and indented constructors otherwise
+                            # resemble this approximate method header).
+                            and candidate.group(2) not in {
+                                "abstract", "assert", "break", "case", "catch",
+                                "class", "const", "continue", "default", "do",
+                                "else", "enum", "exports", "extends", "final",
+                                "finally", "for", "goto", "if", "implements",
+                                "import", "instanceof", "interface", "module",
+                                "native", "new", "open", "opens", "package",
+                                "permits", "private", "protected", "provides",
+                                "public", "record", "requires", "return",
+                                "sealed", "static", "strictfp", "super",
+                                "switch", "synchronized", "this", "throw",
+                                "throws", "to", "transient", "transitive",
+                                "try", "uses", "var", "volatile", "while",
+                                "with", "yield", "true", "false", "null",
+                            }
+                            and all(char in " \t\r\f" or "!" <= char <= "~"
+                                    for char in candidate.group(0))):
+                        matches.append(candidate)
+            for match in sorted(matches, key=lambda match: match.start(3)):
                 modifiers = match.group(1).strip()
                 return_type = match.group(2)
                 name = match.group(3)
@@ -1458,6 +2007,24 @@ class JavaExtractor:
                 # words a statement can put before `Name(...) {`.
                 if return_type in ('new', 'return', 'throw', 'else'):
                     continue
+                if masked is not None:
+                    # Reserved modifiers cannot be Java return types: without
+                    # this check an indented constructor can look like a method.
+                    if return_type in {
+                        "public", "private", "protected", "static", "final",
+                        "abstract", "native", "synchronized", "strictfp",
+                        "default", "transient", "volatile",
+                    }:
+                        continue
+                    # `record` is contextual. Prove only an ordinary top-level
+                    # record declaration; preserve ambiguous nested/type uses.
+                    if (return_type == "record"
+                            and brace_depth - _count_braces_outside_strings(line) == 0
+                            and re.fullmatch(
+                                r"[ \t]*+(?:(?:public|final|abstract)[ \t]++)*record[ \t]++",
+                                line[:match.start(3)],
+                            ) is not None):
+                        continue
                 if name not in ('if', 'for', 'while', 'switch', 'try', 'catch'):
                     visibility = None
                     for v in ('public', 'private', 'protected'):
@@ -1478,7 +2045,7 @@ class JavaExtractor:
                     functions.append(FunctionInfo(
                         name=name, line_start=i,
                         metadata=FunctionMetadata(
-                            class_name=current_class,
+                            class_name=additional_owners.get(match.start(3), current_class),
                             visibility=visibility,
                             return_type=return_type,
                             parameters=parameters,  # type: ignore[arg-type]
@@ -1500,7 +2067,7 @@ class GoExtractor:
     # decimal digits. Capture candidates, then reject Python \w's broader
     # numeric categories. Preserve spelling: confusables are distinct names.
     # Go whitespace is explicit; Python \s would also accept e.g. NBSP.
-    PATTERN = r'^[ \t\r]*func[ \t\r]+(?:\((\w+)[ \t\r]+(\*?\w+)\)[ \t\r]+)?(\w+)[ \t\r]*\('
+    PATTERN = r'^[ \t\r]*func[ \t\r]+(?:\((?:(\w+)[ \t\r]+)?(\*?\w+)\)[ \t\r]+)?(\w+)[ \t\r]*\('
     _KEYWORDS = frozenset({
         'break', 'default', 'func', 'interface', 'select',
         'case', 'defer', 'go', 'map', 'struct',
@@ -1578,6 +2145,7 @@ class LuaExtractor:
         r'\b(?:function|if|for|while)\b',
     )
     # ``repeat`` opens a block closed by ``until``, not ``end``.
+    _BLOCK_EVENT = re.compile(r"\b(?:function|if|for|while|end)\b")
     _REPEAT = re.compile(r'\brepeat\b')
     _UNTIL = re.compile(r'\buntil\b')
     _END = re.compile(r'\bend\b')
@@ -1630,12 +2198,58 @@ class LuaExtractor:
             i += 1
         return ''.join(out)
 
+    @classmethod
+    def _leading_comment_header_lines(cls, content: str) -> list[str] | None:
+        """Mask only a bounded, closed long-comment prefix for headers.
+
+        After the first code/unknown token, the legacy scanner is unchanged.
+        No quote, long-string, nested-comment or whole-file lexical proof.
+        """
+        if len(content) > 64 * 1024:
+            return None
+        pos = 0
+        ranges: list[tuple[int, int]] = []
+        for _ in range(256):
+            while pos < len(content) and content[pos] in " \t\r\n":
+                pos += 1
+            if not content.startswith("--", pos):
+                break
+            opener = cls._LONG_COMMENT_OPEN.match(content, pos)
+            if opener is None:
+                newline = content.find("\n", pos)
+                if newline < 0:
+                    break
+                pos = newline + 1
+                continue
+            close = "]" + opener.group(1) + "]"
+            stop = content.find(close, opener.end())
+            if stop < 0:
+                return None
+            # Nested-looking comment delimiters are outside this closed
+            # admission domain, even though Lua itself does not nest them.
+            if cls._LONG_COMMENT_OPEN.search(content, opener.end(), stop):
+                return None
+            end = stop + len(close)
+            ranges.append((pos, end))
+            pos = end
+        else:
+            return None
+        if not ranges:
+            return None
+        masked = list(content)
+        for start, end in ranges:
+            for i in range(start, end):
+                if masked[i] not in "\r\n":
+                    masked[i] = " "
+        return "".join(masked).split("\n")
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         functions: list[FunctionInfo] = []
         seen: set = set()
 
-        for i, raw_line in enumerate(lines, 1):
+        header_lines = self._leading_comment_header_lines(content)
+        for i, raw_line in enumerate(lines if header_lines is None else header_lines, 1):
             line = raw_line.strip()
             if line.startswith('--'):
                 continue
@@ -1646,7 +2260,9 @@ class LuaExtractor:
                 name = raw_name.replace(':', '.')
                 is_local = bool(m.group('local'))
                 params = self._parse_lua_params(m.group('params'))
-                if name not in seen:
+                # Explicit local declarations own distinct physical bodies.
+                identity = (name, i) if is_local else name
+                if identity not in seen:
                     param_strs = [n for n, _ in params]
                     sig = f"{name}({', '.join(param_strs)})"
                     functions.append(FunctionInfo(
@@ -1658,14 +2274,16 @@ class LuaExtractor:
                             parameters=params,
                         ),
                     ))
-                    seen.add(name)
+                    seen.add(identity)
                 continue
             m = self._ASSIGN_PAT.match(line)
             if m:
                 name = m.group('name')
                 is_local = bool(m.group('local'))
                 params = self._parse_lua_params(m.group('params'))
-                if name not in seen:
+                # Explicit local declarations own distinct physical bodies.
+                identity = (name, i) if is_local else name
+                if identity not in seen:
                     param_strs = [n for n, _ in params]
                     sig = f"{name}({', '.join(param_strs)})"
                     functions.append(FunctionInfo(
@@ -1677,7 +2295,7 @@ class LuaExtractor:
                             parameters=params,
                         ),
                     ))
-                    seen.add(name)
+                    seen.add(identity)
 
         # Post-pass: compute line_end via end-keyword depth tracking.
         self._fill_line_ends(lines, functions)
@@ -1729,26 +2347,15 @@ class LuaExtractor:
     ) -> None:
         """Compute ``line_end`` for each function from ONE depth pass.
 
-        Linear, not per-function — the CExtractor._fill_line_ends
-        idiom: calling :meth:`_find_end` per function re-strips and
-        re-scans every line to EOF whenever the block never closes,
-        O(N²) on a crafted file of never-closing headers. Instead,
-        strip each masked line ONCE, precompute per-line open counts
-        and the prefix block depth, and answer each function with the
-        reference scanner's per-LINE semantics: the end is the first
-        line at/after the function's first opener line where the
-        depth relative to the function's start returns to ≤ 0.
+        Strip each masked line once and retain keyword events in source
+        order. Per-line minimum depths detect an end BEFORE a later opener
+        on that same row. The first opener's own baseline excludes any
+        preceding closer when a caller starts on a mixed-token row.
 
-        The "first prefix-depth ≤ base at/after line o" query is
-        answered with a sparse-table range-minimum + binary search
-        (per-line deltas are arbitrary, so the ±1 monotonic-stack
-        trick the brace extractors use does not apply).
-
-        The reference scanner's ``repeat``/``until`` counters are
-        tracked but never consulted by its return condition
-        (``until`` closes a block ``end`` does not), so the depth
-        pass carries only the ``end``-closed depth — differential-
-        tested equal to the reference.
+        Shared scanning remains linear in source tokens; range-minimum
+        preprocessing and per-function binary queries retain the existing
+        O(lines log lines) / O(log lines) bounds. No new Lua lexer: the
+        existing string/comment and standalone-do limitations remain.
         """
         todo = [f for f in functions if f.line_end is None]
         if not todo:
@@ -1758,15 +2365,31 @@ class LuaExtractor:
         if n == 0:
             return
         opens: list[int] = []
-        prefix: list[int] = []
+        minima: list[int] = []
+        first_open_base: list[int | None] = []
+        first_open_min: list[int | None] = []
         d = 0
         for raw in masked:
             stripped = self._strip_strings_and_comments(raw)
-            n_open = sum(1 for _ in self._BLOCK_OPEN.finditer(stripped))
-            n_end = sum(1 for _ in self._END.finditer(stripped))
+            n_open = 0
+            low: int | None = None
+            base: int | None = None
+            after_open: int | None = None
+            for event in self._BLOCK_EVENT.finditer(stripped):
+                if event.group(0) == "end":
+                    d -= 1
+                else:
+                    if base is None:
+                        base = d
+                    n_open += 1
+                    d += 1
+                low = d if low is None else min(low, d)
+                if base is not None:
+                    after_open = d if after_open is None else min(after_open, d)
             opens.append(n_open)
-            d += n_open - n_end
-            prefix.append(d)
+            minima.append(d if low is None else low)
+            first_open_base.append(base)
+            first_open_min.append(after_open)
         # next_open_line[i]: first line >= i with an opener.
         next_open_line: list[int | None] = [None] * n
         no: int | None = None
@@ -1778,7 +2401,7 @@ class LuaExtractor:
         log = [0] * (n + 1)
         for i in range(2, n + 1):
             log[i] = log[i >> 1] + 1
-        table: list[list[int]] = [prefix]
+        table: list[list[int]] = [minima]
         k = 1
         while (1 << k) <= n:
             prev = table[k - 1]
@@ -1814,8 +2437,10 @@ class LuaExtractor:
             o = next_open_line[start0]
             if o is None:
                 continue
-            base = prefix[start0 - 1] if start0 > 0 else 0
-            j = _first_leq(o, base)
+            base = first_open_base[o]
+            low = first_open_min[o]
+            assert base is not None and low is not None
+            j = o if low <= base else _first_leq(o + 1, base)
             if j is not None:
                 func.line_end = j + 1  # 1-based
 
@@ -1829,36 +2454,25 @@ class LuaExtractor:
         depth-pass path is differential-tested against.
         """
         depth = 0
-        repeat_depth = 0
         found_open = False
-
         for i in range(start_idx, len(lines)):
             stripped = self._strip_strings_and_comments(lines[i])
-
-            # Count block openers (function, if, for, while, do).
-            for _ in self._BLOCK_OPEN.finditer(stripped):
-                depth += 1
-                found_open = True
-
-            # ``repeat`` opens a block closed by ``until``.
-            for _ in self._REPEAT.finditer(stripped):
-                repeat_depth += 1
-
-            for _ in self._UNTIL.finditer(stripped):
-                repeat_depth = max(0, repeat_depth - 1)
-
-            # ``end`` closes one block (not repeat blocks).
-            for _ in self._END.finditer(stripped):
-                depth -= 1
-
-            if found_open and depth <= 0:
-                return i + 1  # 1-based
-
+            for event in self._BLOCK_EVENT.finditer(stripped):
+                if event.group(0) == "end":
+                    if not found_open:
+                        continue
+                    depth -= 1
+                    if depth <= 0:
+                        return i + 1
+                else:
+                    found_open = True
+                    depth += 1
         return None
 
 
 def _hash_brace_end(lines: list[str], start_idx: int,
-                    max_scan: int = 4000) -> int | None:
+                    max_scan: int = 4000, *,
+                    shell_escaped_braces: bool = False) -> int | None:
     """Find the closing ``}`` for a brace-delimited body starting at
     ``start_idx`` (0-based) in a ``#``-commented language (Perl, shell).
 
@@ -1881,6 +2495,13 @@ def _hash_brace_end(lines: list[str], start_idx: int,
                 if ch == in_str:
                     in_str = None
                 j += 1
+                continue
+            if (shell_escaped_braces and ch == '\\' and j + 1 < len(line)
+                    and line[j + 1] in ('\\', '{', '}')):
+                # Shell unquoted escapes make the next brace literal.
+                # Consume backslash pairs so only an odd slash escapes it.
+                # Other quote/word/expansion handling retains legacy policy.
+                j += 2
                 continue
             if ch in ('"', "'"):
                 in_str = ch
@@ -1955,26 +2576,52 @@ class PerlExtractor:
 
     _SUB_RE = re.compile(
         r'^\s*sub\s+([A-Za-z_]\w*+(?:::[A-Za-z_]\w*+)*+)'
-        r"(?![\w']|::)"
+        r'(?=$|[\s({;#]|:(?!:))'
     )
+
+    _LEXICAL_SUB_RE = re.compile(
+        r'^[ \t]*(?:my|state)[ \t]+sub[ \t]+'
+        r'([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\{'
+    )
+    _LEXICAL_SUB_LINE_CAP = 16 * 1024
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         from .perl_literal import lexical_perl_view
 
         functions: list[FunctionInfo] = []
-        lines = lexical_perl_view(content).text.split('\n')
+        view = lexical_perl_view(content)
+        lines = view.text.split('\n')  # line-model: LF physical Perl lines; prefix headers and whitespace/brace scanning tolerate trailing CR
+        lexical_rows: set[int] = set()
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped.startswith('#'):
                 continue
             m = self._SUB_RE.match(line)
             if not m:
-                continue
+                # New lexical declarations need a closed noncode view and a
+                # body opener on this same bounded physical header row.
+                if view.reasons or len(line) > self._LEXICAL_SUB_LINE_CAP:
+                    continue
+                m = self._LEXICAL_SUB_RE.match(line)
+                if not m:
+                    continue
+                lexical_rows.add(i + 1)
             name = m.group(1)
             # Forward declarations (``sub name;``) carry no body.
             rest = line[m.end():].lstrip()
-            if rest.startswith(';'):
+            # A spaced package separator continues this ordinary declaration's
+            # name; it must not mint a shorter physical subroutine identity.
+            if i + 1 not in lexical_rows and rest.startswith('::'):
                 continue
+            if i + 1 not in lexical_rows:
+                declaration_tail = rest
+                if rest.startswith('('):
+                    prototype_end = rest.find(')')
+                    if (prototype_end >= 1
+                            and not any(char in rest[1:prototype_end] for char in '({}')):
+                        declaration_tail = rest[prototype_end + 1:].lstrip()
+                if declaration_tail.startswith(';'):
+                    continue
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
@@ -1982,14 +2629,17 @@ class PerlExtractor:
                 signature=f"sub {name}",
             ))
         _fill_hash_brace_ends(lines, functions)
-        return functions
+        # Do not let a bodyless/unterminated new header acquire an unknown span.
+        return [function for function in functions
+                if function.line_start not in lexical_rows or function.line_end is not None]
 
 
 class ShellExtractor:
     """Extract physical shell headers with bounded brace/subshell ownership."""
 
-    _POSIX_RE = re.compile(r'^[ \t]*([A-Za-z_][\w.-]*)[ \t]*\([ \t]*\)')
-    _BASH_RE = re.compile(r'^[ \t]*function[ \t]+([A-Za-z_][\w.-]*)[ \t]*(?:\([ \t]*\))?')
+    _NAME = r'[A-Za-z_][\w.-]*+(?:::[A-Za-z_][\w.-]*+)*'
+    _POSIX_RE = re.compile(r'^[ \t]*+(' + _NAME + r')[ \t]*+\([ \t]*+\)')
+    _BASH_RE = re.compile(r'^[ \t]*+function[ \t]++(' + _NAME + r')(?=$|[ \t(])[ \t]*+(?:\([ \t]*+\))?')
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
         functions, _ = self.extract_with_limitations(filepath, content)
@@ -2003,12 +2653,13 @@ class ShellExtractor:
         view = literal_shell_view(content)
         headers: list[tuple[int, str, int]] = []
         offset = 0
-        for i, line in enumerate(view.text.split('\n')):
+        for i, line in enumerate(view.text.split('\n')):  # line-model: preserve CR bytes in character offsets into the same shell view; header matching is prefix-only
             match = self._BASH_RE.match(line) or self._POSIX_RE.match(line)
             if match:
                 headers.append((i, match.group(1), offset + match.end()))
             offset += len(line) + 1
-        ends, body_reasons = shell_body_ends(view.text, [(i, end) for i, _, end in headers])
+        ends, body_reasons = shell_body_ends(
+            view.text, [(i, end) for i, _, end in headers], original=content)
         functions = [FunctionInfo(name=name, line_start=i + 1, line_end=ends[i],
                                   signature=f"{name}()") for i, name, _ in headers]
         return functions, tuple(sorted(set(view.reasons + body_reasons)))
@@ -2045,7 +2696,7 @@ class ObjCExtractor:
         if content.count("\n") + 1 > limits.physical_lines:
             return [], ("objc-header-line-limit",)
         code = blank_c_noncode(content)
-        lines = code.split("\n")
+        lines = code.split("\n")  # line-model: raw blanked-source character offsets must retain CR bytes for ObjC header/brace joins
         line_offsets = []
         offset = 0
         for line in lines:
@@ -2117,22 +2768,40 @@ class AsmExtractor:
 
     _EXPORTED_NAME_RE = re.compile(r'[A-Za-z_][\w.$]*')
 
+    _EXPORT_LIST_RE = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]++(.*)$')
+    _EXPORT_SYMBOL_RE = re.compile(r'[A-Za-z_][\w.$]*')
+    _MAX_EXPORT_LIST_LINE = 16 * 1024
+    _MAX_EXPORT_LIST_NAMES = 256
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         exported: set[str] = set()
         for declaration in self._GLOBL_RE.findall(content):
-            # Explicit comma-separated symbols, not just the first operand.
-            # The supported label alphabet excludes these comment leaders.
-            for marker in (";", "#", "//"):
-                declaration = declaration.split(marker, 1)[0]
-            for operand in declaration.split(","):
-                # NASM optionally annotates an exported symbol as name:function.
-                # The annotation is not another symbol or an inferred alias.
-                name = operand.strip().partition(":")[0]
-                if self._EXPORTED_NAME_RE.fullmatch(name):
-                    exported.add(name)
+            # Keep the original first-symbol protocol for unsupported lists.
+            # Additional names must pass the bounded complete-list check below.
+            first = self._EXPORTED_NAME_RE.match(declaration)
+            if first is not None:
+                exported.add(first.group(0))
+        # No multiline literal/block-comment lexer is added by this capability.
+        # Such files retain only the original first-symbol protocol.
+        list_subset = not any(token in content for token in ('"', "'", '/*', '*/'))
         labels: list[tuple] = []  # (name, 0-based line index)
         for i, line in enumerate(lines):
+            # Extend the legacy first-symbol contract only for a complete,
+            # bounded simple list. Unsupported suffixes retain legacy behavior.
+            declaration = (self._EXPORT_LIST_RE.match(line)
+                           if list_subset and len(line) <= self._MAX_EXPORT_LIST_LINE else None)
+            if declaration is not None:
+                directive, tail = declaration.groups()
+                for marker in (';', '#', '//'):
+                    tail = tail.partition(marker)[0]
+                names = [name.strip(" \t\r") for name in tail.split(',')]
+                if directive == 'global':
+                    # NASM function annotations describe the same declared name.
+                    names = [name.removesuffix(':function') for name in names]
+                if (2 <= len(names) <= self._MAX_EXPORT_LIST_NAMES
+                        and all(self._EXPORT_SYMBOL_RE.fullmatch(name) for name in names)):
+                    exported.update(names)
             m = self._LABEL_RE.match(line)
             if not m:
                 continue
@@ -2228,7 +2897,7 @@ class GitHubWorkflowExtractor:
         in_steps = False
         for i in range(start + 1, end):
             line = lines[i]
-            if not line.strip():
+            if not line.strip() or line.lstrip().startswith("#"):
                 continue
             if self._STEPS_RE.match(line):
                 in_steps = True
@@ -2237,6 +2906,10 @@ class GitHubWorkflowExtractor:
             if not in_steps:
                 continue
             m = self._STEP_ITEM_RE.match(line)
+            if step_indent is not None:
+                indent = len(line) - len(line.lstrip(" \t"))
+                if indent < step_indent or (indent == step_indent and m is None):
+                    break  # A meaningful sibling ended this steps sequence.
             if m:
                 indent = len(m.group(1))
                 if step_indent is None:
@@ -2249,8 +2922,26 @@ class GitHubWorkflowExtractor:
             e = steps[idx + 1] if idx + 1 < len(steps) else end
             while e - 1 > s and not lines[e - 1].strip():
                 e -= 1
-            block = '\n'.join(lines[s:e])
-            if not self._RUN_RE.search(block):
+            # A step's run key belongs to its own mapping column. Nested
+            # action inputs or block-scalar text named run are not scripts.
+            header = lines[s]
+            dash = self._STEP_ITEM_RE.match(header)
+            if dash is None:
+                continue
+            after_dash = len(dash.group(1)) + 1
+            first_key = header[after_dash:].lstrip(" \t")
+            key_column = len(header) - len(first_key)
+            has_run = first_key.startswith("run:")
+            for row in lines[s + 1:e]:
+                key = row.lstrip(" \t")
+                if not key.strip() or key.startswith("#"):
+                    continue
+                if len(row) - len(key) < key_column:
+                    break  # A meaningful dedent ended this step's own mapping.
+                if len(row) - len(key) == key_column and key.startswith("run:"):
+                    has_run = True
+                    break
+            if not has_run:
                 continue
             out.append(CodeItem(
                 name=f"job:{job_id}.step-{idx + 1}",
@@ -2291,6 +2982,14 @@ class GenericExtractor:
         # as the JS table above (planted heads / mid-word starts).
         r'\b\w+\s+(\w+)\s*\([^)]{0,1000}\)\s*\{',
     ]
+
+    # Only explicit C# paths give new its construction-keyword meaning.
+    # Other generic lanes (including C .inc) can use new as a type name.
+    # @new is an escaped C# type; await/yield can be contextual type names.
+    # Keep every capture and the leading word boundary of the legacy pattern.
+    _CS_BRACE_PATTERN: ClassVar[str] = PATTERNS[1].replace(
+        r'\b\w+', r'\b(?!(?<!@)new\b)\w+', 1,
+    )
 
     # Allman-brace variant of PATTERNS[1]: C# convention (and common
     # C-family style in the `.inc` lane) puts the opening brace on
@@ -2345,16 +3044,573 @@ class GenericExtractor:
         'switch', 'do', 'catch', 'when',
     })
 
+    # Optional C#-only raw escaped method declarations. This deliberately
+    # reuses the C-style lexical subset mask, never a new C# lexer/type binder.
+    _CS_ESCAPED_SOURCE_CAP = 65536
+    _CS_ESCAPED_TYPE = (
+        r"\b(?!(?<!@)(?:new|return|throw|public|private|protected|internal|static|"
+        r"abstract|sealed|virtual|override|extern|unsafe|readonly|volatile|const|"
+        r"event|class|struct|interface|enum|namespace|record|delegate|ref|out|in|"
+        r"params|this|base|if|else|while|for|foreach|switch|case|default|try|catch|"
+        r"finally|using|lock|fixed|checked|unchecked|goto|break|continue)\b)\w+"
+    )
+    _CS_ESCAPED_BRACE_PATTERN = (
+        r"(?:(?:public|private|protected)\s+)?(?:static\s+)?"
+        + _CS_ESCAPED_TYPE
+        + r"[ \t]+(@[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\([^)]{0,1000}\)[ \t]*\{"
+    )
+    _CS_ESCAPED_ALLMAN_HEAD = (
+        r"(?:(?:public|private|protected)\s+)?(?:static\s+)?"
+        + _CS_ESCAPED_TYPE
+        + r"[ \t]+(@[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\([^)]{0,1000}\)[ \t]*$"
+    )
+
+    # Optional C# expression-body declarations, restricted to primitive typed
+    # parameters and a short literal/name arithmetic expression. These remain
+    # header-only observations, without inferred body end or member identity.
+    _CS_EXPR_TYPE = r"(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|char|float|double|decimal|string|object)"
+    _CS_EXPR_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _CS_EXPR_PARAM = _CS_EXPR_TYPE + r"[ \t]+" + _CS_EXPR_IDENT
+    _CS_EXPR_ATOM = r"(?:[+-]?[0-9]{1,32}|[A-Za-z_][A-Za-z0-9_]{0,127})"
+    _CS_EXPR_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)[ \t]+){0,8}"
+        + _CS_EXPR_TYPE + r"[ \t]+(?P<name>" + _CS_EXPR_IDENT + r")[ \t]*\("
+        r"(?:[ \t]*" + _CS_EXPR_PARAM + r"(?:[ \t]*,[ \t]*" + _CS_EXPR_PARAM + r"){0,7})?"
+        r"[ \t]*\)[ \t]*=>[ \t]*" + _CS_EXPR_ATOM
+        + r"(?:[ \t]*[+*/%\-][ \t]*" + _CS_EXPR_ATOM + r"){0,7}[ \t]*;[ \t]*$"
+    )
+
+    @classmethod
+    def _expression_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > 4096:
+                continue
+            match = cls._CS_EXPR_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
+    # Optional C# tuple-return headers: a closed primitive type-list only,
+    # never a tuple expression/type binder or a replacement for the grammar.
+    _CS_TUPLE_ELEMENT = (
+        r"(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|char|float|double|decimal|string|object)"
+        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]{0,127})?"
+    )
+    _CS_TUPLE_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)[ \t]+){0,8}"
+        r"\((?P<elements>" + _CS_TUPLE_ELEMENT
+        + r"(?:[ \t]*,[ \t]*" + _CS_TUPLE_ELEMENT + r"){1,3})\)"
+        r"[ \t]+(?P<name>[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*"
+        r"\([^(){};=\n]{0,1000}\)[ \t]*(?:(?P<brace>\{)|$)"
+    )
+
+    @classmethod
+    def _tuple_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            match = cls._CS_TUPLE_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            # Repeated explicit element names are not an admitted tuple type.
+            names = [words[1] for element in match.group("elements").split(",")
+                     if len(words := element.split()) == 2]
+            if len(names) != len(set(names)):
+                continue
+            if match.group("brace") is None:
+                j = i
+                stop = min(len(lines), i + 1 + cls._ALLMAN_BRACE_LOOKAHEAD)
+                while j < stop and not lines[j].strip():
+                    j += 1
+                if j >= stop or not lines[j].lstrip().startswith("{"):
+                    continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
+    @classmethod
+    def _escaped_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP or "@" not in content
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        # Ordinary C-style comments/quoted literals share this exact-offset
+        # mask. C# verbatim/raw/interpolated/preprocessed contexts decline.
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            for match in re.finditer(cls._CS_ESCAPED_BRACE_PATTERN, line):
+                found.append(FunctionInfo(name=match.group(1), line_start=i))
+            allman_match = re.search(cls._CS_ESCAPED_ALLMAN_HEAD, line)
+            if allman_match is None:
+                continue
+            j = i
+            stop = min(len(lines), i + 1 + cls._ALLMAN_BRACE_LOOKAHEAD)
+            while j < stop and not lines[j].strip():
+                j += 1
+            if j < stop and lines[j].lstrip().startswith("{"):
+                found.append(FunctionInfo(name=allman_match.group(1), line_start=i))
+        return found
+
+    # Closed Kotlin type-parameter headers; raw declaration observations only.
+    _KT_GENERIC_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _KT_GENERIC_LAYOUT = r"[ \t\r\n]*+"
+    _KT_GENERIC_PARAM = (_KT_GENERIC_IDENT + _KT_GENERIC_LAYOUT + r":"
+                         + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT)
+    _KT_GENERIC_HEAD = re.compile(
+        r"^[ \t]*+(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]++){0,8}fun[ \t]++"
+        r"(?P<generic><" + _KT_GENERIC_LAYOUT + r"(?P<typeparams>"
+        + _KT_GENERIC_IDENT + r"(?:" + _KT_GENERIC_LAYOUT + r","
+        + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT + r"){0,3})"
+        + _KT_GENERIC_LAYOUT + r">)" + _KT_GENERIC_LAYOUT
+        + r"(?P<name>" + _KT_GENERIC_IDENT + r")[ \t\r\n]*+\("
+        + _KT_GENERIC_LAYOUT + r"(?P<parameters>(?:" + _KT_GENERIC_PARAM
+        + r"(?:" + _KT_GENERIC_LAYOUT + r"," + _KT_GENERIC_LAYOUT
+        + _KT_GENERIC_PARAM + r"){0,7})?)" + _KT_GENERIC_LAYOUT + r"\)"
+        + _KT_GENERIC_LAYOUT + r"(?::" + _KT_GENERIC_LAYOUT
+        + r"(?P<returns>" + _KT_GENERIC_IDENT + r")"
+        + _KT_GENERIC_LAYOUT + r")?\{", re.MULTILINE,
+    )
+    _KT_GENERIC_RESERVED = frozenset({
+        "fun", "class", "interface", "object", "typealias", "val", "var",
+        "when", "if", "else", "while", "for", "do", "return", "throw",
+        "break", "continue", "in", "is", "as", "this", "super", "null",
+        "true", "false", "package", "import", "try", "catch", "finally",
+        "constructor", "init", "where", "reified",
+    })
+
+    @classmethod
+    def _generic_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Ordinary C-style literals/line comments only. All code angles must
+        # belong to these exact type-parameter tokens: XML, constraints and
+        # other generic type/call syntax remain outside this optional route.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('$', '"""', '/*', '`', "\\u", "\\U"))
+                or any(ord(char) not in (9, 10, 13) and not 32 <= ord(char) <= 126
+                       for char in content)):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None or any(line.lstrip().startswith("#") for line in masked.split("\n")):
+            return []
+        angles = list(masked)
+        found = []
+        for match in cls._KT_GENERIC_HEAD.finditer(masked):
+            if match.end() - match.start() > 4096 or match.group(0).count("\n") > 15:
+                return []
+            type_names = [name.strip() for name in match.group("typeparams").split(",")]
+            params = [part.strip().split(":") for part in match.group("parameters").split(",")
+                      if part.strip()]
+            parameter_names = [parts[0].strip() for parts in params]
+            tokens = [match.group("name"), *type_names, *parameter_names,
+                      *(parts[1].strip() for parts in params)]
+            if match.group("returns") is not None:
+                tokens.append(match.group("returns"))
+            if (len(type_names) != len(set(type_names))
+                    or len(parameter_names) != len(set(parameter_names))
+                    or any(token in cls._KT_GENERIC_RESERVED for token in tokens)
+                    or content[match.start("name"):match.end("name")] != match.group("name")):
+                return []
+            angles[match.start("generic")] = " "
+            angles[match.end("generic") - 1] = " "
+            found.append(FunctionInfo(name=match.group("name"),
+                                      line_start=masked.count("\n", 0, match.start()) + 1))
+        if any(char in "<>" for char in angles):
+            return []
+        return found
+
+    # Simple receiver-bearing Kotlin declarations, not receiver/type binding.
+    _KT_EXTENSION_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _KT_EXTENSION_PARAM = (_KT_EXTENSION_IDENT + r"[ \t]*:[ \t]*"
+                           + _KT_EXTENSION_IDENT)
+    _KT_EXTENSION_HEAD = re.compile(
+        r"^[ \t]*+(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]++){0,8}fun[ \t]++"
+        + _KT_EXTENSION_IDENT + r"\.(?P<name>" + _KT_EXTENSION_IDENT + r")[ \t]*+\("
+        r"[ \t]*+(?:" + _KT_EXTENSION_PARAM + r"(?:[ \t]*+,[ \t]*+"
+        + _KT_EXTENSION_PARAM + r"){0,7})?[ \t]*+\)[ \t]*+"
+        r"(?::[ \t]*+" + _KT_EXTENSION_IDENT + r"[ \t]*+)?\{"
+    )
+
+    @classmethod
+    def _extension_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Same deliberately limited quoted-string/line-comment seam as the
+        # backtick route. No nested comments, interpolation/raw strings or
+        # escaped/generic types are given new declaration authority.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('$', '"""', '/*', '<', '`', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > 4096:
+                continue
+            match = cls._KT_EXTENSION_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
+    _KT_BACKTICK_HEAD = re.compile(
+        r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
+        r'operator|infix|override|open|final|external)[ \t]+){0,8}fun[ \t]+'
+        r'(`[A-Za-z_][A-Za-z0-9_ ]{0,126}[A-Za-z0-9_]`|`[A-Za-z_]`)[ \t]*'
+        r'\([^)]{0,1000}\)[ \t]*(?::[ \t]*[A-Za-z_][A-Za-z0-9_.?]{0,127}[ \t]*)?\{'
+    )
+
+    @classmethod
+    def _backtick_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Reuse only the shared ordinary quoted-string/line-comment subset.
+        # Kotlin interpolation, raw strings and nested block comments are
+        # outside this admission; this is not a Kotlin lexer or name binder.
+        if (len(content) > 65536 or "`" not in content
+                or any(marker in content for marker in ('$', '\"\"\"', '/*', '<', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if "`" not in line:
+                continue
+            if len(line) > cls._MAX_LINE:
+                return []
+            match = cls._KT_BACKTICK_HEAD.match(line)
+            if match is None:
+                return []
+            # Every code-context backtick must belong to this exact closed
+            # declaration name. Calls/imports/other escaped names decline.
+            if any(char == "`" for char in line[:match.start(1)] + line[match.end(1):]):
+                return []
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    _RUST_RAW_FN_HEAD = re.compile(
+        r'^[ \t]*+(?:pub[ \t]++)?(?:async[ \t]++)?fn[ \t]++'
+        r'(r\#[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*+'
+        r'\([ \t]*+(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+)*)?\)[ \t]*+'
+        r'(?:->[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+)?\{'
+    )
+
+    @classmethod
+    def _raw_rust_functions(cls, content: str) -> list[FunctionInfo]:
+        # Only a deliberately closed Rust source subset is shared with the
+        # existing line-comment mask. No quote/raw-string, lifetime, escape,
+        # nested block-comment or attribute lexer is inferred from Java.
+        if (len(content) > 65536 or "r#" not in content
+                or any(marker in content for marker in ('"', "'", "/*", "\\"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        # Unexpanded macro token trees are not declarations. Decline this
+        # optional route for visible macro contexts rather than expand them.
+        # A code bang also conservatively excludes ordinary negation here.
+        if "!" in masked or re.search(r"\b(?:macro|macro_rules)\b", masked):
+            return []
+        found = []
+        for i, line in enumerate(masked.split("\n"), 1):
+            if "#" not in line:
+                continue
+            if len(line) > cls._MAX_LINE:
+                return []
+            match = cls._RUST_RAW_FN_HEAD.match(line)
+            if (match is None or match.end() - match.start() > 4096
+                    or match.group(1)[2:] in {"self", "Self", "super", "crate", "_"}):
+                return []
+            # Every code-context # must be the exact raw declaration token.
+            # Attributes, calls and other raw identifiers remain unsupported.
+            if "#" in line[:match.start(1)] + line[match.end(1):]:
+                return []
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    _SCALA_SYMBOLIC_HEAD = re.compile(
+        r'^[ \t]*+(?:(?:private|protected|override|final|implicit|inline|transparent|'
+        r'infix)[ \t]++){0,8}def[ \t]++'
+        r'([!%&*+\-:=>?^|~]{1,16})[ \t]*+'
+        r'\([ \t]*+(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+'
+        r'(?:,[ \t]*+[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*+:[ \t]*+'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+)*)?\)[ \t]*+'
+        r':[ \t]*+[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*+=[ \t]*+(?=\S)'
+    )
+
+    @classmethod
+    def _symbolic_scala_functions(cls, content: str) -> list[FunctionInfo]:
+        # Only ordinary line comments are shared with the existing mask.
+        # Scala nested comments, XML, interpolation, quotes and escaped names
+        # are explicitly outside this optional declaration-header domain.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('"', "'", "`", "$", "/*", "<", "\\"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        found = []
+        for i, line in enumerate(masked.split("\n"), 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            match = cls._SCALA_SYMBOLIC_HEAD.match(line)
+            if (match is None or match.end() > 4096
+                    or match.group(1) in {":", "=", "=>", ">:"}):
+                continue
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    @classmethod
+    def _csharp_comment_header_lines(cls, content: str) -> list[str] | None:
+        """Optional legacy-header comment filter, never a general C# lexer.
+
+        Only complete ASCII code/comment source is admitted. Literal,
+        escaped-name, preprocessor and incomplete lexical contexts keep the
+        entire old legacy input. Physical LF rows/offsets remain identical.
+        """
+        if (len(content) > 65536
+                or any(marker in content for marker in ('"', "'", '`', '@', '$', '\\', '#'))
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return None
+        raw_lines = content.split('\n')
+        if any(len(line) > cls._MAX_LINE or '\r' in line.removesuffix('\r')
+               for line in raw_lines):
+            return None
+        # The shared offset mask deliberately tolerates an unfinished block.
+        # Prove closure first in this already quote-free ASCII subset. Each
+        # comment interval is visited once; EOF line comments are complete.
+        pos = 0
+        while pos < len(content):
+            if content.startswith('//', pos):
+                end = content.find('\n', pos + 2)
+                if end < 0:
+                    break
+                pos = end + 1
+            elif content.startswith('/*', pos):
+                end = content.find('*/', pos + 2)
+                if end < 0:
+                    return None
+                pos = end + 2
+            elif content[pos] == '/':
+                return None
+            else:
+                pos += 1
+        masked = _java_regex_code_mask(content)
+        if masked is None or '/' in masked:
+            return None
+        return masked.split('\n')
+
+    _CS_CTOR_CLASS = re.compile(
+        r'^[ \t]*(?:(?:public|internal|sealed|abstract|partial)[ \t]+){0,4}'
+        r'class[ \t]+([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\{[ \t]*$'
+    )
+    _CS_CTOR_HEAD = re.compile(
+        r'^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
+        r'(?:[ \t]*' + _CS_EXPR_PARAM + r'(?:[ \t]*,[ \t]*' + _CS_EXPR_PARAM + r'){0,7})?'
+        r'[ \t]*\)[ \t]*\{'
+    )
+    _CS_CTOR_OTHER_OWNER = re.compile(r'\b(?:class|struct|interface|record|enum|namespace)\b')
+
+    @classmethod
+    def _default_csharp_constructors(cls, content: str) -> list[FunctionInfo]:
+        """Only a bare constructor directly inside one closed plain class.
+
+        Class-name equality plus direct member depth is source admission,
+        never emitted owner/type/visibility metadata or a complete C# parser.
+        Existing named/tuple/escaped/expression rows retain seen priority.
+        """
+        lines = cls._csharp_comment_header_lines(content)
+        if lines is None or '<' in content or '>' in content:
+            return []
+        first = next((i for i, line in enumerate(lines) if line.strip()), None)
+        if first is None:
+            return []
+        header = cls._CS_CTOR_CLASS.match(lines[first].removesuffix("\r"))
+        if header is None:
+            return []
+        owner = header.group(1)
+        if owner in cls._CONTROL_FLOW_NAMES:
+            return []
+        depth = 1
+        found: list[FunctionInfo] = []
+        closed = False
+        fresh_member = True
+        member_equal = False
+        block_needs_semicolon = False
+        for i in range(first + 1, len(lines)):
+            line = lines[i]
+            if closed:
+                if line.strip():
+                    return []
+                continue
+            if cls._CS_CTOR_OTHER_OWNER.search(line):
+                return []  # No nested/second owner or namespace guessing.
+            if depth == 1 and fresh_member:
+                match = cls._CS_CTOR_HEAD.match(line.removesuffix("\r"))
+                if match is not None and match.group(1) == owner:
+                    if match.end() > 4096 or len(found) >= 128:
+                        return []
+                    found.append(FunctionInfo(name=owner, line_start=i + 1))
+            for col, char in enumerate(line):
+                if char == '{':
+                    if depth == 1:
+                        block_needs_semicolon = member_equal
+                        fresh_member = False
+                    depth += 1
+                elif char == '}':
+                    depth -= 1
+                    if depth == 1:
+                        # A field initializer block is not a complete member
+                        # until its semicolon; a method/ctor block can finish.
+                        fresh_member = not block_needs_semicolon
+                        if fresh_member:
+                            member_equal = False
+                    if depth == 0:
+                        if line[col + 1:].strip():
+                            return []
+                        closed = True
+                        break
+                    if depth < 0:
+                        return []
+                elif depth == 1:
+                    if char == ';':
+                        fresh_member = True
+                        member_equal = False
+                    elif not char.isspace():
+                        fresh_member = False
+                        if char == '=':
+                            member_equal = True
+        return found if closed and depth == 0 else []
+
+    _PHP_REF_HEAD = re.compile(
+        r'^[ \t]*function[ \t]+&[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
+        r'[ \t]*(?:\$[A-Za-z_][A-Za-z0-9_]{0,127}'
+        r'(?:[ \t]*,[ \t]*\$[A-Za-z_][A-Za-z0-9_]{0,127}){0,7}[ \t]*)?'
+        r'\)[ \t]*\{'
+    )
+    _PHP_REF_HALT = re.compile(r'(?a)\b__halt_compiler\b', re.IGNORECASE)
+    _PHP_REF_RESERVED = frozenset({
+        'function', 'fn', 'class', 'interface', 'trait', 'enum', 'namespace',
+        'return', 'yield', 'echo', 'print', 'include', 'include_once', 'require',
+        'require_once', 'eval', 'isset', 'empty', 'unset', 'list', 'array',
+        'match', 'new', 'clone', 'throw', 'try', 'finally', 'global', 'static',
+        'public', 'private', 'protected', 'abstract', 'final', 'const',
+        'true', 'false', 'null', 'die', 'exit', 'break', 'continue',
+    })
+
+    @classmethod
+    def _reference_return_php_functions(cls, content: str) -> list[FunctionInfo]:
+        """Closed free-function return-by-reference header, not value binding."""
+        if (len(content) > 65536
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        tag = len(content) - len(content.lstrip(' \t\r\n'))
+        if (not content.startswith('<?php', tag) or tag + 5 >= len(content)
+                or content[tag + 5] not in ' \t\r\n'):
+            return []
+        tail = content[tag + 5:]
+        if any(marker in tail for marker in ('<', '>', '"', "'", '`', '\\', '#')):
+            return []
+        pos = tag + 5
+        while pos < len(content):
+            if content.startswith('//', pos):
+                end = content.find('\n', pos + 2)
+                if end < 0:
+                    break
+                pos = end + 1
+            elif content.startswith('/*', pos):
+                end = content.find('*/', pos + 2)
+                if end < 0:
+                    return []
+                pos = end + 2
+            elif content[pos] == '/':
+                return []
+            else:
+                pos += 1
+        masked = _java_regex_code_mask(content)
+        if masked is None or cls._PHP_REF_HALT.search(masked) is not None:
+            return []
+        masked = masked[:tag] + ' ' * 5 + masked[tag + 5:]
+        braces = parens = brackets = 0
+        found = []
+        for i, raw in enumerate(masked.split('\n'), 1):
+            line = raw.removesuffix('\r')
+            if len(line) > cls._MAX_LINE or '\r' in line:
+                return []
+            if braces == parens == brackets == 0:
+                match = cls._PHP_REF_HEAD.match(line)
+                if (match is not None and match.end() <= 4096
+                        and match.group(1).lower() not in cls._PHP_REF_RESERVED | cls._CONTROL_FLOW_NAMES):
+                    found.append(FunctionInfo(name=match.group(1), line_start=i))
+            for char in line:
+                if char == '{':
+                    braces += 1
+                elif char == '}':
+                    braces -= 1
+                elif char == '(':
+                    parens += 1
+                elif char == ')':
+                    parens -= 1
+                elif char == '[':
+                    brackets += 1
+                elif char == ']':
+                    brackets -= 1
+                if min(braces, parens, brackets) < 0:
+                    return []
+        return found if braces == parens == brackets == 0 else []
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
+        patterns: Sequence[str] = self.PATTERNS
+        if str(_filepath).lower().endswith(".cs"):
+            patterns = (self.PATTERNS[0], self._CS_BRACE_PATTERN)
 
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        if str(_filepath).lower().endswith(".cs"):
+            comment_lines = self._csharp_comment_header_lines(content)
+            if comment_lines is not None:
+                lines = [line.removesuffix("\r") for line in comment_lines]
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_LINE:
                 continue
             matched = False
-            for pattern in self.PATTERNS:
+            for pattern in patterns:
                 match = re.search(pattern, line)
                 if match:
                     name = match.group(1)
@@ -2382,6 +3638,58 @@ class GenericExtractor:
                 functions.append(FunctionInfo(name=name, line_start=i))
                 seen.add(name)
 
+        if str(_filepath).lower().endswith(".cs"):
+            for function in self._tuple_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._escaped_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._expression_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._default_csharp_constructors(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            # Preserve every existing row and its relative order; raw escaped
+            # display names are distinct observations, not canonical aliases.
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".php"):
+            for function in self._reference_return_php_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith((".kt", ".kts")):
+            for function in self._backtick_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._extension_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._generic_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".rs"):
+            for function in self._raw_rust_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".scala"):
+            for function in self._symbolic_scala_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
         return functions
 
 
@@ -2400,14 +3708,132 @@ class RubyExtractor:
 
     _DEF_RE = re.compile(r'^\s*def\s+(?:self\.)?([A-Za-z_]\w*[?!=]?)')
 
+    # Optional operator declarations use a deliberately closed decoded-source
+    # subset. No new Ruby lexer: unsupported literal/data markers refuse the
+    # ENTIRE new route, preserving all legacy named-method observations.
+    _OPERATOR_DEF_RE = re.compile(
+        r"^[ \t]*def[ \t]+(?:self\.)?"
+        r"(\[\]=|<=>|===|\*\*|<<|>>|<=|>=|==|!=|=~|!~|\+@|-@|\[\]|[+\-*/%&|^~!<>`])"
+        r"(?=$|[ \t(;#])"
+    )
+    _OPERATOR_SOURCE_CAP = 65536
+    _OPERATOR_LINE_CAP = 16384
+    _OPERATOR_COUNT_CAP = 256
+
+    @classmethod
+    def _operator_methods(cls, content: str) -> list[FunctionInfo] | None:
+        if len(content) > cls._OPERATOR_SOURCE_CAP:
+            return None
+        found: list[FunctionInfo] = []
+        for i, raw in enumerate(content.split("\n"), 1):
+            line = raw.removesuffix("\r")
+            if len(line) > cls._OPERATOR_LINE_CAP or "\r" in line:
+                return None
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if line.lstrip().startswith(("=begin", "=end", "__END__")):
+                return None
+            match = cls._OPERATOR_DEF_RE.match(line)
+            # Exempt only a complete admitted operator-name token, never its
+            # parameters/body/tail. A heredoc default still contains its <<.
+            checked = (line[:match.start(1)] + " " * len(match.group(1)) + line[match.end(1):]
+                       if match is not None else line)
+            if any(marker in checked for marker in ("'", '"', "`", "/", "%", "<<", "\\")):
+                return None
+            if match is not None:
+                if len(found) >= cls._OPERATOR_COUNT_CAP:
+                    return None
+                name = match.group(1)
+                found.append(FunctionInfo(name=name, line_start=i, signature=f"def {name}"))
+        return found
+
+    _LITERAL_HEREDOC_OPEN = re.compile(
+        r"^[ \t]*([a-z_][A-Za-z0-9_]{0,127})[ \t]*=[ \t]*"
+        r"<<'([A-Za-z_][A-Za-z0-9_]{0,63})'[ \t]*(?:#.*)?$"
+    )
+    _HEREDOC_RESERVED = frozenset({
+        "alias", "and", "begin", "break", "case", "class", "def", "defined",
+        "do", "else", "elsif", "end", "ensure", "false", "for", "if", "in",
+        "module", "next", "nil", "not", "or", "redo", "rescue", "retry",
+        "return", "self", "super", "then", "true", "undef", "unless",
+        "until", "when", "while", "yield",
+    })
+
+    @classmethod
+    def _literal_heredoc_header_lines(cls, content: str) -> list[str] | None:
+        """Blank one proved single-quoted heredoc, or preserve all legacy text.
+
+        Only a standalone local assignment and exact column-zero terminator
+        are admitted. Outside that literal, unsupported lexical markers
+        decline the whole filter. No interpolation or general Ruby lexer.
+        """
+        if (len(content) > cls._OPERATOR_SOURCE_CAP
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return None
+        lines = content.split('\n')
+        masked = list(lines)
+        seen = False
+        at = 0
+        while at < len(lines):
+            raw = lines[at]
+            line = raw.removesuffix('\r')
+            if len(line) > cls._OPERATOR_LINE_CAP or '\r' in line:
+                return None
+            opener = cls._LITERAL_HEREDOC_OPEN.match(line)
+            if opener is not None:
+                if seen or opener.group(1) in cls._HEREDOC_RESERVED:
+                    return None
+                seen = True
+                label = opener.group(2)
+                at += 1
+                while at < len(lines):
+                    body = lines[at].removesuffix('\r')
+                    if len(body) > cls._OPERATOR_LINE_CAP or '\r' in body:
+                        return None
+                    masked[at] = ''
+                    if body == label:
+                        break
+                    at += 1
+                if at == len(lines):
+                    return None
+            else:
+                # With no admitted literal opener, '#' is a code comment;
+                # all other quote/regex/percent/heredoc contexts are unknown.
+                code = line.split('#', 1)[0]
+                if (code.lstrip(' \t').startswith(('=begin', '=end', '__END__'))
+                        or any(marker in code for marker in ("'", '"', '`', '/', '%', '<<', '\\'))):
+                    return None
+            at += 1
+        return masked if seen else None
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
         seen: set = set()
-        for i, line in enumerate(content.split('\n'), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        lines = content.split('\n')
+        if len(content) <= self._OPERATOR_SOURCE_CAP:
+            # Only the first exact physical column-zero marker is considered.
+            # Existing closed admission proves it is not inside a literal/doc
+            # context; an unknown prefix retains the entire legacy input.
+            for offset, raw in enumerate(lines):
+                if raw.removesuffix("\r") != "__END__":
+                    continue
+                prefix = "\n".join(lines[:offset])
+                if self._operator_methods(prefix) is not None:
+                    content = prefix
+                    lines = lines[:offset]
+                break
+        header_lines = self._literal_heredoc_header_lines(content)
+        for i, line in enumerate(lines if header_lines is None else header_lines, 1):  # unchanged physical LF rows
             if line.lstrip().startswith('#'):
                 continue
             m = self._DEF_RE.match(line)
             if not m:
+                continue
+            # A receiver prefix is not a method identity. Check the unmatched
+            # suffix after the greedy legacy match (no regex backtracking into
+            # a shorter name); dynamic/qualified receivers stay unsupported.
+            tail = line[m.end():].lstrip(" \t")
+            if tail.startswith((".", "::")):
                 continue
             name = m.group(1)
             if name in seen:
@@ -2418,6 +3844,11 @@ class RubyExtractor:
                 signature=f"def {name}",
             ))
             seen.add(name)
+        for function in self._operator_methods(content) or ():
+            if function.name not in seen:
+                functions.append(function)
+                seen.add(function.name)
+        functions.sort(key=lambda function: function.line_start)
         return functions
 
 
@@ -2549,7 +3980,7 @@ class TreeSitterExtractor:
     # Node types that represent functions/methods per language
     _FUNC_TYPES: ClassVar[dict[str, tuple]] = {
         "python": ("function_definition",),
-        "java": ("method_declaration", "constructor_declaration"),
+        "java": ("method_declaration", "constructor_declaration", "compact_constructor_declaration"),
         "javascript": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
         "typescript": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
         "tsx": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
@@ -2592,7 +4023,7 @@ class TreeSitterExtractor:
     _CLASS_TYPES: ClassVar[dict[str, tuple]] = {
         "python": ("class_definition",),
         "java": ("class_declaration", "interface_declaration",
-                 "enum_declaration"),
+                 "enum_declaration", "record_declaration"),
         "javascript": ("class_declaration",),
         "typescript": ("class_declaration", "abstract_class_declaration"),
         "tsx": ("class_declaration", "abstract_class_declaration"),
@@ -2674,8 +4105,21 @@ class TreeSitterExtractor:
             symbols = analyse_symbols(content, self.language, _tree)
             self._symbol_definitions = {d["start_byte"]: d for d in symbols["definitions"]}
         functions: list[FunctionInfo] = []
-        self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
-                   raise_on_error=raise_on_error)
+        if self.language == "java":
+            # Local proof for this invocation only. A raw Unicode-prelex escape
+            # may change lexical owners despite a clean native CST. Outside the
+            # bounded faithful view retain legacy access metadata, never infer it.
+            java_interface_visibility = (
+                len(content) <= 64 * 1024 and not _tree.root_node.has_error
+                and "\\u" not in content)
+            # This exact tree/walk owns eligibility, including on reentry.
+            compact_records = self._index_java_compact_records(_tree.root_node)
+            self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
+                       raise_on_error=raise_on_error, java_compact_records=compact_records,
+                       java_interface_visibility=java_interface_visibility)
+        else:
+            self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
+                       raise_on_error=raise_on_error)
         if self.language == "php" and self._php_recovered:
             # Resolve the spans the lone-token recovery deferred and
             # clamp parsed spans that error-recovery inflated over a
@@ -2858,7 +4302,9 @@ class TreeSitterExtractor:
         return out
 
     def _walk(self, node, functions: list[FunctionInfo], class_name: str | None,
-              class_attributes: Sequence[str] = (), *, raise_on_error: bool = False) -> None:
+              class_attributes: Sequence[str] = (), *, raise_on_error: bool = False,
+              java_compact_records: dict | None = None,
+              java_interface_visibility: bool = False) -> None:
         # Iterative (explicit stack), not recursive: real source parses
         # deeply enough to blow Python's recursion limit (openssl's
         # s3_lib.c reaches ~1000 levels), and the resulting
@@ -2944,7 +4390,7 @@ class TreeSitterExtractor:
                     if prop_name is not None:
                         direction = accessor_types[child.type] or next(
                             (c.type for c in child.children if c.type in ("get", "set", "init", "add", "remove")), "access")
-                        owner = _declaration_scope(child)
+                        owner: str | None = _declaration_scope(child)
                         name: str | None; name = f"{prop_name.text.decode()}.{direction}"
                         functions.append(FunctionInfo(
                             name=f"{owner}::{name}" if owner else name,
@@ -2960,6 +4406,44 @@ class TreeSitterExtractor:
                 # @Entity / @Component …) attached as preceding siblings.
                 cattrs = self._ts_decorators(child) + self._class_annotations(child)
                 _descend(child, cname, cattrs)
+            elif self.language == "javascript" and child.type == "class":
+                # Match the call producer's existing synthetic const-bound class
+                # identity. Other class expressions are opaque owner boundaries.
+                owner = None
+                declarator = child.parent
+                declaration = declarator.parent if declarator is not None else None
+                root = declaration.parent if declaration is not None else None
+                if (declarator is not None and declarator.type == "variable_declarator"
+                        and declaration is not None and declaration.type == "lexical_declaration"
+                        and root is not None and root.type == "program"
+                        and root.end_byte <= 64 * 1024 and not root.has_error
+                            and root.text.isascii() and b"\\u" not in root.text
+                        and any(c.type == "const" for c in declaration.children)
+                        and declarator.child_by_field_name("value") == child):
+                    target = declarator.child_by_field_name("name")
+                    if (target is not None and target.type == "identifier"
+                            and target.text.isascii() and b"\\" not in target.text):
+                        owner = target.text.decode()
+                for member in reversed(child.children):
+                    if member.type == "class_body":
+                        for body_member in reversed(member.children):
+                            member_owner = owner if body_member.type == "method_definition" else None
+                            stack.append((body_member, member_owner, (), member.type, None))
+                    else:
+                        stack.append((member, class_name, class_attributes, child.type, None))
+            elif (self.language in ("javascript", "typescript", "tsx")
+                  and child.type == "object"):
+                # Object-literal members are not members of an enclosing named
+                # class. Keep their existing units, but not that class's owner
+                # or stereotypes; a nested named class establishes its own.
+                _descend(child, None, ())
+            elif (self.language == "java" and child.type == "class_body"
+                  and parent_type in ("object_creation_expression", "enum_constant")):
+                # Anonymous bodies have an actual class owner, but no named
+                # source identity we can represent. Do not borrow the enclosing
+                # named class or its stereotypes; header/argument frames retain
+                # their original context and named nested classes restore theirs.
+                _descend(child, None, ())
             elif child.type == "public_field_definition":
                 # TS class property holding an arrow / function expression —
                 # ``handler = (x) => {...}`` (Angular/NestJS/event handlers).
@@ -2990,6 +4474,15 @@ class TreeSitterExtractor:
             elif child.type == "variable_declarator":
                 # JS/TS: const bar = () => {} or const bar = function() {}
                 arrow = self._find_child(child, ("arrow_function", "function"))
+                if arrow is None and self.language == "javascript":
+                    # Native JS names this documented assigned form differently.
+                    value = child.child_by_field_name("value")
+                    binding = child.child_by_field_name("name")
+                    if (value is not None and value.type == "function_expression"
+                            and not value.has_error and not value.is_missing
+                            and binding is not None and binding.type == "identifier"
+                            and not binding.has_error and not binding.is_missing):
+                        arrow = value
                 if arrow:
                     name = self._get_name(child)  # Name from the variable
                     if name:
@@ -3025,7 +4518,12 @@ class TreeSitterExtractor:
                     child = self._find_child(parent, self.func_types) or child
 
                 try:
-                    fi = self._extract_function(child, class_name, attrs, class_attributes)
+                    if self.language == "java":
+                        fi = self._extract_function(child, class_name, attrs, class_attributes,
+                                                    java_compact_records=java_compact_records,
+                                                    java_interface_visibility=java_interface_visibility)
+                    else:
+                        fi = self._extract_function(child, class_name, attrs, class_attributes)
                     if fi:
                         if self.language == "go":
                             from core.inventory._go_names import go_definition_id
@@ -3047,7 +4545,15 @@ class TreeSitterExtractor:
                     logger.debug("tree-sitter: failed to extract function at line %d: %s", child.start_point[0]+1, e)
                     if raise_on_error:
                         raise
-                _descend(child, class_name, class_attributes)
+                if (self.language == "javascript" and child.type == "method_definition"
+                        and child.parent is not None and child.parent.type == "class_body"
+                        and child.parent.parent is not None
+                        and child.parent.parent.type == "class"):
+                    # Only the actual direct method receives the new owner;
+                    # nested function units are not additional class methods.
+                    _descend(child, None, ())
+                else:
+                    _descend(child, class_name, class_attributes)
             elif child.type == "decorated_definition":
                 # Python: walk into decorated definitions
                 _descend(child, class_name, class_attributes)
@@ -3433,9 +4939,39 @@ class TreeSitterExtractor:
                     (c, inner_end) for c in reversed(child.children)
                 )
 
+    @staticmethod
+    def _index_java_compact_records(root) -> dict:
+        """Admit one compact body per record before sharing header metadata.
+
+        Duplicate compact bodies are invalid Java even when the syntax tree
+        is clean. Reject their owner rather than amplify one M-component
+        header into K copies of metadata. Each tree edge is visited once;
+        direct record-body children receive one additional bounded scan.
+        """
+        owners = {}
+        pending = [root]
+        while pending:
+            node = pending.pop()
+            if node.type == "record_declaration":
+                body = node.child_by_field_name("body")
+                selected = None
+                if body is not None and body.type == "class_body":
+                    for child in body.named_children:
+                        if child.type == "compact_constructor_declaration":
+                            if selected is not None:
+                                selected = None
+                                break
+                            selected = child
+                    if selected is not None:
+                        owners[selected.id] = node
+            pending.extend(node.children)
+        return owners
+
     def _extract_function(self, node: "Node", class_name: str | None,
                           attrs: list[str],
-                          class_attributes: Sequence[str] = ()) -> FunctionInfo | None:
+                          class_attributes: Sequence[str] = (), *,
+                          java_compact_records: dict | None = None,
+                          java_interface_visibility: bool = False) -> FunctionInfo | None:
         name = self._get_name(node)
         if not name:
             return None
@@ -3465,7 +5001,12 @@ class TreeSitterExtractor:
         if self.language in ("c", "cpp") and name in CExtractor.RESERVED_WORDS:
             return None
 
-        visibility, class_name = self._extract_visibility(node, name, class_name, attrs)
+        if self.language == "java":
+            visibility, class_name = self._extract_visibility(
+                node, name, class_name, attrs,
+                java_interface_visibility=java_interface_visibility)
+        else:
+            visibility, class_name = self._extract_visibility(node, name, class_name, attrs)
         # C++ out-of-line definitions (``Scanner::parseBody(...)`` in a
         # .cpp, ``inline T Reader::getElement(...)`` in a header) sit at
         # translation-unit level, so the enclosing-class walk never sets
@@ -3478,11 +5019,46 @@ class TreeSitterExtractor:
         # → ``Reader``).
         if class_name is None and self.language in ("c", "cpp"):
             class_name = self._cpp_scope_qualifier(node)
-        parameters = self._extract_parameters(node)
+        compact_record = self.language == "java" and node.type == "compact_constructor_declaration"
+        if compact_record:
+            owner = java_compact_records.get(node.id) if java_compact_records is not None else None
+            if owner is None:
+                return None
+            body = node.parent
+            header = owner.child_by_field_name("parameters") if owner is not None else None
+            if (node.has_error or body is None or body.type != "class_body"
+                    or owner is None or owner.type != "record_declaration"
+                    or owner.child_by_field_name("body") != body
+                    or self._get_name(owner) != name or header is None or header.has_error):
+                return None
+            # Admit only complete ordinary component names. The general
+            # parameter parser has legacy skip/sentinel rules for other shapes;
+            # those must not turn a record header into false canonical arity.
+            component_names = []
+            for component in header.named_children:
+                if component.type in ("line_comment", "block_comment"):
+                    continue
+                if component.type != "formal_parameter" or component.has_error:
+                    return None
+                identifier = component.child_by_field_name("name")
+                if (identifier is None or identifier.type != "identifier"
+                        or identifier.is_missing):
+                    return None
+                component_names.append(identifier.text.decode())
+            parameters = self._extract_parameters(owner)
+            if [parameter_name for parameter_name, _type in parameters] != component_names:
+                return None
+            class_name = name
+        else:
+            parameters = self._extract_parameters(node)
         return_type = self._extract_return_type(node)
 
-        param_strs = [f"{n}: {t}" if t else n for n, t in parameters]
-        sig = f"{name}({', '.join(param_strs)})"
+        if compact_record:
+            # Semantic parameters belong in metadata, not a fabricated header.
+            sig = name
+        else:
+            param_strs = [f"{n}: {t}" if t else n for n, t in parameters]
+            sig = f"{name}({', '.join(param_strs)})"
         if return_type:
             sig += f" -> {return_type}"
 
@@ -3564,13 +5140,17 @@ class TreeSitterExtractor:
         container-managed / serialised class are reachable)."""
         if self.language not in ("javascript", "typescript", "tsx"):
             return None
+        name_node = node.child_by_field_name("name")
+        if name_node is not None and name_node.type == "private_property_identifier":
+            return "private"
         for child in node.children:
             if child.type == "accessibility_modifier":
                 return child.text.decode().strip()
         return "public"
 
     def _extract_visibility(self, node, name: str, class_name: str | None,
-                            attrs: list[str]) -> tuple[str | None, str | None]:
+                            attrs: list[str], *, java_interface_visibility: bool = False,
+                            ) -> tuple[str | None, str | None]:
         """Extract visibility and update class_name. Returns (visibility, class_name)."""
         visibility = None
 
@@ -3622,6 +5202,20 @@ class TreeSitterExtractor:
                         elif text == "static":
                             visibility = (visibility or "") + " static"
                             visibility = visibility.strip()
+
+        # Only an actual direct interface method receives the implicit public
+        # default. Explicit access stays untouched, and a nested/anonymous/class
+        # member cannot borrow its enclosing interface's method visibility.
+        if (self.language == "java" and node.type == "method_declaration"
+                and visibility in (None, "static")
+                and java_interface_visibility and not node.has_error):
+            body = node.parent
+            owner = body.parent if body is not None else None
+            if (body is not None and body.type == "interface_body"
+                    and owner is not None and owner.type == "interface_declaration"
+                    and not owner.has_error
+                    and owner.child_by_field_name("body") == body):
+                visibility = "public static" if visibility == "static" else "public"
 
         # C/C++: storage class specifier. Linkage is the entry signal:
         # `static` = internal linkage (not externally callable). It is
@@ -3690,7 +5284,40 @@ class TreeSitterExtractor:
 
         return visibility, class_name
 
+    @staticmethod
+    def _plain_quoted_method_name(node) -> str | None:
+        name = node.child_by_field_name("name")
+        if (name is None or name.type != "string" or name.has_error
+                or name.is_missing or len(name.text) > 258):
+            return None
+        pieces = name.named_children
+        raw = name.text
+        if (len(pieces) != 1 or pieces[0].type != "string_fragment"
+                or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]
+                or raw[1:-1] != pieces[0].text):
+            return None
+        value = raw[1:-1]
+        if (not value or value[0] not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$"
+                or any(c not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789" for c in value)):
+            return None
+        return value.decode("ascii")
+
     def _get_name(self, node) -> str | None:
+        if self.language == "javascript" and node.type == "method_definition":
+            quoted = self._plain_quoted_method_name(node)
+            if quoted is not None:
+                return quoted
+        if self.language == "javascript" and node.type == "arrow_function":
+            # Assigned arrows are named by their declarator route. An arrow
+            # itself has no declaration name; parameters/body are not names.
+            return None
+        if self.language == "ruby" and node.type == "singleton_method":
+            # Keep only the existing name kinds, from their actual native slot.
+            name = node.child_by_field_name("name")
+            if (name is not None and name.type in ("identifier", "operator")
+                    and not name.has_error and not name.is_missing):
+                return name.text.decode()
+            return None
         # Lua: function_declaration names can be identifier,
         # dot_index_expression (M.foo), or method_index_expression (C:m).
         if self.language == "lua" and node.type == "function_declaration":
@@ -3915,17 +5542,89 @@ class TreeSitterExtractor:
         return None
 
     def _extract_parameters(self, node) -> list[tuple[str, str | None]]:
-        params = []
+        params: list[tuple[str, str | None]] = []
         for child in node.children:
             if child.type in ("parameters", "formal_parameters", "parameter_list"):
                 for param in child.children:
                     name, ptype = self._parse_param(param)
-                    if name and name not in ("(", ")", ",", "self", "this"):
+                    if (self.language == "go" and param.type == "parameter_declaration"
+                            and not param.has_error and not param.is_missing):
+                        # One Go declaration may bind several ordered names to
+                        # the same type. Preserve the existing self-name policy.
+                        grouped_names = [part.text.decode() for part in param.children
+                                         if part.type == "identifier"]
+                        if len(grouped_names) > 1:
+                            params.extend((group_name, ptype) for group_name in grouped_names
+                                          if group_name != "self")
+                            continue
+                    if (self.language == "java" and child.type == "formal_parameters"
+                            and child.has_error):
+                        # Recovered header fragments cannot prove a truncated
+                        # scalar type when declarator dimensions were lost.
+                        ptype = None
+                    if (name and name not in ("(", ")", ",", "this")
+                            and (name != "self" or self.language == "java")):
                         params.append((name, ptype))
             # C/C++: params are inside function_declarator → parameter_list
             if child.type == "function_declarator":
                 params.extend(self._extract_parameters(child))
         return params
+
+    @staticmethod
+    def _java_dimension_text(node) -> str | None:
+        if node is None:
+            return ""
+        if node.type != "dimensions" or node.has_error or node.is_missing:
+            return None
+        kinds = [child.type for child in node.children
+                 if child.type not in ("line_comment", "block_comment")]
+        if any(kind not in ("[", "]", "annotation", "marker_annotation") for kind in kinds):
+            return None
+        brackets = [kind for kind in kinds if kind in ("[", "]")]
+        if (not brackets or len(brackets) % 2
+                or any(kind != ("[" if at % 2 == 0 else "]")
+                       for at, kind in enumerate(brackets))):
+            return None
+        if any(kind in ("annotation", "marker_annotation") for kind in kinds):
+            # Keep annotation spelling, including any bracket-like string data.
+            return " " + node.text.decode().strip()
+        return "[]" * (len(brackets) // 2)
+
+    def _java_array_declarator_type(self, node) -> str | None:
+        """Complete only Java array types from real type/declarator dimensions."""
+        if node.has_error or node.is_missing:
+            return None
+        current = node.child_by_field_name("type")
+        postfix = node.child_by_field_name("dimensions")
+        suffixes = []
+        annotated_prefix = False
+        while current is not None and current.type == "array_type":
+            if current.has_error or current.is_missing:
+                return None
+            dimensions = current.child_by_field_name("dimensions")
+            element = current.child_by_field_name("element")
+            rendered = self._java_dimension_text(dimensions)
+            if dimensions is None or element is None or rendered is None:
+                return None
+            annotated_prefix |= any(child.type in ("annotation", "marker_annotation")
+                                    for child in dimensions.children)
+            suffixes.append(rendered)
+            current = element
+        if current is None or current.has_error or current.is_missing:
+            return None
+        rendered_postfix = self._java_dimension_text(postfix)
+        if rendered_postfix is None:
+            return None
+        if postfix is not None:
+            # Joining annotated dimensions across the type/declarator split
+            # requires dimension-order semantics this inventory does not model.
+            annotated_postfix = any(child.type in ("annotation", "marker_annotation")
+                                    for child in postfix.children)
+            if ((suffixes and (annotated_prefix or annotated_postfix))
+                    or current.type == "annotated_type"):
+                return None
+        base = current.text.decode()
+        return base + "".join(reversed(suffixes)) + rendered_postfix if base else None
 
     def _parse_param(self, node) -> tuple[str | None, str | None]:
         """Extract (name, type) from a parameter node."""
@@ -3953,6 +5652,11 @@ class TreeSitterExtractor:
             if len(parts) >= 2:
                 name = parts[-1].lstrip("*")
                 ptype = " ".join(parts[:-1]).replace("  ", " ")
+        if self.language == "java" and node.type == "formal_parameter":
+            declared = node.child_by_field_name("type")
+            if ((declared is not None and declared.type == "array_type")
+                    or node.child_by_field_name("dimensions") is not None):
+                ptype = self._java_array_declarator_type(node)
         # Anonymous parameter (e.g. C `void *` with no identifier,
         # `int(*)(void)` function-pointer typedef, or a forward-
         # declared function whose param has only a type). Pre-fix
@@ -3977,6 +5681,11 @@ class TreeSitterExtractor:
         return name, ptype
 
     def _extract_return_type(self, node) -> str | None:
+        if self.language == "java" and node.type == "method_declaration":
+            declared = node.child_by_field_name("type")
+            if ((declared is not None and declared.type == "array_type")
+                    or node.child_by_field_name("dimensions") is not None):
+                return self._java_array_declarator_type(node)
         # Grammar-stamped fields first — they cover the shapes a
         # positional child walk misses (Java/C# generics, C/C++
         # pointer and reference returns): java stamps `type`, c/c++
@@ -4244,7 +5953,7 @@ def extract_items(filepath: str, language: str, content: str,
             quality["failed_phases"].append("globals")
             logger.debug("tree-sitter globals extraction failed for %s", filepath, exc_info=True)
         try:
-            items.extend(_extract_top_level_ts(tree.root_node, language))
+            items.extend(_extract_top_level_ts(tree.root_node, language, _content=content))
             items.extend(_extract_initializers_ts(tree.root_node, language))
         except Exception:
             quality["failed_phases"].append("top_level")
@@ -4363,12 +6072,17 @@ _CALL_NODE_TYPES = ("call", "call_expression")
 _ASSIGN_NODE_TYPES = ("assignment", "assignment_expression", "augmented_assignment")
 
 
-def _ts_contains_call(node, depth: int = 0) -> bool:
+def _ts_contains_call(node, depth: int = 0, *, _language: str | None = None) -> bool:
     stack = [node]
     while stack:
         current = stack.pop()
         if current.type in ("function_definition", "function_declaration", "function_item",
-                            "method", "singleton_method", "method_definition", "lambda", "arrow_function"):
+                            "method", "singleton_method", "method_definition", "arrow_function"):
+            continue
+        # Native Python candidates remain conservative until the exact-source
+        # AST admission below separates eager lambda defaults from deferred
+        # bodies. Other languages and the legacy helper default stay unchanged.
+        if current.type == "lambda" and _language != "python":
             continue
         if current.type in _CALL_NODE_TYPES or current.type in ("function_call", "method_invocation", "invocation_expression"):
             return True
@@ -4376,7 +6090,13 @@ def _ts_contains_call(node, depth: int = 0) -> bool:
     return False
 
 
-def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
+# Extra AST admission is optional: cap duplicate parsing work on large native
+# files; over-cap sources retain the legacy native candidate classification.
+_PYTHON_TOP_LEVEL_AST_MAX_BYTES = 256 * 1024
+
+
+def _extract_top_level_ts(root_node, language: str, *,
+                          _content: str | None = None) -> list[CodeItem]:
     """Module-scope executable statements (run at import) as ``top_level`` items
     — a root-level ``expression_statement`` containing a call but not an
     assignment (assignments are globals). Captures the security-relevant case
@@ -4384,6 +6104,50 @@ def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
     unit instead of anonymous interstitial. Script-like languages only."""
     if language not in _TOP_LEVEL_LANGS:
         return []
+    python_expr_decisions: dict[tuple[int, int], list[bool]] | None = None
+    if (language == "python" and type(_content) is str
+            and len(_content) <= _PYTHON_TOP_LEVEL_AST_MAX_BYTES):
+        try:
+            encoded = _content.encode("utf-8")
+            if (len(encoded) <= _PYTHON_TOP_LEVEL_AST_MAX_BYTES
+                    and root_node.type == "module" and not root_node.has_error
+                    and root_node.text == encoded
+                    and b"\r" not in encoded.replace(b"\r\n", b"")):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    parsed = ast.parse(_content)
+                # AST columns count UTF8 bytes. LF offsets retain original
+                # CRLF bytes; bare CR line models remain unsupported here.
+                raw_lines = encoded.split(b"\n")
+                starts = [0]
+                for raw_line in raw_lines[:-1]:
+                    starts.append(starts[-1] + len(raw_line) + 1)
+                python_expr_decisions = {}
+                admission = PythonExtractor()
+                for expression in parsed.body:
+                    if not isinstance(expression, ast.Expr):
+                        continue
+                    row = expression.lineno
+                    end_row = expression.end_lineno
+                    col = expression.col_offset
+                    end_col = expression.end_col_offset
+                    if (type(row) is not int or type(end_row) is not int
+                            or type(col) is not int or type(end_col) is not int
+                            or not 1 <= row <= end_row <= len(raw_lines)
+                            or not 0 <= col <= len(raw_lines[row - 1].removesuffix(b"\r"))
+                            or not 0 <= end_col <= len(raw_lines[end_row - 1].removesuffix(b"\r"))):
+                        continue
+                    span = (starts[row - 1] + col, starts[end_row - 1] + end_col)
+                    if not 0 <= span[0] < span[1] <= len(encoded):
+                        continue
+                    # Reuse the original admission rule on this genuine parsed
+                    # expression; the Module wrapper adds no source evidence.
+                    accepted = bool(admission._top_level_items(
+                        ast.Module(body=[expression], type_ignores=[])))
+                    python_expr_decisions.setdefault(span, []).append(accepted)
+        except (SyntaxError, ValueError, RecursionError, UnicodeError):
+            # Missing AST support cannot prove a native candidate deferred.
+            python_expr_decisions = None
     out: list[CodeItem] = []
     for child in root_node.children:
         runtime_container = language == "python" and child.type in ("class_definition", "decorated_definition") or (
@@ -4394,7 +6158,13 @@ def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
             continue
         if any(c.type in _ASSIGN_NODE_TYPES for c in child.children):
             continue
-        if _ts_contains_call(child):
+        if _ts_contains_call(child, _language=language):
+            decisions = (python_expr_decisions.get((child.start_byte, child.end_byte), [])
+                         if python_expr_decisions is not None else [])
+            # Only one exact source-span decision can refuse this candidate.
+            # Unmatched or ambiguous geometry retains legacy native behavior.
+            if len(decisions) == 1 and decisions[0] is False:
+                continue
             out.append(CodeItem(
                 name=f"top_level:{child.start_point[0] + 1}",
                 kind=KIND_TOP_LEVEL,

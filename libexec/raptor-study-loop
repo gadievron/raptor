@@ -462,7 +462,7 @@ def _overview_from_directory(
         from packages.llm_analysis import get_client
         if model:
             from core.llm.client import LLMClient
-            client = LLMClient(pinned_model=model)
+            client: LLMClient | None = LLMClient(pinned_model=model)
         else:
             client = get_client()
         _ensure_llm_dispatcher(client, "raptor-study-loop",
@@ -656,7 +656,7 @@ def _synthesise_overview(
         from packages.llm_analysis import get_client
         if model:
             from core.llm.client import LLMClient
-            client = LLMClient(pinned_model=model)
+            client: LLMClient | None = LLMClient(pinned_model=model)
         else:
             client = get_client()
         _ensure_llm_dispatcher(client, "raptor-study-loop",

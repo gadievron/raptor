@@ -178,7 +178,7 @@ def _build_weakness_chain_prompt(
     Returns ``(user, system)``."""
     from core.security.prompt_envelope import TaintedString, UntrustedBlock
 
-    from ._util import envelope_prompt
+    from ._util import _envelope_prompt
 
     rr_a = a.review_result or {}
     rr_b = b.review_result or {}
@@ -217,7 +217,7 @@ def _build_weakness_chain_prompt(
             trust="untrusted",
         ),
     }
-    return envelope_prompt(
+    return _envelope_prompt(
         _WEAKNESS_CHAIN_SYSTEM, blocks, slots, model_id=model_id,
     )
 

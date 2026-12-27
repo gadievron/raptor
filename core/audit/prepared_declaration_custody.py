@@ -37,7 +37,7 @@ def _positive(value):
     return type(value) is int and value > 0
 
 
-def capture_declaration(raw: bytes, *, declared_build_association: str,
+def _capture_declaration(raw: bytes, *, declared_build_association: str,
                         max_database_bytes: int, max_entries: int,
                         max_entry_bytes: int, max_depth: int) -> DeclarationCapture:
     """Own immutable whole bytes and exact top-level object intervals.
@@ -169,7 +169,7 @@ class DeclarationOwner:
             self._open()
             if len(self._captures) >= self._max_captures:
                 raise CandidateUnavailable("capture_retention_exhausted")
-            capture = capture_declaration(raw, **budgets)
+            capture = _capture_declaration(raw, **budgets)
             try:
                 charge = len(raw) + len(capture.declared_build_association.encode("utf-8"))
             except UnicodeError as exc:

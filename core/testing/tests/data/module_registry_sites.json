@@ -65,28 +65,6 @@
       ]
     },
     {
-      "file": ".github/tests/test_cargo_notice_inventory.py",
-      "bindings": [
-        [
-          "DEBIAN_SPEC.name",
-          "debian"
-        ],
-        [
-          "SPEC.name",
-          "tool"
-        ]
-      ]
-    },
-    {
-      "file": ".github/tests/test_debian_cargo_notices.py",
-      "bindings": [
-        [
-          "SPEC.name",
-          "tool"
-        ]
-      ]
-    },
-    {
       "file": ".github/tests/test_report_sbom_licenses.py",
       "bindings": [
         [
@@ -97,6 +75,28 @@
     }
   ],
   "scoped_imports": [
+    {
+      "file": ".github/tests/test_cargo_notice_inventory.py",
+      "bindings": [
+        [
+          "debian_cargo_notices",
+          "debian"
+        ],
+        [
+          "cargo_notice_inventory",
+          "tool"
+        ]
+      ]
+    },
+    {
+      "file": ".github/tests/test_debian_cargo_notices.py",
+      "bindings": [
+        [
+          "debian_cargo_notices",
+          "tool"
+        ]
+      ]
+    },
     {
       "file": ".github/scripts/tests/test_ci_publish_scope.py",
       "bindings": [

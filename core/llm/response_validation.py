@@ -837,7 +837,7 @@ def validate_structured_response(
     )
 
 
-def quality_retry_prompt(original_prompt: str, incomplete: list[str],
+def _quality_retry_prompt(original_prompt: str, incomplete: list[str],
                          coerced: list[str]) -> str:
     """Build a retry prompt that tells the LLM which fields need fixing."""
     problems = []
@@ -891,7 +891,7 @@ def attempt_quality_retry(
     if not validated.incomplete and not validated.coerced:
         return validated
 
-    retry_prompt = quality_retry_prompt(
+    retry_prompt = _quality_retry_prompt(
         prompt, validated.incomplete, validated.coerced,
     )
 

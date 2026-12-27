@@ -645,9 +645,6 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
 
     quiet_noisy_loggers()
 
-    from core.audit.llm_review import make_review_fn
-    from core.audit.orchestrator import run_orchestrator
-
     selected_binary_backend = validate_native_binary_selection(
         opts.target_path, opts.binary_native_backend_path,
         review_passes=opts.review_passes, models=opts.models,
@@ -664,6 +661,19 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
                 or type(persisted.get('target_path')) is not str
                 or Path(persisted['target_path']).resolve() != Path(opts.target_path).resolve()):
             raise ValueError('native binary persisted selection unavailable')
+
+    if selected_binary_backend is not None:
+        from packages.ghidra.binary_pipeline import original_native_inventory_operation
+        with original_native_inventory_operation(
+                opts, backend_path=selected_binary_backend) as operation:
+            return _run_audit_pipeline_selected(opts, selected_binary_backend, operation)
+    return _run_audit_pipeline_selected(opts, selected_binary_backend, None)
+
+
+def _run_audit_pipeline_selected(opts, selected_binary_backend, native_operation):
+    """Continue one validated operation; its producer remains lazy."""
+    from core.audit.llm_review import make_review_fn
+    from core.audit.orchestrator import run_orchestrator
 
     _maybe_auto_siblings(opts)
 
@@ -721,9 +731,9 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
                 or config._knowledge_checkpoint_policy != 'bc63-core-v1'
                 or config.review_passes != 1 or config.review_fns_by_model):
             raise ValueError('native binary ordinary policy unavailable')
-        from packages.ghidra.binary_pipeline import run_native_binary_audit
-        result=run_native_binary_audit(config, review_fn,
-            backend_path=selected_binary_backend, on_progress=opts.on_progress)
+        from packages.ghidra.binary_pipeline import _run_native_binary_audit_in_operation
+        result=_run_native_binary_audit_in_operation(
+            config, review_fn, native_operation, on_progress=opts.on_progress)
         result.processing_limitations.append(
             'native_binary_initial_only: initial assessment and guarded final report only; '
             'refinement, clean-check, deepen, auxiliary generations, Full and panel unsupported')

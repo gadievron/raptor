@@ -177,7 +177,7 @@ def _lexical_decision(fx: _Fixture, _path: str) -> bool:
     return False
 
 
-def build_baseline_records() -> list[ParityRecord]:
+def _build_baseline_records() -> list[ParityRecord]:
     """Compute a :class:`ParityRecord` for each labelled fixture."""
     records: list[ParityRecord] = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -209,7 +209,7 @@ def build_baseline_records() -> list[ParityRecord]:
 
 
 def build_baseline_summary() -> ParitySummary:
-    return aggregate_parity(build_baseline_records())
+    return aggregate_parity(_build_baseline_records())
 
 
 def render_baseline_report(
@@ -230,7 +230,6 @@ def render_baseline_report(
 
 
 __all__ = [
-    "build_baseline_records",
     "build_baseline_summary",
     "render_baseline_report",
 ]

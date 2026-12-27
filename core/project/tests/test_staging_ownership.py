@@ -74,7 +74,7 @@ def artifact(request, tmp_path, monkeypatch, archive):
             return result
 
         monkeypatch.setattr(report, "_write_findings_directory", build)
-        invoke = lambda: report.export_findings_directory([], output)
+        invoke = lambda: report._export_findings_directory([], output)
     return request.param, state, invoke, roots, source
 
 

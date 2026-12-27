@@ -9,7 +9,7 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.llm.providers import LLMProvider
 from core.llm.task_types import TaskType
@@ -22,6 +22,13 @@ from core.security.prompt_envelope import (
     build_prompt,
     neutralize_tag_forgery,
 )
+
+if TYPE_CHECKING:
+    from core.llm.client import LLMClient
+
+    _DialogueClient = LLMProvider | LLMClient
+else:
+    _DialogueClient = LLMProvider
 
 logger = get_logger()
 
@@ -93,7 +100,7 @@ class MultiTurnAnalyser:
     5. Validates results and requests corrections if needed
     """
 
-    def __init__(self, llm_client: LLMProvider, memory=None) -> None:
+    def __init__(self, llm_client: _DialogueClient, memory=None) -> None:
         """
         Initialise the multi-turn analyser.
 

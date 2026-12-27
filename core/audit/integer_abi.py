@@ -133,8 +133,10 @@ def select_integer_abi(
     binaries never fall back to the host. The explicit ``unknown`` sentinel
     disables default selection, including when replaying saved options.
     """
-    if value == "unknown":
-        return "unknown"
+    if isinstance(value, str):
+        value = str.__str__(value)
+        if value == "unknown":
+            return "unknown"
     if value is None:
         if target_path is not None and not Path(target_path).is_dir():
             abi = binary_integer_abi(Path(target_path))

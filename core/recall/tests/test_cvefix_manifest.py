@@ -12,9 +12,9 @@ import pytest
 from core.recall.cvefix_manifest import (
     CvefixManifestError,
     CvefixSpec,
-    generate_manifests,
+    _generate_manifests,
     main as cvefix_main,
-    parse_fix_hunks,
+    _parse_fix_hunks,
 )
 from core.recall.manifest import parse_manifest
 
@@ -100,7 +100,7 @@ class TestHunks:
             "@@ -20,0 +19,3 @@\n+a\n+b\n+c\n"
             "--- a/doc.md\n+++ b/doc.md\n"
             "@@ -1 +1 @@\n-o\n+n\n")
-        spans = parse_fix_hunks(diff, (".java",))
+        spans = _parse_fix_hunks(diff, (".java",))
         assert len(spans) == 2
         assert spans[0].file == "src/A.java"
         assert spans[0].pre == (10, 11) and spans[0].post is None
@@ -117,7 +117,7 @@ class TestHunks:
             "--- a/src/Gone.java\n"
             "+++ /dev/null\n"
             "@@ -1,10 +0,0 @@\n" + "-x\n" * 10)
-        spans = parse_fix_hunks(diff, (".java",))
+        spans = _parse_fix_hunks(diff, (".java",))
         assert len(spans) == 1
         assert spans[0].file == "src/Gone.java"
         assert spans[0].pre == (1, 10)
@@ -136,7 +136,7 @@ class TestHunks:
             "+++ b/src/New.java\n"
             "@@ -5,3 +5,4 @@\n"
             "-a\n-b\n-c\n+w\n+x\n+y\n+z\n")
-        spans = parse_fix_hunks(diff, (".java",))
+        spans = _parse_fix_hunks(diff, (".java",))
         assert len(spans) == 2
         pre_spans = [s for s in spans if s.pre is not None]
         post_spans = [s for s in spans if s.post is not None]
@@ -157,7 +157,7 @@ class TestHunks:
             "similarity index 100%\n"
             "rename from src/Old.java\n"
             "rename to src/New.java\n")
-        spans = parse_fix_hunks(diff, (".java",))
+        spans = _parse_fix_hunks(diff, (".java",))
         assert len(spans) == 1
         assert spans[0].file == "src/A.java"
 
@@ -165,7 +165,7 @@ class TestHunks:
 class TestGenerate:
     def test_manifest_pair_shapes(self, tmp_path):
         repo, fix = _make_fix_repo(tmp_path)
-        recall_m, twin = generate_manifests(_spec(repo, fix))
+        recall_m, twin = _generate_manifests(_spec(repo, fix))
         # recall manifest: pre-fix pin, candidate expected, review field
         assert recall_m["target"]["pinned_sha"] == _git(
             repo, "rev-parse", "HEAD^").strip()
@@ -202,7 +202,7 @@ class TestGenerate:
                         "--no-ff", "-m", "merge", "side"], check=True)
         merge = _git(repo, "rev-parse", "HEAD").strip()
         with pytest.raises(CvefixManifestError, match="single-parent"):
-            generate_manifests(_spec(repo, merge))
+            _generate_manifests(_spec(repo, merge))
 
     def test_non_java_only_fix_refused(self, tmp_path):
         repo, fix = _make_fix_repo(tmp_path)
@@ -214,7 +214,7 @@ class TestGenerate:
                         "docs only"], check=True)
         docs = _git(repo, "rev-parse", "HEAD").strip()
         with pytest.raises(CvefixManifestError, match="touches no"):
-            generate_manifests(_spec(repo, docs))
+            _generate_manifests(_spec(repo, docs))
 
     def test_cli_end_to_end(self, tmp_path, capsys):
         repo, fix = _make_fix_repo(tmp_path)
@@ -363,7 +363,7 @@ class TestLanguageSuffixDefaults:
             local_clone=repo, language="java", cwe="CWE-89")
         with pytest.raises(CvefixManifestError,
                            match="no file_suffixes"):
-            generate_manifests(spec)
+            _generate_manifests(spec)
 
 
 class TestPythonScopedGenerate:
@@ -379,7 +379,7 @@ class TestPythonScopedGenerate:
 
     def test_python_manifest_pair(self, tmp_path):
         repo, fix = _make_python_fix_repo(tmp_path)
-        recall_m, twin = generate_manifests(self._spec_py(repo, fix))
+        recall_m, twin = _generate_manifests(self._spec_py(repo, fix))
         assert recall_m["language"] == "python"
         files = {e["file"] for e in recall_m["expected"]}
         assert files == {"src/runner.py"}, (
@@ -439,7 +439,7 @@ class TestHostileCloneConfig:
                 ["git", "-C", str(repo), "config", key, str(evil)],
                 check=True)
 
-        recall_m, twin = generate_manifests(_spec(repo, fix))
+        recall_m, twin = _generate_manifests(_spec(repo, fix))
 
         assert not canary.exists(), (
             "hostile .git/config command executed during manifest "

@@ -6,12 +6,12 @@ import pytest
 from core.reporting.builders import build_document
 from core.reporting.document import ReportContext
 from core.reporting.options import ReportOptions
-from core.reporting.writer import load_committed_report, load_context, load_document, publish_report, regenerate
+from core.reporting.writer import _load_document, load_committed_report, load_context, publish_report, regenerate
 
 
 @pytest.mark.parametrize("reader", ["context", "document"])
 def test_saved_report_keeps_exact_large_integer_with_orjson(tmp_path, reader):
-    orjson = pytest.importorskip("orjson")
+    orjson = pytest.importorskip("meteorjson")
     from core.json import utils
 
     assert utils._orjson is orjson
@@ -32,7 +32,7 @@ def test_saved_report_keeps_exact_large_integer_with_orjson(tmp_path, reader):
         assert restored.snapshot_id == context.snapshot_id
         assert type(restored.extensions["fixture.integer"]) is int
     else:
-        restored = load_document(source)
+        restored = _load_document(source)
         assert restored.to_dict() == document.to_dict()
         assert type(restored.metadata["Recorded integer"]) is int
         destination = tmp_path / "regenerated.json"
@@ -51,7 +51,7 @@ def _saved_value(reader):
     return document.to_dict()
 
 
-@pytest.mark.parametrize("reader", [load_context, load_document])
+@pytest.mark.parametrize("reader", [load_context, _load_document])
 def test_standalone_readers_keep_values_without_optional_backend(tmp_path, monkeypatch, reader):
     from core.json import utils
 
@@ -62,7 +62,7 @@ def test_standalone_readers_keep_values_without_optional_backend(tmp_path, monke
     assert reader(source).to_dict() == expected
 
 
-@pytest.mark.parametrize("reader", [load_context, load_document])
+@pytest.mark.parametrize("reader", [load_context, _load_document])
 @pytest.mark.parametrize("failure", ["missing", "malformed", "nonfinite"])
 def test_standalone_reader_refusals_remain_typed(tmp_path, reader, failure):
     source = tmp_path / "saved.json"
@@ -74,7 +74,7 @@ def test_standalone_reader_refusals_remain_typed(tmp_path, reader, failure):
         assert source.read_bytes() == (b"{" if failure == "malformed" else b'{"bad":NaN}')
 
 
-@pytest.mark.parametrize("reader", [load_context, load_document])
+@pytest.mark.parametrize("reader", [load_context, _load_document])
 def test_standalone_readers_keep_bom_and_explicit_symlink_inputs(tmp_path, reader):
     expected = _saved_value(reader)
     source = tmp_path / "saved.json"
@@ -86,7 +86,7 @@ def test_standalone_readers_keep_bom_and_explicit_symlink_inputs(tmp_path, reade
     assert alias.is_symlink() and source.read_bytes() == original
 
 
-@pytest.mark.parametrize("reader", [load_context, load_document])
+@pytest.mark.parametrize("reader", [load_context, _load_document])
 def test_standalone_readers_keep_byte_budget(tmp_path, monkeypatch, reader):
     from core.reporting import writer
     from core.source.gated import ReadBudgetExceededError
@@ -103,7 +103,7 @@ def test_standalone_readers_keep_byte_budget(tmp_path, monkeypatch, reader):
     assert source.read_bytes() == original
 
 
-@pytest.mark.parametrize("reader", [load_context, load_document])
+@pytest.mark.parametrize("reader", [load_context, _load_document])
 def test_standalone_readers_refuse_invalid_utf8_without_replacement(tmp_path, reader):
     source = tmp_path / "saved.json"
     original = json.dumps(_saved_value(reader)).encode().replace(b"fixture", b"fi\xffxture")

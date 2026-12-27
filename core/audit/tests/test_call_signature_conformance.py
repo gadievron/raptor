@@ -37,11 +37,11 @@ class TestExtractTypeConstraintsCallSite:
         TypeError was eaten by ``contextlib.suppress`` and
         ``type_constraints`` never reached any review prompt.
         """
-        from core.audit.mechanical_gates import extract_type_constraints
+        from core.audit.mechanical_gates import _extract_type_constraints
 
-        sig = inspect.signature(extract_type_constraints)
-        calls = _find_calls("extract_type_constraints")
-        assert calls, "orchestrator no longer calls extract_type_constraints"
+        sig = inspect.signature(_extract_type_constraints)
+        calls = _find_calls("_extract_type_constraints")
+        assert calls, "orchestrator no longer calls _extract_type_constraints"
         for call in calls:
             n_pos = len(call.args)
             kw = [k.arg for k in call.keywords if k.arg]
@@ -49,7 +49,7 @@ class TestExtractTypeConstraintsCallSite:
             # TypeError when the call shape is wrong.
             params = list(sig.parameters)
             assert n_pos + len(kw) >= 3, (
-                f"extract_type_constraints called with {n_pos} positional "
+                f"_extract_type_constraints called with {n_pos} positional "
                 f"+ {kw} keyword args; signature is {params}"
             )
             bound_names = params[:n_pos] + kw
@@ -60,8 +60,8 @@ class TestExtractTypeConstraintsCallSite:
 
     def test_functional_type_constraints_reach_result(self):
         """End-to-end shape check on the substrate itself."""
-        from core.audit.mechanical_gates import extract_type_constraints
+        from core.audit.mechanical_gates import _extract_type_constraints
 
         src = "def process(count: int, name: str) -> None:\n    pass\n"
-        results = extract_type_constraints(src, "svc/app.py", "process")
+        results = _extract_type_constraints(src, "svc/app.py", "process")
         assert isinstance(results, list)

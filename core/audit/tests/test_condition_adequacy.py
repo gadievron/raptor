@@ -8,7 +8,7 @@ from core.audit.condition_adequacy import (
     Adequacy,
     assess_file_guards,
     assess_guard_adequacy,
-    compare_sink_guards,
+    _compare_sink_guards,
 )
 from core.audit.condition_extraction import GuardCondition, SinkGuard
 
@@ -245,7 +245,7 @@ class TestCompareSinkGuards:
     def test_detects_asymmetry(self):
         guarded = _sg("memcpy", [_guard("len < sizeof(buf)", "bounds")], line=10)
         unguarded = _sg("memcpy", [], line=20)
-        results = compare_sink_guards([guarded, unguarded])
+        results = _compare_sink_guards([guarded, unguarded])
         assert len(results) == 1
         assert results[0].guarded_line == 10
         assert results[0].unguarded_line == 20
@@ -254,25 +254,25 @@ class TestCompareSinkGuards:
     def test_no_asymmetry_when_equal(self):
         g1 = _sg("memcpy", [_guard("len < 100", "bounds")], line=10)
         g2 = _sg("memcpy", [_guard("n < 200", "bounds")], line=20)
-        results = compare_sink_guards([g1, g2])
+        results = _compare_sink_guards([g1, g2])
         assert len(results) == 0
 
     def test_different_sinks_not_compared(self):
         g1 = _sg("memcpy", [_guard("len < 100", "bounds")], line=10)
         g2 = _sg("strcpy", [], line=20)
-        results = compare_sink_guards([g1, g2])
+        results = _compare_sink_guards([g1, g2])
         assert len(results) == 0
 
     def test_different_functions_not_compared(self):
         g1 = _sg("memcpy", [_guard("len < 100", "bounds")], line=10, func="func_a")
         g2 = _sg("memcpy", [], line=20, func="func_b")
-        results = compare_sink_guards([g1, g2])
+        results = _compare_sink_guards([g1, g2])
         assert len(results) == 0
 
     def test_confidence_auth_missing(self):
         guarded = _sg("system", [_guard("is_admin()", "auth")], line=10)
         unguarded = _sg("system", [], line=20)
-        results = compare_sink_guards([guarded, unguarded])
+        results = _compare_sink_guards([guarded, unguarded])
         assert len(results) == 1
         assert results[0].confidence >= 0.7
 
@@ -283,7 +283,7 @@ class TestCompareSinkGuards:
         ], line=10)
         weak1 = _sg("memcpy", [_guard("len < 100", "bounds")], line=20)
         weak2 = _sg("memcpy", [], line=30)
-        results = compare_sink_guards([best, weak1, weak2])
+        results = _compare_sink_guards([best, weak1, weak2])
         assert len(results) == 2
 
     def test_unknown_guards_dont_win_best_selection(self):
@@ -300,7 +300,7 @@ class TestCompareSinkGuards:
             _guard("is_admin()", "auth"),
         ], line=20)
         bare = _sg("memcpy", [], line=30)
-        results = compare_sink_guards([many_unknown, fewer_categorised, bare])
+        results = _compare_sink_guards([many_unknown, fewer_categorised, bare])
         # fewer_categorised should be selected as best; bare is missing both
         assert len(results) >= 1
         found_lines = {r.unguarded_line for r in results}
@@ -309,7 +309,7 @@ class TestCompareSinkGuards:
     def test_to_dict(self):
         guarded = _sg("memcpy", [_guard("len < sizeof(buf)", "bounds")], line=10)
         unguarded = _sg("memcpy", [], line=20)
-        results = compare_sink_guards([guarded, unguarded])
+        results = _compare_sink_guards([guarded, unguarded])
         d = results[0].to_dict()
         assert d["sink_api"] == "memcpy"
         assert d["guarded_line"] == 10

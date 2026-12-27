@@ -11,6 +11,8 @@ already escapes.
 
 from __future__ import annotations
 
+import pytest
+
 import importlib.util
 import json
 import sys
@@ -99,3 +101,6 @@ def test_record_gate_error_escapes_hostile_function(
     assert "G5 READ-FIRST" in err
     assert "\x1b" not in err
     assert "\x9b" not in err
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

@@ -29,24 +29,30 @@ def declaration(cwe="CWE-680"):
 @pytest.fixture
 def live(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    root, out = tmp_path / "source", tmp_path / "run"
-    out.mkdir()
-    for name, source in FIXTURES.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(source)
-    config = orch.OrchestratorConfig(root, out, immediate_verify=True)
-    runtime = AuditKnowledgeRuntime(root, orch.StudyQueue(), deadline=float("inf"))
-    source = "\n".join(FIXTURES["protocol/parser.c"].splitlines()[24:50])
-    ctx = {"file": "protocol/parser.c", "function": "parse_header", "line_start": 25,
-           "source": source, "language": "c"}
-    def forbidden(*args, **kwargs):
-        pytest.fail("conditional-only path reached legacy engine/provider/verdict work")
-    for name in ("_get_llm_client", "_run_tool_chain", "_try_bound_ihv_synthesis",
-                 "_aggregate_ihv_verdicts", "_gather_library_candidates"):
-        monkeypatch.setattr(orch, name, forbidden)
-    return SimpleNamespace(root=root, out=out, config=config, runtime=runtime,
-                           ctx=ctx, source=source, last=None)
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg", tmp_path):
+        root, out = tmp_path / "source", tmp_path / "run"
+        out.mkdir()
+        for name, source in FIXTURES.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source)
+        config = orch.OrchestratorConfig(root, out, immediate_verify=True)
+        runtime = AuditKnowledgeRuntime(root, orch.StudyQueue(), deadline=float("inf"))
+        try:
+            source = "\n".join(FIXTURES["protocol/parser.c"].splitlines()[24:50])
+            ctx = {"file": "protocol/parser.c", "function": "parse_header", "line_start": 25,
+                   "source": source, "language": "c"}
+            def forbidden(*args, **kwargs):
+                pytest.fail("conditional-only path reached legacy engine/provider/verdict work")
+            for name in ("_get_llm_client", "_run_tool_chain", "_try_bound_ihv_synthesis",
+                         "_aggregate_ihv_verdicts", "_gather_library_candidates"):
+                monkeypatch.setattr(orch, name, forbidden)
+            yield SimpleNamespace(root=root, out=out, config=config, runtime=runtime,
+                                   ctx=ctx, source=source, last=None)
+        finally:
+            runtime.close("test_complete")
 
 
 def review(c, requests, *, include_field=True):

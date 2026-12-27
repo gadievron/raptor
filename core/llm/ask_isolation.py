@@ -91,7 +91,7 @@ def _rule_for(model: ModelConfig) -> ProviderRule:
     )
 
 
-def decode_ask_response(raw: bytes, model: ModelConfig):
+def _decode_ask_response(raw: bytes, model: ModelConfig):
     """Validate bounded worker output before allowing it into CLI formatting."""
     from core.llm.providers import LLMResponse
 
@@ -162,7 +162,7 @@ def run_isolated_ask(model: ModelConfig, prompt: str, system_prompt: str | None,
             out, _err = capture.communicate(input=request, timeout=model.timeout + 15)
             if proc.returncode != 0:
                 raise IsolatedAskError("Keyless ask worker failed; no direct-auth fallback was attempted")
-            return decode_ask_response(out, model)
+            return _decode_ask_response(out, model)
     finally:
         if proc is not None:
             if proc.poll() is None:

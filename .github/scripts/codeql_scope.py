@@ -283,8 +283,11 @@ def extract_imports(
     # context children, and parsed constants have no AST children. Keep the
     # constants themselves for module paths and literal script references;
     # walk every other subtree, including expressions and nested scopes.
+    declarations: list[ast.AST]
+    calls: list[ast.AST]
+    constants: list[ast.AST]
     declarations, calls, constants = [], [], []
-    pending = deque([tree])
+    pending: deque[ast.AST] = deque([tree])
     while pending:
         node = pending.popleft()
         if isinstance(node, ast.Name):
@@ -395,12 +398,17 @@ def build_graph(
             else:
                 if on_parsed is not None:
                     on_parsed(f, source, tree)
-                divisions = [] if on_divisions is not None else None
-                imports = extract_imports(
-                    f, repo, root_modules, literal_references, source_tree=tree,
-                    division_references=divisions,
-                )
-                if on_divisions is not None:
+                if on_divisions is None:
+                    imports = extract_imports(
+                        f, repo, root_modules, literal_references, source_tree=tree,
+                        division_references=None,
+                    )
+                else:
+                    divisions: list[ast.BinOp] = []
+                    imports = extract_imports(
+                        f, repo, root_modules, literal_references, source_tree=tree,
+                        division_references=divisions,
+                    )
                     on_divisions(f, source, divisions)
         if imports is None:
             parse_failures += 1

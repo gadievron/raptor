@@ -9,6 +9,7 @@ reports.
 from __future__ import annotations
 
 import io
+from collections.abc import Iterator
 import json
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -23,6 +24,14 @@ from core.llm.scorecard.tool_evidence import (
     record_tool_evidence_outcome,
     record_tool_evidence_outcomes,
 )
+
+
+@pytest.fixture
+def _owned_tool_evidence_metadata(_isolated_scorecard_key: None, tmp_path: Path) -> Iterator[None]:
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data"):
+        yield
 
 
 @pytest.fixture
@@ -43,6 +52,7 @@ def _stat(sc: ModelScorecard, dc: str, model: str, ev: str = EventType.TOOL_EVID
 
 
 class TestSingleRecord:
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_agree_records_correct(self, scorecard):
         ok = record_tool_evidence_outcome(
             scorecard,
@@ -52,6 +62,7 @@ class TestSingleRecord:
         assert ok is True
         assert _stat(scorecard, "agentic:py/sql-injection", "claude-opus") == (1, 0)
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_disagree_records_incorrect(self, scorecard):
         ok = record_tool_evidence_outcome(
             scorecard,
@@ -94,6 +105,7 @@ class TestSingleRecord:
         )
         assert ok is False
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_finding_id_appears_in_sample(self, scorecard):
         record_tool_evidence_outcome(
             scorecard,
@@ -119,6 +131,7 @@ class TestSingleRecord:
 
 
 class TestBulkRecord:
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_writes_one_per_record(self, scorecard):
         records = [
             {"model": "opus", "rule_id": "py/sql-injection",
@@ -134,6 +147,7 @@ class TestBulkRecord:
         assert _stat(scorecard, "agentic:py/path-traversal", "opus") == (0, 1)
         assert _stat(scorecard, "agentic:py/sql-injection", "haiku") == (1, 0)
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_inconclusive_records_skipped(self, scorecard):
         records = [
             {"model": "opus", "rule_id": "py/x",
@@ -145,6 +159,7 @@ class TestBulkRecord:
         assert n == 1
         assert _stat(scorecard, "agentic:py/x", "opus") == (1, 0)
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_malformed_records_skipped_not_aborting(self, scorecard):
         records = [
             "garbage",
@@ -169,6 +184,7 @@ def _capture(handler, args):
 
 
 class TestCLIToolEvidence:
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_joins_reports_and_records(self, tmp_path):
         analysis_path = tmp_path / "orchestrated.json"
         validation_path = tmp_path / "validation.json"
@@ -241,6 +257,7 @@ class TestCLIToolEvidence:
         rc, _, err = _capture(cli_mod.cmd_tool_evidence, args)
         assert rc == 2
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_skips_records_without_analysed_by(self, tmp_path):
         """Adversarial: an analysis record missing ``analysed_by``
         would otherwise get a fake ``"?"`` model and silently land
@@ -275,6 +292,7 @@ class TestCLIToolEvidence:
         # No "?"-keyed cell.
         assert sc.get_stat("agentic:py/x", "?") is None
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_prefix_flag_routes_to_codeql_namespace(self, tmp_path):
         """``--prefix codeql`` routes events to ``codeql:<rule_id>``
         cells matching the existing prefilter producer's convention
@@ -320,6 +338,7 @@ class TestCLIToolEvidence:
         assert "double-records" not in err
         assert "idempotent" in err
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_disabled_validation_run_names_itself_in_the_notice(
             self, tmp_path):
         """Run-context annotation: when the validation run executed
@@ -379,6 +398,7 @@ class TestCLIToolEvidence:
         assert rc == 0
         assert "run context" not in err
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_isolation_from_cheap_short_circuit(self, tmp_path):
         """tool-evidence events go to TOOL_EVIDENCE slot only;
         cheap-tier counters that drive the auto-policy gate are
@@ -437,6 +457,7 @@ class TestAutoBackPropFromValidateRun:
         (run / "findings.json").write_text(
             json.dumps({"findings": validation_findings}), encoding="utf-8")
 
+    @pytest.mark.usefixtures("_owned_tool_evidence_metadata")
     def test_join_emits_one_event_per_concluded_finding(self, tmp_path, scorecard):
         run = tmp_path / "validate-run"
         self._write_run(

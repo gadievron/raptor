@@ -19,6 +19,11 @@ def _owned_native_state(tmp_path, monkeypatch):
         yield
 
 
+@pytest.fixture
+def _owned_cache_worker_metadata(_owned_native_state, request):
+    request.getfixturevalue("_owned_coverage_key_metadata")
+
+
 def _exercise(tmp_path, monkeypatch, operation="start", position=1,
               error=RuntimeError, after=False, expect_retired=True):
     workers, events = [], []
@@ -89,6 +94,7 @@ def _exercise(tmp_path, monkeypatch, operation="start", position=1,
 
 
 
+@pytest.mark.usefixtures("_owned_cache_worker_metadata")
 @pytest.mark.parametrize("operation", ["start", "join"])
 @pytest.mark.parametrize("position", [0, 1, 4])
 @pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt, SystemExit])
@@ -97,5 +103,6 @@ def test_native_worker_boundary_retires_threads(tmp_path, monkeypatch, operation
     _exercise(tmp_path, monkeypatch, operation, position, error, after)
 
 
+@pytest.mark.usefixtures("_owned_cache_worker_metadata")
 def test_native_worker_positive_control(tmp_path, monkeypatch):
     _exercise(tmp_path, monkeypatch, operation=None, error=None)

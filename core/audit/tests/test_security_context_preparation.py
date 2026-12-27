@@ -8,7 +8,7 @@ import pytest
 
 from core.audit import orchestrator as orch
 from core.audit.context import format_context_for_prompt
-from core.audit.mechanical_gates import format_security_decision_for_context
+from core.audit.mechanical_gates import _format_security_decision_for_context
 
 
 SOURCE = """def check_access(value):
@@ -65,7 +65,7 @@ def test_prep_accepts_the_real_frozenset_producer_contract(prepared):
 def test_restored_caller_hint_renders_as_a_lead(prepared):
     prep, _ = prepared
     assert "policy.py:prepare_value" in prep["feeds_security_keys"]
-    text = format_security_decision_for_context(True)
+    text = _format_security_decision_for_context(True)
     assert "SECURITY CALL-GRAPH HINT" in text
     assert "Inspect whether" in text
     assert "do not establish data flow or security impact" in text

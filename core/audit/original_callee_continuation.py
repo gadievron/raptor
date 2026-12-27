@@ -8,6 +8,11 @@ historical DATA; their native/G/source currentness is never recreated.
 Panel, binary, reference and other external packets remain excluded.
 """
 
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
+
 from core.audit.binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
 from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from contextvars import ContextVar
@@ -1747,7 +1752,7 @@ def _define_callee_historical_DATA():
                 root, descriptor, _, _ = g.original_commit_payload(committed)
                 fields = g._material_values(participant)
                 refutations=g._g_read(participant,'claim_refutations')
-                if (type(fields['status']) is not str or fields['status'] not in ('clean', 'suspicious')
+                if (type(fields['status']) is not str or fields['status'] not in (_AUDIT_STATUS_CLEAN, _AUDIT_STATUS_SUSPICIOUS)
                         or type(fields['evidence_tool']) is not str or fields['evidence_tool']!=''
                         or type(refutations) is not tuple or len(refutations)!=0):
                     return None  # Current native/tool publication is unchanged; no historical DATA grant.

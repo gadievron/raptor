@@ -98,6 +98,7 @@ def test_model_dictionary_cannot_supply_negative_authority(clean_case, tmp_path)
     assert outcome.compute_tier(target_path=tmp_path) == "speculative"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_commit_supplies_target_for_clean_tier(clean_case, tmp_path):
     outcome, receipt = clean_case
     outcome.claim_refutations = (receipt,)
@@ -111,6 +112,7 @@ def test_commit_supplies_target_for_clean_tier(clean_case, tmp_path):
     assert outcome.verification_tier == "tool_backed"
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_collector_supplies_target_for_clean_tier(clean_case, tmp_path):
     from core.audit.collector import Collector
 

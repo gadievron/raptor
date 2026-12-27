@@ -16,13 +16,20 @@ from core.inventory.binary_builder import build_binary_checklist
 from packages.ghidra.model import REDatabase,REFunction
 
 
+@pytest.fixture
+def _owned_current_view_key_metadata(_isolated_mac_keys, tmp_path, monkeypatch, request):
+    """Select the case's final data root before entering its existing owner."""
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    request.getfixturevalue('_owned_audit_key_metadata')
+
+
+@pytest.mark.usefixtures('_owned_current_view_key_metadata')
 @pytest.mark.parametrize('surface',['journal','projection'])
 @pytest.mark.parametrize('timing',['before','during'])
 @pytest.mark.parametrize('manual',['none','projection','journal'])
 def test_changed_current_view_same_module_cannot_inherit_review(tmp_path,monkeypatch,surface,timing,manual):
     import core.audit.binary_context as context_module
     monkeypatch.setattr(context_module,'_lazy_decompile',lambda *a,**k:pytest.fail('cache proof started a backend'))
-    monkeypatch.setenv('XDG_DATA_HOME',str(tmp_path/'data'))
     target,out=tmp_path/'owned.bin',tmp_path/'out'
     target.write_bytes(b'owned input bytes, not executable')
     db=REDatabase(source_tool='ghidra',binary_path=str(target),functions=[
@@ -98,6 +105,7 @@ def test_changed_current_view_same_module_cannot_inherit_review(tmp_path,monkeyp
         runtime.close('test_complete')
 
 
+@pytest.mark.usefixtures('_owned_audit_key_metadata')
 @pytest.mark.parametrize('stored', [None, '', 'foreign', 'module'])
 def test_signed_automatic_binary_rows_need_an_independent_current_view(tmp_path, stored):
     from core.audit.tests.test_binary_view_snapshot import _inputs

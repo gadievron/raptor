@@ -7,7 +7,7 @@ the syntax that core/smt_solver/path_feasibility accepts:
 
     size > 0
     offset + length <= buffer_size
-    flags & 0x1 == 0
+    (flags & 0x1) == 0
     count * 16 < max_alloc
 
 The adapter feeds those into Z3 and reports satisfiability:
@@ -63,7 +63,7 @@ _SYNTAX_EXAMPLE = """\
 size > 0
 size < 1024
 offset + length > buffer_size
-flags & 0x1 == 0
+(flags & 0x1) == 0
 
 # Prefix a line with `!` to negate (the condition must be false):
 ! size == 0

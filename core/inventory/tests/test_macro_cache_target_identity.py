@@ -26,7 +26,7 @@ def builder(request, monkeypatch):
 
     with isolated_module_state(mr, {"_table_cache": OrderedDict(), "_rust_table_cache": OrderedDict()}):
         yield SimpleNamespace(
-            build=mr.build_macro_table if language == "c" else mr.build_rust_macro_table,
+            build=mr._build_macro_table if language == "c" else mr._build_rust_macro_table,
             cache=mr._table_cache if language == "c" else mr._rust_table_cache,
             filename=filename, write=write, table=lambda body: {"OWNED": ("", body) if language == "c" else body})
 

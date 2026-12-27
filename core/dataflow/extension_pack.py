@@ -997,7 +997,7 @@ def rows_from_taint_specs(
     return ConversionResult(rows=tuple(rows), rejected=tuple(rejected))
 
 
-def rows_from_candidate_validators(
+def _rows_from_candidate_validators(
     candidates: Sequence,
     *,
     language: str,

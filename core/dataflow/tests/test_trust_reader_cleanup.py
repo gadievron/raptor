@@ -55,7 +55,7 @@ def saved(tmp_path, monkeypatch):
         pytest.fail('saved CSV reporting must not replay a corpus or run validators')
 
     monkeypatch.setattr(trust_report, 'Path', OwnedPath)
-    monkeypatch.setattr(run_corpus, 'iter_corpus', forbidden)
+    monkeypatch.setattr(run_corpus, '_iter_corpus', forbidden)
     monkeypatch.setattr(run_corpus, 'main', forbidden)
     state.run = lambda: trust_report.report(path)
     try:

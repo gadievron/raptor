@@ -50,7 +50,7 @@ def canonicalize_cwe(raw: str | None) -> str | None:
     return f"CWE-{m.group(1)}"
 
 
-def cwe_dir_slug(raw: str | None) -> str | None:
+def _cwe_dir_slug(raw: str | None) -> str | None:
     """Return ``"cwe-N"`` (lowercase) suitable for filenames / dirs.
 
     Same accept-set as :func:`canonicalize_cwe`; returns ``None`` on
@@ -90,4 +90,4 @@ def format_cwe(number) -> str | None:
     return f"CWE-{n}"
 
 
-__all__ = ["canonicalize_cwe", "cwe_dir_slug", "format_cwe"]
+__all__ = ["canonicalize_cwe", "format_cwe"]

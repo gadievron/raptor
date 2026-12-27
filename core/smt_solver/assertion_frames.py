@@ -92,7 +92,7 @@ class TrackedFrames:
         indices = self.core_indices(solver)
         if indices is None:
             return None
-        owners = {self.origins.get(str(self._markers[index])) for index in indices}
+        owners = {self.origins.get(str(self._markers[index].decl().name())) for index in indices}
         if len(owners) == 1 and None not in owners:
             return next(iter(owners))
         return None

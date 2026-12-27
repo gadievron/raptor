@@ -67,7 +67,7 @@ def _validate_credential_owner(broker: ModelBroker) -> None:
         raise ValueError(f"Broker credential conflicts with Python-owned environment variable: {broker.api_key_env}{suffix}")
 
 
-def load_model_brokers(path: Path) -> tuple[ModelBroker, ...]:
+def _load_model_brokers(path: Path) -> tuple[ModelBroker, ...]:
     """Reject malformed registry data at startup, before handling credentials."""
     def unique_object(pairs):
         result = {}
@@ -119,7 +119,7 @@ def load_model_brokers(path: Path) -> tuple[ModelBroker, ...]:
 
 BROKER_REGISTRY_ERROR: str | None = None
 try:
-    MODEL_BROKERS = load_model_brokers(Path(__file__).with_name("registry.json"))
+    MODEL_BROKERS = _load_model_brokers(Path(__file__).with_name("registry.json"))
 except (OSError, ValueError) as exc:
     # A broken optional catalog must not disable native providers or tools.
     # Disable the whole catalog rather than accepting a partial routing table.

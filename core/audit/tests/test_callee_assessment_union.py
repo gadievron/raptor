@@ -6,7 +6,11 @@ from dataclasses import replace
 
 import pytest
 
-from core.audit.callee_assessment_context import MAX_CALLEE_ASSESSMENTS, build_callee_assessment_bundle
+from core.audit.callee_assessment_context import (
+    MAX_CALLEE_ASSESSMENTS,
+    build_callee_assessment_bundle,
+    index_callee_outcomes,
+)
 from core.audit.callee_review_context import render_callee_context
 from core.audit.context import _defend_identifier
 from core.audit.continuation_context import context_spec, context_version
@@ -56,6 +60,20 @@ def test_two_explicit_callees_form_order_independent_stage_union():
     assert first.contributors == (a, b)
     assert context_version(render(first)) == context_version(render(second))
     assert [row["function"] for row in first.payload["assessments"]] == ["a", "b"]
+
+
+def test_shared_index_keeps_bundle_and_requires_matching_snapshot():
+    caller = outcome("caller", status="clean", dependencies=[{"callee": "a"}])
+    callee = outcome("a", line=4)
+    outcomes = (caller, callee)
+    index = index_callee_outcomes(outcomes)
+    expected = build_callee_assessment_bundle(caller, outcomes, include_graph=False)
+    actual = build_callee_assessment_bundle(caller, outcomes, include_graph=False,
+                                            outcome_index=index)
+    assert actual == expected
+    with pytest.raises(ValueError, match="different snapshot"):
+        build_callee_assessment_bundle(caller, tuple(list(outcomes)), include_graph=False,
+                                       outcome_index=index)
 
 
 def test_graph_definitive_relations_use_existing_occurrence_index_and_respect_policy():

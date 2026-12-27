@@ -15,7 +15,7 @@ from core.audit.corpus.sources import (
     clone_source,
     fetch_files,
     load_sources,
-    looks_like_connectivity_error,
+    _looks_like_connectivity_error,
 )
 
 
@@ -309,7 +309,7 @@ class TestConnectivityClassification:
             "to proxy port 3128: Connection refused",
             "fatal: unable to access 'https://x/': Connection timed out",
         ):
-            assert looks_like_connectivity_error(stderr) is True
+            assert _looks_like_connectivity_error(stderr) is True
 
     def test_missing_ref_not_flagged(self):
         for stderr in (
@@ -317,7 +317,7 @@ class TestConnectivityClassification:
             "fatal: couldn't find remote ref v9.9.9",
             "fatal: remote error: upload-pack: not our ref deadbeef",
         ):
-            assert looks_like_connectivity_error(stderr) is False
+            assert _looks_like_connectivity_error(stderr) is False
 
 
 class TestFixturesGitIgnored:

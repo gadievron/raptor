@@ -54,7 +54,7 @@ def _owned_state(tmp_path, monkeypatch):
 
 def _sessioned() -> int:
     pid = os.getpid()
-    assert sessions.record_session("posturelane", pid=pid) == pid
+    assert sessions._record_session("posturelane", pid=pid) == pid
     return pid
 
 

@@ -20,10 +20,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 import core.coverage.journal as journal_mod
 from core.audit.resume import save_run_config
 from core.coverage.journal import ReviewJournalEntry, append_entry, now_iso
 from core.run.metadata import RUN_METADATA_FILE
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
 
 
 def _load_cli():

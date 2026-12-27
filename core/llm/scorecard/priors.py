@@ -248,7 +248,7 @@ def uniform_prior() -> BetaPrior:
     return BetaPrior(1.0, 1.0)
 
 
-def jeffreys_prior() -> BetaPrior:
+def _jeffreys_prior() -> BetaPrior:
     """``Beta(½, ½)`` — Jeffreys prior. Minimax under
     reparametrisation; mass concentrates near 0 and 1. Reasonable
     default when the underlying rate is expected to be near an
@@ -256,7 +256,7 @@ def jeffreys_prior() -> BetaPrior:
     return BetaPrior(0.5, 0.5)
 
 
-def weak_informative_prior(mean: float, strength: float) -> BetaPrior:
+def _weak_informative_prior(mean: float, strength: float) -> BetaPrior:
     """Build a Beta prior with given mean and strength
     (``strength = α + β``).
 
@@ -279,7 +279,7 @@ def weak_informative_prior(mean: float, strength: float) -> BetaPrior:
     return BetaPrior(alpha, beta)
 
 
-def prior_from_validation_labels(
+def _prior_from_validation_labels(
     n_exploitable: int, n_disproven: int,
 ) -> BetaPrior:
     """Informed class-prevalence prior from ``/validate`` ground truth
@@ -316,17 +316,14 @@ def priors_from_validation(
     likewise yields the uniform prior.
     """
     return {
-        dc: prior_from_validation_labels(expl, disp)
+        dc: _prior_from_validation_labels(expl, disp)
         for dc, (expl, disp) in counts_by_class.items()
     }
 
 
 __all__ = [
     "BetaPrior",
-    "jeffreys_prior",
     "posterior_update",
-    "prior_from_validation_labels",
     "priors_from_validation",
     "uniform_prior",
-    "weak_informative_prior",
 ]

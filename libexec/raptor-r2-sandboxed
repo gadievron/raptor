@@ -69,6 +69,8 @@ own exit codes; see the constants below)
 
 from __future__ import annotations
 
+from typing import Never
+
 import subprocess
 import sys
 from pathlib import Path
@@ -113,7 +115,7 @@ import core.startup.process_init  # noqa: E402,F401
 from core.security.log_sanitisation import escape_nonprintable  # noqa: E402
 
 
-def _die(msg: str, code: int = _RC_WRAPPER_SANDBOX_FAILED) -> None:
+def _die(msg: str, code: int = _RC_WRAPPER_SANDBOX_FAILED) -> Never:
     sys.stderr.write(f"[r2-sandbox] {escape_nonprintable(msg)}\n")
     sys.exit(code)
 

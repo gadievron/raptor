@@ -18,6 +18,14 @@ gains the same ``--freshness`` lens the other views already had.
 
 from __future__ import annotations
 
+import pytest
+
+from core.testing.key_metadata import _owned_test_key_metadata
+
+from collections.abc import Iterator
+
+import os
+
 import ast
 import json
 import pathlib
@@ -75,6 +83,7 @@ def test_policy_helper_defaults_come_from_substrate_constants():
         )
 
 
+@pytest.mark.usefixtures("_owned_policy_scorecard_metadata")
 def test_list_default_view_carries_unweighted_note(tmp_path, capsys):
     from core.llm.scorecard.cli import main
 
@@ -85,6 +94,7 @@ def test_list_default_view_carries_unweighted_note(tmp_path, capsys):
     assert "--freshness" in out
 
 
+@pytest.mark.usefixtures("_owned_policy_scorecard_metadata")
 def test_list_freshness_view_omits_the_note(tmp_path, capsys):
     from core.llm.scorecard.cli import main
 
@@ -94,6 +104,7 @@ def test_list_freshness_view_omits_the_note(tmp_path, capsys):
     assert "unweighted with default gate parameters" not in out
 
 
+@pytest.mark.usefixtures("_owned_policy_scorecard_metadata")
 def test_summary_accepts_freshness_lens(tmp_path, capsys):
     from core.llm.scorecard.cli import main
 
@@ -110,6 +121,7 @@ def test_summary_accepts_freshness_lens(tmp_path, capsys):
     assert "1 learning" in weighted
 
 
+@pytest.mark.usefixtures("_owned_policy_scorecard_metadata")
 def test_summary_matches_live_gate_under_same_freshness(tmp_path):
     from core.llm.scorecard.cli import _policy_for_stats
 
@@ -124,3 +136,9 @@ def test_summary_matches_live_gate_under_same_freshness(tmp_path):
         if s.model == "m"
     ]
     assert _policy_for_stats(stats[0]) == live
+
+
+@pytest.fixture
+def _owned_policy_scorecard_metadata(_isolated_scorecard_key: None, tmp_path: pathlib.Path) -> Iterator[None]:
+    with _owned_test_key_metadata(pathlib.Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield

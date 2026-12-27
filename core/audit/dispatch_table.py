@@ -116,7 +116,7 @@ class CapabilityDisplacement:
 _CAPABILITY_DISPLACEMENT_IMPL = CapabilityDisplacement
 
 
-def find_dispatch_members(
+def _find_dispatch_members(
     gaps: Sequence[dict[str, Any]],
 ) -> dict[str, list[DispatchMember]]:
     """Find functions registered in ops/dispatch tables.
@@ -202,7 +202,7 @@ def build_dispatch_tables(
     ``ioctl_case``) keys each handler.
     """
     tables: list[DispatchTableRecord] = []
-    for file_path, members in sorted(find_dispatch_members(gaps).items()):
+    for file_path, members in sorted(_find_dispatch_members(gaps).items()):
         handlers: dict[str, str] = {}
         suffixes: dict[str, int] | None = {}
         for m in members:
@@ -226,7 +226,7 @@ def build_dispatch_tables(
     return tables
 
 
-def find_capability_checks(
+def _find_capability_checks(
     gaps: Sequence[dict[str, Any]],
 ) -> dict[str, dict[str, list[str]]]:
     """Find capability/permission checks per function.
@@ -275,8 +275,8 @@ def check_capability_displacement(
 
     Returns a list of displacements found.
     """
-    dispatch_by_file = find_dispatch_members(gaps)
-    caps_by_file = find_capability_checks(gaps)
+    dispatch_by_file = _find_dispatch_members(gaps)
+    caps_by_file = _find_capability_checks(gaps)
 
     results: list[CapabilityDisplacement] = []
 

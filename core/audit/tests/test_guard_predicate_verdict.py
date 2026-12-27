@@ -17,7 +17,7 @@ from core.audit.consistency_verify import (
     guard_predicate_verdict,
     is_consistency_hypothesis,
     run_consistency_check,
-    run_guard_predicate_check,
+    _run_guard_predicate_check,
 )
 from core.audit.guard_predicate import (
     DIMENSION_GUARD_PREDICATE,
@@ -189,7 +189,7 @@ class TestHypothesisCheck:
         assert is_consistency_hypothesis(HYPOTHESIS)
 
     def test_deviant_site_confirms(self, tmp_path: Path):
-        res = run_guard_predicate_check(
+        res = _run_guard_predicate_check(
             tmp_path, "loops.c", "sum_d", HYPOTHESIS,
             source_texts={"loops.c": LOOP_FAMILY},
         )
@@ -199,7 +199,7 @@ class TestHypothesisCheck:
         assert res.peer_evidence.n == 4
 
     def test_conforming_site_refutes(self, tmp_path: Path):
-        res = run_guard_predicate_check(
+        res = _run_guard_predicate_check(
             tmp_path, "loops.c", "sum_a", HYPOTHESIS,
             source_texts={"loops.c": LOOP_FAMILY},
         )
@@ -220,7 +220,7 @@ class TestHypothesisCheck:
                 ("s_d", "<="),
             ]
         )
-        res = run_guard_predicate_check(
+        res = _run_guard_predicate_check(
             tmp_path, "loops.c", "s_d",
             "3/4 sibling loops bound i with < get_n(); s_d uses <=",
             source_texts={"loops.c": family},
@@ -245,7 +245,7 @@ class TestHypothesisCheck:
             "    for (j = 0; j <= m; j++)\n        t += a[j];\n"
             "    return t;\n}\n"
         )
-        res = run_guard_predicate_check(
+        res = _run_guard_predicate_check(
             tmp_path, "loops.c", "t_d",
             "the other loops guard with j < m; t_d's second loop "
             "uses <= m",
@@ -256,7 +256,7 @@ class TestHypothesisCheck:
 
     def test_unformed_family_is_enumerated(self, tmp_path: Path):
         two = "".join(LOOP_FAMILY.split("int sum_c")[0:1])
-        res = run_guard_predicate_check(
+        res = _run_guard_predicate_check(
             tmp_path, "loops.c", "sum_a", HYPOTHESIS,
             source_texts={"loops.c": two.replace("sum_b", "zzz_b")},
         )

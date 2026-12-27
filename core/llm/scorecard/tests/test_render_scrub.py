@@ -7,6 +7,14 @@ must escape + bound them before the operator's terminal."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from core.testing.key_metadata import _owned_test_key_metadata
+
+from collections.abc import Iterator
+
+import os
+
 import json
 
 import pytest
@@ -50,25 +58,26 @@ class TestAuditRenderScrub:
         # / event-type keys.
         from core.llm.scorecard import integrity
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        sidecar = tmp_path / "llm_scorecard.json"
-        sidecar.write_text(json.dumps({
-            "version": 2,
-            "models": {
-                f"model-{HOSTILE}": {
-                    f"dc-{HOSTILE}": {
-                        "events": {
-                            f"evil-{HOSTILE}": {"correct": 3, "incorrect": 1},
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            sidecar = tmp_path / "llm_scorecard.json"
+            sidecar.write_text(json.dumps({
+                "version": 2,
+                "models": {
+                    f"model-{HOSTILE}": {
+                        f"dc-{HOSTILE}": {
+                            "events": {
+                                f"evil-{HOSTILE}": {"correct": 3, "incorrect": 1},
+                            },
                         },
                     },
                 },
-            },
-        }))
-        assert integrity.stamp_file(sidecar)
-        report = audit(sidecar)
-        md = render_markdown(report)
-        for raw in RAW:
-            assert raw not in md
-        assert "evil-" in md  # the row itself still renders
+            }))
+            assert integrity.stamp_file(sidecar)
+            report = audit(sidecar)
+            md = render_markdown(report)
+            for raw in RAW:
+                assert raw not in md
+            assert "evil-" in md  # the row itself still renders
 
 
 class TestCliRenderScrub:
@@ -161,33 +170,34 @@ class TestHumaniseAgeScrub:
         from core.llm.scorecard.cli import cmd_list
         from core.llm.scorecard.scorecard import EventType, ModelScorecard
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        sidecar = tmp_path / "llm_scorecard.json"
-        sc = ModelScorecard(sidecar)
-        for _ in range(3):
-            sc.record_event(
-                "dc-forged", "model-a",
-                EventType.CHEAP_SHORT_CIRCUIT, "correct",
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            sidecar = tmp_path / "llm_scorecard.json"
+            sc = ModelScorecard(sidecar)
+            for _ in range(3):
+                sc.record_event(
+                    "dc-forged", "model-a",
+                    EventType.CHEAP_SHORT_CIRCUIT, "correct",
+                )
+            data = json.loads(sidecar.read_text())
+            data["models"]["model-a"]["dc-forged"]["last_seen_at"] = (
+                f"2026-13-45T99:99:99{HOSTILE}"
             )
-        data = json.loads(sidecar.read_text())
-        data["models"]["model-a"]["dc-forged"]["last_seen_at"] = (
-            f"2026-13-45T99:99:99{HOSTILE}"
-        )
-        sidecar.write_text(json.dumps(data))
-        assert integrity.stamp_file(sidecar)
-        args = SimpleNamespace(
-            path=sidecar, json=False, since=None, consumer=None,
-            untrusted=False, learning=False, by_savings=False,
-            by_miss_rate=False, by_cost=False,
-            event_type=EventType.CHEAP_SHORT_CIRCUIT,
-            freshness_half_life_days=None,
-        )
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            assert cmd_list(args) == 0
-        out = buf.getvalue()
-        assert "dc-forged" in out
-        for raw in RAW:
-            assert raw not in out
+            sidecar.write_text(json.dumps(data))
+            assert integrity.stamp_file(sidecar)
+            args = SimpleNamespace(
+                path=sidecar, json=False, since=None, consumer=None,
+                untrusted=False, learning=False, by_savings=False,
+                by_miss_rate=False, by_cost=False,
+                event_type=EventType.CHEAP_SHORT_CIRCUIT,
+                freshness_half_life_days=None,
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                assert cmd_list(args) == 0
+            out = buf.getvalue()
+            assert "dc-forged" in out
+            for raw in RAW:
+                assert raw not in out
 
 
 class TestJsonLanesAsciiEncoded:
@@ -202,7 +212,7 @@ class TestJsonLanesAsciiEncoded:
     C1_RAW = ("\x9b", "\x9d", "\x1b")
 
     @pytest.fixture
-    def hostile_sidecar(self, tmp_path):
+    def hostile_sidecar(self, tmp_path, _owned_render_scorecard_metadata: None):
         from core.llm.scorecard.scorecard import EventType, ModelScorecard
         path = tmp_path / "sc.json"
         sc = ModelScorecard(path)
@@ -262,20 +272,20 @@ class TestJsonLanesAsciiEncoded:
         assert json.loads(out)["cells_total"] >= 1
 
     def test_recommend_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_recommend
-        out = self._run(cmd_recommend, self._args(
+        from core.llm.scorecard.cli import _cmd_recommend
+        out = self._run(_cmd_recommend, self._args(
             hostile_sidecar, decision_class=self.C1_DC))
         assert json.loads(out)["decision_class"] == self.C1_DC
 
     def test_chain_closure_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        out = self._run(cmd_chain_closure, self._args(hostile_sidecar))
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        out = self._run(_cmd_chain_closure, self._args(hostile_sidecar))
         parsed = json.loads(out)
         assert parsed["candidates"]
 
     def test_chain_closure_no_data_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        out = self._run(cmd_chain_closure, self._args(
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        out = self._run(_cmd_chain_closure, self._args(
             hostile_sidecar, cwe="cwe-\x9b6n121"))
         parsed = json.loads(out)
         assert parsed["candidates"] == []
@@ -348,18 +358,21 @@ class TestHumanLanesModelNamesScrubbed:
         base.update(kw)
         return SimpleNamespace(**base)
 
+    @pytest.mark.usefixtures("_owned_render_scorecard_metadata")
     def test_summary_human(self, tmp_path):
         from core.llm.scorecard.cli import cmd_summary
         self._run(cmd_summary, self._args(self._sidecar(tmp_path, "dc")))
 
+    @pytest.mark.usefixtures("_owned_render_scorecard_metadata")
     def test_recommend_human(self, tmp_path):
-        from core.llm.scorecard.cli import cmd_recommend
-        self._run(cmd_recommend, self._args(
+        from core.llm.scorecard.cli import _cmd_recommend
+        self._run(_cmd_recommend, self._args(
             self._sidecar(tmp_path, "dc"), decision_class="dc"))
 
+    @pytest.mark.usefixtures("_owned_render_scorecard_metadata")
     def test_chain_closure_human(self, tmp_path):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        self._run(cmd_chain_closure, self._args(
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        self._run(_cmd_chain_closure, self._args(
             self._sidecar(tmp_path, "exploit_chain_closure")))
 
 
@@ -372,25 +385,26 @@ class TestScorecardAuditJsonLane:
         from core.llm.scorecard import integrity
         from core.llm.scorecard.audit import audit as run_audit, render_json
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        sidecar = tmp_path / "llm_scorecard.json"
-        sidecar.write_text(json.dumps({
-            "version": 2,
-            "models": {
-                "model-\x9b31m": {
-                    "dc-\x9d0;pwn": {
-                        "events": {
-                            "evil-\x9b2J": {"correct": 3, "incorrect": 1},
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            sidecar = tmp_path / "llm_scorecard.json"
+            sidecar.write_text(json.dumps({
+                "version": 2,
+                "models": {
+                    "model-\x9b31m": {
+                        "dc-\x9d0;pwn": {
+                            "events": {
+                                "evil-\x9b2J": {"correct": 3, "incorrect": 1},
+                            },
                         },
                     },
                 },
-            },
-        }))
-        assert integrity.stamp_file(sidecar)
-        report = run_audit(sidecar)
-        rendered = render_json(report)
-        assert "\x9b" not in rendered
-        assert "\x9d" not in rendered
-        json.loads(rendered)  # stays a valid JSON document
+            }))
+            assert integrity.stamp_file(sidecar)
+            report = run_audit(sidecar)
+            rendered = render_json(report)
+            assert "\x9b" not in rendered
+            assert "\x9d" not in rendered
+            json.loads(rendered)  # stays a valid JSON document
 
     def test_main_json_lane_ascii_encoded(self, tmp_path, monkeypatch):
         import io
@@ -399,27 +413,28 @@ class TestScorecardAuditJsonLane:
         from core.llm.scorecard import integrity
         from core.llm.scorecard.audit import main as audit_main
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        sidecar = tmp_path / "llm_scorecard.json"
-        sidecar.write_text(json.dumps({
-            "version": 2,
-            "models": {
-                "model-\x9b31m": {
-                    "dc-\x9d0;pwn": {
-                        "events": {
-                            "evil-\x9b2J": {"correct": 3, "incorrect": 1},
+        with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+            sidecar = tmp_path / "llm_scorecard.json"
+            sidecar.write_text(json.dumps({
+                "version": 2,
+                "models": {
+                    "model-\x9b31m": {
+                        "dc-\x9d0;pwn": {
+                            "events": {
+                                "evil-\x9b2J": {"correct": 3, "incorrect": 1},
+                            },
                         },
                     },
                 },
-            },
-        }))
-        assert integrity.stamp_file(sidecar)
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            audit_main(["--path", str(sidecar), "--json"])
-        out = buf.getvalue()
-        assert "\x9b" not in out
-        assert "\x9d" not in out
-        json.loads(out)
+            }))
+            assert integrity.stamp_file(sidecar)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                audit_main(["--path", str(sidecar), "--json"])
+            out = buf.getvalue()
+            assert "\x9b" not in out
+            assert "\x9d" not in out
+            json.loads(out)
 
 
 class TestMarkdownStructureScrub:
@@ -432,6 +447,7 @@ class TestMarkdownStructureScrub:
 
     EVIL_DC = "x` | 999 | 0 | `y"
 
+    @pytest.mark.usefixtures("_owned_render_scorecard_metadata")
     def test_audit_table_structure_not_injectable(self, tmp_path):
         from core.llm.scorecard.scorecard import ModelScorecard
 
@@ -459,3 +475,9 @@ class TestMarkdownStructureScrub:
         stats = [_stat(self.EVIL_DC, "a"), _stat(self.EVIL_DC, "b")]
         rendered = _render_compare(stats, stats, model_a="a", model_b="b")
         assert "` | 999 | 0 | `" not in rendered
+
+
+@pytest.fixture
+def _owned_render_scorecard_metadata(_isolated_scorecard_key: None, tmp_path: Path) -> Iterator[None]:
+    with _owned_test_key_metadata(Path(os.environ["XDG_DATA_HOME"]), tmp_path):
+        yield

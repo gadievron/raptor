@@ -358,12 +358,12 @@ def _run_validate_postpass_unsafe(
         # skill can consume the file directly without prompt-driven
         # field translation (was the stopgap; this is the real fix).
         selection_file = validate_dir / "selected-findings.json"
-        payload = convert_agentic_to_validate(selected, str(target))
+        payload = _convert_agentic_to_validate(selected, str(target))
         if audit_selected:
             # Audit findings lead the container: they carry tool
             # evidence (G2) where agentic findings carry LLM verdicts.
             payload["findings"] = (
-                convert_audit_to_validate(audit_selected)
+                _convert_audit_to_validate(audit_selected)
                 + payload["findings"]
             )
         save_json(selection_file, payload)
@@ -508,7 +508,7 @@ def _load_audit_findings(audit_dir: Path | None) -> list:
     return [f for f in data if isinstance(f, dict)]
 
 
-def convert_audit_to_validate(audit_findings: list) -> list:
+def _convert_audit_to_validate(audit_findings: list) -> list:
     """Translate /audit finding dicts into /validate Finding shape.
 
     /audit already emits validate-style names (file / line /
@@ -543,7 +543,7 @@ def convert_audit_to_validate(audit_findings: list) -> list:
     return out
 
 
-def convert_agentic_to_validate(agentic_findings: list, target_path: str) -> dict:
+def _convert_agentic_to_validate(agentic_findings: list, target_path: str) -> dict:
     """Translate /agentic finding shape into /validate FindingsContainer shape.
 
     The two pipelines deliberately use different field names (see the field

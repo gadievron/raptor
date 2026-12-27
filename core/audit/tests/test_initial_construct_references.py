@@ -34,6 +34,18 @@ def isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_construct_reference_key_metadata(isolated_key, tmp_path):
+    import os
+    from pathlib import Path
+
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    data_home = Path(os.environ["XDG_DATA_HOME"])
+    with _owned_test_key_metadata(data_home, tmp_path):
+        yield
+
+
 def _ids(answers):
     return {entry.entry_id for answer in answers for entry in answer.entries}
 
@@ -241,6 +253,7 @@ def test_parse_errors_keep_foundation():
 @pytest.mark.parametrize("source", [_ARITHMETIC, _COMPOUND_ARITHMETIC, _SHIFT, _BITWISE, _UPDATE, _UNARY,
                                    _DIVISION, _CONDITIONAL, _LOGICAL], ids=["binary", "compound", "shift", "bitwise", "update", "unary-sign", "division", "conditional", "logical"])
 @requires_ts("c")
+@pytest.mark.usefixtures("_owned_construct_reference_key_metadata")
 def test_prior_foundation_only_review_resurfaces_for_new_construct_reading(tmp_path, reuse, source):
     root = _target(tmp_path)
     (root / "unit.c").write_text(source + "\n")
@@ -252,6 +265,7 @@ def test_prior_foundation_only_review_resurfaces_for_new_construct_reading(tmp_p
 @pytest.mark.parametrize("source", [_ARITHMETIC, _COMPOUND_ARITHMETIC, _SHIFT, _BITWISE, _UPDATE, _UNARY,
                                    _DIVISION, _CONDITIONAL, _LOGICAL], ids=["binary", "compound", "shift", "bitwise", "update", "unary-sign", "division", "conditional", "logical"])
 @requires_ts("c")
+@pytest.mark.usefixtures("_owned_construct_reference_key_metadata")
 def test_actual_selected_rules_allow_same_source_reuse(tmp_path, reuse, source):
     root = _target(tmp_path)
     (root / "unit.c").write_text(source + "\n")
@@ -273,6 +287,7 @@ def test_actual_selected_rules_allow_same_source_reuse(tmp_path, reuse, source):
                                                (_LOGICAL, "c.scalar-logical")],
                          ids=["unary-sign", "division", "conditional", "logical"])
 @requires_ts("c")
+@pytest.mark.usefixtures("_owned_construct_reference_key_metadata")
 def test_generic_arithmetic_reading_cannot_replace_operator_delivery(tmp_path, reuse, source, missing_core):
     root = _target(tmp_path)
     (root / "unit.c").write_text(source + "\n")
@@ -347,6 +362,7 @@ def test_unrelated_operators_do_not_imply_logical_reading(source):
 @pytest.mark.parametrize("reuse", [False, True])
 @pytest.mark.parametrize("complete_history", [False, True], ids=["base-only", "source-selected"])
 @requires_ts("c")
+@pytest.mark.usefixtures("_owned_construct_reference_key_metadata")
 def test_parser_loss_does_not_retire_source_from_foundation_only_history(tmp_path, monkeypatch, reuse, complete_history):
     root = _target(tmp_path)
     (root / "unit.c").write_text(_ARITHMETIC + "\n")

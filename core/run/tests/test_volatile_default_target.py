@@ -12,28 +12,28 @@ from __future__ import annotations
 import tempfile
 from unittest.mock import patch
 
-from core.run.output import resolve_default_target, volatile_target_reason
+from core.run.output import resolve_default_target, _volatile_target_reason
 
 
 class TestVolatileTargetReason:
     def test_system_temp_roots_flag(self):
-        assert volatile_target_reason("/tmp") is not None
-        assert volatile_target_reason("/var/tmp") is not None
-        assert volatile_target_reason(tempfile.gettempdir()) is not None
+        assert _volatile_target_reason("/tmp") is not None
+        assert _volatile_target_reason("/var/tmp") is not None
+        assert _volatile_target_reason(tempfile.gettempdir()) is not None
 
     def test_nonexistent_path_flags(self, tmp_path):
-        assert volatile_target_reason(str(tmp_path / "gone")) == (
+        assert _volatile_target_reason(str(tmp_path / "gone")) == (
             "does not exist"
         )
 
     def test_empty_dir_flags(self, tmp_path):
         empty = tmp_path / "empty"
         empty.mkdir()
-        assert volatile_target_reason(str(empty)) == "is an empty directory"
+        assert _volatile_target_reason(str(empty)) == "is an empty directory"
 
     def test_populated_dir_passes(self, tmp_path):
         (tmp_path / "main.c").write_text("int main(void){}\n")
-        assert volatile_target_reason(str(tmp_path)) is None
+        assert _volatile_target_reason(str(tmp_path)) is None
 
     def test_temp_subdirectory_passes(self, tmp_path):
         """Checkouts under /tmp are legitimate — only the root flags.
@@ -44,26 +44,26 @@ class TestVolatileTargetReason:
         sub = tmp_path / "repo"
         sub.mkdir()
         (sub / "x.py").write_text("x = 1\n")
-        assert volatile_target_reason(str(sub)) is None
+        assert _volatile_target_reason(str(sub)) is None
 
     def test_file_target_passes(self, tmp_path):
         f = tmp_path / "binary"
         f.write_bytes(b"\x7fELF")
-        assert volatile_target_reason(str(f)) is None
+        assert _volatile_target_reason(str(f)) is None
 
     def test_none_passes_empty_flags(self):
         # None = nothing to vet. An empty/whitespace STRING flags:
         # Path("").resolve() is the CWD (the RAPTOR repo dir for these
         # callers) — exactly the forbidden default-target fallback.
-        assert volatile_target_reason(None) is None
-        assert volatile_target_reason("") == "is empty"
-        assert volatile_target_reason("   ") == "is empty"
+        assert _volatile_target_reason(None) is None
+        assert _volatile_target_reason("") == "is empty"
+        assert _volatile_target_reason("   ") == "is empty"
 
     def test_temp_root_alias_flags(self, tmp_path):
         # Trailing-slash / dot aliases of the temp root must not slip
         # past the equality check.
-        assert volatile_target_reason("/tmp/") is not None
-        assert volatile_target_reason("/tmp/.") is not None
+        assert _volatile_target_reason("/tmp/") is not None
+        assert _volatile_target_reason("/tmp/.") is not None
 
 
 class TestResolveDefaultTargetGate:

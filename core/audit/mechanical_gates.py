@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # ── A: Entry-point provenance ──────────────────────────────────────
 
 
-def build_provenance_map(
+def _build_provenance_map(
     context_map: dict[str, Any],
     threat_model: dict[str, Any] | None = None,
 ) -> dict[str, list[dict[str, str]]]:
@@ -113,7 +113,7 @@ def build_provenance_map(
     return result
 
 
-def format_provenance_for_context(
+def _format_provenance_for_context(
     provenance: list[dict[str, str]],
 ) -> str:
     """Format provenance annotations for LLM context injection.
@@ -336,7 +336,7 @@ _SECURITY_DECISION_PATTERNS = re.compile(
 )
 
 
-def build_security_decision_set(
+def _build_security_decision_set(
     context_map: dict[str, Any],
 ) -> frozenset[str]:
     """Identify functions with security-related naming (a review hint).
@@ -360,7 +360,7 @@ def build_security_decision_set(
     return frozenset(sec_keys)
 
 
-def build_feeds_security_map(
+def _build_feeds_security_map(
     context_map: dict[str, Any],
     security_keys: frozenset[str] | None = None,
 ) -> frozenset[str]:
@@ -372,7 +372,7 @@ def build_feeds_security_map(
     are direct callers of security-decision functions.
     """
     if security_keys is None:
-        security_keys = build_security_decision_set(context_map)
+        security_keys = _build_security_decision_set(context_map)
     if not security_keys:
         return frozenset()
 
@@ -389,7 +389,7 @@ def build_feeds_security_map(
     return frozenset(feeds)
 
 
-def format_security_decision_for_context(
+def _format_security_decision_for_context(
     feeds_security: bool,
     security_callees: list[str] | None = None,
 ) -> str:
@@ -424,7 +424,7 @@ _DANGEROUS_CALLS_PYTHON = frozenset({
 })
 
 
-def detect_constant_dangerous_calls(
+def _detect_constant_dangerous_calls(
     source: str,
     file_path: str,
 ) -> list[dict[str, Any]]:
@@ -468,7 +468,7 @@ def detect_constant_dangerous_calls(
     return results
 
 
-def format_constant_dangerous_calls(
+def _format_constant_dangerous_calls(
     const_calls: list[dict[str, Any]],
 ) -> str:
     """Format gate-D annotations for LLM context injection.
@@ -501,7 +501,7 @@ def _collect_module_constants(tree: ast.Module) -> dict[str, Any]:
     (``CMD = input()``), a tuple/list unpacking, a function-local
     shadow, a for/with/walrus binder, a parameter, an import alias,
     or a global/nonlocal declaration all invalidate — keeping the
-    first literal let detect_constant_dangerous_calls report a
+    first literal let _detect_constant_dangerous_calls report a
     tainted call as all-constant ("definitively not
     attacker-controllable"), a false-suppression hint. Deliberately
     scope-blind: refusing the hint costs nothing, minting it wrongly
@@ -597,7 +597,7 @@ def _call_name(node: ast.Call) -> str:
 # ── E: Caller constraint sorting ─────────────────────────────────
 
 
-def sort_callers_by_constraint(
+def _sort_callers_by_constraint(
     callers: list[dict[str, Any]],
     taint_summaries: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
@@ -625,7 +625,7 @@ def sort_callers_by_constraint(
 # ── E-2: Caller dedup by call-site pattern ──────────────────────────
 
 
-def dedup_callers(
+def _dedup_callers(
     callers: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Group callers by normalised call-site pattern, keep one representative.
@@ -674,7 +674,7 @@ def _normalise_call_site(site: str) -> str:
     # Strip comments only OUTSIDE string literals: a '#' inside a
     # string arg used to truncate the call-site (losing the closing
     # quote), so f("a #b", x) and f("a #c", y) collided in
-    # dedup_callers and a differently-argumented caller vanished from
+    # _dedup_callers and a differently-argumented caller vanished from
     # the review prompt.  String openers pinned to UNESCAPED
     # delimiters ((?<!\\)): an unterminated literal whose interior
     # repeats escaped delimiters (`"` + `\"`*n) otherwise makes every
@@ -700,7 +700,7 @@ def _normalise_call_site(site: str) -> str:
 # ── E-3: Universal precondition detection ───────────────────────────
 
 
-def detect_universal_preconditions(
+def _detect_universal_preconditions(
     callers: list[dict[str, Any]],
     taint_summaries: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
@@ -714,7 +714,7 @@ def detect_universal_preconditions(
     when every such caller's recorded call site actually passes the
     guarded name as an argument.  Only arg-verified entries are a
     definitive structural constraint — the rest render observation-
-    grade (see ``format_universal_preconditions``).
+    grade (see ``_format_universal_preconditions``).
     """
     if not callers or not taint_summaries:
         return []
@@ -776,7 +776,7 @@ def detect_universal_preconditions(
     return results
 
 
-def format_universal_preconditions(
+def _format_universal_preconditions(
     preconditions: list[dict[str, str]],
 ) -> str:
     """Format universal precondition annotations for LLM context.
@@ -826,7 +826,7 @@ _PRIMITIVE_SAFE_TYPES = frozenset({
 })
 
 
-def extract_type_constraints(
+def _extract_type_constraints(
     source: str,
     file_path: str,
     function_name: str,
@@ -851,7 +851,7 @@ def extract_type_constraints(
     return []
 
 
-def format_type_constraints(constraints: list[dict[str, str]]) -> str:
+def _format_type_constraints(constraints: list[dict[str, str]]) -> str:
     """Param and type names derive from analysed source — rendered
     through ``defend_prompt_field`` like every repo-derived field."""
     if not constraints:

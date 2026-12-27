@@ -160,24 +160,24 @@ class TestConfirmGapRefresh(SweepFixture):
         self.assertTrue(entry.exists())
 
     def test_refresh_never_widens_the_confirmed_set(self):
-        from core.project.clean import refresh_sources_plan
+        from core.project.clean import _refresh_sources_plan
         plan = plan_sources_sweep(self.project)
         self.assertEqual(plan["deleted"], [])
         # A NEW sweepable entry appearing after the shown plan must
         # not be deleted through the refresh.
         late = self._entry("d" * 64)
-        refreshed = refresh_sources_plan(self.project, plan)
+        refreshed = _refresh_sources_plan(self.project, plan)
         self.assertEqual(refreshed["deleted"], [])
         self.assertTrue(late.exists())
 
     def test_replan_failure_deletes_nothing(self):
-        from core.project.clean import refresh_sources_plan
+        from core.project.clean import _refresh_sources_plan
         entry = self._entry("e" * 64)
         plan = plan_sources_sweep(self.project)
         self.assertEqual(plan["deleted"], [entry.name])
         with patch("core.project.clean.plan_sources_sweep",
                    side_effect=RuntimeError("boom")):
-            refreshed = refresh_sources_plan(self.project, plan)
+            refreshed = _refresh_sources_plan(self.project, plan)
         self.assertEqual(refreshed["deleted"], [])
         self.assertEqual(refreshed["skipped_referenced"], [entry.name])
 

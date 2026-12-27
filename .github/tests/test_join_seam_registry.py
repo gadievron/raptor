@@ -67,13 +67,13 @@ SEAMS: tuple[Seam, ...] = (
     Seam(
         name="per-function taint result keys",
         home="core/analysis/taint_approx.py",
-        constructors=("function_key", "bare_function_name"),
+        constructors=("function_key", "_bare_function_name"),
         sides={
             # Producer mints keys through the constructor…
             "core/audit/loaders.py": ("function_key",),
             # …and the transitive walk resolves hops through the
             # bare-name projection of the same vocabulary.
-            "core/analysis/taint_approx.py": ("bare_function_name",),
+            "core/analysis/taint_approx.py": ("_bare_function_name",),
             # The evidence index joins on the same vocabulary (its
             # index keys, Joern reachability joins, context-map sink
             # attach)…

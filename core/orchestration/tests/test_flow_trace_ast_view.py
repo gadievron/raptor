@@ -6,10 +6,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.orchestration.flow_trace_ast_view import (
     _parse_definition,
     enrich_with_ast_view,
 )
+
+
+@pytest.fixture
+def _owned_flow_key_metadata(tmp_path, _isolated_mac_keys):
+    from core.testing.key_metadata import _owned_test_key_metadata
+
+    with _owned_test_key_metadata(tmp_path / "xdg-data"):
+        yield
 
 
 def _project(tmp_path: Path, files: dict) -> Path:
@@ -58,6 +68,7 @@ class TestParseDefinition:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_enrich_steps_with_definitions(tmp_path):
     target = _project(tmp_path, {
         "src/auth.py": (
@@ -90,6 +101,7 @@ def test_enrich_steps_with_definitions(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_external_definition_skipped(tmp_path):
     """Sink steps often point at external deps
     (``psycopg2.cursor.execute()``) — those don't parse as
@@ -106,6 +118,7 @@ def test_external_definition_skipped(tmp_path):
     assert "ast_view" not in trace["steps"][0]
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_in_tree_definition_not_in_inventory(tmp_path):
     """A definition that parses but whose function isn't in the
     inventory (e.g. stale trace or moved code) gets skipped."""
@@ -125,6 +138,7 @@ def test_in_tree_definition_not_in_inventory(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_path_traversal_in_definition_rejected(tmp_path):
     """LLM-emitted traces may carry injected entries with file paths
     that escape target_root. Reject those — never enrich a file
@@ -141,6 +155,7 @@ def test_path_traversal_in_definition_rejected(tmp_path):
     assert "ast_view" not in trace["steps"][0]
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_absolute_path_in_definition_rejected(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     trace = {
@@ -158,6 +173,7 @@ def test_absolute_path_in_definition_rejected(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_existing_ast_view_preserved(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     pre_existing = {"function": "preset", "schema_version": 999}
@@ -171,6 +187,7 @@ def test_existing_ast_view_preserved(tmp_path):
     assert trace["steps"][0]["ast_view"] is pre_existing
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_idempotent_re_run(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     trace = {
@@ -187,18 +204,21 @@ def test_idempotent_re_run(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_empty_steps(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     assert enrich_with_ast_view({"steps": []}, target) == 0
     assert enrich_with_ast_view({}, target) == 0
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_non_dict_trace(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     assert enrich_with_ast_view([], target) == 0  # type: ignore[arg-type]
     assert enrich_with_ast_view("not a dict", target) == 0  # type: ignore[arg-type]
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_non_dict_steps_skipped(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     trace = {
@@ -214,6 +234,7 @@ def test_non_dict_steps_skipped(tmp_path):
     assert "ast_view" in trace["steps"][1]
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_step_without_definition(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): return 1\n"})
     trace = {
@@ -225,6 +246,7 @@ def test_step_without_definition(tmp_path):
     assert n == 0
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_step_with_null_definition(tmp_path):
     """``definition`` can be explicitly None (e.g. for some entry
     steps where the LLM hasn't recorded a line). Should skip
@@ -244,6 +266,7 @@ def test_step_with_null_definition(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_owned_flow_key_metadata")
 def test_inventory_injection_avoids_rebuild(tmp_path):
     """The libexec shim builds the inventory once and shares across
     all trace files. Pin that the injected inventory is used."""

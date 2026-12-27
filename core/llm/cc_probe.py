@@ -124,7 +124,7 @@ def _backend_signature(claude_bin: str) -> str:
     return sha256_string("\0".join(parts))
 
 
-def extract_model_from_envelope(envelope: dict) -> str | None:
+def _extract_model_from_envelope(envelope: dict) -> str | None:
     """Pick the main model out of a ``claude -p`` result envelope.
 
     ``modelUsage`` lists EVERY model that contributed to the turn —
@@ -261,7 +261,7 @@ def probe_cc_session_model(
         except ValueError:
             continue
         if isinstance(envelope, dict):
-            found = extract_model_from_envelope(envelope)
+            found = _extract_model_from_envelope(envelope)
             if found:
                 model = found
     if model is None:

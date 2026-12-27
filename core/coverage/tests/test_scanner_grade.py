@@ -19,6 +19,8 @@ is structurally outside each one:
 
 from __future__ import annotations
 
+import pytest
+
 from core.coverage.registry import classify
 from core.coverage.store import CoverageStore
 from core.coverage.store_summary import (
@@ -94,6 +96,7 @@ def test_review_grade_control_still_reviews(tmp_path):
         (g["file"], g["function"]) for g in v["llm_gap_functions"]}
 
 
+@pytest.mark.usefixtures("_owned_coverage_key_metadata")
 def test_audit_gap_fold_ignores_openant_functions_analysed():
     # core.audit.gaps._build_covered_set is the gap-SUPPRESSION seam:
     # a functions_analysed row only earns a covered key at

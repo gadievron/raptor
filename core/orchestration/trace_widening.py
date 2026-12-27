@@ -110,7 +110,7 @@ def _build_reverse_call_map(
     return reverse
 
 
-def enrich_trace_with_siblings(
+def _enrich_trace_with_siblings(
     trace_data: dict[str, Any],
     checklist: dict[str, Any],
 ) -> dict[str, Any]:
@@ -188,7 +188,7 @@ def enrich_all_traces(
             logger.debug("skipping unreadable trace: %s", trace_path)
             continue
 
-        enriched = enrich_trace_with_siblings(data, checklist)
+        enriched = _enrich_trace_with_siblings(data, checklist)
         # Atomic replace: the trace is rewritten in place while other
         # consumers (/diagram, the validate bridge) may read it — an
         # in-place write_text left a truncated JSON file visible on
@@ -219,7 +219,7 @@ def enrich_trace_with_assumption_filter(
     the caller doesn't invoke any of the assumption's ``enforced_by``
     functions.
     """
-    trace_data = enrich_trace_with_siblings(trace_data, checklist)
+    trace_data = _enrich_trace_with_siblings(trace_data, checklist)
 
     enforcer_names: set[str] = set()
     for a in assumptions:

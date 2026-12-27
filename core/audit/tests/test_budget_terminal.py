@@ -1067,3 +1067,6 @@ class TestQueueDrainCancellation:
                 gate.set()
                 if running is not None:
                     assert running.result(timeout=5) is True
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

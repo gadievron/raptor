@@ -9,7 +9,7 @@ lint in confusing ways.
 
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,11 +19,29 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "check_command_metadata.py"
 
 @pytest.fixture(scope="module")
 def mod():
-    spec = importlib.util.spec_from_file_location(
-        "check_command_metadata", _SCRIPT)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    previous_path = sys.path
+    try:
+        sys.path = [str(_SCRIPT.parent), *previous_path]
+        import check_command_metadata as m
+    finally:
+        sys.path = previous_path
+    origin = getattr(m, "__file__", None)
+    spec = getattr(m, "__spec__", None)
+    if (not isinstance(origin, str) or spec is None
+            or not isinstance(spec.origin, str)
+            or Path(origin).resolve() != _SCRIPT.resolve()
+            or Path(spec.origin).resolve() != _SCRIPT.resolve()):
+        raise ImportError("check_command_metadata was loaded from a foreign source")
     return m
+
+
+@pytest.fixture
+def commands(mod, tmp_path, monkeypatch):
+    directory = tmp_path / ".claude" / "commands"
+    directory.mkdir(parents=True)
+    monkeypatch.setattr(mod, "REPO", tmp_path)
+    monkeypatch.setattr(mod, "COMMANDS_DIR", directory)
+    return directory
 
 
 def test_backticked_names_extracted(mod) -> None:
@@ -148,3 +166,46 @@ class TestDuplicateFrontmatterKeys:
         )
         assert duplicates == []
         assert fm == {"dispatch": "skill", "description": "d"}
+
+
+@pytest.mark.parametrize('dispatch,target_name', [
+    ('"libexec/scan name" --target .', 'libexec/scan name'),
+    ("'bin/scan' --target .", 'bin/scan'),
+    ('python3 "raptor.py" scan', 'raptor.py'),
+    ("'bash' scripts/scan.sh", 'scripts/scan.sh'),
+])
+def test_dispatch_shape_uses_parsed_tokens(mod, commands, dispatch, target_name):
+    target = mod.REPO / target_name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('# Inert file; never executed.\n')
+    assert mod._check_dispatch('scan', dispatch) == []
+
+
+def test_python_dispatch_requires_exact_supported_entrypoint(mod, commands):
+    (mod.REPO / 'raptor.py-other').write_text('# Inert decoy.\n')
+    errors = mod._check_dispatch('scan', 'python3 raptor.py-other scan')
+    assert errors and 'unrecognised prefix' in errors[0]
+
+
+def test_missing_absolute_bash_target_reports_error_not_traceback(mod, commands):
+    target = mod.REPO.parent / (mod.REPO.name + '-absent.sh')
+    assert not target.exists()
+    errors = mod._check_dispatch('scan', f'bash {target}')
+    assert errors and 'not a plain repo-relative path' in errors[0]
+
+
+def test_existing_absolute_bash_target_retains_metadata_support(mod, commands):
+    target = mod.REPO / 'scan.sh'
+    target.write_text('# Inert target; never executed.\n')
+    assert mod._check_dispatch('scan', f'bash {target}') == []
+
+
+
+
+def test_absolute_inside_root_symlink_escape_still_rejected(mod, commands):
+    outside = mod.REPO.parent / (mod.REPO.name + '-outside-script.sh')
+    outside.write_text('# Inert target; never executed.\n')
+    link = mod.REPO / 'inside-link.sh'
+    link.symlink_to(outside)
+    errors = mod._check_dispatch('scan', f'bash {link}')
+    assert errors and 'resolves outside the repository' in errors[0]

@@ -13,7 +13,9 @@ from core.testing.module_views import module_function_view
 
 @pytest.fixture
 def cache(tmp_path):
-    path = tmp_path / 'owned-inert-cache'
+    cache_root = tmp_path / 'cache-data'
+    cache_root.mkdir()
+    path = cache_root / 'owned-inert-cache'
     payload = b'inert comparison bytes; never compiled or unmarshalled\n'
     path.write_bytes(payload)
     state = SimpleNamespace(primary=None, cleanup=None, reads=[], streams=[], closes=0,
@@ -61,7 +63,7 @@ def cache(tmp_path):
             if not stream.closed:
                 io.BufferedReader.close(stream)
         assert path.read_bytes() == payload
-        assert sorted(tmp_path.iterdir()) == [path]
+        assert sorted(cache_root.iterdir()) == [path]
 
 
 def retired(cache):

@@ -15,11 +15,11 @@ from core.audit.corpus.lint import (
     PIN_NO_FIXTURE,
     PIN_OK,
     PIN_RELOCATABLE,
-    collect_label_files,
-    load_labels,
-    schema_check,
-    stamp_labels,
-    verify_pin,
+    _collect_label_files,
+    _load_labels,
+    _schema_check,
+    _stamp_labels,
+    _verify_pin,
     verify_pins,
 )
 
@@ -127,14 +127,14 @@ class TestSchemaMode:
             tmp_path / "l.label.json",
             function_id="other/b.c:target_fn",
         )
-        errors = schema_check([(p, _load(p))])
+        errors = _schema_check([(p, _load(p))])
         assert len(errors) == 1
         assert "source.file" in errors[0]
 
     def test_duplicate_function_ids(self, tmp_path):
         a = _write_label(tmp_path / "a.label.json")
         b = _write_label(tmp_path / "b.label.json")
-        _, errors = load_labels([a, b])
+        _, errors = _load_labels([a, b])
         assert len(errors) == 1
         assert "duplicate function_id" in errors[0]
 
@@ -144,7 +144,7 @@ class TestSchemaMode:
             function_id="../../etc/passwd:target_fn",
             source={"file": "../../etc/passwd"},
         )
-        errors = schema_check([(p, _load(p))])
+        errors = _schema_check([(p, _load(p))])
         assert any("repo-relative" in e for e in errors)
 
     def test_missing_path_is_infra_error(self, tmp_path):
@@ -196,7 +196,7 @@ class TestExpectedRuleHitsCheck:
         pairs = self._pair(
             tmp_path, {"coccinelle": ["gone_rule", "use_after_free"]},
         )
-        (err,) = lint.expected_rule_hits_check(pairs)
+        (err,) = lint._expected_rule_hits_check(pairs)
         assert "src/a.c:target_fn" in err
         assert "coccinelle" in err
         assert "'gone_rule'" in err
@@ -216,7 +216,7 @@ class TestExpectedRuleHitsCheck:
             "coccinelle": ["use_after_free"],
             "semgrep": ["raptor-synth-uaf"],
         })
-        assert lint.expected_rule_hits_check(pairs) == []
+        assert lint._expected_rule_hits_check(pairs) == []
 
     def test_absent_engine_dirs_skip_gracefully(
         self, tmp_path, monkeypatch,
@@ -225,14 +225,14 @@ class TestExpectedRuleHitsCheck:
         # pinned ids cannot be checked and must not fail.
         self._patch_inventory(monkeypatch)
         pairs = self._pair(tmp_path, {"coccinelle": ["use_after_free"]})
-        assert lint.expected_rule_hits_check(pairs) == []
+        assert lint._expected_rule_hits_check(pairs) == []
 
     def test_foreign_engine_names_skip(self, tmp_path, monkeypatch):
         # The label schema deliberately allows pinning rule sets this
         # checkout doesn't ship.
         self._patch_inventory(monkeypatch, shipped=[self._rule()])
         pairs = self._pair(tmp_path, {"quickcheck": ["some.rule"]})
-        assert lint.expected_rule_hits_check(pairs) == []
+        assert lint._expected_rule_hits_check(pairs) == []
 
     def test_no_pins_never_touches_discovery(self, tmp_path, monkeypatch):
         import core.audit.corpus.rule_eval as rule_eval
@@ -242,7 +242,7 @@ class TestExpectedRuleHitsCheck:
 
         monkeypatch.setattr(rule_eval, "discover_rules", boom)
         pairs = self._pair(tmp_path, {})
-        assert lint.expected_rule_hits_check(pairs) == []
+        assert lint._expected_rule_hits_check(pairs) == []
 
     def test_cli_schema_mode_fails_on_dangling_pin(
         self, tmp_path, monkeypatch, capsys,
@@ -261,7 +261,7 @@ class TestVerifyPin:
     def test_ok_without_span_sha(self, tmp_path, pinned_tree):
         _, repo = pinned_tree
         p = _write_label(tmp_path / "l.label.json")
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_OK
         assert check.current_span_sha == compute_span_sha(
             _SOURCE, _FN_START, _FN_END,
@@ -273,7 +273,7 @@ class TestVerifyPin:
         p = _write_label(
             tmp_path / "l.label.json", source={"span_sha": sha},
         )
-        assert verify_pin(_load(p), repo, path=p).outcome == PIN_OK
+        assert _verify_pin(_load(p), repo, path=p).outcome == PIN_OK
 
     def test_moved_span_relocated_by_hash(self, tmp_path, pinned_tree):
         _, repo = pinned_tree
@@ -286,7 +286,7 @@ class TestVerifyPin:
         (repo / "src" / "a.c").write_text(
             "/* new */\n/* new */\n/* new */\n" + _SOURCE,
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_RELOCATABLE
         assert check.suggested_start == _FN_START + 3
         assert check.suggested_end == _FN_END + 3
@@ -297,7 +297,7 @@ class TestVerifyPin:
         (repo / "src" / "a.c").write_text(
             "/* new */\n" * 20 + _SOURCE,
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_RELOCATABLE
         assert check.suggested_start == _FN_START + 20
 
@@ -307,7 +307,7 @@ class TestVerifyPin:
         (repo / "src" / "a.c").write_text(
             _SOURCE.replace("target_fn", "renamed_fn"),
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_MISSING
 
     def test_tree_search_reports_new_home(self, tmp_path, pinned_tree):
@@ -317,7 +317,7 @@ class TestVerifyPin:
             _SOURCE.replace("target_fn", "renamed_fn"),
         )
         (repo / "src" / "b.c").write_text(_SOURCE)
-        check = verify_pin(_load(p), repo, path=p, tree_search=True)
+        check = _verify_pin(_load(p), repo, path=p, tree_search=True)
         assert check.outcome == PIN_MISSING
         assert "src/b.c" in check.detail
 
@@ -328,7 +328,7 @@ class TestVerifyPin:
         (repo / "src" / "a.c").write_text(
             _SOURCE.replace("target_fn", "target_fn_v2"),
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_MISSING
 
     def test_prefix_probe_suggests_relocation(self, tmp_path, pinned_tree):
@@ -339,7 +339,7 @@ class TestVerifyPin:
             function_id="a.c:target_fn",
             source={"file": "a.c"},
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_RELOCATABLE
         assert check.suggested_file == "src/a.c"
 
@@ -350,7 +350,7 @@ class TestVerifyPin:
             function_id="src/gone.c:target_fn",
             source={"file": "src/gone.c"},
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_MISSING
         assert "not found" in check.detail
 
@@ -360,7 +360,7 @@ class TestVerifyPin:
             tmp_path / "l.label.json",
             source={"line_start": 500, "line_end": 520},
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome == PIN_RELOCATABLE
         assert "out of bounds" in check.detail
 
@@ -509,8 +509,8 @@ class TestStamp:
     def test_stamp_roundtrip(self, tmp_path, pinned_tree):
         _, repo = pinned_tree
         p = _write_label(tmp_path / "l.label.json")
-        check = verify_pin(_load(p), repo, path=p)
-        stamped = stamp_labels([check])
+        check = _verify_pin(_load(p), repo, path=p)
+        stamped = _stamp_labels([check])
         assert stamped == [p]
         raw = json.loads(p.read_text())
         expected = compute_span_sha(_SOURCE, _FN_START, _FN_END)
@@ -523,7 +523,7 @@ class TestStamp:
         assert text.endswith("}\n")
         assert '    "function_id"' in text
         # The stamped label now verifies ok with the hash enforced.
-        assert verify_pin(_load(p), repo, path=p).outcome == PIN_OK
+        assert _verify_pin(_load(p), repo, path=p).outcome == PIN_OK
 
     def test_stamp_preserves_non_ascii_prose(self, tmp_path, pinned_tree):
         _, repo = pinned_tree
@@ -531,16 +531,16 @@ class TestStamp:
             tmp_path / "l.label.json",
             rationale="Correct teardown — no dangling callback.",
         )
-        stamp_labels([verify_pin(_load(p), repo, path=p)])
+        _stamp_labels([_verify_pin(_load(p), repo, path=p)])
         assert "teardown — no" in p.read_text()
         assert "\\u2014" not in p.read_text()
 
     def test_stamp_is_idempotent(self, tmp_path, pinned_tree):
         _, repo = pinned_tree
         p = _write_label(tmp_path / "l.label.json")
-        stamp_labels([verify_pin(_load(p), repo, path=p)])
+        _stamp_labels([_verify_pin(_load(p), repo, path=p)])
         before = p.read_text()
-        assert stamp_labels([verify_pin(_load(p), repo, path=p)]) == []
+        assert _stamp_labels([_verify_pin(_load(p), repo, path=p)]) == []
         assert p.read_text() == before
 
     def test_failing_label_never_stamped(self, tmp_path, pinned_tree):
@@ -549,9 +549,9 @@ class TestStamp:
         (repo / "src" / "a.c").write_text(
             _SOURCE.replace("target_fn", "renamed_fn"),
         )
-        check = verify_pin(_load(p), repo, path=p)
+        check = _verify_pin(_load(p), repo, path=p)
         assert check.outcome != PIN_OK
-        assert stamp_labels([check]) == []
+        assert _stamp_labels([check]) == []
         assert "span_sha" not in json.loads(p.read_text())["source"]
 
 
@@ -615,7 +615,7 @@ class TestCli:
         b = _write_label(
             tmp_path / "b.label.json", function_id="src/a.c:other",
         )
-        assert collect_label_files([tmp_path / "d", b]) == [a, b]
+        assert _collect_label_files([tmp_path / "d", b]) == [a, b]
 
 
 class TestProvenanceCheck:
@@ -627,7 +627,7 @@ class TestProvenanceCheck:
         p = _write_label(
             tmp_path / "a.label.json", expected_status="finding",
         )
-        warnings = lint.provenance_check([(p, load_label(p))])
+        warnings = lint._provenance_check([(p, load_label(p))])
         assert len(warnings) == 1
         assert "public provenance" in warnings[0]
 
@@ -639,18 +639,18 @@ class TestProvenanceCheck:
         )
         label = load_label(p)
         assert label.fix_commit.endswith("abc123")
-        assert lint.provenance_check([(p, label)]) == []
+        assert lint._provenance_check([(p, label)]) == []
 
     def test_cve_satisfies_provenance(self, tmp_path):
         p = _write_label(
             tmp_path / "a.label.json",
             expected_status="suspicious", cve="CVE-2024-0001",
         )
-        assert lint.provenance_check([(p, load_label(p))]) == []
+        assert lint._provenance_check([(p, load_label(p))]) == []
 
     def test_clean_label_needs_no_provenance(self, tmp_path):
         p = _write_label(tmp_path / "a.label.json")
-        assert lint.provenance_check([(p, load_label(p))]) == []
+        assert lint._provenance_check([(p, load_label(p))]) == []
 
     def test_warning_does_not_fail_schema_mode(self, tmp_path):
         _write_label(
@@ -671,7 +671,7 @@ class TestDefinitionIdentity:
         label = _write_label(tmp_path / "l.label.json", function_id=filename + ":" + name,
                              source={"file": filename, "line_start": start,
                                      "line_end": end or len(text.splitlines()), "span_sha": span_sha})
-        return verify_pin(_load(label), tree)
+        return _verify_pin(_load(label), tree)
 
     @pytest.mark.parametrize("text", [
         "int caller(void) { return target_fn(); }\n",
@@ -774,7 +774,7 @@ class TestKernelDefinitionSyntax:
         (tree / "src/a.c").write_text(text)
         path = _write_label(tmp_path / "k.label.json", source={"repo": "linux-kernel", "line_start": 1, "line_end": end or len(text.splitlines())})
         label = _load(path)
-        return verify_pin(label, tree)
+        return _verify_pin(label, tree)
 
     @pytest.mark.parametrize("text", [
         "static __always_inline int target_fn(char __user *p) { return 0; }\n",
@@ -829,7 +829,7 @@ def test_kernel_macro_loop_variable_is_not_a_function(tmp_path):
     text = "void wrapper(void) { for_each_possible_cpu(cpu) { use(cpu); } }\n"
     (tree / "src/a.c").write_text(text)
     path = _write_label(tmp_path / "l.label.json", function_id="src/a.c:cpu", source={"repo": "linux-kernel", "line_start": 1, "line_end": 1})
-    assert verify_pin(_load(path), tree).outcome == PIN_MISSING
+    assert _verify_pin(_load(path), tree).outcome == PIN_MISSING
 
 
 @pytest.mark.parametrize("declarator", ["int target_fn", "int *target_fn"])
@@ -838,7 +838,7 @@ def test_c_body_without_function_declarator_is_not_verified(tmp_path, declarator
     (tree / "src").mkdir(parents=True)
     (tree / "src/a.c").write_text(declarator + " { return 0; }\n")
     path = _write_label(tmp_path / "l.label.json", source={"line_start": 1, "line_end": 1})
-    assert verify_pin(_load(path), tree).outcome == lint.PIN_UNVERIFIABLE
+    assert _verify_pin(_load(path), tree).outcome == lint.PIN_UNVERIFIABLE
 
 
 def test_kernel_view_keeps_gnu_directive_continuations():

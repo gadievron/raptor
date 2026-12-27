@@ -229,12 +229,12 @@ def load_all(directory: Path | None = None) -> list[Strategy]:
 _PROFILE_TOP_KEYS = {"name", "description", "strategies"}
 
 
-def builtin_profiles_dir() -> Path:
+def _builtin_profiles_dir() -> Path:
     """Directory containing the signal profiles shipped with RAPTOR."""
     return Path(__file__).resolve().parent / "profiles"
 
 
-def load_profile(path: Path) -> dict[str, Signals]:
+def _load_profile(path: Path) -> dict[str, Signals]:
     """Load one signal profile: strategy name → Signals supplement.
 
     Same loud-failure philosophy as :func:`load_strategy` — a typo in
@@ -271,17 +271,17 @@ def load_profile(path: Path) -> dict[str, Signals]:
 @lru_cache(maxsize=8)
 def builtin_profile(name: str) -> dict[str, Signals] | None:
     """Load a bundled profile by name (cached). None when absent."""
-    path = builtin_profiles_dir() / f"{name}.yml"
+    path = _builtin_profiles_dir() / f"{name}.yml"
     if not path.is_file():
         return None
-    return load_profile(path)
+    return _load_profile(path)
 
 
 def _merge_tuple(base: tuple[str, ...], extra: tuple[str, ...]) -> tuple[str, ...]:
     return base + tuple(x for x in extra if x not in base)
 
 
-def merge_signals(base: Signals, extra: Signals) -> Signals:
+def _merge_signals(base: Signals, extra: Signals) -> Signals:
     """Additive union of two signal blocks (order-stable, deduped)."""
     return Signals(
         paths=_merge_tuple(base.paths, extra.paths),
@@ -314,5 +314,5 @@ def apply_supplements(
         if extra is None:
             out.append(s)
             continue
-        out.append(replace(s, signals=merge_signals(s.signals, extra)))
+        out.append(replace(s, signals=_merge_signals(s.signals, extra)))
     return out

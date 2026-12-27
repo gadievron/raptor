@@ -232,7 +232,7 @@ _GENERIC_PATTERNS: dict[str, list[str]] = {
 }
 
 
-def detect_framework(
+def _detect_framework(
     gaps: Sequence[dict[str, Any]],
 ) -> str:
     """Detect the project's web framework from import/require patterns.
@@ -293,7 +293,7 @@ def discover_conventions(
     """
     gaps = [g for g in gaps if not g.get("dead")]
     if not framework:
-        framework = detect_framework(gaps)
+        framework = _detect_framework(gaps)
 
     pattern_hits: dict[str, dict[str, list[str]]] = {}
 

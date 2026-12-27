@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from core.orchestration.joern_trace import (
     enrich_trace_with_joern,
-    extract_source_sink,
+    _extract_source_sink,
 )
 
 
@@ -68,26 +68,26 @@ def _flow():
 
 class TestExtractSourceSink:
     def test_identifier_names_pass_through(self):
-        assert extract_source_sink(_trace()) == ("main", "memcpy")
+        assert _extract_source_sink(_trace()) == ("main", "memcpy")
 
     def test_route_string_entry_point_unresolvable(self):
         trace = _trace()
         trace["meta"]["entry_point"] = "POST /api/v2/query"
-        source, sink = extract_source_sink(trace)
+        source, sink = _extract_source_sink(trace)
         assert source is None
         assert sink == "memcpy"
 
     def test_sink_parsed_from_sink_step_definition(self):
         trace = _trace()
         trace["meta"]["target_sink"] = "raw SQL execution"
-        _, sink = extract_source_sink(trace)
+        _, sink = _extract_source_sink(trace)
         assert sink == "memcpy"
 
     def test_call_name_parsed_from_target_sink(self):
         trace = _trace()
         trace["meta"]["target_sink"] = "psycopg2.cursor.execute()"
         del trace["steps"]
-        _, sink = extract_source_sink(trace)
+        _, sink = _extract_source_sink(trace)
         assert sink == "execute"
 
     def test_scalar_meta_and_steps_degrade(self):
@@ -101,7 +101,7 @@ class TestExtractSourceSink:
                 "a bare string step",
             ],
         }
-        source, sink = extract_source_sink(trace)
+        source, sink = _extract_source_sink(trace)
         assert source is None
         assert sink == "memcpy"
 
@@ -174,6 +174,6 @@ class TestIdentifierFullmatch:
         trace = _trace()
         trace["meta"]["entry_point"] = "main\n"
         trace["meta"]["target_sink"] = "memcpy"
-        source, sink = extract_source_sink(trace)
+        source, sink = _extract_source_sink(trace)
         assert source is None
         assert sink == "memcpy"

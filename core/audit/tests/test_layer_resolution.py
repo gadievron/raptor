@@ -17,9 +17,9 @@ from core.audit.layer_resolution import (
     adjust_triage_for_cpg_confidence,
     assign_observation_status,
     cap_confidence_for_unobserved,
-    cpg_reachability_weight,
+    _cpg_reachability_weight,
     format_disagreement_summary,
-    get_cpg_profile,
+    _get_cpg_profile,
     resolve_disagreement,
     write_disagreements,
     write_observation_records,
@@ -28,30 +28,30 @@ from core.audit.layer_resolution import (
 
 class TestCpgProfiles:
     def test_c_is_high(self):
-        p = get_cpg_profile("c")
+        p = _get_cpg_profile("c")
         assert p.cpg_confidence == CpgConfidence.HIGH
         assert p.reachability_weight >= 0.9
 
     def test_python_is_moderate(self):
-        p = get_cpg_profile("python")
+        p = _get_cpg_profile("python")
         assert p.cpg_confidence == CpgConfidence.MODERATE
         assert 0.5 < p.reachability_weight < 0.8
 
     def test_ruby_is_low(self):
-        p = get_cpg_profile("ruby")
+        p = _get_cpg_profile("ruby")
         assert p.cpg_confidence == CpgConfidence.LOW
         assert p.reachability_weight < 0.5
 
     def test_unknown_language_gets_default(self):
-        p = get_cpg_profile("brainfuck")
+        p = _get_cpg_profile("brainfuck")
         assert p.cpg_confidence == CpgConfidence.MODERATE
 
     def test_case_insensitive(self):
-        p = get_cpg_profile("Java")
+        p = _get_cpg_profile("Java")
         assert p.cpg_confidence == CpgConfidence.HIGH
 
     def test_weight_helper(self):
-        assert cpg_reachability_weight("c") > cpg_reachability_weight("ruby")
+        assert _cpg_reachability_weight("c") > _cpg_reachability_weight("ruby")
 
 
 class TestDisagreementResolution:

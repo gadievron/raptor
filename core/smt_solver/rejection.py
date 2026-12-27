@@ -201,13 +201,13 @@ class Rejection:
         if self.kind in _DEPRECATED_KINDS:
             import warnings
             warnings.warn(
-                f"Rejection(kind={self.kind.name}) is deprecated; "
+                f"Rejection(kind={RejectionKind(self.kind).name}) is deprecated; "
                 f"the parser no longer emits this category. "
                 f"Use UNBALANCED_PARENS (for unbalanced groups) or "
                 f"omit the rejection entirely (for precedence-mixed "
                 f"expressions, which the parser now accepts).",
                 DeprecationWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
 
 
@@ -225,6 +225,12 @@ _HEX_LITERAL_RE = re.compile(r'0x[0-9a-f]+', re.IGNORECASE)
 # constant to a signed decimal atom before submitting it.
 _DEC_LITERAL_RE = re.compile(r'-?[0-9]+')
 
+
+# propagate() appends a quoted source slice at the end of the detail.
+_CAUSE_SUFFIX_RE = re.compile(
+    r"""(?:^| )\(in: (?:'(?:[^'\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*'"""
+    r"""|"(?:[^"\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*")\)\Z"""
+)
 
 def propagate(text: str, sub: Rejection) -> Rejection:
     """Re-anchor a sub-expression rejection on the full input text.
@@ -259,11 +265,13 @@ def propagate(text: str, sub: Rejection) -> Rejection:
     (caller propagates a same-level rejection), no annotation is
     added — keeps the message clean for non-chained cases.
     """
-    detail = sub.detail
-    if sub.text and sub.text != text and "(in:" not in detail:
+    text = str.__str__(text)
+    sub_text = str.__str__(sub.text)
+    detail = str.__str__(sub.detail)
+    if sub_text and sub_text != text and _CAUSE_SUFFIX_RE.search(detail) is None:
         # Truncate inner-text rendering at 80 chars so a deeply
         # nested expression doesn't blow up the rejection message.
-        inner = sub.text if len(sub.text) <= 80 else sub.text[:77] + "..."
+        inner = sub_text if len(sub_text) <= 80 else sub_text[:77] + "..."
         detail = f"{detail} (in: {inner!r})" if detail else f"(in: {inner!r})"
     return Rejection(text, sub.kind, detail, sub.hint)
 
@@ -317,7 +325,7 @@ def parse_literal_value(
     # Text anchor: prefer caller-supplied outer expression when
     # provided, otherwise the bare token. Conversion-budget refusals retain
     # this anchor without repeating an oversized token in their detail.
-    text = outer_text if outer_text is not None else tok
+    text = str.__str__(outer_text) if outer_text is not None else tok
     is_hex = bool(_HEX_LITERAL_RE.fullmatch(tok))
     if is_hex:
         v = int(tok, 16)

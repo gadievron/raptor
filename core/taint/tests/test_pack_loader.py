@@ -52,7 +52,7 @@ VALID_PACK = {
 }
 
 
-def write_pack(tmp_path: Path, data: dict, *, name: str | None = None) -> Path:
+def _write_pack(tmp_path: Path, data: dict, *, name: str | None = None) -> Path:
     """Write *data* as ``<tmp>/packs/python/<pack>.json``; returns the
     extra-dir root to pass to ``load_packs``."""
     pack_name = name or data.get("pack", "valid")
@@ -82,12 +82,12 @@ def mutate_entry(role: str, index: int, **fields) -> dict:
 
 
 def load_one(tmp_path: Path, data: dict) -> object:
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     return load_packs([f"python/{data['pack']}"], extra_dirs=[extra])
 
 
 def refuse(tmp_path: Path, data: dict, fragment: str) -> None:
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     with pytest.raises(PackLoadError, match=fragment):
         load_packs([f"python/{data['pack']}"], extra_dirs=[extra])
 
@@ -133,7 +133,7 @@ def test_narrowing_legal_in_tree(tmp_path, monkeypatch):
     import core.taint.packs as packs_mod
 
     data = mutate_entry("propagators", 0, narrowing=True)
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     monkeypatch.setattr(packs_mod, "DEFAULT_PACKS_DIR", extra)
     ps = packs_mod.load_packs(["python/valid"])
     assert ps.propagators[0].narrowing is True
@@ -188,7 +188,7 @@ def test_unknown_language(tmp_path):
 
 def test_pack_field_must_match_file_name(tmp_path):
     data = mutate()  # declares pack="valid", written as renamed.json
-    extra = write_pack(tmp_path, data, name="renamed")
+    extra = _write_pack(tmp_path, data, name="renamed")
     with pytest.raises(PackLoadError, match="must equal the file name"):
         load_packs(["python/renamed"], extra_dirs=[extra])
 
@@ -386,14 +386,14 @@ def test_one_bad_entry_fails_whole_pack(tmp_path):
     """Fail-closed: no partial entry set survives one violation."""
     data = mutate()
     data["sinks"].append({"kind": "dotted_callee"})  # missing everything
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     with pytest.raises(PackLoadError):
         load_packs(["python/valid"], extra_dirs=[extra])
 
 
 def test_error_message_escapes_hostile_bytes(tmp_path):
     data = mutate_entry("sinks", 0, match="evil\x1b]0;pwned\x07")
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     with pytest.raises(PackLoadError) as exc_info:
         load_packs(["python/valid"], extra_dirs=[extra])
     message = str(exc_info.value)
@@ -435,7 +435,7 @@ def test_violation_list_bounded(tmp_path):
          "provenance": "framework_catalog", "rationale": "r"}
         for i in range(60)
     ])
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     with pytest.raises(PackLoadError) as exc_info:
         load_packs(["python/valid"], extra_dirs=[extra])
     assert "more violations" in str(exc_info.value)
@@ -504,7 +504,7 @@ def test_pack_path_inside_scanned_tree_refuses(tmp_path):
     """The pinned posture test: a pack that lives in the target repo
     is never loaded, even when an operator points a config dir at it."""
     target = tmp_path / "scanned-repo"
-    write_pack(target, VALID_PACK)  # target ships a "raptor pack"
+    _write_pack(target, VALID_PACK)  # target ships a "raptor pack"
     with pytest.raises(PackLoadError, match="scanned tree"):
         load_packs(
             ["python/valid"],
@@ -516,7 +516,7 @@ def test_pack_path_inside_scanned_tree_refuses(tmp_path):
 def test_config_dir_outside_target_loads_with_target_root(tmp_path):
     target = tmp_path / "scanned-repo"
     target.mkdir()
-    extra = write_pack(tmp_path / "operator-config", VALID_PACK)
+    extra = _write_pack(tmp_path / "operator-config", VALID_PACK)
     ps = load_packs(
         ["python/valid"], extra_dirs=[extra], target_root=target,
     )
@@ -525,7 +525,7 @@ def test_config_dir_outside_target_loads_with_target_root(tmp_path):
 
 def test_symlinked_pack_into_target_refuses(tmp_path):
     target = tmp_path / "scanned-repo"
-    inner = write_pack(target, VALID_PACK)
+    inner = _write_pack(target, VALID_PACK)
     config = tmp_path / "operator-config" / "packs" / "python"
     config.mkdir(parents=True)
     (config / "valid.json").symlink_to(inner / "python" / "valid.json")
@@ -550,7 +550,7 @@ def test_self_scan_still_refuses_config_dir_inside_target(tmp_path):
     """The identity exemption never extends to config dirs: an extra
     dir inside the (self-scan) target still refuses."""
     target = tmp_path / "checkout"
-    extra = write_pack(target, VALID_PACK)
+    extra = _write_pack(target, VALID_PACK)
     with pytest.raises(PackLoadError, match="scanned tree"):
         load_packs(["python/valid"], extra_dirs=[extra], target_root=target)
 
@@ -612,7 +612,7 @@ NEWLINE_CASES = [
 
 @pytest.mark.parametrize("role,index,fields", NEWLINE_CASES)
 def test_trailing_newline_fields_refused(tmp_path, role, index, fields):
-    extra = write_pack(tmp_path, mutate_entry(role, index, **fields))
+    extra = _write_pack(tmp_path, mutate_entry(role, index, **fields))
     with pytest.raises(PackLoadError):
         load_packs(["python/valid"], extra_dirs=[extra])
 
@@ -625,7 +625,7 @@ def test_trailing_newline_top_level_refused(tmp_path, top):
 
 
 def test_trailing_newline_pack_name_refused(tmp_path):
-    extra = write_pack(tmp_path, VALID_PACK)
+    extra = _write_pack(tmp_path, VALID_PACK)
     with pytest.raises(PackLoadError, match="pack name"):
         load_packs(["python/valid\n"], extra_dirs=[extra])
 
@@ -636,7 +636,7 @@ def test_newline_twin_cannot_shadow_curated(tmp_path):
     distinct string — must refuse at the grammar, never load beside
     the curated kill."""
     data = mutate_entry("sanitizers", 0, match="shlex.quote\n")
-    extra = write_pack(tmp_path, data)
+    extra = _write_pack(tmp_path, data)
     with pytest.raises(PackLoadError, match="match"):
         load_packs(["python/valid"], extra_dirs=[extra])
 
@@ -647,7 +647,7 @@ def test_unknown_pack_name_refused():
 
 
 def test_duplicate_pack_name_refused(tmp_path):
-    extra = write_pack(tmp_path, VALID_PACK)
+    extra = _write_pack(tmp_path, VALID_PACK)
     with pytest.raises(PackLoadError, match="twice"):
         load_packs(["python/valid", "python/valid"], extra_dirs=[extra])
 

@@ -128,9 +128,15 @@ def test_detect_skips_dotted_dirs(build_tree: Path) -> None:
 
 
 def test_classify_candidate_picks_library_extension() -> None:
-    assert _classify_candidate(Path("libfoo.so")).kind == "library"
-    assert _classify_candidate(Path("libfoo.a")).kind == "library"
-    assert _classify_candidate(Path("libfoo.so.1.3.1")).kind == "library"
+    shared = _classify_candidate(Path("libfoo.so"))
+    assert shared is not None
+    assert shared.kind == "library"
+    archive = _classify_candidate(Path("libfoo.a"))
+    assert archive is not None
+    assert archive.kind == "library"
+    versioned = _classify_candidate(Path("libfoo.so.1.3.1"))
+    assert versioned is not None
+    assert versioned.kind == "library"
     # Non-lib dotfile patterns aren't libraries.
     assert _classify_candidate(Path("notlib.txt")) is None
 
@@ -229,10 +235,13 @@ def test_non_elf_executable_never_probed(
 @pytest.mark.slow
 def test_has_dwarf_distinguishes_stripped(tmp_path: Path) -> None:
     import subprocess as _sp
-    src = tmp_path / "x.c"
+    # Inspection admits the binary parent; keep it separate from case config.
+    input_dir = tmp_path / "elf-inputs"
+    input_dir.mkdir()
+    src = input_dir / "x.c"
     src.write_text("int main(void){return 0;}\n")
-    debug = tmp_path / "with_dwarf"
-    stripped = tmp_path / "stripped"
+    debug = input_dir / "with_dwarf"
+    stripped = input_dir / "stripped"
     _sp.run(["gcc", "-g", str(src), "-o", str(debug)], check=True)
     _sp.run(["gcc", str(src), "-s", "-o", str(stripped)], check=True)
     assert _has_dwarf(debug) is True

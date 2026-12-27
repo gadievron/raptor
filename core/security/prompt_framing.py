@@ -31,7 +31,7 @@ Version history — measured, not guessed:
   (classify / refute / verify / compose). Framing was never the
   discriminating variable; the payload rendering was. The operative
   fix is ``transparent_payload=True`` on the two security-extraction
-  call classes (see core.audit._util.envelope_prompt) with
+  call classes (see core.audit._util._envelope_prompt) with
   compensating injection defences (source-grounding, pre-call
   preflight, envelope-echo discard) at those call sites.
 * v2 (below) is retained as an honest-context improvement: it states

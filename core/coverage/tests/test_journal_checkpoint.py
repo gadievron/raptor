@@ -41,6 +41,7 @@ import re
 import threading
 from itertools import count
 from pathlib import Path
+from typing import NotRequired, TypedDict, Unpack
 
 import pytest
 
@@ -71,8 +72,33 @@ import core.coverage.journal_compact as _os_fault_consumer
 from core.testing.module_bindings import patch_module_attribute
 
 
-def _entry(i: int, **over) -> ReviewJournalEntry:
-    fields = dict(
+class _EntryOverrides(TypedDict, total=False):
+    body: str
+    cost_usd: float | None
+    function: str
+    reused: bool
+    reused_from_run: str | None
+
+
+class _EntryFields(TypedDict):
+    ts: str
+    run_id: str
+    file: str
+    function: str
+    verdict: str
+    source_hash: str
+    line_start: int
+    line_end: int
+    strategies: list[str]
+    model: str | None
+    body: str
+    cost_usd: NotRequired[float | None]
+    reused: NotRequired[bool]
+    reused_from_run: NotRequired[str | None]
+
+
+def _entry(i: int, **over: Unpack[_EntryOverrides]) -> ReviewJournalEntry:
+    fields: _EntryFields = dict(
         ts=now_iso(),
         run_id="audit-run",
         file=f"src/f{i % 7}.c",
@@ -130,18 +156,21 @@ def _arm_trigger(out: Path, monkeypatch) -> int:
 
 
 class TestTrigger:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_under_threshold_no_fire(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(1))
         d = evaluate_trigger(tmp_path)
         assert not d.fire and not d.advisory
         assert "under threshold" in d.reason
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_over_threshold_fires(self, tmp_path: Path, monkeypatch) -> None:
         _incompressible_run(tmp_path, n=8)
         _arm_trigger(tmp_path, monkeypatch)
         d = evaluate_trigger(tmp_path)
         assert d.fire and not d.advisory
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_trigger_axis_is_largest_single_shard(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -237,6 +266,7 @@ class TestConstants:
 
 
 class TestCheckpointFires:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_fires_supersedes_archives_and_records_state(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -263,6 +293,7 @@ class TestCheckpointFires:
         # The journal still passes the resume gate.
         assert require_complete_entries(tmp_path)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_under_threshold_is_a_noop(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(1))
         before = _journal_path(tmp_path).read_bytes()
@@ -271,6 +302,7 @@ class TestCheckpointFires:
         assert _journal_path(tmp_path).read_bytes() == before
         assert not (tmp_path / CHECKPOINT_STATE_FILENAME).exists()
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_compactor_refusal_resolves_to_outcome(
         self, tmp_path: Path, monkeypatch, caplog,
     ) -> None:
@@ -293,6 +325,7 @@ class TestCheckpointFires:
             "compactor refused" in r.message for r in caplog.records)
         assert _journal_path(tmp_path).read_bytes() == before
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_preflight_refusal_two_directions(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -313,6 +346,7 @@ class TestCheckpointFires:
 
 
 class TestTiers:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_automatic_tier_never_slims(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -329,6 +363,7 @@ class TestTiers:
         assert all(
             e.body_offload is None for e in load_entries(tmp_path))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_slim_consent_param_engages_the_slim_tier(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -370,6 +405,7 @@ class TestTiers:
 
 
 class TestHysteresis:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_ineffective_checkpoint_goes_advisory(
         self, tmp_path: Path, monkeypatch, caplog,
     ) -> None:
@@ -397,6 +433,7 @@ class TestHysteresis:
             JOURNAL_FILENAME + ".pre-supersede*"))
         assert backups == []
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_regrowth_past_rearm_re_fires(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -413,6 +450,7 @@ class TestHysteresis:
         d = evaluate_trigger(tmp_path)
         assert d.fire and not d.advisory
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_hostile_state_can_only_suppress_never_worse(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -459,6 +497,7 @@ class TestHysteresis:
         state_path.unlink()
         assert evaluate_trigger(tmp_path).fire
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_abort_never_arms_hysteresis(
         self, tmp_path: Path, monkeypatch, caplog,
     ) -> None:
@@ -482,6 +521,7 @@ class TestHysteresis:
         assert not (tmp_path / CHECKPOINT_STATE_FILENAME).exists()
         assert evaluate_trigger(tmp_path).fire
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_effectiveness_floor_exact_equality_is_effective(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -524,17 +564,19 @@ class TestHysteresis:
 
 
 class TestGuard:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_inflight_review_work_raises_busy(
         self, tmp_path: Path,
     ) -> None:
         from core.audit import executor as ex
         append_entry(tmp_path, _entry(1))
         before = _journal_path(tmp_path).read_bytes()
-        with ex.review_work_active():  # noqa: SIM117 — the guard under test
+        with ex._review_work_active():  # noqa: SIM117 — the guard under test
             with pytest.raises(CheckpointBusy, match="in flight"):
                 checkpoint_journal(tmp_path, boundary="test")
         assert _journal_path(tmp_path).read_bytes() == before
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_guard_is_unconditional_even_under_threshold(
         self, tmp_path: Path,
     ) -> None:
@@ -542,10 +584,11 @@ class TestGuard:
         # caller bug regardless of journal size.
         from core.audit import executor as ex
         append_entry(tmp_path, _entry(1))
-        with ex.review_work_active():  # noqa: SIM117 — the guard under test
+        with ex._review_work_active():  # noqa: SIM117 — the guard under test
             with pytest.raises(CheckpointBusy):
                 checkpoint_journal(tmp_path, boundary="test")
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_nonempty_collector_after_flush_raises_busy(
         self, tmp_path: Path,
     ) -> None:
@@ -561,6 +604,7 @@ class TestGuard:
             checkpoint_journal(
                 tmp_path, boundary="test", collector=_StuckCollector())
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_busy_probe_raises_busy(self, tmp_path: Path) -> None:
         append_entry(tmp_path, _entry(1))
         with pytest.raises(CheckpointBusy, match="mid-batch"):
@@ -568,6 +612,7 @@ class TestGuard:
                 tmp_path, boundary="test",
                 busy_probes=(lambda: "study consumer is mid-batch",))
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_lock_order_collector_flush_precedes_first_flock(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -607,6 +652,7 @@ class TestDrainInterplay:
     """Charter safety requirement 5 — SIGTERM (``should_abort``) vs
     the checkpoint, both orderings."""
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_abort_before_swap_leaves_journal_byte_identical(
         self, tmp_path: Path, monkeypatch, caplog,
     ) -> None:
@@ -628,6 +674,7 @@ class TestDrainInterplay:
         assert not list(tmp_path.glob(JOURNAL_FILENAME + ".pre-*"))
         assert require_complete_entries(tmp_path)
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_abort_after_swap_lets_the_completed_swap_stand(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -712,6 +759,7 @@ class TestForeignAppenderAcrossCheckpoint:
 
 
 class TestConsumerInvalidation:
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_exactly_one_cold_reload_per_checkpoint(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -765,6 +813,7 @@ class TestConsumerInvalidation:
         assert load_entries_checked(tmp_path).complete
         assert cold_total["n"] == 2          # cache-served again
 
+    @pytest.mark.usefixtures("_owned_coverage_key_metadata")
     def test_recheckpoint_of_slimmed_journal_preserves_hydration(
         self, tmp_path: Path, monkeypatch,
     ) -> None:
@@ -781,8 +830,13 @@ class TestConsumerInvalidation:
         stubs = [e for e in load_entries(tmp_path)
                  if e.body_offload is not None]
         assert stubs
+        def _hydrated_body(stub: ReviewJournalEntry) -> str:
+            hydrated = hydrate_entry(tmp_path, stub)
+            assert hydrated is not None
+            return hydrated.body
+
         want = {
-            s.function: hydrate_entry(tmp_path, s).body for s in stubs
+            s.function: _hydrated_body(s) for s in stubs
         }
         # Regrow with NEW distinct fat rows (a row with a newer twin
         # would legitimately supersede its stub — not this test's

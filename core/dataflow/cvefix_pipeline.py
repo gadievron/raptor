@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 
-def generate_corpus_for_pair(
+def _generate_corpus_for_pair(
     before_db: Path,
     after_db: Path,
     queries: Sequence[str],
@@ -117,7 +117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                    help="ISO date for the labels (default: today)")
     args = p.parse_args(argv)
 
-    pairs = generate_corpus_for_pair(
+    pairs = _generate_corpus_for_pair(
         args.before_db, args.after_db, args.queries,
         cve_id=args.cve, cwe=args.cwe, labeled_at=args.labeled_at,
         out_dir=args.out, fix_touched_files=args.fix_touched_files,

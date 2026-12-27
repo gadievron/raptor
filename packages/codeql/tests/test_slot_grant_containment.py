@@ -103,6 +103,7 @@ def _create(db_manager, tmp_path, *, traced: bool = False,
 
 
 class TestOutputGrantContainment:
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_output_grant_is_the_workspace_not_the_slot(
             self, db_manager, tmp_path):
         result, captured, slot = _create(
@@ -125,6 +126,7 @@ class TestOutputGrantContainment:
         assert not db_manager.get_metadata_path(
             "abc", "cpp").is_relative_to(out)
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_common_caches_home_rides_inside_the_workspace(
             self, db_manager, tmp_path):
         _result, captured, _slot = _create(
@@ -136,6 +138,7 @@ class TestOutputGrantContainment:
         assert len(caches) == 1
         assert Path(str(caches[0]).split("=", 1)[1]).is_relative_to(out)
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_untraced_create_gets_the_same_narrowed_grant(
             self, db_manager, tmp_path):
         result, captured, slot = _create(db_manager, tmp_path)
@@ -144,6 +147,7 @@ class TestOutputGrantContainment:
         assert out != slot
         assert out.parent == slot
 
+    @pytest.mark.usefixtures("_owned_codeql_writer_metadata")
     def test_successful_create_leaves_only_canonical_and_metadata(
             self, db_manager, tmp_path):
         # The sandbox home ({output}/.home) and any other workspace

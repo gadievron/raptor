@@ -175,7 +175,7 @@ def _path_language(path: str) -> str | None:
     return "C++" if suffix == ".C" else _EXT_LANGUAGE.get(suffix.lower())
 
 
-def infer_language_from_paths(paths: Sequence[str]) -> str:
+def _infer_language_from_paths(paths: Sequence[str]) -> str:
     """Majority-vote language over changed-file extensions; "" when no
     recognised extension appears (the caller must then skip — guessing
     would poison the walk corpus)."""
@@ -244,7 +244,7 @@ def load_pairs_from_cve_diff_runs(
                 "cvefix: %s repo %s not GitHub-hosted — skipping",
                 rec.cve_id, rec.repository_url)
             continue
-        language = infer_language_from_paths(
+        language = _infer_language_from_paths(
             [f.path for f in rec.files if not f.is_test]
         )
         if language not in languages:

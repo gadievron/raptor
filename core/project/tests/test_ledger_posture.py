@@ -60,7 +60,7 @@ class _LedgerPostureCase(unittest.TestCase):
         ):
             p.start()
             self.addCleanup(p.stop)
-        sessions.record_session("posturelane", pid=os.getpid())
+        sessions._record_session("posturelane", pid=os.getpid())
 
     def _mk_run(self, name: str, parent: Path | None = None) -> Path:
         d = (parent or self.run_root) / name

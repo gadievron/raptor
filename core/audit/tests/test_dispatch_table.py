@@ -5,8 +5,8 @@ from __future__ import annotations
 from core.audit.dispatch_table import (
     CapabilityDisplacement,
     check_capability_displacement,
-    find_capability_checks,
-    find_dispatch_members,
+    _find_capability_checks,
+    _find_dispatch_members,
     format_displacement_context,
 )
 
@@ -32,7 +32,7 @@ class TestFindDispatchMembers:
                  "    .open = my_open,\n"
                  "};"),
         ]
-        result = find_dispatch_members(gaps)
+        result = _find_dispatch_members(gaps)
         assert "drivers/my.c" in result
         names = {m.name for m in result["drivers/my.c"]}
         assert "my_read" in names
@@ -49,7 +49,7 @@ class TestFindDispatchMembers:
                  "    case GET_INFO: return do_get_info(ctx);\n"
                  "}"),
         ]
-        result = find_dispatch_members(gaps)
+        result = _find_dispatch_members(gaps)
         assert "net/netfilter.c" in result
         names = {m.name for m in result["net/netfilter.c"]}
         assert "do_get_info" in names
@@ -58,14 +58,14 @@ class TestFindDispatchMembers:
         gaps = [
             _gap("helper", "lib/util.c", "int helper(void) { return 0; }"),
         ]
-        assert find_dispatch_members(gaps) == {}
+        assert _find_dispatch_members(gaps) == {}
 
     def test_function_not_in_gaps_skipped(self):
         gaps = [
             _gap("setup", "drivers/x.c",
                  ".read = unknown_func,\n.write = unknown_func2,"),
         ]
-        result = find_dispatch_members(gaps)
+        result = _find_dispatch_members(gaps)
         assert result == {}
 
     def test_proto_ops_patterns(self):
@@ -80,7 +80,7 @@ class TestFindDispatchMembers:
                  "    .sendmsg = my_sendmsg,\n"
                  "};"),
         ]
-        result = find_dispatch_members(gaps)
+        result = _find_dispatch_members(gaps)
         names = {m.name for m in result["net/proto.c"]}
         assert "my_connect" in names
         assert "my_sendmsg" in names
@@ -93,7 +93,7 @@ class TestFindCapabilityChecks:
             _gap("setup", "io_uring.c",
                  "if (!capable(CAP_SYS_ADMIN)) return -EPERM;"),
         ]
-        result = find_capability_checks(gaps)
+        result = _find_capability_checks(gaps)
         assert "io_uring.c" in result
         assert "setup" in result["io_uring.c"]
         assert "CAP_SYS_ADMIN" in result["io_uring.c"]["setup"]
@@ -103,21 +103,21 @@ class TestFindCapabilityChecks:
             _gap("do_thing", "net/sock.c",
                  "if (!ns_capable(ns, CAP_NET_RAW)) return -EPERM;"),
         ]
-        result = find_capability_checks(gaps)
+        result = _find_capability_checks(gaps)
         assert "CAP_NET_RAW" in result["net/sock.c"]["do_thing"]
 
     def test_no_capability_check(self):
         gaps = [
             _gap("helper", "lib/util.c", "int helper(void) { return 0; }"),
         ]
-        assert find_capability_checks(gaps) == {}
+        assert _find_capability_checks(gaps) == {}
 
     def test_multiple_capabilities(self):
         gaps = [
             _gap("init", "kern.c",
                  "capable(CAP_SYS_ADMIN) && capable(CAP_NET_ADMIN)"),
         ]
-        result = find_capability_checks(gaps)
+        result = _find_capability_checks(gaps)
         caps = result["kern.c"]["init"]
         assert "CAP_SYS_ADMIN" in caps
         assert "CAP_NET_ADMIN" in caps

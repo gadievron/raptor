@@ -6,6 +6,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from core.audit.binary_bridge import (
     BinaryBridgeResult,
     BinaryParserBoundary,
@@ -141,6 +143,7 @@ def _set_snapshot_identity(run_dir: Path, *, sha: str | None = None,
 
 
 class TestFindBinaryRunDirs:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_finds_dirs_with_graph_store(self, tmp_path):
         _create_graph_store(tmp_path / "run1", [])
         current = tmp_path / "current"
@@ -185,6 +188,7 @@ class TestFindBinaryRunDirs:
 
 
 class TestLoadGraphSinkEdges:
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_loads_calls_surface_edges(self, tmp_path):
         _create_graph_store(tmp_path, [
             {"caller": "process_input", "sink": "system",
@@ -195,6 +199,7 @@ class TestLoadGraphSinkEdges:
         assert edges[0].caller == "process_input"
         assert edges[0].sink == "system"
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_excludes_plain_calls_without_is_sink(self, tmp_path):
         _create_graph_store(tmp_path, [
             {"caller": "main", "sink": "strlen",
@@ -203,6 +208,7 @@ class TestLoadGraphSinkEdges:
         edges = _load_graph_sink_edges(tmp_path)
         assert len(edges) == 0
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_includes_calls_with_is_sink_prop(self, tmp_path):
         _create_graph_store(tmp_path, [
             {"caller": "handler", "sink": "execve",
@@ -216,6 +222,7 @@ class TestLoadGraphSinkEdges:
         edges = _load_graph_sink_edges(tmp_path)
         assert edges == []
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_excludes_may_reach(self, tmp_path):
         _create_graph_store(tmp_path, [
             {"caller": "foo", "sink": "bar",
@@ -241,6 +248,7 @@ class TestLoadGraphSinkEdges:
         assert any("provenance" in r.getMessage() and "re-run" in
                    r.getMessage() for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_tampered_store_is_skipped(self, tmp_path, caplog):
         """Stamped, then rewritten: the recorded content hash no
         longer matches the db bytes — skipped, not parsed."""
@@ -262,6 +270,7 @@ class TestLoadGraphSinkEdges:
         assert any("provenance" in r.getMessage()
                    for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_swapped_store_edges_are_never_served(self, tmp_path, caplog):
         """Stamped, then the whole db swapped for a VALID sqlite store
         carrying planted sink edges (the legitimate sidecar left in
@@ -287,6 +296,7 @@ class TestLoadGraphSinkEdges:
         assert any("provenance" in r.getMessage()
                    for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_planted_wal_does_not_block_or_poison(self, tmp_path):
         """A -wal planted next to a hash-matching stamped db is foreign
         by construction (stamping refuses pending journals). The
@@ -308,6 +318,7 @@ class TestLoadGraphSinkEdges:
     # binary — any stamped store+sidecar pair replays wherever copied.
     # The consumer binds snapshot identity itself.
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_replayed_store_for_foreign_binary_is_skipped(
             self, tmp_path, caplog):
         """Validly stamped store whose latest snapshot is about a
@@ -329,6 +340,7 @@ class TestLoadGraphSinkEdges:
         assert any("replay" in r.getMessage() and "target set" in
                    r.getMessage() for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_store_for_current_binary_is_served(self, tmp_path):
         """A snapshot whose binary_sha256 is in the run's allowlist
         passes the bind."""
@@ -341,6 +353,7 @@ class TestLoadGraphSinkEdges:
         assert [(e.caller, e.sink) for e in edges] == [
             ("process_input", "system")]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_sha_allowlist_outranks_path_bind(self, tmp_path, caplog):
         """When the run knows its binary hashes, a sha mismatch skips
         the store even if the snapshot's recorded path sits under the
@@ -363,6 +376,7 @@ class TestLoadGraphSinkEdges:
         assert edges == []
         assert any("replay" in r.getMessage() for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_path_bind_blocks_cross_target_replay(self, tmp_path, caplog):
         """No binary hashes known: the weaker bind still refuses a
         snapshot recorded against a binary outside the audited
@@ -383,6 +397,7 @@ class TestLoadGraphSinkEdges:
         assert any("outside" in r.getMessage() and "replay" in
                    r.getMessage() for r in caplog.records)
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_path_bind_accepts_in_target_snapshot(self, tmp_path):
         """A snapshot recorded against a binary under the audited
         target passes the path bind."""
@@ -397,6 +412,7 @@ class TestLoadGraphSinkEdges:
         assert [(e.caller, e.sink) for e in edges] == [
             ("process_input", "system")]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_unbound_call_preserves_behavior(self, tmp_path):
         """Neither identity signal available (e.g. the engagement
         router path): the pre-existing stamped-store behavior."""
@@ -408,6 +424,7 @@ class TestLoadGraphSinkEdges:
         assert [(e.caller, e.sink) for e in edges] == [
             ("process_input", "system")]
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_bridge_wires_current_build_ids_into_bind(self, tmp_path):
         """load_binary_bridge hashes current_build_ids binaries into
         the allowlist: a sibling store about a different binary drops;
@@ -543,6 +560,7 @@ class TestLoadBinaryBridge:
         result = load_binary_bridge(tmp_path / "empty")
         assert result is None
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_aggregates_all_sources(self, tmp_path):
         _create_graph_store(tmp_path / "run1", [
             {"caller": "fn_a", "sink": "system",

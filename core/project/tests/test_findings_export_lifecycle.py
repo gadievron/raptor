@@ -22,11 +22,11 @@ def test_generation_failure_preserves_previous_report(tmp_path, monkeypatch, sta
             raise KeyboardInterrupt("generation cancelled")
         raise OSError("generation failed")
 
-    target = {"aggregate": "render_grouped_findings_markdown",
-              "finding": "render_finding_markdown", "json": "save_json"}[stage]
+    target = {"aggregate": "_render_grouped_findings_markdown",
+              "finding": "_render_finding_markdown", "json": "save_json"}[stage]
     monkeypatch.setattr(report, target, fail)
     with pytest.raises(KeyboardInterrupt if cancel else OSError):
-        report.export_findings_directory([finding], tmp_path)
+        report._export_findings_directory([finding], tmp_path)
     assert marker.read_bytes() == b"published report"
     assert list(previous.iterdir()) == [marker]
     assert not list(tmp_path.glob(".findings-stage-*"))
@@ -53,7 +53,7 @@ def test_swap_failure_restores_previous_report(tmp_path, monkeypatch, fail_at, c
 
     monkeypatch.setattr(report, "rename_without_replace", fail_once)
     with pytest.raises(KeyboardInterrupt if cancel else OSError):
-        report.export_findings_directory([], tmp_path)
+        report._export_findings_directory([], tmp_path)
     assert marker.read_text() == "previous report"
     assert not list(tmp_path.glob(".findings-stage-*"))
 
@@ -74,7 +74,7 @@ def test_failed_rollback_retains_recovery_copy(tmp_path, monkeypatch, caplog):
 
     monkeypatch.setattr(report, "rename_without_replace", fail_publish_and_restore)
     with pytest.raises(OSError, match="publication failed"):
-        report.export_findings_directory([], tmp_path)
+        report._export_findings_directory([], tmp_path)
     roots = list(tmp_path.glob(".findings-stage-*"))
     assert len(roots) == 1
     assert (roots[0] / "previous" / "old").read_text() == "recover me"
@@ -86,9 +86,9 @@ def test_first_export_failure_leaves_no_partial_report(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise ValueError("render failed")
 
-    monkeypatch.setattr(report, "render_grouped_findings_markdown", fail)
+    monkeypatch.setattr(report, "_render_grouped_findings_markdown", fail)
     with pytest.raises(ValueError, match="render failed"):
-        report.export_findings_directory([], tmp_path)
+        report._export_findings_directory([], tmp_path)
     assert not (tmp_path / "findings").exists()
     assert not list(tmp_path.glob(".findings-stage-*"))
 
@@ -96,7 +96,7 @@ def test_first_export_failure_leaves_no_partial_report(tmp_path, monkeypatch):
 def test_manifest_and_result_paths_name_published_files(tmp_path):
     findings = [{"id": "F-1", "title": "First", "status": "confirmed"},
                 {"id": "F-2", "title": "Second", "status": "ruled_out"}]
-    result = report.export_findings_directory(findings, tmp_path, project_name="test project")
+    result = report._export_findings_directory(findings, tmp_path, project_name="test project")
     final = tmp_path / "findings"
     assert Path(result["findings_dir"]) == final
     assert Path(result["aggregate_markdown"]).is_file()
@@ -120,7 +120,7 @@ def test_old_report_symlink_never_modifies_target(tmp_path, dangling):
         target.mkdir()
         (target / "keep").write_text("external data")
     (output / "findings").symlink_to(target, target_is_directory=True)
-    report.export_findings_directory([], output)
+    report._export_findings_directory([], output)
     assert (output / "findings").is_dir()
     assert not (output / "findings").is_symlink()
     if dangling:
@@ -138,15 +138,15 @@ def test_restricted_old_reports_are_reclaimed(tmp_path, mode):
     nested.mkdir()
     (nested / "old").write_text("old report")
     nested.chmod(mode)
-    report.export_findings_directory([], tmp_path)
+    report._export_findings_directory([], tmp_path)
     assert not (tmp_path / "findings" / "locked").exists()
     assert not list(tmp_path.glob(".findings-stage-*"))
 
 
 def test_successful_regeneration_removes_stale_files(tmp_path):
-    report.export_findings_directory([{"id": "F-1", "title": "Gone", "status": "confirmed"}], tmp_path)
+    report._export_findings_directory([{"id": "F-1", "title": "Gone", "status": "confirmed"}], tmp_path)
     assert list((tmp_path / "findings" / "confirmed").glob("*.json"))
-    report.export_findings_directory([], tmp_path)
+    report._export_findings_directory([], tmp_path)
     assert not (tmp_path / "findings" / "confirmed").exists()
     assert json.loads((tmp_path / "findings" / "manifest.json").read_text()) == {"findings": []}
     assert not list(tmp_path.glob(".findings-stage-*"))
@@ -158,7 +158,7 @@ def test_export_refuses_unavailable_lock(tmp_path):
     marker.write_text("previous report")
     (tmp_path / ".findings-export.lock").symlink_to("missing")
     with pytest.raises(OSError):
-        report.export_findings_directory([], tmp_path)
+        report._export_findings_directory([], tmp_path)
     assert marker.read_text() == "previous report"
     assert not list(tmp_path.glob(".findings-stage-*"))
 
@@ -178,10 +178,10 @@ def test_cleanup_failure_preserves_generation_error(tmp_path, monkeypatch, caplo
         raise OSError("secondary cleanup failure")
 
     with monkeypatch.context() as faults:
-        faults.setattr(report, "render_grouped_findings_markdown", fail_render)
+        faults.setattr(report, "_render_grouped_findings_markdown", fail_render)
         faults.setattr(report, "_clear_generated_findings_dir", fail_cleanup)
         with pytest.raises(ValueError, match="primary rendering failure"):
-            report.export_findings_directory([], tmp_path)
+            report._export_findings_directory([], tmp_path)
     assert (previous / "old").read_text() == "published"
     roots = list(tmp_path.glob(".findings-stage-*"))
     assert roots and str(roots[0]) in caplog.text

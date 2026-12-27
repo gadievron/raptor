@@ -12,7 +12,7 @@ from pathlib import Path
 from core.concepts.answer_gate import verify_flip_answer
 from core.concepts.receipts import TIER_MECHANICAL, TIER_VERBATIM
 from core.concepts.spot_check import (
-    extract_constant_value,
+    _extract_constant_value,
     spot_check_question,
 )
 from core.concepts.study_answers import (
@@ -40,65 +40,65 @@ _ITEMS = [
 
 class TestExtractConstantValue:
     def test_define(self) -> None:
-        assert extract_constant_value("BUF_SZ", "#define BUF_SZ 0x100") == "0x100"
+        assert _extract_constant_value("BUF_SZ", "#define BUF_SZ 0x100") == "0x100"
 
     def test_assignment(self) -> None:
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "pub const MAX_FRAME: usize = 4096;",
         ) == "4096"
 
     def test_no_value(self) -> None:
-        assert extract_constant_value("f", "def f():\n    pass") is None
+        assert _extract_constant_value("f", "def f():\n    pass") is None
 
     def test_comparison_is_not_an_assignment(self) -> None:
         # Regression: [^=\n]* filler crossed '!=' so assert(NAME != 0)
         # read as NAME = 0 — a fabricated mechanical value.
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "assert(MAX_FRAME != 0);",
         ) is None
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "if (len >= MAX_FRAME) return -1;",
         ) is None
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "if (MAX_FRAME == 4096) {}",
         ) is None
 
     def test_statement_boundary_not_crossed(self) -> None:
         # Regression: an unrelated same-line assignment was picked up
         # as the constant's value.
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "buf[MAX_FRAME]; int other = 42;",
         ) is None
 
     def test_annotated_and_plain_assignments_still_extract(self) -> None:
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "static const size_t MAX_FRAME = 4096;",
         ) == "4096"
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX_FRAME", "const MAX_FRAME: usize = 0x1000;",
         ) == "0x1000"
 
     def test_underscore_grouped_literal_extracted_whole(self) -> None:
         # A grammar that stopped at the first non-digit read '1' out
         # of '1_000_000' — and trusted it as the mechanical answer.
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MAX", "MAX = 1_000_000",
         ) == "1_000_000"
 
     def test_scientific_notation_extracted_whole(self) -> None:
-        assert extract_constant_value("E", "E = 1e6") == "1e6"
-        assert extract_constant_value("F", "F = 1.5e-3") == "1.5e-3"
+        assert _extract_constant_value("E", "E = 1e6") == "1e6"
+        assert _extract_constant_value("F", "F = 1.5e-3") == "1.5e-3"
 
     def test_base_prefixed_literals_extracted_whole(self) -> None:
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "FLAGS", "#define FLAGS 0b1010",
         ) == "0b1010"
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MODE", "MODE = 0o755",
         ) == "0o755"
 
     def test_c_octal_extracted(self) -> None:
-        assert extract_constant_value(
+        assert _extract_constant_value(
             "MODE", "#define MODE 0755",
         ) == "0755"
 

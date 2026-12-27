@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.audit.orchestrator import (
     OrchestratorConfig,
     ReviewOutcome,
@@ -186,6 +188,7 @@ class TestCrossFunctionDispatchRecord:
         assert "cross_function" not in (oc.tools_dispatched or set())
         assert "cross_function" in (oc.tools_skipped or set())
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_negative_observation_is_dispatched_but_does_not_refute(
         self, tmp_path, monkeypatch,
     ):
@@ -199,6 +202,7 @@ class TestCrossFunctionDispatchRecord:
         assert tiers["joern_xf"].inconclusive == 1
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_arithmetic_flow_is_recorded_without_verification_authority(tmp_path, monkeypatch):
     from core.audit.cross_function_verify import CrossFunctionVerdict
     from core.audit.evidence_grade import is_verification_evidence

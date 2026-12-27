@@ -146,7 +146,7 @@ def compute_metrics(
     return aggregate, dict(per_class), skipped_count
 
 
-def error_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _error_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Rows the pipeline never adjudicated."""
     return [r for r in rows if r.get("actual") == "error"]
 
@@ -401,7 +401,7 @@ def check_gate(
     if aggregate.total > 0 and max_error_fraction >= 0:
         fraction = aggregate.error / aggregate.total
         if fraction > max_error_fraction:
-            errored = [r["function_id"] for r in error_rows(rows)]
+            errored = [r["function_id"] for r in _error_rows(rows)]
             failures.append(
                 f"Error fraction gate FAILED: {aggregate.error}/"
                 f"{aggregate.total} label(s) errored "
@@ -699,7 +699,7 @@ def main(argv: list[str] | None = None) -> int:
         print()
         print(format_mode_report(mode_checked, mode_mismatches))
 
-    errored = error_rows(rows)
+    errored = _error_rows(rows)
     if errored:
         print()
         print(f"{len(errored)} label(s) errored (excluded from P/R):")

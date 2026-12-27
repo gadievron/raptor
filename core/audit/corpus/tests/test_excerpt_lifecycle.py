@@ -205,7 +205,7 @@ def test_rule_eval_releases_real_excerpt_trees_on_engine_failure(owned, monkeypa
     def run(*args, **kwargs):
         assert owned.paths and owned.pins
         raise failure
-    monkeypatch.setattr(rule_eval, "run_semgrep_engine", run)
+    monkeypatch.setattr(rule_eval, '_run_semgrep_engine', run)
     with pytest.raises(error) as caught:
         rule_eval.main(["--engine", "semgrep", "--provenance", "shipped", "--out", str(tmp_path / "report")])
     assert caught.value is failure

@@ -7,7 +7,7 @@ import re
 import pytest
 
 from core.analysis.patch_localize import (
-    build_chains,
+    _build_chains,
     localize,
     normalize_edges,
 )
@@ -45,7 +45,7 @@ def _cand(name, value):
 def test_build_chains_singles_and_candidate_pairs_only():
     candidates = [_cand("a", 1), _cand("b", 2), _cand("c", 3)]
     edges = [("a", "b"), ("b", "x"), ("x", "c"), ("a", "a"), ("a", "b")]
-    chains = build_chains(candidates, edges)
+    chains = _build_chains(candidates, edges)
     singles = [c["functions"] for c in chains if len(c["functions"]) == 1]
     pairs = [c["functions"] for c in chains if len(c["functions"]) == 2]
     assert sorted(f[0] for f in singles) == ["a", "b", "c"]
@@ -55,7 +55,7 @@ def test_build_chains_singles_and_candidate_pairs_only():
 
 
 def test_build_chains_tolerates_malformed_candidates():
-    chains = build_chains(
+    chains = _build_chains(
         ["junk", {"text": "no name"}, _cand("ok", 1), _cand("ok", 1)],
         [],
     )

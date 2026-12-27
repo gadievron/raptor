@@ -816,7 +816,7 @@ def _reached_depth(state: dict[str, Any], plan: list[str],
     return reached
 
 
-def build_verdict(ctx: ChainContext, state: dict[str, Any],
+def _build_verdict(ctx: ChainContext, state: dict[str, Any],
                   row: dict[str, Any]) -> dict[str, Any]:
     """The fixed-schema per-artifact verdict record: policy depth,
     reached depth, degradation reasons, format-capability tier at run
@@ -1237,7 +1237,7 @@ def _run_row_locked(out: Path, row: dict[str, Any], *, chain_dir: Path,
              f"{depth} — nothing to do")
         return RC_NOTHING
 
-    verdict = build_verdict(ctx, state, row)
+    verdict = _build_verdict(ctx, state, row)
     state["verdict"] = verdict
     _save_chain_state(chain_dir, state)
     terminal = _write_terminal_status(out, artifact_id, depth, plan,
@@ -1295,7 +1295,6 @@ __all__ = [
     "VERDICT_SCHEMA",
     "ChainContext",
     "StageOutcome",
-    "build_verdict",
     "chain_dir_for",
     "load_chain_state",
     "resolve_policy_depth",

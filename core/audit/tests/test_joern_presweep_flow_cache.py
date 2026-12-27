@@ -27,8 +27,8 @@ from core.audit.joern_backend import (
     PRESWEEP_FLOWS_CACHE_RELPATH,
     _presweep_flows_identity,
     build_joern_evidence,
-    load_presweep_flows_cache,
-    save_presweep_flows_cache,
+    _load_presweep_flows_cache,
+    _save_presweep_flows_cache,
 )
 from packages.joern.models import FlowStep, JoernResult, TaintFlow
 from packages.joern.server import _RESTARTING_ERROR
@@ -145,9 +145,9 @@ class TestRoundTrip:
                       functions=("decode", "decode_inner")),
             ],
         }
-        save_presweep_flows_cache(out, identity, flows, COMPLETE_STATUS)
+        _save_presweep_flows_cache(out, identity, flows, COMPLETE_STATUS)
         assert _cache_path(out).is_file()
-        loaded = load_presweep_flows_cache(out, identity)
+        loaded = _load_presweep_flows_cache(out, identity)
         assert loaded == flows
         for group in loaded.values():
             assert all(isinstance(f, TaintFlow) for f in group)
@@ -155,8 +155,8 @@ class TestRoundTrip:
     def test_empty_complete_sweep_roundtrips(self, tmp_path: Path):
         out = _out_dir(tmp_path)
         identity = ("h1", "h2")
-        save_presweep_flows_cache(out, identity, {}, COMPLETE_STATUS)
-        assert load_presweep_flows_cache(out, identity) == {}
+        _save_presweep_flows_cache(out, identity, {}, COMPLETE_STATUS)
+        assert _load_presweep_flows_cache(out, identity) == {}
 
 
 class TestCacheHit:
@@ -221,11 +221,11 @@ class TestStaleness:
 
     def test_sink_hash_mismatch_is_a_miss(self, tmp_path: Path):
         out = _out_dir(tmp_path)
-        save_presweep_flows_cache(
+        _save_presweep_flows_cache(
             out, ("cpg-hash", "old-sink-hash"),
             {"src/a.c:parse_input": [_flow()]}, COMPLETE_STATUS,
         )
-        assert load_presweep_flows_cache(
+        assert _load_presweep_flows_cache(
             out, ("cpg-hash", "new-sink-hash"),
         ) is None
 
@@ -260,7 +260,7 @@ class TestStaleness:
         status = dict(COMPLETE_STATUS)
         status["errors"] = ["query failed: -- [E006]"]
         out = _out_dir(tmp_path)
-        save_presweep_flows_cache(
+        _save_presweep_flows_cache(
             out, ("h1", "h2"), {"src/a.c:f": [_flow()]}, status,
         )
         assert not _cache_path(out).exists()
@@ -269,7 +269,7 @@ class TestStaleness:
         # Skip cases (joern unavailable, script missing) never set
         # ``completed`` — an empty status must not produce an entry.
         out = _out_dir(tmp_path)
-        save_presweep_flows_cache(out, ("h1", "h2"), {}, {})
+        _save_presweep_flows_cache(out, ("h1", "h2"), {}, {})
         assert not _cache_path(out).exists()
 
     def test_recovered_sweep_is_cached(

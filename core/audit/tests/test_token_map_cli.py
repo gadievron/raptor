@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from core.concepts.token_map import build_token_map, save_token_map
+from core.concepts.token_map import _build_token_map, _save_token_map
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO_ROOT / "libexec" / "raptor-audit"
@@ -71,7 +71,7 @@ def _map_payload() -> dict:
         {"entry": p.name, "file": f"web/{p.name}"}
         for p in sorted((FIXTURE / "web").glob("*.php"))
     ]
-    return build_token_map(MODEL, entries, FIXTURE)
+    return _build_token_map(MODEL, entries, FIXTURE)
 
 
 def _fresh_caches():
@@ -108,7 +108,7 @@ class TestProject:
         _fresh_caches()
         payload = _map_payload()
         payload["census"] = {"enforced\x1b]0;pwned\x07": 1}
-        save_token_map(payload, tmp_path)
+        _save_token_map(payload, tmp_path)
         mod = _load_cli()
         rc = mod.cmd_token_map(SimpleNamespace(
             token_map_action="project", out=str(tmp_path),
@@ -142,8 +142,8 @@ class TestDrift:
         for rec in current["entries"]:
             if rec["file"] == "web/save_prefs.php":
                 rec["status"] = "not_enforced"
-        save_token_map(prior, prior_dir)
-        save_token_map(current, current_dir)
+        _save_token_map(prior, prior_dir)
+        _save_token_map(current, current_dir)
         mod = _load_cli()
         rc = mod.cmd_token_map(SimpleNamespace(
             token_map_action="drift", prior=str(prior_dir),
@@ -157,7 +157,7 @@ class TestDrift:
     def test_missing_map_errors(self, tmp_path, capsys):
         (tmp_path / "prior").mkdir()
         (tmp_path / "current").mkdir()
-        save_token_map(_map_payload(), tmp_path / "current")
+        _save_token_map(_map_payload(), tmp_path / "current")
         mod = _load_cli()
         rc = mod.cmd_token_map(SimpleNamespace(
             token_map_action="drift", prior=str(tmp_path / "prior"),
@@ -176,7 +176,7 @@ class TestSweep:
         }
 
     def test_emits_seeds_from_confirmed_finding(self, tmp_path, capsys):
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         (tmp_path / "findings.json").write_text(json.dumps(
             [self._finding()],
         ))
@@ -196,7 +196,7 @@ class TestSweep:
         }
 
     def test_no_confirmed_finding_no_seeds(self, tmp_path, capsys):
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         (tmp_path / "findings.json").write_text(json.dumps(
             [{**self._finding(), "status": "ruled_out"}],
         ))
@@ -210,7 +210,7 @@ class TestSweep:
         assert not (tmp_path / "sibling-hypotheses.json").exists()
 
     def test_existing_producer_gets_fallback_file(self, tmp_path, capsys):
-        save_token_map(_map_payload(), tmp_path)
+        _save_token_map(_map_payload(), tmp_path)
         (tmp_path / "sibling-hypotheses.json").write_text(
             '{"seeds": []}',
         )

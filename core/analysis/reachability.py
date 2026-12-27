@@ -72,7 +72,6 @@ test coverage. Pass ``exclude_test_files=False`` to opt out.
 from __future__ import annotations
 
 import logging
-import os
 import re
 import threading
 from collections import OrderedDict
@@ -505,6 +504,195 @@ def _get_function_called_index(
     return idx
 
 
+def _go_receiver_unbound(file_record, call) -> bool:
+    """A Go selector whose source facts cannot bind its root to a package.
+
+    This is negative evidence only. Legacy omission retains legacy semantics,
+    never proves that the new lexical scan ran. Malformed explicit markers
+    cannot turn uncertain ownership into a definitive import binding.
+    """
+    chain = call.get("chain")
+    return (file_record.get("language") == "go" and isinstance(chain, list)
+            and len(chain) >= 2 and call.get("receiver_unbound", False) is not False)
+
+
+
+
+def _js_formal_root_unbound(file_record, call) -> bool:
+    """Negative formal-root fact; absence on legacy graphs is not fresh proof."""
+    chain = call.get("chain")
+    return (file_record.get("language") in ("javascript", "typescript", "tsx")
+            and isinstance(chain, list) and bool(chain)
+            and call.get("receiver_unbound", False) is not False)
+
+
+def _java_formal_import_root_unbound(file_record, call) -> bool:
+    """A Java formal value cannot prove the identically named type import."""
+    chain = call.get("chain")
+    return (file_record.get("language") == "java" and isinstance(chain, list)
+            and len(chain) >= 2
+            and call.get("receiver_unbound", False) is not False)
+
+
+def _import_root_unproved(file_record, call) -> bool:
+    return (_go_receiver_unbound(file_record, call)
+            or _js_formal_root_unbound(file_record, call)
+            or _java_formal_import_root_unbound(file_record, call))
+
+
+def _python_scoped_import_vetoes(file_record) -> frozenset[int] | None:
+    """Negative-only join of existing Python scoped rows to raw call objects.
+
+    None means an explicit channel is incomplete: only import-rooted routes
+    become unproved. Legacy omission retains legacy semantics. Object ids are
+    ephemeral lookup keys after the original call-index/row validation, never
+    serialised identities or a substitute for source geometry.
+    """
+    if file_record.get("language") != "python":
+        return frozenset()
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict) or not any(key in cg for key in (
+            "scoped_import_calls", "scoped_import_receipt", "scoped_import_loss")):
+        return frozenset()
+    imports = cg.get("imports")
+    if not isinstance(imports, dict) or len(imports) > 65536:
+        return None
+    if not imports:
+        return frozenset()  # this proof only vetoes flat import bindings
+    calls = cg.get("calls")
+    if not isinstance(calls, list) or len(calls) > 65536:
+        return None
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, calls):
+        return None
+    targets = {site["call_index"]: site["import_target"] for site in sites}
+    vetoes = set()
+    for position, call in enumerate(calls):
+        if not isinstance(call, dict):
+            return None
+        chain = call.get("chain")
+        if (not isinstance(chain, list) or not chain
+                or not isinstance(chain[0], str) or chain[0] not in imports):
+            continue
+        target = targets.get(position)
+        # Missing covered identity, explicit empty target, or a nearer scoped
+        # import disagreeing with the flat map cannot prove that flat binding.
+        expected = (_resolve_callee_chain(chain, imports)
+                    if all(isinstance(part, str) for part in chain) else None)
+        if (not target or expected is None or expected.qualified_name != target):
+            vetoes.add(id(call))
+    return frozenset(vetoes)
+
+
+def _python_eager_default_observations(file_record) -> dict[int, str]:
+    """Matched positive default observations for function_called ONLY.
+
+    Empty scoped rows still never establish a named-body caller edge.
+    Missing, malformed or incomplete optional data adds no positive fact.
+    """
+    if file_record.get("language") != "python":
+        return {}
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict):
+        return {}
+    calls, imports = cg.get("calls"), cg.get("imports")
+    if not isinstance(calls, list) or len(calls) > 65536 or not isinstance(imports, dict):
+        return {}
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+        _normalise_python_eager_default_import,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, calls):
+        return {}
+    observed = {}
+    for site in sites:
+        index = site["call_index"]
+        call = calls[index]
+        if site["import_target"] or not isinstance(call, dict):
+            continue
+        chain = call.get("chain")
+        target = _normalise_python_eager_default_import(
+            call.get("python_eager_default_import"), chain, call.get("caller"), call.get("line"))
+        if target is None or chain is None or call.get("receiver_unbound", False) is not False:
+            continue
+        binding = imports.get(chain[0])
+        if (type(binding) is not str or not binding or binding.startswith('.')
+                or not all(part.isidentifier() for part in binding.split('.'))):
+            continue
+        if '.'.join([binding, *chain[1:]]) == target:
+            observed[id(call)] = target
+    return observed
+
+
+def _python_import_call_vetoed(file_record, call, vetoes) -> bool:
+    if vetoes is not None:
+        return id(call) in vetoes
+    imports = (file_record.get("call_graph") or {}).get("imports")
+    chain = call.get("chain")
+    return (file_record.get("language") == "python" and isinstance(imports, dict)
+            and isinstance(chain, list) and bool(chain)
+            and isinstance(chain[0], str) and chain[0] in imports)
+
+
+def _unbound_import_tails(file_record, *, python_vetoes=frozenset()) -> set[str]:
+    tails: set[str] = set()
+    cg = file_record.get("call_graph") or {}
+    imports = cg.get("imports")
+    for call in cg.get("calls", ()):
+        python_veto = _python_import_call_vetoed(file_record, call, python_vetoes)
+        if not (_import_root_unproved(file_record, call) or python_veto):
+            continue
+        chain = call["chain"]
+        if not all(isinstance(part, str) and part for part in chain):
+            continue
+        tails.add(chain[-1])
+        if ((_js_formal_root_unbound(file_record, call) or python_veto) and len(chain) == 1
+                and isinstance(imports, dict)):
+            # A shadowed named-import alias may spell callback while the
+            # candidate imported symbol is run. This is potential uncertainty,
+            # never an exact binding or a guessed namespace/default export.
+            bound = imports.get(chain[0])
+            if isinstance(bound, str):
+                # Inspect at most the bounded symbol suffix, not an arbitrarily
+                # long module prefix already retained by the original producer.
+                separator = bound.rfind(".", max(0, len(bound) - 4096))
+                if 0 <= separator < len(bound) - 1:
+                    tails.add(bound[separator + 1:])
+    return tails
+
+
+def _js_unbound_alias_could_have_tail(file_record, tail: str) -> bool:
+    """Query-width comparison when a mapped symbol exceeds stored-tail budget.
+
+    Compare against an existing import string without copying its potentially
+    long suffix or scanning its module prefix. This is potential uncertainty,
+    never a namespace/default-export binding or an exact call edge.
+    """
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict) or not isinstance(tail, str) or not tail:
+        return False
+    imports = cg.get("imports")
+    if not isinstance(imports, dict):
+        return False
+    for call in cg.get("calls", ()):
+        if not isinstance(call, dict) or not _js_formal_root_unbound(file_record, call):
+            continue
+        chain = call["chain"]
+        if len(chain) != 1 or not isinstance(chain[0], str):
+            continue
+        bound = imports.get(chain[0])
+        if not isinstance(bound, str):
+            continue
+        start = len(bound) - len(tail)
+        if start > 0 and bound[start - 1] == "." and bound.endswith(tail):
+            return True
+    return False
+
+
 def function_called(
     inventory: dict[str, Any],
     qualified_name: str,
@@ -629,6 +817,12 @@ def function_called(
             calls = [call for call in calls if call.get("callee_status") == "known"
                      and not _go_package_value_call(file_record, call, index.go_package_values)]
         flags = set(cg.get("indirection") or [])
+        python_vetoes = _python_scoped_import_vetoes(file_record)
+        eager_defaults = _python_eager_default_observations(file_record)
+        if (target_func in _unbound_import_tails(file_record, python_vetoes=python_vetoes)
+                or (len(target_func) >= 4096
+                    and _js_unbound_alias_could_have_tail(file_record, target_func))):
+            uncertain_reasons.append((path, "receiver_unbound"))
 
         getattr_targets = set(cg.get("getattr_targets") or [])
 
@@ -660,6 +854,13 @@ def function_called(
         file_has_evidence = False
         if target_in_imports:
             for call in calls:
+                if eager_defaults.get(id(call)) == qualified_name:
+                    file_has_evidence = True
+                    evidence.append((path, int(call.get("line", 0) or 0)))
+                    continue
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
+                    continue
                 chain = call.get("chain") or []
                 if not chain:
                     continue
@@ -679,6 +880,9 @@ def function_called(
         if not file_has_evidence:
             file_pkg = cg.get("package_name")
             for call in calls:
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
+                    continue
                 chain = call.get("chain") or []
                 if not chain or chain[-1] != target_func:
                     continue
@@ -714,6 +918,9 @@ def function_called(
         # and any cross-language fully-qualified call shape.
         if not file_has_evidence:
             for call in calls:
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
+                    continue
                 chain = call.get("chain") or []
                 if len(chain) >= 2 and ".".join(chain) == qualified_name:
                     file_has_evidence = True
@@ -765,6 +972,9 @@ def function_called(
                     not in _HEADER_IMPORT_LANGS
                 )
                 for call in calls:
+                    if (_import_root_unproved(file_record, call)
+                            or _python_import_call_vetoed(file_record, call, python_vetoes)):
+                        continue
                     chain = call.get("chain") or []
                     if len(chain) != 1 or chain[0] != target_func:
                         continue
@@ -936,7 +1146,9 @@ def _is_test_file(path: str) -> bool:
     """Conventional test-file detection. Matches paths under any
     ``tests/`` or ``test/`` directory, plus ``test_*.py``,
     ``*_test.py``, ``conftest.py``."""
-    norm = path.replace(os.sep, "/")
+    # Inventories may be produced on another host; module identity already
+    # accepts both separators, so the test-evidence role must do the same.
+    norm = path.replace("\\", "/")
     return bool(_TEST_FILE_PATTERN.search(norm))
 
 
@@ -1261,10 +1473,231 @@ _CACHE_MAX_ENTRIES = 64
 _INDEX_CACHE_LOCK = threading.Lock()
 
 
+def _java_method_declaration_counts(record: dict[str, Any]) -> tuple[
+        dict[tuple[str, str], int], dict[tuple[str, int], int], int] | None:
+    """Count original declaration rows before physical function keys collapse."""
+    cg = record.get("call_graph")
+    classes = cg.get("classes") if isinstance(cg, dict) else None
+    if not isinstance(classes, list) or not classes or len(classes) > 4096:
+        return None
+    by_class: dict[tuple[str, str], int] = {}
+    by_site: dict[tuple[str, int], int] = {}
+    count = 0
+    for cls in classes:
+        if not isinstance(cls, dict):
+            return None
+        owner = cls.get("name")
+        methods = cls.get("methods")
+        if (not isinstance(owner, str) or not owner or len(owner) > 4096
+                or not isinstance(methods, list)):
+            return None
+        for row in methods:
+            count += 1
+            if count > 4096 or not isinstance(row, (list, tuple)) or len(row) != 2:
+                return None
+            name, line = row
+            if (not isinstance(name, str) or not name or len(name) > 4096
+                    or type(line) is not int or line <= 0):
+                return None
+            class_key = (owner, name)
+            site_key = (name, line)
+            by_class[class_key] = by_class.get(class_key, 0) + 1
+            by_site[site_key] = by_site.get(site_key, 0) + 1
+    return by_class, by_site, count
+
+
+def _java_method_name_collisions(inventory: dict[str, Any]) -> bool:
+    """Bypass old representative-only Java indexes on collisions/incomplete scan."""
+    remaining = 65536
+    for record in inventory.get("files", ()):
+        if not isinstance(record, dict) or not str(record.get("path", "")).endswith(".java"):
+            continue
+        items = record.get("items") or ()
+        if not isinstance(items, (list, tuple)) or len(items) > 4096:
+            return True
+        remaining -= len(items)
+        if remaining < 0:
+            return True
+        item_names: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                return True
+            if item.get("kind", "function") != "function":
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name or len(name) > 4096:
+                return True
+            if name in item_names:
+                return True
+            item_names.add(name)
+        counts = _java_method_declaration_counts(record)
+        if counts is None:
+            return True
+        by_class, _by_site, count = counts
+        remaining -= count
+        if remaining < 0:
+            return True
+        names: dict[str, int] = {}
+        for (_owner, name), occurrences in by_class.items():
+            names[name] = names.get(name, 0) + occurrences
+            if names[name] > 1:
+                return True
+    return False
+
+
+def _python_caller_span_facts(record: dict[str, Any]) -> tuple[
+        dict[str, dict[int, int] | None], set[int], set[str]] | None:
+    """Ephemeral source spans and existing positive import-body observations."""
+    items = record.get("items") or ()
+    if not isinstance(items, (list, tuple)) or len(items) > 4096:
+        return None
+    spans: dict[str, dict[int, int] | None] = {}
+    counts: dict[str, int] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        if item.get("kind") not in (None, "function"):
+            continue
+        name = item.get("name")
+        start, end = item.get("line_start"), item.get("line_end")
+        if not isinstance(name, str) or not name or len(name) > 4096:
+            return None
+        counts[name] = counts.get(name, 0) + 1
+        if (type(start) is not int or type(end) is not int
+                or start <= 0 or end < start):
+            spans[name] = None
+            continue
+        group = spans.setdefault(name, {})
+        if group is not None:
+            if start in group:
+                # Duplicate declarations cannot establish one source identity.
+                spans[name] = None
+            else:
+                group[start] = end
+    for name, group in spans.items():
+        if group is None:
+            continue
+        enclosing_ends: list[int] = []
+        for start, end in sorted(group.items()):
+            while enclosing_ends and start > enclosing_ends[-1]:
+                enclosing_ends.pop()
+            if enclosing_ends and end > enclosing_ends[-1]:
+                spans[name] = None
+                break
+            enclosing_ends.append(end)
+    homonyms = {name for name, count in counts.items() if count > 1}
+    if not homonyms:
+        return spans, set(), homonyms
+    cg = record.get("call_graph")
+    if not isinstance(cg, dict):
+        return spans, set(), homonyms
+    # Reuse the producer's bounded receipt/row validators. An empty target
+    # also covers headers and deferred expressions; never promote it here.
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, cg.get("calls")):
+        return spans, set(), homonyms
+    return spans, {site["call_index"] for site in sites if site["import_target"]}, homonyms
+
+
+def _current_qualified_definition_candidates(
+    idx: _AdjacencyIndex, inventory: dict[str, Any],
+) -> dict[str, set[InternalFunction]]:
+    """Existing declaration candidates, grouped before physical selection.
+
+    Keep current Java class/site guards and other-language canonical policy;
+    a shared dotted spelling does not choose between physical source units.
+    """
+    qualified_candidates: dict[str, set[InternalFunction]] = {}
+    namespace_paths = {fr.get("path") for fr in inventory.get("files", [])
+                       if isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES}
+    go_methods = {(fr.get("path"), definition.get("id"))
+                  for fr in inventory.get("files", []) if isinstance(fr, dict)
+                  and (fr.get("call_graph") or {}).get("graph_quality_schema") == 1
+                  for definition in (fr.get("call_graph") or {}).get("definitions", [])
+                  if definition.get("method")}
+    file_packages: dict[str, str | None] = {}
+    java_declarations = {}
+    for file_record in inventory.get("files", []):
+        if not isinstance(file_record, dict):
+            continue
+        path = file_record.get("path") or ""
+        if path.endswith(".java"):
+            java_declarations[path] = (None if path in java_declarations else
+                                       _java_method_declaration_counts(file_record))
+        cg = file_record.get("call_graph")
+        if cg and not (file_record.get("language") == "go" and cg.get("graph_quality_schema") != 1):
+            pkg = cg.get("package_name")
+            if pkg:
+                file_packages[path] = pkg
+
+    for (file_path, fn_name), fns in idx.definitions.items():
+        if file_path in namespace_paths:
+            continue
+        fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
+        if not fns:
+            continue
+        if file_path.endswith(".java"):
+            # Class-qualified identities are distinct even with homonymous methods.
+            # Overloads/incomplete class facts cannot prove one source-line target.
+            counts = java_declarations.get(file_path)
+            if len(fns) > 4096 or counts is None:
+                continue
+            raw_by_class, raw_by_site, _count = counts
+            by_class: dict[str, list[InternalFunction]] = {}
+            for fn in fns:
+                cls = idx.class_of_method.get(fn)
+                if not isinstance(cls, str) or not cls or len(cls) > 4096:
+                    break
+                by_class.setdefault(cls, []).append(fn)
+            else:
+                for cls, methods in by_class.items():
+                    if (len(methods) != 1
+                            or raw_by_class.get((cls, fn_name)) != 1
+                            or raw_by_site.get((fn_name, methods[0].line)) != 1):
+                        continue
+                    for candidate in _candidate_qualified_names(
+                            file_path, fn_name,
+                            package_name=file_packages.get(file_path),
+                            class_name=cls,
+                    ):
+                        qualified_candidates.setdefault(candidate, set()).add(methods[0])
+            continue
+        # Pick the lowest-line def as canonical — typically the
+        # module-level one, which is the only one externally
+        # importable. Same-name nested defs aren't reachable from
+        # outside; we don't disambiguate further.
+        canonical = min(fns, key=lambda f: f.line)
+        # Class-qualified candidates — for Java / C# / PHP / Rust
+        # impl-blocks / JS classes the externally-visible name is
+        # ``<pkg>.<Class>.<method>`` (or ``<file_module>.<Class>.
+        # <method>`` for path-derived languages). ``class_of_method``
+        # is populated above (line ~743) from each FileCallGraph's
+        # classes[].methods list. Pass None when no class — the
+        # candidate function emits the module-level form.
+        cls_name = idx.class_of_method.get(canonical)
+        for candidate in _candidate_qualified_names(
+                file_path, fn_name,
+                package_name=file_packages.get(file_path),
+                class_name=cls_name,
+        ):
+            qualified_candidates.setdefault(candidate, set()).add(canonical)
+
+    namespace_environment = _namespace_environment(inventory, idx)
+    for (_language, _name), records in namespace_environment[1].items():
+        if all(d.get("lookup_complete") and d.get("linkage") != "internal" for _, d in records):
+            for fn, definition in records:
+                qualified_candidates.setdefault(definition["qualified_name"], set()).add(fn)
+    return qualified_candidates
+
+
 def _get_or_build_index(
     inventory: dict[str, Any],
     *,
     exclude_test_files: bool,
+    use_cache: bool = True,
 ) -> _AdjacencyIndex:
     """Return the memoised adjacency index for ``inventory``.
 
@@ -1273,20 +1706,23 @@ def _get_or_build_index(
     filter results, so ``exclude_test_files`` doesn't change which
     nodes / edges exist.
     """
+    if type(use_cache) is not bool:
+        raise TypeError("use_cache must be a bool")
     inv_id = id(inventory)
-    with _INDEX_CACHE_LOCK:
-        cached = _INDEX_CACHE.get(inv_id)
-        if cached is not None:
-            cached_inv, cached_idx = cached
-            # Identity check: id() reuse can't happen while the cache
-            # holds the dict, but a paranoid check costs nothing.
-            if cached_inv is inventory:
-                # Move to end to mark as recently-used for LRU
-                # eviction. Cheap under the existing lock.
-                _INDEX_CACHE.move_to_end(inv_id)
-                return cached_idx
-            # Stale slot — collision after eviction. Drop and rebuild.
-            _INDEX_CACHE.pop(inv_id, None)
+    if use_cache:
+        with _INDEX_CACHE_LOCK:
+            cached = _INDEX_CACHE.get(inv_id)
+            if cached is not None:
+                cached_inv, cached_idx = cached
+                # Identity check: id() reuse can't happen while the cache
+                # holds the dict, but a paranoid check costs nothing.
+                if cached_inv is inventory:
+                    # Move to end to mark as recently-used for LRU
+                    # eviction. Cheap under the existing lock.
+                    _INDEX_CACHE.move_to_end(inv_id)
+                    return cached_idx
+                # Stale slot — collision after eviction. Drop and rebuild.
+                _INDEX_CACHE.pop(inv_id, None)
 
     # Persistent on-disk cache lookup. Cold-start path otherwise pays
     # the ~300ms build cost every time the operator launches a fresh
@@ -1295,8 +1731,62 @@ def _get_or_build_index(
     # change (or any index-shape change) auto-invalidates. When the
     # inventory lacks sha256 (test fixtures), the fingerprint returns
     # None and the persistent layer is a no-op.
-    persistent_fp = _reach_cache.compute_fingerprint(inventory)
-    persisted = _reach_cache.load_index(persistent_fp)
+    # Old on-disk indexes fingerprint source/grammar, not these new negative
+    # facts. Never serve a prior definitive edge over a fresh unbound receiver.
+    import_binding_loss = any(_import_root_unproved(fr, call)
+                          for fr in inventory.get("files", ()) if isinstance(fr, dict)
+                          for call in (fr.get("call_graph") or {}).get("calls", ()))
+    # Prior source-only fingerprints cannot prove class-partitioned Java aliases.
+    java_method_collision = _java_method_name_collisions(inventory)
+    python_caller_facts = {}
+    python_import_vetoes = {}
+    python_span_sensitive = False
+    remaining_python_items = 65536
+    for record in inventory.get("files", ()):
+        if not isinstance(record, dict):
+            continue
+        vetoes = _python_scoped_import_vetoes(record)
+        python_import_vetoes[id(record)] = vetoes
+        if vetoes is None or vetoes:
+            # Source/grammar fingerprints omit this negative sideband.
+            # Never serve/persist an old flat-import edge over fresh loss.
+            import_binding_loss = True
+        path = record.get("path") or ""
+        if not path.endswith((".py", ".pyi")):
+            continue
+        items = record.get("items") or ()
+        remaining_python_items -= len(items) if isinstance(items, (list, tuple)) else 65537
+        facts = (_python_caller_span_facts(record)
+                 if remaining_python_items >= 0 and path not in python_caller_facts else None)
+        python_caller_facts[path] = facts
+        if facts is None or facts[2]:
+            python_span_sensitive = True
+    # Source-only cache fingerprints omit the optional local-target channel.
+    # Any presence, including malformed facts, must take the current cold path.
+    go_local_fact_sensitive = any(
+        isinstance(record, dict) and record.get('language') == 'go'
+        and any(isinstance(call, dict) and 'go_local_function_target' in call
+                for call in (record.get('call_graph') or {}).get('calls', ()))
+        for record in inventory.get('files', ()))
+    persistent_fp = (None if not use_cache or import_binding_loss or java_method_collision or python_span_sensitive or go_local_fact_sensitive
+                     else _reach_cache.compute_fingerprint(inventory))
+    persisted = _reach_cache.load_index(persistent_fp) if use_cache else None
+    if persisted is not None:
+        # Prior source-only fingerprints can retain a first-winner alias.
+        # Validate direct candidates before any cached physical edge is used.
+        try:
+            expected = _current_qualified_definition_candidates(persisted, inventory)
+            invalid = any(
+                (len(candidates) == 1
+                 and persisted.qualified_to_internal.get(name) != next(iter(candidates)))
+                or (len(candidates) != 1
+                    and name in persisted.qualified_to_internal)
+                for name, candidates in expected.items()
+            )
+        except (AttributeError, TypeError, ValueError):
+            invalid = True
+        if invalid:
+            persisted = None
     if persisted is not None:
         with _INDEX_CACHE_LOCK:
             _INDEX_CACHE[inv_id] = (inventory, persisted)
@@ -1527,55 +2017,23 @@ def _get_or_build_index(
     # declaration writes it into ``FileCallGraph.package_name``;
     # we read it here and combine with the function name to seed
     # ``qualified_to_internal``.
-    file_packages: dict[str, str | None] = {}
     for file_record in inventory.get("files", []):
         if not isinstance(file_record, dict):
             continue
-        path = file_record.get("path") or ""
         cg = file_record.get("call_graph")
         if cg and _unresolved_call_loss(cg):
-            idx.unresolved_files.add(path)
-        if cg and not (file_record.get("language") == "go" and cg.get("graph_quality_schema") != 1):
-            pkg = cg.get("package_name")
-            if pkg:
-                file_packages[path] = pkg
-
-    namespace_paths = {fr.get("path") for fr in inventory.get("files", [])
-                       if isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES}
-    qualified_candidates: dict[str, set[InternalFunction]] = {}
-    for (file_path, fn_name), fns in idx.definitions.items():
-        if file_path in namespace_paths:
-            continue
-        fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
-        if not fns:
-            continue
-        # Pick the lowest-line def as canonical — typically the
-        # module-level one, which is the only one externally
-        # importable. Same-name nested defs aren't reachable from
-        # outside; we don't disambiguate further.
-        canonical = min(fns, key=lambda f: f.line)
-        # Class-qualified candidates — for Java / C# / PHP / Rust
-        # impl-blocks / JS classes the externally-visible name is
-        # ``<pkg>.<Class>.<method>`` (or ``<file_module>.<Class>.
-        # <method>`` for path-derived languages). ``class_of_method``
-        # is populated above (line ~743) from each FileCallGraph's
-        # classes[].methods list. Pass None when no class — the
-        # candidate function emits the module-level form.
-        cls_name = idx.class_of_method.get(canonical)
-        for candidate in _candidate_qualified_names(
-                file_path, fn_name,
-                package_name=file_packages.get(file_path),
-                class_name=cls_name,
-        ):
-            qualified_candidates.setdefault(candidate, set()).add(canonical)
-
+            idx.unresolved_files.add(file_record.get("path") or "")
     namespace_environment = _namespace_environment(inventory, idx)
-    for (_language, _name), records in namespace_environment[1].items():
-        if all(d.get("lookup_complete") and d.get("linkage") != "internal" for _, d in records):
-            for fn, definition in records:
-                qualified_candidates.setdefault(definition["qualified_name"], set()).add(fn)
-    idx.qualified_to_internal.update({name: next(iter(fns))
-                                      for name, fns in qualified_candidates.items() if len(fns) == 1})
+    qualified_candidates = _current_qualified_definition_candidates(idx, inventory)
+    ambiguous_qualified = frozenset(
+        name for name, candidates in qualified_candidates.items()
+        if len(candidates) != 1
+    )
+    idx.qualified_to_internal.update(
+        (name, next(iter(candidates)))
+        for name, candidates in qualified_candidates.items()
+        if len(candidates) == 1
+    )
 
     # Pass 1.6: ``__init__.py`` re-export aliasing.
     # ``pkg/__init__.py`` doing ``from .helpers import foo`` makes
@@ -1599,7 +2057,9 @@ def _get_or_build_index(
     idx._inventory_for_reexport_pass = inventory  # type: ignore[attr-defined]
     try:
         for _ in range(8):
-            added = _apply_reexport_aliases(idx)
+            added = _apply_reexport_aliases(
+                idx, ambiguous_qualified=ambiguous_qualified,
+            )
             if not added:
                 break
     finally:
@@ -1649,9 +2109,24 @@ def _get_or_build_index(
             INDIRECTION_WILDCARD_IMPORT,
         }
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
+        python_vetoes = python_import_vetoes.get(id(file_record), frozenset())
+        unbound_import_tails = _unbound_import_tails(file_record, python_vetoes=python_vetoes)
+        caller_facts = python_caller_facts.get(path)
+        caller_scope_tails: set[str] = set()
 
-        for call in cg.get("calls") or []:
+        for call_index, call in enumerate(cg.get("calls") or []):
             if _go_package_value_call(file_record, call, go_package_values):
+                continue
+            local_target = _go_local_function_target(file_record, call)
+            if local_target is not None:
+                callers = idx.definitions.get((path, call.get('caller')), ())
+                targets = idx.definitions.get((path, local_target['name']), ())
+                caller_node = next((fn for fn in callers if fn.definition_id == call.get('caller_definition_id')), None)
+                target_node = next((fn for fn in targets if fn.definition_id == local_target['id']), None)
+                if caller_node is not None and target_node is not None:
+                    idx.forward.setdefault(caller_node, set()).add(target_node)
+                    idx.reverse.setdefault(target_node, set()).add(caller_node)
+                    _record_call_line(call_lines_acc, caller_node, target_node, call.get('line', 0))
                 continue
             if ((file_record.get("language") == "go" or cg.get("graph_quality_schema") == 1) and
                     (cg.get("graph_quality_schema") != 1 or call.get("caller_status") != "known"
@@ -1664,10 +2139,10 @@ def _get_or_build_index(
             caller_name: str | None = call.get("caller")
             if file_record.get("language") in _NAMESPACE_LANGUAGES:
                 caller_node = namespace_environment[0].get((path, call.get("caller_definition_id")))
-                targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
+                namespace_targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
                 if caller_node is not None:
                     if complete:
-                        for target in targets:
+                        for target in namespace_targets:
                             idx.forward.setdefault(caller_node, set()).add(target)
                             idx.reverse.setdefault(target, set()).add(caller_node)
                             _record_call_line(call_lines_acc, caller_node, target, line)
@@ -1677,7 +2152,7 @@ def _get_or_build_index(
                         # PHP function lookup is case-insensitive. Retain the
                         # physical candidate's spelling for caller recall too.
                         if file_record.get("language") == "php":
-                            for target in targets:
+                            for target in namespace_targets:
                                 if isinstance(target, InternalFunction):
                                     idx.method_match.setdefault(target.name, set()).add((caller_node, None))
                         idx.uncertain_callees.setdefault(caller_node, set()).add(".".join(chain))
@@ -1692,8 +2167,21 @@ def _get_or_build_index(
                 caller_node = next((fn for fn in candidates
                                     if fn.definition_id and fn.definition_id == call.get("caller_definition_id")), None)
             else:
-                caller_node = _resolve_caller(idx, path, caller_name, line)
+                caller_node = _resolve_caller(
+                    idx, path, caller_name, line,
+                    caller_span_facts=caller_facts,
+                    body_proved=caller_facts is not None and call_index in caller_facts[1],
+                )
             if caller_node is None:
+                if caller_name and path.endswith((".py", ".pyi")):
+                    possible_callers = idx.definitions.get((path, caller_name), ())
+                    if possible_callers:
+                        # Keep the observed site unresolved, not silently absent.
+                        caller_scope_tails.add(chain[-1])
+                        for possible in possible_callers:
+                            idx.uncertain_callees.setdefault(possible, set()).add(
+                                ".".join(chain),
+                            )
                 # Module-level call OR enclosing function not in the
                 # inventory's items (rare; could happen for code
                 # extracted from a file the items pass skipped).
@@ -1707,7 +2195,10 @@ def _get_or_build_index(
                 idx.has_method_dispatch[caller_node] = True
                 continue
 
-            callee = _resolve_callee_chain(chain, imports)
+            binding_unproved = _import_root_unproved(file_record, call)
+            import_unproved = (binding_unproved
+                               or _python_import_call_vetoed(file_record, call, python_vetoes))
+            callee = None if import_unproved else _resolve_callee_chain(chain, imports)
             if callee is not None:
                 # Canonicalise: if this external qualified name
                 # actually resolves to a project-defined function,
@@ -1733,7 +2224,7 @@ def _get_or_build_index(
             # fast-path. Strict equality keeps the rule
             # over-conservative: chains that don't literally spell
             # a known qualified name fall through to method_match.
-            if len(chain) >= 2:
+            if len(chain) >= 2 and not import_unproved:
                 dotted = ".".join(chain)
                 aliased = qualified_to_internal.get(dotted)
                 if aliased is not None:
@@ -1751,6 +2242,11 @@ def _get_or_build_index(
             #       a peer function in the same file.
             tail = chain[-1]
             if len(chain) == 1:
+                if import_unproved:
+                    # A formal function value cannot prove a global/local
+                    # definition merely because it has the same spelling.
+                    idx.uncertain_callees.setdefault(caller_node, set()).add(tail)
+                    continue
                 # Sub-case (b): bare-name call. If this file defines
                 # a function with that name, record an internal edge.
                 local_defs = set(idx.definitions.get((path, tail), ()))
@@ -1783,7 +2279,7 @@ def _get_or_build_index(
             # narrow by hierarchy; other unresolved chains carry
             # ``receiver_class=None`` and remain fully over-
             # inclusive.
-            receiver_class = call.get("receiver_class")
+            receiver_class = None if binding_unproved else call.get("receiver_class")
             idx.method_match.setdefault(tail, set()).add(
                 (caller_node, receiver_class),
             )
@@ -1807,7 +2303,7 @@ def _get_or_build_index(
         # Original Go quality records retain unknown files separately. A
         # lost invocation does not identify every declaration as its caller.
         # Preserve the legacy masking join for other/older graph families.
-        if ((non_wildcard_masking or has_wildcard)
+        if ((non_wildcard_masking or has_wildcard or unbound_import_tails or caller_scope_tails)
                 and not (file_record.get("language") == "go"
                          and cg.get("graph_quality_schema") == 1)):
             file_internal_fns = fns_by_path.get(path, ())
@@ -1820,11 +2316,16 @@ def _get_or_build_index(
                 if not qualified:
                     continue
                 mentioned_tails.add(qualified.rsplit(".", 1)[-1])
+            if not (non_wildcard_masking or has_wildcard):
+                # Existing uncertainty storage is file-scoped. Only observed
+                # unbound-selector tails participate; unrelated names do not.
+                mentioned_tails.intersection_update(unbound_import_tails | caller_scope_tails)
             if file_internal_fns and mentioned_tails:
                 flag_label = (
                     sorted(non_wildcard_masking)[0]
                     if non_wildcard_masking
-                    else INDIRECTION_WILDCARD_IMPORT
+                    else INDIRECTION_WILDCARD_IMPORT if has_wildcard
+                    else "receiver_unbound" if unbound_import_tails else "caller_scope_unknown"
                 )
                 idx.masked_file_callers[path] = (
                     flag_label,
@@ -1845,20 +2346,21 @@ def _get_or_build_index(
         for key, lines in call_lines_acc.items()
     }
 
-    with _INDEX_CACHE_LOCK:
-        _INDEX_CACHE[inv_id] = (inventory, idx)
-        # LRU eviction (``popitem(last=False)``) — same shape as the
-        # paired insert site above. ``while`` rather than ``if`` so a
-        # future cap reduction (or test bumping max=0) doesn't leak
-        # extra entries.
-        while len(_INDEX_CACHE) > _CACHE_MAX_ENTRIES:
-            _INDEX_CACHE.popitem(last=False)
+    if use_cache:
+        with _INDEX_CACHE_LOCK:
+            _INDEX_CACHE[inv_id] = (inventory, idx)
+            # LRU eviction (``popitem(last=False)``) — same shape as the
+            # paired insert site above. ``while`` rather than ``if`` so a
+            # future cap reduction (or test bumping max=0) doesn't leak
+            # extra entries.
+            while len(_INDEX_CACHE) > _CACHE_MAX_ENTRIES:
+                _INDEX_CACHE.popitem(last=False)
 
-    # Persist for the next process. Best-effort: any IO failure is
-    # logged at debug and swallowed (the in-process cache is hot;
-    # next cold start re-pays the build cost but nothing else
-    # breaks).
-    _reach_cache.save_index(persistent_fp, idx)
+        # Persist for the next process. Best-effort: any IO failure is
+        # logged at debug and swallowed (the in-process cache is hot;
+        # next cold start re-pays the build cost but nothing else
+        # breaks).
+        _reach_cache.save_index(persistent_fp, idx)
     return idx
 
 
@@ -2141,6 +2643,55 @@ def _method_match_compatible(
 
 
 
+def _go_local_function_target(file_record, call):
+    """Validate one optional target against the captured inventory, never live IO."""
+    from core.inventory.call_graph import _normalise_go_local_function_target
+    from core.inventory._go_names import go_function_definition_matches_capture
+    if file_record.get('language') != 'go':
+        return None
+    graph = file_record.get('call_graph') or {}
+    fact = _normalise_go_local_function_target(call.get('go_local_function_target'))
+    if (fact is None or graph.get('graph_quality_schema') != 1
+            or graph.get('unresolved_call_schema') != 2
+            or graph.get('unresolved_parse_incomplete') is not False
+            or graph.get('parse_errors') or call.get('caller_status') != 'known'
+            or call.get('callee_status') != 'unknown'
+            or call.get('chain') != [fact['alias']]
+            or call.get('caller_definition_id') != fact['caller_id']
+            or call.get('start_byte') != fact['call_start'] or call.get('end_byte') != fact['call_end']
+            or file_record.get('sha256') != fact['source_sha256']
+            or graph.get('unresolved_source_sha256') != fact['source_sha256']):
+        return None
+    stat_hint = file_record.get('_stat')
+    if (type(stat_hint) is not list or len(stat_hint) != 2
+            or any(type(v) is not int for v in stat_hint)
+            or stat_hint[1] != fact['source_bytes']):
+        return None
+    definitions = graph.get('definitions')
+    if type(definitions) is not list or len(definitions) > 64 or any(type(d) is not dict for d in definitions):
+        return None
+    caller = [d for d in definitions if d.get('id') == fact['caller_id']]
+    target = [d for d in definitions if d.get('id') == fact['target_id']]
+    if len(caller) != 1 or len(target) != 1:
+        return None
+    caller, target = caller[0], target[0]
+    if not all(go_function_definition_matches_capture(row, fact['source_sha256'], fact['source_bytes'])
+               for row in (caller, target)):
+        return None
+    if (type(call.get('line')) is not int
+            or not caller['line_start'] <= call['line'] <= caller['line_end']):
+        return None
+    if (caller.get('kind') != 'function' or target.get('kind') != 'function'
+            or caller.get('method') is not False or target.get('method') is not False
+            or caller.get('name') != call.get('caller') or target.get('name') != fact['target_name']
+            or sum(d.get('name') == fact['target_name'] for d in definitions) != 1
+            or sum(d.get('name') == call.get('caller') for d in definitions) != 1
+            or any(type(caller.get(k)) is not int for k in ('start_byte', 'end_byte'))
+            or not caller['start_byte'] <= fact['alias_start'] < fact['call_end'] <= caller['end_byte']):
+        return None
+    return target
+
+
 def _go_graph_loss(file_record: dict, package_values: dict | None = None) -> bool:
     graph = file_record.get("call_graph") or {}
     if file_record.get("language") != "go" and graph.get("graph_quality_schema") != 1:
@@ -2357,23 +2908,45 @@ def _resolve_caller(
     file_path: str,
     caller_name: str | None,
     call_line: int,
+    *,
+    caller_span_facts: tuple[dict[str, dict[int, int] | None], set[int], set[str]] | None = None,
+    body_proved: bool = False,
 ) -> InternalFunction | None:
     """Map ``caller_name`` (lexical enclosing fn-name in ``file_path``)
     to its :class:`InternalFunction` definition record.
 
     When multiple definitions share the same ``(file_path, name)``
-    (rare: same-name nested defs), pick the one whose ``line`` is
-    the largest value ≤ ``call_line``. That's the lexically
-    innermost match. Falls through to the first def if heuristics
-    fail.
+    (rare: same-name nested defs), fresh Python spans and a matched
+    positive import-body observation can establish the containing named
+    owner. Missing/header/deferred facts do not establish that new proof.
+    Other languages retain the legacy greatest-start heuristic.
     """
     if not caller_name:
         return None
     candidates = idx.definitions.get((file_path, caller_name))
     if not candidates:
         return None
+    if file_path.endswith((".py", ".pyi")):
+        if caller_span_facts is None:
+            return None
+        if (caller_name in caller_span_facts[2]
+                and caller_span_facts[0].get(caller_name) is None):
+            return None  # Do not let duplicate raw rows collapse into new uniqueness.
     if len(candidates) == 1:
         return next(iter(candidates))
+    if file_path.endswith((".py", ".pyi")):
+        if caller_span_facts is None or not body_proved:
+            return None
+        spans = caller_span_facts[0].get(caller_name)
+        if spans is None or set(spans) != {fn.line for fn in candidates}:
+            return None
+        containing = [fn for fn in candidates if fn.line <= call_line <= spans[fn.line]]
+        if not containing:
+            return None
+        owner = max(containing, key=lambda fn: fn.line)
+        # The matched positive body row, not physical line equality alone,
+        # distinguishes ordinary body sites from header/deferred observations.
+        return owner
     # Pick the def with greatest line ≤ call_line.
     eligible = [c for c in candidates if c.line <= call_line]
     if eligible:
@@ -2398,7 +2971,9 @@ def _record_call_line(
     call_lines_acc.setdefault((caller, callee), set()).add(line)
 
 
-def _apply_reexport_aliases(idx: _AdjacencyIndex) -> int:
+def _apply_reexport_aliases(
+    idx: _AdjacencyIndex, *, ambiguous_qualified: frozenset[str] = frozenset(),
+) -> int:
     """One iteration of ``__init__.py`` re-export alias discovery.
 
     Walks every ``__init__.py`` in the inventory's call-graph data,
@@ -2481,7 +3056,8 @@ def _apply_reexport_aliases(idx: _AdjacencyIndex) -> int:
                     f"{pkg_dotted}.{alias_name}" if pkg_dotted
                     else alias_name
                 )
-                if alias_full not in idx.qualified_to_internal:
+                if (alias_full not in ambiguous_qualified
+                        and alias_full not in idx.qualified_to_internal):
                     idx.qualified_to_internal[alias_full] = target_internal
                     added += 1
         # Absolute-import re-exports: ``core/__init__.py`` doing
@@ -2509,7 +3085,8 @@ def _apply_reexport_aliases(idx: _AdjacencyIndex) -> int:
                     # but for the ``added`` counter, which would
                     # let us re-process every iteration).
                     continue
-                if alias_full not in idx.qualified_to_internal:
+                if (alias_full not in ambiguous_qualified
+                        and alias_full not in idx.qualified_to_internal):
                     idx.qualified_to_internal[alias_full] = target_internal
                     added += 1
     return added
@@ -2582,7 +3159,11 @@ def _path_derived_module(
             break
     if suffix_match is None:
         return []
-    if base.endswith("/__init__"):
+    if suffix_match in (".py", ".pyi"):
+        # Only __init__ is a Python package entry point. Ordinary
+        # index.py and init.py retain their own module identities.
+        base = base.removesuffix("/__init__")
+    elif base.endswith("/__init__"):
         base = base[: -len("/__init__")]
     elif base.endswith("/index"):
         base = base[: -len("/index")]
@@ -2749,6 +3330,7 @@ def callers_of(
     target: FunctionId,
     *,
     exclude_test_files: bool = True,
+    use_cache: bool = True,
 ) -> CallersResult:
     """Return 1-hop callers of ``target``.
 
@@ -2762,9 +3344,16 @@ def callers_of(
     True (the default; matches existing ``function_called``
     behaviour).
     """
-    idx = _get_or_build_index(
-        inventory, exclude_test_files=exclude_test_files,
-    )
+    if type(use_cache) is not bool:
+        raise TypeError("use_cache must be a bool")
+    if use_cache:
+        idx = _get_or_build_index(
+            inventory, exclude_test_files=exclude_test_files,
+        )
+    else:
+        idx = _get_or_build_index(
+            inventory, exclude_test_files=exclude_test_files, use_cache=False,
+        )
 
     # Aliasing: if the caller passes ``ExternalFunction("pkg.mod.fn")``
     # but ``pkg.mod.fn`` is a project-defined function, follow the
@@ -2797,6 +3386,20 @@ def callers_of(
         fn for (fn, _flag) in uncertain_pairs
         if fn not in definitive_set
     }
+    if len(target_tail) >= 4096:
+        # The existing import inverse index retains the actual long bound
+        # tail independently of the bounded uncertainty-tail storage. Reuse
+        # its candidate files and the existing factored file/function record;
+        # do not expand every long symbol across every function at build time.
+        lookup = _get_function_called_index(inventory)
+        files = inventory.get("files") or []
+        for file_index in lookup.files_by_token.get(target_tail, ()):
+            record = files[file_index]
+            if not _js_unbound_alias_could_have_tail(record, target_tail):
+                continue
+            entry = idx.masked_file_callers.get(record.get("path") or "")
+            if entry is not None:
+                uncertain_set.update(fn for fn in entry[1] if fn not in definitive_set)
 
     if isinstance(target, InternalFunction) and not target.definition_id:
         physical = [fn for fn in idx.definitions.get((target.file_path, target.name), ()) if not target.line or fn.line == target.line]
@@ -4741,38 +5344,43 @@ def all_paths(
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
             target = aliased
+    if max_paths <= 0:
+        return ()
     if source == target:
         return ((source,),)
 
     found: list[tuple[FunctionId, ...]] = []
+    if max_depth < 1 or not isinstance(source, InternalFunction):
+        return ()
 
-    def _dfs(node: FunctionId, path: tuple[FunctionId, ...],
-              visited: set[FunctionId]) -> None:
-        if len(found) >= max_paths:
-            return
-        if len(path) > max_depth:
-            return
-        if not isinstance(node, InternalFunction):
-            return
-        for callee in idx.forward.get(node, set()):
-            if callee in visited:
-                continue
-            if exclude_test_files and isinstance(callee, InternalFunction) \
-                    and callee.file_path in idx.test_paths:
-                continue
-            new_path = path + (callee,)
-            if callee == target:
-                found.append(new_path)
-                if len(found) >= max_paths:
-                    return
-                continue
-            visited.add(callee)
-            _dfs(callee, new_path, visited)
-            visited.discard(callee)
-            if len(found) >= max_paths:
-                return
+    # Iterator frames preserve the recursive DFS's discovery order without
+    # consuming one Python frame per hop. The visited set is per path.
+    path: list[FunctionId] = [source]
+    visited: set[FunctionId] = {source}
+    stack = [iter(idx.forward.get(source, set()))]
+    while stack and len(found) < max_paths:
+        try:
+            callee = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            visited.remove(path.pop())
+            continue
+        if callee in visited:
+            continue
+        if exclude_test_files and isinstance(callee, InternalFunction) \
+                and callee.file_path in idx.test_paths:
+            continue
+        if callee == target:
+            found.append(tuple(path) + (callee,))
+            continue
+        # A child frame at len(path)+1 would immediately hit the old
+        # len(path)>max_depth gate. External nodes remain terminal.
+        if len(path) >= max_depth or not isinstance(callee, InternalFunction):
+            continue
+        path.append(callee)
+        visited.add(callee)
+        stack.append(iter(idx.forward.get(callee, set())))
 
-    _dfs(source, (source,), {source})
     found.sort(key=len)
     return tuple(found[:max_paths])
 

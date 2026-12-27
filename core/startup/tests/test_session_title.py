@@ -35,7 +35,7 @@ def event(identity='session-one', *, title=None, source='startup', turn=False):
 
 
 def emitted(payload):
-    return hook.hook_output(payload).get('hookSpecificOutput', {}).get('sessionTitle')
+    return hook._hook_output(payload).get('hookSpecificOutput', {}).get('sessionTitle')
 
 
 def states():
@@ -214,7 +214,7 @@ def test_same_session_parallel_requests_do_not_lose_retry_budget(tmp_path, held_
 @pytest.mark.parametrize('identity', ['../other', '/tmp/other', 'x' * 129, '', 'bad\nidentity'])
 def test_unusable_identity_cannot_select_another_state_file(titles, identity):
     with pytest.raises(ValueError):
-        hook.hook_output(event(identity))
+        hook._hook_output(event(identity))
     assert not policy.state_directory().exists()
 
 
@@ -251,7 +251,7 @@ def test_context_uses_own_binding_and_never_the_global_bookmark(tmp_path, monkey
     monkeypatch.setenv('RAPTOR_REGISTRY_HOME', str(tmp_path / 'registry'))
     pid = os.getpid()
     monkeypatch.setattr(sessions, '_comm', lambda process: 'claude')
-    sessions.record_session('alpha', pid=pid, token='a' * 64)
+    sessions._record_session('alpha', pid=pid, token='a' * 64)
     entry = sessions._parse_entry(sessions._sessions_dir() / str(pid))
     monkeypatch.setenv(sessions.ENV_SESSION_PID, str(pid))
     monkeypatch.setenv(sessions.ENV_SESSION_TOKEN, entry['token'])
@@ -301,7 +301,7 @@ def test_hook_registration_is_optional_and_covers_resume_and_turns():
 @pytest.mark.parametrize('payload', [{}, [], {'hook_event_name': 'Stop'},
                                     event(source='compact'), event(title=['invalid'])])
 def test_unsupported_payloads_do_not_change_state(titles, payload):
-    assert hook.hook_output(payload) == {}
+    assert hook._hook_output(payload) == {}
     assert states() == []
 
 
@@ -401,7 +401,7 @@ def test_legacy_binding_titles_as_projectless_not_silence(tmp_path, monkeypatch)
     monkeypatch.setenv('RAPTOR_REGISTRY_HOME', str(tmp_path / 'registry'))
     pid = os.getpid()
     monkeypatch.setattr(sessions, '_comm', lambda process: 'claude')
-    sessions.record_session('alpha', pid=pid, token='a' * 64)
+    sessions._record_session('alpha', pid=pid, token='a' * 64)
     entry_path = sessions._sessions_dir() / str(pid)
     entry = sessions._parse_entry(entry_path)
     monkeypatch.setenv(sessions.ENV_SESSION_PID, str(pid))

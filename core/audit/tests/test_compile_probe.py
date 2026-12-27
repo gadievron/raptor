@@ -21,8 +21,8 @@ from core.audit.compile_probe import (
     CompileProbeResult,
     ProbeBudget,
     compile_probe_question,
-    generate_probe_source,
-    parse_probe_claim,
+    _generate_probe_source,
+    _parse_probe_claim,
     probe_receipt,
 )
 
@@ -33,48 +33,48 @@ from core.audit.compile_probe import (
 
 class TestParseProbeClaim:
     def test_plain_identifier(self) -> None:
-        assert parse_probe_claim("Is MAX_BUF 4096?") == ("MAX_BUF", "4096")
+        assert _parse_probe_claim("Is MAX_BUF 4096?") == ("MAX_BUF", "4096")
 
     def test_equals_form(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             "Does STATE_DONE equal 3?",
         ) == ("STATE_DONE", "3")
 
     def test_hex_value(self) -> None:
-        assert parse_probe_claim("Is FLAG_MASK 0xFF00?") == (
+        assert _parse_probe_claim("Is FLAG_MASK 0xFF00?") == (
             "FLAG_MASK", "0xFF00",
         )
 
     def test_sizeof(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             "Is sizeof(struct foo) 64 on this target?",
         ) == ("sizeof(struct foo)", "64")
 
     def test_offsetof(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             "Is offsetof(struct foo, len) == 8?",
         ) == ("offsetof(struct foo, len)", "8")
 
     def test_no_value_claim(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             "Does parse_config validate input?",
         ) is None
 
     def test_injection_rejected(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             'Is MAX_BUF; system("x") 4?',
         ) != ('MAX_BUF; system("x")', "4")
-        assert parse_probe_claim('Is `X"` 4?') is None
+        assert _parse_probe_claim('Is `X"` 4?') is None
 
     def test_overlong_expression_rejected(self) -> None:
-        assert parse_probe_claim(
+        assert _parse_probe_claim(
             f"Is sizeof(struct {'a' * 200}) 64?",
         ) is None
 
 
 class TestGenerateProbeSource:
     def test_claim_tu_shape(self) -> None:
-        src = generate_probe_source(
+        src = _generate_probe_source(
             Path("/repo/inc/limits.h"), "MAX_BUF", "4096", "c",
         )
         assert '#include "/repo/inc/limits.h"' in src
@@ -84,18 +84,18 @@ class TestGenerateProbeSource:
         )
 
     def test_cpp_uses_static_assert(self) -> None:
-        src = generate_probe_source(
+        src = _generate_probe_source(
             Path("/repo/a.hpp"), "kLimit", "8", "c++",
         )
         assert 'static_assert((kLimit) == (8), "RAPTOR_STUDY_PROBE");' in src
         assert "_Static_assert" not in src
 
     def test_baseline_has_no_assert(self) -> None:
-        src = generate_probe_source(Path("/repo/a.h"), None, None, "c")
+        src = _generate_probe_source(Path("/repo/a.h"), None, None, "c")
         assert "assert" not in src
 
     def test_tautology(self) -> None:
-        src = generate_probe_source(Path("/repo/a.h"), "X", None, "c")
+        src = _generate_probe_source(Path("/repo/a.h"), "X", None, "c")
         assert "_Static_assert((X) == (X)" in src
 
 
@@ -200,7 +200,7 @@ def _items() -> list[dict]:
     ]
 
 
-def _install(monkeypatch, fake: FakeCompiler) -> None:
+def _install(monkeypatch, fake: FakeCompiler | EvalFakeCompiler) -> None:
     import core.sandbox.context as _sbx
     monkeypatch.setattr(_sbx, "run", fake)
 
@@ -235,6 +235,7 @@ class TestCompileProbeVerdicts:
         fake = FakeCompiler(claim_ok=False)
         _install(monkeypatch, fake)
         r = compile_probe_question("Is MAX_BUF 4095?", _items(), repo)
+        assert r is not None
         assert r.status == "contradicted"
         assert "DOES NOT hold" in r.answer
         assert "static assertion failed" in r.diagnostic_snippet
@@ -243,6 +244,7 @@ class TestCompileProbeVerdicts:
         fake = FakeCompiler(claim_ok=True)
         _install(monkeypatch, fake)
         r = compile_probe_question("Is STATE_DONE 3?", _items(), repo)
+        assert r is not None
         assert r.status == "verified"
         assert "(STATE_DONE) == (3)" in fake.sources[2]
 
@@ -252,6 +254,7 @@ class TestCompileProbeVerdicts:
         r = compile_probe_question(
             "Is sizeof(struct foo) 16?", _items(), repo,
         )
+        assert r is not None
         assert r.status == "verified"
         assert "(sizeof(struct foo)) == (16)" in fake.sources[2]
 
@@ -265,6 +268,7 @@ class TestGracefulDegradation:
         fake = FakeCompiler(baseline_ok=False)
         _install(monkeypatch, fake)
         r = compile_probe_question("Is MAX_BUF 4096?", _items(), repo)
+        assert r is not None
         assert r.status == "unavailable"
         assert "does not compile standalone" in r.reason
         assert len(fake.sources) == 1, "must stop after baseline"
@@ -275,6 +279,7 @@ class TestGracefulDegradation:
         fake = FakeCompiler(tautology_ok=False)
         _install(monkeypatch, fake)
         r = compile_probe_question("Is MAX_BUF 4096?", _items(), repo)
+        assert r is not None
         assert r.status == "unavailable"
         assert "not a compile-time constant" in r.reason
         assert len(fake.sources) == 2, "must stop after tautology"
@@ -282,12 +287,14 @@ class TestGracefulDegradation:
     def test_no_toolchain(self, monkeypatch, repo) -> None:
         monkeypatch.setattr(cp, "_find_toolchain", lambda lang: None)
         r = compile_probe_question("Is MAX_BUF 4096?", _items(), repo)
+        assert r is not None
         assert r.status == "unavailable"
         assert "no working c compiler" in r.reason
 
     def test_timeout_is_unavailable(self, monkeypatch, repo) -> None:
         _install(monkeypatch, FakeCompiler(raise_timeout=True))
         r = compile_probe_question("Is MAX_BUF 4096?", _items(), repo)
+        assert r is not None
         assert r.status == "unavailable"
         assert "invocation failed" in r.reason
 
@@ -301,7 +308,9 @@ class TestGracefulDegradation:
         r2 = compile_probe_question(
             "Is STATE_DONE 3?", _items(), repo, budget=budget,
         )
+        assert r1 is not None
         assert r1.status == "verified"
+        assert r2 is not None
         assert r2.status == "unavailable"
         assert "probe cap" in r2.reason
 
@@ -310,6 +319,7 @@ class TestGracefulDegradation:
         items = [{"name": "MAX_BUF", "file": "inc/limits.h", "line": 3,
                   "definition": "#define MAX_BUF (X)"}]
         r = compile_probe_question("Is MAX_BUF 4?", items, tmp_path)
+        assert r is not None
         assert r.status == "unavailable"
         assert "not found" in r.reason
 
@@ -320,6 +330,7 @@ class TestGracefulDegradation:
         items = [{"name": "MAX_BUF", "file": "../evil.h", "line": 1,
                   "definition": "#define MAX_BUF 4"}]
         r = compile_probe_question("Is MAX_BUF 4?", items, tmp_path)
+        assert r is not None
         assert r.status == "unavailable"
         assert "escapes the source root" in r.reason
 
@@ -334,6 +345,7 @@ class TestGracefulDegradation:
     def test_no_sandbox_is_unavailable(self, monkeypatch, repo) -> None:
         monkeypatch.setattr(cp, "_compile_tu", lambda *a, **kw: None)
         r = compile_probe_question("Is MAX_BUF 4096?", _items(), repo)
+        assert r is not None
         assert r.status == "unavailable"
 
 
@@ -515,37 +527,37 @@ class TestConsumerIntegration:
 
 class TestParseDetermineExpression:
     def test_value_of_identifier(self) -> None:
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             "What is the value of MAX_BUF?",
         ) == "MAX_BUF"
 
     def test_evaluate_to(self) -> None:
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             "What does STATE_DONE evaluate to?",
         ) == "STATE_DONE"
 
     def test_builtin(self) -> None:
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             "What is sizeof(struct foo) on this target?",
         ) == "sizeof(struct foo)"
 
     def test_claim_shaped_defers_to_claim_probe(self) -> None:
-        assert cp.parse_determine_expression("Is MAX_BUF 4096?") is None
+        assert cp._parse_determine_expression("Is MAX_BUF 4096?") is None
 
     def test_non_constant_question(self) -> None:
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             "What does parse_config do with its input?",
         ) is None
 
     def test_injection_rejected(self) -> None:
         # The identifier capture can only yield \w+ names; the builtin
         # capture admits wider text, so the allowlist must reject it.
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             "What is sizeof(struct foo; system I mean)?",
         ) is None
         # Quoted-identifier extraction strips down to the bare (safe)
         # name — hostile quoting never reaches the TU.
-        assert cp.parse_determine_expression(
+        assert cp._parse_determine_expression(
             'What is the value of `X"`?',
         ) == "X"
 
@@ -672,6 +684,7 @@ class TestDetermineProbe:
             "What is the value of MAX_BUF?", _items(), repo,
             budget=budget,
         )
+        assert r is not None
         assert r.status == "unavailable"
         assert "cap" in r.reason
         assert fake.sources == []
@@ -717,8 +730,8 @@ class TestIncludePathSpliceSafety:
     line. Unsafe names make the probe unavailable — never spliced."""
 
     def test_safe_names_pass(self) -> None:
-        assert cp.include_path_is_safe(Path("/repo/inc/limits.h"))
-        assert cp.include_path_is_safe(Path("/repo/weird name (v2).h"))
+        assert cp._include_path_is_safe(Path("/repo/inc/limits.h"))
+        assert cp._include_path_is_safe(Path("/repo/weird name (v2).h"))
 
     @pytest.mark.parametrize("bad", [
         'inc/e"vil.h',
@@ -726,7 +739,7 @@ class TestIncludePathSpliceSafety:
         "inc/ctrl\x01.h",
     ])
     def test_unsafe_names_rejected(self, bad: str) -> None:
-        assert not cp.include_path_is_safe(Path("/repo") / bad)
+        assert not cp._include_path_is_safe(Path("/repo") / bad)
 
     def test_hostile_filename_probe_unavailable(
         self, monkeypatch, repo,

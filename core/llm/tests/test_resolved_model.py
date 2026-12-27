@@ -6,32 +6,32 @@ import unittest
 from types import SimpleNamespace
 
 from core.llm.client import LLMClient
-from core.llm.providers import extract_resolved_model
+from core.llm.providers import _extract_resolved_model
 
 
 class TestExtractResolvedModel(unittest.TestCase):
 
     def test_openai_anthropic_style_model_attr(self):
         resp = SimpleNamespace(model="gemini-2.5-pro-002")
-        self.assertEqual(extract_resolved_model(resp), "gemini-2.5-pro-002")
+        self.assertEqual(_extract_resolved_model(resp), "gemini-2.5-pro-002")
 
     def test_gemini_style_model_version_attr(self):
         # No `.model`, but `.model_version` (google-genai shape).
         resp = SimpleNamespace(model_version="gemini-2.5-pro-002")
-        self.assertEqual(extract_resolved_model(resp), "gemini-2.5-pro-002")
+        self.assertEqual(_extract_resolved_model(resp), "gemini-2.5-pro-002")
 
     def test_empty_model_falls_through_to_model_version(self):
         resp = SimpleNamespace(model="", model_version="snap-1")
-        self.assertEqual(extract_resolved_model(resp), "snap-1")
+        self.assertEqual(_extract_resolved_model(resp), "snap-1")
 
     def test_none_and_missing_return_none(self):
-        self.assertIsNone(extract_resolved_model(None))
-        self.assertIsNone(extract_resolved_model(SimpleNamespace()))
+        self.assertIsNone(_extract_resolved_model(None))
+        self.assertIsNone(_extract_resolved_model(SimpleNamespace()))
 
     def test_non_string_model_ignored(self):
         # A non-string `.model` (e.g. an enum/object) is not a snapshot id.
         resp = SimpleNamespace(model=123)
-        self.assertIsNone(extract_resolved_model(resp))
+        self.assertIsNone(_extract_resolved_model(resp))
 
     def test_attribute_access_raising_is_swallowed(self):
         class Hostile:
@@ -39,7 +39,7 @@ class TestExtractResolvedModel(unittest.TestCase):
             def model(self):
                 raise RuntimeError("boom")
         # Must not propagate — provenance capture cannot break generation.
-        self.assertIsNone(extract_resolved_model(Hostile()))
+        self.assertIsNone(_extract_resolved_model(Hostile()))
 
 
 def _bare_client() -> LLMClient:

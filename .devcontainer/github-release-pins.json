@@ -3,17 +3,17 @@
   "tools": {
     "codeql": {
       "repository": "github/codeql-action",
-      "version": "codeql-bundle-v2.27.6",
+      "version": "codeql-bundle-v2.27.7",
       "assets": {
         "x86_64": {
           "name": "codeql-bundle-linux64.tar.gz",
-          "sha256": "89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d",
-          "size": 696152722
+          "sha256": "3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60",
+          "size": 696161987
         },
         "aarch64": {
           "name": "codeql-bundle-linux-arm64.tar.gz",
-          "sha256": "b582b902bf31528a2dcb35b6dbdad58287cefb0f02f33dcc0ccdfd1b3f80a581",
-          "size": 678627791
+          "sha256": "aaee40ab6b257c31016322b850a069936075b45f3819c62efca9863df5e4203f",
+          "size": 678638619
         }
       },
       "release_tag_prefix": "codeql-bundle-v"

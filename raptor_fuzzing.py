@@ -1014,7 +1014,7 @@ Examples:
         if sage_strategy_rows:
             top = pick_strongest_recall_row(sage_strategy_rows, min_confidence=0.0)
             top_c = float(top.get("confidence") or 0) if top else 0.0
-            if top_c >= 0.85:
+            if top is not None and top_c >= 0.85:
                 logger.info(
                     "SAGE high-confidence fuzzing prior (%.0f%%): %s",
                     top_c * 100,
@@ -1184,6 +1184,9 @@ Examples:
             except Exception as e:  # noqa: BLE001 — memory is additive only
                 logger.debug("zero-crash outcome recording skipped: %s", e)
             sys.exit(0)
+
+        if crashes_dir is None:
+            raise ValueError("Fuzzing reported crashes without a crash directory")
 
     except SandboxSetupError as e:
         logger.error("Sandbox setup failed: %s", e)

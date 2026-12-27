@@ -24,7 +24,7 @@ from typing import Any
 from core.json.utils import _parse_finite_float, _reject_non_finite
 
 
-def strip_jsonc_comments(text: str) -> str:
+def _strip_jsonc_comments(text: str) -> str:
     """Remove ``//`` and ``/* */`` comments that are OUTSIDE string literals.
 
     Walks the text tracking string state (and backslash escapes) so a comment
@@ -112,9 +112,9 @@ def load_jsonc(text: str) -> Any:
     smuggled ``Infinity`` flowing into downstream arithmetic surfaces
     as an uncovered crash far from the parse.
     """
-    cleaned = strip_jsonc_comments(text)
+    cleaned = _strip_jsonc_comments(text)
     cleaned = _strip_trailing_commas(cleaned)
     return json.loads(cleaned, parse_constant=_reject_non_finite, parse_float=_parse_finite_float)
 
 
-__all__ = ["load_jsonc", "strip_jsonc_comments"]
+__all__ = ["load_jsonc"]

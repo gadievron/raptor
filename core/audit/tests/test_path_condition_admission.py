@@ -67,7 +67,7 @@ def test_malformed_condition_metadata_declines_the_whole_trace(monkeypatch, raw,
     trace = ({"path_conditions": raw, "steps": [{"path_conditions": ["Value == 0"]}]}
              if location == "top" else {location: [{"path_conditions": raw}], "path_conditions": ["Value == 0"]})
     with pytest.raises(ValueError):
-        audit.extract_conditions_from_flow_trace(trace)
+        audit._extract_conditions_from_flow_trace(trace)
     result = audit.check_flow_trace_feasibility(trace)
     assert result.feasible is None and result.error
 

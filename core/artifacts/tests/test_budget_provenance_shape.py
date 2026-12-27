@@ -25,7 +25,7 @@ def test_unknown_provenance_survives_budget_degradation(slot, field, stamp, unkn
     machine = {"id": "owned machine", field: stamp, "ast_view": "x" * 512}
     before = deepcopy(narrative)
     data = {slot: [narrative, machine]}
-    applied = mod.enforce_context_map_budget(data, budget_bytes=1)
+    applied = mod._enforce_context_map_budget(data, budget_bytes=1)
     assert applied
     assert data[slot] == [before]
     assert narrative == before

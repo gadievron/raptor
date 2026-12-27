@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
 from collections import Counter
@@ -10,22 +9,30 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
+
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 _SCRIPT = _SCRIPTS_DIR / "check_scripts_isolation.py"
 
 
 @pytest.fixture(scope="module")
 def gate():
-    sys.path.insert(0, str(_SCRIPTS_DIR))  # the script imports runtime_universe
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "check_scripts_isolation", _SCRIPT)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    finally:
-        sys.path.remove(str(_SCRIPTS_DIR))
+    # Keep the original fresh detector module without resetting its dependencies.
+    with module_registry_scope("check_scripts_isolation") as modules:
+        modules.pop("check_scripts_isolation", None)
+        original_sys_path = sys.path
+        try:
+            sys.path = [str(_SCRIPTS_DIR), *original_sys_path]
+            import check_scripts_isolation as mod
+
+            if mod.__file__ is None or Path(mod.__file__).resolve() != _SCRIPT:
+                raise ImportError("check_scripts_isolation resolved outside the repository")
+            if (mod.__spec__ is None or mod.__spec__.origin is None
+                    or Path(mod.__spec__.origin).resolve() != _SCRIPT):
+                raise ImportError("check_scripts_isolation has a foreign import origin")
+            return mod
+        finally:
+            sys.path = original_sys_path
 
 
 def _plant(repo: Path, body: str) -> None:

@@ -524,7 +524,7 @@ def test_referenced_run_context_cannot_be_ignored(tmp_path, context):
 
 def _batch_selection_reference(paths, cap):
     """Full-materialization oracle for the original selection algorithm."""
-    from core.orchestration.skill_dispatch import rank_findings_by_signal
+    from core.orchestration.skill_dispatch import _rank_findings_by_signal
     from core.sarif.parser import get_result_rule, load_sarif, rule_default_level
     from packages.codeql.finding_selection import _content_key, _duplicate_key, all_run_results
 
@@ -551,7 +551,7 @@ def _batch_selection_reference(paths, cap):
     by_signal = {id(row[1]): row for row in records}
     seen = set()
     unique = []
-    for signal in rank_findings_by_signal([row[1] for row in records]):
+    for signal in _rank_findings_by_signal([row[1] for row in records]):
         row = by_signal[id(signal)]
         key = row[3]
         if key is not None:

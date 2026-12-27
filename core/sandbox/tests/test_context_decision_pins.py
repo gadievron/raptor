@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from unittest import mock
 
 import pytest
@@ -101,7 +101,9 @@ def test_cmd_resolves_nowhere_classification() -> None:
         ["sh"], "/nonexistent-dir") is False
     # a child PATH value alone cannot rescue a name that also misses
     # the caller's PATH unless it actually contains the tool
-    sh_dir = str(Path(shutil.which("sh")).parent)
+    sh_path = shutil.which("sh")
+    assert sh_path is not None
+    sh_dir = str(Path(sh_path).parent)
     assert context._cmd_resolves_nowhere(
         ["definitely-no-such-tool-zq9"], sh_dir) is True
     # absolute: existence decides
@@ -118,6 +120,25 @@ def test_cmd_resolves_nowhere_classification() -> None:
 # ---------------------------------------------------------------------------
 
 
+if TYPE_CHECKING:
+    class _RecordedProcess(subprocess.CompletedProcess[str]):
+        """The fields assigned by these existing recorder fixtures."""
+
+        _setup_status: tuple[str, str] | None
+        sandbox_info: dict[str, object]
+else:
+    # Retain the exact constructor and object type used by the original fixtures.
+    _RecordedProcess = subprocess.CompletedProcess
+
+
+class _SandboxOptions(TypedDict, total=False):
+    target: str
+    output: str
+    profile: str
+    audit: bool
+    audit_run_dir: str
+
+
 class _SpawnRecorder:
     """Recorder for _spawn.run_sandboxed: returns one scripted
     ``_setup_status`` per call (clean when the script runs out)."""
@@ -132,7 +153,7 @@ class _SpawnRecorder:
         self.calls.append(kw)
         if self.exc is not None:
             raise self.exc
-        cp = subprocess.CompletedProcess(cmd, returncode=0,
+        cp = _RecordedProcess(cmd, returncode=0,
                                          stdout="", stderr="")
         cp._setup_status = (self.statuses.pop(0)
                             if self.statuses else None)
@@ -171,13 +192,13 @@ class _Driver:
 
 
 def _clean_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
-               *, sandbox_kwargs: dict | None = None,
+               *, sandbox_kwargs: _SandboxOptions | None = None,
                run_kwargs: dict | None = None,
                statuses: list | None = None,
                **driver_kwargs: Any) -> tuple[Any, _SpawnRecorder, _Driver]:
     rec = _SpawnRecorder(statuses)
     drv = _Driver(monkeypatch, rec, **driver_kwargs)
-    skw = {"target": str(tmp_path)}
+    skw: _SandboxOptions = {"target": str(tmp_path)}
     skw.update(sandbox_kwargs or {})
     rkw = {"capture_output": True, "timeout": 60}
     rkw.update(run_kwargs or {})
@@ -206,15 +227,39 @@ def test_strict_refuses_when_seccomp_probe_fails(
 
 def test_strict_requires_mount_ns_for_target_or_output_alone(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The mount-ns unmet item triggers on target OR output — a call
-    carrying only one of them still relies on the bind tree."""
-    _Driver(monkeypatch, _SpawnRecorder(), mount=False)
-    with pytest.raises(SandboxSetupError):
-        with context.sandbox(profile="strict", target=str(tmp_path)):
-            pass
-    with pytest.raises(SandboxSetupError):
-        with context.sandbox(profile="strict", output=str(tmp_path)):
-            pass
+    """Strict preflight requires the bind tree for either path input."""
+    import ast
+
+    from core.sandbox import preflight
+    from core.sandbox.profiles import PROFILES
+
+    # An unavailable ordinary mount probe does not rule out an owned-ID
+    # mount attempt. Test the final negative preflight observation directly.
+    monkeypatch.setattr(seccomp_mod, "check_seccomp_available", lambda: False)
+    monkeypatch.setattr(
+        probes_mod, "mount_unavailable_reason",
+        lambda: ("mount namespaces are unavailable", "enable mount namespace support"),
+    )
+    source_path = context.__file__
+    assert source_path is not None
+    calls = [node for node in ast.walk(ast.parse(Path(source_path).read_text()))
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+             and node.func.id == "strict_backend_error"]
+    assert len(calls) == 1
+    requirements = [kw.value for kw in calls[0].keywords if kw.arg == "requires_mount"]
+    assert len(requirements) == 1
+    assert ast.dump(requirements[0]) == ast.dump(
+        ast.parse("bool(target or output)", mode="eval").body,
+    )
+    for target, output in ((str(tmp_path), None), (None, str(tmp_path))):
+        error = preflight.strict_backend_error(
+            use_sandbox=True, use_mount=False,
+            requires_mount=bool(target or output),
+            seccomp_profile=PROFILES["strict"]["seccomp"],
+        )
+        assert error is not None
+        with pytest.raises(SandboxSetupError, match="mount-namespace"):
+            raise error
 
 
 def test_strict_engages_when_probes_pass(
@@ -251,14 +296,50 @@ def test_disabled_info_vs_unavailable_warning(
 # ---------------------------------------------------------------------------
 
 
-def test_trusted_default_floor_is_none(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A plain run() without the untrusted-contract kwarg is TRUSTED:
-    floor 'none', source 'default'. Classifying absent-kwarg as
-    untrusted would raise every plain call's floor to mount-ns."""
-    result, _, _ = _clean_run(monkeypatch, tmp_path)
-    assert result.sandbox_info["containment_floor"] == "none"
-    assert result.sandbox_info["floor_source"] == "default"
+def test_trusted_default_floor_is_none() -> None:
+    """Trusted policy defaults are BARE/default, independently of admission.
+
+    Source pins below retain the nested context input/stamp wiring;
+    they do not represent a delivered execution tier or key authority.
+    """
+    import ast
+
+    from core.sandbox.tiers import resolve_call_floor, tier_label
+
+    floor, source = resolve_call_floor(
+        operator_disabled=False, require_fresh_procfs=None,
+        untrusted_workload=False,
+    )
+    assert tier_label(floor) == "none"
+    assert source == "default"
+
+    context_tree = ast.parse((REPO / "core/sandbox/context.py").read_text())
+    sandbox_definition = next(
+        node for node in context_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "sandbox"
+    )
+    floor_calls = [
+        node for node in ast.walk(sandbox_definition)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and ast.unparse(node.func) == "_tiers.resolve_call_floor"
+    ]
+    assert len(floor_calls) == 1
+    assert {kw.arg: ast.unparse(kw.value) for kw in floor_calls[0].keywords} == {
+        "operator_disabled": "effectively_disabled",
+        "require_fresh_procfs": "_rfp_kwarg",
+        "untrusted_workload": "_untrusted_workload",
+        "waiver_active": "_degraded_untrusted_waiver()",
+        "explicit_floor": "_explicit_tier",
+        "explicit_source": "_explicit_src",
+        "host_floor": "_host_consented_floor()",
+    }
+    statements = {ast.unparse(node) for node in ast.walk(sandbox_definition)
+                  if isinstance(node, ast.Assign)}
+    assert "_untrusted_workload = kwargs.pop('_untrusted_workload', False)" in statements
+    assert "_rfp_kwarg = kwargs.pop('require_fresh_procfs', None)" in statements
+    assert "_tier_info['containment_floor'] = _tiers.tier_label(_floor)" in statements
+    assert "_tier_info['floor_source'] = _floor_source" in statements
 
 
 def test_spawn_lane_stamps_mount_ns_tier(
@@ -297,29 +378,34 @@ def test_stdin_pipe_sentinels_are_exempt_from_fd_audit(
 
 def test_setup_status_instructions_follow_the_failed_layer(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """'U' (namespace unshare died) needs the engagement remedy;
-    'L'/'S' (a policy layer failed to apply) need the layer remedy —
-    network-only drops those layers, so it is a real downgrade for
-    them but not for 'U'."""
+    """Pin observed setup diagnostics and the actual floor-refusal cause.
+
+    Public launch admission precedes child-status handling. Exercise the
+    diagnostic and floor components without claiming a backend dispatched.
+    """
+    import ast
+
+    from core.sandbox import tiers
     from core.sandbox.probes import (
         ENGAGE_FAIL_INSTRUCTIONS,
         LAYER_FAIL_INSTRUCTIONS,
     )
-    # 'L' on a trusted call fails loud with the layer remedy.
+
+    def failure(category: str, detail: str) -> SandboxSetupError:
+        return context._setup_layer_failure_error(
+            category, detail, namespace_instructions=ENGAGE_FAIL_INSTRUCTIONS,
+            layer_instructions=LAYER_FAIL_INSTRUCTIONS, pressure=None)
+
     with pytest.raises(SandboxSetupError) as exc:
-        _clean_run(monkeypatch, tmp_path,
-                   statuses=[("L", "landlock apply failed")])
+        raise failure("L", "landlock apply failed")
     assert exc.value.setup_category == "L"
     assert exc.value.instructions == LAYER_FAIL_INSTRUCTIONS
-    # 'U' additionally resets used_spawn so a FLOORED call reaches the
-    # fallback dispatch's floor refusal with the 'U' failure (and its
-    # engagement remedy) chained as the cause — never the setup
-    # child's CompletedProcess as a fabricated target result.
+
     with pytest.raises(SandboxSetupError) as exc:
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("U", "unshare died")])
+        setup_error = failure("U", "unshare died")
+        tiers.assert_floor(
+            tiers.ContainmentTier.BARE, tiers.ContainmentTier.MOUNT_NS,
+            lane="namespace setup", cause=setup_error)
     cause_chain = []
     node: BaseException | None = exc.value
     while node is not None:
@@ -332,35 +418,84 @@ def test_setup_status_instructions_follow_the_failed_layer(
                for n in cause_chain), (
         "the unshare failure's engagement remedy is missing from the "
         f"refusal chain: {cause_chain!r}")
+    assert exc.value.__cause__ is setup_error
+
+    assert context.__file__ is not None
+    production = ast.parse(Path(context.__file__).read_text())
+    calls = [candidate for candidate in ast.walk(production)
+             if isinstance(candidate, ast.Call)
+             and ast.unparse(candidate.func) == "_setup_layer_failure_error"]
+    assert len(calls) == 1
+    expected = ast.parse(
+        '_setup_layer_failure_error(_setup_status[0], _setup_status[1], '
+        'namespace_instructions=ENGAGE_FAIL_INSTRUCTIONS, '
+        'layer_instructions=LAYER_FAIL_INSTRUCTIONS, '
+        'pressure=_nproc_pressure_cause)', mode="eval")
+    assert ast.dump(calls[0], include_attributes=False) == ast.dump(
+        expected.body, include_attributes=False)
+    unshare = [candidate for candidate in ast.walk(production)
+               if isinstance(candidate, ast.If)
+               and ast.unparse(candidate.test) == "_setup_status[0] == 'U'"]
+    assert any(any(isinstance(statement, ast.Assign)
+                   and ast.unparse(statement) == "used_spawn = False"
+                   for statement in branch.body) for branch in unshare)
+    assert any(isinstance(candidate, ast.Call)
+               and ast.unparse(candidate.func) == "_tiers.assert_floor"
+               and any(keyword.arg == "cause"
+                       and ast.unparse(keyword.value) == "_spawn_ladder_err"
+                       for keyword in candidate.keywords)
+               for candidate in ast.walk(production))
 
 
 def test_floor_refusal_achievable_follows_failed_layer(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """On a floored call, a seccomp apply failure ('S') voids EVERY
-    tier (the filter is part of all of them) → achievable 'none'; a
-    Landlock failure ('L') with a working seccomp filter leaves the
-    namespace tier's own promise → 'ns-only'."""
+    """Pin observed-layer tier attribution and its actual refusal recorder.
+
+    Public launch admission precedes child-status handling. Exercise this
+    decision component without claiming a backend dispatched, and retain
+    the production call's short-circuit capability-observation contract.
+    """
+    import ast
+
     from core.sandbox import summary as summary_mod
+    from core.sandbox import tiers
+
     records: list[dict[str, Any]] = []
 
     def spy(run_dir: Any, **kw: Any) -> None:
         records.append(kw)
 
     monkeypatch.setattr(summary_mod, "record_floor_refusal", spy)
+
+    def refuse(category: str, reason: str) -> None:
+        error = SandboxSetupError(reason, setup_category=category)
+        achievable = tiers._setup_failure_achievable_tier(
+            category, seccomp_enforced=True)
+        raise context._record_floor_refusal(
+            tmp_path, error, floor_label="mount-ns",
+            achievable_label=tiers.tier_label(achievable))
+
     with pytest.raises(SandboxSetupError):
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("S", "seccomp apply failed")])
+        refuse("S", "seccomp apply failed")
     assert records and records[-1]["achievable"] == "none"
 
     records.clear()
     with pytest.raises(SandboxSetupError):
-        _clean_run(monkeypatch, tmp_path,
-                   sandbox_kwargs={"output": str(tmp_path)},
-                   run_kwargs={"require_fresh_procfs": True},
-                   statuses=[("L", "landlock apply failed")])
+        refuse("L", "landlock apply failed")
     assert records and records[-1]["achievable"] == "ns-only"
+
+    assert context.__file__ is not None
+    production = ast.parse(Path(context.__file__).read_text())
+    calls = [node for node in ast.walk(production)
+             if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == "_tiers._setup_failure_achievable_tier"]
+    assert len(calls) == 1
+    expected = ast.parse(
+        '_tiers._setup_failure_achievable_tier(_setup_status[0], '
+        'seccomp_enforced=(check_seccomp_available() '
+        'if _setup_status[0] == "L" and seccomp_profile else False))', mode="eval")
+    assert ast.dump(calls[0], include_attributes=False) == ast.dump(
+        expected.body, include_attributes=False)
 
 
 def test_mx_retry_memoises_failing_command_as_true(
@@ -1272,7 +1407,7 @@ def test_readable_grants_join_the_identity_pin(
                 import shutil as _shutil
                 _shutil.rmtree(swap_me)
                 swap_me.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1386,7 +1521,7 @@ def test_seatbelt_lane_audit_dir_prefers_audit_run_dir_alone(
 
     def fake_mac(cmd: Any, **kw: Any) -> subprocess.CompletedProcess:
         captured.update(kw)
-        cp = subprocess.CompletedProcess(cmd, returncode=0,
+        cp = _RecordedProcess(cmd, returncode=0,
                                          stdout="", stderr="")
         cp._setup_status = None
         cp.sandbox_info = {"backend": "macos-seatbelt"}
@@ -1511,7 +1646,7 @@ def test_grant_pin_refuses_simulated_inode_recycling(
                 _shutil.rmtree(readable)
                 readable.mkdir()
                 forger.armed = True
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1544,7 +1679,7 @@ def test_grant_pin_refuses_real_swap_on_any_filesystem(
                 import shutil as _shutil
                 _shutil.rmtree(readable)
                 readable.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)
@@ -1599,7 +1734,7 @@ def test_grant_pin_unpinnable_path_that_appears_is_refused(
         def __call__(self, cmd: Any, **kw: Any):
             if not self.calls:
                 ghost.mkdir()
-                cp = subprocess.CompletedProcess(cmd, returncode=126,
+                cp = _RecordedProcess(cmd, returncode=126,
                                                  stdout="", stderr="")
                 cp._setup_status = ("X", "exec failed in tree")
                 self.calls.append(kw)

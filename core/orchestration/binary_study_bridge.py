@@ -222,7 +222,7 @@ def _candidate_dirs(root: Path, exclude: Path) -> list[Path]:
     return [d for _, d in results]
 
 
-def find_binary_artifacts(
+def _find_binary_artifacts(
     study_dir: Path,
     *,
     expected_anchor: str | None,
@@ -354,7 +354,7 @@ def _as_int(value: Any) -> int:
         return 0
 
 
-def extract_seed_candidates(
+def _extract_seed_candidates(
     map_data: dict[str, Any],
     hunt_datas: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -452,7 +452,7 @@ def extract_seed_candidates(
     return candidates[:_MAX_CANDIDATES]
 
 
-def extract_concepts(
+def _extract_concepts(
     map_data: dict[str, Any],
     hunt_datas: list[dict[str, Any]],
 ) -> list[str]:
@@ -508,7 +508,7 @@ def _normalise_producer_name(name: str) -> str:
     return _R2_NAME_PREFIX_RE.sub("", name.strip())
 
 
-def translate_candidates(
+def _translate_candidates(
     candidates: list[dict[str, Any]],
     db: Any,
 ) -> tuple[list[BridgeSeed], list[dict[str, Any]]]:
@@ -658,7 +658,7 @@ def build_bridge_seeds(
     output_dir = Path(output_dir)
     try:
         expected_anchor, expected_kind = _db_identity(db)
-        artifacts = find_binary_artifacts(
+        artifacts = _find_binary_artifacts(
             output_dir, expected_anchor=expected_anchor,
             expected_kind=expected_kind,
         )
@@ -684,8 +684,8 @@ def build_bridge_seeds(
         if isinstance(hd, dict):
             hunt_datas.append(hd)
 
-    candidates = extract_seed_candidates(map_data, hunt_datas)
-    seeds, misses = translate_candidates(candidates, db)
+    candidates = _extract_seed_candidates(map_data, hunt_datas)
+    seeds, misses = _translate_candidates(candidates, db)
 
     max_seeds = MAX_BRIDGE_SEEDS
     if item_budget is not None and item_budget > 0:
@@ -702,7 +702,7 @@ def build_bridge_seeds(
     if not seeds and not misses:
         return None
 
-    concepts = extract_concepts(map_data, hunt_datas)
+    concepts = _extract_concepts(map_data, hunt_datas)
     payload = {
         "schema_version": 1,
         "generated_by": "binary_study_bridge",
@@ -742,8 +742,4 @@ __all__ = [
     "BridgeArtifacts",
     "BridgeSeed",
     "build_bridge_seeds",
-    "extract_concepts",
-    "extract_seed_candidates",
-    "find_binary_artifacts",
-    "translate_candidates",
 ]

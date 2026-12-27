@@ -31,7 +31,7 @@ from types import FunctionType
 from typing import cast
 from dataclasses import dataclass
 
-from ._util import find_enclosing_function as _find_enclosing_function
+from ._util import _find_enclosing_function as _find_enclosing_function
 from pathlib import Path
 from core.source.lines import split_lines
 

@@ -120,3 +120,6 @@ def test_valid_anchored_reference_uses_actual_runtime_span_not_optional_ctx_end(
         assert event['origin']['file']=='unit.c'and event['origin']['line_start']==1 and event['origin']['line_end']==3
     finally:
         runtime.close()
+
+
+pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")

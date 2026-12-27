@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from core.project.correlate import correlate_sandbox_triage
+from core.project.correlate import _correlate_sandbox_triage
 from core.sandbox import summary, telemetry_mac
 from core.sandbox.triage import _verify_summary, triage_run
 
@@ -39,7 +39,7 @@ def _escape(name):
 
 
 def _target(dirs):
-    return correlate_sandbox_triage(dirs)["targets"]["/target"]
+    return _correlate_sandbox_triage(dirs)["targets"]["/target"]
 
 
 def _signatures(target):
@@ -233,7 +233,7 @@ def test_never_observed_category_is_not_reported_resolved(tmp_path):
 def test_malformed_run_metadata_cannot_abort_other_campaign_evidence(tmp_path):
     run = _run(tmp_path, 0, [_escape("ptrace")])
     (run / ".raptor-run.json").write_text('["malformed"]')
-    result = correlate_sandbox_triage([run])
+    result = _correlate_sandbox_triage([run])
     assert result["targets"]["unknown"]["campaign_severity"] == "critical"
 
 

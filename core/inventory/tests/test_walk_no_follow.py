@@ -14,8 +14,8 @@ from pathlib import Path
 from core.inventory._walk import iter_regular_files
 from core.inventory.header_functions import build_header_function_index
 from core.inventory.macro_resolve import (
-    build_macro_table,
-    build_rust_macro_table,
+    _build_macro_table,
+    _build_rust_macro_table,
 )
 
 
@@ -90,7 +90,7 @@ class TestConsumersContained:
         # planting a macro that exists ONLY outside.
         outside_only = tmp_path / "outside" / "only.h"
         outside_only.write_text("#define OUTSIDE_ONLY 1\n", encoding="utf-8")
-        table = build_macro_table(target)
+        table = _build_macro_table(target)
         assert "OUTSIDE_ONLY" not in table
         assert "HOSTMARK" in table  # in-tree copy still indexed
 
@@ -102,7 +102,7 @@ class TestConsumersContained:
         (tmp_path / "outside" / "only.rs").write_text(
             "macro_rules! outmac { () => {} }\n", encoding="utf-8",
         )
-        table = build_rust_macro_table(target)
+        table = _build_rust_macro_table(target)
         assert "outmac" not in table
         assert "inmac" in table
 
