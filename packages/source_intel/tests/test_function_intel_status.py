@@ -28,9 +28,12 @@ def _live_tool_probe_state():
 
 
 @pytest.fixture
-def _live_tool_home(tmp_path, monkeypatch):
-    """Keep live prerequisite probes and their tests off operator state."""
-    root = tmp_path / "live-tool-state"
+def _live_tool_home(tmp_path_factory, monkeypatch):
+    """Keep live prerequisite probes and their tests off operator state.
+
+    The tests scan tmp_path, and a target holding the signing key is refused.
+    """
+    root = tmp_path_factory.mktemp("live-tool-state")
     for key, leaf in {
         "HOME": "home", "TMPDIR": "tmp", "XDG_CONFIG_HOME": "config",
         "XDG_DATA_HOME": "data", "XDG_CACHE_HOME": "cache",
