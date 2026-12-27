@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from .sweep import SweepResult
 
 from core.smt_solver._validation import require_bool
-from core.smt_solver.call_arguments import non_code_spans
+from core.smt_solver.call_arguments import _lexeme_at
 
 logger = logging.getLogger(__name__)
 _PREDICATE_JOIN_RE = re.compile(r"(?:and|or|unless|xor)\b", re.IGNORECASE)
@@ -265,18 +265,25 @@ def _annotation_condition_parts(text: str) -> list[str]:
     Incomplete literals or groups remain one complete record for downstream
     handling rather than contributing a shortened collection of predicates.
     """
-    spans = iter(non_code_spans(text))
-    opaque = next(spans, None)
     closing = {"(": ")", "[": "]", "{": "}"}
     stack: list[str] = []
     parts: list[str] = []
     start = index = 0
     while index < len(text):
-        if opaque is not None and index == opaque.start:
+        if text[index] == "`":
+            closing_quote = text.find("`", index + 1)
+            if closing_quote < 0:
+                return [text]
+            index = closing_quote + 1
+            continue
+        end, opaque = _lexeme_at(text, index)
+        if opaque is not None:
             if not opaque.closed:
                 return [text]
-            index = opaque.end
-            opaque = next(spans, None)
+            index = end
+            continue
+        if end > index + 1:
+            index = end
             continue
         char = text[index]
         if char in closing:
