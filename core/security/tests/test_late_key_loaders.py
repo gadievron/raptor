@@ -22,6 +22,7 @@ REPO = Path(__file__).resolve().parents[3]
 LOADERS = {
     "checkpoint": ("core.audit.sweep_checkpoint", "_mac_key_path", "_usable_mac_key"),
     "scorecard": ("core.llm.scorecard.integrity", "_key_path", "_load_or_create_key"),
+    "verdict": ("core.run.verdict_mac", "_key_path", "_load_or_create_key"),
 }
 
 _COMMON = '''

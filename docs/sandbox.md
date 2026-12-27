@@ -158,6 +158,15 @@ Linux file masks cover existing views at setup time; they are not a watcher
 for credentials created or replaced later by another host process. Mask
 counts are diagnostics, not authenticated enforcement receipts.
 
+A signing key that RAPTOR first needs after a launch loads only when every
+earlier sandboxed child is proven gone, no launch is running, and the thread
+asking is the one that launched last. This covers the CodeQL cache, audit sweep
+checkpoint, scorecard and verdict keys. A key already in use stays usable beside
+later launches. After an unsandboxed, audited, failed or timed-out launch, or one
+through the egress proxy, a new key is refused until the process ends. The proof
+covers children started through the sandbox, not plain subprocesses or other
+RAPTOR processes.
+
 ## Isolation layers
 
 The sandbox composes up to six layers. Backend selection and the requested
