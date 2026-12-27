@@ -34,7 +34,7 @@
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "43597360a838a7650d0eb415eaccb0a3dfc43b3d6daa2c4ce6107b20fe0c1960",
-    ".github/scripts/tests/test_check_workflow_pipefail.py": "bd9e595f408859d3d0744d3f683f471d186c0b4461e151cd25bc82ddf9e585f0",
+    ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
@@ -1322,7 +1322,6 @@
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
     "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
-    ".github/scripts/tests/test_console_gate_source.py": "710e07cf4e6372e8997af60ad8891878c095d01a510efbd9010b852c5daa25d7",
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
@@ -53347,7 +53346,7 @@
       "purpose": "Guarded __main__ calls the exact local console closure main. It loads the fixed installed detector and reports tracked-source offences; no provider/backend, privilege or standalone isolation authority."
     },
     {
-      "path": ".github/scripts/tests/test_console_gate_source.py",
+      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
       "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
       "count": 1,
