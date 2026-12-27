@@ -169,7 +169,7 @@
     "core/audit/tests/test_consistency_wiring.py": "719067a77bdbbb8ab5c19ca450450ddc7f38dc844f1948a960b909c0b819b761",
     "core/audit/tests/test_context_key_closure.py": "4ef4bb5776a3ba141a67e12dc4da7ab007b46ce070ba1bcbaf647ba9481504a8",
     "core/audit/tests/test_corpus_fetch_git_safety.py": "f6d35d4549a366e7d00bf2f99b9c23042f7c9f3946d5d5fc293a80d2f3ffe582",
-    "core/audit/tests/test_cwe_dispatch_encoding.py": "adce91a4b7c5caaca2680468a316c5ae49798c9248733781d4d57c550b011b7f",
+    "core/audit/tests/test_cwe_dispatch_encoding.py": "12779db5f68092a3bc23158540bfb6709de2dd044a7a0ce57039fa0ccb40ccf2",
     "core/audit/tests/test_cwe_dispatch_php.py": "65758f605571626f5fd54ff0f6203d174bb59e8b8975833fd89b2b803ff77955",
     "core/audit/tests/test_dark_verify.py": "aaef286b4889e6e0250e4d80233a562c2b923f377f68a88c33ca18ee33523547",
     "core/audit/tests/test_dark_verify_parallel.py": "1aa3ff2d36af32c04591717c0924f90ef196f3bc4f1a8597e091104ccbab0b96",

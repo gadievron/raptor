@@ -19,7 +19,7 @@ import core.audit.sweep as sweep_mod
 from core.audit.sweep import (
     SarifCache,
     SweepResult,
-    is_vacuous_smt_verb,
+    _is_vacuous_smt_verb,
     mechanical_check_to_semgrep,
     run_codeql_sweep,
     run_consistency_check,
@@ -2249,18 +2249,18 @@ class TestVacuousVerbPolicyDirect:
 
 class TestIsVacuousSmtVerb:
     def test_bare_and_prefixed_spellings(self):
-        assert is_vacuous_smt_verb("check-overflow")
-        assert is_vacuous_smt_verb("smt:check-overflow")
-        assert not is_vacuous_smt_verb("validate-path")
-        assert not is_vacuous_smt_verb("smt:validate-path")
+        assert _is_vacuous_smt_verb("check-overflow")
+        assert _is_vacuous_smt_verb("smt:check-overflow")
+        assert not _is_vacuous_smt_verb("validate-path")
+        assert not _is_vacuous_smt_verb("smt:validate-path")
 
     def test_suffixed_prefixed_verb_stays_vacuous(self):
         """A ":"-suffixed, smt:-prefixed verb must not escape the
         vacuity policy — classification is on the first verb segment
         after the transport prefix, same as the bare spelling."""
-        assert is_vacuous_smt_verb("check-overflow:v2")
-        assert is_vacuous_smt_verb("smt:check-overflow:v2")
-        assert not is_vacuous_smt_verb("smt:validate-path:v2")
+        assert _is_vacuous_smt_verb("check-overflow:v2")
+        assert _is_vacuous_smt_verb("smt:check-overflow:v2")
+        assert not _is_vacuous_smt_verb("smt:validate-path:v2")
 
 
 class TestRunSmtSweepVacuityPolicy:

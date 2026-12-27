@@ -2468,7 +2468,7 @@ VACUOUS_SMT_VERBS = frozenset({
 _SMT_JSON_ARRAY_ARGS = frozenset({"forbidden"})
 
 
-def is_vacuous_smt_verb(verb: str) -> bool:
+def _is_vacuous_smt_verb(verb: str) -> bool:
     """True when *verb* (bare or ``smt:``-prefixed) is in the vacuous set.
 
     Strip the transport prefix only, then classify on the first verb
@@ -2669,7 +2669,7 @@ def run_smt_sweep(
         # guards constrain the model, so it must not read as
         # confirmation.  Guards supplied by the caller (``--guard``
         # flags in smt_args) make SAT meaningful again.
-        if outcome == "confirmed" and is_vacuous_smt_verb(verb) \
+        if outcome == "confirmed" and _is_vacuous_smt_verb(verb) \
                 and not _smt_args_have_guards(smt_args):
             outcome = "inconclusive"
             if isinstance(result_data, dict):

@@ -191,14 +191,14 @@ class TestVerbRegistryClosure:
         from core.audit.sweep import (
             get_smt_verb_role,
             is_detection_rule_id,
-            is_vacuous_smt_verb,
+            _is_vacuous_smt_verb,
         )
 
         assert get_smt_verb_role("check-encoding-residual") == "detection"
         assert is_detection_rule_id("smt:check-encoding-residual")
         # Fully constrained intrinsic: SAT is meaningful without
         # guards, so the vacuity clamp must not fire.
-        assert not is_vacuous_smt_verb("check-encoding-residual")
+        assert not _is_vacuous_smt_verb("check-encoding-residual")
 
 
 class TestJoernLanguageGate:
