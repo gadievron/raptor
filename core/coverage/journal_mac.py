@@ -515,6 +515,8 @@ def _verify(row: dict, token: str | None, domain: bytes) -> bool:
             # to the unstamped tier like any unverifiable token).
             return False
         return _verify_sha(row_sha256(row), mac_hex, domain, generation)
+    except (mac_key.ExistingKeyRefused, mac_key.ParentDataExclusionRefused):
+        raise  # The key was not consulted: say so, never "tampered".
     except Exception:  # noqa: BLE001 — verification failure is the demote path, never an error
         return False
 
@@ -530,8 +532,10 @@ def mint_row(row: dict, *, expected_data_home: Path | None = None) -> str | None
 
 def verify_row(row: dict, token: str | None) -> bool:
     """Whether *token* is a valid MAC over *row*'s canonical payload
-    under this install's key. Constant-time; never raises — any
-    failure is the caller's demote path."""
+    under this install's key. Constant-time. A bad token or row, or an
+    unusable key, is False: the caller's demote path. A key that could not be
+    consulted right now raises the refusal instead, because False would
+    call a genuine row tampered."""
     return _verify(row, token, _JOURNAL_DOMAIN)
 
 
