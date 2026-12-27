@@ -25,7 +25,7 @@ import time
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple, overload
 from uuid import uuid4
 
 from core.hash import sha256_string
@@ -2676,7 +2676,13 @@ class LLMClient:
             "(%s); response will be re-fetched.", cache_key, where,
         )
 
-    def _get_cached_response(self, cache_key: str) -> str | None:
+    @overload
+    def _get_cached_response(self, cache_key: str, *, with_metadata: Literal[False] = False) -> str | None: ...
+
+    @overload
+    def _get_cached_response(self, cache_key: str, *, with_metadata: Literal[True]) -> LLMResponse | None: ...
+
+    def _get_cached_response(self, cache_key: str, *, with_metadata: bool = False) -> str | LLMResponse | None:
         """Retrieve cached response if available."""
         if not self.config.enable_caching:
             return None
@@ -2699,7 +2705,19 @@ class LLMClient:
             logger.debug("Cache stale (TTL): %s", cache_key)
             return None
         logger.debug("Cache hit: %s", cache_key)
-        return data.get("content")
+        content = data.get("content")
+        if not isinstance(content, str):
+            return None
+        if not with_metadata:
+            return content
+        model, provider, resolved = data.get("model"), data.get("provider"), data.get("resolved_model")
+        return LLMResponse(
+            content=content,
+            model=model if isinstance(model, str) and model else "",
+            provider=provider.strip().lower() if isinstance(provider, str) else "",
+            resolved_model=resolved if isinstance(resolved, str) and resolved else None,
+            tokens_used=0, cost=0.0, finish_reason="cached",
+        )
 
     def _save_to_cache(self, cache_key: str, response: LLMResponse) -> None:
         """Save response to cache.
@@ -2721,6 +2739,7 @@ class LLMClient:
                     "content": response.content,
                     "model": response.model,
                     "provider": response.provider,
+                    "resolved_model": response.resolved_model,
                     "tokens_used": response.tokens_used,
                     "timestamp": time.time(),
                 }), mode=0o600)
@@ -4120,8 +4139,13 @@ class LLMClient:
         # miss the cache, all call the provider, and all write — burning
         # N× the cost for a result they'd have shared.
         with self._key_lock(cache_key):
-            cached_content = self._get_cached_response(cache_key)
-            if cached_content is not None:
+            cached_response = self._get_cached_response(cache_key, with_metadata=True)
+            if cached_response is not None:
+                cached_response = replace(
+                    cached_response,
+                    model=cached_response.model or model_config.model_name,
+                    provider=cached_response.provider or model_config.provider.lower(),
+                )
                 logger.debug("Using cached response for %s/%s", model_config.provider, model_config.model_name)
                 with self._stats_lock:
                     self.request_count += 1
@@ -4132,29 +4156,12 @@ class LLMClient:
                     event="call",
                     disposition="cache_hit",
                     call_class=call_class,
-                    provider=model_config.provider.lower(),
-                    model=model_config.model_name,
+                    provider=cached_response.provider,
+                    model=cached_response.model,
                     cost_usd=0.0,
                     duration_s=0.0,
                 )
-                return LLMResponse(
-                    content=cached_content,
-                    model=model_config.model_name,
-                    # Lowercase to match the provider field that fresh
-                    # `provider.generate()` returns. Pre-fix the cached
-                    # path passed `model_config.provider` verbatim, so
-                    # an LLMConfig with `provider="Anthropic"` (capital
-                    # A — accepted by the constructor since the
-                    # downstream lookup is case-insensitive) returned
-                    # `"Anthropic"` from cached calls and `"anthropic"`
-                    # from fresh ones. Downstream consumers grouping by
-                    # provider (telemetry summaries, cost rollups) split
-                    # the two into separate buckets silently.
-                    provider=model_config.provider.lower(),
-                    tokens_used=0,
-                    cost=0.0,
-                    finish_reason="cached",
-                )
+                return cached_response
 
             # Try models in order with fallback (same tier only: local→local, cloud→cloud)
             models_to_try = [model_config]
