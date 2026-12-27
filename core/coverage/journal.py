@@ -4613,7 +4613,8 @@ def load_domain_model(
         path = _find_domain_model_file(out_dir)  # type: ignore[assignment]
     if path is None:
         return None
-    return load_json(path, max_bytes=_MAX_DOMAIN_MODEL_BYTES)
+    model = load_json(path, max_bytes=_MAX_DOMAIN_MODEL_BYTES)
+    return model if isinstance(model, dict) else None
 
 
 def domain_model_context(out_dir: Path) -> dict[str, Any] | None:
