@@ -134,15 +134,37 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _legacy_load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
     when a key file exists but is unusable — the suspect key is never
-    used, never replaced."""
+    used, never replaced.
+
+    A key registered before a launch is excluded from every child, so the
+    shared reader takes it directly and signing works after launches too.
+    Any other key, and any replaced reader, keeps the custom-reader check."""
+    path = _key_path()
+    direct = _read_existing_key is _DEFAULT_READ_EXISTING_KEY and _is_registered(path)
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key)
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        read_existing=None if direct else _read_existing_key)
+
+
+def _is_registered(path: Path) -> bool:
+    """Whether the launch guard already excludes the key file at *path*.
+
+    Only chooses the reader; the guard checks the file it opens again.
+    """
+    try:
+        found = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return False
+    return mac_key._retained_fd_identity(found) in mac_key._NORMAL_DENIAL_RECORDS
+
 
 def _load_or_create_key() -> bytes | None:
     """Original ambient creator joins the Linux material-writer protocol.
