@@ -562,7 +562,7 @@ def _install_budget_wire(bundle, monkeypatch):
     bundle.state["budget_quotes"] = []
     bundle.state["prepared_budget_observations"] = []
 
-    def observe_acquire(quote, identity, hold):
+    def observe_acquire(quote, identity, hold, **admission):
         # Observe the actual native quote/identity before durable admission or
         # HTTPX. This does not grant, resize, release or settle a reservation.
         record = {"quote": quote, "identity": dict(identity),
@@ -571,7 +571,7 @@ def _install_budget_wire(bundle, monkeypatch):
             if len(bundle.state["prepared_budget_observations"]) < 20:
                 bundle.state["prepared_budget_observations"].append(record)
         try:
-            result = original_acquire(quote, identity, hold)
+            result = original_acquire(quote, identity, hold, **admission)
         except BaseException as error:
             record["error"] = error
             raise
