@@ -72,12 +72,16 @@ def get_multi_turn_analyzer(llm_client):
         return None
 
 
-def run_autonomous_workflow(args: argparse.Namespace) -> None:
+def run_autonomous_workflow(args: argparse.Namespace) -> int:
     """
     Run complete autonomous CodeQL workflow.
 
     Args:
         args: Parsed command-line arguments
+
+    Returns:
+        The process exit code: nonzero when a language was lost, although the
+        findings of the other languages are kept and analysed.
     """
     logger.info("%s", "=" * 70)
     logger.info("RAPTOR CODEQL - AUTONOMOUS SECURITY ANALYSIS")
@@ -177,7 +181,15 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         agent.print_summary(scan_result)
         sys.exit(1)
 
-    logger.info("\n✓ Phase 1 complete: %d findings", scan_result.total_findings)
+    if scan_result.lost_languages:
+        logger.warning(
+            "\n⚠ Phase 1 incomplete: %d findings, no results for %s",
+            scan_result.total_findings, ", ".join(scan_result.lost_languages),
+        )
+    else:
+        logger.info("\n✓ Phase 1 complete: %d findings", scan_result.total_findings)
+    # A lost language is not a build that worked, so never recall it as one.
+    partial = scan_result.execution_status != "ok"
 
     # Check if we should do autonomous analysis
     if args.scan_only:
@@ -193,12 +205,13 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
             languages=languages or [],
             build_command=args.build_command or "auto",
             auto_detect_outcome=(
-                "success" if scan_result.total_findings > 0
+                "partial" if partial
+                else "success" if scan_result.total_findings > 0
                 else "no_findings"
             ),
             analyses_completed=0,
         )
-        return
+        return scan_result.exit_code
 
     if scan_result.total_findings == 0:
         logger.info("No findings - skipping autonomous analysis")
@@ -212,10 +225,10 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
             repo_path=args.repo,
             languages=languages or [],
             build_command=args.build_command or "auto",
-            auto_detect_outcome="no_findings",
+            auto_detect_outcome="partial" if partial else "no_findings",
             analyses_completed=0,
         )
-        return
+        return scan_result.exit_code
 
     # PHASE 2: Autonomous Analysis
     logger.info("\n%s", "=" * 70)
@@ -343,7 +356,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
         repo_path=args.repo,
         languages=languages or [],
         build_command=args.build_command or "auto",
-        auto_detect_outcome="success",
+        auto_detect_outcome="partial" if partial else "success",
         analyses_completed=total_analyzed,
     )
 
@@ -366,7 +379,10 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
     print("  Exploits: exploits/")
     if not args.no_visualizations:
         print("  Visualizations: autonomous/visualizations/")
+    if scan_result.lost_languages:
+        print(f"⚠ Partial scan, no results for: {', '.join(scan_result.lost_languages)}")
     print(f"{'=' * 70}\n")
+    return scan_result.exit_code
 
 
 def main() -> None:
@@ -610,7 +626,7 @@ Examples:
     apply_project_sandbox_floor(args)
 
     try:
-        run_autonomous_workflow(args)
+        exit_code = run_autonomous_workflow(args)
     except KeyboardInterrupt:
         print("\n\nWorkflow interrupted by user")
         sys.exit(130)
@@ -640,6 +656,8 @@ Examples:
             file=sys.stderr,
         )
         sys.exit(1)
+    if exit_code:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

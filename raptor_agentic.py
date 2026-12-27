@@ -328,6 +328,28 @@ def _warn_analysis_rc_with_report(rc: int) -> None:
     )
 
 
+def _file_stamp(path: Path) -> tuple[int, int, int] | None:
+    """Identity of a file's current content, or None when it is absent."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_ino, info.st_mtime_ns, info.st_size
+
+
+def _is_partial_codeql_report(path: Path, before: tuple[int, int, int] | None) -> bool:
+    """Whether the CodeQL child just wrote a report that names lost languages."""
+    if _file_stamp(path) in (None, before):
+        return False
+    report = load_json(path)
+    return isinstance(report, dict) and report.get("execution_status") == "partial"
+
+
+def _codeql_lost_languages(metrics: dict) -> str:
+    return sanitise_for_terminal(
+        ", ".join(map(str, metrics.get("lost_languages") or [])) or "unknown", max_len=300)
+
+
 def _print_codeql_stderr_tail(codeql_stderr: str) -> None:
     """Relay the tail of a failed CodeQL run's stderr to the operator.
 
@@ -4011,6 +4033,7 @@ def main() -> int:
         if (getattr(args, "taint_crossfile_mad", False)
                 or getattr(args, "taint_crossfile", False)):
             codeql_cmd.append("--taint-crossfile-mad")
+        codeql_report_before = _file_stamp(out_dir / "codeql" / "codeql_report.json")
         logger.debug("Running: Scanning code with CodeQL")
         # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
         # Explicit ``env=RaptorConfig.get_safe_env()`` — strips
@@ -4555,7 +4578,12 @@ def main() -> int:
                 "RAPTOR will not silently downgrade.",
             )
 
-        if rc != 0:
+        codeql_report = out_dir / "codeql" / "codeql_report.json"
+        # A scan that lost a language exits nonzero but keeps the results of
+        # the others. Only a report written by this child may say so.
+        codeql_partial = rc != 0 and _is_partial_codeql_report(
+            codeql_report, codeql_report_before)
+        if rc != 0 and not codeql_partial:
             if all_sarif_files:
                 print("⚠️  CodeQL scan failed — continuing with existing findings", file=sys.stderr)
             else:
@@ -4573,9 +4601,6 @@ def main() -> int:
                 _join_scan_lanes(_scan_lanes)
                 _fail_run_and_exit(out_dir, "CodeQL-only mode failed")
         else:
-            codeql_out_dir = out_dir / "codeql"
-            codeql_report = codeql_out_dir / "codeql_report.json"
-
             if codeql_report.exists():
                 codeql_metrics = load_json(codeql_report)
                 if not isinstance(codeql_metrics, dict):
@@ -4584,7 +4609,12 @@ def main() -> int:
                 total_findings = codeql_metrics.get('total_findings', 0)
                 sarif_files = codeql_metrics.get('sarif_files', [])
 
-                print("\n✓ CodeQL scan complete:")
+                if codeql_partial:
+                    print("\n⚠️  CodeQL scan partial — no results for: "
+                          f"{_codeql_lost_languages(codeql_metrics)}", file=sys.stderr)
+                    _print_codeql_stderr_tail(codeql_stderr)
+                else:
+                    print("\n✓ CodeQL scan complete:")
                 print(f"  - Languages: {', '.join(codeql_metrics.get('languages_detected', {}).keys())}")
                 print(f"  - Findings: {total_findings}")
                 print(f"  - SARIF files: {len(sarif_files)}")
@@ -5764,7 +5794,12 @@ def main() -> int:
                     "enabled": args.codeql or args.codeql_only,
                     "findings": codeql_metrics.get('total_findings', 0) if codeql_metrics else 0,
                     "languages": list(codeql_metrics.get('languages_detected', {}).keys()) if codeql_metrics else [],
+                    "execution_status": codeql_metrics.get("execution_status", "unknown"),
+                    "lost_languages": codeql_metrics.get("lost_languages", []),
                 },
+                # A recorded error turns a completed phase into a partial stage.
+                **({"error": f"CodeQL has no results for: {_codeql_lost_languages(codeql_metrics)}"}
+                   if codeql_metrics.get("execution_status") == "partial" else {}),
             },
             "threat_model": threat_model_phase,
             "sca": {
@@ -6283,7 +6318,11 @@ def main() -> int:
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
     if codeql_metrics:
-        print("   ✓ Scanned with CodeQL")
+        if codeql_metrics.get("execution_status", "ok") == "ok":
+            print("   ✓ Scanned with CodeQL")
+        else:
+            print("   ⚠ CodeQL scan incomplete; no results for: "
+                  f"{_codeql_lost_languages(codeql_metrics)}")
         if codeql_metrics.get('total_findings', 0) > 0:
             print("   ✓ Validated dataflow paths")
     if sca_metrics:

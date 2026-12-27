@@ -164,6 +164,31 @@ class CodeQLWorkflowResult:
     # survives into the run report, not just the log stream.
     untrusted_build_languages: list[str] = field(default_factory=list)
 
+    @property
+    def lost_languages(self) -> list[str]:
+        """Detected or requested languages without a successful analysis."""
+        return sorted(
+            lang for lang in self.languages_detected
+            if lang not in self.analyses_completed
+            or not self.analyses_completed[lang].success
+        )
+
+    @property
+    def execution_status(self) -> str:
+        """``ok``, ``partial`` or ``error``, the words /scan metrics use.
+
+        ``success`` only says that something was analysed. A run that lost a
+        language keeps its findings but is ``partial``, never ``ok``.
+        """
+        if not self.success:
+            return "error"
+        return "partial" if self.lost_languages else "ok"
+
+    @property
+    def exit_code(self) -> int:
+        """Nonzero unless every language was analysed; reports are retained."""
+        return 0 if self.execution_status == "ok" else 1
+
     def to_dict(self):
         """
         Convert to dictionary for JSON serialization.
@@ -172,6 +197,8 @@ class CodeQLWorkflowResult:
         you MUST add manual conversion here. Otherwise JSON serialization will fail.
         """
         data = asdict(self)
+        data['execution_status'] = self.execution_status
+        data['lost_languages'] = self.lost_languages
 
         # Convert LanguageInfo objects (existing - unchanged)
         data['languages_detected'] = {
@@ -266,6 +293,9 @@ def _workflow_success(analysis_results: dict[str, QueryResult], *, additional_re
 
 _SARIF_DATA_UNSET = object()
 
+#: Reporting stage state for each ``CodeQLWorkflowResult.execution_status``.
+_STAGE_STATES = {"ok": "completed", "partial": "partial", "error": "failed"}
+
 
 class CodeQLAgent:
     """
@@ -356,7 +386,9 @@ class CodeQLAgent:
             context = context_from_sarif(
                 [Path(p) for p in result.sarif_files], kind="codeql",
                 target=str(self.repo_path), run_id=self.out_dir.name,
-                stages=[StageEnvelope("codeql", "completed" if result.success else "failed",
+                stages=[StageEnvelope("codeql", _STAGE_STATES[result.execution_status],
+                                      reason=(f"No results for: {', '.join(result.lost_languages)}"
+                                              if result.lost_languages else ""),
                                       diagnostics=list(result.errors), duration_seconds=result.duration_seconds)],
             )
             context.generated_at = result.timestamp
@@ -866,6 +898,10 @@ class CodeQLAgent:
                 untrusted_build_languages=untrusted_build_languages,
             )
 
+            if workflow_result.lost_languages:
+                logger.warning("⚠ No results for: %s — this scan does not cover them",
+                               ", ".join(workflow_result.lost_languages))
+
             # Save report
             self._save_report(workflow_result)
 
@@ -1235,6 +1271,8 @@ class CodeQLAgent:
                 "repo_path": str(getattr(result, "repo_path", "")),
                 "duration_seconds": float(getattr(result, "duration_seconds", 0.0)),
                 "success": bool(getattr(result, "success", False)),
+                "execution_status": getattr(result, "execution_status", "error"),
+                "lost_languages": list(getattr(result, "lost_languages", [])),
                 "total_findings": int(getattr(result, "total_findings", 0)),
                 "sarif_files": [str(p) for p in getattr(result, "sarif_files", [])],
                 "error": "to_dict() raised mid-serialization; see raptor.log",
@@ -1256,7 +1294,10 @@ class CodeQLAgent:
         print(f"{'=' * 70}")
         print(f"Repository: {sanitise_for_terminal(str(result.repo_path))}")
         print(f"Duration: {result.duration_seconds:.1f}s")
-        print(f"Status: {'✓ SUCCESS' if result.success else '✗ FAILED'}")
+        status = {"ok": "✓ SUCCESS", "partial": "⚠ PARTIAL", "error": "✗ FAILED"}
+        print(f"Status: {status[result.execution_status]}")
+        if result.lost_languages:
+            print(f"No results for: {sanitise_for_terminal(', '.join(result.lost_languages))}")
         print(f"\nLanguages detected: {len(result.languages_detected)}")
         print(f"Databases created: {len([r for r in result.databases_created.values() if r.success])}")
         print(f"Analyses completed: {len([r for r in result.analyses_completed.values() if r.success])}")
@@ -1727,7 +1768,7 @@ Examples:
                          "%s", _e, exc_info=True)
 
         # Exit with appropriate code
-        sys.exit(0 if result.success else 1)
+        sys.exit(result.exit_code)
 
     except KeyboardInterrupt:
         print("\n\nAnalysis interrupted by user", file=sys.stderr)
