@@ -59,7 +59,6 @@
     ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
-    ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
     ".github/tests/test_container_sbom_reporting_workflow.py": "9df98508883c0db58c84056587226cfdfdb0e2c4d656b2ea2520a20f671e8d2f",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
@@ -5703,14 +5702,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_contact_gate_tiers.py:test_tier3_census_trip_names_unit_and_gate: delegates through reviewed helper(s) run_gate; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_container_chromium.py",
-      "scope": "test_confined_check_exercises_both_policies_with_disposable_state",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_container_chromium.py:test_confined_check_exercises_both_policies_with_disposable_state: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/tests/test_container_python_notices.py",

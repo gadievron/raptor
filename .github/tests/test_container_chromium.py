@@ -26,7 +26,9 @@ def test_confined_browser_acceptance_is_required_before_publication():
 
 
 def test_confined_check_exercises_both_policies_with_disposable_state(tmp_path, monkeypatch):
-    import importlib.util
+    import importlib
+    from unittest.mock import patch as _import_path
+    from core.testing.module_registry import fresh_module_tree
     import os
     import sys
     from types import ModuleType, SimpleNamespace
@@ -37,9 +39,15 @@ def test_confined_check_exercises_both_policies_with_disposable_state(tmp_path, 
     original_logs = config.RaptorConfig.LOG_DIR
     monkeypatch.setitem(sys.modules, "packages.web.browser", browser)
     monkeypatch.setitem(sys.modules, "core.config", config)
-    spec = importlib.util.spec_from_file_location("container_browser_check", ROOT / ".devcontainer/check-browser.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    expected_helper = (ROOT / ".devcontainer/check-browser.py").resolve()
+    with fresh_module_tree("check-browser"):
+        with _import_path.object(sys, "path", [str(expected_helper.parent), *sys.path]):
+            module = importlib.import_module("check-browser")
+        if module.__file__ is None or Path(module.__file__).resolve() != expected_helper:
+            raise ImportError("container browser check belongs to a different checkout")
+        if (module.__spec__ is None or module.__spec__.origin is None
+                or Path(module.__spec__.origin).resolve() != expected_helper):
+            raise ImportError("container browser check has a foreign import origin")
     monkeypatch.setenv("RAPTOR_WEB_BROWSER_EXECUTABLE", "/usr/bin/chromium")
     monkeypatch.setenv("HOME", str(tmp_path / "operator-home"))
     monkeypatch.setenv("HTTP_PROXY", "http://operator.invalid")
