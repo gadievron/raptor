@@ -413,7 +413,7 @@ def load_seed_files(
     return seeds, skips, sources
 
 
-def discover_seed_paths(
+def _discover_seed_paths(
     out_dir: Path,
     extra_paths: list[Path] | None = None,
 ) -> list[Path]:
@@ -807,7 +807,7 @@ def rereview_candidate_keys(
     """
     from core.coverage.journal import make_function_key
 
-    paths = discover_seed_paths(Path(out_dir), extra_paths)
+    paths = _discover_seed_paths(Path(out_dir), extra_paths)
     if not paths:
         return set()
     seeds, _skips, _sources = load_seed_files(paths)
@@ -897,7 +897,7 @@ def apply_hypothesis_seeds(
     so producers minting unknown anchors surface without starving
     the intake. Fid-less seeds keep the receipt byte-identical.
     """
-    paths = discover_seed_paths(out_dir, extra_paths)
+    paths = _discover_seed_paths(out_dir, extra_paths)
     if not paths:
         # A prior segment's receipt must not survive its sources: a
         # co-located file deleted between runs would otherwise leave a

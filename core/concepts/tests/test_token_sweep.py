@@ -155,7 +155,7 @@ class TestWriteAndIntakeRoundTrip:
     def test_canonical_write_loads_through_real_intake(self, tmp_path):
         from core.audit.hypothesis_intake import (
             SEEDS_FILENAME,
-            discover_seed_paths,
+            _discover_seed_paths,
             load_seed_files,
         )
         seeds = sweep_seeds_for_finding(
@@ -164,7 +164,7 @@ class TestWriteAndIntakeRoundTrip:
         path, canonical = write_sweep_payload(tmp_path, seeds)
         assert canonical and path == tmp_path / SEEDS_FILENAME
         # Co-located discovery finds it.
-        assert discover_seed_paths(tmp_path) == [path]
+        assert _discover_seed_paths(tmp_path) == [path]
         loaded, skips, sources = load_seed_files([path])
         assert len(loaded) == len(seeds)
         assert skips == {}

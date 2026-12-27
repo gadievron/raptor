@@ -22,7 +22,7 @@ from core.audit.hypothesis_intake import (
     MAX_SEED_FILE_BYTES,
     MAX_SEED_RECORDS,
     SEEDS_FILENAME,
-    discover_seed_paths,
+    _discover_seed_paths,
     load_seed_files,
 )
 from core.security.log_sanitisation import sanitise_for_terminal
@@ -258,21 +258,21 @@ class TestLoader:
 class TestDiscovery:
     def test_co_located_file_discovered(self, tmp_path):
         co = _write_seeds(tmp_path / SEEDS_FILENAME, [_seed()])
-        assert discover_seed_paths(tmp_path) == [co]
+        assert _discover_seed_paths(tmp_path) == [co]
 
     def test_explicit_paths_appended_even_when_missing(self, tmp_path):
         co = _write_seeds(tmp_path / SEEDS_FILENAME, [_seed()])
         explicit = tmp_path / "extra.json"
         missing = tmp_path / "typo.json"
         _write_seeds(explicit, [_seed()])
-        paths = discover_seed_paths(tmp_path, [explicit, missing])
+        paths = _discover_seed_paths(tmp_path, [explicit, missing])
         # The missing explicit path stays in the list: the loader
         # counts it as unreadable so a typo'd flag surfaces in the
         # intake receipt instead of vanishing.
         assert paths == [co, explicit, missing]
 
     def test_nothing_to_discover(self, tmp_path):
-        assert discover_seed_paths(tmp_path) == []
+        assert _discover_seed_paths(tmp_path) == []
 
 
 def _load_cli():
