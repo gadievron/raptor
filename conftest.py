@@ -92,6 +92,13 @@ os.environ["RAPTOR_DIR"] = _conftest_dir
 # Tests that exercise config parsing set their own path afterwards, and
 # an explicitly exported RAPTOR_CONFIG remains untouched, even if empty.
 _pytest_models_missing = str(Path(_conftest_dir) / ".pytest-no-operator-models.json")
+# An xdist worker inherits its controller's default config, which it does not
+# own. It makes its own instead, but only when its direct parent is the process
+# that published exactly this path: any other RAPTOR_CONFIG was someone's choice.
+_PYTEST_MODELS_HANDOFF = "RAPTOR_PYTEST_DEFAULT_MODELS"
+if ("PYTEST_XDIST_WORKER" in os.environ and os.environ.get(_PYTEST_MODELS_HANDOFF)
+        == f"{os.getppid()}:{os.environ.get('RAPTOR_CONFIG')}"):
+    del os.environ["RAPTOR_CONFIG"]
 _pytest_models_default = "RAPTOR_CONFIG" not in os.environ
 _pytest_models_roots = ()  # The private folder of the default config made below.
 os.environ.setdefault("RAPTOR_CONFIG", _pytest_models_missing)
@@ -106,6 +113,7 @@ if _pytest_models_default and os.environ.get("RAPTOR_CONFIG") == _pytest_models_
         _pytest_models_stream.write('{"models": []}\n')
     if os.environ.get("RAPTOR_CONFIG") == _pytest_models_missing:
         os.environ["RAPTOR_CONFIG"] = _pytest_models_path
+        os.environ[_PYTEST_MODELS_HANDOFF] = f"{os.getpid()}:{_pytest_models_path}"
         _pytest_models_roots = (Path(_pytest_models_dir),)
     # The controller/worker/native-child lifetime may outlast fixtures.
     # Retain this pid-owned resource for existing scratch retirement;

@@ -1,6 +1,8 @@
 """Keys minted by shared fixtures stay in session scratch and get retired."""
 import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
 
@@ -33,11 +35,42 @@ def test_shared_fixture_leaves_no_record_but_its_key_still_works(shared_key):
     assert len(mac_key._NORMAL_DENIAL_RECORDS) == 1
 
 
-@pytest.mark.parametrize("use", [1, 2])
-def test_session_models_config_never_outlives_the_test_that_registered_it(use):
-    """One leftover record stops every later test on the worker from retiring its own."""
-    from core.security import mac_key
 
-    assert not mac_key._NORMAL_DENIAL_RECORDS and mac_key._NORMAL_METADATA_SCOPE is None
-    mac_key._normal_register_models_configuration()
-    assert len(mac_key._NORMAL_DENIAL_RECORDS) == 1
+def _probe(*options, config=None, handoff=None):
+    """Outcome counts of the probe in a session of its own, started like CI's."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("PYTEST_", "RAPTOR_PYTEST_")) and name != "RAPTOR_CONFIG"}
+    if config is not None:
+        environment["RAPTOR_CONFIG"] = str(config)
+    if handoff is not None:
+        environment["RAPTOR_PYTEST_DEFAULT_MODELS"] = handoff
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *options,
+         str(Path(__file__).with_name("models_config_retirement_probe.py"))],
+        cwd=Path(__file__).resolve().parents[3], env=environment, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=240, check=False)
+    counts = {kind: int(number) for number, kind in
+              re.findall(r"(\d+) (passed|failed|error)", result.stdout.splitlines()[-1])}
+    return counts, result.stdout + result.stderr
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("workers", ["0", "1", "2"])
+def test_sessions_own_models_config_never_blocks_retirement(workers):
+    """One leftover record would stop all later retirement on the worker."""
+    counts, output = _probe("-n", workers)
+    assert counts == {"passed": 21}, output
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("workers", ["0", "1"])
+def test_config_chosen_outside_the_session_is_left_alone(tmp_path, workers):
+    config = tmp_path / "chosen" / "models.json"
+    config.parent.mkdir(mode=0o700)
+    config.write_text('{"models": []}\n')
+    config.chmod(0o600)
+    # A forged or stale handoff does not make the choice the session's own.
+    for handoff in (None, f"{os.getpid()}:{config}"):
+        counts, output = _probe("-n", workers, config=config, handoff=handoff)
+        assert counts.get("failed"), output
+        assert "config record left behind: " + str(config) in output, output
