@@ -36,7 +36,6 @@
     ".github/scripts/tests/test_check_skip_budget.py": "43597360a838a7650d0eb415eaccb0a3dfc43b3d6daa2c4ce6107b20fe0c1960",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
-    ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_repo_invariant_scope.py": "2280a69197b630a56874dcf7bd35cf2b4393552e93c696ba3c020f252f758096",
     ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_update_published_image_docs.py": "98a04f0503c8a18fc89d9fc34556389cfb246560f02fbb53e84c143110e0a1d7",
@@ -1352,7 +1351,7 @@
     ".github/scripts/runtime_universe.py": "32e40a045708a19a6c797454398c674e3a7baf7a7ffb1c0088b0a04010d544f8",
     ".github/scripts/sandbox_wrapper_tests.py": "62b6476d35234a8a8e117c3e07383bd35743d13e4a0d99433ebf55b4a5693ea9",
     ".github/scripts/test_scope.py": "3723829e74123e78aaecde8375f62b577c47c62e54530ac26b09f81bed524f86",
-    ".github/scripts/tests/test_ci_changed_files.py": "c95a4f9a4832251b43401b67f7394bd7dd81c76ac070274aa78f3694fa998d86",
+    ".github/scripts/tests/test_ci_changed_files.py": "e4a6d93f99b826d1d7a3ce315811ca676caaddc3e9281d3faa819abfedc84a2b",
     ".github/tests/test_ci_test_timings.py": "2b5847fdde3fb347e28cb381f71b474bcf04c7d12ba0ea1df3bf11ab0560d62f",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "f40c2f5395349e1e9bf56c54b71d68d181c881fba91e2ed30b88cff1fa7d6c8e",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
@@ -3088,140 +3087,140 @@
       "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_workflow_does_not_publish_on_supersession_or_failed_main_lookup: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "0d3a3a652d57e573a1655184b135a7c17e19ff9503259182a4e78a9e1d5b7587",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "0fbdda60a309a421be1c95b8d606fa1b2ccba02d739ff50d64f4938f9597fa82",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "456195ba5a592f6a846b9a87cc3b0df4003d038786991420501f152450dbee89",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "4c7547347744d34fa0e48ce6090a7bc73703d25816d5aed43cd6d3bade18f263",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "b5fb19d957c73864d885c88bb04a32f8d4366c2fa54931bb1023fb1783c628bd",
       "count": 2,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "e90b06327dc40f21ff0d4bf30f1644a95903ebf2b894482ae4e747dccc403614",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_real_weekly_shell_refuses_a_zero_verification_sweep",
       "signature": "601ecf9452a78695c85847c06a5a36de37b7b0ece3b1858959f8d7bfd3ff0827",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_real_weekly_shell_refuses_a_zero_verification_sweep: runs the extracted weekly-workflow shell under a pinned bash with stubbed tools; asserts the zero-verification sweep refuses."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_real_weekly_shell_refuses_a_zero_verification_sweep: runs the extracted weekly-workflow shell under a pinned bash with stubbed tools; asserts the zero-verification sweep refuses."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_real_weekly_shell_uses_fresh_cache_and_preserves_failure",
       "signature": "5542872c1cc6b826a535dc5cad2d8d7a4fafdbe943dfb5367f008b268d1271b6",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_real_weekly_shell_uses_fresh_cache_and_preserves_failure: runs the extracted weekly-workflow shell under a pinned bash with stubbed tools; asserts fresh-cache use and failure-status preservation."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_real_weekly_shell_uses_fresh_cache_and_preserves_failure: runs the extracted weekly-workflow shell under a pinned bash with stubbed tools; asserts fresh-cache use and failure-status preservation."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "2fe18ce95aa000531d36501dad3d306b19522efcbd82f6eec50fcab20a4d8b59",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "7ee57ff71fe967a7c851c0a8f2a347ce8086d8da832d2f52b4fabc18da90488b",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "809987decc60b60d902b3a06833d9d238491dc0f017d14539cf1a162be92669e",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "883b74dfecacd7d0176bc3282d33cf940a930c44ea371890ba663f0dc7151527",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "98da925fa51a306c77cf793619f71ff43be467d98e362ae83693a0ad10a5fae0",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "9e7116d45eccfc1269d1c4d3598b55cf393f8e140ad44b1d2288d3464d48be06",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "def2e86c72616a42c2b99fcdcf1917cdfd926bca1b4c61f9787b8a90e028d43f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_shallow_checkout_fetches_only_the_event_base",
       "signature": "fe06b8ff439f159409a80d4e5403105fda9646662d928aa0fa1f6f474882c47f",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_shallow_checkout_fetches_only_the_event_base: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_pytest_progress_diagnostics.py",
@@ -54512,36 +54511,36 @@
       "purpose": ".github/scripts/tests/test_ci_publish_scope.py:test_unresolved_dockerfile_forces_build: Read the owned committed Dockerfile with unresolved variable COPY source; retain conservative build behavior rather than omitting that input. Exact added call: image.should_build(repo, 'push', base). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_full_event_range_survives_a_moving_main",
       "signature": "085a9a1ccc7aae5f6cc308daaf6cd41804819d587940e42fa6db19d8cd1de517",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_full_event_range_survives_a_moving_main: Existing owned scratch Git history and moving main ref exercise the complete immutable PR/merge-group range and literal filename boundaries; original Git factory/source and selection assertions remain required. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_full_event_range_survives_a_moving_main: Existing owned scratch Git history and moving main ref exercise the complete immutable PR/merge-group range and literal filename boundaries; original Git factory/source and selection assertions remain required. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_lint_preserves_filename_boundaries_and_failure_status",
       "signature": "e4a0acf7a90e9aa166f9394c3fc96d1589d0115864878922d8d4901f701821d5",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_lint_preserves_filename_boundaries_and_failure_status: Existing in-process corpus selector uses injected changes and subprocess argv recorder; retain literal filename/cache arguments, cwd/check policy, diagnostic escaping and original linter status without launching the linter. Exact added call: scope.main(['--lint', '--cache-dir', 'owned cache']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_lint_preserves_filename_boundaries_and_failure_status: Existing in-process corpus selector uses injected changes and subprocess argv recorder; retain literal filename/cache arguments, cwd/check policy, diagnostic escaping and original linter status without launching the linter. Exact added call: scope.main(['--lint', '--cache-dir', 'owned cache']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_no_work_never_starts_linter",
       "signature": "efbfece9b4a94c9a188089ac314126d23e677bb0978d0aee9cbd5c05be2a4ca3",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_no_work_never_starts_linter: Existing empty-selection control forbids the subprocess callback and retains successful no-work behavior; no linter invocation is supplied. Exact added call: scope.main(['--lint']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_no_work_never_starts_linter: Existing empty-selection control forbids the subprocess callback and retains successful no-work behavior; no linter invocation is supplied. Exact added call: scope.main(['--lint']). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
-      "path": ".github/scripts/tests/test_corpus_label_scope.py",
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
       "scope": "test_non_pr_events_preserve_full_selection",
       "signature": "085a9a1ccc7aae5f6cc308daaf6cd41804819d587940e42fa6db19d8cd1de517",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_non_pr_events_preserve_full_selection: Existing scheduled/manual/unknown event controls forbid event-range lookup and preserve full selection/output; no Git lookup or linter is authorized by this fixture. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:test_non_pr_events_preserve_full_selection: Existing scheduled/manual/unknown event controls forbid event-range lookup and preserve full selection/output; no Git lookup or linter is authorized by this fixture. Exact added call: scope.main([]). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
     },
     {
       "path": ".github/scripts/tests/test_repo_invariant_scope.py",
