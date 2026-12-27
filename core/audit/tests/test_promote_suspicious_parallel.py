@@ -54,11 +54,8 @@ def _patch_mechanical(monkeypatch, *, confirm: set[str], chain=True) -> None:
     monkeypatch.setattr(
         "core.audit.orchestrator._run_tool_chain",
         lambda _chain, **kw: (
-            ["smt:check"] if kw["function_name"] in confirm else []
+            ["smt:check-overflow"] if kw["function_name"] in confirm else []
         ),
-    )
-    monkeypatch.setattr(
-        "core.audit.orchestrator._is_detection_only", lambda t: False,
     )
     monkeypatch.setattr(
         "core.audit.orchestrator.run_prefilter",

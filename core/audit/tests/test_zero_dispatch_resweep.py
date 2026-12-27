@@ -63,13 +63,10 @@ def _patch_mechanical(
     def fake_chain(_chain, **kw):
         if calls is not None:
             calls.append(kw["function_name"])
-        return ["smt:check"] if kw["function_name"] in confirm else []
+        return ["smt:check-overflow"] if kw["function_name"] in confirm else []
 
     monkeypatch.setattr(
         "core.audit.orchestrator._run_tool_chain", fake_chain,
-    )
-    monkeypatch.setattr(
-        "core.audit.orchestrator._is_detection_only", lambda t: False,
     )
     monkeypatch.setattr(
         "core.audit.orchestrator.run_prefilter",
@@ -109,7 +106,7 @@ class TestReceiptSupply:
         records = _resweep_records(config.out_dir)
         assert len(records) == 1
         assert records[0]["tools_dispatched"] == ["smt"]
-        assert records[0]["confirmed"] == ["smt:check"]
+        assert records[0]["confirmed"] == ["smt:check-overflow"]
         assert records[0]["cost_usd"] == 0.0
 
     def test_already_dispatched_and_non_suspicious_excluded(
@@ -145,7 +142,7 @@ class TestReceiptSupply:
         assert result.outcomes[0].status == "suspicious"
         _promote_suspicious(result, config)
         assert result.outcomes[0].status == "finding"
-        assert result.outcomes[0].evidence_tool == "smt:check"
+        assert result.outcomes[0].evidence_tool == "smt:check-overflow"
         # The receipts survived the promotion copy.
         assert "smt" in (result.outcomes[0].tools_dispatched or set())
 
