@@ -123,6 +123,7 @@ def test_disjoint_ids_keep_one_batch(tmp_path, monkeypatch):
     assert [m.rule for m in results["second"].matches] == ["second_alias"]
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch not installed")
 def test_native_duplicate_ids_match_individual_execution(tmp_path):
     first = rule_file(tmp_path, "first", "shared_id")

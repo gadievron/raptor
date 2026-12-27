@@ -124,6 +124,7 @@ def _patch_shim_for_fake_model(mod, monkeypatch, model_name):
     )
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_understand_hunt_writes_trajectory_at_resolved_out_dir(
     repo, tmp_path, monkeypatch,
 ):

@@ -10,6 +10,8 @@ descending-only quoted includes).
 
 from __future__ import annotations
 
+import pytest
+
 from packages.autonomous.poc_source_scan import (
     format_violations,
     scan,
@@ -494,6 +496,7 @@ def test_validate_exploit_rejects_absolute_include(tmp_path):
     assert result.exploit_path is None
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_validate_exploit_passes_clean_source(tmp_path, owned_poc_compile_policy):
     """Sanity: a benign PoC isn't blocked by the pre-scan. We can't
     assert successful compilation without a working gcc on the test host
@@ -501,7 +504,6 @@ def test_validate_exploit_passes_clean_source(tmp_path, owned_poc_compile_policy
     didn't reject — gcc-result is whatever it is."""
     import shutil
     if shutil.which("gcc") is None:
-        import pytest
         pytest.skip("gcc not available in test environment")
     from packages.autonomous.exploit_validator import ExploitValidator
     v = ExploitValidator(work_dir=tmp_path)
@@ -595,7 +597,6 @@ def test_e2e_validate_and_refine_loop_handles_source_scan_rejection(tmp_path, ow
     leaked file content."""
     import shutil
     if shutil.which("gcc") is None:
-        import pytest
         pytest.skip("gcc not available in test environment")
     from packages.autonomous.exploit_validator import ExploitValidator
 

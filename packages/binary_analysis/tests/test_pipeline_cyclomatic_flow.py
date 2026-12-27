@@ -52,6 +52,7 @@ def _artifact_functions(out: Path) -> list[dict]:
 
 
 class TestPipelinePlumbing:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_deep_run_requests_cfgs_and_emits_cyclomatic(self, tmp_path: Path) -> None:
         binary = _write_binary(tmp_path / "sample")
         out = tmp_path / "out"

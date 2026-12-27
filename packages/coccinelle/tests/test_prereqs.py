@@ -417,6 +417,7 @@ def test_evaluate_finding_complete_sweep_still_answers_false():
 # ---------------------------------------------------------------------
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(
     not shutil.which("spatch"),
     reason="spatch not installed — skip real-spatch E2E",
