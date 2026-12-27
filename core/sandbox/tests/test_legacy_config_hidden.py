@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -51,12 +53,15 @@ def _launches(tmp_path, old):
         "no pid namespace": {
             "target": home, "output": str(out), "skip_mount_ns": True,
             "skip_pid_ns": True},
+        "rr": {"profile": "rr", "target": home, "output": str(out)},
+        "debug": {"profile": "debug", "target": home, "output": str(out)},
     }
 
 
 NAMES = ("bare", "network-only", "cwd in home", "cwd in the directory", "folders",
          "home as target", "home as target, reads restricted", "home readable",
-         "host view", "host view, reads restricted", "no pid namespace")
+         "host view", "host view, reads restricted", "no pid namespace",
+         "rr", "debug")
 
 
 @requires_mount
@@ -126,11 +131,90 @@ def test_saving_the_file_during_a_run_does_not_uncover_it(tmp_path, old):
 
 
 @requires_mount
-def test_the_target_cannot_mount_or_unmount(old):
+def test_the_target_cannot_mount_but_can_trace(old):
     result = run(["/bin/grep", "CapBnd", "/proc/self/status"], profile="network-only",
                  capture_output=True, text=True)
     bounding = int(result.stdout.split()[1], 16)
-    assert not bounding & (1 << 21 | 1 << 19)
+    assert not bounding & 1 << 21 and bounding & 1 << 19
+
+
+_TRACE = """
+import ctypes, os, sys
+libc = ctypes.CDLL(None)
+libc.ptrace.argtypes = [ctypes.c_long] * 4
+read, write = os.pipe()
+if os.fork() == 0:
+    sibling = os.fork()  # Not a descendant once its parent is gone.
+    if sibling == 0:
+        os.execv("/bin/sleep", ["sleep", "20"])
+    os.write(write, str(sibling).encode())
+    os._exit(0)
+os.wait()
+sibling = int(os.read(read, 20))
+def opens(path):
+    try:
+        os.close(os.open(path, os.O_RDONLY))
+        return True
+    except OSError:
+        return False
+def reachable(pid):
+    attached = libc.ptrace(0x4206, pid, 0, 0) == 0  # PTRACE_SEIZE
+    return attached, opens(f"/proc/{pid}/mem"), opens(f"/proc/{pid}/root/")
+helper = os.getppid()
+capabilities = next(line for line in open(f"/proc/{helper}/status") if line.startswith("CapPrm"))
+print(reachable(sibling), reachable(helper), bool(int(capabilities.split()[1], 16) & 1 << 21))
+os.kill(sibling, 9)
+"""
+
+
+@requires_mount
+@pytest.mark.parametrize("options", [
+    {}, {"skip_mount_ns": True, "skip_pid_ns": True}], ids=["pid namespace", "none"])
+def test_a_debugger_reaches_siblings_but_not_the_helpers(tmp_path, old, options):
+    out = tmp_path / "out"
+    out.mkdir()
+    result = run(["/usr/bin/python3", "-I", "-c", _TRACE], profile="debug",
+                 target=str(tmp_path), output=str(out), capture_output=True, text=True, **options)
+    # The helper still has CAP_SYS_ADMIN, so it must stay out of reach.
+    assert result.stdout.strip() == "(True, True, True) (False, False, False) True", result.stderr
+
+
+@requires_mount
+def test_no_ambient_capability_survives():
+    script = """
+import ctypes, os
+from core.sandbox._rr_caps import _Data, _Header
+from core.sandbox.mount_ns import drop_mount_capabilities
+libc = ctypes.CDLL(None, use_errno=True)
+user = os.getuid()
+os.unshare(os.CLONE_NEWUSER)
+open("/proc/self/uid_map", "w").write(f"{user or 1000} {user} 1")
+header, data = _Header(0x20080522, 0), (_Data * 2)()
+assert libc.capget(ctypes.byref(header), data) == 0
+data[0].inheritable = data[0].permitted
+assert libc.capset(ctypes.byref(header), data) == 0
+assert libc.prctl(47, 2, 21, 0, 0) == 0
+drop_mount_capabilities(libc.prctl)
+os.execv("/bin/grep", ["grep", "CapEff", "/proc/self/status"])
+"""
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert not int(result.stdout.split()[1], 16) & 1 << 21
+
+
+@pytest.mark.parametrize("operation", [24, 47])
+def test_a_refused_capability_step_stops_the_launch(operation):
+    with pytest.raises(OSError, match="cannot be"):
+        mount_ns.drop_mount_capabilities(lambda number, *_: -1 if number == operation else 0)
+
+
+@pytest.mark.parametrize("part", ["file", "directory"])
+def test_a_mount_that_does_not_cover_is_noticed(old, monkeypatch, part):
+    monkeypatch.setattr(mount_ns, "_mount", lambda *_: None)
+    place = old if part == "file" else old.parent
+    info = place.stat()
+    with pytest.raises(mount_ns.HiddenConfigError, match="still visible"):
+        mount_ns.cover_config(str(place), (info.st_dev, info.st_ino))
 
 
 @requires_mount
@@ -156,6 +240,7 @@ def test_open_files_that_lead_around_the_cover_are_refused(old, which, how):
 
 
 @requires_mount
+@pytest.mark.fresh_process
 @pytest.mark.parametrize("private_root", [False, True])
 def test_a_failed_cover_stops_the_launch(tmp_path, old, monkeypatch, private_root):
     def fail(*_args):
@@ -188,7 +273,7 @@ def test_a_replaced_directory_is_not_accepted(old):
 def test_an_uncertain_location_stops_the_launch(old):
     old.unlink()
     old.symlink_to(old)
-    with pytest.raises(SandboxSetupError, match="cannot be checked"):
+    with pytest.raises(SandboxSetupError, match="cannot check whether"):
         run(["/bin/true"], profile="network-only")
 
 

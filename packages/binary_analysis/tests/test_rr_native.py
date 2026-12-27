@@ -91,8 +91,14 @@ def test_real_recording_replays_under_rr_filter(recording, tmp_path, debugger):
         assert 'RR_REVERSE_MARKER=1' in result.stdout, result.stdout+result.stderr
 
 
+@pytest.mark.parametrize('old_config', [False, True], ids=['', 'old LiteLLM config'])
 @pytest.mark.parametrize('interactive', [False, True])
-def test_real_reverse_replay_has_filesystem_and_network_containment(recording, tmp_path, monkeypatch, interactive):
+def test_real_reverse_replay_has_filesystem_and_network_containment(
+        recording, tmp_path, monkeypatch, interactive, old_config):
+    if old_config:  # Its cover drops a capability too.
+        file = tmp_path/'home/.config/litellm/config.yaml'
+        file.parent.mkdir(parents=True)
+        file.write_text('model_list: []')
     from core.sandbox.probes import check_mount_available
     if not check_mount_available():
         pytest.skip('native mount namespaces required')

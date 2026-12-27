@@ -1326,12 +1326,18 @@ def drop_mount_capabilities(prctl) -> None:
 
     A target mapped to uid 0 regains every capability that is still in the
     bounding set. Without CAP_SYS_ADMIN it can only mount in a new user
-    namespace, and there the kernel locks the mounts it inherited. Without
-    CAP_SYS_PTRACE it cannot take over a helper that still has CAP_SYS_ADMIN.
+    namespace, and there the kernel locks the mounts it inherited.
+
+    CAP_SYS_PTRACE stays, so a debugger can attach to a sibling process. The
+    helpers that still have CAP_SYS_ADMIN are out of its reach: they are not
+    dumpable, and their memory belongs to the host's user namespace, where the
+    target has no capabilities.
+
+    Runs before seccomp: the rr profile gives up CAP_SETPCAP there, which this
+    needs.
     """
-    for capability in (21, 19):  # CAP_SYS_ADMIN, CAP_SYS_PTRACE
-        if prctl(24, capability, 0, 0, 0) != 0:  # PR_CAPBSET_DROP
-            raise OSError(ctypes.get_errno(), "capability cannot be dropped")
+    if prctl(24, 21, 0, 0, 0) != 0:  # PR_CAPBSET_DROP, CAP_SYS_ADMIN
+        raise OSError(ctypes.get_errno(), "capability cannot be dropped")
     if prctl(47, 4, 0, 0, 0) != 0:  # PR_CAP_AMBIENT_CLEAR_ALL
         raise OSError(ctypes.get_errno(), "ambient capabilities cannot be cleared")
 

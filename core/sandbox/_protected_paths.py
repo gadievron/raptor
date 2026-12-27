@@ -218,8 +218,9 @@ def legacy_config_to_hide() -> HiddenConfig | None:
         return None  # No such file, or no home directory.
     except OSError as error:
         raise SandboxSetupError(
-            "the old LiteLLM config cannot be checked",
-            f"make {path} accessible to you, or delete it") from error
+            f"RAPTOR cannot check whether there is an old LiteLLM config at {path}: "
+            f"{error.strerror}",
+            "make that location accessible to you, or remove what is there") from error
     return HiddenConfig(
         file=file, file_identity=(info.st_dev, info.st_ino), cover=cover,
         cover_identity=(cover_info.st_dev, cover_info.st_ino),

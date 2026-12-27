@@ -4917,6 +4917,11 @@ def run_sandboxed(
                 _tgt_wstat_r, _tgt_wstat_w = os.pipe()
             if not skip_pid_ns:
                 os.unshare(CLONE_NEWPID)
+            if _hidden_config is not None and (
+                    _parent_prctl is None or _parent_prctl(4, 0, 0, 0, 0) != 0):
+                # The target may trace, but not this process: it can unmount.
+                _status_step = b"C"
+                raise OSError(errno.EPERM, "the setup process cannot be protected")
             grand = os.fork()
             if grand == 0:
                 # Grandchild runs as PID 1 in the new pid-ns.
@@ -5153,6 +5158,9 @@ def run_sandboxed(
                 if landlock_fn:
                     _status_step = b"L"
                     landlock_fn()
+                if _hidden_config is not None:
+                    _status_step = b"C"
+                    drop_mount_capabilities(_parent_prctl)
                 # Step 13: seccomp (ships the unix-scope notify fd to
                 # the parent from inside the filter-install closure —
                 # the socketpair fd is inherited across this fork and
@@ -5174,7 +5182,8 @@ def run_sandboxed(
                 # wstat channel and the refusal-biased attestation stay
                 # non-forgeable even with /proc/1/fd reachable.
                 if _libc is None or _libc.prctl(4, 0, 0, 0, 0) != 0:
-                    if seccomp_profile == "chromium" or _key_launch_exclusions:
+                    if (seccomp_profile == "chromium" or _key_launch_exclusions
+                            or _hidden_config is not None):
                         _write_setup_status(status_w, b"X", "Required init dumpability protection failed")
                         os._exit(126)
                     warn_post_fork(
@@ -5209,9 +5218,6 @@ def run_sandboxed(
                     _pid1_split_for_waiter(
                         _tgt_wstat_w if _tgt_wstat_w >= 0 else None,
                         attest_w=att_w)
-                if _hidden_config is not None:
-                    _status_step = b"C"
-                    drop_mount_capabilities(_parent_prctl)
                 if _key_exec_capability_drop is not None:
                     _status_step = b"L"
                     _key_exec_capability_drop()
