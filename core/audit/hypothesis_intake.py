@@ -477,7 +477,7 @@ class _JoinOutcome(NamedTuple):
     fid_state: str
 
 
-def checklist_module_spaces(
+def _checklist_module_spaces(
     checklist: dict[str, Any] | None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     """Identity-join spaces over the checklist's ``module_identity``
@@ -814,7 +814,7 @@ def rereview_candidate_keys(
     if not seeds:
         return set()
     by_name, by_addr = _checklist_indexes(checklist)
-    modules, file_sha = checklist_module_spaces(checklist)
+    modules, file_sha = _checklist_module_spaces(checklist)
     keys: set[str] = set()
     for seed in seeds:
         outcome = _match_gap(
@@ -934,7 +934,7 @@ def apply_hypothesis_seeds(
     completed_keys: set[str] = set()
     if checklist is not None and seeds:
         cl_by_name, cl_by_addr = _checklist_indexes(checklist)
-        modules, file_sha = checklist_module_spaces(checklist)
+        modules, file_sha = _checklist_module_spaces(checklist)
         completed_keys = _completed_review_keys(Path(out_dir))
         if rereview:
             satisfied_keys = _satisfied_rereview_keys(Path(out_dir))

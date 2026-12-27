@@ -215,13 +215,13 @@ class TestModuleIdentity:
         """End-to-end: the builder's block parses into the intake's
         module space with the same anchor a producer-side fid mint
         would use."""
-        from core.audit.hypothesis_intake import checklist_module_spaces
+        from core.audit.hypothesis_intake import _checklist_module_spaces
         binary = tmp_path / "demo"
         binary.write_bytes(b"not-an-elf" * 8)
         db = _db([self._fn()], binary_path=str(binary))
         db.metadata["image_base"] = 0x400000
         checklist = build_binary_checklist(db)
-        modules, file_sha = checklist_module_spaces(checklist)
+        modules, file_sha = _checklist_module_spaces(checklist)
         block = checklist["files"][0]["module_identity"]
         assert modules[block["anchor"]] == {
             "file": "binary:demo", "base": 0x400000,

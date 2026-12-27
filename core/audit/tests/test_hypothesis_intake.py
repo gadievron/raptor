@@ -1895,8 +1895,8 @@ class TestIdentityJoins:
         return summary, gaps
 
     def test_module_spaces_parsed_from_checklist(self):
-        from core.audit.hypothesis_intake import checklist_module_spaces
-        modules, file_sha = checklist_module_spaces(self._checklist())
+        from core.audit.hypothesis_intake import _checklist_module_spaces
+        modules, file_sha = _checklist_module_spaces(self._checklist())
         assert modules == {
             self._ANCHOR: {
                 "file": "binary:acmed", "base": self._BASE,
@@ -1906,12 +1906,12 @@ class TestIdentityJoins:
         assert file_sha == {"binary:acmed": self._SHA}
 
     def test_anchor_collision_drops_the_anchor_fail_closed(self):
-        from core.audit.hypothesis_intake import checklist_module_spaces
+        from core.audit.hypothesis_intake import _checklist_module_spaces
         doc = self._checklist()
         twin = dict(doc["files"][0])
         twin["path"] = "binary:imposter"
         doc["files"].append(twin)
-        modules, _file_sha = checklist_module_spaces(doc)
+        modules, _file_sha = _checklist_module_spaces(doc)
         assert modules == {}
 
     def test_exact_fid_join_crosses_a_stale_file_name(self, tmp_path):

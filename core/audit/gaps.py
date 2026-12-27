@@ -1062,7 +1062,7 @@ def _fid_pin_gap(
     A fid's colon shears wrongly under the ``file:function``
     ``rpartition`` parse, so identity-shaped pins resolve here
     instead: the anchor joins the checklist's ``module_identity``
-    space (:func:`core.audit.hypothesis_intake.checklist_module_spaces`
+    space (:func:`core.audit.hypothesis_intake._checklist_module_spaces`
     — the ONE resolution table), the recorded image base places the
     relative address, and the gap list is probed exact-first then
     inside the exclusive fuzzy window. Ambiguity (two in-window
@@ -1078,8 +1078,8 @@ def _fid_pin_gap(
     parsed = from_fid(pin)
     if parsed is None or not checklist:
         return None
-    from core.audit.hypothesis_intake import checklist_module_spaces
-    modules, _file_sha = checklist_module_spaces(checklist)
+    from core.audit.hypothesis_intake import _checklist_module_spaces
+    modules, _file_sha = _checklist_module_spaces(checklist)
     anchor = module_anchor(build_id=parsed[0])
     mod = modules.get(anchor) if anchor else None
     if mod is None or mod["base"] is None:
@@ -1118,11 +1118,11 @@ def _classify_unmatched_fid_pin(
         from_fid,
         module_anchor,
     )
-    from core.audit.hypothesis_intake import checklist_module_spaces
+    from core.audit.hypothesis_intake import _checklist_module_spaces
     parsed = from_fid(pin)
     if parsed is None:  # pragma: no cover - caller pre-checks the shape
         return "unclassified (not a fid)"
-    modules, _file_sha = checklist_module_spaces(checklist)
+    modules, _file_sha = _checklist_module_spaces(checklist)
     anchor = module_anchor(build_id=parsed[0])
     mod = modules.get(anchor) if anchor else None
     if mod is None:
