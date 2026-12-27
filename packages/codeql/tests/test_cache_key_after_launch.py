@@ -117,22 +117,27 @@ def test_detached_descendant_is_dead_before_the_key_loads(tmp_path):
     # The kernel kills the whole PID namespace before its first process is
     # reported finished; the check waits for that report, not for the child.
     seen = _fresh('''
+        # Unique, so another run of this test on the machine is not counted.
+        wait = f"54321.{int.from_bytes(os.urandom(6))}"
         def alive():
             count = 0
             for entry in Path("/proc").glob("[0-9]*/cmdline"):
                 try:
-                    count += entry.read_bytes() == b"sleep\\0" b"54321.75\\0"
+                    count += entry.read_bytes() == f"sleep\\0{wait}\\0".encode()
                 except OSError:
                     pass
             return count
-        control = subprocess.Popen(["sleep", "54321.75"])
-        time.sleep(0.5)
-        assert alive() == 1
-        control.kill(); control.wait()
+        control = subprocess.Popen(["sleep", wait], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.5)
+            assert alive() == 1
+        finally:
+            control.kill(); control.wait()
         during = []
         real = cache.mac_key.load_or_create_key
         cache.mac_key.load_or_create_key = lambda *a, **k: (during.append(alive()), real(*a, **k))[1]
-        done = launch("/bin/sh", "-c", "setsid sleep 54321.75 >/dev/null 2>&1 & sleep 0.5; "
+        done = launch("/bin/sh", "-c", f"setsid sleep {wait} >/dev/null 2>&1 & sleep 0.5; "
                       "kill -0 $! && echo up")
         report(started=done.stdout == "up\\n", token=len(cache.extract_token(stamp()) or ""),
                during=during)
