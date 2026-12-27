@@ -576,6 +576,7 @@ def test_apply_patch_with_no_patch_file_is_noop(tmp_path: Path) -> None:
     assert rc == 0
 
 
+@pytest.mark.fresh_process  # Its sandboxed git launch seals the process.
 def test_apply_patch_to_git_target(tmp_path: Path) -> None:
     """Applies a patch to a real git checkout end-to-end."""
     import subprocess
