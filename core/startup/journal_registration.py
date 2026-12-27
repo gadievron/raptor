@@ -618,7 +618,7 @@ def register_journal_root(data_home: str | None = None, *, confirmer=None) -> tu
     from core.security import mac_key
     try:
         # Record also requires a safe models configuration, if there is one.
-        mac_key._normal_register_models_configuration(required=False)
+        mac_key._normal_register_models_configuration()
     except mac_key.ExistingKeyRefused as error:
         raise JournalRegistrationRefused(
             "record would refuse the models configuration file (RAPTOR_CONFIG, or "
