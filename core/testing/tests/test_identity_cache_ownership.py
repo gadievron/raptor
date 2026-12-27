@@ -150,6 +150,7 @@ def test_native_archive_eviction_preserves_caller(mode, monkeypatch, tmp_path):
     _retained(trust, borrowed)
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize('mode', ['normal', 'error', 'interrupt'])
 def test_native_witness_refusal_preserves_warnings(mode, monkeypatch, tmp_path, tmp_path_factory):
     from core.witness.tests import conftest, test_provenance as native

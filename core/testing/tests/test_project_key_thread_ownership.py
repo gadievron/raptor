@@ -51,6 +51,7 @@ def _native_case(owner, classname, name, tmp_path):
             assert owner.rowmac._warned_paths is borrowed_key[1]
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize("case,position", [(case, position) for case in _CASES
                                          for position in (("first", "last") if case == "project"
                                                           else ("first", "middle", "last"))])

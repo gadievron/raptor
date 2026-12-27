@@ -70,6 +70,7 @@ def exercise(phase, tmp_path):
                     real.join(thread, timeout=10)
                     assert not thread.is_alive()
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize('phase', ['normal-stop', 'normal-conclusion', 'normal-healthy', 'before-error', 'after-error', 'before-interrupt', 'after-interrupt', 'callback-error', 'callback-interrupt'])
 def test_actual_prebatch_helper_retires_before_patch_undo(phase, tmp_path):
     real = threading.Thread
