@@ -239,7 +239,10 @@ def main() -> int:
         conditions, trace_profile = result_or_code
     elif args.stdin:
         from core.source.streams import read_bounded_bytes
-        raw = read_bounded_bytes(sys.stdin.buffer, _MAX_STDIN_BYTES + 1)
+        try:
+            raw = read_bounded_bytes(sys.stdin.buffer, _MAX_STDIN_BYTES + 1)
+        except (OSError, ValueError) as e:
+            return _err(f"failed to read stdin: {e}")
         if len(raw) > _MAX_STDIN_BYTES:
             return _err(
                 f"--stdin payload exceeds {_MAX_STDIN_BYTES} bytes")
