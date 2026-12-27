@@ -10,6 +10,8 @@ from core.testing.module_bindings import patch_module_attribute
 
 
 def test_failed_adoption_retires_descriptor_and_temporary(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "owned-record"
+    tmp_path.mkdir(mode=0o700)
     original_open, original_close = os.open, os.close
     owners = []
     node = original_open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
@@ -136,6 +138,8 @@ def test_primary_failure_keeps_previous_record_and_retires_owned_state(
 
 
 def test_success_syncs_file_then_published_directory(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "owned-record"
+    tmp_path.mkdir(mode=0o700)
     import json
 
     node = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
@@ -172,6 +176,8 @@ def test_exclusive_open_failure_keeps_existing_temporary(tmp_path, monkeypatch):
 
 
 def test_directory_sync_failure_does_not_remove_published_record(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "owned-record"
+    tmp_path.mkdir(mode=0o700)
     import json
 
     node = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
