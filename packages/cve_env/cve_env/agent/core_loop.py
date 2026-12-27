@@ -134,8 +134,11 @@ def _resolve_provider(model: str, run_dir: Path | None = None):
     directory) places the dispatcher's L5 audit JSONL beside the run's
     own traces; the gate keeps the in-memory fallback when the
     directory does not exist yet."""
+    from core.llm.litellm_migration import require_migrated
     from core.security.llm_family import provider_of
 
+    # An unmigrated config must not lead to another credential source.
+    require_migrated()
     provider_name = provider_of(model) or "anthropic"
     via_dispatcher = bool(os.environ.get("RAPTOR_LLM_SOCKET"))
     # Direct SDK auth means EITHER first-party spelling (member sites

@@ -73,8 +73,11 @@ def resolve_auth(model_id: str) -> AuthDecision:
     """Resolve provider from model id, with the Claude Code OAuth
     fallback for Anthropic models when no other auth is available."""
     # Lazy import — keep this module importable in minimal envs.
+    from core.llm.litellm_migration import require_migrated
     from core.security.llm_family import provider_of
 
+    # An unmigrated config must not lead to another credential source.
+    require_migrated()
     provider = provider_of(model_id) or "anthropic"
     via_dispatcher = bool(os.environ.get("RAPTOR_LLM_SOCKET"))
 

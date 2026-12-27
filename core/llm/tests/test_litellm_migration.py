@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import importlib
 import json
 import os
 import stat
@@ -85,6 +86,24 @@ def test_soft_client_factory_gives_no_client(home, monkeypatch):
     from core.llm.factory import get_client
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy")
     assert get_client() is None
+
+
+@pytest.mark.parametrize("key", [None, "ANTHROPIC_API_KEY"])
+@pytest.mark.parametrize("package, module, function", [
+    ("cve_diff", "cve_diff.llm.auth", "resolve_auth"),
+    ("cve_env", "cve_env.agent.core_loop", "_resolve_provider"),
+])
+def test_commands_with_their_own_provider_choice_stop_too(
+        home, monkeypatch, key, package, module, function):
+    root = Path(__file__).resolve().parents[3]
+    monkeypatch.syspath_prepend(str(root / "packages" / package))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    if key:
+        monkeypatch.setenv(key, _KEY)
+    choose = getattr(importlib.import_module(module), function)
+    with pytest.raises(migration.ModelsConfigMigrationRequired):
+        choose("claude-opus-4-7")
 
 
 def test_startup_reports_the_pending_migration(home, monkeypatch):
