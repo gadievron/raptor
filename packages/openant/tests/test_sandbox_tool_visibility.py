@@ -156,7 +156,9 @@ class TestSymlinkedCoreResolved(unittest.TestCase):
             self.assertEqual(captured["cmd0"],
                              str(Path(resolved) / ".venv" / "bin" / "python3"))
             self.assertEqual(captured["cwd"], resolved)
-            self.assertEqual(captured["tool_paths"], [resolved])
+            # The core, then the grants for the interpreter it runs under.
+            self.assertEqual(captured["tool_paths"], [
+                resolved, str(Path(resolved) / ".venv" / "bin")])
 
 
 @unittest.skipUnless(check_mount_available(),
