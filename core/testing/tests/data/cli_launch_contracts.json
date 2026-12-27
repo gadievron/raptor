@@ -226,7 +226,7 @@
     "core/audit/tests/test_prose_never_clean.py": "e467a8514678182fe54ebe81a63148f53c9d4dda4f1791180c750739e6744314",
     "core/audit/tests/test_publication_finalization_integration.py": "04446b6fb01fea84e2d6c235729146b50906cb8054e78110c77a6f7311222b7e",
     "core/audit/tests/test_record_file_inputs.py": "e67d0ed1d2ca396e032138ab820f875bf268d3c97f9e440a8d9a866b2876868b",
-    "core/audit/tests/test_record_g2_classifier_fallback.py": "83ea124d72896d6c45f9b7661b373a07444295bbe6f2800d59c035d0fefa7949",
+    "core/audit/tests/test_record_g2_classifier_fallback.py": "c2ba96bb0f8d5a19c12ee0775be363f5a677232764192a05c821a96838931f5f",
     "core/audit/tests/test_record_g7_inventory.py": "a3e3466abab891d7bc4562ed5ec3e2b97a0075f68e2dfb662d8db127af665c86",
     "core/audit/tests/test_record_legacy_checklist_keys.py": "29ca70d1d8a445ce073583046a62c905a21ff64cc09439ede2da0a4e4bc2802f",
     "core/audit/tests/test_record_namespaced_evidence_tool.py": "33bcad3697d202309291901093fd849dd90f7ef1b3bae166612060cd69b5eb7b",

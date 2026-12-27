@@ -97,6 +97,7 @@ def joern_classifier_unavailable(monkeypatch):
     _channel_detection_classifier.cache_clear()
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_detection_receipt_rejected_when_classifier_unavailable(
         tmp_path, capsys, joern_classifier_unavailable):
     # joern:live is a KNOWN detection-grade spelling (guard-blind
@@ -111,6 +112,7 @@ def test_detection_receipt_rejected_when_classifier_unavailable(
     assert "detection-grade" in captured.err
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_verification_receipt_still_records_when_classifier_unavailable(
         tmp_path, capsys, joern_classifier_unavailable):
     # The fallback must not over-close: joern:flow keeps verification
@@ -124,6 +126,7 @@ def test_verification_receipt_still_records_when_classifier_unavailable(
     assert "recorded: src/a.c:foo" in captured.out
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
 def test_detection_receipt_rejected_with_classifier_available(
         tmp_path, capsys):
     # Healthy-install behavior is unchanged: the channel classifier
