@@ -159,6 +159,7 @@ def _options(provider: OpenAIResponsesProvider, messages: Sequence[Message], too
     options = dict(model=provider.config.model_name, input=inputs,
                    max_output_tokens=max_tokens, store=False, background=False,
                    include=["reasoning.encrypted_content"])
+    options.update(provider._temperature_kwargs(provider.config.temperature))
     if tools:
         options["tools"] = [{"type": "function", "name": t.name, "description": t.description,
                              "parameters": t.input_schema, "strict": False} for t in tools]

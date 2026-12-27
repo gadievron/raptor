@@ -2297,7 +2297,9 @@ class OpenAICompatibleProvider(LLMProvider):
         kwargs: dict[str, Any] = {
             "model": self.config.model_name,
             "messages": wire_messages,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens, reasoning_effort=self.config.reasoning_effort),
+            **_openai_sampling_kwargs(self.config.model_name, max_tokens,
+                                     temperature=self.config.temperature,
+                                     reasoning_effort=self.config.reasoning_effort),
         }
         if tool_schemas:
             kwargs["tools"] = tool_schemas
@@ -2559,7 +2561,9 @@ class OpenAICompatibleProvider(LLMProvider):
             "model": self.config.model_name,
             "messages": wire_messages,
             "stream": True,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens, reasoning_effort=self.config.reasoning_effort),
+            **_openai_sampling_kwargs(self.config.model_name, max_tokens,
+                                     temperature=self.config.temperature,
+                                     reasoning_effort=self.config.reasoning_effort),
         }
         # Without include_usage the OpenAI streaming API sends NO
         # usage payload at all — every streamed turn recorded zero

@@ -116,6 +116,14 @@ class OpenAIResponsesProvider(OpenAICompatibleProvider):
         from .openai_responses_turns import turn_stream
         return turn_stream(self, *args, **kwargs)
 
+    def _temperature_kwargs(self, temperature):
+        if _is_openai_reasoning_model(self.config.model_name):
+            return {}
+        if (type(temperature) not in (int, float) or not math.isfinite(temperature)
+                or not 0 <= temperature <= 2):
+            raise ValueError("unsupported Responses temperature")
+        return {"temperature": temperature}
+
     def _request(self, prompt, system_prompt, kwargs, *, text=None):
         if not kwargs.get("_governed_wire_token"):
             raise LLMCallAdmissionRefused("Responses requires an owned prepared attempt")
@@ -139,12 +147,7 @@ class OpenAIResponsesProvider(OpenAICompatibleProvider):
                    **_prepared_wire_kwargs(kwargs)}
         if self._responses_effort is not None:
             options["reasoning"] = {"effort": self._responses_effort}
-        if not reasoning_model:
-            temperature = kwargs.get("temperature", self.config.temperature)
-            if (type(temperature) not in (int, float) or not math.isfinite(temperature)
-                    or not 0 <= temperature <= 2):
-                raise ValueError("unsupported Responses temperature")
-            options["temperature"] = temperature
+        options.update(self._temperature_kwargs(kwargs.get("temperature", self.config.temperature)))
         if text is not None:
             options["text"] = text
         timeout = kwargs.get("timeout_s")
