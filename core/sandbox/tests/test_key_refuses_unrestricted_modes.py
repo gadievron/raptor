@@ -40,6 +40,7 @@ pytestmark = [
 _READS = "live key custody requires an enforced read-restricted backend"
 _FALLBACK = "live key custody cannot use an unaudited fallback backend"
 _VIEW = "live keys require a private filesystem view"
+_DESCRIPTOR = "cannot waive|descriptor capability is not admitted"
 _ROOTFS = "protected-key rootfs range mappings are unsupported"
 
 
@@ -298,7 +299,7 @@ _KINDS = ["file", "folder", "memory", "socketpair", "pathname-socket"]
 def test_uncovered_descriptor_is_refused_even_when_declared(launch, descriptor, declared, route):
     command, marker, admitted = launch
     grant = {"pass_fds": [descriptor]} if route == "pass_fds" else {"stdin": descriptor}
-    with pytest.raises(SandboxSetupError):
+    with pytest.raises(SandboxSetupError, match=_DESCRIPTOR):
         context.run(command, **admitted, **grant, pass_fds_declared=declared)
     assert not marker.exists()
 
