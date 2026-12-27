@@ -42,13 +42,17 @@ _SCHEMA = {
 
 
 @pytest.fixture(autouse=True)
-def _fresh_session(monkeypatch):
-    """Every test starts with no ambient transcript session."""
+def _fresh_session(monkeypatch, tmp_path, _private_fixture_files):
+    """Own the empty config and its healthy metadata within each test."""
     from core.llm import transcript
+    from core.testing.key_metadata import _owned_test_key_metadata
     from core.testing.module_state import isolated_module_state
 
+    config = tmp_path / "models.json"
+    config.write_text('{"models": []}\n', encoding="utf-8")
+    monkeypatch.setenv("RAPTOR_CONFIG", str(config))
     monkeypatch.delenv("RAPTOR_LLM_TRANSCRIPT", raising=False)
-    with isolated_module_state(
+    with _owned_test_key_metadata(tmp_path), isolated_module_state(
         transcript, {"_active": None, "_active_resolved": False},
         lock=transcript._active_lock,
     ):
