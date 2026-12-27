@@ -197,8 +197,6 @@ class DomainVocabulary:
             if not isinstance(kind, str):
                 continue
             kind = str.lower(kind)
-            if not acquire or not release:
-                continue
 
             acq_name = _vocab_name(acquire)
             rel_name = _vocab_name(release)
@@ -221,8 +219,7 @@ class DomainVocabulary:
             if not isinstance(field_entries, (list, tuple)):
                 continue
             for entry in field_entries:
-                raw_name = _entry_name(entry)
-                vname = _vocab_name(raw_name) if raw_name else None
+                vname = _vocab_name(_entry_name(entry))
                 if vname:
                     sec_fields.add(vname)
 
@@ -231,8 +228,7 @@ class DomainVocabulary:
         if not isinstance(nullable_entries, (list, tuple)):
             nullable_entries = []
         for entry in nullable_entries:
-            raw_name = _entry_name(entry)
-            vname = _vocab_name(raw_name) if raw_name else None
+            vname = _vocab_name(_entry_name(entry))
             if vname:
                 nullable.add(vname)
 
@@ -241,8 +237,7 @@ class DomainVocabulary:
         if not isinstance(transfer_entries, (list, tuple)):
             transfer_entries = []
         for entry in transfer_entries:
-            raw_name = _entry_name(entry)
-            vname = _vocab_name(raw_name) if raw_name else None
+            vname = _vocab_name(_entry_name(entry))
             if vname:
                 transfers.add(vname)
 
@@ -251,21 +246,12 @@ class DomainVocabulary:
         if not isinstance(auth_entries, (list, tuple)):
             auth_entries = []
         for entry in auth_entries:
-            if isinstance(entry, str):
-                vname = _vocab_name(entry)
-                if vname:
-                    auth.add((vname, "domain"))
-            elif (
-                isinstance(entry, dict) and entry.get("name")
-                and _entry_actionable(entry)
-            ):
-                vname = _vocab_name(entry["name"])
-                kind_label = entry.get("kind", "domain")
-                if (
-                    vname and isinstance(kind_label, str)
-                    and _VOCAB_IDENT_RE.fullmatch(kind_label)
-                ):
-                    auth.add((vname, kind_label))
+            vname = _vocab_name(_entry_name(entry))
+            if vname is None:
+                continue
+            kind_label = entry.get("kind", "domain") if isinstance(entry, dict) else "domain"
+            if isinstance(kind_label, str) and _VOCAB_IDENT_RE.fullmatch(kind_label):
+                auth.add((vname, kind_label))
 
         return cls(
             allocators=frozenset(alloc),
@@ -313,11 +299,10 @@ def _entry_name(entry: Any) -> str:
     """Name of a vocabulary entry — plain string or tier-carrying dict."""
     if isinstance(entry, str):
         return entry
-    if isinstance(entry, dict) and entry.get("name"):
-        if not _entry_actionable(entry):
-            return ""
-        raw_name = entry["name"]
-        return raw_name if isinstance(raw_name, str) else ""
+    if isinstance(entry, dict):
+        raw_name = entry.get("name")
+        if isinstance(raw_name, str) and _entry_actionable(entry):
+            return raw_name
     return ""
 
 
@@ -341,13 +326,13 @@ def _vocab_name(raw: str) -> str | None:
     """
     if not isinstance(raw, str):
         return None
-    name = str(raw).split("(")[0].strip()
+    name = str.__str__(raw).split("(")[0].strip()
     if not name:
         return None
     if not _VOCAB_IDENT_RE.match(name):
         logger.warning(
             "domain-model vocabulary name rejected (not a plain "
-            "identifier): %r", str(raw)[:80],
+            "identifier): %r", str.__str__(raw)[:80],
         )
         return None
     return name
