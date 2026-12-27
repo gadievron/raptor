@@ -880,6 +880,7 @@ class TestLoopbackReachableFromSandboxLane(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ok", proc.stdout)
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @unittest.skipUnless(sys.platform == "linux", "linux sandbox lanes")
     def test_mount_unavailable_fallback_reaches_host_loopback(self):
         with patch("core.sandbox.context.check_mount_available",
