@@ -47,14 +47,14 @@ if not _spawn.mount_ns_available():
     print("SKIP-NO-MOUNT-NS")
     sys.exit(0)
 
-work = tempfile.mkdtemp()
+work = tempfile.TemporaryDirectory()
 hostile = tempfile.TemporaryFile()
 hostile.close()  # fileno() now raises ValueError in the forked child
 
 try:
     _spawn.run_sandboxed(
         ["/usr/bin/true"],
-        target=work, output=work,
+        target=work.name, output=work.name,
         writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
         allowed_tcp_ports=None,
         block_network=True, nproc_limit=1024,
