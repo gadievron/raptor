@@ -199,6 +199,23 @@ def test_good_output_stream_does_not_admit_the_mode(launch, tmp_path, change):
     assert not marker.exists()
 
 
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_terminal_output_is_refused(launch, tmp_path, stream):
+    """Without a key the child gets a write-only terminal; beside one, none."""
+    command, marker, admitted = launch
+    master, slave = os.openpty()
+    try:
+        with pytest.raises(SandboxSetupError, match=_DESCRIPTOR):
+            context.run(command, **{**admitted, "capture_output": False, stream: slave})
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert not marker.exists()
+    with (tmp_path / "output").open("w+b") as ordinary:  # Only the terminal is at fault.
+        context.run(command, **{**admitted, "capture_output": False, stream: ordinary})
+    assert marker.exists()
+
+
 @pytest.mark.parametrize("change", [
     {"skip_mount_ns": True}, {"skip_pid_ns": True}, {"landlock_required": False},
     {"rootfs": "/"}, {"target": None, "output": None}])
