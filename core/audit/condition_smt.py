@@ -250,8 +250,11 @@ class DomainVocabulary:
                 and _entry_actionable(entry)
             ):
                 vname = _vocab_name(entry["name"])
-                kind_label = str(entry.get("kind", "domain"))
-                if vname and _VOCAB_IDENT_RE.match(kind_label):
+                kind_label = entry.get("kind", "domain")
+                if (
+                    vname and isinstance(kind_label, str)
+                    and _VOCAB_IDENT_RE.fullmatch(kind_label)
+                ):
                     auth.add((vname, kind_label))
 
         return cls(
