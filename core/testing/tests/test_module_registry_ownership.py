@@ -144,7 +144,8 @@ def test_native_fixture_restores_borrowed_alias(case, state, marker, outcome, tm
     script.write_text(_script(hook.__name__, outcome))
     namespace = dict(__name__='owned_fixture', __file__=str(tmp_path/'test_native.py'),
                      _SCRIPT=script, importlib=importlib, Path=Path, sys=sys, os=os,
-                     pytest=pytest, patch=patch, module_registry_scope=registry.module_registry_scope)
+                     pytest=pytest, patch=patch, module_registry_scope=registry.module_registry_scope,
+                     fresh_module_tree=registry.fresh_module_tree)
     exec(_function(file, name), namespace)
     before = dict(os.environ), sys.path, list(sys.path)
     if outcome == 'normal':

@@ -33,7 +33,7 @@
     {
       "file": ".github/tests/test_scan_restart_identity.py",
       "fixture": "census",
-      "alias": "scan_identity_census"
+      "alias": "test_redos_idiom_census"
     }
   ],
   "collection": [
