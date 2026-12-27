@@ -13,6 +13,7 @@ monkeypatch = native.monkeypatch
 env = native.env
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize("operation", ["start", "held_wait"])
 @pytest.mark.parametrize("after", [False, True])
 @pytest.mark.parametrize("error", [OSError, KeyboardInterrupt, SystemExit])

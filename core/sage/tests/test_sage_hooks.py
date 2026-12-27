@@ -1999,6 +1999,7 @@ class TestRecallConceptsForStudy(unittest.TestCase):
             recall_concepts_for_study("/repo", ["get_page", "put_page"]), {}
         )
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     @patch("core.sage.hooks._get_client")
     def test_returns_per_identifier(self, mock_gc):
         # Recall fans out over a thread pool, so the mock keys replies
@@ -2017,6 +2018,7 @@ class TestRecallConceptsForStudy(unittest.TestCase):
         self.assertIn("get_page", result)
         self.assertNotIn("put_page", result)
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     @patch("core.sage.hooks._get_client")
     def test_handles_partial_errors(self, mock_gc):
         # Text-keyed mock: order-independent under threaded fan-out.

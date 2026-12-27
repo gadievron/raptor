@@ -170,6 +170,7 @@ class TestReentrantGateOpLock:
         ):
             pass
 
+    @pytest.mark.fresh_process  # Leaves key records only it could retire.
     def test_reentrant_start_run_queues_behind_a_held_op_lock(
         self, env,
     ):
