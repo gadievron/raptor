@@ -571,7 +571,7 @@ class TestDecompSafeMarker:
         assert sweep.is_decomp_safe_rule(str(rule))
         # Per-(path, marker) keys: the decomp-safe hit must not leak
         # into the confirm-only role for the same file.
-        assert not sweep.is_confirm_only_rule(str(rule))
+        assert not sweep._is_confirm_only_rule(str(rule))
         # Process-lifetime memo: a rewrite is not re-read (documented
         # staleness class shared with confirm-only).
         rule.write_text("rules: []\n")

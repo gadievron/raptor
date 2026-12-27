@@ -134,11 +134,11 @@ class TestDispatchEntries:
 
     @pytest.mark.parametrize("cwe", ["CWE-88", "CWE-93", "CWE-116", "CWE-327", "CWE-338"])
     def test_narrow_php_rules_cannot_refute_the_whole_class(self, cwe: str):
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
         rule = resolve_semgrep_rule_for_cwe(cwe, "index.php")
         assert rule is not None
-        assert is_confirm_only_rule(rule)
+        assert _is_confirm_only_rule(rule)
 
     def test_every_table_semgrep_reference_exists_on_disk(self):
         for cwe, entry in CWE_TO_TOOL_DISPATCH.items():

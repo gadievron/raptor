@@ -209,7 +209,7 @@ def _curated_rule_has_marker(
     return result
 
 
-def is_confirm_only_rule(rule_path: str) -> bool:
+def _is_confirm_only_rule(rule_path: str) -> bool:
     """True when a CURATED rule file declares the confirm-only marker
     (see :func:`_curated_rule_has_marker` for the scoping rules)."""
     return _curated_rule_has_marker(rule_path, _CONFIRM_ONLY_MARKER)
@@ -1252,7 +1252,7 @@ def run_semgrep_sweep(
             )
             if expanded is not None:
                 return expanded
-            if rule_keyword and not is_confirm_only_rule(rule_config):
+            if rule_keyword and not _is_confirm_only_rule(rule_config):
                 # Hypothesis-keyword rules (the per-hypothesis table
                 # and mechanical-check patterns — keyword->regex
                 # presence patterns) are confirm-only by
@@ -1280,7 +1280,7 @@ def run_semgrep_sweep(
                     reason=capped_reason,
                     unknown_policy=UNKNOWN_INCONCLUSIVE,
                 )
-            elif is_confirm_only_rule(rule_config):
+            elif _is_confirm_only_rule(rule_config):
                 # Confirm-only rules adjudicate a sub-shape NARROWER
                 # than the class they dispatch for, so a scanned
                 # zero-match answers "not this sub-shape", never "not
@@ -1483,7 +1483,7 @@ def _expanded_second_pass(
                 file_path, function_name, capped_reason,
             )
             outcome = "inconclusive"
-        elif is_confirm_only_rule(rule_config):
+        elif _is_confirm_only_rule(rule_config):
             # Confirm-only rules must not CONFIRM from the expanded
             # view: fidelity-3 preprocessing rewrites the libc guard
             # idioms their exclusions anchor on (glibc strpbrk/strchr

@@ -291,9 +291,9 @@ class TestRuleFiles:
 
     @pytest.mark.parametrize("rule", [_CRLF_RULE, _QUOTE_RULE])
     def test_rules_declare_confirm_only(self, rule: str):
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
-        assert is_confirm_only_rule(str(_RULES_DIR / rule))
+        assert _is_confirm_only_rule(str(_RULES_DIR / rule))
 
     @pytest.mark.parametrize("name,confirm_only", [
         ("php/attr-encoding.yaml", True),
@@ -302,9 +302,9 @@ class TestRuleFiles:
     def test_php_rules_keep_their_declared_evidence_roles(self, name, confirm_only):
         # Immediate attribute expressions and socket writes cover only part
         # of their CWE families; misses cannot refute other flows or channels.
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
-        assert is_confirm_only_rule(str(_RULES_DIR / name)) is confirm_only
+        assert _is_confirm_only_rule(str(_RULES_DIR / name)) is confirm_only
 
 
 needs_semgrep = pytest.mark.skipif(
@@ -449,7 +449,7 @@ class TestConfirmOnlyMarkerScope:
     def test_tempfile_rule_with_marker_is_not_confirm_only(
         self, tmp_path: Path,
     ):
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
         rule = tmp_path / ".sweep-rule-inline.yaml"
         rule.write_text(
@@ -461,7 +461,7 @@ class TestConfirmOnlyMarkerScope:
             "    message: probe\n"
             "    pattern: evil_call(...)\n",
         )
-        assert not is_confirm_only_rule(str(rule))
+        assert not _is_confirm_only_rule(str(rule))
 
     def test_header_anchoring(self):
         from core.audit.sweep import _parse_confirm_only_header
@@ -495,7 +495,7 @@ class TestConfirmOnlyMarkerScope:
         file that MENTIONS confirm-only must carry a well-formed
         header marker — a near-miss spelling would otherwise silently
         revert the rule to refutation semantics."""
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
         mentioning = [
             path for path in sorted(_RULES_DIR.rglob("*.yaml"))
@@ -503,7 +503,7 @@ class TestConfirmOnlyMarkerScope:
         ]
         assert mentioning, "expected at least the two C encoding rules"
         for path in mentioning:
-            assert is_confirm_only_rule(str(path)), (
+            assert _is_confirm_only_rule(str(path)), (
                 f"{path.name} mentions confirm-only but its marker "
                 "does not parse — fix the header marker line"
             )

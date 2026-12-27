@@ -107,9 +107,9 @@ class TestDispatchEntries:
         """Only the sub-shape rule is confirm-only; the rules whose
         claim spans their whole dispatched class keep scanned-witness
         refutation semantics."""
-        from core.audit.sweep import is_confirm_only_rule
+        from core.audit.sweep import _is_confirm_only_rule
 
-        assert is_confirm_only_rule(
+        assert _is_confirm_only_rule(
             str(_RULES_DIR / _WEB_FAMILIES[cwe][0]),
         ) is (cwe in _CONFIRM_ONLY)
 
@@ -175,7 +175,9 @@ class TestLanguageGate:
         stripped of its semgrep keys — the semgrep leg is the ONLY
         delta the wiring introduces, and only on PHP targets."""
         positive_languages = 0
-        query = lookup(cwe)["codeql"]
+        entry = lookup(cwe)
+        assert entry is not None
+        query = entry["codeql"]
         compatible_suffixes = {"py": {".py"}, "js": {".js"}}[query.split("/", 1)[0]]
         for path in _NON_PHP_PATHS:
             with_keys = _cwe_fallback_chain(cwe, "", path)
