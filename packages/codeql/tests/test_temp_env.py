@@ -120,3 +120,21 @@ def test_scoped_query_steers_java_even_with_writable_system_tmp(tmp_path, monkey
     result = subprocess.run(wrapped, env={'TMPDIR': str(selected)}, capture_output=True, text=True, timeout=5)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == '-Djava.io.tmpdir='+str(selected)
+
+
+@pytest.mark.parametrize('variables', [{}, {'TMPDIR': ''}])
+def test_child_without_tmpdir_uses_private_tmp_when_host_directory_is_unusable(monkeypatch, tmp_path, variables):
+    """Launches beside a live credential carry no TMPDIR into the sandbox."""
+    host = tmp_path / 'host-only'
+    host.mkdir()
+    monkeypatch.setattr(RaptorConfig, 'get_safe_env', staticmethod(lambda: {'TMPDIR': str(host)}))
+    command = temporary_command(['/usr/bin/env'], scoped=True)
+    def child_tmpdir():
+        done = subprocess.run(command, env=variables, text=True, capture_output=True, timeout=15)
+        assert done.returncode == 0, done.stderr
+        return dict(line.split('=', 1) for line in done.stdout.splitlines())['TMPDIR']
+    assert child_tmpdir() == str(host)
+    host.chmod(0o500)  # present but not writable
+    assert child_tmpdir() == '/tmp'
+    host.rmdir()
+    assert child_tmpdir() == '/tmp'

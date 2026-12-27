@@ -12,7 +12,15 @@ import tempfile
 # needs no site packages and does not load the operator's Python configuration.
 _TEMP_EXEC = r'''
 import os, sys
-value = os.environ.get('TMPDIR') or sys.argv[1]
+def usable(directory):
+    probe = os.path.join(directory, '.raptor-codeql-' + os.urandom(8).hex())
+    try:
+        os.mkdir(probe, 0o700)
+        os.rmdir(probe)
+    except OSError:
+        return False
+    return True
+value = os.environ.get('TMPDIR') or (sys.argv[1] if usable(sys.argv[1]) else '/tmp')
 if not os.path.isabs(value) or os.statvfs(value).f_flag & os.ST_RDONLY:
     raise OSError('CodeQL requires a writable temporary directory')
 os.environ['TMPDIR'] = value
@@ -36,5 +44,9 @@ def temporary_command(command: list, *, scoped: bool = False) -> list:
     python = (sys.executable if scoped else
               '/usr/bin/python3' if Path('/usr/bin/python3').is_file() else sys.executable)
     # The fallback is an argv value. An inner sandbox's trusted TMPDIR takes
-    # precedence, so no host-only path is reintroduced after a pivot_root.
+    # precedence, so no host-only path is reintroduced after a pivot_root. A
+    # launch beside a live credential carries no TMPDIR at all, and there the
+    # host directory may be absent, or only the parent of a mounted output
+    # directory and not writable: use the sandbox's private /tmp then. Try a
+    # write, because Landlock refusals do not show in mode bits or statvfs.
     return [python, '-I', '-S', '-c', _TEMP_EXEC, directory, *command]
