@@ -7,6 +7,7 @@ from core.testing.module_registry import mock_module_registry
 
 import json
 import struct
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -368,6 +369,30 @@ class TestSandboxedMain:
             assert call_kwargs[1]["skip_pid_ns"] is True
             assert call_kwargs[1]["skip_mount_ns"] is True
             assert command[0] == "python3"
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux terminal relay")
+    def test_terminal_output_is_relayed_through_a_pipe(self, monkeypatch):
+        import os
+        import stat
+
+        from packages.frida import sandboxed
+
+        controller, terminal = os.openpty()
+        saved = os.dup(1)
+        try:
+            os.dup2(terminal, 1)
+            monkeypatch.setattr(sandboxed.os, "isatty", lambda fd: fd == 1)
+            streams, relays = sandboxed._relay_terminal_output()
+            assert set(streams) == {"stdout"} and len(relays) == 1
+            assert stat.S_ISFIFO(os.fstat(streams["stdout"].fileno()).st_mode)
+            streams["stdout"].write(b"captured")
+            streams["stdout"].close()
+            assert relays[0].wait(timeout=10) == 0
+            assert os.read(controller, 100) == b"captured"
+        finally:
+            os.dup2(saved, 1)
+            for descriptor in (saved, terminal, controller):
+                os.close(descriptor)
 
     def test_attach_mode_allows_network(self):
         """No --spawn → sandbox_run called with block_network=False."""

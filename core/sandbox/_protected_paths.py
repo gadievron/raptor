@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
+import subprocess
 
 
 def require_key_descriptor_exclusion(descriptors, identities) -> None:
@@ -79,6 +80,12 @@ def prepare_key_descriptor_exclusion(kwargs):
     if "pass_fds" in kwargs:
         kwargs["pass_fds"] = descriptors
     descriptors = list(descriptors)
+    if (kwargs.get("stdin") is None and kwargs.get("input") is None
+            and os.isatty(0)):
+        # An operator's terminal is never admitted. A caller that merely
+        # inherited it did not ask to share it, so give the child no input
+        # rather than refuse. An explicit terminal is still refused below.
+        kwargs["stdin"] = subprocess.DEVNULL
     for index, name in enumerate(("stdin", "stdout", "stderr")):
         value = kwargs.get(name)
         if value is None:

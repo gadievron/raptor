@@ -214,10 +214,44 @@ def main() -> int:
                *(f"{name}={env[name]}" for name in ("RAPTOR_DIR", "PYTHONPATH")
                  if name in env),
                *cmd]
-    result = sandbox_run(
+    streams, relays = _relay_terminal_output()
+    try:
+        result = _launch(sandbox_run, cmd, view, spawn_mode, out_dir, env,
+                         tool_paths, streams)
+    finally:
+        for relay in relays:
+            relay.stdin.close()
+            relay.wait()
+    return result.returncode
+
+
+def _relay_terminal_output():
+    """Give the child pipes where our output is a terminal.
+
+    A launch beside a live credential never receives the operator's terminal.
+    ``cat`` copies the pipes, in its own session so that Ctrl-C reaches frida
+    first and its last lines still print.
+    """
+    streams: dict[str, object] = {}
+    relays: list[subprocess.Popen] = []
+    if sys.platform != "linux":
+        return streams, relays
+    for name, descriptor in (("stdout", 1), ("stderr", 2)):
+        if os.isatty(descriptor):
+            relay = subprocess.Popen(
+                ["/usr/bin/env", "cat"], stdin=subprocess.PIPE,
+                stdout=descriptor, start_new_session=True)
+            relays.append(relay)
+            streams[name] = relay.stdin
+    return streams, relays
+
+
+def _launch(sandbox_run, cmd, view, spawn_mode, out_dir, env, tool_paths, streams):
+    return sandbox_run(
         cmd,
         profile="frida",
         **view,
+        **streams,
         fake_home=True,
         block_network=spawn_mode,
         output=out_dir,
@@ -226,7 +260,6 @@ def main() -> int:
         env=env,
         tool_paths=tool_paths or None,
     )
-    return result.returncode
 
 
 if __name__ == "__main__":
