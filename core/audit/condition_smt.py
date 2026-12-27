@@ -236,6 +236,16 @@ class DomainVocabulary:
             if vname:
                 nullable.add(vname)
 
+        transfers: set[str] = set()
+        transfer_entries = domain_model.get("boundary_transfers", [])
+        if not isinstance(transfer_entries, (list, tuple)):
+            transfer_entries = []
+        for entry in transfer_entries:
+            raw_name = _entry_name(entry)
+            vname = _vocab_name(raw_name) if raw_name else None
+            if vname:
+                transfers.add(vname)
+
         auth: set[tuple[str, str]] = set()
         auth_entries = domain_model.get("auth_predicates", [])
         if not isinstance(auth_entries, (list, tuple)):
@@ -270,6 +280,7 @@ class DomainVocabulary:
             security_fields=frozenset(sec_fields),
             nullable_returns=frozenset(nullable),
             auth_predicates=frozenset(auth),
+            boundary_transfers=frozenset(transfers),
         )
 
     @property
