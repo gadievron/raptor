@@ -10,12 +10,16 @@ pytest.importorskip("instructor")
 
 from core.llm import client as client_module, prepared_admission, prepared_budget
 from core.llm.budget_errors import LLMCallAdmissionRefused, LLMGovernorExceededError
-from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
+from core.llm.tests.test_prepared_attempt_reservation import (
+    _sdk_main_metadata as _sdk_main_metadata,
+    sdk_clients as sdk_clients,
+)
 from core.llm.tests.test_governed_structured_retry import SCHEMA
 
 SENTINEL = "COMPLETION_ONLY_NEVER_COPY_TO_NEXT_REQUEST"
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_billed_fallback_schema_failure_gets_new_prepared_attempt(
         sdk_clients, tmp_path, monkeypatch):
     from pydantic import BaseModel, ValidationError
@@ -103,6 +107,7 @@ def _observe_real_prepared_owners(monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_real_sdk_next_sample_requires_fixed_format_reminder_and_new_quote(
         sdk_clients, tmp_path, monkeypatch, kind):
     b = sdk_clients(kind, run_dir=tmp_path / "run", retries=2)
@@ -214,6 +219,7 @@ def test_original_native_user_digest_and_unit_are_current_on_both_real_wires(
 
 
 @pytest.mark.parametrize("boundary", ["governor", "source-retired"])
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_format_feedback_never_bypasses_next_attempt_admission(
         sdk_clients, tmp_path, boundary):
     b = sdk_clients("openai", run_dir=tmp_path / "run", retries=2,
@@ -233,6 +239,7 @@ def test_format_feedback_never_bypasses_next_attempt_admission(
     assert b.client.pending_usage_reservations == []
 
 
+@pytest.mark.usefixtures("_sdk_main_metadata")
 def test_real_transport_timeout_does_not_create_format_feedback(sdk_clients, tmp_path):
     b = sdk_clients("openai", run_dir=tmp_path / "run", retries=2)
     def timeout(request):
