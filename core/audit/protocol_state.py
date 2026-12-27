@@ -63,6 +63,7 @@ import logging
 import re
 import time
 from bisect import bisect_right
+from unicodedata import category as _unicode_category
 # `field` is a receipt attribute name on StateEvidence (§4.2), so the
 # dataclasses helper is imported under an alias.
 from dataclasses import dataclass
@@ -337,7 +338,71 @@ def _invariant_receipt(
     entry (provenance chain embedded verbatim in the evidence) or
     ``None`` — in which case only the ``-unreceipted`` detection
     variant may confirm."""
-    norm = _STATE_WHITESPACE_RE.sub("", invariant)
+    from core.smt_solver.call_arguments import _lexeme_at
+
+    def continues_word(char: str) -> bool:
+        return char == "_" or char.isalnum() or _unicode_category(char) in {"Mn", "Mc", "Me", "Cf"}
+
+    def statement_view(text: str) -> str:
+        text = str.__str__(text)
+        visible = list(text)
+        index = 0
+        while index < len(text):
+            character = text[index]
+            if character == "'" and index and continues_word(text[index - 1]):
+                literal_prefix = next((
+                    prefix for prefix in ("u8R", "uR", "UR", "LR", "u8", "u", "U", "L", "R")
+                    if index >= len(prefix) and text[index - len(prefix):index] == prefix
+                    and (index == len(prefix) or not continues_word(text[index - len(prefix) - 1]))
+                ), None)
+                if not literal_prefix:
+                    index += 1
+                    continue
+                _, quoted = _lexeme_at(text, index)
+                if quoted is None or not quoted.closed:
+                    before_prefix = index - len(literal_prefix) - 1
+                    while before_prefix >= 0 and text[before_prefix].isspace():
+                        before_prefix -= 1
+                    if before_prefix < 0 or text[before_prefix] not in "=<>!+-*/%&|^~":
+                        index += 1
+                        continue
+            if character == "`":
+                closing = text.find("`", index + 1)
+                closed = closing >= 0
+                end = closing + 1 if closed else len(text)
+            else:
+                end, opaque = _lexeme_at(text, index)
+                if opaque is None:
+                    index = end
+                    continue
+                closed = opaque.closed
+            before = index - 1
+            while before >= 0 and text[before].isspace():
+                before -= 1
+            code_context = before >= 0 and text[before] in "=<>!+-*/%&|^~"
+            attached_word = index > 0 and continues_word(text[index - 1])
+            if (not closed or character not in "'\"`" or code_context or attached_word
+                    or any(separator in text[index:end] for separator in ";\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029")):
+                visible[index:end] = " " * (end - index)
+            index = end
+        return "".join(visible)
+
+    def compact(text: str) -> str:
+        spaced = _STATE_WHITESPACE_RE.sub(" ", str.__str__(text))
+        return re.sub(
+            r"(?<!\w) | (?!\w)",
+            lambda gap: (
+                " " if gap.start() > 0 and gap.end() < len(spaced) and (
+                    (continues_word(spaced[gap.start() - 1]) and continues_word(spaced[gap.end()]))
+                    or spaced[gap.start() - 1:gap.end() + 1] in {"- -", "< =", "> =", "= =", "! =", ": :"}
+                    or (continues_word(spaced[gap.start() - 1]) and spaced[gap.end()] in "'\"")
+                    or (spaced[gap.start() - 1] in "'\"" and continues_word(spaced[gap.end()]))
+                ) else ""
+            ),
+            spaced,
+        )
+
+    norm = compact(invariant)
     if not norm:
         return None
     # Token-boundary containment, not bare substring: "x <= 10" is
@@ -345,7 +410,7 @@ def _invariant_receipt(
     # unrelated entry's provenance chain and receipt grade to a
     # different variable's invariant).
     bounded = re.compile(
-        rf"(?<![A-Za-z0-9_]){re.escape(norm)}(?![A-Za-z0-9_.])",
+        rf"(?<![\w.])(?<!->)(?<!::){re.escape(norm)}(?![\w.]|->|::)",
     )
     for entry in (domain_model or {}).get("invariants") or []:
         if not isinstance(entry, dict):
@@ -353,7 +418,38 @@ def _invariant_receipt(
         statement = entry.get("statement")
         if not isinstance(statement, str):
             continue
-        if not bounded.search(_STATE_WHITESPACE_RE.sub("", statement)):
+        statement_text = compact(statement_view(statement))
+        for match in bounded.finditer(statement_text):
+            if match.start() > 0 and (
+                continues_word(statement_text[match.start() - 1]) or statement_text[match.start() - 1] == '\\'
+            ):
+                continue
+            if match.end() < len(statement_text) and (
+                continues_word(statement_text[match.end()]) or statement_text[match.end()] == '\\'
+            ):
+                continue
+            if match.start() >= 2 and statement_text[match.start() - 1] in "'\"" and (
+                continues_word(statement_text[match.start() - 2])
+            ):
+                continue
+            if match.end() + 1 < len(statement_text) and statement_text[match.end()] in "'\"" and (
+                continues_word(statement_text[match.end() + 1])
+            ):
+                continue
+            left = match.start() - 1
+            while left >= 0 and statement_text[left] in "+-*/%&|^<>=!":
+                left -= 1
+            if left < match.start() - 1 and left >= 0 and (
+                continues_word(statement_text[left]) or statement_text[left] in ')]\\'
+            ):
+                continue
+            right = match.end()
+            if right < len(statement_text) and (
+                statement_text[right] in "+-*/%&|^<>=([{" or statement_text.startswith("!=", right)
+            ):
+                continue
+            break
+        else:
             continue
         provenance = str(entry.get("provenance") or "")
         if provenance in ("", "llm_prior"):
