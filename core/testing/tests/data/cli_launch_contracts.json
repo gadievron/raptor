@@ -58,7 +58,7 @@
     ".github/tests/test_codeql_source_scope.py": "aa6a8b6ecd4f2be6bf7635e2eedf056e1312fd4d352c651abd9b77a7488d4fe1",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "cfe6b8381c7906a3b1ca04aa373a05f91921ca362e02a6b6e4577a6b735e2392",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dead_public_exports.py": "19b0ae6ebc65680c370fbe452d16260560b2411872e543befb220aa99738b5db",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -91,7 +91,6 @@
     ".github/tests/test_retry_macos_allocation.py": "4c880b343af03b91f36ab150172534766c0cfdcfa37488ff68e8f61d2fcc0329",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
-    ".github/tests/test_sbom_checksums.py": "f7677efb57e2418cc2c5ba1ff213fe265f7785671300690bf6186dfb81cf741d",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_pr_comment.py": "e1cbd492872ad3609f04064b7e495d86c898b51bbd6fc6bf717fc1d775060098",
     ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
@@ -1379,7 +1378,8 @@
     ".github/tests/test_ci_test_timings.py": "ef7c2905ff0f7919d7d8765ad20d117ad1c2f4f9dcf48594c69e9ad495661904",
     "core/sandbox/tests/test_host_tmpdir_grant_drop.py": "760bbe1d71f7eb4da5bef4e8146ca498c6817a9478e2c04388cf8d435c9ee471",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "a9421dbfa959f8c6fc239a9691266f3f027b5751cd94f0b7739b99e500cf1b7a",
-    ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b"
+    ".github/scripts/pytest_retry_reports.py": "c1016d9f6728c5d6adc6b3d532948af313a650b8d4a7975df3a28f82c834e34b",
+    ".github/scripts/write_sbom_checksums.py": "4aebc5985ed9695d0f1e98f540c8f423d8c85b42dc913910e1172bd43b44d116"
   },
   "sites": [
     {
@@ -52959,12 +52959,12 @@
       "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
     },
     {
-      "path": ".github/tests/test_sbom_checksums.py",
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
       "scope": "test_checksum_step_exports_the_digest_of_the_original_manifest",
       "signature": "71089937ca3b418ad1e019b6d1322d4ab7b5f09dbbe4a80b55af887c1f17bf62",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_sbom_checksums.py:test_checksum_step_exports_the_digest_of_the_original_manifest: Execute shipped checksum Bash against owned SBOM/evidence files and compare original manifest digest; no image publication, signature, registry, or product execution."
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_checksum_step_exports_the_digest_of_the_original_manifest: Execute shipped checksum Bash against owned SBOM/evidence files and compare original manifest digest; no image publication, signature, registry, or product execution."
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",

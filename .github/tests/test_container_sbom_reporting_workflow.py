@@ -8,6 +8,9 @@ import unittest
 
 import pytest
 
+from core.hash import sha256_bytes, sha256_file
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 HASH_FILE_CODE = 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))'
 
@@ -491,4 +494,77 @@ def test_failed_preparation_cannot_reuse_a_clean_report(tmp_path, inputs):
     report = json.loads((tmp_path / "license-report.json").read_text())
     assert report["status"] == "unavailable" and report["metrics"] is None
     assert "Evidence preparation outcome: failure" in result.stdout
+
+
+
+with fresh_module_tree('write_sbom_checksums'):
+    _original_checksum_path = sys.path
+    try:
+        sys.path = [str(ROOT / '.github/scripts'), *_original_checksum_path]
+        import write_sbom_checksums as SCRIPT
+        _expected_checksum = ROOT / '.github/scripts/write_sbom_checksums.py'
+        if (SCRIPT.__file__ is None
+                or Path(SCRIPT.__file__).resolve() != _expected_checksum.resolve()):
+            raise ImportError('Checksum helper belongs to a different source tree')
+        if (SCRIPT.__spec__ is None or SCRIPT.__spec__.origin is None
+                or Path(SCRIPT.__spec__.origin).resolve() != _expected_checksum.resolve()):
+            raise ImportError('Checksum helper has a foreign import origin')
+    finally:
+        sys.path = _original_checksum_path
+
+
+def build_steps(source):
+    items = source['jobs']['build-push'].get('steps')
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    return items
+
+
+
+@pytest.fixture
+def evidence(tmp_path):
+    root = tmp_path / "evidence"
+    root.mkdir()
+    raw = b'{"schemaVersion":2}'
+    (root / "manifest.json").write_bytes(raw)
+    (root / "image-digest.txt").write_text("sha256:" + sha256_bytes(raw) + "\n")
+    (root / "prepared").mkdir()
+    (root / "prepared/notice with spaces.txt").write_bytes(b"Original notice\r\n")
+    return root
+
+
+
+@pytest.mark.parametrize("fail_read", [False, True])
+def test_checksum_step_exports_the_digest_of_the_original_manifest(evidence, tmp_path, fail_read):
+    import os
+    import subprocess
+    import sys
+
+    block = command(owner(build_steps(workflow()), "evidence_checksums")[1])
+    runtime = tmp_path / "runner"
+    runtime.mkdir()
+    original = evidence.rename(runtime / "container-sbom")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    python = tools / "python3"
+    if fail_read:
+        # Fail only the digest read; the real manifest writer still runs.
+        python.write_text("#!" + sys.executable + "\nHASH_CODE = " + repr(HASH_FILE_CODE) + "\n"
+                          + 'import os, sys\nargs = sys.argv[1:]\nif args and args[0] == "-c":\n    assert len(args) == 3 and args[1] == HASH_CODE\n    raise SystemExit(91)\nos.execv(sys.executable, [sys.executable, "-B", *args])\n')
+        python.chmod(0o700)
+    else:
+        python.symlink_to(sys.executable)
+    outputs = tmp_path / "outputs"
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", block],
+                            cwd=ROOT, capture_output=True, text=True, timeout=10,
+                            env={"PATH": str(tools) + os.pathsep + os.defpath,
+                                 "RUNNER_TEMP": str(runtime), "GITHUB_OUTPUT": str(outputs),
+                                 "PYTHONDONTWRITEBYTECODE": "1"})
+    if fail_read:
+        assert result.returncode == 91
+        assert not outputs.exists(), "a failed hash must not expose a signing subject"
+    else:
+        assert result.returncode == 0, result.stderr
+        assert outputs.read_text() == "digest=sha256:" + sha256_file(original / SCRIPT.MANIFEST) + "\n"
+    # The writer completed before the injected later digest-read failure.
+    assert (original / SCRIPT.MANIFEST).is_file()
 

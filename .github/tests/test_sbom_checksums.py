@@ -244,37 +244,3 @@ def test_owned_attestation_fields_preserve_evidence_and_token_roles(tmp_path, mo
             verify_fields()
 
 
-@pytest.mark.parametrize("fail_read", [False, True])
-def test_checksum_step_exports_the_digest_of_the_original_manifest(evidence, tmp_path, fail_read):
-    import os
-    import subprocess
-    import sys
-
-    block = command(owner(build_steps(workflow()), "evidence_checksums")[1])
-    runtime = tmp_path / "runner"
-    runtime.mkdir()
-    original = evidence.rename(runtime / "container-sbom")
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    python = tools / "python3"
-    if fail_read:
-        # Fail only the digest read; the real manifest writer still runs.
-        python.write_text("#!" + sys.executable + "\nHASH_CODE = " + repr(HASH_FILE_CODE) + "\n"
-                          + 'import os, sys\nargs = sys.argv[1:]\nif args and args[0] == "-c":\n    assert len(args) == 3 and args[1] == HASH_CODE\n    raise SystemExit(91)\nos.execv(sys.executable, [sys.executable, "-B", *args])\n')
-        python.chmod(0o700)
-    else:
-        python.symlink_to(sys.executable)
-    outputs = tmp_path / "outputs"
-    result = subprocess.run(["bash", "-euo", "pipefail", "-c", block],
-                            cwd=ROOT, capture_output=True, text=True, timeout=10,
-                            env={"PATH": str(tools) + os.pathsep + os.defpath,
-                                 "RUNNER_TEMP": str(runtime), "GITHUB_OUTPUT": str(outputs),
-                                 "PYTHONDONTWRITEBYTECODE": "1"})
-    if fail_read:
-        assert result.returncode == 91
-        assert not outputs.exists(), "a failed hash must not expose a signing subject"
-    else:
-        assert result.returncode == 0, result.stderr
-        assert outputs.read_text() == "digest=sha256:" + sha256_file(original / SCRIPT.MANIFEST) + "\n"
-    # The writer completed before the injected later digest-read failure.
-    assert (original / SCRIPT.MANIFEST).is_file()
