@@ -944,7 +944,7 @@ def run_semgrep_sweep(
         capability_note: str | None = None
         if language:
             from .hypothesis_mapping import (
-                semgrep_extension_mapped,
+                _semgrep_extension_mapped,
                 semgrep_probed_language,
             )
 
@@ -959,7 +959,7 @@ def run_semgrep_sweep(
                     f"languages: [{_probed}] to earn an executed "
                     "receipt"
                 )
-            elif not semgrep_extension_mapped(file_path):
+            elif not _semgrep_extension_mapped(file_path):
                 capability_note = (
                     "engine capability absent: semgrep has no "
                     f"language key for inventory language "

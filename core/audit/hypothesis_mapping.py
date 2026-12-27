@@ -194,7 +194,7 @@ def semgrep_probed_language(
     return lang if lang in _SEMGREP_PROBEABLE_LANGS else None
 
 
-def semgrep_extension_mapped(file_path: str) -> bool:
+def _semgrep_extension_mapped(file_path: str) -> bool:
     """True when semgrep's own extension-based target selection maps
     this file — i.e. the ordinary scan path applies and no probe /
     ``--scan-unknown-extensions`` licensing is involved."""
