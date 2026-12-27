@@ -13,6 +13,8 @@ from core.reporting.renderers import render_document
 
 @pytest.mark.parametrize("population,missing", [(0, 0), (1, 1), (1, 0)], ids=["empty", "abstained", "comparable-zero"])
 def test_captured_rate_availability_preserves_native_numbers(tmp_path, monkeypatch, capsys, population, missing):
+    tmp_path = tmp_path / "captured-report"
+    tmp_path.mkdir()
     def forbidden(*args, **kwargs):
         raise AssertionError("captured presentation must not load or estimate")
 
