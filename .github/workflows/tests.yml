@@ -3361,7 +3361,9 @@ jobs:
       tier: llm_analysis
       test_path: ${{ needs.changes.outputs.llm_analysis_files }}
       timeout_minutes: 25
-      use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
+      # Live-credential launches need a working namespace sandbox, which the
+      # deps container cannot provide; the host-runner setup can.
+      use_container: false
 
   python-unit-tests-cve-diff:
     needs: [changes]
@@ -3387,7 +3389,9 @@ jobs:
     with:
       tier: fuzzing
       test_path: ${{ needs.changes.outputs.fuzzing_files }}
-      use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
+      # Live-credential launches need a working namespace sandbox, which the
+      # deps container cannot provide; the host-runner setup can.
+      use_container: false
 
   # CANARY for the prebuilt-image migration (phase 2 of the fan-out
   # fix). sage is the proving ground (NOTE: the tier now spawns
@@ -3401,7 +3405,8 @@ jobs:
   # migrate; the slim image can't host them.
   # CANARY for the reusable-workflow migration. sage proves the _tier.yml
   # two-path (image / runner-fallback) shape before the other container
-  # tiers (codeql, llm-analysis, fuzzing, orchestration) follow. The
+  # tiers (codeql, orchestration) follow. llm-analysis and fuzzing need
+  # the sandbox, so like sandbox itself they stay on the host runner. The
   # caller keeps its path-filter `if:` and name; _tier.yml picks the
   # execution path from pkg_access.
   python-unit-tests-sage:
