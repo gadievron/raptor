@@ -185,6 +185,15 @@
       ]
     },
     {
+      "source": "core/build/tool_probe.py",
+      "entrypoints": [
+        "run_tool_probe"
+      ],
+      "contracts": [
+        "core/build/tests/test_tool_probe_beside_config.py::test_tools_outside_system_directories_validate"
+      ]
+    },
+    {
       "source": "core/container/compose.py",
       "entrypoints": [
         "_run_resolver"
@@ -248,12 +257,23 @@
       ]
     },
     {
-      "source": "core/inventory/binary_oracle_corpora/_sandbox_exec.py",
+      "source": "core/git/snapshot.py",
       "entrypoints": [
-        "run_build_step"
+        "commit_snapshot"
       ],
       "contracts": [
-        "core/inventory/tests/test_corpora_sandbox_exec.py::TestRunBuildStep::test_scope_widens_sandbox_root_but_not_cwd"
+        "core/git/tests/test_snapshot_beside_config.py::test_snapshot_beside_config"
+      ]
+    },
+    {
+      "source": "core/inventory/binary_oracle_corpora/_sandbox_exec.py",
+      "entrypoints": [
+        "run_build_step",
+        "run_tool"
+      ],
+      "contracts": [
+        "core/inventory/tests/test_corpora_sandbox_exec.py::TestRunBuildStep::test_scope_widens_sandbox_root_but_not_cwd",
+        "core/inventory/tests/test_corpora_sandbox_exec.py::TestRunTool::test_runs_read_restricted_without_network"
       ]
     },
     {
@@ -532,7 +552,7 @@
     {
       "source": "packages/frida/sandboxed.py",
       "entrypoints": [
-        "main"
+        "_launch"
       ],
       "contracts": [
         "packages/frida/tests/test_substrate.py::TestSandboxedMain::test_spawn_mode_passes_block_network"
@@ -785,8 +805,7 @@
     {
       "source": "raptor_agentic.py",
       "entrypoints": [
-        "_replay_fuzz_crashes",
-        "main"
+        "_replay_fuzz_crashes"
       ],
       "contracts": [
         "packages/fuzzing/tests/test_raptor_agentic_replay_except.py::TestReplaySandboxIsolation::test_restrict_reads_engaged",
