@@ -41,12 +41,23 @@ _REFUSED = [".", "..", ".config", ".config/raptor", ".config/raptor/runs"]
 _ALLOWED = ["raptor/out/moved", "archive", ".config/other"]
 
 
-@pytest.mark.parametrize("folder", _REFUSED)
-def test_run_is_not_moved_to_the_config_location(home, folder):
-    manager, run = _with_run(home)
+@pytest.mark.parametrize(("name", "folder"), [
+    ("raptor", ".config"), (".config", "."),
+    ("run", ".config/raptor"), ("run", ".config/raptor/runs")])
+def test_run_is_not_moved_to_the_config_location(home, name, folder):
+    """Refused by what arrives: the config's folder, one above it or inside it."""
+    manager, run = _with_run(home, run=name)
     with pytest.raises(ValueError, match="models config"):
-        manager.remove_run("demo", "raptor", to_path=str(home / folder))
+        manager.remove_run("demo", name, to_path=str(home / folder))
     assert (run / "models.json").is_file()
+    assert not (home / ".config/raptor").exists()
+
+
+@pytest.mark.parametrize("folder", [".", ".config"])
+def test_ordinary_run_may_be_moved_beside_the_config(home, folder):
+    manager, run = _with_run(home, run="scan-1")
+    manager.remove_run("demo", "scan-1", to_path=str(home / folder))
+    assert (home / folder / "scan-1/models.json").is_file() and not run.exists()
     assert not (home / ".config/raptor").exists()
 
 

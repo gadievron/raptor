@@ -2173,8 +2173,8 @@ class ProjectManager:
             raise ValueError(msg)
 
         dest = Path(to_path)
-        # move_directory checks the final path; this refuses the folder itself.
-        refuse_config_overlap(dest, what="destination")
+        # move_directory checks the final path against the models config: only
+        # what arrives matters, so an ordinary run may be moved into home.
         from .relocate import move_directory
         move_directory(run_dir, dest / run_name)
         # The run left the project: clear its pin so consumers of the
