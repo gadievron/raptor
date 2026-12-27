@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 LOADERS = {
     "checkpoint": ("core.audit.sweep_checkpoint", "_mac_key_path", "_usable_mac_key"),
+    "scorecard": ("core.llm.scorecard.integrity", "_key_path", "_load_or_create_key"),
 }
 
 _COMMON = '''
@@ -283,3 +284,31 @@ def test_unregistered_key_refuses_while_the_first_launch_prepares(fresh):
     ''')
     assert "Refused: " in str(seen["outcome"]) and seen["size"] is None, seen
     assert (seen["first"], seen["failed"], seen["later"]) == (0, False, 0)
+
+
+@pytest.mark.parametrize("fresh", ["scorecard"], indirect=True)
+def test_a_passing_refusal_does_not_quarantine_the_scorecard(fresh):
+    # A refusal can end with another thread's launch. "Could not check" must
+    # not be read as "forged" because the next question is answered.
+    seen = fresh('''
+        from core.llm.scorecard.scorecard import ModelScorecard
+        path = Path(os.environ["CASE_ROOT"]) / "scorecard.json"
+        def use():
+            ModelScorecard(path).register_uses([{"decision_class": "audit:test", "model": "m"}])
+            return "written"
+        assert use() == "written"
+        before = path.read_bytes()
+        real, calls = module._load_or_create_key, []
+        def refused_once():
+            calls.append(1)
+            if len(calls) == 1:
+                raise mac.ParentDataExclusionRefused("a launch is live")
+            return real()
+        module._load_or_create_key = refused_once
+        first = attempt(use)
+        kept = path.read_bytes() == before
+        report(first=first, kept=kept, second=attempt(use),
+               aside=[p.name for p in path.parent.glob("*.unverified")])
+    ''')
+    assert "Refused: " in seen["first"] and seen["kept"], seen
+    assert (seen["second"], seen["aside"]) == ("written", [])

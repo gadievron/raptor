@@ -1907,6 +1907,11 @@ class ModelScorecard:
               content stays readable but ``_last_read_trusted``
               clamps the trust surface.
             """
+            # Load the key first. ``verify`` reports a refused key as a bad
+            # token, and a refusal can end with another thread's launch, so
+            # honest history would be quarantined below. A refusal here
+            # propagates; once loaded, the key stays usable beside launches.
+            integrity.key_usable()
             token = integrity.extract_token(self.data)
             if integrity.verify(self.data, token):
                 self.data.pop(integrity.TOKEN_KEY, None)

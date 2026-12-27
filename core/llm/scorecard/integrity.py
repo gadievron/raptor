@@ -65,6 +65,7 @@ from pathlib import Path
 from core.json.utils import dumps_canonical, save_json
 from core.logging import get_logger
 from core.security import mac_key
+from core.security._late_key import load_under_launch_custody
 
 logger = get_logger(__name__)
 
@@ -112,7 +113,7 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
 # callable. Replaced readers still pass through the shared custom-reader guard.
 _DEFAULT_READ_EXISTING_KEY = _read_existing_key
 
-def _load_or_create_key() -> bytes | None:
+def _load_key_at(path: Path) -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
@@ -123,9 +124,14 @@ def _load_or_create_key() -> bytes | None:
     unstamped, demoting honest reliability history to
     tampered-or-legacy on the next read)."""
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
                        else _read_existing_key))
+
+
+def _load_or_create_key() -> bytes | None:
+    """Load the key, also when it is first needed after a launch."""
+    return load_under_launch_custody(_key_path(), _load_key_at)
 
 
 def key_usable() -> bool:
