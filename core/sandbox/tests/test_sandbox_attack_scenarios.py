@@ -382,7 +382,10 @@ class TestAPIContract(unittest.TestCase):
             self.skipTest("User/mount namespaces not available")
         # A client connected to a pathname AF_UNIX listener — the
         # /var/run/docker.sock shape — must be rejected.
-        sock_path = os.path.join(self.tmp.name, "daemon.sock")
+        # A socket path is limited to 108 bytes, which a deep TMPDIR exceeds.
+        short = TemporaryDirectory(prefix="raptor-sk-", dir="/tmp")
+        self.addCleanup(short.cleanup)
+        sock_path = os.path.join(short.name, "daemon.sock")
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:

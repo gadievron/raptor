@@ -70,7 +70,9 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
     """End-to-end: the child env/cwd reveal no host layout/identity."""
 
     def setUp(self):
-        self._out = tempfile.TemporaryDirectory(prefix="raptor-envscrub-")
+        # Outside every home: the scrub drops PATH entries below one, and the
+        # PATH tests need a tool folder the child keeps. TMPDIR may be in a home.
+        self._out = tempfile.TemporaryDirectory(prefix="raptor-envscrub-", dir="/tmp")
         self.addCleanup(self._out.cleanup)
         self.out = os.path.realpath(self._out.name)
 

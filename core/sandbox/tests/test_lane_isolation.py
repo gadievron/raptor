@@ -247,13 +247,20 @@ class TestLaneSocketPlacement:
         return (check_net_available() and check_mount_available()
                 and shutil.which("newuidmap"))
 
-    def test_lane_socket_outside_output_dir(self, reset_proxy):
+    def test_lane_socket_outside_output_dir(self, reset_proxy, monkeypatch):
         if not self._netns_capable():
             pytest.skip("netns proxy tier unavailable on this host")
         from core.sandbox import sandbox
+        from core.sandbox.proxy import lane_socket_path, make_lane_dir
         with tempfile.TemporaryDirectory(prefix="raptor-lanep-") as out:
-            lane_dirs_before = set(glob.glob(
-                os.path.join(tempfile.gettempdir(), ".raptor-lane-*")))
+            # Record the folders: a long TMPDIR moves them to a shorter base.
+            new_dirs = []
+
+            def record():
+                new_dirs.append(make_lane_dir())
+                return new_dirs[-1]
+
+            monkeypatch.setattr("core.sandbox.proxy.make_lane_dir", record)
             with sandbox(use_egress_proxy=True,
                          proxy_hosts=["allowed.example"],
                          output=out, block_network=True) as _run:
@@ -261,15 +268,13 @@ class TestLaneSocketPlacement:
                     out, ".raptor-proxy-*.sock")), (
                     "lane socket leaked into the shared output dir"
                 )
-                new_dirs = set(glob.glob(os.path.join(
-                    tempfile.gettempdir(), ".raptor-lane-*"),
-                )) - lane_dirs_before
                 assert new_dirs, "expected a private per-instance lane dir"
                 for d in new_dirs:
+                    assert os.path.exists(lane_socket_path(d))
+                    assert not os.path.realpath(d).startswith(os.path.realpath(out) + os.sep)
                     mode = os.stat(d).st_mode & 0o777
                     assert mode == 0o700, (
                         f"lane dir {d} mode {oct(mode)}, want 0700"
                     )
-            after = set(glob.glob(os.path.join(
-                tempfile.gettempdir(), ".raptor-lane-*"))) - lane_dirs_before
+            after = [d for d in new_dirs if os.path.lexists(d)]
             assert not after, f"lane dir not cleaned up: {after}"
