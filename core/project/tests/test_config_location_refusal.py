@@ -62,6 +62,17 @@ def test_run_name_completing_the_config_path_is_refused(home, monkeypatch):
         move_directory(run, home / "work/sub")
 
 
+@pytest.mark.parametrize(("run", "folder"), [(".config", "."), ("raptor", ".config")])
+def test_default_location_is_refused_while_another_config_is_in_use(
+        home, monkeypatch, tmp_path, run, folder):
+    (home / ".config").rmdir()
+    manager, source = _with_run(home, run=run)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(tmp_path / "elsewhere/models.json"))
+    with pytest.raises(ValueError, match="models config"):
+        manager.remove_run("demo", run, to_path=str(home / folder))
+    assert source.is_dir() and not (home / ".config").exists()
+
+
 @pytest.mark.parametrize("folder", _ALLOWED)
 @pytest.mark.parametrize("config", [None, "models.json"])
 def test_other_folders_below_home_still_work(home, monkeypatch, folder, config):

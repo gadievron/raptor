@@ -2,7 +2,9 @@
 
 Only the location is examined: the config is never opened. It is resolved by
 ``core.llm.detection._models_config_path``, the authority for ``RAPTOR_CONFIG``
-and the default, so a missing config has a location too.
+and the default, so a missing config has a location too. The default location
+always counts, also while ``RAPTOR_CONFIG`` points elsewhere: a file planted
+there would be read by the next run that is started without the variable.
 
 Whoever can write to a directory on the way to the file can decide what the
 file is, whether or not it exists yet. A directory *beside* the file cannot,
@@ -29,6 +31,13 @@ class ConfigLocation:
     places: frozenset[str]  # Every directory and link leading to it, and itself.
     identities: frozenset[tuple[int, int]]
     folder: str  # RAPTOR's own default config folder, resolved.
+    default: str  # The config read when RAPTOR_CONFIG is not set.
+
+    def __str__(self) -> str:
+        """For messages: the location in use, and the default when it differs."""
+        from core.security.log_sanitisation import escape_nonprintable
+        names = dict.fromkeys((self.file, self.default))
+        return " or ".join(map(escape_nonprintable, names))
 
     def covered_by(self, path: str | os.PathLike) -> bool:
         """Is ``path`` the config, its folder or a directory above it?"""
@@ -89,20 +98,21 @@ def config_location() -> ConfigLocation:
     try:
         file = os.fspath(_models_config_path())
         spelled = os.environ.get("RAPTOR_CONFIG") or file
-        places = _walk(file) | _walk(os.path.join(os.getcwd(), spelled)
-                                     if not os.path.isabs(spelled) else spelled)
+        default = os.path.abspath(Path.home() / ".config/raptor/models.json")
+        places = _walk(file) | _walk(default) | _walk(
+            os.path.join(os.getcwd(), spelled) if not os.path.isabs(spelled) else spelled)
         identities = set()
         for place in places:
             try:
                 identities.add(_identity(os.stat(place)))
             except (FileNotFoundError, NotADirectoryError):
                 continue
-        folder = os.path.realpath(Path.home() / ".config/raptor")
+        folder = os.path.realpath(os.path.dirname(default))
     except (OSError, RuntimeError, ValueError) as error:
         raise ConfigLocationError(
             "the models config location could not be determined "
             f"({error.__class__.__name__}); check HOME and RAPTOR_CONFIG") from error
-    return ConfigLocation(file, frozenset(places), frozenset(identities), folder)
+    return ConfigLocation(file, frozenset(places), frozenset(identities), folder, default)
 
 
 def refuse_config_overlap(path: str | os.PathLike, *, what: str) -> None:
@@ -138,5 +148,5 @@ def refuse_config_overlap(path: str | os.PathLike, *, what: str) -> None:
         raise ConfigLocationError(
             f"Refusing {what} {escape_nonprintable(os.fspath(path))}: it is at, above or "
             f"inside the location of the models config "
-            f"({escape_nonprintable(location.file)}). Choose another folder; a subfolder "
+            f"({location}). Choose another folder; a subfolder "
             "of your home directory is fine.")

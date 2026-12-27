@@ -46,6 +46,20 @@ def test_config_directly_in_home_leaves_every_subfolder_usable(home, monkeypatch
             refuse_config_overlap(path, what="destination")
 
 
+def test_default_location_counts_while_another_config_is_in_use(home, tmp_path, monkeypatch):
+    """The next run may be started without the variable."""
+    other = tmp_path / "elsewhere/models.json"
+    monkeypatch.setenv("RAPTOR_CONFIG", str(other))
+    location = config_location()
+    folder = home / ".config/raptor"
+    for path in (folder / "models.json", folder, folder.parent, home, other.parent, other):
+        assert location.covered_by(path), path
+    assert not location.covered_by(home / "out/run")
+    with pytest.raises(ConfigLocationError) as refusal:
+        refuse_config_overlap(home / ".config", what="destination")
+    assert str(other) in str(refusal.value) and str(folder) in str(refusal.value)
+
+
 def test_every_link_on_the_way_is_covered(home, tmp_path):
     middle, last = tmp_path / "middle", tmp_path / "last"
     middle.mkdir()

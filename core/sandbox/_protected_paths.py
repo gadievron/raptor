@@ -143,7 +143,7 @@ def require_config_outside_writable(paths, *, descriptors=()) -> None:
     name = escape_nonprintable(refused)
     raise SandboxSetupError(
         f"the sandboxed program would be able to write to {name}, which holds or leads "
-        f"to the models config location ({escape_nonprintable(location.file)}), and so "
+        f"to the models config location ({location}), and so "
         "could replace that config",
         "choose an output folder that does not contain the config, for example a "
         "subfolder of your home directory such as ~/raptor-out. If the folder named "

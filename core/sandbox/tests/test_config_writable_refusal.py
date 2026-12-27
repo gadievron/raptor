@@ -120,6 +120,20 @@ def test_folders_below_home_are_accepted(launch, tmp_path, lane, restrict, confi
     assert (output / "probe").is_file()
 
 
+@_LANES
+@pytest.mark.parametrize("exists", [False, True])
+def test_default_folder_is_refused_while_another_config_is_in_use(
+        launch, tmp_path, lane, exists):
+    """A file planted there is read by the next run without the variable."""
+    folder = tmp_path / "home/.config/raptor"
+    if exists:
+        folder.mkdir(parents=True)
+    elsewhere = tmp_path / "conf/models.json"
+    for path in (folder, folder.parent) if exists else (tmp_path / "home",):
+        _refused(launch(path, lane=lane, config=elsewhere), path)
+    assert launch(tmp_path / "home/raptor/out/run", lane=lane, config=elsewhere) == ["ran"]
+
+
 def test_alias_of_the_config_folder_is_refused(launch, tmp_path):
     (tmp_path / "home/.config").mkdir()
     (tmp_path / "alias").symlink_to(tmp_path / "home/.config")
