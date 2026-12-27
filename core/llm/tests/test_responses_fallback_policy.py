@@ -114,6 +114,22 @@ def test_factory_does_not_send_refused_input_to_another_model(wrapper_clients, s
     assert row["cost_usd"] == pytest.approx(client.reported_spend_usd)
 
 
+@pytest.mark.parametrize("structured", [False, True])
+def test_original_client_preserves_phase_terminal_auth_error_without_fallback(sdk_clients, monkeypatch, structured):
+    from core.llm.client import LLMAuthPersistentError
+    b = sdk_clients(retries=1)
+    b.client.config.enable_fallback = True
+    b.client.config.fallback_models = [replace(b.provider.config, model_name="gpt-4o-mini")]
+    error = LLMAuthPersistentError("offline-public-phase", "persistent phase auth refusal")
+    def refused(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(b.provider, "generate_structured" if structured else "generate", refused)
+    try:
+        with pytest.raises(LLMAuthPersistentError) as caught:
+            _call(b.client, structured)
+        assert caught.value is error and b.state["requests"] == []
+    finally:
+        _close_alternates(b)
 
 
 @pytest.mark.parametrize("structured", [False, True])

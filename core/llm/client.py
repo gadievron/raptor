@@ -4474,7 +4474,7 @@ class LLMClient:
                                 logger.debug("owned response observation unavailable", exc_info=True)
                         return response
 
-                    except (LLMBudgetExceededError, LLMCallAdmissionRefused) as error:
+                    except (LLMBudgetExceededError, LLMCallAdmissionRefused, LLMAuthPersistentError) as error:
                         prepared_hold["outer_error"] = error
                         # Budget exhaustion is TERMINAL for the run
                         # (see the class docstring): re-raise so
@@ -5326,7 +5326,7 @@ class LLMClient:
                                 logger.debug("owned response observation unavailable", exc_info=True)
                         return structured_response
 
-                    except (LLMBudgetExceededError, LLMCallAdmissionRefused) as error:
+                    except (LLMBudgetExceededError, LLMCallAdmissionRefused, LLMAuthPersistentError) as error:
                         prepared_hold["outer_error"] = error
                         # Terminal for the run — re-raise past the
                         # blanket handler so typed callers see it.
