@@ -69,6 +69,8 @@ def test_actual_provider_constructor_preserves_transport(monkeypatch, base, key,
     from core.llm import http_pool, providers
     from core.llm.dispatcher import client as dispatcher_client
 
+    # The SDK reads this when no base is given; the LLM tripwire sets it.
+    monkeypatch.delenv('OPENAI_BASE_URL', raising=False)
     _session(monkeypatch, socket, True)
     def no_send(request):
         raise AssertionError('This constructor control must not send requests')
