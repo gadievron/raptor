@@ -170,12 +170,12 @@ def sanwit_language_permitted(
     """
     from core.audit.hypothesis_mapping import (
         _semgrep_language_for,
-        semgrep_probed_language,
+        _semgrep_probed_language,
     )
 
     if _semgrep_language_for(file_path or "") == "php":
         return True
-    return semgrep_probed_language(file_path or "", language) == "php"
+    return _semgrep_probed_language(file_path or "", language) == "php"
 
 
 def sanwit_cwe_applicable(cwe: str, hypothesis: str = "") -> bool:

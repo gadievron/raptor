@@ -905,7 +905,7 @@ def run_semgrep_sweep(
         # probed-c file is never scanned as php and unmapped targets
         # without a probe keep today's silent skip (which the
         # scanned-witness gate below converts to inconclusive).
-        # Mapped extensions never reach here — semgrep_probed_language
+        # Mapped extensions never reach here — _semgrep_probed_language
         # refuses them, so ordinary targets run the identical command.
         # NOTE: --scan-unknown-extensions is per-INVOCATION — every
         # unknown-extension target in the invocation gets scanned as
@@ -924,7 +924,7 @@ def run_semgrep_sweep(
 
         python_sql_language = full_path.suffix.lower() in {".py", ".pyw"}
         if not python_sql_language and language:
-            from .hypothesis_mapping import semgrep_probed_language as _sql_probed_language
+            from .hypothesis_mapping import _semgrep_probed_language as _sql_probed_language
             python_sql_language = _sql_probed_language(file_path, language) == "python"
         python_sql_selected = python_sql_language and is_curated_sql_config(rule_config)
         python_sql_snapshot: bytes | None = None
@@ -945,10 +945,10 @@ def run_semgrep_sweep(
         if language:
             from .hypothesis_mapping import (
                 _semgrep_extension_mapped,
-                semgrep_probed_language,
+                _semgrep_probed_language,
             )
 
-            _probed = semgrep_probed_language(file_path, language)
+            _probed = _semgrep_probed_language(file_path, language)
             if _probed and _rule_languages_include(rule_config, _probed):
                 extra_args = ["--scan-unknown-extensions"]
             elif _probed:

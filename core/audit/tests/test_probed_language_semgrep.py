@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from core.audit.cwe_dispatch import resolve_semgrep_rule_for_cwe
-from core.audit.hypothesis_mapping import semgrep_probed_language
+from core.audit.hypothesis_mapping import _semgrep_probed_language
 from core.audit.orchestrator import _hypothesis_to_tool_chain
 from core.audit.sweep import _rule_languages_include, run_semgrep_sweep
 from core.audit.tests._live_transport import (
@@ -60,28 +60,28 @@ _C_CONTENT = (
 
 class TestSemgrepProbedLanguage:
     def test_probed_unknown_extension(self):
-        assert semgrep_probed_language("modules/check.mod", "php") == "php"
+        assert _semgrep_probed_language("modules/check.mod", "php") == "php"
 
     def test_case_folds(self):
-        assert semgrep_probed_language("modules/check.mod", "PHP") == "php"
+        assert _semgrep_probed_language("modules/check.mod", "PHP") == "php"
 
     def test_extensionless_shebang_probe(self):
-        assert semgrep_probed_language("bin/deploy", "python") == "python"
+        assert _semgrep_probed_language("bin/deploy", "python") == "python"
 
     def test_mapped_extension_ignores_hint(self):
         # The extension table stays authoritative — a hint can never
         # change behaviour on an ordinary target.
-        assert semgrep_probed_language("index.php", "php") is None
-        assert semgrep_probed_language("main.c", "php") is None
+        assert _semgrep_probed_language("index.php", "php") is None
+        assert _semgrep_probed_language("main.c", "php") is None
 
     def test_no_hint(self):
-        assert semgrep_probed_language("modules/check.mod", None) is None
-        assert semgrep_probed_language("modules/check.mod", "") is None
+        assert _semgrep_probed_language("modules/check.mod", None) is None
+        assert _semgrep_probed_language("modules/check.mod", "") is None
 
     def test_language_without_semgrep_key(self):
         # perl/shell/asm have no semgrep language key to scan as.
-        assert semgrep_probed_language("cgi/form.mod", "perl") is None
-        assert semgrep_probed_language("scripts/run", "shell") is None
+        assert _semgrep_probed_language("cgi/form.mod", "perl") is None
+        assert _semgrep_probed_language("scripts/run", "shell") is None
 
 
 class TestResolverConsumesHint:

@@ -165,7 +165,7 @@ def _semgrep_language_for(file_path: str) -> str:
 _SEMGREP_PROBEABLE_LANGS = frozenset(_SEMGREP_LANG_BY_EXT.values())
 
 
-def semgrep_probed_language(
+def _semgrep_probed_language(
     file_path: str, language: str | None,
 ) -> str | None:
     """Semgrep language key licensed by an inventory content probe for

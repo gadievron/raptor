@@ -1718,11 +1718,11 @@ def resolve_semgrep_rule_for_cwe(
         if langs:
             from .hypothesis_mapping import (
                 _semgrep_language_for,
-                semgrep_probed_language,
+                _semgrep_probed_language,
             )
 
             if _semgrep_language_for(file_path or "") not in langs:
-                probed = semgrep_probed_language(file_path or "", language)
+                probed = _semgrep_probed_language(file_path or "", language)
                 if probed is None or probed not in langs:
                     return None
     path = Path(name)
