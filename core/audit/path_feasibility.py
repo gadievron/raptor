@@ -248,7 +248,7 @@ def _extract_conditions_from_hypothesis(
         r'(?:0x[0-9a-fA-F]+|[a-zA-Z_]\w*|\d+))'
         # A parenthesized atom must reach its closing delimiter. Otherwise
         # prevent expression truncation and RHS-token backtracking.
-        r'(?(1)\s*\)|(?!\w)(?!\s*(?:[-+*/%&|^<>=!~?:\[(]|\.(?=\s*\w)|\b(?:and|or)\b)))',
+        r'(?(1)\s*\)|(?!\w)(?!\s*(?:[-+*/%&|^<>=!~?:{\[(]|\.(?=\s*\w)|\b(?:and|or)\b)))',
         hypothesis,
         re.IGNORECASE,
     )
