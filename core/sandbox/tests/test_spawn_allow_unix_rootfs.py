@@ -24,6 +24,8 @@ from unittest import mock
 
 import pytest
 
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS
+
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns backend is Linux-only",
 )
@@ -49,7 +51,7 @@ def _allow_unix_for(tmp_path, **path_kwargs) -> bool:
             pytest.raises(OSError, match="abort for test"):
         _spawn.run_sandboxed(
             ["/usr/bin/true"],
-            writable_paths=[], readable_paths=None,
+            writable_paths=[], readable_paths=path_kwargs.pop("readable_paths", None),
             allowed_tcp_ports=None,
             block_network=True, nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240,
@@ -65,6 +67,7 @@ def _allow_unix_for(tmp_path, **path_kwargs) -> bool:
     return bool(recorded["allow_unix_sockets"])
 
 
+@pytest.mark.credential_free_process
 def test_rootfs_only_spawn_gets_the_af_unix_allowance(tmp_path):
     rootfs = tmp_path / "image-root"
     rootfs.mkdir()
@@ -76,9 +79,11 @@ def test_target_run_allowance_unchanged(tmp_path):
     tgt = tmp_path / "t"
     tgt.mkdir()
     assert _allow_unix_for(tmp_path, target=str(tgt),
-                           output=None) is True
+                           output=None,
+                           restrict_reads=True, readable_paths=SYSTEM_READ_PATHS) is True
 
 
+@pytest.mark.credential_free_process
 def test_no_mount_engagement_stays_blocked(tmp_path):
     # Both directions: with no target/output/rootfs the mount tree
     # never engages (no private tmpfs masking /run) and AF_UNIX must

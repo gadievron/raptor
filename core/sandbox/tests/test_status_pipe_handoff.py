@@ -13,6 +13,7 @@ from core.testing.module_bindings import patch_module_attribute
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux native setup')
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('stage,failure_type', [
     ('get-inheritable', OSError), ('set-blocking', OSError),
     ('get-inheritable', KeyboardInterrupt), ('set-blocking', KeyboardInterrupt),

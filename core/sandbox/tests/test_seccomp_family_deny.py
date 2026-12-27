@@ -58,7 +58,7 @@ if __name__ == "__main__":
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
 
-from core.sandbox import check_seccomp_available  # noqa: E402
+from core.sandbox import check_seccomp_available, python_runtime_tool_paths  # noqa: E402
 from core.sandbox.tests.capability import requires_landlock
 
 pytestmark = [
@@ -246,17 +246,20 @@ def _run_probes(child: str = _CHILD, **run_kwargs) -> subprocess.CompletedProces
 
 @requires_landlock
 class TestExoticFamiliesDenied:
-    def test_denied_under_default_posture(self):
-        r = _run_probes(block_network=True)
+    def test_denied_under_default_posture(self, tmp_path):
+        r = _run_probes(block_network=True, target=str(tmp_path), output=str(tmp_path),
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())
         assert "CREATED" not in r.stdout, r.stdout + r.stderr
         assert "tcp-control OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
 
-    def test_denied_under_port_pin_posture(self):
+    def test_denied_under_port_pin_posture(self, tmp_path):
         # block_network=False + allowed_tcp_ports (Landlock port pin /
         # proxy tier 2 shape) — the posture where the netns provides no
         # cover at all, so the family rules are the only control.
-        r = _run_probes(block_network=False, allowed_tcp_ports=[443])
+        r = _run_probes(block_network=False, allowed_tcp_ports=[443],
+                target=str(tmp_path), output=str(tmp_path),
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())
         assert "CREATED" not in r.stdout, r.stdout + r.stderr
         assert "tcp-control OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
@@ -268,6 +271,7 @@ class TestFamilyAllowlistInversion:
     families but the complement: nothing outside the allowlist is
     creatable, whatever its number."""
 
+    @pytest.mark.credential_free_process
     def test_full_family_sweep_denied_by_default(self):
         # x86_64 syscall numbers baked into the sweep child.
         import platform
@@ -277,7 +281,7 @@ class TestFamilyAllowlistInversion:
         assert "SWEEP OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
 
-    def test_socketpair_family_allowlist(self):
+    def test_socketpair_family_allowlist(self, tmp_path):
         # socketpair(AF_TIPC, SOCK_SEQPACKET) is the kernel's other
         # ops->socketpair implementation — must be EPERM (the filter's
         # verdict, before any module lookup), while the AF_UNIX
@@ -308,7 +312,9 @@ class TestFamilyAllowlistInversion:
             a.send(b"x"); assert b.recv(1) == b"x"
             print("UNIX-PAIR OK", flush=True)
         """)
-        r = _run_probes(child=child, block_network=True)
+        r = _run_probes(child=child, block_network=True,
+                target=str(tmp_path), output=str(tmp_path),
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())
         assert "tipc-socketpair DENIED EPERM" in r.stdout, (
             r.stdout + r.stderr)
         assert "unix-packet-socketpair DENIED EPERM" in r.stdout, (
@@ -319,7 +325,7 @@ class TestFamilyAllowlistInversion:
 
 @requires_landlock
 class TestWorkhorseFamiliesUnaffected:
-    def test_unix_socketpair_still_works(self):
+    def test_unix_socketpair_still_works(self, tmp_path):
         # The family-rule inversion must not disturb the AF_UNIX
         # story: socketpair (the documented legit shape everywhere)
         # keeps working under the default posture.
@@ -336,10 +342,11 @@ class TestWorkhorseFamiliesUnaffected:
             [sys.executable, "-c", child],
             block_network=True,
             capture_output=True, text=True, timeout=60,
+            target=str(tmp_path), output=str(tmp_path), restrict_reads=True, tool_paths=python_runtime_tool_paths(),
         )
         assert "UNIX-PAIR OK" in r.stdout, r.stdout + r.stderr
 
-    def test_inet6_control_still_works(self):
+    def test_inet6_control_still_works(self, tmp_path):
         child = (
             "import socket\n"
             "for fam in (socket.AF_INET, socket.AF_INET6):\n"
@@ -353,5 +360,6 @@ class TestWorkhorseFamiliesUnaffected:
             [sys.executable, "-c", child],
             block_network=True,
             capture_output=True, text=True, timeout=60,
+            target=str(tmp_path), output=str(tmp_path), restrict_reads=True, tool_paths=python_runtime_tool_paths(),
         )
         assert "INET-CONTROLS OK" in r.stdout, r.stdout + r.stderr

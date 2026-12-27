@@ -335,6 +335,7 @@ class TestFridaProfileCarveOut:
             _os.waitpid(pid, 0)
         assert data == b"\x00", f"frida audit carve-out probe code={data!r}"
 
+    @pytest.mark.credential_free_process
     @pytest.mark.usefixtures("degraded_floor_consent_if_mountless")
     @requires_landlock
     @requires_userns
@@ -419,6 +420,7 @@ class TestUntrustedPosture:
         assert "execveat-with-path OK" in r.stdout
         assert "execve-control OK" in r.stdout
 
+    @pytest.mark.credential_free_process
     def test_trusted_run_keeps_memfd(self, tmp_path):
         # The default (read-everywhere) posture must be untouched:
         # same probe, memfd_create succeeds. Direction 2 of the

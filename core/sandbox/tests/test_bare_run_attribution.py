@@ -69,6 +69,7 @@ def test_bare_run_warning_attributes_the_calling_module(
     assert "bare_run_trigger.py" in msgs[0]
 
 
+@pytest.mark.credential_free_process
 def test_profile_none_call_neither_fires_nor_consumes_the_advisory(
     caplog: pytest.LogCaptureFixture, tmp_path: Path,
 ) -> None:

@@ -76,6 +76,7 @@ class TestDegradedFailsClosedWithoutOverride:
 @requires_landlock
 class TestDegradedRunUntrusted:
 
+    @pytest.mark.credential_free_process
     def test_warns_every_call_and_drops_proc(
             self, tmp_path, caplog, preexec_recorder, degraded_override):
         out = tmp_path / "out"
@@ -110,6 +111,7 @@ class TestDegradedRunUntrusted:
             assert "/usr" in readable
             assert "/sys" not in readable
 
+    @pytest.mark.credential_free_process
     def test_restrict_reads_false_still_warns(
             self, tmp_path, caplog, degraded_override):
         out = tmp_path / "out"

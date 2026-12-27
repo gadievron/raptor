@@ -45,6 +45,7 @@ def _resolved_enforcement(
     profile: str,
     tmp_path: Path,
     profiles_table: Any = None,
+    **sandbox_kwargs: Any,
 ) -> dict[str, Any]:
     """Resolve one profile to its enforcement decisions.
 
@@ -118,7 +119,8 @@ def _resolved_enforcement(
         for p in patchers:
             p.start()
         with context.sandbox(profile=profile, target=str(target),
-                             output=str(target) if profile in ("rr", "chromium") else None) as run:
+                             output=str(target) if profile in ("rr", "chromium") else None,
+                             **sandbox_kwargs) as run:
             try:
                 run(["/bin/true"], capture_output=True, timeout=30)
             except Exception as exc:  # noqa: BLE001 — shape recorded below
@@ -141,6 +143,7 @@ def test_default_profile_is_full() -> None:
     assert DEFAULT_PROFILE == "full"
 
 
+@pytest.mark.credential_free_process
 def test_full_profile_enforcement(tmp_path: Path) -> None:
     got = _resolved_enforcement("full", tmp_path)
     assert got["lane"] == "spawn"
@@ -165,7 +168,7 @@ def test_strict_profile_enforcement(tmp_path: Path) -> None:
 def test_target_run_profile_enforcement(tmp_path: Path) -> None:
     # target_run exists to expose a local listener: network open,
     # everything else full-strength.
-    got = _resolved_enforcement("target_run", tmp_path)
+    got = _resolved_enforcement("target_run", tmp_path, restrict_reads=True)
     assert got["lane"] == "spawn"
     assert got["block_network"] is False
     assert got["seccomp_profile"] == "full"
@@ -175,7 +178,7 @@ def test_target_run_profile_enforcement(tmp_path: Path) -> None:
 def test_debug_profile_enforcement(tmp_path: Path) -> None:
     # debug = full with a ptrace-permitting seccomp profile so gdb/rr
     # can trace; network stays blocked.
-    got = _resolved_enforcement("debug", tmp_path)
+    got = _resolved_enforcement("debug", tmp_path, restrict_reads=True)
     assert got["lane"] == "spawn"
     assert got["block_network"] is True
     assert got["seccomp_profile"] == "debug"
@@ -186,13 +189,14 @@ def test_frida_profile_enforcement(tmp_path: Path) -> None:
     # frida attach modes speak TCP to a frida-server, so the profile
     # default leaves the network open (the sandboxed runner overrides
     # per call for spawned targets); seccomp uses the frida profile.
-    got = _resolved_enforcement("frida", tmp_path)
+    got = _resolved_enforcement("frida", tmp_path, restrict_reads=True)
     assert got["lane"] == "spawn"
     assert got["block_network"] is False
     assert got["seccomp_profile"] == "frida"
     assert got["target_bound"] is True
 
 
+@pytest.mark.credential_free_process
 def test_network_only_profile_enforcement(tmp_path: Path) -> None:
     # network-only: network blocked, NO Landlock and NO seccomp — the
     # target bind is a Landlock/mount request and must be shed (warned)
@@ -203,6 +207,7 @@ def test_network_only_profile_enforcement(tmp_path: Path) -> None:
     assert got["target_bound"] is False
 
 
+@pytest.mark.credential_free_process
 def test_none_profile_enforcement(tmp_path: Path) -> None:
     # none: rlimits only. No network block, no seccomp, no binds.
     got = _resolved_enforcement("none", tmp_path)
@@ -211,6 +216,7 @@ def test_none_profile_enforcement(tmp_path: Path) -> None:
     assert got["target_bound"] is False
 
 
+@pytest.mark.credential_free_process
 def test_profile_capability_pins_are_mutation_sensitive(
         tmp_path: Path) -> None:
     """Mutation smoke-check for the capability table.

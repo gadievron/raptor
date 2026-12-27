@@ -28,6 +28,7 @@ from unittest.mock import patch
 
 import pytest
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -198,6 +199,7 @@ class TestDemotedCallGetsPrivateScratch(_Base):
             print("scratch=denied")
     """)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_demoted_restricted_call_cannot_write_host_tmp(self):
         from core.sandbox import sandbox
@@ -233,6 +235,7 @@ class TestDemotedCallGetsPrivateScratch(_Base):
                 "private_scratch"),
             "demoted restricted call must stamp private_scratch")
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     @requires_mount
@@ -279,6 +282,7 @@ class TestDemotedCallGetsPrivateScratch(_Base):
 
 @requires_userns
 class TestPolicyRequiredGates(unittest.TestCase):
+    @pytest.mark.credential_free_process
     def test_restrict_reads_alone_builds_landlock_on_spawn_path(self):
         """_spawn's landlock gate must treat a read-restricted spawn
         with no writable paths / TCP ports as policy-bearing."""
@@ -353,10 +357,10 @@ class TestTargetRemountRoFailClosed(_Base):
                 block_network=True, nproc_limit=1024,
                 limits={"memory_mb": 0, "max_file_mb": 10240,
                         "cpu_seconds": 300},
-                readable_paths=None, allowed_tcp_ports=None,
+                readable_paths=SYSTEM_READ_PATHS, allowed_tcp_ports=None,
                 seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=30,
-                capture_output=True, text=True,
+                capture_output=True, text=True, restrict_reads=True,
             )
         self.assertNotEqual(r.returncode, 0, (
             f"spawn must fail closed when the target's only read-only "
@@ -389,6 +393,7 @@ class TestExtraRoRemountFailClosed(_Base):
         self.addCleanup(shutil.rmtree, ro, True)
         return ro
 
+    @pytest.mark.credential_free_process
     def test_remount_failure_without_landlock_backstop_aborts(self):
         """No writable paths and no TCP allowlist → no Landlock write
         mask engages → the backstop is vacuous → fail closed."""
@@ -413,6 +418,7 @@ class TestExtraRoRemountFailClosed(_Base):
         ))
         self.assertNotIn("ALIVE", r.stdout)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_remount_failure_with_landlock_backstop_warns_and_runs(self):
         """With writable grants and Landlock available the write mask
@@ -497,6 +503,7 @@ class TestDemotionLandlockRecheck(_Base):
             self.skipTest("mount backend not engaging on this host")
         return run
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_demotion_without_landlock_refuses(self):
         from core.sandbox.errors import SandboxSetupError
         run = self._sandbox_run_or_skip()
@@ -517,6 +524,7 @@ class TestDemotionLandlockRecheck(_Base):
                 run(["true"], pass_fds=(fd,), capture_output=True,
                     timeout=30)
 
+    @pytest.mark.credential_free_process
     def test_spawn_error_demotion_without_landlock_refuses(self):
         # A mid-setup spawn failure rides the degradation ladder to the
         # Landlock-only path — the recheck must fire there too.
@@ -533,6 +541,7 @@ class TestDemotionLandlockRecheck(_Base):
                 run(["true"], capture_output=True, timeout=30)
         self.assertIn("Landlock is unavailable", str(cm.exception))
 
+    @pytest.mark.credential_free_process
     def test_demotion_with_landlock_still_degrades(self):
         # Control: with Landlock genuinely available the demoted lane
         # keeps its designed graceful-degradation behaviour.

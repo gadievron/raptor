@@ -109,17 +109,18 @@ class TestEngagementGateRaises:
         assert returned is None, "setup failure leaked as a normal result"
 
     @requires_landlock
-    def test_engaging_flagset_still_runs(self):
+    def test_engaging_flagset_still_runs(self, tmp_path):
         # Negative control: a flag-set marked as engaging runs normally,
         # so the gate doesn't break the happy path.
         state._unshare_engage_cache[tuple(_gate_flags())] = (True, "")
-        with sandbox(block_network=True) as run:
+        with sandbox(block_network=True,
+                target=str(tmp_path), output=str(tmp_path), restrict_reads=True) as run:
             r = run(["echo", "ok"], capture_output=True, text=True)
         assert r.returncode == 0
         assert "ok" in (r.stdout or "")
 
     @requires_landlock
-    def test_indeterminate_probe_does_not_abort(self):
+    def test_indeterminate_probe_does_not_abort(self, tmp_path):
         # A probe that COULDN'T RUN (None — transient timeout/OSError, not a
         # definitive refusal) must NOT fail loud: aborting a working scan on
         # a load blip is the worse failure. Proceed; a real namespace failure
@@ -127,7 +128,8 @@ class TestEngagementGateRaises:
         state._unshare_engage_cache[tuple(_gate_flags())] = (None, "probe could not run: timeout")
         raised = False
         try:
-            with sandbox(block_network=True) as run:
+            with sandbox(block_network=True,
+                    target=str(tmp_path), output=str(tmp_path), restrict_reads=True) as run:
                 run(["echo", "lenient"], capture_output=True, text=True)
         except SandboxSetupError:
             raised = True

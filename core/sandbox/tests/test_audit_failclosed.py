@@ -171,6 +171,7 @@ class TestVanishedMidRun:
                 r(["touch", str(proof)], capture_output=True, timeout=30)
         assert not proof.exists()
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     def test_spawn_failure_with_intact_dir_still_degrades(
@@ -205,6 +206,7 @@ class TestVanishedMidRun:
 class TestEvidenceBottleneck:
     """Layer 3: audit requested but no tier engaged."""
 
+    @pytest.mark.credential_free_process
     def test_default_degrade_writes_marker_and_sandbox_info(
             self, tmp_path, no_audit_tiers):
         d = tmp_path / "audit"
@@ -249,7 +251,7 @@ class TestEvidenceBottleneck:
         d.mkdir()
         # audit not requested → audit_required inert.
         with sandbox(audit_required=True, block_network=False,
-                     target="/tmp", profile="target_run") as r:
+                     target="/tmp", profile="target_run", restrict_reads=True) as r:
             res = r(["true"], capture_output=True, timeout=60)
         assert res.returncode == 0
 
@@ -324,6 +326,7 @@ class TestSpawnTierFailClosed:
     """audit_required threads into _spawn's in-spawn degrade sites
     (F063a/b/c) — the raise happens before the fork."""
 
+    @pytest.mark.credential_free_process
     def test_f063a_no_seccomp_profile_raises_when_required(self, tmp_path):
         from core.sandbox import _spawn as spawn_mod
         d = tmp_path / "audit"
@@ -349,6 +352,7 @@ class TestSpawnTierFailClosed:
         # (other concurrent runs may own stubs; just assert no crash)
         assert isinstance(stubs, list)
 
+    @pytest.mark.credential_free_process
     def test_f063b_no_libseccomp_raises_when_required(
             self, tmp_path, monkeypatch):
         import core.sandbox.seccomp as sc
@@ -369,6 +373,7 @@ class TestSpawnTierFailClosed:
             )
         assert (d / MARKER).exists()
 
+    @pytest.mark.credential_free_process
     def test_f063c_ptrace_blocked_raises_when_required(
             self, tmp_path, monkeypatch):
         import core.sandbox.ptrace_probe as pp

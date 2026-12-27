@@ -13,6 +13,7 @@ from core.sandbox import context, _spawn, landlock, seccomp
 from core.testing.module_views import module_function_view
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux parent routing control")
 @pytest.mark.parametrize("stage,operation_failure", [
     ("normal", False), ("report", False), ("writer", False),

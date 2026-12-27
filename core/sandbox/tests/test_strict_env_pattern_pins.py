@@ -62,6 +62,7 @@ def _assert_swept(stdout: str):
         assert f"{name}=" not in stdout, name
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.linux_native
 @requires_userns
 def test_context_run_strict_env_strips_pattern_members(tmp_path):
@@ -83,6 +84,7 @@ def test_context_run_strict_env_strips_pattern_members(tmp_path):
     _assert_swept(r.stdout)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.linux_native
 @requires_userns
 def test_spawn_run_sandboxed_direct_strict_env_strips_pattern_members(

@@ -50,6 +50,7 @@ class TestAuditWithDisabled:
     the audit machinery (tracer fork, seccomp filter, ref-count) is
     NOT engaged when the sandbox is effectively disabled."""
 
+    @pytest.mark.credential_free_process
     def test_audit_profile_with_disabled_does_not_engage(
             self, tmp_path):
         # disabled=True forces effectively_disabled=True → profile
@@ -710,6 +711,7 @@ class TestAuditMissingOutputBehaviour:
                 pytest.raises(ValueError, match="output="):
             run(["true"])
 
+    @pytest.mark.credential_free_process
     def test_cli_flag_audit_no_output_silently_demotes(self, monkeypatch):
         # CLI --audit set, but THIS sandbox call has no output= →
         # don't kill the workflow; just skip audit for this call.
@@ -769,6 +771,7 @@ class TestAuditDegradationWarning:
     (mount-ns blocked vs pass_fds= vs input=) so operators get a
     pointer to the correct fix."""
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     # Real sandbox() run — real-kernel binding on both platforms.
     @pytest.mark.linux_native
@@ -830,6 +833,7 @@ class TestAuditRunDirKwarg:
     elsewhere.
     """
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_audit_run_dir_alone_satisfies_explicit_audit(self, tmp_path):
         """`audit=True` + `audit_run_dir=` (no output) → no ValueError.
@@ -1097,6 +1101,7 @@ class TestAuditWithExistingSandboxFlows:
     --no-sandbox precedence, run_trusted protection, CLI override
     behaviour, etc."""
 
+    @pytest.mark.credential_free_process
     def test_no_sandbox_overrides_audit_profile(self, tmp_path):
         # disabled=True (== --no-sandbox at CLI) must defeat the
         # audit profile entirely — no tracer, no JSONL.

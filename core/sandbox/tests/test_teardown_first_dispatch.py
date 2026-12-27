@@ -14,6 +14,7 @@ from core.testing.module_bindings import patch_module_attribute
 from core.testing.state_isolation import pin_user_state_dirs
 
 
+@pytest.mark.credential_free_process
 @requires_landlock
 @pytest.mark.parametrize("timeout", [None, 10], ids=["no-timeout", "finite-timeout"])
 @pytest.mark.parametrize("fault", ["interrupt", "io", "unconfirmed-ebadf"])

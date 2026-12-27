@@ -60,6 +60,7 @@ def _landlock_ok():
 _SYS_PY = "/usr/bin/python3"
 
 
+@pytest.mark.credential_free_process
 class TestRestrictedLandlockOnlyScratch(unittest.TestCase):
     def setUp(self):
         if not _landlock_ok():

@@ -20,6 +20,7 @@ pytestmark = _pytest.mark.skipif(
 
 
 import unittest
+from tempfile import TemporaryDirectory
 
 from core.sandbox import check_net_available
 from core.sandbox import run as sandbox_run
@@ -32,6 +33,7 @@ class TestCallerEnvNotMutated(unittest.TestCase):
             self.skipTest("User namespaces not available")
 
     def test_run_does_not_mutate_caller_env(self):
+        d = self.enterContext(TemporaryDirectory())
         caller_env = {"LC_ALL": "C"}
         snapshot = dict(caller_env)
         r = sandbox_run(
@@ -39,7 +41,7 @@ class TestCallerEnvNotMutated(unittest.TestCase):
             env=caller_env,
             env_caller_filtered=True,
             capture_output=True,
-            timeout=60,
+            timeout=60, target=d, output=d, restrict_reads=True,
         )
         self.assertEqual(r.returncode, 0)
         self.assertNotIn(

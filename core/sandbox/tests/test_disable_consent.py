@@ -387,6 +387,7 @@ class TestGateInProcess:
     def test_nonce_lane_accepts_in_process(self, no_sandbox_consent):
         assert dc.resolve_disable_consent() == "nonce"
 
+    @pytest.mark.credential_free_process
     def test_disabled_run_stamps_consent_in_sandbox_info(
             self, no_sandbox_consent):
         """An accepted disable is attributable on the run result:

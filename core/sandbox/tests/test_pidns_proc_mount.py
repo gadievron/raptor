@@ -362,6 +362,7 @@ class TestNoWarningWhenRemountWorksE2E(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    @pytest.mark.credential_free_process
     def test_spawn_stderr_carries_no_proc_mount_warning(self):
         from core.sandbox._spawn import run_sandboxed
         r = run_sandboxed(

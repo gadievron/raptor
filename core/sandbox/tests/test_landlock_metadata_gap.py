@@ -37,6 +37,7 @@ def _landlock_ok():
     return check_landlock_available()
 
 
+@pytest.mark.credential_free_process
 class TestTruncateGapStamp(unittest.TestCase):
     """On Landlock ABI 1/2 (pre-6.2 kernels) the
     TRUNCATE right is silently absent from the handled write mask.
@@ -158,6 +159,7 @@ class TestScopingGapWarning(unittest.TestCase):
             ll._make_landlock_preexec([], deny_all_tcp_connect=True)
 
 
+@pytest.mark.credential_free_process
 class TestMetadataGapStamp(unittest.TestCase):
     def setUp(self):
         if not _landlock_ok():

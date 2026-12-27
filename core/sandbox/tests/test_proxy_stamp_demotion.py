@@ -27,6 +27,7 @@ pytestmark = [
 ]
 
 
+@pytest.mark.credential_free_process
 def test_demoted_proxy_run_is_not_stamped_netns(tmp_path, monkeypatch):
     from core.sandbox import _spawn as sp
     from core.sandbox import context as ctx
@@ -82,6 +83,7 @@ def test_demoted_proxy_run_is_not_stamped_netns(tmp_path, monkeypatch):
     assert si.get("degraded_net_deny") is True, si
 
 
+@pytest.mark.credential_free_process
 def test_tier2_construction_lane_contract_no_deny_stamp(
         tmp_path, monkeypatch):
     """NAMED CONTRACT (construction arm): a proxied block-network run

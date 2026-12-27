@@ -70,6 +70,7 @@ class TestPassFdsGate(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "out-of-policy"):
                 run(["/bin/true"], pass_fds=[fd])
 
+    @pytest.mark.credential_free_process
     def test_write_capable_fd_outside_writable_paths_refused(self):
         """Write fds are gated even when reads are unrestricted."""
         fd = self._open_victim(os.O_WRONLY)
@@ -77,6 +78,7 @@ class TestPassFdsGate(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "write-capable"):
                 run(["/bin/true"], pass_fds=[fd])
 
+    @pytest.mark.credential_free_process
     def test_anonymous_memfd_refused(self):
         fd = os.memfd_create("raptor-fdgate-test")
         self.addCleanup(os.close, fd)
@@ -91,6 +93,7 @@ class TestPassFdsGate(unittest.TestCase):
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_socket_refused_even_when_declared(self):
         """A socket with an ADDRESSABLE endpoint stays refused, and
         pass_fds_declared cannot override the refusal. (An own
@@ -114,6 +117,7 @@ class TestPassFdsGate(unittest.TestCase):
                 run(["/bin/true"], pass_fds=[client.fileno()],
                     pass_fds_declared=True)
 
+    @pytest.mark.credential_free_process
     def test_own_socketpair_half_admitted_at_gate(self):
         """The one admissible socket shape — an own anonymous AF_UNIX
         SOCK_STREAM socketpair half — passes the gate end-to-end (no
@@ -126,6 +130,7 @@ class TestPassFdsGate(unittest.TestCase):
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_read_fd_allowed_when_reads_unrestricted(self):
         fd = self._open_victim()
         with self._sandbox() as run:
@@ -152,6 +157,7 @@ class TestPassFdsGate(unittest.TestCase):
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_write_capable_fd_refused_even_when_declared(self):
         """Descriptor write rights ride past Landlock and the mount
         namespace by construction — a declaration must not mint a
@@ -229,16 +235,19 @@ class TestTerminalFdGate(unittest.TestCase):
         kw.setdefault("output", self.out)
         return sandbox(**kw)
 
+    @pytest.mark.credential_free_process
     def test_rdwr_tty_fd_refused_undeclared(self):
         with self._sandbox() as run:
             with self.assertRaisesRegex(TypeError, "terminal"):
                 run(["/bin/true"], pass_fds=[self.slave])
 
+    @pytest.mark.credential_free_process
     def test_rdwr_tty_stdin_refused_undeclared(self):
         with self._sandbox() as run:
             with self.assertRaisesRegex(TypeError, "terminal"):
                 run(["/bin/true"], stdin=self.slave)
 
+    @pytest.mark.credential_free_process
     def test_rdwr_tty_fd_declarable_on_trusted_lane(self):
         """On a trusted (non-untrusted-contract) call the grant stays
         waivable like other out-of-policy capabilities — declared,
@@ -251,6 +260,7 @@ class TestTerminalFdGate(unittest.TestCase):
         self.assertEqual(r.sandbox_info.get("pass_fds_waived"),
                          [self.slave])
 
+    @pytest.mark.credential_free_process
     @requires_userns
     def test_rdwr_tty_fd_refused_on_untrusted_even_declared(self):
         """Under the untrusted contract the child has NO other route
@@ -264,6 +274,7 @@ class TestTerminalFdGate(unittest.TestCase):
                     pass_fds_declared=True,
                     _untrusted_workload=True)
 
+    @pytest.mark.credential_free_process
     def test_write_only_tty_fd_allowed(self):
         """A write-only tty fd is the stdio-plumbing shape — it grants
         no read channel and passes without declaration."""

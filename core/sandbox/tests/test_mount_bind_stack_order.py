@@ -180,6 +180,7 @@ class TestRwOutputUnderRoAncestorBind(unittest.TestCase):
             "— the mask no longer sits on the topmost output bind",
         )
 
+    @pytest.mark.credential_free_process
     def test_descendant_listed_before_ancestor_still_stacks(self):
         """Intra-list ordering must not depend on the caller: the
         descendant readable entry listed BEFORE its ancestor still

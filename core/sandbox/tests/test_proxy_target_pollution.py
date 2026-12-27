@@ -103,7 +103,7 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                      "https://evil.invalid"],
                     target=d, output=d,
                     use_egress_proxy=True, proxy_hosts=["example.com"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=10, restrict_reads=True,
                 )
                 self.assertFalse(
                     jsonl.exists(),
@@ -163,7 +163,7 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                      "https://evil.invalid"],
                     target=tgt, output=out,
                     use_egress_proxy=True, proxy_hosts=["example.com"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=10, restrict_reads=True,
                 )
                 self.assertFalse(
                     tgt_jsonl.exists(),
@@ -205,7 +205,7 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                      "https://evil.invalid"],
                     target=d, output=str(sub),
                     use_egress_proxy=True, proxy_hosts=["example.com"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True, text=True, timeout=10, restrict_reads=True,
                 )
                 self.assertFalse(
                     (sub / "proxy-events.jsonl").exists(),

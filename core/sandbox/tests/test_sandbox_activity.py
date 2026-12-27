@@ -241,6 +241,7 @@ def test_observe_reader_failure_does_not_drop_execution_receipt(tmp_path, monkey
     assert 'observe_receipt_failed:OSError' in report['coverage']['issues']
 
 
+@pytest.mark.credential_free_process
 def test_decode_error_without_completed_posture_cannot_verify_activity(tmp_path):
     from core.sandbox import sandbox
 

@@ -98,6 +98,7 @@ def monkeypatch(runner):
 FLOOD = "import os\nfor _ in range(128):\n os.write(1,b'o'*65536);os.write(2,b'e'*65536)\n"
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("cap", [0, 1, 97, 65536])
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_output_flood_keeps_only_the_requested_prefix_and_finishes(runner, cap, text):
@@ -113,6 +114,7 @@ def test_output_flood_keeps_only_the_requested_prefix_and_finishes(runner, cap, 
     assert not hasattr(runner.records[0][0], "_fileobj2output")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_input_and_output_make_progress_together_under_backpressure(runner, text):
     payload = ("data" * 262144) if text else b"data" * 262144
@@ -123,6 +125,7 @@ def test_input_and_output_make_progress_together_under_backpressure(runner, text
     assert runner.communicators[0].peak <= 194
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("cap", [1, 3, 4, 5])
 def test_text_cap_does_not_turn_a_split_utf8_character_into_a_decode_error(runner, cap):
     result = runner.execute("import os\nos.write(1,'é🦕tail'.encode())", cap=cap, text=True)
@@ -132,6 +135,7 @@ def test_text_cap_does_not_turn_a_split_utf8_character_into_a_decode_error(runne
     assert result.stdout.count("capture truncated") == 1
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("encoding,raw,expected,cap", [
     pytest.param("latin-1", b"\xe9" * 8, "é", 3, id="utf8-result-expands"),
     pytest.param("utf-16", "🦕abc".encode("utf-16"), "🦕", 6, id="utf16-prefix"),
@@ -145,6 +149,7 @@ def test_text_encoding_and_presentation_cap_remain_consistent(runner, encoding, 
         assert result.stdout == expected
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("errors,expected", [("replace", "�"), ("backslashreplace", "\\xff")])
 def test_requested_decode_error_policy_is_applied_to_retained_bytes(runner, errors, expected):
     result = runner.execute("import os\nos.write(1,b'\\xff')", cap=32, text=True,
@@ -152,6 +157,7 @@ def test_requested_decode_error_policy_is_applied_to_retained_bytes(runner, erro
     assert result.stdout == expected
 
 
+@pytest.mark.credential_free_process
 def test_untruncated_invalid_text_still_raises_and_reaps(runner):
     with pytest.raises(UnicodeDecodeError):
         runner.execute("import os\nos.write(1,b'\\xff')", text=True, encoding="utf-8")
@@ -159,11 +165,13 @@ def test_untruncated_invalid_text_still_raises_and_reaps(runner):
     assert all(s.closed for s in runner.streams)
 
 
+@pytest.mark.credential_free_process
 def test_discarded_bytes_are_not_decoded_after_explicit_truncation(runner):
     result = runner.execute("import os\nos.write(1,b'ok'+b'\\xff'*1000)", cap=2, text=True)
     assert result.stdout == "ok\n[sandbox: stdout capture truncated at 2 bytes]\n"
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_under_and_exact_cap_output_has_no_loss_marker(runner, text):
     result = runner.execute("import os\nos.write(1,b'a'*97);os.write(2,b'b'*96)", text=text)
@@ -171,6 +179,7 @@ def test_under_and_exact_cap_output_has_no_loss_marker(runner, text):
     assert result.stderr == ("b" * 96 if text else b"b" * 96)
 
 
+@pytest.mark.credential_free_process
 def test_merged_stderr_is_one_bounded_stream(runner):
     result = runner.execute("import os\nos.write(1,b'o'*1000);os.write(2,b'e'*1000)", cap=1010,
                             capture_output=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -178,6 +187,7 @@ def test_merged_stderr_is_one_bounded_stream(runner):
     assert result.stderr is None
 
 
+@pytest.mark.credential_free_process
 def test_redirected_files_are_neither_read_nor_closed(runner):
     with (runner.out / "redirected").open("wb+") as output:
         result = runner.execute("import os\nos.write(1,b'x'*1000)", cap=1,
@@ -188,18 +198,21 @@ def test_redirected_files_are_neither_read_nor_closed(runner):
         assert output.read() == b"x" * 1000
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_empty_input_delivers_eof(runner, text):
     result = runner.execute("import sys\nassert sys.stdin.buffer.read()==b''", input="" if text else b"", text=text)
     assert result.returncode == 0 and result.stdout == ("" if text else b"")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_early_stdin_close_does_not_break_output_drain(runner, text):
     result = runner.execute("import os\nos.close(0)\nos.write(1,b'done')", input="x" * 1048576 if text else b"x" * 1048576, text=text)
     assert result.returncode == 0 and result.stdout == ("done" if text else b"done")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("cap", [-1, 0, 4])
 def test_zero_and_negative_caps_still_drain_to_completion(runner, cap):
     result = runner.execute("import os\nos.write(1,b'x'*1000)", cap=cap)
@@ -208,6 +221,7 @@ def test_zero_and_negative_caps_still_drain_to_completion(runner, cap):
     assert result.returncode == 0
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("cap,kind", [(float("nan"), ValueError), (float("inf"), OverflowError), ("invalid", ValueError)])
 def test_invalid_capture_limits_refuse_before_creating_a_process(runner, cap, kind):
     with pytest.raises(kind):
@@ -215,6 +229,7 @@ def test_invalid_capture_limits_refuse_before_creating_a_process(runner, cap, ki
     assert runner.records == []
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_uncapped_calls_keep_the_existing_communicate_path(runner, text):
     runner.forbid_communicate = False
@@ -239,12 +254,14 @@ def test_snapshot_metadata_cannot_bypass_the_result_size_bound():
     assert result.stdout == b"x\n[sandbox: stdout capture truncated at 1 bytes]\n"
 
 
+@pytest.mark.credential_free_process
 def test_payload_that_looks_like_a_marker_is_still_treated_as_payload(runner):
     payload = b"\n[sandbox: stdout capture truncated at 1 bytes]\n"
     result = runner.execute(f"import os\nos.write(1,{payload!r})", cap=1)
     assert result.stdout == payload[:1] + payload
 
 
+@pytest.mark.credential_free_process
 def test_clipped_capture_records_out_of_band_truncation_flags(runner):
     """The transport fact "this stream was clipped" travels on the
     result, not in the data: trusted consumers read the flag, never the
@@ -253,6 +270,7 @@ def test_clipped_capture_records_out_of_band_truncation_flags(runner):
     assert capture.capture_truncated(result) == (True, True)
 
 
+@pytest.mark.credential_free_process
 def test_unclipped_forged_marker_leaves_truncation_flags_unset(runner):
     """A target printing the exact marker shape as its own FINAL output
     keeps its stream verbatim (display parity) and does NOT read as a
@@ -315,6 +333,7 @@ def test_marker_shaped_value_within_the_clamp_bound_sets_no_flag():
     assert capture.capture_truncated(result) == (False, False)
 
 
+@pytest.mark.credential_free_process
 @requires_landlock
 @pytest.mark.parametrize("cap,text", [(0, False), (97, False), (3, True)])
 def test_real_landlock_fallback_uses_the_bounded_owner(runner, monkeypatch, cap, text):
@@ -327,6 +346,7 @@ def test_real_landlock_fallback_uses_the_bounded_owner(runner, monkeypatch, cap,
     assert runner.communicators[0].peak <= 2 * cap
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("kind", [RuntimeError, KeyboardInterrupt, OSError])
 def test_failure_after_read_keeps_the_same_bounded_owner_during_cleanup(runner, monkeypatch, kind):
     primary = kind("owned capture interruption")
@@ -349,6 +369,7 @@ def test_failure_after_read_keeps_the_same_bounded_owner_during_cleanup(runner, 
     assert all(stream.closed for stream in runner.streams)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 @pytest.mark.parametrize("native", [False, pytest.param(True, marks=requires_landlock)],
                          ids=["plain", "landlock"])
@@ -387,6 +408,7 @@ def test_real_timeout_keeps_bounded_raw_snapshots_and_reaps(runner, monkeypatch,
     assert runner.communicators[0].peak <= 194
 
 
+@pytest.mark.credential_free_process
 def test_oversized_descriptor_capture_uses_poll_and_closes_its_owned_copy(runner):
     original_limits = resource.getrlimit(resource.RLIMIT_NOFILE)
     try:
@@ -416,6 +438,7 @@ def test_oversized_descriptor_capture_uses_poll_and_closes_its_owned_copy(runner
         resource.setrlimit(resource.RLIMIT_NOFILE, original_limits)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_nonzero_check_failure_contains_the_bounded_output(runner, text):
     with pytest.raises(subprocess.CalledProcessError) as raised:
@@ -426,6 +449,7 @@ def test_nonzero_check_failure_contains_the_bounded_output(runner, text):
     assert runner.records[0][0].returncode == 7
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("text", [False, True], ids=["bytes", "text"])
 def test_invalid_input_type_still_finishes_the_started_process(runner, text):
     with pytest.raises(AttributeError if text else TypeError):
@@ -435,11 +459,13 @@ def test_invalid_input_type_still_finishes_the_started_process(runner, text):
     assert runner.unbounded_calls == 0
 
 
+@pytest.mark.credential_free_process
 def test_large_integral_limit_does_not_format_an_unused_loss_marker(runner):
     result = runner.execute("import os\nos.write(1,b'small')", cap=10 ** 5000)
     assert result.stdout == b"small" and result.returncode == 0
 
 
+@pytest.mark.credential_free_process
 @requires_landlock
 def test_native_runtime_grants_keep_unrelated_owned_files_unreadable(runner, monkeypatch, tmp_path):
     """Runtime discovery must feed read grants without removing confinement."""

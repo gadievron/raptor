@@ -26,6 +26,7 @@ import tempfile
 import unittest
 
 import pytest
+from core.sandbox import python_runtime_tool_paths
 from core.sandbox.tests.capability import requires_landlock
 
 pytestmark = pytest.mark.skipif(
@@ -77,12 +78,14 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         kw.setdefault("output", self.out)
         return _run_and_dump(**kw)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_no_oldpwd_or_pwd(self):
         env = self._dump()["env"]
         self.assertNotIn("OLDPWD", env)
         self.assertNotIn("PWD", env)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_path_has_no_home_rooted_entries(self):
         env = self._dump()["env"]
@@ -96,6 +99,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
                 f"{comp!r}",
             )
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_declared_tool_path_survives_home_scrub(self):
         """A home-rooted PATH entry under a DECLARED tool_paths dir must
@@ -129,7 +133,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
 
     @requires_landlock
     def test_default_cwd_is_output_dir(self):
-        dump = self._dump()
+        dump = self._dump(restrict_reads=True, tool_paths=python_runtime_tool_paths())
         self.assertEqual(
             os.path.realpath(dump["cwd"]), self.out,
             "sandboxed child with no cwd= must start in the output dir, "
@@ -141,7 +145,8 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="raptor-cwd-") as want:
             # cwd must be visible inside the sandbox: pass it as target.
             from core.sandbox import sandbox
-            with sandbox(output=self.out, target=want) as run:
+            with sandbox(output=self.out, target=want,
+                    restrict_reads=True, tool_paths=python_runtime_tool_paths()) as run:
                 r = run(
                     [sys.executable, "-c", _DUMP],
                     cwd=want, capture_output=True, text=True, timeout=60,
@@ -154,7 +159,8 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
 
     @requires_landlock
     def test_fake_home_neutralises_user_identity(self):
-        env = self._dump(fake_home=True)["env"]
+        env = self._dump(fake_home=True,
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())["env"]
         self.assertEqual(env.get("USER"), "sandbox")
         self.assertEqual(env.get("LOGNAME"), "sandbox")
 
@@ -166,7 +172,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         the system copy."""
         from core.sandbox import SandboxSetupError, sandbox
         venv_bin, sys_bin = self._divergent_pip_dirs()
-        with sandbox(output=self.out) as run:
+        with sandbox(output=self.out, restrict_reads=True) as run:
             with pytest.raises(SandboxSetupError) as exc:
                 run(["pip", "--version"],
                     capture_output=True, text=True, timeout=60)
@@ -181,12 +187,13 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         — proven by its marker, not just a zero exit."""
         from core.sandbox import sandbox
         venv_bin, _sys_bin = self._divergent_pip_dirs()
-        with sandbox(output=self.out, tool_paths=[venv_bin]) as run:
+        with sandbox(output=self.out, tool_paths=[venv_bin], restrict_reads=True) as run:
             r = run(["pip", "--version"],
                     capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
         assert "venv-pip-marker" in r.stdout
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_gate_opt_out_runs_the_child_resolution(self):
         """allow_path_divergence=True is the explicit intent statement:
@@ -204,7 +211,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         """Absolute-path invocations never consult PATH — no gate."""
         from core.sandbox import sandbox
         venv_bin, sys_bin = self._divergent_pip_dirs()
-        with sandbox(output=self.out) as run:
+        with sandbox(output=self.out, restrict_reads=True) as run:
             r = run([os.path.join(sys_bin, "pip"), "--version"],
                     capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
@@ -215,7 +222,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         """A bare name resolving identically on both sides passes."""
         from core.sandbox import sandbox
         _venv_bin, sys_bin = self._divergent_pip_dirs()
-        with sandbox(output=self.out) as run:
+        with sandbox(output=self.out, restrict_reads=True) as run:
             r = run(["sametool"],
                     capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
@@ -266,6 +273,7 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
         self.addCleanup(os.environ.__setitem__, "PATH", old_path)
         return venv_bin, sys_bin
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_caller_env_still_verbatim(self):
         """Caller-supplied env= is documented pass-through — the scrub

@@ -169,6 +169,7 @@ def test_ported_lane_fresh_procfs_is_fail_closed(
     assert captured["skip_mount_ns"] is True
 
 
+@pytest.mark.credential_free_process
 def test_ported_lane_forces_fresh_procfs_at_the_backend(
         tmp_path, monkeypatch):
     """Default-tier twin of the live fail-closed probe: the ported
@@ -219,6 +220,7 @@ def test_ported_tier_collapses_without_seccomp(tmp_path, monkeypatch):
                            output=str(tmp_path), timeout=60)
 
 
+@pytest.mark.credential_free_process
 def test_ported_tier_collapses_without_fresh_procfs_probe(
         tmp_path, monkeypatch):
     """Host refuses the pid-ns procfs remount → the ported lane cannot
@@ -238,6 +240,7 @@ def test_ported_tier_collapses_without_fresh_procfs_probe(
     assert excinfo.value.achievable is ContainmentTier.BARE
 
 
+@pytest.mark.credential_free_process
 def test_unwaived_untrusted_refuses_on_landlock_less_shape(
         tmp_path, monkeypatch):
     """No consent → no mode: the same host shape refuses unconsented
@@ -356,6 +359,7 @@ def _trusted_block_network_demotion(monkeypatch, tmp_path, *, abi):
     return _ctx
 
 
+@pytest.mark.credential_free_process
 def test_demoted_block_network_gets_percall_tcp_deny(
         tmp_path, monkeypatch, caplog):
     """Continuity for the deleted lane's netns: a trusted
@@ -394,6 +398,7 @@ def test_demoted_block_network_gets_percall_tcp_deny(
     _preexec_mod  # imported for parity with siblings
 
 
+@pytest.mark.credential_free_process
 def test_demoted_block_network_refuses_without_abi4(
         tmp_path, monkeypatch):
     """Same demotion on an ABI<4 kernel with no waiver: no layer can
@@ -411,6 +416,7 @@ def test_demoted_block_network_refuses_without_abi4(
     assert "RAPTOR_ALLOW_DEGRADED_UNTRUSTED" in msg
 
 
+@pytest.mark.credential_free_process
 def test_demoted_block_network_percall_optout_still_runs(
         tmp_path, monkeypatch):
     """degraded_net_deny=False is the caller's documented per-call
@@ -424,6 +430,7 @@ def test_demoted_block_network_percall_optout_still_runs(
     assert r.sandbox_info["containment_tier"] == "landlock"
 
 
+@pytest.mark.credential_free_process
 def test_unenforced_reads_posture_is_stamped_honestly(
         tmp_path, monkeypatch):
     """Stubbed twin of the live posture assertions (runs on every

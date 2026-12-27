@@ -144,7 +144,7 @@ class TestLiveMountSizes:
         r = run([self._PY, "-c", _STATVFS_PROG],
                 target=str(tmp_path), output=str(tmp_path),
                 block_network=True, capture_output=True, text=True,
-                timeout=120)
+                timeout=120, restrict_reads=True)
         if not r.sandbox_info.get("mount_ns_active"):
             pytest.skip("mount namespace did not engage on this host")
         assert r.returncode == 0, r.stderr[-500:] if r.stderr else r

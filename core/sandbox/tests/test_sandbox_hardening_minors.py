@@ -70,6 +70,7 @@ _NS_PROBE = textwrap.dedent("""
 )
 @requires_landlock
 class TestPlainLaneNsCreationDenied:
+    @pytest.mark.credential_free_process
     def test_plain_subprocess_lane_denies_unshare(self):
         from core.sandbox import run
 
@@ -84,6 +85,7 @@ class TestPlainLaneNsCreationDenied:
         assert "NS-DENIED errno=1" in r.stdout, r.stdout + r.stderr
         assert "FORK OK" in r.stdout, r.stdout + r.stderr
 
+    @pytest.mark.credential_free_process
     def test_unshare_cli_lane_still_bootstraps(self):
         # No-overblocking direction: a lane whose own bootstrap must
         # unshare keeps working (the ns-blocking variant is never
@@ -108,6 +110,7 @@ class TestFreshSysfsHidesHostNics:
                    output=str(output), capture_output=True, text=True,
                    timeout=60, **kwargs)
 
+    @pytest.mark.credential_free_process
     def test_netns_isolated_run_shows_only_ns_local_devices(
             self, tmp_path):
         host_nics = set(os.listdir("/sys/class/net"))
@@ -136,11 +139,12 @@ class TestFreshSysfsHidesHostNics:
             assert os.path.isdir("/sys/kernel"), "no /sys/kernel"
             print("SYSFS OK")
         """)
-        r = self._run(tmp_path, child, block_network=True)
+        r = self._run(tmp_path, child, block_network=True, restrict_reads=True)
         if not r.sandbox_info.get("mount_ns_active"):
             pytest.skip("mount-ns lane not taken on this host")
         assert "SYSFS OK" in r.stdout, r.stdout + r.stderr
 
+    @pytest.mark.credential_free_process
     def test_shared_netns_run_keeps_host_sysfs(self, tmp_path):
         # Boundary pin: without a fresh netns the kernel refuses a
         # fresh sysfs, so the host rbind (and its device visibility)

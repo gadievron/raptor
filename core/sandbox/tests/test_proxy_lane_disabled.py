@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.mark.credential_free_process
 def test_disabled_run_does_not_subscribe_to_a_unix_lane(
         tmp_path, monkeypatch):
     from core.sandbox import context, state

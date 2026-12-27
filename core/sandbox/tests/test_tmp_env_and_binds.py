@@ -83,6 +83,7 @@ class TestReadableFileBindUnderTmp:
 @pytest.mark.linux_native
 class TestInheritedTmpdirUnderTmp:
 
+    @pytest.mark.credential_free_process
     def test_custom_tmpdir_usable_inside_sandbox(self, tmp_path,
                                                  monkeypatch):
         _require_namespaces()

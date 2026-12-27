@@ -140,6 +140,7 @@ def test_network_only_profile_warns_about_discards(
     assert "restrict_reads" in text
 
 
+@pytest.mark.credential_free_process
 @requires_landlock
 def test_disabled_run_is_actually_unrestricted(tmp_path):
     """Live enforcement probe: pre-fix, disabled + writable_paths +

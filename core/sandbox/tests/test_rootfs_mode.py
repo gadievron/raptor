@@ -274,6 +274,7 @@ class TestRootfsFailClosedContract(unittest.TestCase):
             with sandbox(rootfs=self.tmp.name, profile="none"):
                 pass
 
+    @_pytest.mark.credential_free_process
     def test_inner_run_rejects_rootfs_kwarg(self):
         """rootfs is context-level configuration; a per-call value
         would silently no-op, so run() must reject it like the other
@@ -283,6 +284,7 @@ class TestRootfsFailClosedContract(unittest.TestCase):
             with self.assertRaises(TypeError):
                 run(["true"], rootfs=self.tmp.name)
 
+    @_pytest.mark.credential_free_process
     def test_run_sandboxed_rejects_skip_mount_ns(self):
         """The spawn seam itself refuses the incoherent combination —
         defence in depth below the context-level gates."""
@@ -300,6 +302,7 @@ class TestRootfsFailClosedContract(unittest.TestCase):
                 env=None, cwd=None, timeout=5,
             )
 
+    @_pytest.mark.credential_free_process
     def test_run_sandboxed_rejects_missing_rootfs_dir(self):
         from core.sandbox._spawn import run_sandboxed
         with self.assertRaises(ValueError):
@@ -417,6 +420,7 @@ class TestRootfsPivotE2E(_RootfsE2EBase):
             timeout=60, **kw,
         )
 
+    @_pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     # Exercises mount-delivered capability; hosts with userns but no mount capability degrade by design -> named SKIP. Class siblings that validate arguments or parse files stay ungated: they run on any host.
@@ -444,6 +448,7 @@ class TestRootfsPivotE2E(_RootfsE2EBase):
                         "image write did not land in the rootfs dir")
         self.assertEqual(host_side.read_text(), "W\n")
 
+    @_pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     # Exercises mount-delivered capability; hosts with userns but no mount capability degrade by design -> named SKIP. Class siblings that validate arguments or parse files stay ungated: they run on any host.
@@ -485,6 +490,7 @@ class TestRootfsPivotE2E(_RootfsE2EBase):
         with self.assertRaises(SandboxSetupError):
             self._run(["/bin/sh", "-c", "true"])
 
+    @_pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     # Exercises mount-delivered capability; hosts with userns but no mount capability degrade by design -> named SKIP. Class siblings that validate arguments or parse files stay ungated: they run on any host.
@@ -526,6 +532,7 @@ class TestRootfsHostDeviceContainment(_RootfsE2EBase):
             self.skipTest("Landlock unavailable — the write-grant "
                           "narrowing under test cannot engage")
 
+    @_pytest.mark.credential_free_process
     def test_operator_pty_not_writable(self):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
@@ -538,6 +545,7 @@ class TestRootfsHostDeviceContainment(_RootfsE2EBase):
             f"{pty_path}: {r.stdout!r}"
         ))
 
+    @_pytest.mark.credential_free_process
     def test_dev_null_still_writable(self):
         r = self._run(["/bin/init", "wr", "/dev/null"])
         self.assertEqual(r.returncode, 0, r.stderr[-300:])
@@ -546,6 +554,7 @@ class TestRootfsHostDeviceContainment(_RootfsE2EBase):
             f"device rule: {r.stdout!r} {r.stderr!r}"
         ))
 
+    @_pytest.mark.credential_free_process
     def test_image_tree_still_writable(self):
         r = self._run(["/bin/init", "wr", "/var/g2probe"])
         self.assertEqual(r.returncode, 0, r.stderr[-300:])
@@ -564,6 +573,7 @@ class TestRootfsEtcOverlayReadOnly(_RootfsE2EBase):
     writable overlay bind would be a write-through hole onto the LIVE
     host source file — the bind must be remounted read-only."""
 
+    @_pytest.mark.credential_free_process
     def test_overlay_write_refused_and_host_source_intact(self):
         overlay_source = os.path.join(self.tmp.name, "overlay-src.conf")
         sentinel = "RAPTOR-OVERLAY-RO-SENTINEL\n"
@@ -625,6 +635,7 @@ class TestRootfsGate5LoadBearing(unittest.TestCase):
     gate; this test pins the first so a future tier change cannot
     silently remove it."""
 
+    @_pytest.mark.credential_free_process
     def test_spawn_setup_failure_raises_not_degrades(self):
         if not _mount_ns_usable():
             self.skipTest(

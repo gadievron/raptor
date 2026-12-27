@@ -20,6 +20,7 @@ import unittest
 from unittest.mock import patch
 
 import pytest
+from core.sandbox import python_runtime_tool_paths
 from core.sandbox.tests.capability import requires_landlock
 
 pytestmark = pytest.mark.skipif(
@@ -53,7 +54,8 @@ class TestNofileDefault(unittest.TestCase):
         self.out = self._out.name
 
     def test_child_nofile_soft_limit_capped(self):
-        limits = _child_limits(output=self.out)
+        limits = _child_limits(output=self.out,
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())
         soft, _hard = limits["nofile"]
         host_hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
         from core.sandbox.preexec import _DEFAULT_LIMITS
@@ -83,7 +85,8 @@ class TestNofileDefault(unittest.TestCase):
             "    pass\n"
             "print('OPENED', n)\n"
         )
-        with sandbox(output=self.out) as run:
+        with sandbox(output=self.out,
+                restrict_reads=True, tool_paths=python_runtime_tool_paths()) as run:
             r = run([sys.executable, "-c", prog],
                     capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -93,7 +96,8 @@ class TestNofileDefault(unittest.TestCase):
                         f"not run away (opened {opened})")
 
     def test_operator_override_wins(self):
-        limits = _child_limits(output=self.out, limits={"nofile": 8192})
+        limits = _child_limits(output=self.out, limits={"nofile": 8192},
+                restrict_reads=True, tool_paths=python_runtime_tool_paths())
         soft, _hard = limits["nofile"]
         host_hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
         want = 8192 if host_hard == resource.RLIM_INFINITY else min(
@@ -117,6 +121,7 @@ class TestHostNprocCapOnNoNamespacePath(unittest.TestCase):
                    return_value=False):
             return _child_limits(output=self.out, block_network=False)
 
+    @pytest.mark.credential_free_process
     def test_nproc_finite_on_ll_only_path(self):
         limits = self._ll_only_limits()
         soft, _hard = limits["nproc"]

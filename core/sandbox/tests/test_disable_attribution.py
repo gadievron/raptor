@@ -271,6 +271,7 @@ class TestWiring:
         finally:
             summary_mod.set_active_run_dir(None)
 
+    @pytest.mark.credential_free_process
     def test_disabled_call_with_audit_run_dir_records(
             self, tmp_path, no_sandbox_consent):
         """Per-call anchor: audit_run_dir survives the 'none'

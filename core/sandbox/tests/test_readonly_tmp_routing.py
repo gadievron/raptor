@@ -12,6 +12,7 @@ from core.sandbox import sandbox
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux sandbox temporary routing')
 
 
+@pytest.mark.credential_free_process
 def test_bare_call_keeps_explicit_branded_tmp_without_filesystem_confinement(tmp_path, monkeypatch):
     chosen = tmp_path / 'raptor-operator-temp'
     chosen.mkdir()
@@ -24,6 +25,7 @@ def test_bare_call_keeps_explicit_branded_tmp_without_filesystem_confinement(tmp
     assert result.stdout.strip() == str(chosen)
 
 
+@pytest.mark.credential_free_process
 def test_mountless_call_uses_writable_private_tmp_under_readonly_outer_tmp(tmp_path, monkeypatch):
     from core.sandbox.landlock import check_landlock_available
     if not check_landlock_available():

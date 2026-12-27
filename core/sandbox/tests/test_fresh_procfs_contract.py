@@ -1214,6 +1214,7 @@ def test_environmental_no_sandbox_trusted_flow_unchanged(
     assert sentinel.exists(), "trusted degraded child did not run"
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
 def test_operator_disabled_sandbox_ignores_contract_flag(
         tmp_path, monkeypatch):

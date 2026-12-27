@@ -365,7 +365,7 @@ class TestLinuxContextWiring:
         out.mkdir()
         r = sandbox_run(["/usr/bin/true"], target=str(out),
                         output=str(out), block_network=True,
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30, restrict_reads=True)
         posture = summary_mod.get_run_posture(out)
         assert posture is not None, (
             "Linux run() must record the telemetry-key posture")

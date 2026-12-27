@@ -223,6 +223,7 @@ class TestLandlockOnlyObserveLatency:
     8s ceiling leaves a wide margin for loaded CI while still failing
     decisively if per-event tick latency ever comes back."""
 
+    @pytest.mark.credential_free_process
     def test_observe_true_completes_fast(self, tmp_path):
         ok, reason = _live_prereqs()
         if not ok:

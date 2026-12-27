@@ -178,6 +178,7 @@ def test_initial_context_preserves_resolved_udp_intent(tmp_path, block_network):
     assert all(call["seccomp_block_udp"] is block_network for call in calls)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("block_network", [False, True])
 def test_audit_context_forwards_resolved_udp_intent_before_dispatch(
         tmp_path, block_network):
@@ -232,6 +233,7 @@ def test_audit_context_forwards_resolved_udp_intent_before_dispatch(
     assert captured[0]["deny_all_tcp_connect"] is block_network
 
 
+@pytest.mark.credential_free_process
 def test_runtime_namespace_demotion_rebuilds_udp_denial_before_dispatch(tmp_path):
     import builtins
     from contextlib import contextmanager

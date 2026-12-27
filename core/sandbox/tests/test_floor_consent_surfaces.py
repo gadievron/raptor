@@ -536,7 +536,7 @@ class TestRunLevelConsent:
                          output=str(tmp_path), timeout=60,
                          require_fresh_procfs=(
                              _ctx.untrusted_fresh_procfs_required()),
-                         _untrusted_workload=True)
+                         _untrusted_workload=True, restrict_reads=True)
         assert "--sandbox none" in (str(excinfo.value)
                                     + (excinfo.value.instructions or ""))
         assert spawn_calls == []
@@ -601,6 +601,7 @@ class TestConsentIsExactlyTheTier:
             require_fresh_procfs=_ctx.untrusted_fresh_procfs_required(),
             _untrusted_workload=True)
 
+    @pytest.mark.credential_free_process
     @pytest.mark.parametrize("surface", ["flag", "project"])
     def test_landlock_consent_admits_the_plain_lane(self, tmp_path,
                                                     surface):
@@ -615,6 +616,7 @@ class TestConsentIsExactlyTheTier:
         assert (_tiers.label_tier(r.sandbox_info["containment_tier"])
                 >= ContainmentTier.LANDLOCK_ONLY)
 
+    @pytest.mark.credential_free_process
     @pytest.mark.parametrize("label", ["ns-only", "mountless-ns",
                                        "mount-ns"])
     @pytest.mark.parametrize("surface", ["flag", "project"])
@@ -633,6 +635,7 @@ class TestConsentIsExactlyTheTier:
         assert e.floor is _tiers.label_tier(label)
         assert "--sandbox-floor" in (str(e) + (e.instructions or ""))
 
+    @pytest.mark.credential_free_process
     def test_explicit_raise_beats_the_env_waiver(self, tmp_path,
                                                  monkeypatch):
         """The behavioural core of the precedence contract: with the
@@ -653,6 +656,7 @@ class TestConsentIsExactlyTheTier:
         remedy = excinfo.value.instructions or ""
         assert "--sandbox-floor" in remedy
 
+    @pytest.mark.credential_free_process
     def test_default_refusal_remedy_names_all_three_surfaces(
             self, tmp_path):
         """Mechanical half of the interactive refusal-boundary choice:
@@ -772,7 +776,7 @@ class TestSeccompAxisAtRunFloor:
             require_fresh_procfs=_ctx.untrusted_fresh_procfs_required(),
             capture_output=True, text=True, timeout=60,
         )
-        kwargs.update(overrides)
+        kwargs.update({"restrict_reads": True, **overrides})
         return _ctx.run(["true"], **kwargs)
 
     @pytest.mark.parametrize("shape_overrides", [

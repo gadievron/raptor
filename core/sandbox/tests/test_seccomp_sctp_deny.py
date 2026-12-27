@@ -32,7 +32,7 @@ if __name__ == "__main__":
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
 
-from core.sandbox import check_seccomp_available  # noqa: E402
+from core.sandbox import check_seccomp_available, python_runtime_tool_paths  # noqa: E402
 from core.sandbox.tests.capability import requires_landlock
 
 pytestmark = [
@@ -95,22 +95,23 @@ def _run_probes(**run_kwargs) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=60,
-        **run_kwargs,
+        **run_kwargs, restrict_reads=True, tool_paths=python_runtime_tool_paths(),
     )
 
 
 @requires_landlock
 class TestSctpFamilyDenied:
-    def test_denied_under_default_posture(self):
-        r = _run_probes(block_network=True)
+    def test_denied_under_default_posture(self, tmp_path):
+        r = _run_probes(block_network=True, target=str(tmp_path), output=str(tmp_path))
         assert "CREATED" not in r.stdout, r.stdout + r.stderr
         assert "tcp-control OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
 
-    def test_denied_under_port_pin_posture(self):
+    def test_denied_under_port_pin_posture(self, tmp_path):
         # The attacked posture: block_network=False +
         # allowed_tcp_ports (Landlock port pin / proxy tier 2 shape).
-        r = _run_probes(block_network=False, allowed_tcp_ports=[443])
+        r = _run_probes(block_network=False, allowed_tcp_ports=[443],
+                target=str(tmp_path), output=str(tmp_path))
         assert "CREATED" not in r.stdout, r.stdout + r.stderr
         assert "tcp-control OK" in r.stdout, r.stdout + r.stderr
         assert r.returncode == 0, r.stdout + r.stderr
@@ -137,5 +138,6 @@ class TestUnixSeqpacketUnaffected:
             [sys.executable, "-c", child],
             block_network=True,
             capture_output=True, text=True, timeout=60,
+            target=str(tmp_path), output=str(tmp_path), restrict_reads=True, tool_paths=python_runtime_tool_paths(),
         )
         assert "SEQPACKET-PAIR OK" in r.stdout, r.stdout + r.stderr

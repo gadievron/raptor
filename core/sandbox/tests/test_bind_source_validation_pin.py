@@ -581,6 +581,7 @@ class TestPerProcessProcfsE2E(unittest.TestCase):
         for d in (self.tgt, self.out):
             d.mkdir()
 
+    @pytest.mark.credential_free_process
     @requires_userns
     def test_proc_self_readable_path_spawn_succeeds(self) -> None:
         from core.sandbox._spawn import run_sandboxed
@@ -617,6 +618,7 @@ class TestPerProcessProcfsE2E(unittest.TestCase):
         self.assertTrue((r.stdout or "").strip(),
                         "/proc/self/cgroup unreadable inside the sandbox")
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     def test_proc_self_maps_readable_without_per_entry_grant(self) -> None:

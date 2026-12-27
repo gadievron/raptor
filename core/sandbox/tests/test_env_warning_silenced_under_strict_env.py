@@ -65,6 +65,7 @@ def _run_envcheck(strict_env: bool, env_caller_filtered: bool = False):
     return captured
 
 
+@_pytest.mark.credential_free_process
 class TestEnvWarningSilencedUnderStrictEnv:
     """The ``strict_env=True`` documented-mitigation must silence
     the env-supplied warning. Pre-fix the warning fired regardless."""
@@ -121,6 +122,7 @@ class TestEnvWarningSilencedUnderStrictEnv:
         assert env_warning_count >= 1
 
 
+@_pytest.mark.credential_free_process
 @_pytest.mark.parametrize("extra_env,expected_level", [
     ({}, "debug"),
     ({"LD_PRELOAD": "/caller-controlled-library.so"}, "info"),

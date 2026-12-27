@@ -320,12 +320,12 @@ class TestProfileDebugDoesNotBreakPtrace(_ConsumerE2EBase):
             " sys.exit(0 if r == 0 else 1)"
         )
         result = sandbox_run(
-            ["python3", "-c", py_script],
+            ["/usr/bin/python3", "-c", py_script],
             profile="debug",
             target=self.tmp.name, output=self.tmp.name,
             allow_path_divergence=True,
             capture_output=True, text=True, timeout=15,
-            sanitise_host_fingerprint=True,
+            sanitise_host_fingerprint=True, restrict_reads=True,
         )
         self.assertEqual(
             result.returncode, 0,

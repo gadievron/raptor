@@ -25,6 +25,7 @@ from core.sandbox import (
 from core.sandbox import (
     run as sandbox_run,
 )
+from core.sandbox.python_paths import python_runtime_tool_paths
 from core.sandbox.tests.capability import (
     requires_landlock,
     requires_mount,
@@ -305,6 +306,7 @@ class TestSandboxContextManager(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("hello", result.stdout)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_env_is_safe(self):
         """Commands get safe env by default (dangerous vars stripped)."""
@@ -316,6 +318,7 @@ class TestSandboxContextManager(unittest.TestCase):
         finally:
             os.environ.pop("BASH_ENV", None)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_glibc_loader_vars_stripped(self):
         """glibc loader/data-module vars must be stripped — GCONV_PATH etc.
@@ -381,12 +384,14 @@ class TestSandboxContextManager(unittest.TestCase):
                 else:
                     os.environ[k] = v
 
+    @pytest.mark.credential_free_process
     def test_disabled_flag(self):
         """disabled=True skips namespace, still applies env + limits."""
         with sandbox(disabled=True) as run:
             result = run(["echo", "test"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_custom_env_preserved(self):
         """Caller-provided env is respected, not overwritten."""
@@ -452,30 +457,35 @@ class TestSandboxNetworkIsolation(unittest.TestCase):
 
     def test_network_blocked(self):
         """With network=False, outbound connections fail."""
-        with sandbox(block_network=True) as run:
+        d = self.enterContext(TemporaryDirectory())
+        with sandbox(block_network=True, target=d, output=d, restrict_reads=True) as run:
             # Try to connect — should fail with network error
             result = run(
-                ["python3", "-c",
-                 "import urllib.request; urllib.request.urlopen('http://1.1.1.1', timeout=2)"],
+                ["/usr/bin/python3", "-c",
+                 "print('started', flush=True); import urllib.request; urllib.request.urlopen('http://1.1.1.1', timeout=2)"],
                 allow_path_divergence=True,
                 capture_output=True, text=True, timeout=10,
             )
+        self.assertIn("started", result.stdout, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
     def test_localhost_blocked(self):
         """With network=False, even localhost is unreachable."""
-        with sandbox(block_network=True) as run:
+        d = self.enterContext(TemporaryDirectory())
+        with sandbox(block_network=True, target=d, output=d, restrict_reads=True) as run:
             result = run(
-                ["python3", "-c",
-                 "import socket; s=socket.socket(); s.settimeout(1); s.connect(('127.0.0.1', 1))"],
+                ["/usr/bin/python3", "-c",
+                 "print('started', flush=True); import socket; s=socket.socket(); s.settimeout(1); s.connect(('127.0.0.1', 1))"],
                 allow_path_divergence=True,
                 capture_output=True, text=True, timeout=5,
             )
+        self.assertIn("started", result.stdout, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
     def test_command_still_works(self):
         """Basic commands work inside network sandbox."""
-        with sandbox(block_network=True) as run:
+        d = self.enterContext(TemporaryDirectory())
+        with sandbox(block_network=True, target=d, output=d, restrict_reads=True) as run:
             try:
                 result = run(["echo", "sandboxed"], capture_output=True, text=True)
             except OSError:
@@ -491,12 +501,16 @@ class TestSandboxRun(unittest.TestCase):
 
     @requires_landlock
     def test_basic(self):
+        d = self.enterContext(TemporaryDirectory())
         try:
-            result = sandbox_run(["echo", "test"], capture_output=True, text=True)
+            result = sandbox_run(["echo", "test"], capture_output=True, text=True,
+                    target=d, output=d, restrict_reads=True)
         except OSError:
-            result = sandbox_run(["echo", "test"], capture_output=True, text=True)
+            result = sandbox_run(["echo", "test"], capture_output=True, text=True,
+                    target=d, output=d, restrict_reads=True)
         if result.returncode in (137, -9):
-            result = sandbox_run(["echo", "test"], capture_output=True, text=True)
+            result = sandbox_run(["echo", "test"], capture_output=True, text=True,
+                    target=d, output=d, restrict_reads=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn("test", result.stdout)
 
@@ -509,6 +523,7 @@ class TestSandboxRun(unittest.TestCase):
 class TestSandboxProfiles(unittest.TestCase):
     """Test named sandbox profiles."""
 
+    @pytest.mark.credential_free_process
     def test_profile_none(self):
         """Profile 'none' runs without isolation."""
         with sandbox(profile="none") as run:
@@ -516,6 +531,7 @@ class TestSandboxProfiles(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("unsandboxed", result.stdout)
 
+    @pytest.mark.credential_free_process
     def test_profile_network_only(self):
         """Profile 'network-only' blocks network but not filesystem."""
         if not check_sandbox_available():
@@ -532,9 +548,10 @@ class TestSandboxProfiles(unittest.TestCase):
 
     def test_profile_full(self):
         """Profile 'full' applies all available isolation."""
+        d = self.enterContext(TemporaryDirectory())
         if not check_sandbox_available():
             self.skipTest("User namespaces not available")
-        with sandbox(profile="full") as run:
+        with sandbox(profile="full", target=d, output=d, restrict_reads=True) as run:
             try:
                 result = run(["echo", "full"], capture_output=True, text=True)
             except OSError:
@@ -544,6 +561,7 @@ class TestSandboxProfiles(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("full", result.stdout)
 
+    @pytest.mark.credential_free_process
     def test_disabled_overrides_profile(self):
         """disabled=True overrides any profile to 'none'."""
         with sandbox(profile="full", disabled=True) as run:
@@ -553,6 +571,7 @@ class TestSandboxProfiles(unittest.TestCase):
                 result = run(["echo", "disabled"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_convenience_run_with_profile(self):
         try:
@@ -579,7 +598,8 @@ class TestSandboxMountIsolation(unittest.TestCase):
         """Files in target are readable via /target inside sandbox."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
             (Path(target) / "test.txt").write_text("hello from target")
-            with sandbox(block_network=True, target=target, output=output) as run:
+            with sandbox(block_network=True, target=target, output=output,
+                    restrict_reads=True) as run:
                 result = run(
                     ["cat", "/target/test.txt"],
                     capture_output=True, text=True, timeout=5,
@@ -592,7 +612,8 @@ class TestSandboxMountIsolation(unittest.TestCase):
     def test_output_writable(self):
         """Output directory is writable inside sandbox."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
-            with sandbox(block_network=True, target=target, output=output) as run:
+            with sandbox(block_network=True, target=target, output=output,
+                    restrict_reads=True) as run:
                 result = run(
                     ["sh", "-c", "echo result > /output/test.txt"],
                     capture_output=True, text=True, timeout=5,
@@ -652,7 +673,7 @@ class TestLandlockEnforcement(unittest.TestCase):
     def test_write_to_tmp_allowed(self):
         """Writes to /tmp succeed."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
-            with sandbox(target=target, output=output) as run:
+            with sandbox(target=target, output=output, restrict_reads=True) as run:
                 result = run(
                     ["sh", "-c", "echo allowed > /tmp/sandbox_test_write && cat /tmp/sandbox_test_write"],
                     capture_output=True, text=True, timeout=5,
@@ -663,7 +684,8 @@ class TestLandlockEnforcement(unittest.TestCase):
     def test_write_outside_blocked(self):
         """A host-writable file outside the run's grants remains unchanged."""
         with TemporaryDirectory() as target, TemporaryDirectory() as output:
-            self._assert_outside_write_blocked(target=target, output=output)
+            self._assert_outside_write_blocked(target=target, output=output,
+                    restrict_reads=True, tool_paths=python_runtime_tool_paths())
 
     def test_relative_output_path_does_not_break_landlock(self):
         """Regression: a relative output= (e.g. 'out/scan_xxx') used to
@@ -714,8 +736,10 @@ class TestLandlockEnforcement(unittest.TestCase):
     def test_output_alone_engages_landlock(self):
         """Output-only filesystem policy denies an ungranted owned inode."""
         with TemporaryDirectory() as output:
-            self._assert_outside_write_blocked(output=output)
+            self._assert_outside_write_blocked(output=output,
+                    restrict_reads=True, tool_paths=python_runtime_tool_paths())
 
+    @pytest.mark.credential_free_process
     def test_allowed_ports_alone_engages_landlock(self):
         """A TCP-port policy also engages filesystem enforcement."""
         self._assert_outside_write_blocked(allowed_tcp_ports=[443])
@@ -790,14 +814,16 @@ class TestSeccompBlocklist(unittest.TestCase):
 
     def _run_probe(self, profile: str, code: str,
                    force_preexec_tier: bool = False,
+                   **sandbox_kwargs,
                    ) -> subprocess.CompletedProcess:
         run_kwargs = dict(
             profile=profile,
             capture_output=True, text=True, timeout=15,
+            **sandbox_kwargs,
         )
         with TemporaryDirectory() as d:
             if not force_preexec_tier:
-                return sandbox_run(["python3", "-c", code],
+                return sandbox_run(["/usr/bin/python3", "-c", code],
                                    target=d, output=d,
                                    allow_path_divergence=True,
                                    **run_kwargs)
@@ -818,6 +844,7 @@ class TestSeccompBlocklist(unittest.TestCase):
                                    allow_path_divergence=True,
                                    **run_kwargs)
 
+    @pytest.mark.credential_free_process
     def test_af_unix_blocked_in_full(self):
         """AF_UNIX socket creation is blocked on the preexec tier —
         closes the docker.sock escape where no mount-ns masks /run."""
@@ -827,6 +854,7 @@ class TestSeccompBlocklist(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Operation not permitted", r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_af_unix_blocked_in_debug(self):
         """debug profile still blocks AF_UNIX — only ptrace is exempted."""
         r = self._run_probe("debug",
@@ -835,6 +863,7 @@ class TestSeccompBlocklist(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Operation not permitted", r.stderr)
 
+    @pytest.mark.credential_free_process
     def test_af_unix_allowed_in_network_only(self):
         """network-only disables seccomp — callers that need UDS drop to this."""
         if sys.platform == "linux":
@@ -859,7 +888,7 @@ class TestSeccompBlocklist(unittest.TestCase):
             "libc = ctypes.CDLL(None, use_errno=True);"
             "ret = libc.ptrace(0, 0, 0, 0);"
             "sys.exit(0 if ret < 0 and ctypes.get_errno() == 1 else 1)"
-        ))
+        ), restrict_reads=True)
         self.assertEqual(r.returncode, 0, f"ptrace should be blocked: {r.stderr}")
 
     def test_ptrace_allowed_in_debug(self):
@@ -869,7 +898,7 @@ class TestSeccompBlocklist(unittest.TestCase):
             "libc = ctypes.CDLL(None, use_errno=True);"
             "ret = libc.ptrace(0, 0, 0, 0);"
             "sys.exit(0 if ret == 0 else 1)"
-        ))
+        ), restrict_reads=True)
         # PTRACE_TRACEME (op 0) returns 0 on success
         self.assertEqual(r.returncode, 0, f"ptrace should be allowed: {r.stderr}")
 
@@ -1042,6 +1071,7 @@ class TestForkBombBounded(unittest.TestCase):
                       f"fork bomb NOT bounded: {result.stdout!r} / {result.stderr!r}")
         self.assertIn("errno=11", result.stdout)  # EAGAIN
 
+    @pytest.mark.credential_free_process
     def test_nproc_not_applied_in_profile_none(self):
         """profile=none must NOT apply NPROC — would hit host UID's count."""
         # This is a smoke test — verify echo runs without errno=11 from
@@ -1386,6 +1416,7 @@ class TestRunTrustedGuard(unittest.TestCase):
             with self.assertRaises(TypeError, msg=f"run_trusted should reject {bad}"):
                 run_trusted(["true"], **{bad: "x"})
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_run_trusted_accepts_subprocess_kwargs(self):
         from core.sandbox import run_trusted
@@ -1476,9 +1507,11 @@ class TestTopLevelRunMapRoot(unittest.TestCase):
 
     def test_map_root_accepted(self):
         """Previously, run(cmd, map_root=True) crashed via subprocess.run."""
+        d = self.enterContext(TemporaryDirectory())
         from core.sandbox import run
         result = run(["echo", "ok"], map_root=True, block_network=False,
-                     capture_output=True, text=True, timeout=5)
+                     capture_output=True, text=True, timeout=5,
+                     target=d, output=d, restrict_reads=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn("ok", result.stdout)
 
@@ -1807,6 +1840,7 @@ class TestProfileDiscardWarning(unittest.TestCase):
                 sandbox(profile="fulll") as run:  # typo
             run(["true"], capture_output=True, text=True)
 
+    @pytest.mark.credential_free_process
     def test_profile_none_warns_on_target(self):
         with TemporaryDirectory() as d, \
                 self.assertLogs("core.sandbox", level="WARNING") as cm, \
@@ -1814,6 +1848,7 @@ class TestProfileDiscardWarning(unittest.TestCase):
             run(["true"], capture_output=True, text=True)
         self.assertTrue(any("ignores" in m and "target" in m for m in cm.output))
 
+    @pytest.mark.credential_free_process
     def test_disabled_does_not_warn(self):
         # disabled=True is the user's explicit opt-out; no warning.
         if not hasattr(self, "assertNoLogs"):
@@ -2236,6 +2271,7 @@ def test_disable_from_cli_coherent_after_profile_full(no_sandbox_consent):
     assert mod_state._cli_sandbox_disabled
 
 
+@pytest.mark.credential_free_process
 def test_set_cli_profile_overrides_code_profile(no_sandbox_consent):
     """CLI --sandbox takes precedence over caller-passed profile= arg."""
     from core.sandbox import set_cli_profile
@@ -2297,6 +2333,7 @@ class TestLandlockDegradationWarnings(unittest.TestCase):
             run(["true"], capture_output=True, text=True)
         self.assertIn("Landlock is unavailable", cm.exception.reason)
 
+    @pytest.mark.credential_free_process
     @requires_userns
     @requires_landlock
     def test_warns_when_tcp_allowlist_on_abi_lt_4(self):
@@ -2365,6 +2402,7 @@ class TestLandlockDegradationWarnings(unittest.TestCase):
                         sandbox(target=d, output=d) as run:
                     run(["true"], capture_output=True, text=True)
 
+    @pytest.mark.credential_free_process
     @requires_userns
     @requires_landlock
     def test_warns_on_old_landlock_abi_v2(self):
@@ -2385,6 +2423,7 @@ class TestLandlockDegradationWarnings(unittest.TestCase):
         self.assertTrue(any("ABI v2" in m and "REFER" in m for m in cm.output))
         self.assertTrue(any("ABI v3" in m and "TRUNCATE" in m for m in cm.output))
 
+    @pytest.mark.credential_free_process
     @requires_userns
     @requires_landlock
     def test_warns_on_old_landlock_abi_v3_only(self):
@@ -2407,11 +2446,14 @@ class TestLandlockDegradationWarnings(unittest.TestCase):
         """block_network=True + allowed_tcp_ports is a dead combination —
         namespace removes all interfaces before Landlock's allow-rule can
         apply. Warn so the caller catches their misconfiguration."""
+        d = self.enterContext(TemporaryDirectory())
         with self.assertLogs("core.sandbox", level="WARNING") as cm, \
-                sandbox(block_network=True, allowed_tcp_ports=[443]) as run:
+                sandbox(block_network=True, allowed_tcp_ports=[443],
+                        target=d, output=d, restrict_reads=True) as run:
             run(["true"], capture_output=True, text=True)
         self.assertTrue(any("unreachable" in m and "443" in m for m in cm.output))
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_no_warning_on_abi_v4_with_tcp_allowlist(self):
         """On ABI v4+, allowed_tcp_ports is enforceable — no degradation
@@ -2643,10 +2685,12 @@ class TestToolPathsKwarg(unittest.TestCase):
             pass
 
     def test_tool_paths_accepted_by_top_level_run(self):
+        d = self.enterContext(TemporaryDirectory())
         from core.sandbox import run as sandbox_run
         try:
             sandbox_run(["true"], tool_paths=["/opt/foo/bin"],
-                        capture_output=True, text=True, timeout=5)
+                        capture_output=True, text=True, timeout=5,
+                        target=d, output=d, restrict_reads=True)
         except (RuntimeError, OSError, FileNotFoundError):
             pass
 
@@ -2700,10 +2744,11 @@ class TestSandboxKwargsGuard(unittest.TestCase):
     def test_non_sandbox_kwargs_still_pass_the_guard(self):
         """Opposite direction: ordinary subprocess kwargs must not be
         caught by the widened guard."""
+        d = self.enterContext(TemporaryDirectory())
         from core.sandbox import run as sandbox_run
         try:
             r = sandbox_run(["true"], capture_output=True, text=True,
-                            timeout=30)
+                            timeout=30, target=d, output=d, restrict_reads=True)
         except (RuntimeError, OSError, FileNotFoundError):
             return  # host cannot run the child — guard not implicated
         self.assertEqual(r.returncode, 0)

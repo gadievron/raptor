@@ -76,7 +76,7 @@ def _userns_available() -> bool:
     not _userns_available(), reason="user namespaces unavailable",
 )
 def test_exited_child_not_pinned_by_retained_write_ends(
-    retained_write_ends,
+    tmp_path, retained_write_ends,
 ):
     from core.sandbox import run as sandbox_run
     from core.sandbox import _spawn
@@ -85,6 +85,7 @@ def test_exited_child_not_pinned_by_retained_write_ends(
     result = sandbox_run(
         ["echo", "hi"], block_network=True,
         capture_output=True, text=True, timeout=30,
+        target=str(tmp_path), output=str(tmp_path), restrict_reads=True,
     )
     elapsed = time.monotonic() - t0
     assert retained_write_ends, "retention simulation never engaged"
@@ -103,7 +104,7 @@ def test_exited_child_not_pinned_by_retained_write_ends(
 @_pytest.mark.skipif(
     not _userns_available(), reason="user namespaces unavailable",
 )
-def test_exited_child_never_misreported_as_timeout(retained_write_ends):
+def test_exited_child_never_misreported_as_timeout(tmp_path, retained_write_ends):
     # The wrong-verdict direction: a caller timeout longer than the
     # run but shorter than the sibling's retention must NOT surface
     # as TimeoutExpired for a target that exited 0. (Pre-fix the
@@ -113,6 +114,7 @@ def test_exited_child_never_misreported_as_timeout(retained_write_ends):
     result = sandbox_run(
         ["echo", "verdict"], block_network=True,
         capture_output=True, text=True, timeout=8,
+        target=str(tmp_path), output=str(tmp_path), restrict_reads=True,
     )
     assert result.returncode == 0
     assert "verdict" in result.stdout

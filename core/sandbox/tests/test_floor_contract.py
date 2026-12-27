@@ -417,6 +417,7 @@ def _untrusted_preflight(ctx_mod, spawn_mod, monkeypatch, tmp_path):
         pytest.skip("untrusted lane pre-flight did not run cleanly")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_future_below_floor_lane_is_caught_by_the_dispatch_assert(
         tmp_path, monkeypatch):
@@ -538,6 +539,7 @@ def test_mount_and_mountless_lanes_stamp_the_same_posture_surface(
         sorted(set(mi) ^ set(li)))
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_delivered_tier_stamps_follow_the_lane(tmp_path, monkeypatch):
     """containment_tier / containment_floor / floor_source stamp on
@@ -745,6 +747,7 @@ def _simulate_capable_host(monkeypatch):
                         lambda flags: (True, ""))
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
 def test_future_below_floor_lane_caught_on_constrained_hosts(
         tmp_path, monkeypatch):
@@ -775,6 +778,7 @@ def test_future_below_floor_lane_caught_on_constrained_hosts(
     assert not sentinel.exists()
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="linux probe seam")
 @pytest.mark.parametrize("cell", [
     "uns-denied", "mount-denied", "uidmap-missing", "ll-enosys",

@@ -295,6 +295,7 @@ class TestFunctionalMountNs:
         if not info.get("mount_ns_active"):
             pytest.skip("mount-ns lane not taken on this host")
 
+    @pytest.mark.credential_free_process
     @requires_mount
     @pytest.mark.linux_native
     def test_interop_surfaces_absent_under_mocked_wsl(
@@ -333,6 +334,7 @@ class TestFunctionalMountNs:
             pytest.skip("host binfmt_misc is empty; mask assertion "
                         "was vacuous for entries")
 
+    @pytest.mark.credential_free_process
     @requires_mount
     @pytest.mark.linux_native
     def test_symlink_readable_grant_cannot_unmask_binfmt(
@@ -364,6 +366,7 @@ class TestFunctionalMountNs:
         assert "refusing readable bind at masked path" in r.stderr, (
             r.stderr)
 
+    @pytest.mark.credential_free_process
     @requires_mount
     @pytest.mark.linux_native
     def test_binfmt_view_host_real_off_wsl(self, monkeypatch, tmp_path):

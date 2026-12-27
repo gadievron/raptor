@@ -77,6 +77,7 @@ def _kill_survivors(mark: str) -> None:
             pass
 
 
+@pytest.mark.credential_free_process
 @requires_landlock
 class TestLandlockOnlyTeardownSweep(unittest.TestCase):
     def setUp(self):
@@ -339,6 +340,7 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
                 return run([_SYS_PY, "-c", "pass"],
                            capture_output=True, text=True, timeout=30)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_stamp_matches_host_scoping(self):
         """Hermetic across hosts: the stamp must be present exactly
@@ -362,6 +364,7 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
                 r.sandbox_info.get("teardown_sweep_signal_unscoped"),
                 True)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_stamp_present_when_scoping_forced_off(self):
         """Force the ABI<6 view at the preexec seam: the run must
@@ -380,6 +383,7 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
         self.assertNotIn("teardown_sweep_sweeper_unavailable",
                          r.sandbox_info)
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_stamp_present_when_libc_unavailable(self):
         """Force the no-libc view at the preexec seam: _reaper_split
@@ -406,6 +410,7 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
             r.sandbox_info.get("teardown_sweep_mechanism"),
             "env-marker")
 
+    @pytest.mark.credential_free_process
     @requires_landlock
     def test_mechanism_names_both_arms_when_sweeper_forks(self):
         """`teardown_sweep=True` alone reads as full coverage; the

@@ -675,6 +675,7 @@ class TestProxyNetnsContextWiring:
         """Without the flag (trusted egress callers), the guard never fires."""
         self._enter_egress(platform="linux", net=True, mount=False, require=False)
 
+    @pytest.mark.credential_free_process
     @pytest.mark.linux_native
     def test_tcp_path_when_netns_unavailable(self):
         """Without netns capability, ABI >= 4 falls back to the
@@ -708,6 +709,7 @@ class TestProxyNetnsContextWiring:
             assert result.returncode == 0
             assert result.sandbox_info.get("proxy_enforcement") == "landlock_tcp"
 
+    @pytest.mark.credential_free_process
     @pytest.mark.linux_native
     @pytest.mark.usefixtures("_fresh_tier2_latch")
     def test_tier2_port_pin_warns_and_records_evidence(self, caplog):
@@ -759,6 +761,7 @@ class TestProxyNetnsContextWiring:
         assert "landlock_tcp port pin" in evidence
         assert "any address on the proxy port" in evidence
 
+    @pytest.mark.credential_free_process
     @pytest.mark.usefixtures("_fresh_tier2_latch")
     def test_disabled_sandbox_stamps_advisory_not_landlock_tcp(
             self, caplog):

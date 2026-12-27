@@ -1367,6 +1367,7 @@ class TestEndToEndAuditVsAuditVerbose:
             return False, "mount-ns unavailable"
         return True, ""
 
+    @pytest.mark.credential_free_process
     def test_filtered_drops_more_than_verbose(self, tmp_path):
         ok, reason = self._prereqs_ok()
         if not ok:

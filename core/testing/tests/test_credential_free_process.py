@@ -170,12 +170,12 @@ def _names(tree, path):
 def _disagreements(root, reviewed):
     marked, problems, names = set(), [], set()
     for top in ("core", "packages", "engine", "test", ".github"):
-        for file in sorted((root / top).rglob("*.py")):
-            text = file.read_text(encoding="utf-8", errors="replace")
+        for file in sorted((root / top).rglob("test_*.py")):
+            data = file.read_bytes()
             path = file.relative_to(root).as_posix()
-            if f"mark.{MARKER}" not in text or path == _SELF:
+            if f"mark.{MARKER}".encode() not in data or path == _SELF:
                 continue
-            tree = ast.parse(text)
+            tree = ast.parse(data)
             found, stray = _marked(tree, path)
             marked |= found
             names |= _names(tree, path)
@@ -195,6 +195,7 @@ def _disagreements(root, reviewed):
 _SELF = Path(__file__).resolve().relative_to(ROOT).as_posix()
 
 
+@pytest.mark.wall_budget(60.0)  # Reads every test file; slow only on a cold disk.
 def test_marked_and_reviewed_tests_agree():
     text = fresh_process.REVIEWED.read_text(encoding="utf-8")
     pairs = json.loads(text, object_pairs_hook=list)

@@ -26,6 +26,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.mark.credential_free_process
 def test_ebadf_race_result_is_stamped_synthetic(monkeypatch):
     from core.sandbox import context, state
 
@@ -60,6 +61,7 @@ def test_ebadf_race_result_is_stamped_synthetic(monkeypatch):
     )
 
 
+@pytest.mark.credential_free_process
 def test_genuine_result_carries_no_synthetic_marker(monkeypatch):
     from core.sandbox import context, state
 
@@ -110,6 +112,7 @@ class TestIsSyntheticAccessor:
         res.sandbox_info = None  # type: ignore[attr-defined]
         assert is_synthetic(res) is False
 
+    @pytest.mark.credential_free_process
     def test_live_ebadf_result_reads_synthetic(self, monkeypatch):
         from core.sandbox import context, is_synthetic, state
 

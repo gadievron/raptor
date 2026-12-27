@@ -101,6 +101,7 @@ def test_explicit_network_optout_accepts_seccomp_less_fallback(fallback, profile
     assert fallback[-1]["seccomp_block_udp"] is False
 
 
+@pytest.mark.credential_free_process
 def test_network_only_unavailable_native_route_refuses_before_plain_dispatch(fallback, monkeypatch):
     from core.sandbox import _spawn
     monkeypatch.setattr(context, "check_net_available", lambda: True)
@@ -126,6 +127,7 @@ def test_explicit_network_optout_keeps_existing_semantics(fallback):
     assert fallback[-1]["seccomp_block_udp"] is False
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("available", [True, False])
 def test_runtime_demotion_rechecks_udp_filter(fallback, monkeypatch, available):
     from core.sandbox import _spawn
@@ -146,6 +148,7 @@ def test_runtime_demotion_rechecks_udp_filter(fallback, monkeypatch, available):
             context.run(["true"], block_network=True, capture_output=True, stdin=subprocess.PIPE)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("demote", [False, True])
 def test_audit_fallback_keeps_udp_enforcing(fallback, monkeypatch, tmp_path, demote):
     from core.sandbox import _landlock_audit, _spawn, landlock, ptrace_probe, seccomp
@@ -179,6 +182,7 @@ def test_audit_fallback_keeps_udp_enforcing(fallback, monkeypatch, tmp_path, dem
     assert filters[-1]["audit_mode"] is True
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux kernel enforcement")
 @pytest.mark.parametrize("flags", [0, 0x80000, 0x800])  # Linux CLOEXEC / NONBLOCK
 @pytest.mark.parametrize("family", [socket.AF_INET, socket.AF_INET6])
@@ -208,6 +212,7 @@ else:
     assert result.sandbox_info["degraded_net_deny"] is True
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux kernel enforcement")
 def test_live_runtime_demotion_denies_dns(monkeypatch):
     """Kernel enforcement of UDP block after a runtime namespace failure."""

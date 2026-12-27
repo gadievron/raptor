@@ -15,6 +15,8 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import pytest
+
 from core.sandbox import sandbox
 from core.sandbox.context import _apply_capture_ceiling
 
@@ -46,6 +48,7 @@ class TestApplyCaptureCeiling:
 
 
 class TestRunSurfaceKwarg:
+    @pytest.mark.credential_free_process
     def test_result_clamped_on_the_disabled_lane(self, tmp_path):
         # disabled=True gives the plain-subprocess lane on every host
         # — hermetic, and exactly a lane whose own buffering is NOT
@@ -66,6 +69,7 @@ class TestRunSurfaceKwarg:
         # Cap plus marker slack only.
         assert len(r.stdout) <= 4096 + 128
 
+    @pytest.mark.credential_free_process
     def test_without_kwarg_untruncated(self, tmp_path):
         out = tmp_path / "out"
         out.mkdir()

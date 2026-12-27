@@ -74,6 +74,7 @@ def test_proxy_mode_keeps_other_enforcement_evidence(evidence):
     assert record.call_args.args[2] == "write"
 
 
+@pytest.mark.credential_free_process
 def test_real_proxy_denial_is_attributed_without_child_stderr(tmp_path, monkeypatch, evidence):
     import sys
     from core.sandbox import sandbox

@@ -70,6 +70,7 @@ def _require_mount_ns_taken(r) -> None:
 
 
 class TestHostPtysHidden:
+    @pytest.mark.credential_free_process
     def test_host_pts_slave_not_reachable(self, tmp_path):
         """The audit shape: allocate a pty pair on the HOST, then try
         to read-open the slave from inside a default-posture mount-ns
@@ -99,6 +100,7 @@ class TestHostPtysHidden:
             os.close(master)
             os.close(slave)
 
+    @pytest.mark.credential_free_process
     def test_dev_carries_only_the_minimal_set(self, tmp_path):
         child = textwrap.dedent("""
             import os
@@ -118,6 +120,7 @@ class TestHostPtysHidden:
 
 
 class TestPtsGrantIsLaneScoped:
+    @pytest.mark.credential_free_process
     def test_mountless_retry_cannot_write_host_pty(
             self, tmp_path, monkeypatch):
         """The /dev/pts write grant belongs to the mount-ns lane ONLY

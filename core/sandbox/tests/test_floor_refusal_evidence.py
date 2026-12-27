@@ -32,6 +32,7 @@ def _simulate_ns_capable(monkeypatch):
                         lambda flags: (True, ""))
 
 
+@pytest.mark.credential_free_process
 def test_refused_run_leaves_count_in_summary(tmp_path, monkeypatch):
     """A containment-floor refusal is recorded into the run-dir
     evidence stream at the refusal chokepoint, and summary generation
@@ -391,6 +392,7 @@ class TestDeliveryTimeContractFailuresRecord:
         assert result is None or result.get(
             "total_floor_refusals", 0) == 0
 
+    @pytest.mark.credential_free_process
     def test_u_status_on_contract_call_refuses_at_fallback_and_records(
             self, tmp_path, monkeypatch):
         """The status-byte 'U' shape rides the demotion ladder (like
@@ -422,6 +424,7 @@ class TestDeliveryTimeContractFailuresRecord:
         assert result["total_floor_refusals"] == 1
         assert result["floor_refusals"][0]["floor"] == "mount-ns"
 
+    @pytest.mark.credential_free_process
     def test_u_status_on_trusted_call_reruns_on_the_fallback_lane(
             self, tmp_path, monkeypatch):
         """Trusted parity for the same fix: the ladder-demoted call

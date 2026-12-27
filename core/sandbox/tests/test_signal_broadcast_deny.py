@@ -314,6 +314,7 @@ class TestLandlockFloorPosture:
     posture where an unfiltered kill(-1) reaches the operator's
     session). Broadcast denied, own-child signalling intact."""
 
+    @pytest.mark.credential_free_process
     def test_broadcast_denied_on_pidns_less_lane(self, tmp_path):
         from core.sandbox import run
 

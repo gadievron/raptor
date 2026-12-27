@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from core.sandbox import python_runtime_tool_paths
+
 _LINUX = sys.platform == "linux"
 _DARWIN = sys.platform == "darwin"
 
@@ -73,6 +75,7 @@ def _write_probe_script(target_file: str) -> list[str]:
 class TestTmpBaselineEnforcement:
     """Writable-baseline tests going through context.py's public API."""
 
+    @pytest.mark.credential_free_process
     def test_default_baseline_allows_gettempdir(self, tmp_path):
         """The default writable baseline includes tempfile.gettempdir().
         A sandboxed child must be able to write there."""
@@ -93,6 +96,7 @@ class TestTmpBaselineEnforcement:
                 f"baseline; got: {r.stdout.strip()}"
             )
 
+    @pytest.mark.credential_free_process
     def test_exclude_tmp_baseline_blocks_gettempdir(self, tmp_path):
         """With exclude_tmp_baseline=True, even gettempdir() is blocked."""
         from core.sandbox import run as sandbox_run
@@ -143,6 +147,7 @@ class TestTmpBaselineEnforcement:
                 target=str(target_dir),
                 output=str(output),
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True, tool_paths=python_runtime_tool_paths(),
             )
             assert "WRITTEN" not in (r.stdout or ""), (
                 f"write outside allowlist was NOT blocked; "

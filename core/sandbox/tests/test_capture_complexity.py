@@ -22,6 +22,7 @@ import sys
 
 import pytest
 
+from core.sandbox import python_runtime_tool_paths
 from core.sandbox.tests.capability import requires_userns
 from core.testing.wallclock import cpu_budget
 
@@ -50,6 +51,7 @@ def test_capture_accumulation_is_linear(tmp_path):
             [sys.executable, "-c", child],
             target=str(tmp_path), output=str(tmp_path),
             capture_output=True, timeout=180,
+            restrict_reads=True, tool_paths=python_runtime_tool_paths(),
         )
     assert result.returncode == 0
     assert len(result.stdout) == _MIB * 1024 * 1024

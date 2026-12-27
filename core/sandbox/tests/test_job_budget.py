@@ -151,6 +151,7 @@ def test_public_none_profile_cannot_silently_drop_required_job_budget(tmp_path):
     assert caught.value.job_budget['effective'] == {}
 
 
+@pytest.mark.credential_free_process
 def test_optional_budget_records_native_trusted_noop_downgrade():
     from core.sandbox import run
     result = run([sys.executable, "-c", "pass"], profile='none', job_budget={'pids_max': 16, 'required': False},

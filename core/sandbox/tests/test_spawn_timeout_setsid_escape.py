@@ -35,6 +35,7 @@ import subprocess  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -97,9 +98,9 @@ def test_setsid_target_killed_on_timeout(tmp_path):
                 limits={"memory_mb": 0, "max_file_mb": 1024,
                         "cpu_seconds": 300},
                 writable_paths=[str(out_dir), "/tmp"],
-                readable_paths=None,
+                readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
-                seccomp_profile=None, seccomp_block_udp=False,
+                seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=3,
                 capture_output=True, text=True,
                 exec_pid_callback=exec_pids.append,

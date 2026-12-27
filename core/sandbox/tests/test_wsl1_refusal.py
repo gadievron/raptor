@@ -58,7 +58,8 @@ class TestWsl1Refusal:
         marker = tmp_path / "executed"
         with pytest.raises(SandboxSetupError) as exc_info:
             run(["/usr/bin/touch", str(marker)],
-                capture_output=True, text=True, timeout=30)
+                capture_output=True, text=True, timeout=30,
+                target=str(tmp_path), output=str(tmp_path), restrict_reads=True)
         msg = str(exc_info.value)
         assert "WSL1" in msg
         assert "wsl --set-version" in msg
@@ -66,6 +67,7 @@ class TestWsl1Refusal:
         # Fail-closed means the target never executed.
         assert not marker.exists()
 
+    @pytest.mark.credential_free_process
     def test_platform_refusal_without_any_backend(self, monkeypatch, tmp_path):
         import ctypes.util
         from core.sandbox import context, _spawn
@@ -104,6 +106,7 @@ class TestWsl1Refusal:
                 block_network=True,
                 capture_output=True, text=True, timeout=30)
 
+    @pytest.mark.credential_free_process
     def test_operator_disable_still_runs_on_wsl1(
             self, monkeypatch, tmp_path):
         # The documented all-bets-off surface: an explicitly disabled
@@ -118,17 +121,19 @@ class TestWsl1Refusal:
         assert marker.exists()
 
     @requires_network_block_backend
-    def test_wsl2_does_not_refuse(self, monkeypatch):
+    def test_wsl2_does_not_refuse(self, tmp_path, monkeypatch):
         from core.sandbox import run
         _mock_flavour(monkeypatch, wsl=True, wsl2=True)
-        r = run([_TRUE], capture_output=True, text=True, timeout=30)
+        r = run([_TRUE], capture_output=True, text=True, timeout=30,
+                target=str(tmp_path), output=str(tmp_path), restrict_reads=True)
         assert r.returncode == 0, getattr(r, "stderr", "")
 
     @requires_network_block_backend
-    def test_plain_linux_does_not_refuse(self, monkeypatch):
+    def test_plain_linux_does_not_refuse(self, tmp_path, monkeypatch):
         # The inertness pin: off-WSL the chokepoint behaves exactly
         # as before (two cached boolean probes, no refusal).
         from core.sandbox import run
         _mock_flavour(monkeypatch, wsl=False, wsl2=False)
-        r = run([_TRUE], capture_output=True, text=True, timeout=30)
+        r = run([_TRUE], capture_output=True, text=True, timeout=30,
+                target=str(tmp_path), output=str(tmp_path), restrict_reads=True)
         assert r.returncode == 0, getattr(r, "stderr", "")

@@ -271,6 +271,7 @@ class TestMountlessLaneKeepsHostTmpdirGrant(unittest.TestCase):
             prefix="custom-tmp-", dir=self._workspace))
         tempfile.tempdir = self.scratch
 
+    @pytest.mark.credential_free_process
     def test_skip_mount_ns_child_writes_host_tmpdir(self):
         from tempfile import TemporaryDirectory
 

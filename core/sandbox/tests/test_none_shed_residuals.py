@@ -21,6 +21,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize("session_scratch", [False, True])
 def test_operator_disable_preserves_trusted_safe_env_tmpdir(tmp_path, monkeypatch, session_scratch):
     from core.config import RaptorConfig
@@ -48,6 +49,7 @@ def test_operator_disable_preserves_trusted_safe_env_tmpdir(tmp_path, monkeypatc
     assert res.stdout == f"TMPDIR={baseline['TMPDIR']}\n", res.stderr
 
 
+@pytest.mark.credential_free_process
 @requires_network_block_backend
 def test_discard_warning_names_tool_paths(tmp_path, caplog):
     import logging

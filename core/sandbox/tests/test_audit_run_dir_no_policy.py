@@ -58,6 +58,7 @@ def _spy_landlock_builder(monkeypatch):
     return calls
 
 
+@pytest.mark.credential_free_process
 def test_audit_run_dir_only_call_builds_no_landlock_policy(
         tmp_path, monkeypatch):
     """The pure contract shape: audit signal, no writable-path
@@ -79,6 +80,7 @@ def test_audit_run_dir_only_call_builds_no_landlock_policy(
         f"a no-policy audit call built a Landlock ruleset: {calls}")
 
 
+@pytest.mark.credential_free_process
 def test_degraded_net_deny_carries_no_invented_fs_policy(
         tmp_path, monkeypatch):
     """block_network on the degraded host still arms the Landlock

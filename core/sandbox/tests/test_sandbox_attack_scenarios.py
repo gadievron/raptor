@@ -333,7 +333,7 @@ class TestProfilePtraceBehavior(unittest.TestCase):
         # Use the sandbox() context with profile= so we can exercise both.
         with sandbox(
             profile=profile,
-            target=str(self.tmp.name), output=str(self.tmp.name),
+            target=str(self.tmp.name), output=str(self.tmp.name), restrict_reads=True,
         ) as run:
             r = run([str(path)], capture_output=True, text=True, timeout=5)
         return r
@@ -366,10 +366,11 @@ class TestAPIContract(unittest.TestCase):
         """shell=True reinterprets argv into `sh -c argv[0] argv[1:]` which
         silently mangles our unshare command-line construction and is a
         shell-injection surface. Must be rejected early with TypeError."""
-        with self.assertRaises(TypeError) as cm, sandbox() as run:
+        with self.assertRaises(TypeError) as cm, sandbox(target=self.tmp.name, output=self.tmp.name, restrict_reads=True) as run:
             run(["echo", "hello"], shell=True)
         self.assertIn("shell", str(cm.exception).lower())
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_socket_rejected(self):
         """An inherited AF_UNIX socket FD connected to a pathname
         listener can reach the docker daemon socket. Defense: refuse
@@ -404,7 +405,7 @@ class TestAPIContract(unittest.TestCase):
         rfd, wfd = os.pipe()
         try:
             with sandbox(
-                target=self.tmp.name, output=self.tmp.name,
+                target=self.tmp.name, output=self.tmp.name, restrict_reads=True,
             ) as run:
                 # Pass the read end — the child won't read it, we only
                 # care that pass_fds doesn't reject valid pipes.
@@ -709,6 +710,7 @@ class TestProcNetTCPLeak(unittest.TestCase):
                 non_loopback += 1
         return non_loopback
 
+    @pytest.mark.credential_free_process
     def test_net_ns_hides_host_tcp(self):
         r = run_untrusted(
             ["cat", "/proc/net/tcp"],
@@ -828,7 +830,7 @@ class TestMapRootGetuid(unittest.TestCase):
             [str(path)],
             target=str(self.tmp.name), output=str(self.tmp.name),
             map_root=True, block_network=True,
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, restrict_reads=True,
         )
         if r.returncode != 0 and "uid_map" in (r.stderr or ""):
             self.skipTest(f"map_root=True unusable here: {r.stderr.strip()}")
@@ -856,7 +858,7 @@ class TestMapRootGetuid(unittest.TestCase):
             [str(path)],
             target=str(self.tmp.name), output=str(self.tmp.name),
             block_network=True,
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, restrict_reads=True,
         )
         self.assertEqual(r.returncode, 0, f"stderr: {r.stderr}")
         out = r.stdout or ""
@@ -1025,7 +1027,7 @@ class TestParentSideTOCTOU(unittest.TestCase):
         # Run a sandbox that would write to proxy-events.jsonl
         with sandbox(
             use_egress_proxy=True, proxy_hosts=["example.invalid"],
-            output=str(self.out), caller_label="toctou-symlink",
+            output=str(self.out), caller_label="toctou-symlink", restrict_reads=True,
         ) as run:
             # This fails — no network — but triggers the proxy-events write path
             run(["true"], timeout=5)
@@ -1049,7 +1051,7 @@ class TestParentSideTOCTOU(unittest.TestCase):
         # Also, the FIFO must remain a FIFO (writer did not clobber it).
         with sandbox(
             use_egress_proxy=True, proxy_hosts=["example.invalid"],
-            output=str(self.out), caller_label="toctou-fifo",
+            output=str(self.out), caller_label="toctou-fifo", restrict_reads=True,
         ) as run:
             run(["true"], timeout=5)
 
@@ -1078,6 +1080,7 @@ class TestCLIPrecedence(unittest.TestCase):
         self.assertIn("Unknown sandbox profile", str(cm.exception))
         self.assertIn("not-a-real-profile", str(cm.exception))
 
+    @pytest.mark.credential_free_process
     def test_cli_none_beats_caller_block_network(self):
         """Simulate `--sandbox none` from the CLI. Caller's block_network=True
         must be overridden so the child can reach the network."""

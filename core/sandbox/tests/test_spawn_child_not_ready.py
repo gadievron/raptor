@@ -17,12 +17,14 @@ from unittest import mock
 
 import pytest
 
+from core.sandbox.tests.capability import SYSTEM_READ_PATHS
+
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="mount-ns backend is Linux-only",
 )
 
 
-def _run_with_unshare_refused():
+def _run_with_unshare_refused(workspace):
     from core.sandbox import _spawn
     if not _spawn.mount_ns_available():
         pytest.skip("mount-ns not available on this host")
@@ -34,8 +36,8 @@ def _run_with_unshare_refused():
                         1, "Operation not permitted")):
         _spawn.run_sandboxed(
             ["/usr/bin/true"],
-            target=None, output=None,
-            writable_paths=[], readable_paths=None,
+            target=workspace, output=workspace,
+            writable_paths=[], readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
             allowed_tcp_ports=None,
             block_network=True, nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240,
@@ -46,10 +48,10 @@ def _run_with_unshare_refused():
         )
 
 
-def test_unshare_refusal_raises_typed_engage_error():
+def test_unshare_refusal_raises_typed_engage_error(tmp_path):
     from core.sandbox.errors import SandboxSetupError
     with pytest.raises(SandboxSetupError) as ei:
-        _run_with_unshare_refused()
+        _run_with_unshare_refused(str(tmp_path))
     exc = ei.value
     # Category 'U' — the unshare stage, drained from the exec-status
     # pipe (_write_setup_status).
@@ -61,6 +63,7 @@ def test_unshare_refusal_raises_typed_engage_error():
     assert "namespace layer cannot engage" in str(exc)
 
 
+@pytest.mark.credential_free_process
 def test_context_ladder_still_degrades_loudly_on_category_u(tmp_path):
     # The context ladder's documented environmental degrade must keep
     # working for the unshare-stage death: the run completes on the

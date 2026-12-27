@@ -26,7 +26,11 @@ import pytest
 from core.sandbox import check_mount_available
 from core.sandbox._spawn import mount_ns_available, run_sandboxed
 from core.sandbox.errors import SandboxSetupError
-from core.sandbox.tests.capability import requires_landlock, requires_userns
+from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
+    requires_landlock,
+    requires_userns,
+)
 
 
 def _spawn_kwargs(tmp_path, **over):
@@ -83,13 +87,17 @@ class TestSeccompUnixAllowancePlumbing:
             pytest.skip(
                 "AF_UNIX connect scoping unavailable on this host",
             )
-        assert self._capture(monkeypatch, tmp_path) == [True]
+        assert self._capture(
+            monkeypatch, tmp_path, restrict_reads=True,
+            readable_paths=SYSTEM_READ_PATHS) == [True]
 
+    @pytest.mark.credential_free_process
     @requires_userns
     def test_blocked_without_target_or_output(self, monkeypatch, tmp_path):
         got = self._capture(monkeypatch, tmp_path, target=None, output=None)
         assert got == [False]
 
+    @pytest.mark.credential_free_process
     @requires_userns
     def test_blocked_when_mount_ns_skipped(self, monkeypatch, tmp_path):
         got = self._capture(monkeypatch, tmp_path, skip_mount_ns=True)
@@ -120,12 +128,12 @@ class TestLandlockReadGatePlumbing:
 
         def spy(writable_paths, allowed_tcp_ports=None,
                 readable_paths=None, deny_all_tcp_connect=False,
-                fail_raise=False):
+                fail_raise=False, **kw):
             captured.append(readable_paths)
             return original(writable_paths, allowed_tcp_ports,
                             readable_paths=readable_paths,
                             deny_all_tcp_connect=deny_all_tcp_connect,
-                            fail_raise=fail_raise)
+                            fail_raise=fail_raise, **kw)
         monkeypatch.setattr(
             "core.sandbox._spawn._make_landlock_preexec", spy)
         try:
@@ -135,6 +143,7 @@ class TestLandlockReadGatePlumbing:
             pass
         return captured
 
+    @pytest.mark.credential_free_process
     def test_unrestricted_reads_by_default(self, monkeypatch, tmp_path):
         got = self._capture(monkeypatch, tmp_path,
                             readable_paths=[str(tmp_path)])
@@ -250,6 +259,7 @@ class TestLiveIsolationMatrix:
         finally:
             os.unlink(host_file)
 
+    @pytest.mark.credential_free_process
     def test_af_unix_blocked_without_mount_ns(self, tmp_path):
         code = (
             "import socket\n"
@@ -272,7 +282,7 @@ class TestLiveIsolationMatrix:
         r = run(["/bin/sh", "-c", "echo EXEC-OK"],
                 block_network=True, target=str(tmp_path),
                 output=str(tmp_path), tool_paths=[str(tool_dir)],
-                capture_output=True, text=True, timeout=60)
+                capture_output=True, text=True, timeout=60, restrict_reads=True)
         assert r.returncode == 0 and "EXEC-OK" in (r.stdout or "")
 
     def test_restrict_reads_still_restricts(self, tmp_path):

@@ -55,6 +55,7 @@ def test_no_namespaces_and_no_landlock_at_all_refuses(monkeypatch):
             pass
 
 
+@pytest.mark.credential_free_process
 def test_landlock_v4_still_degrades_to_tcp_deny(monkeypatch):
     # The designed consolation lane is untouched: with Landlock v4+
     # the run proceeds under the degraded TCP-connect deny and says so
@@ -70,6 +71,7 @@ def test_landlock_v4_still_degrades_to_tcp_deny(monkeypatch):
     assert r.sandbox_info.get("degraded_net_deny") is True
 
 
+@pytest.mark.credential_free_process
 def test_opt_out_explicitly_accepts_open_network(monkeypatch):
     # degraded_net_deny=False is the operator's conscious acceptance of
     # unrestricted network on a degraded host — it must keep running,
@@ -114,6 +116,7 @@ def test_allowed_tcp_ports_without_landlock_v4_refuses(monkeypatch):
     assert "allowed_tcp_ports" in str(ei.value)
 
 
+@pytest.mark.credential_free_process
 def test_operator_override_env_downgrades_refusal_to_warning(monkeypatch):
     # RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1 is the documented host-wide
     # acceptance of the degraded tier: the refusal becomes a loud

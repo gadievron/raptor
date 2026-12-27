@@ -36,6 +36,7 @@ from pathlib import Path
 
 import pytest
 from core.sandbox.tests.capability import (
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -86,8 +87,13 @@ class TestAdversarialFingerprint(unittest.TestCase):
         # path and the "not == 1" anti-analysis heuristic.
         self.persona = build_persona(Path(self.persona_dir.name), cpu_count=4)
 
-    def _spawn_check(self, sh_script: str):
+    def _spawn_check(self, sh_script: str, *, system_reads_only: bool = False):
         """Run an anti-analysis check script and return CompletedProcess."""
+        # Beside a models config the backend admits only this shape, which
+        # withholds /proc and /sys. Checks that read those stay unrestricted.
+        reads = ({"readable_paths": SYSTEM_READ_PATHS, "restrict_reads": True,
+                  "seccomp_profile": "full"} if system_reads_only else
+                 {"readable_paths": None, "seccomp_profile": None})
         from core.sandbox._spawn import run_sandboxed
         return run_sandboxed(
             ["sh", "-c", sh_script],
@@ -96,17 +102,16 @@ class TestAdversarialFingerprint(unittest.TestCase):
             nproc_limit=1024,
             limits={"memory_mb": 0, "max_file_mb": 10240, "cpu_seconds": 300},
             writable_paths=[self.tmp.name, "/tmp"],
-            readable_paths=None,
             allowed_tcp_ports=None,
-            seccomp_profile=None,
             seccomp_block_udp=False,
             env=None, cwd=None, timeout=30,
             capture_output=True, text=True,
             persona=self.persona,
+            **reads,
         )
 
-    def _assert_undetected(self, script: str, message: str = ""):
-        r = self._spawn_check(script)
+    def _assert_undetected(self, script: str, message: str = "", **kwargs):
+        r = self._spawn_check(script, **kwargs)
         if r.returncode != 0:
             self.fail(
                 f"sandbox DETECTED by anti-analysis check {message!r}: "
@@ -126,7 +131,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
             done
             exit 0
         """)
-        self._assert_undetected(script, "hostname blocklist")
+        self._assert_undetected(script, "hostname blocklist", system_reads_only=True)
 
     # === DMI vendor blocklist (most common anti-analysis check) ===
 
@@ -202,7 +207,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
             fi
             exit 0
         """)
-        self._assert_undetected(script, "machine-id all zeros")
+        self._assert_undetected(script, "machine-id all zeros", system_reads_only=True)
 
     def test_machine_id_is_not_naive_published_hash(self):
         """A malware author with our source code would pre-compute
@@ -219,7 +224,8 @@ class TestAdversarialFingerprint(unittest.TestCase):
             fi
             exit 0
         """)
-        self._assert_undetected(script, "published-fingerprint machine-id")
+        self._assert_undetected(script, "published-fingerprint machine-id",
+                system_reads_only=True)
 
     # === CPU count heuristics ===
 
@@ -234,7 +240,7 @@ class TestAdversarialFingerprint(unittest.TestCase):
             fi
             exit 0
         """)
-        self._assert_undetected(script, "single-CPU heuristic")
+        self._assert_undetected(script, "single-CPU heuristic", system_reads_only=True)
 
     def test_cpuinfo_count_matches_sched_getaffinity(self):
         """Cross-check: cpuinfo blocks must equal sched_getaffinity
@@ -424,7 +430,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
             echo "DETECTED os-release ID is implausible: $ID" >&2
             exit 1
         """)
-        self._assert_undetected(script, "os-release ID")
+        self._assert_undetected(script, "os-release ID", system_reads_only=True)
 
     # === Domain / gethostname consistency ===
 
@@ -441,7 +447,7 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
             fi
             exit 0
         """)
-        self._assert_undetected(script, "hostname file vs syscall")
+        self._assert_undetected(script, "hostname file vs syscall", system_reads_only=True)
 
     # === Capability surface preserved (regression guard) ===
 
@@ -499,4 +505,4 @@ print(bin(int(sys.argv[1].replace(",", ""), 16)).count("1"))
             fi
             exit 0
         """)
-        self._assert_undetected(script, "uname -r preserved")
+        self._assert_undetected(script, "uname -r preserved", system_reads_only=True)

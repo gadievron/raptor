@@ -564,6 +564,7 @@ def test_pidns_degradation_stamp_skips_contract_and_skip_pid_runs(
     assert result.sandbox_info.get("pidns_proc_mount_unavailable") is True
 
 
+@pytest.mark.credential_free_process
 def test_private_scratch_stamped_for_context_level_scratch(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Landlock-only restricted posture (no mount-ns) swaps the
@@ -895,6 +896,7 @@ def test_etxtbsy_exec_failure_degrades_this_call_but_is_not_memoised(
     assert any("ETXTBSY" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.credential_free_process
 def test_nproc_pressure_u_category_retry_and_honest_terminal_cause(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The namespace-staging forks ('U') race the same inherited limit:
@@ -1073,6 +1075,7 @@ def test_fingerprint_needs_target_or_output_for_overlays(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.credential_free_process
 def test_audit_degrade_marker_lands_in_audit_run_dir_alone(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """When audit was requested but no audit-capable lane exists, the
@@ -1130,12 +1133,14 @@ def _landlock_audit_lane(monkeypatch: pytest.MonkeyPatch,
     return captured
 
 
+@pytest.mark.credential_free_process
 def test_landlock_audit_lane_uses_audit_run_dir_alone(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     kw = _landlock_audit_lane(monkeypatch, tmp_path)
     assert kw["audit_run_dir"] == kw["_audit_dir"]
 
 
+@pytest.mark.credential_free_process
 def test_landlock_audit_lane_appends_tool_paths_to_read_allowlist(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Under restrict_reads the tool dirs must ride the read allowlist
@@ -1163,6 +1168,7 @@ def test_landlock_audit_lane_appends_tool_paths_to_read_allowlist(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.credential_free_process
 def test_demoted_plain_lane_keeps_ns_creation_deny(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """After a spawn-ladder failure the plain-subprocess fallback
@@ -1183,6 +1189,7 @@ def test_demoted_plain_lane_keeps_ns_creation_deny(
     assert rebuilds[-1]["seccomp_block_ns_creation"] is True
 
 
+@pytest.mark.credential_free_process
 def test_skip_mount_run_keeps_output_write_grant(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A per-call skip_mount_ns run that does not qualify for the
@@ -1447,6 +1454,7 @@ def test_spawn_lane_audit_dir_prefers_audit_run_dir_alone(
     assert rec.calls[-1].get("audit_run_dir") == str(audit_dir)
 
 
+@pytest.mark.credential_free_process
 def test_landlock_audit_fallback_filter_keeps_ns_creation_deny(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The Landlock-only audit fallback builds its own seccomp filter
@@ -1488,6 +1496,7 @@ def test_landlock_audit_fallback_filter_keeps_ns_creation_deny(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.credential_free_process
 def test_mountless_retry_keeps_extra_write_grants_without_restriction(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A trusted (read-everywhere) call demoted to the mountless lane
@@ -1696,6 +1705,7 @@ def test_grant_pin_refuses_real_swap_on_any_filesystem(
             run(["/bin/true"], capture_output=True, timeout=60)
 
 
+@pytest.mark.credential_free_process
 def test_grant_pin_covers_spawn_ladder_demotion(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The demotion ladder is a grant consumer too: when the spawn

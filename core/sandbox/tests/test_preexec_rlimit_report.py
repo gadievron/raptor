@@ -140,6 +140,7 @@ def _plain_lane(**sandbox_kwargs):
         yield run
 
 
+@pytest.mark.credential_free_process
 def test_plain_lane_stamps_rlimit_degraded_out_of_band(monkeypatch):
     real_setrlimit = resource.setrlimit
 
@@ -158,6 +159,7 @@ def test_plain_lane_stamps_rlimit_degraded_out_of_band(monkeypatch):
         "cpu_seconds (RLIMIT_CPU)"]
 
 
+@pytest.mark.credential_free_process
 def test_forged_stderr_warning_does_not_stamp():
     """A target printing the exact warn line (and raw tag bytes) gains
     nothing: the report descriptor closed at exec, so the stamp can
