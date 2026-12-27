@@ -351,6 +351,7 @@ class TestNoReadelfSpawnOnNonElf:
 
 
 class TestLiveToolchainDifferential:
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_real_elf_agrees_end_to_end(self, tmp_path):
         cc = shutil.which("cc") or shutil.which("gcc")
         if cc is None:

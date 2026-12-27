@@ -92,6 +92,7 @@ def test_original_lock_api_token_spacing(context_kind, acquire, release, violati
     assert result.violation_found is violation, result
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.parametrize("context_kind,acquire,release,violation", [
     pytest.param('pointer', '&ctx -> lock', 'mutex_unlock(&ctx->lock);', False, id='spaced-acquire-compact-release'),
     pytest.param('pointer', '&ctx->lock', 'mutex_unlock(&ctx -> lock);', False, id='compact-acquire-spaced-release'),

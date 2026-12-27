@@ -127,6 +127,7 @@ def _malicious_maven_repo(tmp_path: Path) -> tuple[Path, Path]:
     return repo, canary
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_malicious_maven_config_not_consumed_by_probe(tmp_path, monkeypatch):
     """End-to-end through the real _run_tool_probe with a shim `mvn` on PATH.
 

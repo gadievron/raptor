@@ -266,6 +266,7 @@ class TestGitTrackedProvenanceGate:
         assert locally_built == [binary]
         assert repo_committed == []
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_non_git_repo_treats_all_as_unverified(self, tmp_path):
         # tmp_path has no .git — provenance unverifiable, so the
         # conservative path fires: all candidates land in the

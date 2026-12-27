@@ -1277,6 +1277,7 @@ def test_override_lookup_exact_bare_and_wildcard():
     assert store4.aws_override_for_body(b"not json") == {}
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_seed_from_config_registers_bedrock_override(tmp_path, monkeypatch):
     cfg = tmp_path / "models.json"
     cfg.write_text(json.dumps({"models": [
@@ -1296,6 +1297,7 @@ def test_seed_from_config_registers_bedrock_override(tmp_path, monkeypatch):
         assert store.aws_override_for_body(body) == expected, model
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_seed_from_config_modelless_entry_is_wildcard(tmp_path, monkeypatch):
     cfg = tmp_path / "models.json"
     cfg.write_text(json.dumps({"models": [

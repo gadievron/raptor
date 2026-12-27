@@ -63,6 +63,7 @@ def test_no_argument_rcu_control(release, violation):
     assert result.violation_found is violation, result
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.parametrize("release,violation", [
     pytest.param("(&a)", False, id="same-parenthesized-object"),
     pytest.param("(&b)", True, id="different-parenthesized-object"),

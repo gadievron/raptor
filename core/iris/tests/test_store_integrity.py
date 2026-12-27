@@ -480,6 +480,7 @@ def _lose_creation_race(monkeypatch, tmp_path):
     patch_module_attribute(monkeypatch, mac_key, "time", "sleep", lambda s: None)
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_race_loser_retries_through_empty_read(
         monkeypatch, _race_warn_calls, _lose_creation_race) -> None:
     """Between the winner's O_EXCL create and its write the key file
@@ -498,6 +499,7 @@ def test_race_loser_retries_through_empty_read(
     assert _race_warn_calls == []
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 def test_persistent_wrong_length_warns_after_retries(
         monkeypatch, _race_warn_calls, _lose_creation_race) -> None:
     """A key file that STAYS short is genuinely suspect: the loop runs

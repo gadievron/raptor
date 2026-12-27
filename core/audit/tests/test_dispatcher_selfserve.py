@@ -121,6 +121,7 @@ def stub_selfserve(monkeypatch):
 
 class TestAuditDispatcherSelfServe:
 
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_standalone_bedrock_entry_selfserves_route(
         self, bedrock_config, stub_selfserve,
     ):
@@ -141,6 +142,7 @@ class TestAuditDispatcherSelfServe:
             "fallback here is the pre-fix misroute"
         )
 
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_pinned_bedrock_model_selfserves_route(
         self, bedrock_config, stub_selfserve,
     ):
@@ -153,6 +155,7 @@ class TestAuditDispatcherSelfServe:
         )
         assert stub_selfserve == ["raptor-audit"]
 
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_noop_when_route_already_exists(
         self, bedrock_config, stub_selfserve, monkeypatch,
     ):
@@ -191,6 +194,7 @@ class TestAuditDispatcherSelfServe:
         _make_llm_client(AuditPipelineOpts())
         assert stub_selfserve == []
 
+    @pytest.mark.fresh_process  # Leaves refused key state behind.
     def test_selfserve_failure_does_not_kill_audit(
         self, bedrock_config, monkeypatch,
     ):

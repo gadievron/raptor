@@ -48,6 +48,7 @@ def test_original_guard_policy_remains(guard, expected):
     text = source('func Read(text string){n,_:=strconv.Atoi(text);\n' + guard + '\nsmall:=int16(n);_ = small}')
     assert check_integer_narrowing(text, language="go", function_name="Read").narrowing_found is expected
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.parametrize("body,expected", [(SAFE[1].values[0], False), (REAL[1].values[0], True)],
                          ids=["expired-inner", "real-inner"])
 def test_named_original_sweep_path(body, expected):
