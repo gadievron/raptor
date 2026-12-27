@@ -15,6 +15,7 @@ and the fold log buckets every demotion by reason.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,11 @@ def _isolated_key(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
 
+@pytest.fixture
+def _owned_generation_key_metadata(_isolated_mac_keys, _isolated_key, request: pytest.FixtureRequest) -> None:
+    request.getfixturevalue("_owned_audit_key_metadata")
+
+
 SOURCE = "int f(void) { return system(cmd); }\n"
 
 
@@ -51,10 +57,11 @@ def _real_hash(target: Path) -> str:
 
 
 def _entry(**kw) -> ReviewJournalEntry:
-    base = dict(ts=now_iso(), run_id="run-x", file="a.c", function="f",
-                verdict="clean", source_hash="", line_start=1, line_end=1)
-    base.update(kw)
-    return ReviewJournalEntry(**base)
+    entry = ReviewJournalEntry(
+        ts=now_iso(), run_id="run-x", file="a.c", function="f",
+        verdict="clean", source_hash="", line_start=1, line_end=1,
+    )
+    return replace(entry, **kw)
 
 
 def _fold(entries, target, reuse_sink=None):
@@ -111,6 +118,7 @@ def _incident_row(tmp_path: Path, target: Path) -> Path:
 
 
 class TestIncidentReconstruction:
+    @pytest.mark.usefixtures("_owned_generation_key_metadata")
     def test_genuine_prior_row_retains_verdict_authority_under_skew(
             self, tmp_path: Path, target: Path, monkeypatch) -> None:
         """THE regression: the skewed fold used to read this honest
@@ -126,6 +134,7 @@ class TestIncidentReconstruction:
         assert covered == {"a.c:f"}
         assert "a.c:f" in reuse_sink  # verdict authority retained
 
+    @pytest.mark.usefixtures("_owned_generation_key_metadata")
     def test_forged_prior_row_still_demotes_under_skew(
             self, tmp_path: Path, target: Path, monkeypatch) -> None:
         """Fail-closed unweakened: the same skewed reader, but a
@@ -151,6 +160,7 @@ class TestIncidentReconstruction:
 
 
 class TestFoldTelemetry:
+    @pytest.mark.usefixtures("_owned_generation_key_metadata")
     def test_raw_form_verifications_logged_as_absorbed_drift(
             self, tmp_path: Path, target: Path, monkeypatch,
             caplog) -> None:
@@ -165,6 +175,7 @@ class TestFoldTelemetry:
         assert "raw_form=1" in legacy_lines[0]
         assert "full verdict authority retained" in legacy_lines[0]
 
+    @pytest.mark.usefixtures("_owned_generation_key_metadata")
     def test_demotions_bucketed_by_reason_in_fold_warning(
             self, tmp_path: Path, target: Path, caplog) -> None:
         import json
@@ -191,6 +202,7 @@ class TestFoldTelemetry:
         assert "unknown_generation=1" in warned[0]
         assert "malformed_token=1" in warned[0]
 
+    @pytest.mark.usefixtures("_owned_generation_key_metadata")
     def test_quiet_when_everything_verifies_current_form(
             self, tmp_path: Path, target: Path, caplog) -> None:
         run = tmp_path / "prior-run"
