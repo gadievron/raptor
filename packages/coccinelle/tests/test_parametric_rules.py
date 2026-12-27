@@ -48,6 +48,7 @@ def test_shipped_lock_rule_declares_its_bindings():
     assert required_defines((RULES / "callback_under_lock.cocci").read_text()) == {"lock", "unlock"}
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch is not installed")
 def test_shipped_rules_complete_on_ordinary_c(tmp_path):
     (tmp_path / "a.c").write_text("int f(int x) { return x + 1; }\n")
