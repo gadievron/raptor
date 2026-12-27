@@ -2983,6 +2983,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The AppArmor restriction is kernel-wide: not even --privileged lifts
+      # it inside a container. Without this the `full` lane has no mount
+      # namespace, and every launch beside a models config is refused.
+      - name: Enable unprivileged user namespaces
+        uses: ./.github/actions/enable-userns
+
       # Fast path (same-repo events): GITHUB_TOKEN can read the repo-
       # linked private package — the same actor/token login _tier.yml's
       # container credentials use for raptor-ci-deps. A pull failure
