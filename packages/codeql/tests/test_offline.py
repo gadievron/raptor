@@ -372,3 +372,13 @@ def test_offline_check_reads_only_its_declared_paths(tmp_path, monkeypatch):
     assert call['restrict_reads'] is True
     assert call['tool_paths'] == [str(tmp_path / 'codeql'), str(pack)]
     assert call['output'] == str(cache)
+
+
+def test_offline_check_never_grants_home_for_the_cli(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr('core.sandbox.run', lambda cmd, **kwargs: calls.append(kwargs))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    with pytest.raises(ValueError, match='refusing to expose HOME'):
+        offline._run(tmp_path / 'codeql', ['resolve', 'packs', f"--common-caches={tmp_path / 'cache'}"],
+                     network=False)
+    assert calls == []

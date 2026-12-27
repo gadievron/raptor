@@ -142,10 +142,11 @@ def _run(cli, args, *, network, paths=()):
         p = subprocess.run(command, capture_output=True, text=True, timeout=900, env=env)
     else:
         from core.sandbox import run
+        from packages.codeql.tool_paths import codeql_tool_paths
         cache = next(str(arg).split('=', 1)[1] for arg in args if str(arg).startswith('--common-caches='))
         readonly = [str(path) for path in paths if str(path) != cache]
         p = run(command, block_network=True, output=cache, restrict_reads=True,
-                tool_paths=[str(Path(cli).parent), *readonly],
+                tool_paths=[*codeql_tool_paths(str(cli)), *readonly],
                 capture_output=True, text=True, timeout=600, caller_label='codeql-offline-check')
     if p.returncode:
         raise RuntimeError(f"CodeQL {' '.join(map(str, args[:3]))} failed: {(p.stderr or p.stdout or '')[-4000:]}")
