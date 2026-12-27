@@ -61,6 +61,7 @@ def test_started_workers_retire_before_fixture_cleanup(case, kind, after, positi
     _exercise(case, "start", kind, after, position, tmp_path)
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 @pytest.mark.parametrize("case", list(_CASES))
 @pytest.mark.parametrize("kind", [RuntimeError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize("after", [False, True], ids=["before", "after"])

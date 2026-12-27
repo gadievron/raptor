@@ -25,8 +25,12 @@ _CASES = {
              "test_concurrent_threads_same_path_no_torn_writes", 8),
 }
 
+# Only the witness writers use a signing key, and their threads use it first.
+_CASE_PARAMS = [pytest.param(case, marks=pytest.mark.fresh_process)
+                if case.startswith("witness") else case for case in _CASES]
 
-@pytest.mark.parametrize("case", list(_CASES))
+
+@pytest.mark.parametrize("case", _CASE_PARAMS)
 @pytest.mark.parametrize("kind", [RuntimeError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize("after", [False, True], ids=["before", "after"])
 @pytest.mark.parametrize("position", ["first", "middle", "last"])
@@ -34,7 +38,7 @@ def test_started_writers_retire(case, kind, after, position, tmp_path):
     _exercise(case, "start", kind, after, position, tmp_path)
 
 
-@pytest.mark.parametrize("case", list(_CASES))
+@pytest.mark.parametrize("case", _CASE_PARAMS)
 @pytest.mark.parametrize("kind", [RuntimeError, KeyboardInterrupt, SystemExit])
 @pytest.mark.parametrize("after", [False, True], ids=["before", "after"])
 def test_join_faults_retire_writers(case, kind, after, tmp_path):
@@ -184,6 +188,7 @@ def _exercise(case, operation, kind, after, position, tmp_path, *, after_barrier
         assert not any(worker.is_alive() for worker in workers)
 
 
-@pytest.mark.parametrize("case", ["cache", "json", "witness-distinct"])
+@pytest.mark.parametrize("case", [
+    "cache", "json", pytest.param("witness-distinct", marks=pytest.mark.fresh_process)])
 def test_cancellation_after_actual_barrier_stops_storage_writer_loops(case, tmp_path):
     _exercise(case, "start", SystemExit, True, "last", tmp_path, after_barrier=True)
