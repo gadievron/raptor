@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
+from unicodedata import category as _unicode_category
 from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
 
@@ -171,7 +172,9 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
             left = prefix_start - 1
         else:
             break
-    if left >= 0 and text[left] in ".:<>!=~?+-*/%&|^[\\":
+    if left >= 0 and (
+        text[left] in ".:<>!=~?+-*/%&|^[\\" or _unicode_category(text[left]) in {"Sm", "Mn", "Mc", "Me", "Cf"}
+    ):
         return False
     word_end = left + 1
     while left >= 0 and (text[left].isalnum() or text[left] == "_"):
@@ -191,7 +194,9 @@ def _atomic_predicate_context(text: str, start: int, end: int) -> bool:
         right += 1
         while right < len(text) and text[right].isspace():
             right += 1
-    if right < len(text) and text[right] in "+-*/%&|^<>=!~?:[()]\\":
+    if right < len(text) and (
+        text[right] in "+-*/%&|^<>=!~?:[()]\\" or _unicode_category(text[right]) in {"Sm", "Mn", "Mc", "Me", "Cf"}
+    ):
         return False
     if right < len(text) and text[right] == ".":
         following = right + 1
