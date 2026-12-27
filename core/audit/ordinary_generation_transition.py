@@ -1986,7 +1986,6 @@ def _child_declaration_current(value):
 
 _PRIVATE_TYPES = (_SealedData, _Generation, _ScopedPin, _GenerationPin, _Failure, _Projection, _Postprocessing,_ChildDeclaration)
 _LAYOUTS = {kind: _g()._capture_g_layout(kind, tuple(kind.__dataclass_fields__)) for kind in _PRIVATE_TYPES}
-from . import orchestrator as _root_orchestrator
 from .assessment_publication import AssessmentOwner as _RootAssessmentOwner
 from .knowledge_requests import KnowledgeOrigin as _RootKnowledgeOrigin
 from .binary_review_scope import BinaryKnowledgeOrigin as _RootBinaryKnowledgeOrigin
@@ -1999,9 +1998,6 @@ _KNOWLEDGE_ORIGIN_METADATA_LAYOUT=_g()._capture_g_layout(
     _RootKnowledgeOrigin,tuple(_RootKnowledgeOrigin.__dataclass_fields__))
 _BINARY_ORIGIN_METADATA_LAYOUT=_g()._capture_g_layout(
     _RootBinaryKnowledgeOrigin,tuple(_RootBinaryKnowledgeOrigin.__dataclass_fields__))
-_root_replacement_type = vars(_root_orchestrator)['_InitialReviewReplacement']
-_g()._LAYOUTS[_root_replacement_type] = _g()._capture_g_layout(_root_replacement_type, tuple(_root_replacement_type.__dataclass_fields__))
-del _root_orchestrator, _root_replacement_type
 
 def _private_dict(value):
     layout = _LAYOUTS.get(type(value))

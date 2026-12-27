@@ -41697,6 +41697,14 @@ _original_G_restore_code=_G_restore_code_getter(_restore_initial_review_replacem
 del _G_restore_code_getter
 
 
+# Registered here, by the class's own module: the transition module can then be
+# imported first without needing this one half built.
+from . import ordinary_primary_publication as _g_layout_owner
+_g_layout_owner._LAYOUTS[_InitialReviewReplacement] = _g_layout_owner._capture_g_layout(
+    _InitialReviewReplacement, tuple(_InitialReviewReplacement.__dataclass_fields__))
+del _g_layout_owner
+
+
 # Enroll original binary definitions before the closed G postloop sealer
 # requires their catalogue. No runtime/native completion is issued by import.
 from .original_binary_input import seal_original_binary_rejournal as seal_original_binary_rejournal
