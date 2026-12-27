@@ -2685,11 +2685,19 @@ class LLMClient:
           (surfaced in get_stats), and the entry is QUARANTINED aside
           (``<name>.json.unverified``, scorecard precedent) so the
           honest refill does not destroy the evidence.
+
+        An entry that could not be checked at all, because the launch guard
+        refuses the key, is a plain miss and stays where it is.
         """
         from core.llm import cache_integrity
         if cache_integrity.extract_token(data) is None:
             logger.debug(
                 "Cache entry unstamped — miss: %s", cache_key)
+            return
+        if cache_integrity.key_refused():
+            logger.debug(
+                "Cache entry could not be checked: its key is refused after "
+                "a sandboxed launch — miss, entry kept: %s", cache_key)
             return
         with self._stats_lock:
             self.cache_tamper_events += 1

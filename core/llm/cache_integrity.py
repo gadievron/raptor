@@ -61,6 +61,7 @@ from pathlib import Path
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
+from core.security._late_key import _is_registered
 
 logger = get_logger(__name__)
 
@@ -107,16 +108,28 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key` (race-loser
     bounded wait, wrong-length fail-closed). Returns None when a key
     file exists but is unusable — the suspect key is never used,
-    never replaced."""
+    never replaced.
+
+    After a sandboxed launch, a loader's own reader is refused even for a key
+    that is already in use and excluded from every child. The shared reader
+    checks the opened file against that registration, so it serves such a key.
+    Any other key keeps the own reader: its first use after a launch is refused
+    without marking the process, which would stop later launches."""
+    path = _key_path()
+    shared = (_read_existing_key is _DEFAULT_READ_EXISTING_KEY
+              and _is_registered(path))
     return mac_key.load_or_create_key(
-        _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key)
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        read_existing=None if shared else _read_existing_key)
 
 
 def key_usable() -> bool:
@@ -128,6 +141,18 @@ def key_usable() -> bool:
         return bool(_load_or_create_key())
     except OSError:
         return False
+
+
+def key_refused() -> bool:
+    """Whether the launch guard refuses the key now, so that no entry can be
+    checked. That says nothing about an entry: a miss, never tampering."""
+    try:
+        _load_or_create_key()
+    except mac_key.ExistingKeyRefused:
+        return True
+    except OSError:
+        pass
+    return False
 
 
 def payload_sha256(data: dict) -> str:
@@ -223,6 +248,7 @@ def verify_entry(name: str, data: dict) -> bool:
 __all__ = [
     "TOKEN_KEY",
     "extract_token",
+    "key_refused",
     "key_usable",
     "mint",
     "payload_sha256",
