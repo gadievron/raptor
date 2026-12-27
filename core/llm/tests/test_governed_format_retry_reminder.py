@@ -6,12 +6,58 @@ import json
 import httpx
 import pytest
 
+pytest.importorskip("instructor")
+
 from core.llm import client as client_module, prepared_admission, prepared_budget
 from core.llm.budget_errors import LLMCallAdmissionRefused, LLMGovernorExceededError
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.llm.tests.test_governed_structured_retry import SCHEMA
 
 SENTINEL = "COMPLETION_ONLY_NEVER_COPY_TO_NEXT_REQUEST"
+
+
+def test_billed_fallback_schema_failure_gets_new_prepared_attempt(
+        sdk_clients, tmp_path, monkeypatch):
+    from pydantic import BaseModel, ValidationError
+    from core.llm.providers import _attach_billed_usage
+
+    class ReviewShape(BaseModel):
+        hypotheses: list[str]
+
+    bundle = sdk_clients("openai", run_dir=tmp_path / "run", retries=2)
+    bundle.client.config.retry_delay = 0
+    owners, quotes = _observe_real_prepared_owners(monkeypatch)
+    original = bundle.provider.generate_structured
+    attempts = 0
+
+    def completed_then_invalid(*args, **kwargs):
+        nonlocal attempts
+        response = original(*args, **kwargs)
+        attempts += 1
+        if attempts == 1:
+            try:
+                ReviewShape.model_validate({"hypothesis": "no concern"})
+            except ValidationError as error:
+                _attach_billed_usage(
+                    error, cost_usd=response.cost,
+                    tokens_in=response.input_tokens,
+                    tokens_out=response.output_tokens,
+                    tokens_total=response.tokens_used,
+                    usage_reported=response.usage_reported,
+                )
+                raise
+        return response
+
+    monkeypatch.setattr(bundle.provider, "generate_structured", completed_then_invalid)
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}},
+              "required": ["answer"]}
+    result = bundle.client.generate_structured(
+        "Review this source", schema, system_prompt="Return the requested fields")
+    assert result.result["answer"] == "captured"
+    assert attempts == len(bundle.state["requests"]) == len(owners) == len(quotes) == 2
+    assert owners[0].token != owners[1].token
+    second = json.loads(bundle.state["requests"][1].content)
+    assert client_module._STRUCTURED_FORMAT_RETRY_REMINDER in _system(second)
 
 
 def _system(body):

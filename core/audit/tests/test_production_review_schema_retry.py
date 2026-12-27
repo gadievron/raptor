@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+pytest.importorskip("instructor")
+
 from core.audit.tests.test_original_ordinary_source_producer import original_native_case
 from core.audit.tests.test_ordinary_primary_durable_G import (
     actual_row, invoke_actual_processor, closed_optional_metadata as closed_optional_metadata,
@@ -54,6 +56,7 @@ def test_full_schema_missing_direction_repairs_only_in_new_owned_attempt_and_ori
             wire = body["tools"][0]
             schema = wire["function"]["parameters"] if kind == "openai" else wire["input_schema"]
             assert "counter_direction" in schema["required"]
+            assert "hypotheses" in schema["required"]
             assert set(schema["properties"]["counter_direction"]["enum"]) == {"supports_vuln", "refutes_vuln"}
             assert "counter_direction" in _system(body)
             payload = {"hypothesis": "", "hypotheses": [], "body": "Original full-schema source reviewed.",
@@ -62,6 +65,7 @@ def test_full_schema_missing_direction_repairs_only_in_new_owned_attempt_and_ori
                        "status": "clean", "reading_list": [], "language_reference_requests": []}
             if len(bodies) == 1:
                 payload["body"] += SENTINEL  # Required direction deliberately absent.
+                payload.pop("hypotheses")  # October's missing-field failure.
             else:
                 assert client_module._STRUCTURED_FORMAT_RETRY_REMINDER in _system(body)
                 assert 'Required top-level fields (names only): ["hypothesis", "counter_hypothesis", "counter_direction"' in _system(body)
@@ -76,6 +80,7 @@ def test_full_schema_missing_direction_repairs_only_in_new_owned_attempt_and_ori
                 runtime, config, bundle, configure=configure, production_schema=True)
             assert outcome.status == "clean" and result.outcomes == [outcome]
             assert outcome.review_result["counter_direction"] == direction
+            assert outcome.review_result["hypotheses"] == []
             assert len(bundle.state["requests"]) == len(bodies) == len(owners) == len(quotes) == 2
             assert len(receipts) == 2 and receipts[0] is receipts[1]
             assert owners[0] is not owners[1] and owners[0].token != owners[1].token

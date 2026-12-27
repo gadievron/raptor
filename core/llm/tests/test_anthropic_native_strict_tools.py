@@ -10,6 +10,9 @@ import json
 import httpx
 import pytest
 
+pytest.importorskip("instructor")
+pytest.importorskip("anthropic")
+
 from core.audit.caller_review_context import register_caller_context_requests
 from core.audit.knowledge_requests import KnowledgeOrigin
 from core.audit.llm_review import REVIEW_SCHEMA, REVIEW_SCHEMA_BLIND
@@ -577,10 +580,10 @@ def test_managed_native_strict_excludes_other_sdk_routes(
 
 
 @pytest.mark.parametrize('base,withdrawals,expected_hash', [
-    (REVIEW_SCHEMA, False, 'f2aa81ecda8cc222b1a9eab11c7a8d137d415eb6b4d335e1b5f045da84b7fd10'),
-    (REVIEW_SCHEMA_BLIND, False, '4fc4075ca162ebb0f1df256a7a6bd701d3c619928db9705e968eed65e1abf0b7'),
-    (REVIEW_SCHEMA, True, '98ffc05af926f7fe17aba1cdab584ca07eaf97d0324f76bc2bdaae37c19000e7'),
-    (REVIEW_SCHEMA_BLIND, True, '20d1fb47ef2e869a7c1ec94f4fb58993ad9df9b3c5f228df73dbb838edeebea7'),
+    (REVIEW_SCHEMA, False, 'fe1a7539c562565a6cac0a65773d30e0475a42a27ce61fd61873fa152dfff53a'),
+    (REVIEW_SCHEMA_BLIND, False, 'a03b21c4e851b607860d0257b566a777e083eae4a45502d675e2aeca1f1a3a7c'),
+    (REVIEW_SCHEMA, True, '393771eeae5d7b47ba95acdb074d7342dabaf8f67148edd36fa28eae211d893b'),
+    (REVIEW_SCHEMA_BLIND, True, '8e0611656820f92d441df1748c00f7d871feee25c77d4673ca20cdf7e2143b4b'),
 ])
 def test_current_declared_review_variants_match_reviewed_transport_manifest(
         base, withdrawals, expected_hash):
@@ -615,14 +618,20 @@ def test_foreign_review_mutation_cannot_inherit_reviewed_transport_proof(mutatio
     (REVIEW_SCHEMA, True, '4314661413ce42a852bee22f528076e79cb3b5d1ccc41dc0ad74229039a777bd'),
     (REVIEW_SCHEMA_BLIND, True, 'bce66fad121c782f5ccd669788077b2af20fd4106a1510547daed72c9490bcbe'),
 ])
-def test_optional_study_priority_is_the_only_review_contract_change(base,withdrawals,previous_hash):
+def test_previous_review_contract_accounts_for_priority_and_array_guidance(base,withdrawals,previous_hash):
     schema=_withdrawal_schema(base) if withdrawals else deepcopy(base)
     priority=schema['properties']['reading_list']['items']['properties']['priority']
     assert priority['type']=='string' and set(priority)=={'type','description'}
-    # Restore ONLY the independently reviewed previous optional enum; the
-    # previous whole-contract digest proves every other node/bound unchanged.
+    # Restore the previous optional enum and required-array wording. The
+    # previous whole-contract digest then checks every other node and bound.
     schema['properties']['reading_list']['items']['properties']['priority']={
         'type':'string','enum':['critical','high','normal','low']}
+    assert ('This field is required. Return an empty array if no '
+            'hypotheses were considered.') in schema['properties']['hypotheses']['description']
+    schema['properties']['hypotheses']['description'] = (
+        schema['properties']['hypotheses']['description'].replace(
+            'This field is required. Return an empty array if no hypotheses were considered.',
+            'Do not generate empty arrays — omit if no hypotheses.'))
     import hashlib
     encoded=json.dumps(schema,sort_keys=True,ensure_ascii=True,separators=(',',':'),allow_nan=False)
     assert hashlib.sha256(encoded.encode('ascii')).hexdigest()==previous_hash

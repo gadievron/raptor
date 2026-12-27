@@ -602,6 +602,13 @@ def generate_report(
     )
     if errored_functions:
         report["errored_functions"] = errored_functions
+        completeness["partial"] = True
+        completeness["missing"] = list(dict.fromkeys([
+            *completeness.get("missing", []),
+            "completed reviews for "
+            f"{len(errored_functions)} errored "
+            f"{'function' if len(errored_functions) == 1 else 'functions'}",
+        ]))
 
     # Unverified residue — the per-class index of everything this run
     # examined but could not fully verify. Counts derive from the
