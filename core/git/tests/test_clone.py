@@ -89,6 +89,86 @@ def test_successful_clone_calls_sandbox(tmp_path: Path) -> None:
         assert {"github.com", "codeload.github.com"} <= proxy_hosts
 
 
+def test_clone_grants_only_a_private_folder_beside_the_target(tmp_path: Path) -> None:
+    """Everything else in the target's parent, possibly home, is out of reach."""
+    def launch(cmd, **kwargs):
+        staging = Path(kwargs["output"])
+        assert kwargs["target"] == kwargs["output"] and "writable_paths" not in kwargs
+        assert staging.parent == tmp_path and list(staging.iterdir()) == []
+        assert staging.stat().st_mode & 0o777 == 0o700
+        assert Path(cmd[-1]).parent == staging
+        return _clone_materialises(cmd, **kwargs)
+
+    with patch("core.sandbox.run_untrusted_networked", side_effect=launch):
+        assert clone_repository("https://github.com/foo/bar", tmp_path / "out")
+    assert [entry.name for entry in tmp_path.iterdir()] == ["out"]
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+@pytest.mark.parametrize("folder", [
+    ".", ".config", ".config/raptor", ".config/raptor/models.json", ".config/raptor/repo"])
+def test_clone_never_becomes_the_models_config_folder(
+        tmp_path: Path, monkeypatch, folder: str, elsewhere: bool) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("RAPTOR_CONFIG", raising=False)
+    if elsewhere:
+        monkeypatch.setenv("RAPTOR_CONFIG", str(tmp_path / "other/models.json"))
+    with patch("core.sandbox.run_untrusted_networked") as mock_run:
+        with pytest.raises(ValueError, match="Refusing clone destination"):
+            clone_repository("https://github.com/foo/bar", home / folder)
+        mock_run.assert_not_called()
+    assert list(home.iterdir()) == []
+
+
+@pytest.mark.parametrize("kind", ["filled", "file"])
+def test_clone_refuses_an_occupied_target(tmp_path: Path, kind: str) -> None:
+    target = tmp_path / "out"
+    if kind == "filled":
+        target.mkdir()
+        (target / "kept").write_text("kept", encoding="utf-8")
+    else:
+        target.write_text("kept", encoding="utf-8")
+    with patch("core.sandbox.run_untrusted_networked") as mock_run:
+        with pytest.raises(RuntimeError, match="not an empty directory"):
+            clone_repository("https://github.com/foo/bar", target)
+        mock_run.assert_not_called()
+    kept = target / "kept" if kind == "filled" else target
+    assert kept.read_text(encoding="utf-8") == "kept"
+
+
+def test_clone_does_not_replace_a_target_filled_meanwhile(tmp_path: Path) -> None:
+    target = tmp_path / "out"
+
+    def launch(cmd, **kwargs):
+        target.mkdir()
+        (target / "kept").touch()
+        return _clone_materialises(cmd, **kwargs)
+
+    with patch("core.sandbox.run_untrusted_networked", side_effect=launch):
+        with pytest.raises(RuntimeError, match="could not move the clone"):
+            clone_repository("https://github.com/foo/bar", target)
+    assert [entry.name for entry in target.iterdir()] == ["kept"]
+    assert [entry.name for entry in tmp_path.iterdir()] == ["out"]
+
+
+def test_clone_into_an_empty_directory_keeps_its_mode(tmp_path: Path) -> None:
+    target = tmp_path / "out"
+    target.mkdir(mode=0o700)
+    with patch("core.sandbox.run_untrusted_networked", side_effect=_clone_materialises):
+        assert clone_repository("https://github.com/foo/bar", target)
+    assert target.stat().st_mode & 0o777 == 0o700
+    assert [entry.name for entry in tmp_path.iterdir()] == ["out"]
+
+
+def test_failed_clone_leaves_nothing_behind(tmp_path: Path) -> None:
+    with patch("core.sandbox.run_untrusted_networked", return_value=_completed(128)):
+        with pytest.raises(RuntimeError, match="git clone failed"):
+            clone_repository("https://github.com/foo/bar", tmp_path / "out")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_mirror_clone_passes_mirror_flag(tmp_path: Path) -> None:
     """``mirror=True`` produces ``git clone --mirror`` with no shallow
     flags — the git-forensics shape (dangling/force-pushed history
@@ -1055,8 +1135,12 @@ def test_clone_through_real_sandbox_materialises_on_host(
     clone to a host /tmp destination must materialise on the HOST, not
     inside the sandbox's private tmpfs. Clones a local scratch repo
     through the real clone_repository path (URL allowlist stubbed —
-    it only admits remote forges); the scratch repo lives inside
-    ``target.parent`` so the bind tree covers the read side too."""
+    it only admits remote forges) directly into the home directory. The
+    child may read the source repository only because the test adds it."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("RAPTOR_CONFIG", raising=False)
     src = tmp_path / "srcrepo"
     src.mkdir()
     env = {"GIT_TERMINAL_PROMPT": "0", "HOME": str(tmp_path),
@@ -1072,8 +1156,13 @@ def test_clone_through_real_sandbox_materialises_on_host(
 
     monkeypatch.setattr("core.git.clone.validate_repo_url",
                         lambda url: True)
-    dst = tmp_path / "dst"
+    from core import sandbox
+    launch = sandbox.run_untrusted_networked
+    monkeypatch.setattr(sandbox, "run_untrusted_networked", lambda *args, **kwargs: launch(
+        *args, readable_paths=[str(src)], **kwargs))
+    dst = home / "dst"
     assert clone_repository(str(src), dst, depth=None) is True
+    assert [entry.name for entry in home.iterdir()] == ["dst"]
     # The point of the test: host-visible materialisation.
     assert (dst / "f.txt").read_text(encoding="utf-8") == "seed\n"
     assert (dst / ".git").is_dir()

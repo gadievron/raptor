@@ -31,15 +31,19 @@ clone. Post-centralisation everyone calls through here.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
+import stat
 from pathlib import Path
 from urllib.parse import urlparse
 
 from core.run.scratch import scratch_dir
 from core.config import RaptorConfig
+from core.atomic_fs import publish_new_directory
 from core.git.validate import validate_repo_url
 from core.logging import log_security_event as _log_security_event
+from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.security.redaction import redact_url_secrets_only
 
@@ -698,8 +702,10 @@ def clone_repository(
 
     Args:
         url: must pass ``validate_repo_url``; rejected otherwise.
-        target: destination directory. The sandbox is configured with
-            this as the only writable path.
+        target: destination directory, absent or empty. The child writes
+            only to a private staging folder beside it, so a clone directly
+            into the home directory grants nothing else there. The finished
+            clone is then renamed into place.
         depth: shallow-clone depth (default 1). Pass ``None`` to clone
             full history.
         mirror: pass ``--mirror`` (all refs, bare repository) — the
@@ -711,8 +717,10 @@ def clone_repository(
         ValueError: URL fails the allowlist, ``target`` fails the
             writable-path check (relative, filesystem root, or
             direct child of root — see ``_validate_writable_path``),
+            it is at, above or inside the models config location,
             or ``mirror`` is combined with a ``depth``.
-        RuntimeError: ``git clone`` exited non-zero.
+        RuntimeError: ``git clone`` exited non-zero, or ``target`` is
+            occupied.
     """
     if mirror and depth is not None:
         msg = "mirror clones are full history; pass depth=None"
@@ -733,6 +741,9 @@ def clone_repository(
         msg = f"Invalid or untrusted repository URL: {url}"
         raise ValueError(msg)
     _validate_writable_path(target, role="target")
+    # Renamed into place on the host, so no sandbox grant check sees it: the
+    # remote chooses every file name below it.
+    refuse_config_overlap(target, what="clone destination")
 
     # Per-invocation config pins (see _SAFE_GIT_OVERRIDES): the clone
     # transport is https, which every pin is compatible with, and the
@@ -746,8 +757,6 @@ def clone_repository(
     # today (validate_repo_url fullmatch-allowlists the shape) but the
     # option/positional boundary must not silently re-open on any
     # future allowlist widening.
-    cmd.extend(["--", url, str(target)])
-
     # Redact any embedded credentials in the URL before logging.
     # ``validate_repo_url`` rejects userinfo upstream, but a future
     # caller path (or an upstream validator bypass) shouldn't leak
@@ -763,41 +772,61 @@ def clone_repository(
         )
         raise RuntimeError(msg) from None
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    proc = run_untrusted_networked(
-        cmd,
-        target=str(target.parent),
-        output=str(target.parent),
-        env=get_safe_git_env(),
-        proxy_hosts=_proxy_hosts_for_git(),
-        fake_home=True,
-        timeout=RaptorConfig.GIT_CLONE_TIMEOUT,
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        msg = f"git clone failed: {_proc_error_detail(proc)}"
+    # As git itself does, accept an absent or empty destination only.
+    final = target.resolve()
+    if os.path.lexists(final) and (not final.is_dir() or any(final.iterdir())):
+        msg = (f"git clone failed: destination path {str(target)!r} already "
+               "exists and is not an empty directory")
         raise RuntimeError(msg)
+    # Beside the destination: same filesystem for the rename, and part of the
+    # bind tree also when the destination is directly below /tmp.
+    with scratch_dir(".raptor-clone-", dir=final.parent, keepalive=True) as staging:
+        staged = staging / "clone"
+        proc = run_untrusted_networked(
+            [*cmd, "--", url, str(staged)],
+            target=str(staging),
+            output=str(staging),
+            env=get_safe_git_env(),
+            proxy_hosts=_proxy_hosts_for_git(),
+            fake_home=True,
+            timeout=RaptorConfig.GIT_CLONE_TIMEOUT,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            msg = f"git clone failed: {_proc_error_detail(proc)}"
+            raise RuntimeError(msg)
+        _publish_clone(staged, final)
+    return True
+
+
+def _publish_clone(staged: Path, final: Path) -> None:
+    """Rename a finished clone to an absent name or over an empty directory."""
     # Host-side materialisation check. git's exit status reports what
-    # happened INSIDE the sandbox — under the mount-ns backend the
-    # child gets a private tmpfs /tmp, so if the destination isn't
-    # covered by the bind tree (e.g. ``target.parent`` is /tmp itself,
-    # which the per-ns tmpfs shadows and the bind step skips), git
-    # writes the clone into the tmpfs, exits 0, and the tree vanishes
-    # with the sandbox. Returning True there hands callers a phantom
-    # clone that only fails at their next (host-side) access, far from
-    # the cause. Verify on the HOST that the tree actually landed.
-    if not target.is_dir():
+    # happened INSIDE the sandbox. Were the staging folder missing from
+    # the bind tree, git would write to the private tmpfs, exit 0, and
+    # the tree would vanish with the sandbox. Returning True there hands
+    # callers a phantom clone that only fails at their next access, far
+    # from the cause. Verify on the HOST that the tree actually landed.
+    if staged.is_symlink() or not staged.is_dir():
         msg = (
-            f"git clone reported success but {target} does not exist "
+            f"git clone reported success but {final} does not exist "
             f"on the host filesystem — the clone likely landed in the "
-            f"sandbox's private /tmp tmpfs because the destination's "
-            f"parent directory is not part of the sandbox bind tree. "
-            f"Use a destination at least one level below /tmp (so its "
-            f"parent is bind-mountable) or another writable workspace."
+            f"sandbox's private /tmp tmpfs. Use another writable workspace."
         )
         raise RuntimeError(msg)
-    return True
+    try:
+        try:
+            mode = stat.S_IMODE(final.lstat().st_mode)
+        except FileNotFoundError:
+            publish_new_directory(staged, final)
+        else:
+            # Replaces an empty directory only; anything else fails here.
+            staged.chmod(mode)
+            os.rename(staged, final)
+    except OSError as error:
+        msg = f"git clone failed: could not move the clone to {final}: {error.strerror}"
+        raise RuntimeError(msg) from error
 
 
 def fetch_commit(
