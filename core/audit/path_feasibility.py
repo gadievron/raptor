@@ -243,7 +243,7 @@ def _extract_conditions_from_hypothesis(
     # word run retries every suffix — quadratic. A mid-word keyword
     # ('elif' read as 'if') was a false token, not a condition.
     if_patterns = re.finditer(
-        r'\b(?:if|when|where|provided that|assuming)\b\s*(\(\s*)?'
+        r'\b(?:if|when|where|provided\s+that|assuming)\b\s*(\(\s*)?'
         r'([a-zA-Z_]\w*\s*(?:<=|>=|==|!=|<|>)\s*'
         r'(?:0x[0-9a-fA-F]+|[a-zA-Z_]\w*|\d+))'
         # A parenthesized atom must reach its closing delimiter. Otherwise
@@ -258,7 +258,7 @@ def _extract_conditions_from_hypothesis(
         ) for match in if_patterns if _atomic_predicate_context(hypothesis, *match.span())]
 
     null_patterns = re.finditer(
-        r'\b([A-Za-z_][A-Za-z0-9_]*)\s+is\s+(?:non-null|not null)(?![\w-])',
+        r'\b([A-Za-z_][A-Za-z0-9_]*)\s+is\s+(?:non-null|not\s+null)(?![\w-])',
         hypothesis,
         re.IGNORECASE,
     )
@@ -268,7 +268,7 @@ def _extract_conditions_from_hypothesis(
         ) for match in null_patterns if _atomic_predicate_context(hypothesis, *match.span()))
 
     nonneg_patterns = re.finditer(
-        r'\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:is|must be)\s+(non-negative|positive|greater than zero)(?![\w-])',
+        r'\b([A-Za-z_][A-Za-z0-9_]*)\s+(?:is|must\s+be)\s+(non-negative|positive|greater\s+than\s+zero)(?![\w-])',
         hypothesis,
         re.IGNORECASE,
     )
