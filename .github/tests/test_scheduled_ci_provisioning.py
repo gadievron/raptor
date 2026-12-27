@@ -1457,3 +1457,139 @@ def test_shuffled_standalone_witness_uploads_refuse_missing_or_broad_evidence(mo
     monkeypatch.setitem(globals(), 'job', lambda *_: source)
     with pytest.raises(AssertionError):
         test_shuffled_nightly_retains_guard_evidence_with_existing_report()
+
+
+_ACTION = Path(__file__).resolve().parents[1] / "actions/setup-venv/action.yml"
+
+
+def _steps():
+    # Flat block-style steps, including unnamed ones. Preserve the display
+    # label for existing flow tests and expose every first scalar to _field.
+    result = []
+    for part in re.split(r"(?m)^    - ", _ACTION.read_text())[1:]:
+        lines = part.splitlines()
+        label = lines[0].removeprefix("name: ") if lines[0].startswith("name: ") else ""
+        result.append([label, "      " + lines[0], *lines[1:]])
+    return result
+
+
+
+def _field(lines, key, indent=6):
+    prefix = " " * indent + key + ":"
+    for index, line in enumerate(lines):
+        if not line.startswith(prefix):
+            continue
+        value = line[len(prefix):].strip()
+        if value != ">-":
+            return value
+        folded = []
+        for continuation in lines[index + 1:]:
+            if not continuation.strip() or continuation.lstrip().startswith("#"):
+                continue
+            if len(continuation) - len(continuation.lstrip()) <= indent:
+                break
+            folded.append(continuation.strip())
+        return " ".join(folded)
+    return ""
+
+
+
+@pytest.mark.parametrize('extras,expected_extras', [('--extra grammars', ['--extra', 'grammars']), ('--no-dev', ['--no-dev']),
+                                                   ('--no-dev --extra cvss', ['--no-dev', '--extra', 'cvss']),
+                                                   ('--extra cvss', ['--extra', 'cvss']),
+                                                   ('--extra binary --group sandbox-wrappers', ['--extra', 'binary', '--group', 'sandbox-wrappers'])])
+@pytest.mark.parametrize('method', ['export', 'sync'])
+@pytest.mark.parametrize('status', [0, 23])
+def test_native_rebuild_keeps_method_extras_active_env_and_failure_status(tmp_path, method, status, extras, expected_extras):
+    import json
+    import os
+    import subprocess
+    import sys
+    import textwrap
+
+    rebuild = next(lines for lines in _steps() if lines[0].startswith('Rebuild venv ('))
+    link_mode = _field(rebuild, 'UV_LINK_MODE', indent=8)
+    assert link_mode == 'copy'
+    start = rebuild.index('      run: |')
+    script = textwrap.dedent('\n'.join(rebuild[start + 1:]))
+    tools = tmp_path / 'tools with spaces'
+    tools.mkdir()
+    (tools / 'python3').symlink_to(sys.executable)
+    uv = tools / 'uv'
+    uv.write_text(f'''#!{sys.executable}
+import json, os, pathlib, shlex, sys
+args = sys.argv[1:]
+with pathlib.Path(os.environ['UV_RECORD']).open('a') as record:
+    record.write(json.dumps({{'args': args, 'active': os.environ.get('VIRTUAL_ENV'), 'link_mode': os.environ.get('UV_LINK_MODE')}}) + '\\n')
+if args[0] == 'venv':
+    target = pathlib.Path(args[-1])
+    (target / 'bin').mkdir(parents=True)
+    (target / 'bin/activate').write_text('export VIRTUAL_ENV=' + shlex.quote(str(target)) + '\\n')
+elif args[0] == 'export':
+    print('pytest==9.1.1')
+    raise SystemExit(int(os.environ['INSTALL_EXIT']))
+elif args[0] == 'sync':
+    raise SystemExit(int(os.environ['INSTALL_EXIT']))
+else:
+    assert args == ['pip', 'install', '-r', '-']
+    assert sys.stdin.read().strip() == 'pytest==9.1.1'
+''')
+    uv.chmod(0o755)
+    venv = tmp_path / 'project environment'
+    record = tmp_path / 'uv-record.jsonl'
+    env = dict(os.environ, PATH=str(tools) + ':/usr/bin:/bin', VENV_PATH=str(venv),
+               VENV_CACHE_INSTALL_METHOD=method, UV_EXPORT_EXTRA_ARGS=extras,
+               UV_RECORD=str(record), INSTALL_EXIT=str(status), UV_LINK_MODE='hardlink')
+    env['UV_LINK_MODE'] = link_mode
+    env.pop('VIRTUAL_ENV', None)
+    result = subprocess.run(
+        ['/bin/bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == status, result.stdout + result.stderr
+    calls = [json.loads(line) for line in record.read_text().splitlines()]
+    assert calls[0] == {'args': ['venv', '--clear', '--python', str(tools / 'python3'), str(venv)],
+                        'active': None, 'link_mode': 'copy'}
+    assert all(call['active'] == str(venv) for call in calls[1:])
+    assert all(call['link_mode'] == 'copy' for call in calls)
+    if method == 'sync':
+        assert [call['args'] for call in calls[1:]] == [
+            ['sync', '--locked', '--active', *expected_extras],
+        ]
+    else:
+        assert sorted(call['args'] for call in calls[1:]) == sorted([
+            ['export', '--locked', '--no-hashes', *expected_extras],
+            ['pip', 'install', '-r', '-'],
+        ])
+
+
+
+def test_native_permission_repair_handles_a_venv_path_with_spaces(tmp_path):
+    import os
+    import subprocess
+    import sys
+    import textwrap
+
+    repair = next(lines for lines in _steps() if lines[0] == 'Restore venv permissions and fix symlinks')
+    start = repair.index('      run: |')
+    script = textwrap.dedent('\n'.join(repair[start + 1:]))
+    venv = tmp_path / 'project environment'
+    binary = venv / 'bin'
+    binary.mkdir(parents=True)
+    tool = binary / 'owned-console'
+    tool.write_text('#!/bin/sh\nexit 0\n')
+    tool.chmod(0o600)
+    (binary / 'python').symlink_to('/owned/missing-interpreter')
+    tools = tmp_path / 'tools with spaces'
+    tools.mkdir()
+    (tools / 'python3').symlink_to(sys.executable)
+    result = subprocess.run(
+        ['/bin/bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+        cwd=tmp_path, env=dict(os.environ, PATH=str(tools) + ':/usr/bin:/bin', VENV_PATH=str(venv)),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name in ['python', 'python3', f'python{sys.version_info.major}.{sys.version_info.minor}']:
+        assert (binary / name).resolve() == Path(sys.executable).resolve()
+    assert tool.stat().st_mode & 0o111 == 0o111
+
