@@ -10776,6 +10776,7 @@ def _define_original_audit_body():
         joern_future = joern_state["future"]
         _record_executor_stop(result, executor_stats)
         if executor_stats.budget_stopped:
+            _environment_stop_booked(config, result)
             _announce_budget_stop(
                 result, executor_stats, graph, on_progress,
             )
@@ -17789,6 +17790,29 @@ def _flush_scorecard_events_incremental(
         logger.debug("incremental scorecard flush failed", exc_info=True)
 
 
+#: Why the store of cost records could not write a row (see AttemptReservations).
+_UNSAVED_COST_RECORDS = frozenset({
+    "attempt_recovery_write_failed", "unavailable_attempt_recovery_signature",
+    "oversize_attempt_recovery_row",
+})
+
+
+def _accounting_fault(config: OrchestratorConfig) -> str:
+    """Why the LLM client may not spend further, or "" when it may.
+
+    The client refuses every later call once it could not save or sign what a
+    call cost. It raises the budget error for that, so the run drains, but
+    reporting "budget exhausted" and success would hide the fault.
+    """
+    client = getattr(config, "llm_budget_client", None)
+    gap = getattr(client, "_attempt_recovery_gap", None)
+    if not isinstance(gap, str) or not (
+            gap.endswith("_not_committed") or gap in _UNSAVED_COST_RECORDS):
+        return ""
+    return (f"the record of model costs could not be saved or signed ({gap}), so "
+            f"no more model calls were allowed")
+
+
 def _environment_stop_booked(
     config: OrchestratorConfig,
     result: OrchestratorResult,
@@ -17805,6 +17829,11 @@ def _environment_stop_booked(
     verification and Phase 2 run after the last full rails poll, so
     nothing downstream would re-book it).
     """
+    accounting = _accounting_fault(config)
+    if accounting and result.terminated_by != "sigterm":
+        result.terminated_by = "environment"
+        result.environment_fault = result.environment_fault or accounting
+        return True
     guard = getattr(config, "environment_guard_state", None)
     if guard is None or not guard.concluded:
         return False
@@ -17974,6 +18003,8 @@ def _announce_budget_stop(
     reason = _BUDGET_STOP_REASONS.get(result.terminated_by)
     if reason is None:
         return  # operator shutdown or other stop — not a budget event
+    if result.terminated_by == "environment" and result.environment_fault:
+        reason = f"{reason} ({result.environment_fault})"
     completed = executor_stats.completed + executor_stats.repass_completed
     total = len(graph)
     remaining = graph.pending
@@ -20270,7 +20301,7 @@ def _study_consumer_loop(
             skip_max_seconds=not study_queue.producer_done(),
         ):
             logger.info(
-                "study-consumer: run budget exhausted (%s) — stopping",
+                "study-consumer: the run may not spend more (%s) — stopping",
                 result.terminated_by,
             )
             break
@@ -37384,7 +37415,7 @@ def _re_review_joern_enriched(
 
     if _check_budget(config, start_time, result):
         logger.info(
-            "joern re-review skipped: run budget exhausted (%s)",
+            "joern re-review skipped: the run may not spend more (%s)",
             result.terminated_by,
         )
         return result
@@ -38669,7 +38700,7 @@ def _define_original_study_controller():
 
         if _check_budget(config, start_time, result):
             logger.info(
-                "study re-review skipped: run budget exhausted (%s)",
+                "study re-review skipped: the run may not spend more (%s)",
                 result.terminated_by,
             )
             return result

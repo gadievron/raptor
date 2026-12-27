@@ -380,7 +380,7 @@ def run_llm_summary_pass(
 
     if budget_stop.is_set():
         logger.warning(
-            "llm_summary_pass stopped: run budget exhausted — %d "
+            "llm_summary_pass stopped: the run may not spend more — %d "
             "candidate(s) skipped without dispatch",
             budget_skipped[0],
         )
