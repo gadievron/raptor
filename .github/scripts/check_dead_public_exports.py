@@ -951,6 +951,78 @@ def _read_exception_evidence(path: Path) -> bytes:
         raise ValueError(f"cannot read public API evidence: {path}: {err}") from err
 
 
+def _python_public_api_declaration_text(
+    tree: ast.Module, text: str, name: str,
+) -> str:
+    """Keep declarations in documentation scopes for this exact symbol."""
+    target = next((node for node in tree.body
+                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                   and node.name == name), None)
+    declarations = [ast.get_docstring(tree, clean=False) or ""]
+    if target is not None:
+        declarations.append(ast.get_docstring(target, clean=False) or "")
+    ranges: list[tuple[int, int, ast.AST]] = []
+    starts: dict[int, ast.AST] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = min([node.lineno, *(item.lineno for item in node.decorator_list)])
+            ranges.append((first, node.end_lineno or node.lineno, node))
+            body_node = node.body[0]
+            body_line = body_node.lineno
+            if (isinstance(body_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                    and body_node.decorator_list):
+                body_line = min(body_line, body_node.decorator_list[0].lineno)
+            if body_line > node.lineno:
+                starts[body_line] = node
+    frames: list[tuple[int, ast.AST | None]] = []
+    lines = iter(text.splitlines(keepends=True))
+    for token in tokenize.generate_tokens(lambda: next(lines, "")):
+        if token.type == tokenize.INDENT:
+            frames.append((len(token.string.expandtabs(8)), starts.get(token.start[0])))
+        elif token.type == tokenize.DEDENT:
+            frames.pop()
+        elif token.type == tokenize.COMMENT:
+            containing = [entry for entry in ranges
+                          if entry[0] <= token.start[0] <= entry[1]]
+            enclosing: ast.AST | None
+            if containing:
+                enclosing = min(containing, key=lambda entry: entry[1] - entry[0])[2]
+            else:
+                indent = len(token.line[:token.start[1]].expandtabs(8))
+                enclosing = next((frame for depth, frame in reversed(frames)
+                                  if depth <= indent and frame is not None), None)
+            if enclosing is None or enclosing is target:
+                declarations.append(token.string)
+    return "\n".join(declarations)
+
+
+def _declares_public_api(text: str) -> bool:
+    """Recognize public markers without treating direct negation as approval."""
+    for marker in re.finditer(r"\bpublic\s+(?:api|interface|surface)\b", text, re.I):
+        prefix = text[:marker.start()]
+        if re.search(
+            r"\b(?:(?:not|no|never)(?:\s+(?:a|an|the|part|of|intended|as|supported))*\s*"
+            r"|non[-\s]*)$", prefix, re.I,
+        ):
+            continue
+        return True
+    return False
+
+
+def _has_supported_api_usage(text: str, name: str, import_name: str) -> bool:
+    """Keep usage examples distinct from direct instructions not to use an API."""
+    pattern = (rf"(?<![\w.]){re.escape(name)}\s*\("
+               rf"|(?<![\w.]){re.escape(import_name)}(?!\w)")
+    for usage in re.finditer(pattern, text):
+        if re.search(
+            r"\b(?:(?:do\s+not|don't|never)\s+(?:call|use|import)\s*"
+            r"""|not\s+supported\s*:\s*)["'`]*$""", text[:usage.start()], re.I,
+        ):
+            continue
+        return True
+    return False
+
+
 def _documented_public_api_exceptions(
     root: Path, manifest: Path,
 ) -> dict[str, Path]:
@@ -1006,13 +1078,12 @@ def _documented_public_api_exceptions(
             raise ValueError(f"public API approval evidence is absent: {qualified}")
         usage = entry.get("usage_quote", "")
         evidence = quote + ("\n" + usage if isinstance(usage, str) else "")
-        public_section = re.search(r"public\s+(?:api|interface|surface)", evidence, re.I)
+        public_section = _declares_public_api(evidence)
         module_name = relative[:-3].replace("/", ".")
         if module_name.endswith(".__init__"):
             module_name = module_name[:-9]
         import_name = module_name + "." + name
-        supported_usage = (re.search(rf"\b{re.escape(name)}\s*\(", evidence)
-                           or import_name in evidence)
+        supported_usage = _has_supported_api_usage(evidence, name, import_name)
         if (("__all__" in evidence and not public_section)
                 or not (public_section or supported_usage)):
             raise ValueError(f"documentation is not a public API declaration: {qualified}")
@@ -1026,29 +1097,39 @@ def _documented_public_api_exceptions(
                 or not re.fullmatch(r"[0-9a-f]{64}", digest)
                 or hashlib.sha256(raw).hexdigest() != digest):
             raise ValueError(f"public API documentation hash is stale: {qualified}")
-        text = raw.decode("utf-8")
+        encoding = "utf-8"
+        if document.suffix == ".py":
+            lines = iter(raw.splitlines(keepends=True))
+            encoding, _ = tokenize.detect_encoding(lambda: next(lines, b""))
+        text = raw.decode(encoding)
         # A reviewed quote may join documented usage lines with semicolons;
         # every excerpt must still occur in the pinned document. Formatting
         # line wraps do not change the evidence.
         normalized = " ".join(text.split())
-        normalized_quote = " ".join(quote.split())
-        excerpts = [" ".join(part.split()) for part in quote.split(";")]
-        if (normalized_quote not in normalized
-                and not all(part and part in normalized for part in excerpts)):
-            raise ValueError(f"public API evidence quote is absent: {qualified}")
+        documented_quotes = [quote]
+        if isinstance(usage, str) and usage:
+            documented_quotes.append(usage)
+        for documented_quote in documented_quotes:
+            normalized_quote = " ".join(documented_quote.split())
+            excerpts = [" ".join(part.split()) for part in documented_quote.split(";")]
+            if (normalized_quote not in normalized
+                    and not all(part and part in normalized for part in excerpts)):
+                raise ValueError(f"public API evidence quote is absent: {qualified}")
         if not re.search(rf"\b{re.escape(name)}\b", text):
             raise ValueError(f"documentation does not name the exact API: {qualified}")
-        actual_public_section = public_section and re.search(
-            r"public\s+(?:api|interface|surface)", text, re.I,
+        documentation_tree = ast.parse(raw) if document.suffix == ".py" else None
+        declaration_text = (
+            _python_public_api_declaration_text(documentation_tree, text, name)
+            if documentation_tree is not None else text
         )
+        actual_public_section = public_section and _declares_public_api(declaration_text)
         # A Python function definition is not a documented usage example.
         # Only the module documentation can establish supported usage;
         # separately reviewed public-section comments remain valid above.
-        usage_text = (ast.get_docstring(ast.parse(raw)) or ""
-                      if document.suffix == ".py" else text)
-        actual_usage = supported_usage and (
-            re.search(rf"\b{re.escape(name)}\s*\(", usage_text)
-            or import_name in usage_text
+        usage_text = (ast.get_docstring(documentation_tree) or ""
+                      if documentation_tree is not None else text)
+        actual_usage = supported_usage and _has_supported_api_usage(
+            usage_text, name, import_name,
         )
         if not (actual_public_section or actual_usage):
             raise ValueError(f"public API declaration is absent from documentation: {qualified}")

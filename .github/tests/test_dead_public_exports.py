@@ -522,3 +522,349 @@ class TestDocumentedPublicApiEvidenceForms:
         manifest.write_text(json.dumps(payload))
         assert main(["--root", str(root), "--budget", "0",
                      "--public-api-exceptions", str(manifest)]) == 0
+
+
+    def _python_evidence_fixture(self, tmp_path, source):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        module = root / "core/pkg/alpha.py"
+        module.write_text(source)
+        entry = payload["approved"][0]
+        entry["documentation_path"] = "core/pkg/alpha.py"
+        entry["documentation_sha256"] = hashlib.sha256(module.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "Public API"
+        manifest.write_text(json.dumps(payload))
+        return root, manifest
+
+    @pytest.mark.parametrize("kind", [
+        "other_function", "other_async_function", "other_class",
+        "module_literal", "target_body_literal",
+    ])
+    def test_python_public_declaration_cannot_be_borrowed_from_code(self, tmp_path, kind):
+        target = "def dead_public_function_name():\n    return None\n"
+        doc = '    """Public API."""\n'
+        if kind == "other_function":
+            source = "def unrelated_function():\n" + doc + "    pass\n\n" + target
+        elif kind == "other_async_function":
+            source = "async def unrelated_function():\n" + doc + "    pass\n\n" + target
+        elif kind == "other_class":
+            source = "class Unrelated:\n" + doc + "    pass\n\n" + target
+        elif kind == "module_literal":
+            source = 'UNRELATED = "Public API"\n\n' + target
+        else:
+            source = 'def dead_public_function_name():\n    return "Public API"\n'
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        with pytest.raises(ValueError, match="public API declaration is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("kind", ["module_doc", "target_doc", "module_section"])
+    def test_python_public_documentation_scopes_remain_supported(self, tmp_path, kind):
+        target = "def dead_public_function_name():\n    return None\n"
+        if kind == "module_doc":
+            source = '"""Public API."""\n\n' + target
+        elif kind == "target_doc":
+            source = ('def dead_public_function_name():\n'
+                      '    """Public API."""\n    return None\n')
+        else:
+            source = ("# Public API\n\ndef another_public_function():\n"
+                      "    return None\n\n" + target)
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+
+    @pytest.mark.parametrize("usage", [
+        "dead_public_function_name(never_documented=True)",
+        "Public API; dead_public_function_name(never_documented=True)",
+    ])
+    def test_usage_quote_must_be_present_in_pinned_documentation(self, tmp_path, usage):
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        payload["approved"][0]["usage_quote"] = usage
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="public API evidence quote is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("joined", [False, True])
+    def test_exact_separate_usage_quote_is_supported(self, tmp_path, joined):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        text = ("Documented call for external tools.\n\n"
+                "from core.pkg.alpha import dead_public_function_name\n\n"
+                "dead_public_function_name()\n")
+        (root / "docs/public.md").write_text(text)
+        entry = payload["approved"][0]
+        entry["evidence_quote"] = "Documented call for external tools."
+        entry["usage_quote"] = (
+            "from core.pkg.alpha import dead_public_function_name; dead_public_function_name()"
+            if joined else "dead_public_function_name()"
+        )
+        entry["documentation_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+
+    @pytest.mark.parametrize("kind", ["function", "class"])
+    def test_python_trailing_definition_comments_are_not_public_declarations(self, tmp_path, kind):
+        header = "def unrelated_function():" if kind == "function" else "class Unrelated:"
+        source = (header + "\n    pass\n    # Public API\n\n"
+                  "def dead_public_function_name():\n    return None\n")
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        with pytest.raises(ValueError, match="public API declaration is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("kind", [
+        "own_inline", "own_body", "module_after_function", "indented_module",
+    ])
+    def test_python_public_comment_scopes_remain_supported(self, tmp_path, kind):
+        target = "def dead_public_function_name():\n    return None\n"
+        if kind == "own_inline":
+            source = "def dead_public_function_name():  # Public API\n    return None\n"
+        elif kind == "own_body":
+            source = ("def dead_public_function_name():\n"
+                      "    pass\n    # Public API\n")
+        elif kind == "module_after_function":
+            source = "def unrelated_function():\n    pass\n\n# Public API\n" + target
+        else:
+            source = "    # Public API\n" + target
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("indent", ["    ", "\t"])
+    def test_module_comment_after_nested_definition_remains_documentation(self, tmp_path, indent):
+        source = ("if True:\n" + indent + "def unrelated_function():\n"
+                  + indent * 2 + "pass\n" + indent + "# Public API\n\n"
+                  "def dead_public_function_name():\n    return None\n")
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("name", ["dead_public_function_name", "caf\u00e9_public_function"])
+    @pytest.mark.parametrize("encoding", ["latin-1", "utf-8"])
+    def test_python_documentation_honors_declared_source_encoding(self, tmp_path, name, encoding):
+        import hashlib
+        import json
+
+        source = (f"# coding: {encoding}\n"
+                  f"def {name}():\n    \"\"\"Public API: caf\u00e9 tools.\"\"\"\n    return None\n")
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        module = root / "core/pkg/alpha.py"
+        module.write_bytes(source.encode(encoding))
+        entry = payload["approved"][0]
+        entry["qualified_name"] = f"core/pkg/alpha.py:{name}"
+        entry["documentation_path"] = "core/pkg/alpha.py"
+        entry["documentation_sha256"] = hashlib.sha256(module.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "Public API: caf\u00e9 tools."
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            f"core/pkg/alpha.py:{name}": module,
+        }
+
+    @pytest.mark.parametrize("declaration", [
+        "Not a public API.", "Not part of the public surface.",
+        "No public interface.", "A non-public API.",
+    ])
+    @pytest.mark.parametrize("python_document", [False, True])
+    def test_explicitly_negated_public_declarations_are_not_approvals(
+            self, tmp_path, declaration, python_document):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        if python_document:
+            document = root / "core/pkg/alpha.py"
+            document.write_text('def dead_public_function_name():\n'
+                                + f'    """{declaration}"""\n    return None\n')
+            relative = "core/pkg/alpha.py"
+        else:
+            document = root / "docs/public.md"
+            document.write_text("dead_public_function_name: " + declaration + "\n")
+            relative = "docs/public.md"
+        entry = payload["approved"][0]
+        entry["documentation_path"] = relative
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = declaration
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="not a public API declaration"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("declaration", [
+        "Public API: dead_public_function_name.",
+        "The earlier helper is not a public API. Public API: dead_public_function_name.",
+    ])
+    def test_positive_public_marker_survives_separate_negative_statement(
+            self, tmp_path, declaration):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text(declaration + "\n")
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = declaration
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("kind", ["prefix", "suffix", "unicode_suffix"])
+    @pytest.mark.parametrize("python_document", [False, True])
+    def test_qualified_usage_cannot_borrow_a_different_api_identity(
+            self, tmp_path, kind, python_document):
+        import hashlib
+        import json
+
+        qualified = "core.pkg.alpha.dead_public_function_name"
+        unrelated = {"prefix": "other." + qualified,
+                     "suffix": qualified + "_extra",
+                     "unicode_suffix": qualified + "\u00e9"}[kind]
+        text = "Internal symbol dead_public_function_name.\nUsage: " + unrelated + "\n"
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        if python_document:
+            document = root / "core/pkg/alpha.py"
+            document.write_text('"""' + text + '"""\n'
+                                'def dead_public_function_name():\n    return None\n')
+            relative = "core/pkg/alpha.py"
+        else:
+            document = root / "docs/public.md"
+            document.write_text(text)
+            relative = "docs/public.md"
+        entry = payload["approved"][0]
+        entry["documentation_path"] = relative
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = unrelated
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="not a public API declaration"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("quote", [
+        "core.pkg.alpha.dead_public_function_name",
+        "`core.pkg.alpha.dead_public_function_name`",
+    ])
+    def test_exact_qualified_usage_identity_remains_supported(self, tmp_path, quote):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text("Usage: " + quote + "\n")
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = quote
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("instruction", [
+        "Do not call dead_public_function_name()",
+        "Never use core.pkg.alpha.dead_public_function_name",
+        "Not supported: dead_public_function_name()",
+    ])
+    @pytest.mark.parametrize("python_document", [False, True])
+    def test_direct_usage_prohibitions_are_not_supported_examples(
+            self, tmp_path, instruction, python_document):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        if python_document:
+            document = root / "core/pkg/alpha.py"
+            document.write_text('"""' + instruction + '"""\n'
+                                'def dead_public_function_name():\n    return None\n')
+            relative = "core/pkg/alpha.py"
+        else:
+            document = root / "docs/public.md"
+            document.write_text(instruction + "\n")
+            relative = "docs/public.md"
+        entry = payload["approved"][0]
+        entry["documentation_path"] = relative
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = instruction
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="not a public API declaration"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    def test_separate_positive_usage_after_unrelated_warning_is_supported(self, tmp_path):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        document = root / "docs/public.md"
+        text = "Do not call unrelated().\nSupported example: dead_public_function_name()\n"
+        document.write_text(text)
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = text.strip()
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("python_document", [False, True])
+    def test_bare_call_match_cannot_borrow_another_module_qualified_call(
+            self, tmp_path, python_document):
+        import hashlib
+        import json
+
+        text = "other.core.pkg.alpha.dead_public_function_name()"
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        if python_document:
+            document = root / "core/pkg/alpha.py"
+            document.write_text('"""' + text + '"""\n'
+                                'def dead_public_function_name():\n    return None\n')
+            relative = "core/pkg/alpha.py"
+        else:
+            document = root / "docs/public.md"
+            document.write_text(text + "\n")
+            relative = "docs/public.md"
+        entry = payload["approved"][0]
+        entry["documentation_path"] = relative
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = text
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="not a public API declaration"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("instruction,reference", [
+        ("Do not call", "dead_public_function_name()"),
+        ("Never use", "core.pkg.alpha.dead_public_function_name"),
+        ("Not supported:", "dead_public_function_name()"),
+    ])
+    @pytest.mark.parametrize("wrapper", ["`", "'", '"'])
+    @pytest.mark.parametrize("python_document", [False, True])
+    def test_formatted_usage_prohibitions_are_not_supported_examples(
+            self, tmp_path, instruction, reference, wrapper, python_document):
+        import hashlib
+        import json
+
+        text = instruction + " " + wrapper + reference + wrapper
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        if python_document:
+            document = root / "core/pkg/alpha.py"
+            document.write_text(repr(text) + '\n'
+                                'def dead_public_function_name():\n    return None\n')
+            relative = "core/pkg/alpha.py"
+        else:
+            document = root / "docs/public.md"
+            document.write_text(text + "\n")
+            relative = "docs/public.md"
+        entry = payload["approved"][0]
+        entry["documentation_path"] = relative
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = text
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="not a public API declaration"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
