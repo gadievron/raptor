@@ -1505,6 +1505,7 @@ class TestSandboxRunKwargGuard(unittest.TestCase):
 class TestTopLevelRunMapRoot(unittest.TestCase):
     """Top-level run() must accept map_root and forward to sandbox()."""
 
+    @pytest.mark.credential_free_process
     def test_map_root_accepted(self):
         """Previously, run(cmd, map_root=True) crashed via subprocess.run."""
         d = self.enterContext(TemporaryDirectory())
