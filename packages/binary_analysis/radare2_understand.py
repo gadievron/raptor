@@ -323,10 +323,14 @@ def _inventory_interest_key(raw: Any) -> tuple[int, int, int, str]:
         addr = raw.get("offset")
     if addr is None:
         addr = raw.get("minaddr")
+    # Match the inventory parser: unknown addresses must not consume
+    # capped slots ahead of functions with an observed address.
+    if not isinstance(addr, (int, str)) or isinstance(addr, bool):
+        return (2, 0, 0, name)
     try:
-        addr = int(addr)  # type: ignore[arg-type]
+        addr = int(addr)
     except (ValueError, TypeError, OverflowError):
-        addr = 0
+        return (2, 0, 0, name)
     return (0 if is_imported else 1, -size, addr, name)
 
 
@@ -1290,6 +1294,7 @@ class BinaryUnderstand:
         # checks below use a set so the per-function test is O(1)
         # rather than a linear scan of a possibly-huge export table.
         exported_names = set(ctx.exports)
+        invalid_address_count = 0
         for raw in fns:
             if not isinstance(raw, dict):
                 continue
@@ -1298,23 +1303,27 @@ class BinaryUnderstand:
                 continue
             # r2 versions disagree on the address field name. Newer
             # versions return 'addr', older ones 'offset'. Some return
-            # 'minaddr'. Take whichever is non-zero.
+            # 'minaddr'. Use the first present value; zero is valid.
             addr = raw.get("addr")
             if addr is None:
                 addr = raw.get("offset")
             if addr is None:
                 addr = raw.get("minaddr")
-            if addr is None:
-                addr = 0
+            # A missing or malformed address is not evidence of address
+            # zero. Retain the remaining inventory and disclose this gap.
+            if not isinstance(addr, (int, str)) or isinstance(addr, bool):
+                invalid_address_count += 1
+                continue
+            try:
+                addr = int(addr)
+            except (ValueError, TypeError, OverflowError):
+                invalid_address_count += 1
+                continue
             try:
                 size = int(raw.get("size", 0) or 0)
             except (ValueError, TypeError, OverflowError):
                 size = 0
             is_imported = name.startswith(("sym.imp.", "imp."))
-            try:
-                addr = int(addr)
-            except (ValueError, TypeError, OverflowError):
-                addr = 0
             info = FunctionInfo(
                 name=name,
                 address=addr,
@@ -1333,6 +1342,13 @@ class BinaryUnderstand:
                 ctx.imported_functions.append(info)
             elif size >= 8:
                 ctx.interesting_functions.append(info)
+        if invalid_address_count:
+            note = (
+                f"Skipped {invalid_address_count} function inventory rows "
+                "without a valid address; function coverage is partial."
+            )
+            ctx.notes.append(note)
+            logger.warning("%s", note)
 
     def _extract_classes(self, r2, ctx: BinaryContextMap) -> None:
         """Recover Objective-C / Swift class metadata via ``icj``.
