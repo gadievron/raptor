@@ -328,8 +328,9 @@ class TestSandboxedMain:
         assert str(framework_prefix.resolve()) in tool_paths
         assert str(base_prefix.resolve()) in tool_paths
 
-    def test_spawn_mode_passes_block_network(self):
-        """--spawn → sandbox_run called with block_network=True."""
+    @pytest.mark.parametrize("isolated", [True, False])
+    def test_spawn_mode_passes_block_network(self, isolated):
+        """--spawn → no network, and the isolated view where the host has one."""
         from unittest.mock import MagicMock
         from unittest.mock import patch as mock_patch
 
@@ -341,6 +342,8 @@ class TestSandboxedMain:
 
         with mock_patch.object(sandboxed, "sys") as mock_sys, \
              mock_patch("packages.frida.sandboxed.sys", mock_sys), \
+             mock_patch.object(sandboxed, "_isolated_view_available",
+                               return_value=isolated), \
              mock_module_registry({"core.sandbox": MagicMock()}):
             mock_sys.argv = [
                 "sandboxed", "--spawn", "--out", "/tmp/run", "--",
@@ -353,8 +356,18 @@ class TestSandboxedMain:
         call_kwargs = mock_run.call_args
         assert call_kwargs[1]["block_network"] is True
         assert call_kwargs[1]["profile"] == "frida"
-        assert call_kwargs[1]["skip_pid_ns"] is True
-        assert call_kwargs[1]["skip_mount_ns"] is True
+        command = call_kwargs[0][0]
+        if isolated:
+            assert call_kwargs[1]["require_fresh_procfs"] is True
+            assert "skip_pid_ns" not in call_kwargs[1]
+            assert "skip_mount_ns" not in call_kwargs[1]
+            assert command[0] == "/usr/bin/env"
+            assert any(a.startswith("PYTHONPATH=") for a in command)
+            assert "python3" in command
+        else:
+            assert call_kwargs[1]["skip_pid_ns"] is True
+            assert call_kwargs[1]["skip_mount_ns"] is True
+            assert command[0] == "python3"
 
     def test_attach_mode_allows_network(self):
         """No --spawn → sandbox_run called with block_network=False."""

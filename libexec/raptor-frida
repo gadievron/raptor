@@ -306,7 +306,18 @@ if [ "$UNSAFE_ATTACH" -eq 1 ]; then
 else
     SANDBOX_ARGS=("--out" "$OUT")
     [ "$IS_SPAWN" -eq 1 ] && SANDBOX_ARGS+=("--spawn")
-    _spawn python3 -P -m packages.frida.sandboxed "${SANDBOX_ARGS[@]}" -- \
+    # The sandbox child starts as a copy of this launcher, so start the
+    # launcher without credentials: pass an allowlist of names, minus any
+    # that look like a secret.
+    CLEAN_ENV=()
+    while IFS= read -r name; do
+        case "$name" in
+            *KEY*|*TOKEN*|*SECRET*|*PASSW*|*CREDENTIAL*) continue ;;
+            PATH|HOME|USER|LOGNAME|LANG|LC_*|TERM|TZ|TMPDIR|XDG_*|PYTHONPATH|RAPTOR_*|_RAPTOR_TRUSTED|CLAUDECODE)
+                CLEAN_ENV+=("$name=${!name}") ;;
+        esac
+    done < <(compgen -e)
+    _spawn env -i "${CLEAN_ENV[@]}" python3 -P -m packages.frida.sandboxed "${SANDBOX_ARGS[@]}" -- \
         python3 -P -m packages.frida.cli "${PASS_ARGS[@]}"
 fi
 wait $CHILD_PID

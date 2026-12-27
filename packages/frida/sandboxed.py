@@ -2,8 +2,9 @@ r"""Run ``packages.frida.cli`` inside a sandbox.
 
 Invoked by ``libexec/raptor-frida`` when ``--unsafe-attach`` is NOT
 set.  Wraps the CLI subprocess in ``core.sandbox.run()`` with the
-``frida`` profile (ptrace allowed) and ``skip_pid_ns=True`` (/proc
-readable for frida's process enumeration).
+``frida`` profile (ptrace allowed). Spawned targets and ``--host``
+sessions run in an isolated process view; local attach keeps the host's
+(``skip_pid_ns=True``) and is therefore refused beside a live credential.
 
 Network policy depends on target mode:
   * **spawn** (``--target ./binary``): ``block_network=True`` — we
@@ -99,6 +100,14 @@ def _flag_value(cmd: list[str], flag: str) -> str | None:
     return value
 
 
+def _isolated_view_available() -> bool:
+    """True where the sandbox can give frida its own pid and mount view."""
+    if sys.platform != "linux":
+        return False
+    from core.sandbox.probes import check_mount_available
+    return bool(check_mount_available())
+
+
 def main() -> int:
     argv = sys.argv[1:]
 
@@ -192,11 +201,23 @@ def main() -> int:
     # at injection). Consented-instrumentation rationale and the
     # execveat arm that stays: core/sandbox/seccomp.py,
     # _make_seccomp_preexec docstring.
+    #
+    # Spawned targets and remote servers need no host process view, so they
+    # run in the isolated one: that is the only shape a launch beside a live
+    # models config accepts. Its environment filter drops the names below, so
+    # bind them on the command line. Local attach needs the host's pids.
+    view: dict[str, bool] = {"skip_pid_ns": True, "skip_mount_ns": True}
+    remote = _flag_value(cmd, "--host") is not None
+    if (spawn_mode or remote) and _isolated_view_available():
+        view = {"require_fresh_procfs": True}
+        cmd = ["/usr/bin/env",
+               *(f"{name}={env[name]}" for name in ("RAPTOR_DIR", "PYTHONPATH")
+                 if name in env),
+               *cmd]
     result = sandbox_run(
         cmd,
         profile="frida",
-        skip_pid_ns=True,
-        skip_mount_ns=True,
+        **view,
         fake_home=True,
         block_network=spawn_mode,
         output=out_dir,

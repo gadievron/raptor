@@ -77,8 +77,14 @@ The kernel `yama.ptrace_scope` sysctl gates who can `ptrace` what:
 | 2 | Admin-only. |
 | 3 | Ptrace disabled entirely. |
 
-To attach to a sibling process you own (the common case), drop to 0
-temporarily:
+Prefer spawning the target, or `--host` with a `frida-server` on a VM, device
+or account that holds no credentials. Both run in an isolated process view.
+Attaching to a local process needs the host's process view, so RAPTOR refuses
+it while a models config exists.
+
+Without a models config, you can attach to a sibling process you own by
+dropping the setting to 0 temporarily. This weakens every process on the
+machine, so restore it afterwards:
 
 ```bash
 sudo sysctl -w kernel.yama.ptrace_scope=0

@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -594,6 +595,8 @@ def _addr2line_batch(binary: Path, addrs: list[int]) -> dict[int, str]:
         proc = _sandbox_run(
             argv,
             block_network=True,
+            restrict_reads=True,
+            stdin=subprocess.DEVNULL,
             target=str(binary.resolve().parent),
             capture_output=True, text=True, timeout=120,
         )
