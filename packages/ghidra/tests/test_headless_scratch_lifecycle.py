@@ -64,7 +64,7 @@ def invocation(request, tmp_path, monkeypatch, caplog, _owned_ghidra_keepalive):
             for name in ("raptor.lock", "raptor.lock~"):
                 (out / name).write_text("lock")
         elif kind == "export":
-            (out / "export.json").write_text("{}")
+            (root / "raptor-export.json").write_text("{}")
         if state["error"] is not None:
             raise state["error"]
         return subprocess.CompletedProcess(command, state["returncode"], "", "worker failed")

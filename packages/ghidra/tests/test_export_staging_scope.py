@@ -37,7 +37,9 @@ def original_facts(gpr):
 
 
 def inspect_actual_export(cmd, kwargs, output, original, work_seen):
-    assert kwargs['target'] == kwargs['output'] == str(output.parent)
+    # Only the private work folder: the export's own folder may be home.
+    assert kwargs['target'] == kwargs['output'] == cmd[1]
+    assert 'writable_paths' not in kwargs
     assert kwargs['block_network'] is True and kwargs['restrict_reads'] is True
     assert kwargs['capture_output'] is True and kwargs['text'] is True
     assert kwargs['env_caller_filtered'] is True and kwargs['timeout'] == 123
@@ -57,9 +59,10 @@ def inspect_actual_export(cmd, kwargs, output, original, work_seen):
     assert cmd[:3] == ['/opt/ghidra/support/analyzeHeadless', str(work), 'owned']
     assert '-noanalysis' in cmd
     assert cmd[cmd.index('-scriptPath') + 1] == str(work / 'scripts')
-    assert cmd[cmd.index('-postScript') + 1:][:2] == ['ExportRaptor.java', str(output)]
+    assert cmd[cmd.index('-postScript') + 1:][:2] == [
+        'ExportRaptor.java', str(work / 'raptor-export.json')]
     # Real file operations on the actual copied project and scoped JVM dirs.
-    # Caller must keep these under the already writable output scope, avoiding
+    # Caller must keep these under the writable private scope, avoiding
     # the nested read-only-target mount that caused the observed failure.
     (work / '.config').mkdir()
     (work / '.config/jdk-prefs').write_bytes(b'owned JVM preferences')
@@ -70,7 +73,7 @@ def inspect_actual_export(cmd, kwargs, output, original, work_seen):
 
 
 @pytest.mark.parametrize('decompile', [False, True])
-def test_export_working_copy_and_JVM_home_share_existing_writable_output(
+def test_export_working_copy_and_JVM_home_share_one_private_writable_folder(
         tmp_path, monkeypatch, original_project, decompile):
     output = tmp_path / 'exports/result.json'
     before = original_facts(original_project)
@@ -79,7 +82,7 @@ def test_export_working_copy_and_JVM_home_share_existing_writable_output(
     def backend(cmd, **kwargs):
         inspect_actual_export(cmd, kwargs, output, original_project, seen)
         assert (cmd[-1] == 'decomp') is decompile
-        output.write_bytes(b'{"owned":true}')
+        (seen[0] / 'raptor-export.json').write_bytes(b'{"owned":true}')
         return SimpleNamespace(returncode=0, stdout='owned export', stderr='')
 
     monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
@@ -128,3 +131,44 @@ def test_export_staging_failure_preserves_original_and_retires_working_copy(
     assert list(output.parent.glob('raptor-ghidra-work-*')) == []
     assert not output.exists()
     assert original_facts(original_project) == before
+
+
+def _export(monkeypatch, project, output, leave):
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    launches = []
+
+    def backend(cmd, **kwargs):
+        launches.append(cmd)
+        leave(Path(cmd[1]) / 'raptor-export.json')
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    monkeypatch.setattr('core.sandbox.run', backend)
+    try:
+        return headless.export_project(project, output)
+    finally:
+        assert len(launches) == (0 if output.parent.name == 'raptor' else 1)
+
+
+def test_export_never_passes_on_a_link_or_an_older_export(tmp_path, monkeypatch, original_project):
+    private = tmp_path / 'private.json'
+    private.write_text('private')
+    output = tmp_path / 'exports/result.json'
+    output.parent.mkdir()
+    output.write_text('older')
+    for leave in (lambda staged: staged.symlink_to(private), lambda staged: None):
+        with pytest.raises(headless.GhidraError, match='output file not created'):
+            _export(monkeypatch, original_project, output, leave)
+        assert output.read_text() == 'older' and not output.is_symlink()
+    assert _export(monkeypatch, original_project, output,
+                   lambda staged: staged.write_text('new')) == output
+    assert output.read_text() == 'new'
+
+
+def test_export_is_not_written_over_the_models_config(tmp_path, monkeypatch, original_project):
+    config = tmp_path / 'raptor/models.json'
+    config.parent.mkdir()
+    config.write_text('operator config')
+    monkeypatch.setenv('RAPTOR_CONFIG', str(config))
+    with pytest.raises(headless.GhidraError, match='Refusing Ghidra export'):
+        _export(monkeypatch, original_project, config, lambda staged: staged.write_text('{}'))
+    assert config.read_text() == 'operator config'

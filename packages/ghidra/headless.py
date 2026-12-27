@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.run.scratch import scratch_dir
 
@@ -659,15 +660,22 @@ def export_project(
         GhidraError: If Ghidra is not installed or the export fails.
     """
     _refuse_hidden_path_elements(output_path.parent, "working copy")
+    try:
+        # Moved into place on the host, so no sandbox grant check sees it.
+        refuse_config_overlap(output_path, what="Ghidra export")
+    except ValueError as error:
+        raise GhidraError(str(error)) from error
     headless = _selected_headless(backend_path)
     project_name_str, process_args = _project_process_args(
         get_project_name(gpr_path), program_name,
     )
 
-    # The working copy lives INSIDE the output scope: the sandbox's
+    # The private work folder IS the output scope: the sandbox's
     # mount-namespace mode replaces host-/tmp extra grants with a
     # private scratch under restrict_reads, so a /tmp work dir would
     # be invisible to the JVM — only target=/output= binds survive.
+    # It sits beside the export for a rename on one filesystem; the
+    # rest of that folder, possibly home, is not granted.
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with scratch_dir("raptor-ghidra-work-", dir=output_path.parent,
                      keepalive=True) as work_path:
@@ -680,7 +688,8 @@ def export_project(
         script_dir.mkdir()
         (script_dir / "ExportRaptor.java").write_text(EXPORT_SCRIPT_JAVA, encoding="utf-8")
 
-        script_args = [str(output_path)]
+        staged = work_path / "raptor-export.json"
+        script_args = [str(staged)]
         if decompile:
             script_args.append("decomp")
 
@@ -705,7 +714,7 @@ def export_project(
             # binary-oracle's r2/binutils invocations): the JVM
             # analyses an ATTACKER-SUPPLIED binary, so it runs
             # sandboxed — network denied, writes scoped to the
-            # working copy + export output.
+            # working copy, which also receives the export.
             from core.sandbox import run as _sandbox_run
             result = _sandbox_run(
                 cmd,
@@ -713,10 +722,10 @@ def export_project(
                 # The copied project and JVM HOME are writable staging, not
                 # a read-only input target. A nested target would be mounted
                 # read-only over the writable output ancestor. Co-locate both
-                # grants at the existing output scope; the original project is
+                # grants at the private work folder; the original project is
                 # still accessed only through its private working copy.
-                target=str(output_path.parent),
-                output=str(output_path.parent),
+                target=str(work_path),
+                output=str(work_path),
                 # The JVM parses attacker-controlled project data —
                 # deny reads outside system dirs + the working copy +
                 # the Ghidra install tree ($HOME stays invisible).
@@ -738,6 +747,16 @@ def export_project(
         except OSError as e:
             raise GhidraError(f"failed to run analyzeHeadless: {e}")
 
+        # The JVM has exited. Take only a regular file: it could have left a
+        # link to something the caller would then read.
+        exported = (result.returncode == 0 and staged.is_file()
+                    and not staged.is_symlink())
+        if exported:
+            try:
+                os.replace(staged, output_path)
+            except OSError as e:
+                raise GhidraError(f"could not write {output_path}: {e}") from e
+
     if result.returncode != 0:
         stderr_tail = result.stderr[-500:] if result.stderr else "(no stderr)"
         stdout_tail = result.stdout[-1000:] if result.stdout else ""
@@ -746,7 +765,7 @@ def export_project(
             + (f"\n--- stdout ---\n{stdout_tail}" if stdout_tail else "")
         )
 
-    if not output_path.exists():
+    if not exported:
         raise GhidraError(
             f"analyzeHeadless completed but output file not created at "
             f"{output_path} — check Ghidra script output:\n"
