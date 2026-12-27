@@ -18,6 +18,7 @@ from core.json import save_json as _save_summary_json
 from core.run.output import unique_run_suffix
 from core.run.scratch import temporary_text
 from core.schema_constants import severity_rank
+from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source.gated import open_regular_gated
 from core.source.streams import preserving_stream_error
@@ -1904,6 +1905,8 @@ def _mutation_lock_target(mgr, args: argparse.Namespace):
             return None
         out = args.output_dir or str(
             (DEFAULT_OUTPUT_BASE / args.name).resolve())
+        # Before the lock creates the directory.
+        refuse_config_overlap(out, what="project output directory")
         return Path(out), "project create"
     name = getattr(args, "name", None)
     if sc in ("binary", "ghidra"):

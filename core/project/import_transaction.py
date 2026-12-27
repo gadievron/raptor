@@ -9,6 +9,7 @@ from core.atomic_fs import publish_new_directory, rename_without_replace, rmtree
 from core.json import save_json
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
+from core.security.config_location import refuse_config_overlap
 from .oplock import OP_LOCK_NAME, project_op_lock
 from .project import ProjectManager, project_file_lock
 from .registry_home import refuse_registry_overlap
@@ -143,6 +144,7 @@ def publish_import(manager: ProjectManager, name: str, metadata: dict,
             if owner:
                 raise ValueError(f"Refusing import: output overlaps project '{owner}'")
             refuse_registry_overlap(output, extra_projects_dir=manager.projects_dir)
+            refuse_config_overlap(output, what='project output directory')
             old_output_id = _identity(output)
             if old_output_id is not None:
                 if not force:

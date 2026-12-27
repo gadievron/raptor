@@ -20,6 +20,7 @@ from core.atomic_fs import rmtree_hardened
 from core.atomic_fs.fs_lock import artifact_lock
 from core.json import load_json, save_json
 from core.logging import get_logger
+from core.security.config_location import refuse_config_overlap
 from core.sandbox.tiers import (
     CONSENTABLE_FLOOR_LABELS as VALID_SANDBOX_FLOORS,
 )
@@ -1155,6 +1156,7 @@ class ProjectManager:
         )
         output_dir = project.output_dir
         resolved_target = project.target
+        refuse_config_overlap(output_dir, what="project output directory")
 
         # Two projects must never share one output dir: status/findings
         # would interleave, and `/project clean` or `delete --purge` on
@@ -1518,6 +1520,8 @@ class ProjectManager:
             is_derived = False
         if is_derived:
             new_output = (DEFAULT_OUTPUT_BASE / new_name).resolve()
+            refuse_config_overlap(old_output, what="to move")
+            refuse_config_overlap(new_output, what="project output directory")
             if live:
                 # --force past live runs: a live run's directory must
                 # never move under it (run-pin contract). Keep the old
@@ -2169,6 +2173,8 @@ class ProjectManager:
             raise ValueError(msg)
 
         dest = Path(to_path)
+        # move_directory checks the final path; this refuses the folder itself.
+        refuse_config_overlap(dest, what="destination")
         from .relocate import move_directory
         move_directory(run_dir, dest / run_name)
         # The run left the project: clear its pin so consumers of the

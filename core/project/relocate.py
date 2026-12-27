@@ -8,6 +8,7 @@ import shutil
 from core.atomic_fs import publish_new_directory, rename_without_replace, rmtree_hardened
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
+from core.security.config_location import refuse_config_overlap
 from core.source.gated import open_regular_gated
 from core.source.streams import preserving_stream_error
 from .import_transaction import _identity, _pin_entry
@@ -29,6 +30,8 @@ def move_directory(source: Path, destination: Path) -> bool:
     if (source_root == destination_root or source_root.is_relative_to(destination_root)
             or destination_root.is_relative_to(source_root)):
         raise ValueError('source and destination directory trees overlap')
+    refuse_config_overlap(source, what='to move')
+    refuse_config_overlap(destination, what='destination')
     with _pin_entry(source, directory=True) as source_id:
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
