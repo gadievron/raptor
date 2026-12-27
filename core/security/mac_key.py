@@ -1720,7 +1720,7 @@ def _normal_register_models_configuration(*, absence=None):
         _NORMAL_DENIAL_FAILURE = True
         raise
     try:
-        os.stat(path, follow_symlinks=False)
+        found = _retained_fd_identity(os.stat(path, follow_symlinks=False))
     except FileNotFoundError as error:
         try:
             if error.errno != errno.ENOENT:
@@ -1738,12 +1738,15 @@ def _normal_register_models_configuration(*, absence=None):
         raise
     # This first sample grants nothing. Register the actual opened FD through
     # original validation/pinning. An ensuing disappearance is strict drift.
-    known = len(_NORMAL_DENIAL_RECORDS)
     try:
         _normal_register_configuration_path(
             lambda: path, label="current models config cannot be protected")
     except BaseException:
-        if _NORMAL_DENIAL_SEALED and len(_NORMAL_DENIAL_RECORDS) == known:
+        # Say so only of a file that was not protected before. Another fault,
+        # such as a launch from a worker thread, must not be blamed on it.
+        if _NORMAL_DENIAL_SEALED and all(
+                found not in {record["identity"] for record in value.records}
+                for value in _NORMAL_DENIAL_RECORDS.values()):
             _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
                 f"{path} was created or replaced after this run started sandboxed "
                 "children. Start RAPTOR again")

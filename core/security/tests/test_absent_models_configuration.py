@@ -65,6 +65,12 @@ def appear(when):
                 os.mkdir(link, 0o700)
             return path
         detection._models_config_path = resolve
+    if when == "worker-thread":
+        report["healthy"] = launch(["/bin/echo", "ran"])
+        thread = threading.Thread(target=lambda: report.update(
+            thread=launch(["/bin/echo", "ran"])))
+        thread.start()
+        thread.join()
     if when == "epoch-fault":
         def fail(*args):
             raise OSError("injected epoch fault")
@@ -239,3 +245,13 @@ def test_fault_after_pinning_releases_descriptors_and_sticks(launch, tmp_path):
     assert report["fault"].startswith("REFUSED")
     assert report["after"] == report["before"]
     assert report["first"].startswith("REFUSED")
+
+
+def test_launch_from_a_worker_thread_is_not_blamed_on_the_config(launch, tmp_path):
+    config = tmp_path / "home/models.json"
+    config.touch(mode=0o600)
+    report = launch(config, appear="worker-thread")
+    assert report["healthy"] == ["ran"]
+    if report["thread"] != ["ran"]:  # Refused for its own reason, not the file's.
+        assert report["thread"].startswith("REFUSED")
+    assert "created or replaced" not in report["remedy"] + str(report["thread"])
