@@ -89,7 +89,19 @@ Read-restricted sandboxes also protect the active models configuration path
 its contents even through a broader directory grant. Linux mount namespaces
 mask an existing visible file with an empty private file. The path is resolved
 in the parent before the child's home or environment changes; the host file
-is untouched. Trusted, read-unrestricted helpers retain configuration access.
+is untouched.
+
+On Linux, while that file exists (or a signing key is live), RAPTOR refuses to
+launch any child whose reads are not restricted. That includes `run_trusted()`,
+even for a fixed command. Use `core.sandbox.probe_run.run_probe()` for fixed
+tool probes, and `restrict_reads=True` elsewhere. Those children also lose
+environment variables outside a short allowlist, and `/proc`.
+
+A child that asks for a fresh procfs (`require_fresh_procfs=True`) gets its own
+minimal `/proc` instead: only its sandbox's processes, with no kernel-wide
+files. The host's `/proc` is never granted. Programs that need `/proc/self`
+must ask for it, because some change behaviour silently without it: glibc's
+FORTIFY check, for example, stops blocking `%n`.
 
 This protection uses the available backend. Without mount namespaces,
 Landlock's existing read allowlist still applies, but it cannot exclude a

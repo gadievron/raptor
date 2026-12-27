@@ -2839,6 +2839,7 @@ def run_sandboxed(
     skip_pid_ns: bool = False,
     skip_mount_ns: bool = False,
     require_fresh_procfs: bool = False,
+    key_private_procfs: bool = False,
     pidns_attest: bool = False,
     landlock_required: bool = True,
     proxy_unix_socket: str | None = None,
@@ -2887,6 +2888,14 @@ def run_sandboxed(
     promise stays fail-closed regardless: namespace setup ('U'),
     seccomp install ('S'), and — when the caller demands it via
     require_fresh_procfs — the fresh procfs mount ('F').
+
+    key_private_procfs: with live key exclusions, a fresh-procfs launch
+    otherwise gets no /proc reads at all. True grants reads on the
+    child's OWN procfs instead, mounted ``hidepid=2,subset=pid`` so it
+    holds only this namespace's processes and no kernel-wide files. The
+    host procfs is never granted. Ignored without exclusions, without
+    require_fresh_procfs, and for the chromium and persona lanes, which
+    need the full tree.
 
     child_pid_callback: optional callable invoked in the PARENT with
     the pid of the sandbox SETUP child (the root of the whole sandbox
@@ -3006,6 +3015,7 @@ def run_sandboxed(
         _key_launch_exclusions = existing_key_launch_exclusions()
     except (ExistingKeyRefused, OSError) as error:
         raise SandboxSetupError("live key exec custody is unavailable") from error
+    _minimal_procfs = False
     if _key_launch_exclusions and (not restrict_reads or not landlock_required):
         raise SandboxSetupError("live keys require enforced read-restricted Landlock")
     if _key_launch_exclusions:
@@ -3014,6 +3024,8 @@ def run_sandboxed(
             raise SandboxSetupError("live keys require pinned filesystem objects")
         if skip_pid_ns:
             raise SandboxSetupError("live keys require an isolated process view")
+        _minimal_procfs = (key_private_procfs and require_fresh_procfs
+                           and persona is None and seccomp_profile != "chromium")
         if rootfs is not None:
             raise SandboxSetupError("protected-key rootfs range mappings are unsupported")
         if skip_mount_ns or not (target or output or rootfs):
@@ -3897,6 +3909,11 @@ def run_sandboxed(
                 _ll_readable, _ = _anchor_grants_to_bind_view(
                     _ll_readable, target, output, rootfs,
                     readable_paths, kind="readable")
+            if _minimal_procfs:
+                # Opened by the child AFTER the fresh mount below, so this
+                # names that instance; a failed mount refuses the launch
+                # before any rule is installed.
+                _ll_readable = [*(_ll_readable or ()), "/proc"]
             landlock_fn = _make_landlock_preexec(
                 effective_paths,
                 list(allowed_tcp_ports) if allowed_tcp_ports else None,
@@ -4918,7 +4935,10 @@ def run_sandboxed(
                     try:
                         if _libc is not None:
                             _proc_rc = int(_libc.mount(
-                                b"proc", b"/proc", b"proc", 0, None))
+                                b"proc", b"/proc", b"proc",
+                                # nosuid | nodev | noexec
+                                (2 | 4 | 8) if _minimal_procfs else 0,
+                                b"hidepid=2,subset=pid" if _minimal_procfs else None))
                     except Exception:  # noqa: BLE001
                         _proc_rc = -1
                     if seccomp_profile == "chromium":

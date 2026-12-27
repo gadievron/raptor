@@ -760,6 +760,8 @@ def run_sandboxed(cmd: list[str], *,
                   # of host-procfs degrade). macOS has no procfs;
                   # Seatbelt provides the process-info contract.
                   require_fresh_procfs=False,
+                  # key_private_procfs: Linux-only — macOS has no procfs.
+                  key_private_procfs=False,
                   # pidns_attest: Linux-only — asks the pid-ns init to
                   # attest namespace quiescence on the result. macOS has
                   # no pid namespace, so no attestation can exist here;

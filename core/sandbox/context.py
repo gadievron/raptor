@@ -7048,6 +7048,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 require_fresh_procfs=(
                                     _require_fresh_procfs
                                     or (skip_mount and _ported_hard_fresh)),
+                                # Only the ambient /proc default comes back,
+                                # and only as the child's own minimal mount:
+                                # omit_proc_reads callers stay without it.
+                                key_private_procfs="/proc" in _ambient_pseudo_paths,
                                 # Floor-resolved, never caller-chosen:
                                 # Landlock ABSENCE is tolerated only
                                 # when the resolved floor admits the
