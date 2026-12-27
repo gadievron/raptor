@@ -305,6 +305,7 @@ def _sandbox_state_guard(_process_pin_state):
         "_proxy_tier2_port_pin_warned",
         "_seccomp_filter_lost_warned",
         "_seccomp_arch_missing_warned", "_mount_unavailable_warned",
+        "_legacy_config_exposed_warned",
         "_ptrace_unavailable_warned", "_audit_warned_no_spawn",
         "_engage_probe_indeterminate_warned",
         # Availability caches — deliberately EXCLUDING _landlock_cache:
