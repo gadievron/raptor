@@ -7,6 +7,7 @@ Instructor is used for structured output when available, with a universal
 JSON-in-prompt fallback for providers that lack native structured support.
 """
 
+import hashlib
 import json
 import os
 import random
@@ -22,7 +23,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-from core.json import dumps_display
+from core.json import dumps_canonical, dumps_display
 from core.logging import get_logger
 
 from .budget_errors import LLMCallAdmissionRefused
@@ -2573,8 +2574,9 @@ class OpenAICompatibleProvider(LLMProvider):
         # endpoint that always rejects it would otherwise burn one
         # paid attempt of every streamed call re-learning the same
         # answer.
+        stream_route = _stream_options_route_key(self)
         if not _stream_options_known_unsupported(
-            self.config.provider, self.config.model_name,
+            self.config.provider, self.config.model_name, stream_route,
         ):
             kwargs["stream_options"] = {"include_usage": True}
         if tool_schemas:
@@ -2594,19 +2596,17 @@ class OpenAICompatibleProvider(LLMProvider):
                 # SDK old enough not to know ``stream_options`` —
                 # drop it and retry; usage stays zero for this
                 # provider (warned once).
-                if ("stream_options" in kwargs
-                        and "stream_options" in str(exc)):
+                if "stream_options" in kwargs and _stream_options_rejected(exc):
                     kwargs.pop("stream_options")
                     _warn_stream_options_unsupported_once(
-                        self.config.provider, self.config.model_name,
+                        self.config.provider, self.config.model_name, stream_route,
                     )
                     continue
                 raise
             except (APIConnectionError, APIStatusError) as exc:
                 if (
                     "stream_options" in kwargs
-                    and isinstance(exc, APIStatusError)
-                    and "stream_options" in str(exc)
+                    and _stream_options_rejected(exc)
                 ):
                     # Endpoint rejects include_usage (older
                     # vLLM/Ollama). Drop it and retry immediately —
@@ -2615,7 +2615,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     # streamed cost is untracked there.
                     kwargs.pop("stream_options")
                     _warn_stream_options_unsupported_once(
-                        self.config.provider, self.config.model_name,
+                        self.config.provider, self.config.model_name, stream_route,
                     )
                     continue
                 if (
@@ -2781,7 +2781,7 @@ class OpenAICompatibleProvider(LLMProvider):
 # OpenAI tool-use helpers
 # ---------------------------------------------------------------------------
 
-# Warn once per provider:model when an OpenAI-compat endpoint rejects
+# Warn once per connection and model when an OpenAI-compat endpoint rejects
 # ``stream_options.include_usage`` — streamed turns there report zero
 # usage, so the operator should know cost tracking has a hole rather
 # than seeing a warning flood. The set doubles as the process-lifetime
@@ -2792,16 +2792,102 @@ _STREAM_OPTIONS_UNSUPPORTED_WARNED: set[str] = set()
 _stream_options_warned_lock = threading.Lock()
 
 
-def _stream_options_known_unsupported(provider: str, model: str) -> bool:
-    """True once this provider:model has rejected ``stream_options`` —
+def _stream_options_rejected(exc: BaseException) -> bool:
+    """Learn only field-specific request or old-SDK keyword rejection."""
+    from openai import APIStatusError
+
+    text = str(exc)
+    if not isinstance(exc, TypeError):
+        if not isinstance(exc, APIStatusError) or exc.status_code not in (400, 422):
+            return False
+        from httpx import ResponseNotRead
+
+        body = exc.body
+        try:
+            raw = exc.response.content
+        except ResponseNotRead:
+            return False
+        # Re-read only the bounded, already buffered error envelope. The SDK
+        # may select its inner error while retaining unrelated outer fields
+        # in the exception display message.
+        if len(raw) > 65536:
+            return False
+        if raw:
+            try:
+                body = exc.response.json()
+            except (ValueError, UnicodeError, RecursionError):
+                if not isinstance(body, str) or raw.lstrip().startswith((b"{", b"[")):
+                    return False
+        if isinstance(body, dict):
+            for metadata in (body, body.get("error")):
+                if not isinstance(metadata, dict):
+                    continue
+                error_type = metadata.get("type")
+                if error_type is not None and (
+                    not isinstance(error_type, str)
+                    or error_type not in {"invalid_request_error", "validation_error"}
+                ):
+                    return False
+            body = body.get("error", body)
+            if not isinstance(body, (dict, str)):
+                return False
+        if isinstance(body, str):
+            text = body
+        elif body is None:
+            if raw:
+                return False
+        elif not isinstance(body, dict):
+            return False
+        if isinstance(body, dict):
+            param, code = body.get("param"), body.get("code")
+            parameters = {"stream_options", "stream_options.include_usage"}
+            codes = {"unsupported_parameter", "unknown_parameter", "unrecognized_parameter", "unsupported_value"}
+            if (param is not None and not isinstance(param, str)) or (code is not None and not isinstance(code, str)):
+                return False
+            if (param is not None and param not in parameters) or (code is not None and code not in codes):
+                return False
+            if param in parameters and code in codes:
+                return True
+            text = body.get("message", "")
+            if not isinstance(text, str):
+                return False
+    text = text.lower()
+    if isinstance(exc, TypeError):
+        return bool(re.search(r"\bunexpected keyword argument\s+['\"]stream_options['\"]", text))
+    field = (
+        r"(?:'stream_options(?:\.include_usage)?'|\"stream_options(?:\.include_usage)?\"|"
+        r"\bstream_options(?:\.include_usage)?(?=$|[\s,;:)\]}]))"
+    )
+    return bool(re.search(
+        r"\b(?:unsupported|unknown|unexpected|unrecognized|unrecognised)\s+"
+        r"(?:parameter|field|(?:keyword\s+)?argument)\s*[:=]?\s*" + field, text,
+    ) or re.search(field + r"\s+(?:is\s+)?(?:not\s+supported|unsupported)\b", text))
+
+
+
+def _stream_options_route_key(provider: OpenAICompatibleProvider) -> str:
+    """Opaque identity for the actual SDK connection, not its mutable config."""
+    client = provider.client
+    endpoint = getattr(client, "base_url", None)
+    credential = getattr(client, "api_key", None)
+    if not isinstance(credential, str):
+        credential = provider.config.api_key
+    dispatcher = getattr(getattr(client, "_client", None), "_raptor_dispatcher_route_namespace", None)
+    identity = [str(endpoint) if endpoint is not None else provider.config.api_base,
+                credential, dispatcher if isinstance(dispatcher, str) else None]
+    return hashlib.sha256(dumps_canonical(identity).encode("utf-8")).hexdigest()
+
+
+def _stream_options_known_unsupported(provider: str, model: str, route: str) -> bool:
+    """True once this connection and model rejected ``stream_options`` —
     callers then omit the option up front instead of burning one paid
     attempt per streamed call on an endpoint that always rejects it."""
     with _stream_options_warned_lock:
-        return f"{provider}:{model}" in _STREAM_OPTIONS_UNSUPPORTED_WARNED
+        return f"{provider}:{model}:{route}" in _STREAM_OPTIONS_UNSUPPORTED_WARNED
 
 
-def _warn_stream_options_unsupported_once(provider: str, model: str) -> None:
-    key = f"{provider}:{model}"
+def _warn_stream_options_unsupported_once(provider: str, model: str, route: str) -> None:
+    key = f"{provider}:{model}:{route}"
     with _stream_options_warned_lock:
         if key in _STREAM_OPTIONS_UNSUPPORTED_WARNED:
             return
