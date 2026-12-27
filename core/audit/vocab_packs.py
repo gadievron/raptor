@@ -102,6 +102,9 @@ def _build_vocabulary(raw: dict, vocab_cls: type) -> DomainVocabulary:
     auth_raw = raw.get("auth_predicates", {})
     if not isinstance(auth_raw, dict):
         raise _MalformedPack("auth_predicates must be an object")
+    for name, label in auth_raw.items():
+        if isinstance(name, str) and name and not isinstance(label, str):
+            raise _MalformedPack("auth_predicates labels must be strings")
     auth = frozenset(
         (str(k), str(v))
         for k, v in auth_raw.items()
