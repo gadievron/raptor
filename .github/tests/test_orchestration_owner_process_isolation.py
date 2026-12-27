@@ -1,4 +1,4 @@
-"""Owned fake-child controls for the three-case orchestration metadata ownership workflow partition."""
+"""Owned fake-child controls for the four-case orchestration metadata ownership workflow partition."""
 
 import importlib.util
 import json
@@ -17,6 +17,7 @@ SOURCE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SOURCE)
 MODULE = 'core/orchestration/tests/test_inventory_key_metadata_owner.py'
 NODES = ['core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt']
+NODES.append('core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive')
 WORKFLOWS = [('tests.yml', 'python-unit-tests-fast'), ('nightly_shuffled.yml', 'shuffled-fast')]
 FAKE = r'''import json, os, sys
 from pathlib import Path
@@ -70,8 +71,10 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
     reports.mkdir()
     log = tmp_path / 'calls.jsonl'
     output = tmp_path / 'output'
+    files = (MODULE + ' core/orchestration/tests/test_reachability_prepass.py') if selected is True else selected if isinstance(selected, str) else 'core/owned_unrelated.py'
+    expected_nodes = NODES if filename.startswith('nightly') else [node for node in NODES if node.split('::')[0] in files.split()]
     env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_ORCHESTRATION_NODES':json.dumps(NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
+    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':files, 'GITHUB_OUTPUT':str(output), 'OWNED_ORCHESTRATION_NODES':json.dumps(expected_nodes), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
     result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
     calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
     evidence = Path(os.environ.get('OWNED_ORCHESTRATION_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
@@ -82,14 +85,17 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
 
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
-def test_three_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run(tmp_path, filename, job, mode)
+@pytest.mark.parametrize('selection', [True, MODULE, 'core/orchestration/tests/test_reachability_prepass.py', MODULE + ' ' + MODULE + ' core/orchestration/tests/test_reachability_prepass.py'])
+def test_three_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode, selection):
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, selected=selection)
+    files = (MODULE + ' core/orchestration/tests/test_reachability_prepass.py') if selection is True else selection
+    expected_nodes = NODES if filename.startswith('nightly') else [node for node in NODES if node.split('::')[0] in files.split()]
     assert (result.returncode == 0) == (mode == 'success'), result.stderr
     if mode in {'nonzero','status5'}:
         assert result.returncode == {'nonzero':7,'status5':5}[mode]
-    assert [c['node'] for c in calls] == NODES
+    assert [c['node'] for c in calls] == expected_nodes
     pids = [str(c['pid']) for c in calls]
-    assert len(set(pids)) == 3
+    assert len(set(pids)) == len(expected_nodes)
     assert (reports / 'pytest-orchestration-owner-fresh-pids.txt').read_text().splitlines() == pids
     for index, call in enumerate(calls):
         assert call['pid'] > 0 and call['pid'] != call['ppid']
@@ -103,7 +109,7 @@ def test_three_fresh_children_attempt_all_and_validate_reports(tmp_path, filenam
         assert args[args.index('--llm-tripwire-host-dir')+1] == str(reports / 'llm-hosts')
         assert args[-1] == '--junitxml=' + str(reports / f'pytest-orchestration-owner-fresh-{index}.xml')
     if mode == 'success':
-        for index, node in enumerate(NODES):
+        for index, node in enumerate(expected_nodes):
             cases = list(ET.parse(reports / f'pytest-orchestration-owner-fresh-{index}.xml').getroot().iter('testcase'))
             assert len(cases) == 1 and cases[0].get('name') == node.split('::')[1]
 
@@ -128,4 +134,19 @@ def test_bulk_exact_deselection_and_retained_reports(filename, job):
     assert uploads[0]['with']['if-no-files-found'] == 'error'
     if filename.startswith('nightly'):
         census = next(s['run'] for s in steps if s.get('name') == 'Check default-tier skip count against its recorded budget')
-        assert 'for index in {0..2}; do\n  junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-${index}.xml")\ndone' in census
+        assert 'for index in {0..3}; do\n  junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-${index}.xml")\ndone' in census
+
+
+def test_reusable_tier_routes_exact_worker_without_empty_bulk():
+    jobs = SOURCE.load_mapping((ROOT / '.github/workflows/_tier.yml').read_text())['jobs']
+    for branch in ('image', 'runner'):
+        steps = jobs[branch]['steps']
+        body = next(step['run'] for step in steps if step.get('id') == 'test_profiles')
+        roster = body.split('orchestration_owner_nodes="', 1)[1].split('"', 1)[0].splitlines()
+        assert [node.strip() for node in roster] == NODES
+        nonbulk = next(line for line in body.splitlines() if 'test_owned_frame_metadata_refuses_incoming_registration_failure"|' in line)
+        assert '"' + NODES[-1] + '"' in nonbulk
+        assert '"core/orchestration/tests/test_reachability_prepass.py"' not in nonbulk
+        assert '\n'.join(str(step.get('run', '')) for step in steps).count('pytest-orchestration-owner-fresh-4.xml') == 4
+        uploads = '\n'.join(str(step.get('with', {}).get('path', '')) for step in steps)
+        assert 'pytest-orchestration-owner-fresh-4.xml' in uploads

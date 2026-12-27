@@ -83,6 +83,7 @@ def report_paths(step, runner_temp):
                      '${{ runner.temp }}/pytest-orchestration-owner-fresh-1.xml',
                      '${{ runner.temp }}/pytest-orchestration-owner-fresh-2.xml',
                      '${{ runner.temp }}/pytest-orchestration-owner-fresh-3.xml',
+                     '${{ runner.temp }}/pytest-orchestration-owner-fresh-4.xml',
                      '${{ runner.temp }}/pytest-orchestration-owner-fresh.pid']
     return [Path(path.replace('${{ runner.temp }}', str(runner_temp))) for path in paths]
 
@@ -128,6 +129,7 @@ def test_each_path_retains_reports_after_failure(branch):
     pytest.param(('pytest-orchestration-owner-fresh-1.xml',), id='orchestration-owner-1-only'),
     pytest.param(('pytest-orchestration-owner-fresh-2.xml',), id='orchestration-owner-2-only'),
     pytest.param(('pytest-orchestration-owner-fresh-3.xml',), id='orchestration-owner-3-only'),
+    pytest.param(('pytest-orchestration-owner-fresh-4.xml',), id='orchestration-owner-4-only'),
     pytest.param(('pytest-orchestration-owner-fresh.pid',), id='orchestration-owner-pids-only'),
     pytest.param(('pytest-codeql-floor-fresh.xml',), id='floor-report-only'),
     pytest.param(('pytest-codeql-floor-fresh.pid',), id='floor-pid-only-not-completeness'),

@@ -8,6 +8,7 @@ nightly_deselect=(
   "--deselect=core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"
   "--deselect=core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"
   "--deselect=core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+  "--deselect=core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive"
   "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]"
   "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]"
   "--deselect=core/inventory/tests/test_frame_key_preparation.py::test_preparation_creates_original_owned_metadata_after_normal_entry"

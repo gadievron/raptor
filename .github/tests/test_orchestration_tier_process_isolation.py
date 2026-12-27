@@ -17,6 +17,7 @@ NODE = 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owne
 MODULE = NODE.split('::')[0]
 OTHER = 'core/orchestration/tests/test_owned_other.py'
 OWNERS = ['core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched', 'core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt']
+OWNERS.append('core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive')
 PRIOR_SAGE_NODES = ['core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable', 'core/sage/tests/test_sage_hooks.py::TestRecallConceptsForStudy::test_handles_partial_errors', 'core/sage/tests/test_sage_hooks.py::TestRecallConceptsForStudy::test_returns_per_identifier']
 FLOOR = 'packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry'
 WITNESS = 'packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
@@ -119,8 +120,8 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
 @pytest.mark.parametrize('job', ['image', 'runner'])
 @pytest.mark.parametrize('selection,indices,bulk', [
     (OWNERS[0], [0], False), (MODULE, [0, 1, 2], False),
-    ('core/orchestration ' + OTHER, [0, 1, 2], True),
-    ('core packages engine', [0, 1, 2], True), ('', [0, 1, 2], True),
+    ('core/orchestration ' + OTHER, [0, 1, 2, 3], True),
+    ('core packages engine', [0, 1, 2, 3], True), ('', [0, 1, 2, 3], True),
     (OTHER, [], True),
     (WITNESS + ' ' + FLOOR + ' ' + MODULE + ' ' + OTHER, [0, 1, 2], True),
 ])
@@ -148,7 +149,7 @@ def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selectio
         assert Path(report).name == expected
         cases = list(ET.parse(report).getroot().iter('testcase'))
         assert len(cases) == 1 and cases[0].get('name') == call['node'].split('::')[1]
-        assert cases[0].get('classname') == MODULE.removesuffix('.py').replace('/', '.')
+        assert cases[0].get('classname') == call['node'].split('::')[0].removesuffix('.py').replace('/', '.')
     bulks = [call for call in calls if call['kind'] == 'bulk']
     assert len(bulks) == int(bulk)
     if bulk:
@@ -164,7 +165,7 @@ def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selectio
 def test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk(tmp_path, job, mode):
     result, calls, reports = _owned_run(tmp_path, job, MODULE + ' ' + OTHER, mode=mode)
     assert result.returncode != 0
-    assert [call['node'] for call in calls if call['kind'] == 'orchestration'] == OWNERS
+    assert [call['node'] for call in calls if call['kind'] == 'orchestration'] == OWNERS[:3]
     assert [call['kind'] for call in calls] == ['orchestration'] * 3 + ['bulk']
     assert (reports / 'pytest-junit.xml').exists()
     if mode in {'nonzero', 'status5'}:
@@ -183,6 +184,6 @@ def test_module_without_bulk_remains_exactly_three_plain_controls():
     source = Path(os.environ.get('OWNED_ORCHESTRATION_MODULE_SOURCE', str(ROOT / MODULE)))
     tree = ast.parse(source.read_bytes())
     cases = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_')]
-    assert [MODULE + '::' + node.name for node in cases] == OWNERS
+    assert [MODULE + '::' + node.name for node in cases] == OWNERS[:3]
     assert not any(isinstance(node, ast.ClassDef) and node.name.startswith('Test') for node in tree.body)
     assert not any('parametrize' in ast.unparse(decorator) for case in cases for decorator in case.decorator_list)

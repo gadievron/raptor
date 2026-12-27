@@ -1944,21 +1944,29 @@ jobs:
         run: |
           source $VENV_PATH/bin/activate
           set -f
-          selected=false
-          for file in $TEST_FILES; do
-            if [ "$file" = core/orchestration/tests/test_inventory_key_metadata_owner.py ]; then
-              selected=true
-            fi
+          all_selectors=(
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"
+            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+            "core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive"
+          )
+          selectors=()
+          for selector in "${all_selectors[@]}"; do
+            for file in $TEST_FILES; do
+              if [ "$file" = "${selector%%::*}" ]; then
+                selectors+=("$selector")
+                break
+              fi
+            done
           done
+          selected=false
+          if [ "${#selectors[@]}" -gt 0 ]; then
+            selected=true
+          fi
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
           if [ "$selected" != true ]; then
             exit 0
           fi
-          selectors=(
-            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"
-            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"
-            "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
-          )
           rc=0
           index=0
           pids="$RUNNER_TEMP/pytest-orchestration-owner-fresh-pids.txt"
@@ -1979,11 +1987,18 @@ jobs:
           if ! python - "$RUNNER_TEMP" "${selectors[@]}" <<'PYCODE'
           from pathlib import Path
           import sys
+          import os
           import xml.etree.ElementTree as ET
           root = Path(sys.argv[1])
           selectors = sys.argv[2:]
           pids = (root / "pytest-orchestration-owner-fresh-pids.txt").read_text().splitlines()
-          assert len(pids) == len(set(pids)) == len(selectors) == 3
+          expected_counts = {
+              "core/orchestration/tests/test_inventory_key_metadata_owner.py": 3,
+              "core/orchestration/tests/test_reachability_prepass.py": 1,
+          }
+          expected = sum(count for module, count in expected_counts.items() if module in set(os.environ["TEST_FILES"].split()))
+          assert len(pids) == len(set(pids)) == len(selectors) == expected
+          assert 0 < expected <= 4
           assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
           for index, selector in enumerate(selectors):
               module, name = selector.split("::")

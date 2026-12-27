@@ -1437,6 +1437,7 @@ jobs:
             "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_refuses_incoming_registration_failure"
             "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_leaves_prior_owner_untouched"
             "core/orchestration/tests/test_inventory_key_metadata_owner.py::test_owned_frame_metadata_retires_own_scope_and_preserves_interrupt"
+            "core/orchestration/tests/test_reachability_prepass.py::test_mark_unreachable_concurrent_writer_markers_survive"
           )
           rc=0
           index=0
@@ -1463,7 +1464,7 @@ jobs:
           root = Path(sys.argv[1])
           selectors = sys.argv[2:]
           pids = (root / "pytest-orchestration-owner-fresh-pids.txt").read_text().splitlines()
-          assert len(pids) == len(set(pids)) == len(selectors) == 3
+          assert len(pids) == len(set(pids)) == len(selectors) == 4
           assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
           for index, selector in enumerate(selectors):
               module, name = selector.split("::")
@@ -1678,7 +1679,7 @@ jobs:
           for index in {0..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-fresh-${index}.xml")
           done
-          for index in {0..2}; do
+          for index in {0..3}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-orchestration-owner-fresh-${index}.xml")
           done
           for index in {0..1}; do

@@ -1354,10 +1354,10 @@
     "core/testing/tests/test_key_metadata_lifetime.py": "c8c01fcee4eadb2a5722fe31a6c98ed20fa68f188fa06b44865a12c9ae665a70",
     ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
     ".github/tests/test_models_configuration_process_isolation.py": "1501c46841c20e5293aae49cd5f104f5015b6772659fb376132699db23a5886e",
-    ".github/tests/test_orchestration_owner_process_isolation.py": "34defe65de9c6392fec8ac5e25b5d9c53555d9e28f181d5e4869025a4d832db1",
+    ".github/tests/test_orchestration_owner_process_isolation.py": "a0cdacb08e159c6a3a9d8ddc5aef55f7d53e0af37a7864b6c451b9ca6751ab5c",
     ".github/tests/test_original_route_process_isolation.py": "deb7e975210bd5326166c90c46d1bb277e873565925aa2d636e26cd4b7449664",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
-    ".github/tests/test_orchestration_tier_process_isolation.py": "dcf3371d1952a3a598fd5e71bd0fb9f165310b390288b9117246906bf761c30c",
+    ".github/tests/test_orchestration_tier_process_isolation.py": "a465134019502c58d60dc9510155b27c97c8c11809cd1057c7fedd54587539ee",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
     ".github/tests/test_metadata_capacity_process_isolation.py": "fedaa5fd16009d8d2ea22f1240e135e78c9c7ad2518e1d5bedcd4070e2cfab88",
     ".github/tests/test_frame_preparation_process_isolation.py": "61403e9906f02ccecdb534930414eb6ec02e4b05216f427de9142adb0753e67b",
@@ -53586,7 +53586,7 @@
     {
       "path": ".github/tests/test_orchestration_owner_process_isolation.py",
       "scope": "test_three_fresh_children_attempt_all_and_validate_reports",
-      "signature": "43cd546faf681385bfecc1eefbdd53087fb6375fb43fe0c1d099aa8604f70185",
+      "signature": "9830ac46d35645bb0b967d42716dca0b2e67f6fc20e1ad6471881fa025ce470f",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_orchestration_owner_process_isolation.py:test_three_fresh_children_attempt_all_and_validate_reports: owned fake interpreter/report fixtures and original inline workflow loader; exact source and limits are pinned. No real orchestration KEY/native body or hosted admission claim."
