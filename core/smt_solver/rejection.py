@@ -198,10 +198,11 @@ class Rejection:
     hint: str = ""
 
     def __post_init__(self) -> None:
-        if self.kind in _DEPRECATED_KINDS:
+        kind = str.__str__(self.kind) if isinstance(self.kind, str) else self.kind
+        if kind in _DEPRECATED_KINDS:
             import warnings
             warnings.warn(
-                f"Rejection(kind={RejectionKind(self.kind).name}) is deprecated; "
+                f"Rejection(kind={RejectionKind(kind).name}) is deprecated; "
                 f"the parser no longer emits this category. "
                 f"Use UNBALANCED_PARENS (for unbalanced groups) or "
                 f"omit the rejection entirely (for precedence-mixed "
