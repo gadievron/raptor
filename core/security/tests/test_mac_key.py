@@ -654,9 +654,11 @@ class TestParallelCreators:
         the winner's full key — one consistent key everywhere, no
         suspect-key warnings for the benign race."""
         n = 8
+        # Independent invocations race here. A forked child is refused key
+        # operations on Linux, so it could never reach the creation race.
         methods = multiprocessing.get_all_start_methods()
         ctx = multiprocessing.get_context(
-            "fork" if "fork" in methods else "spawn")
+            "spawn" if "spawn" in methods else "fork")
         barrier = ctx.Barrier(n)
         with ExitStack() as cleanup:
             queue = ctx.Queue()
