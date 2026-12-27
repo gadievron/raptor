@@ -13,11 +13,9 @@ from __future__ import annotations
 
 import json
 import os
-import secrets
 import stat
 import sys
 
-from core.atomic_fs.directory import rename_without_replace
 from core.config._journal_account_location import select_local_account_location
 from core.config._journal_root_store import RetainedRootStore, RootStoreRefused, _absolute
 
@@ -103,24 +101,18 @@ def check_registration() -> str:
 
 
 def _publish(directory, root):
-    temporary = f".{_NAME}.{secrets.token_hex(8)}"
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
-                 0o600, dir_fd=directory)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(json.dumps({"version": 1, "journal_data_home": root}).encode("utf-8"))
-            stream.flush()
-            os.fsync(stream.fileno())
-        # Descriptor-relative on both sides, and the kernel refuses any
-        # occupied destination, so readers see nothing or the whole file.
-        base = f"/proc/self/fd/{directory}/"
-        rename_without_replace(base + temporary, base + _NAME)
-    except BaseException:
-        try:
-            os.unlink(temporary, dir_fd=directory)
-        except FileNotFoundError:
-            pass
-        raise
+    """Create the registration complete or not at all, never over anything.
+
+    The file has no name until its bytes are on disk, so a crash leaves nothing
+    behind. link() then refuses any occupied name, dangling symlinks included.
+    """
+    fd = os.open(".", os.O_WRONLY | os.O_TMPFILE | os.O_CLOEXEC, 0o600, dir_fd=directory)
+    with os.fdopen(fd, "wb") as stream:
+        os.fchmod(fd, 0o600)  # The strict reader needs exactly 0600 under any umask.
+        stream.write(json.dumps({"version": 1, "journal_data_home": root}).encode("utf-8"))
+        stream.flush()
+        os.fsync(fd)
+        os.link(f"/proc/self/fd/{fd}", _NAME, dst_dir_fd=directory, follow_symlinks=True)
     os.fsync(directory)
 
 
