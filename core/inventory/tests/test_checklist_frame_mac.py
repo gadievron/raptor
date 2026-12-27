@@ -434,6 +434,7 @@ def test_unusable_key_persists_unstamped(tmp_path: Path) -> None:
     assert key.read_bytes() == b"k" * 32  # suspect key never replaced
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_key_breakage_demotes_stamped_frame(tmp_path: Path) -> None:
     """A stamped frame whose key later becomes unusable reads at the
     legacy tier — environmental key breakage is not frame tamper."""
@@ -448,6 +449,7 @@ def test_key_breakage_demotes_stamped_frame(tmp_path: Path) -> None:
     assert log.warning.called
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_deleted_key_demotes_to_legacy_tier(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:

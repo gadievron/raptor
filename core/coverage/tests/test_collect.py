@@ -56,6 +56,7 @@ def test_import_gcov_build_inventory_anchored(tmp_path, monkeypatch):
     assert "/usr/include/x.h" not in s.files()
 
 
+@pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
 def test_collect_llvm_missing_or_failing_is_graceful(tmp_path):
     # Non-existent binary/profdata → tool fails → {} (never raises).
     assert collect_mod.collect_llvm(tmp_path / "nope.bin", tmp_path / "nope.profdata") == {}

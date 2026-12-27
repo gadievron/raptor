@@ -139,6 +139,7 @@ def test_created_key_is_exactly_key_len_bytes(tmp_path: Path) -> None:
     assert key.stat().st_size == 32
 
 
+@pytest.mark.fresh_process  # Leaves refused key state behind.
 @pytest.mark.parametrize("length", [16, 64])
 def test_wrong_length_key_refuses(tmp_path: Path, length: int) -> None:
     """Key length, both directions of the _KEY_LEN pin: a stale
@@ -155,6 +156,7 @@ def test_wrong_length_key_refuses(tmp_path: Path, length: int) -> None:
     assert not checklist_mac.key_usable()
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_exposed_key_refuses_and_verification_demotes(
     tmp_path: Path,
 ) -> None:
@@ -168,6 +170,7 @@ def test_exposed_key_refuses_and_verification_demotes(
     assert not checklist_mac.verify_checked_claim(FE, ITEM, LABEL, token)
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_deleting_key_demotes_to_unstamped_then_rekeys(
     tmp_path: Path,
 ) -> None:

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from core.inventory.binary_builder import build_binary_checklist
 from packages.ghidra.model import REDatabase, REFunction
 
@@ -121,6 +123,7 @@ class TestBinaryStatsHonesty:
         assert block["has_dwarf"] is None
         assert block["stripped"] is None
 
+    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     def test_probe_populates_block_for_real_binary(
             self, monkeypatch, tmp_path):
         import core.analysis.binary_provenance as bp
