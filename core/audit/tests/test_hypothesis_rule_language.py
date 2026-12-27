@@ -17,7 +17,7 @@ from core.audit.hypothesis_mapping import (
     hypothesis_to_semgrep_rule_keyed,
     _semgrep_language_for,
 )
-from core.audit.sweep import negative_control_fixture
+from core.audit.sweep import _negative_control_fixture
 
 HYP = "sql injection via string concatenation"
 
@@ -74,21 +74,21 @@ def test_unmapped_extension_falls_back_to_generic():
 
 class TestFixtureSelectionFollowsLanguage:
     def test_c_target_gets_c_fixture(self):
-        f = negative_control_fixture("sql injection", "db.c")
+        f = _negative_control_fixture("sql injection", "db.c")
         assert f is not None and f.suffix == ".c"
 
     def test_py_target_gets_py_fixture(self):
-        f = negative_control_fixture("sql injection", "db.py")
+        f = _negative_control_fixture("sql injection", "db.py")
         assert f is not None and f.suffix == ".py"
 
     def test_generic_target_falls_back_to_existing_fixture(self):
         # A generic-language rule scans any file, so the control can
         # run against whichever fixture exists.
-        f = negative_control_fixture("sql injection", "query.pl")
+        f = _negative_control_fixture("sql injection", "query.pl")
         assert f is not None and f.suffix in (".c", ".py")
 
     def test_language_without_fixture_skips_control(self):
         # A ruby-language rule would never scan a .c fixture — the
         # control is skipped rather than silently vacuous.
-        f = negative_control_fixture("sql injection", "app.rb")
+        f = _negative_control_fixture("sql injection", "app.rb")
         assert f is None

@@ -45,7 +45,7 @@ from core.audit.orchestrator import (
     _hypothesis_to_tool_chain,
     _synthesize_unmapped_suspicious,
 )
-from core.audit.sweep import get_rule_role, negative_control_fixture
+from core.audit.sweep import get_rule_role, _negative_control_fixture
 
 _RULES_DIR = (
     Path(__file__).resolve().parents[3] / "engine" / "coccinelle" / "rules"
@@ -315,7 +315,7 @@ class TestCwe150EscapeInjection:
         # The safe idiom (sanitize into a buffer, then print) is
         # textually identical at the printf site — the fixture MUST
         # match so the sweep caps the semgrep leg at inconclusive.
-        fixture = negative_control_fixture("terminal escape", "a.c")
+        fixture = _negative_control_fixture("terminal escape", "a.c")
         assert fixture is not None and fixture.is_file()
         text = fixture.read_text()
         assert any(

@@ -1579,7 +1579,7 @@ _KEYWORD_FIXTURE_STEMS: dict[str, str] = {
 _negative_control_cache: dict[tuple, bool] = {}
 
 
-def negative_control_fixture(keyword: str, file_path: str) -> Path | None:
+def _negative_control_fixture(keyword: str, file_path: str) -> Path | None:
     """Return the negative-control fixture for a rule keyword, or None.
 
     The fixture language follows the audited file's extension so the
@@ -1713,7 +1713,7 @@ def _negative_control_batch_plan(
     """
     if not rule_keyword:
         return None, None
-    fixture = negative_control_fixture(rule_keyword, file_path)
+    fixture = _negative_control_fixture(rule_keyword, file_path)
     if fixture is None:
         return None, None
     from .hypothesis_mapping import _semgrep_language_for
@@ -1810,7 +1810,7 @@ def _rule_matches_negative_control(
     ``SweepMemo.put``): nothing was banked, and the next dispatch must
     re-run the control and get its chance to cap.
     """
-    fixture = negative_control_fixture(keyword, file_path)
+    fixture = _negative_control_fixture(keyword, file_path)
     if fixture is None:
         return False
     from .hypothesis_mapping import _semgrep_language_for

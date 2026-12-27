@@ -32,7 +32,7 @@ from core.audit.cwe_dispatch import (
 )
 from core.audit.hypothesis_mapping import _HYPOTHESIS_SEMGREP_PATTERNS
 from core.audit.orchestrator import _cwe_fallback_chain
-from core.audit.sweep import negative_control_fixture
+from core.audit.sweep import _negative_control_fixture
 
 _NEW_FAMILY_CWES = (
     "CWE-22", "CWE-23", "CWE-502", "CWE-918",
@@ -132,7 +132,7 @@ class TestSemgrepFamilyRules:
         ("open redirect", ".py"),
     ])
     def test_negative_control_fixture_exists(self, keyword, ext):
-        fixture = negative_control_fixture(keyword, f"target/app{ext}")
+        fixture = _negative_control_fixture(keyword, f"target/app{ext}")
         assert fixture is not None, f"missing {keyword} fixture for {ext}"
         assert fixture.suffix == ext
 
@@ -149,7 +149,7 @@ class TestSemgrepFamilyRules:
         # detector — the whole point of the unsafe-shape patterns is
         # that safe usage does not trip them.
         pattern = re.compile(_HYPOTHESIS_SEMGREP_PATTERNS[keyword])
-        fixture = negative_control_fixture(keyword, f"target/app{ext}")
+        fixture = _negative_control_fixture(keyword, f"target/app{ext}")
         text = fixture.read_text(encoding="utf-8")
         assert not pattern.search(text), (
             f"{keyword} pattern matches its guarded fixture {fixture.name}"

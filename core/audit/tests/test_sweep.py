@@ -2707,10 +2707,10 @@ class TestNegativeControlCache:
         # Real generated-shape rule files: the cpp leg re-languages a
         # copy for the control run instead of scanning vacuously.
         from core.audit.sweep import (
-            _rule_matches_negative_control, negative_control_fixture,
+            _rule_matches_negative_control, _negative_control_fixture,
         )
         self._clear_cache()
-        fixture = negative_control_fixture("format string", "a.cpp")
+        fixture = _negative_control_fixture("format string", "a.cpp")
         assert fixture is not None
         calls = self._install_runner(monkeypatch, [
             self._result(files_examined=[str(fixture)]),  # witnessed cpp no-match
@@ -2739,7 +2739,7 @@ class TestNegativeControlCache:
     def test_unwitnessed_empty_control_not_cached(self, monkeypatch, coverage):
         from core.audit import sweep
         self._clear_cache()
-        fixture = sweep.negative_control_fixture("format string", "a.c")
+        fixture = sweep._negative_control_fixture("format string", "a.c")
         assert fixture is not None
         examined = [] if coverage == "missing" else [
             str(fixture.with_name("other.c")) if coverage == "other" else str(fixture),

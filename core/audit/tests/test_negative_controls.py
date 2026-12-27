@@ -25,7 +25,7 @@ from core.audit.sweep import (
     _KEYWORD_FIXTURE_STEMS,
     _NEGATIVE_CONTROLS_DIR,
     _hypothesis_identifiers,
-    negative_control_fixture,
+    _negative_control_fixture,
     run_semgrep_sweep,
 )
 
@@ -177,13 +177,13 @@ class TestFixtures:
         assert any(re.search(pattern, line) for line in text.splitlines())
 
     def test_fixture_lookup_by_language(self):
-        c_fix = negative_control_fixture("sql injection", "src/db.c")
-        py_fix = negative_control_fixture("sql injection", "src/db.py")
+        c_fix = _negative_control_fixture("sql injection", "src/db.c")
+        py_fix = _negative_control_fixture("sql injection", "src/db.py")
         assert c_fix is not None and c_fix.suffix == ".c"
         assert py_fix is not None and py_fix.suffix == ".py"
 
     def test_fixture_lookup_unknown_keyword(self):
-        assert negative_control_fixture("unknown keyword", "a.c") is None
+        assert _negative_control_fixture("unknown keyword", "a.c") is None
 
 
 class TestHypothesisIdentifiers:

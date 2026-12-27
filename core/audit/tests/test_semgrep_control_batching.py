@@ -17,7 +17,7 @@ import pytest
 import core.audit.sweep as sweep_mod
 from core.audit.sweep import (
     _negative_control_cache,
-    negative_control_fixture,
+    _negative_control_fixture,
     run_semgrep_sweep,
 )
 
@@ -104,7 +104,7 @@ class TestBatchedControl:
         calls = _batched_fake(monkeypatch, tmp_path, control_fires=False)
         _sweep(tmp_path)
         assert len(calls) == 1
-        fixture = negative_control_fixture(KEYWORD, "a.c")
+        fixture = _negative_control_fixture(KEYWORD, "a.c")
         assert calls[0]["extra_targets"] == [str(fixture)]
 
     def test_control_firing_in_batch_caps_at_inconclusive(
@@ -180,7 +180,7 @@ class TestBatchedControl:
 
     def test_fixture_parse_failure_banks_nothing(self, tmp_path, monkeypatch):
         (tmp_path / "a.c").write_text(SOURCE)
-        fixture = negative_control_fixture(KEYWORD, "a.c")
+        fixture = _negative_control_fixture(KEYWORD, "a.c")
         calls = _batched_fake(
             monkeypatch, tmp_path, control_fires=True,
             files_failed=[{"path": str(fixture), "reason": "parse error"}],
@@ -257,7 +257,7 @@ class TestBatchingFallbacks:
         assert all(c["extra_targets"] == [] for c in calls)
 
     def test_basename_collision_skips_batching(self, tmp_path, monkeypatch):
-        fixture = negative_control_fixture(KEYWORD, "a.c")
+        fixture = _negative_control_fixture(KEYWORD, "a.c")
         assert fixture is not None
         (tmp_path / fixture.name).write_text(SOURCE)
         calls: list[dict] = []
@@ -302,7 +302,7 @@ class TestBatchedUnbatchedParity:
     the batched path and the two-process path must yield identical
     sweep outcomes and matches."""
 
-    CASES = (
+    CASES: tuple[tuple[list[int], bool, str], ...] = (
         # (target_finding_lines, control_fires, expected_outcome)
         ([1], False, "confirmed"),
         ([1], True, "inconclusive"),
