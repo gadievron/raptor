@@ -173,11 +173,13 @@ class TestSemgrepErrorSemantics:
         # refutation.
         from packages.semgrep.models import SemgrepResult
 
-        result = self._sweep(tmp_path, monkeypatch, SemgrepResult(
+        semgrep_result = SemgrepResult(
             name="r", config="rule.yaml", target="test.c",
             findings=[], errors=[], returncode=0,
-            files_failed=[str(tmp_path / "test.c")],
-        ))
+            files_failed=[],
+        )
+        setattr(semgrep_result, 'files_failed', [str(tmp_path / "test.c")])
+        result = self._sweep(tmp_path, monkeypatch, semgrep_result)
         assert result.outcome == "error"
         assert any("files_failed" in e for e in result.errors)
 
@@ -277,10 +279,12 @@ class TestScannedWitnessGate:
         # evidence that the file was analysed.
         from packages.semgrep.models import SemgrepResult
 
-        result = self._sweep(tmp_path, monkeypatch, SemgrepResult(
+        semgrep_result = SemgrepResult(
             name="r", config="rule.yaml", target="test.c",
-            findings=[{"start": {"line": 1}}], errors=[], returncode=0,
-        ))
+            findings=[], errors=[], returncode=0,
+        )
+        setattr(semgrep_result, 'findings', [{"start": {"line": 1}}])
+        result = self._sweep(tmp_path, monkeypatch, semgrep_result)
         assert result.outcome == "confirmed"
         assert len(result.matches) == 1
 
@@ -336,12 +340,14 @@ class TestFilesFailedGate:
         # Injected runners may emit bare path strings.
         from packages.semgrep.models import SemgrepResult
 
-        result = self._sweep(tmp_path, monkeypatch, SemgrepResult(
+        semgrep_result = SemgrepResult(
             name="r", config="rule.yaml", target="test.c",
             findings=[], errors=[], returncode=0,
             files_examined=[str(tmp_path / "test.c")],
-            files_failed=[str(tmp_path / "test.c")],
-        ))
+            files_failed=[],
+        )
+        setattr(semgrep_result, 'files_failed', [str(tmp_path / "test.c")])
+        result = self._sweep(tmp_path, monkeypatch, semgrep_result)
         assert result.outcome == "error"
 
     def test_unrelated_failed_file_keeps_refutation(
@@ -803,8 +809,11 @@ class TestCodeqlExtractionWitness:
     price — an unreadable archive still dispatches (confirmations
     land), but its zero rows cap at inconclusive, never refuted."""
 
-    def _run(self, tmp_path: Path, extracted: tuple[str, ...]):
+    def _run(self, tmp_path: Path, extracted: tuple[str, ...] | None):
         import zipfile
+        from collections.abc import Callable, Hashable
+
+        from core.audit.run_memo import BoundedMemo
 
         db = tmp_path / "codeql-db"
         db.mkdir()
@@ -815,12 +824,19 @@ class TestCodeqlExtractionWitness:
         query = tmp_path / "test.ql"
         query.write_text("select 1")
 
-        class MemoStub:
+        class MemoStub(BoundedMemo[list[dict[str, object]]]):
             """Whole-DB results in which the target file never
             appears — the shape an unextracted file produces."""
 
-            def get_or_compute(self, key, fn):
-                other = {
+            def __init__(self) -> None:
+                super().__init__(max_entries=1)
+
+            def get_or_compute(
+                self,
+                key: Hashable | None,
+                compute: Callable[[], list[dict[str, object]]],
+            ) -> tuple[list[dict[str, object]], bool]:
+                other: dict[str, object] = {
                     "locations": [{"physicalLocation": {
                         "artifactLocation": {"uri": "src/other.c"},
                         "region": {"startLine": 10},
@@ -934,8 +950,8 @@ class TestConsistencyCheck:
             return True
 
         fake_mod = types.ModuleType("packages.coccinelle.runner")
-        fake_mod.run_rule = fake_run_rule
-        fake_mod.is_available = fake_is_available
+        setattr(fake_mod, 'run_rule', fake_run_rule)
+        setattr(fake_mod, 'is_available', fake_is_available)
         monkeypatch.setitem(sys.modules, "packages.coccinelle.runner", fake_mod)
 
         result = run_consistency_check(
@@ -962,8 +978,8 @@ class TestConsistencyCheck:
             return True
 
         fake_mod = types.ModuleType("packages.coccinelle.runner")
-        fake_mod.run_rule = fake_run_rule
-        fake_mod.is_available = fake_is_available
+        setattr(fake_mod, 'run_rule', fake_run_rule)
+        setattr(fake_mod, 'is_available', fake_is_available)
         monkeypatch.setitem(sys.modules, "packages.coccinelle.runner", fake_mod)
 
         result = run_consistency_check(
@@ -993,8 +1009,8 @@ class TestConsistencyCheck:
             return True
 
         fake_mod = types.ModuleType("packages.coccinelle.runner")
-        fake_mod.run_rule = fake_run_rule
-        fake_mod.is_available = fake_is_available
+        setattr(fake_mod, 'run_rule', fake_run_rule)
+        setattr(fake_mod, 'is_available', fake_is_available)
         monkeypatch.setitem(sys.modules, "packages.coccinelle.runner", fake_mod)
 
         run_consistency_check(
@@ -1159,6 +1175,7 @@ class TestSarifCache:
         ])
         cache = SarifCache.from_directory(tmp_path)
         hits = cache.lookup("src/handler.c", line_start=40, line_end=50)
+        assert hits is not None
         assert len(hits) == 1
         assert hits[0]["locations"][0]["physicalLocation"]["region"]["startLine"] == 42
 
@@ -1184,17 +1201,21 @@ class TestSarifCache:
 
         # Unranged branch: mutate the returned list and dict.
         hits = cache.lookup("src/handler.c")
+        assert hits is not None
         hits[0]["ruleId"] = "corrupted"
         hits.append({"ruleId": "planted"})
         again = cache.lookup("src/handler.c")
+        assert again is not None
         assert len(again) == 1
         assert again[0]["ruleId"] == "test-rule"
 
         # Ranged branch: shared dicts must be copies too.
         ranged = cache.lookup("src/handler.c", line_start=40, line_end=50)
+        assert ranged is not None
         ranged[0]["locations"][0]["physicalLocation"]["region"][
             "startLine"] = 9999
         again = cache.lookup("src/handler.c", line_start=40, line_end=50)
+        assert again is not None
         assert len(again) == 1
 
     def test_unknown_file_returns_none(self, tmp_path: Path):
@@ -1214,6 +1235,7 @@ class TestSarifCache:
         ])
         cache = SarifCache.from_directory(tmp_path)
         hits = cache.lookup("src/handler.c")
+        assert hits is not None
         assert len(hits) == 2
 
     def test_no_scan_directory(self, tmp_path: Path):
@@ -2481,6 +2503,7 @@ else:
             smt_args={"conditions": ["size > 0", "want-unsat"]},
         )
         assert result.outcome == "inconclusive"
+        assert result.details is not None
         assert result.details["feasible"] is False
 
     def test_null_feasible_inconclusive(self, monkeypatch, tmp_path: Path):
@@ -2505,6 +2528,7 @@ else:
             ]},
         )
         assert result.outcome == "inconclusive"
+        assert result.details is not None
         assert result.details["feasible"] is False
 
     def test_check_path_feasibility_both_directions(
@@ -2540,8 +2564,8 @@ class TestCoccinelleRangeFilter:
             matches=[SpatchMatch(file="a.c", line=match_line)],
         )
         fake_mod = types.ModuleType("packages.coccinelle.runner")
-        fake_mod.run_rule = lambda *a, **k: result
-        fake_mod.is_available = lambda: True
+        setattr(fake_mod, 'run_rule', lambda *a, **k: result)
+        setattr(fake_mod, 'is_available', lambda: True)
         monkeypatch.setitem(
             sys.modules, "packages.coccinelle.runner", fake_mod,
         )
@@ -2607,8 +2631,8 @@ class TestNegativeControlCache:
             return r
 
         fake_mod = types.ModuleType("packages.semgrep.runner")
-        fake_mod.run_rule = fake_run_rule
-        fake_mod.is_available = lambda: True
+        setattr(fake_mod, 'run_rule', fake_run_rule)
+        setattr(fake_mod, 'is_available', lambda: True)
         monkeypatch.setitem(
             sys.modules, "packages.semgrep.runner", fake_mod,
         )
