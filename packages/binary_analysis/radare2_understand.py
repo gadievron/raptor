@@ -617,7 +617,8 @@ def probe_capability() -> dict[str, Any]:
                 timeout=10,
                 env=safe_subprocess_env(strip_target_markers=True),
             )
-            has_r2ghidra = "ghidra" in (result.stdout or "").lower()
+            # A failed listing can mention the plugin in an error message.
+            has_r2ghidra = result.returncode == 0 and "ghidra" in (result.stdout or "").lower()
         except Exception:  # noqa: BLE001 — capability probe, absence = False
             has_r2ghidra = False
 
