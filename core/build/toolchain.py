@@ -320,16 +320,13 @@ def has_libasan() -> bool:
     try:
         # Trusted-probe doctrine: safe env + neutral cwd (a probe run
         # with the caller's cwd inside a scanned repo picks up repo
-        # config; with its env, loader-injection vars).
-        from core.sandbox import run_trusted
-        result = run_trusted(
+        # config; with its env, loader-injection vars). run_probe owns both.
+        from core.sandbox.probe_run import run_probe
+        result = run_probe(
             ["gcc", "-fsanitize=address", "-x", "c", "-",
              "-o", "/dev/null"],
             input="int main(void){return 0;}",
-            text=True,
-            capture_output=True,
             timeout=10,
-            cwd=os.sep,
         )
         return result.returncode == 0
     except Exception:  # noqa: BLE001

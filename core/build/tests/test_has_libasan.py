@@ -26,24 +26,21 @@ def test_probe_success_means_true(monkeypatch):
 
     def fake_run(argv, **kwargs):
         seen["argv"] = argv
-        seen["cwd"] = kwargs.get("cwd")
+        seen["timeout"] = kwargs.get("timeout")
         return SimpleNamespace(returncode=0)
 
-    import core.sandbox
-    monkeypatch.setattr(core.sandbox, "run_trusted", fake_run)
+    import core.sandbox.probe_run
+    monkeypatch.setattr(core.sandbox.probe_run, "run_probe", fake_run)
     assert toolchain.has_libasan() is True
     assert "-fsanitize=address" in seen["argv"]
-    # Trusted-probe doctrine: neutral cwd, never the caller's (which
-    # may sit inside a scanned repo).
-    import os as _os
-    assert seen["cwd"] == _os.sep
+    assert seen["timeout"] == 10
 
 
 def test_probe_failure_means_false(monkeypatch):
     patch_module_attribute(monkeypatch, toolchain, "shutil", "which", lambda cmd: "/usr/bin/gcc")
-    import core.sandbox
+    import core.sandbox.probe_run
     monkeypatch.setattr(
-        core.sandbox, "run_trusted",
+        core.sandbox.probe_run, "run_probe",
         lambda *a, **k: SimpleNamespace(returncode=1),
     )
     assert toolchain.has_libasan() is False
@@ -55,6 +52,6 @@ def test_probe_timeout_fails_closed(monkeypatch):
     def fake_run(*a, **k):
         raise subprocess.TimeoutExpired(cmd="gcc", timeout=10)
 
-    import core.sandbox
-    monkeypatch.setattr(core.sandbox, "run_trusted", fake_run)
+    import core.sandbox.probe_run
+    monkeypatch.setattr(core.sandbox.probe_run, "run_probe", fake_run)
     assert toolchain.has_libasan() is False
