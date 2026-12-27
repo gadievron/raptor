@@ -74,3 +74,23 @@ def test_config_chosen_outside_the_session_is_left_alone(tmp_path, workers):
         counts, output = _probe("-n", workers, config=config, handoff=handoff)
         assert counts.get("failed"), output
         assert "config record left behind: " + str(config) in output, output
+
+
+@pytest.mark.parametrize("published, kept", [("other", True), ("chosen", False)])
+def test_worker_gives_up_only_the_exact_config_its_parent_published(tmp_path, published, kept):
+    """The parent's pid alone does not make an operator's config the session's."""
+    chosen = tmp_path / "chosen.json"
+    chosen.write_text('{"models": []}\n')
+    chosen.chmod(0o600)
+    parent = (
+        "import os, subprocess, sys\n"
+        "os.environ['RAPTOR_PYTEST_DEFAULT_MODELS'] = f'{os.getpid()}:{sys.argv[1]}'\n"
+        "sys.exit(subprocess.run([sys.executable, '-c', "
+        "'import os, conftest; print(os.environ[\"RAPTOR_CONFIG\"])'], check=False).returncode)\n")
+    environment = {**os.environ, "RAPTOR_CONFIG": str(chosen), "PYTEST_XDIST_WORKER": "gw0"}
+    result = subprocess.run(
+        [sys.executable, "-c", parent, str(tmp_path / f"{published}.json")],
+        cwd=Path(__file__).resolve().parents[3], env=environment, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=120, check=False)
+    assert result.returncode == 0, result.stderr
+    assert (result.stdout.splitlines()[-1] == str(chosen)) is kept
