@@ -1347,7 +1347,7 @@
     ".github/scripts/tests/test_console_gate_source.py": "710e07cf4e6372e8997af60ad8891878c095d01a510efbd9010b852c5daa25d7",
     ".github/scripts/tests/test_ci_safe_temp.py": "258186e994031ca3adc4002e76091e3d9909b313b68d2c333f68af4cd3e8787a",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
-    ".github/tests/test_witness_process_isolation.py": "2fd75ca07b7eb9bea69e4b5d3151f51cc0cf2e02a11ea5e4960f246d0093fbf0",
+    ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
     ".github/tests/test_witness_writer_process_isolation.py": "addc210667f3d6139ed6d94880afd6ea86e03745191a45e327e0cdfa54b010e8",
     "core/testing/key_metadata.py": "df55409e12efe050e3d7aa9a0581ac70dc88e556ed042b167592fda7b3876687",
     "core/testing/tests/test_key_metadata_lifetime.py": "c8c01fcee4eadb2a5722fe31a6c98ed20fa68f188fa06b44865a12c9ae665a70",
@@ -1356,7 +1356,7 @@
     ".github/tests/test_orchestration_owner_process_isolation.py": "a0cdacb08e159c6a3a9d8ddc5aef55f7d53e0af37a7864b6c451b9ca6751ab5c",
     ".github/tests/test_original_route_process_isolation.py": "deb7e975210bd5326166c90c46d1bb277e873565925aa2d636e26cd4b7449664",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
-    ".github/tests/test_orchestration_tier_process_isolation.py": "a465134019502c58d60dc9510155b27c97c8c11809cd1057c7fedd54587539ee",
+    ".github/tests/test_orchestration_tier_process_isolation.py": "3a495f539678bd0134610b673f0614c483eef49769372916f1abab5058dc6bbd",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
     ".github/tests/test_metadata_capacity_process_isolation.py": "fedaa5fd16009d8d2ea22f1240e135e78c9c7ad2518e1d5bedcd4070e2cfab88",
     ".github/tests/test_frame_preparation_process_isolation.py": "61403e9906f02ccecdb534930414eb6ec02e4b05216f427de9142adb0753e67b",
@@ -7865,7 +7865,7 @@
     {
       "path": ".github/tests/test_witness_process_isolation.py",
       "scope": "test_witness_route_rejects_failed_or_incomplete_evidence",
-      "signature": "355658d84d71b051077f804ed94b7d87a4742382dd2b6ee9af8cc611ebf2fc9a",
+      "signature": "76562a28d65f324dcc11f1316e635e2c3d03148c73fa797abce79f6db816692e",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Delegate to the reviewed isolated workflow harness with synthetic child-error, missing, skipped, duplicate or wrong-node XML outcomes, retaining all nine modeled cases and failure status; no real witness or native operation is executed."
@@ -53657,7 +53657,7 @@
     {
       "path": ".github/tests/test_orchestration_tier_process_isolation.py",
       "scope": "test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk",
-      "signature": "7bb3ec0c4d6cc065caad86c1b9e8636e3a0ac5711e0ac6a86647406d2184a8cb",
+      "signature": "dc4af31596dd6729b89c363eeea71f699852c16e1caac978f02da8ce1888be80",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
@@ -53665,7 +53665,7 @@
     {
       "path": ".github/tests/test_orchestration_tier_process_isolation.py",
       "scope": "test_exact_owner_cells_pid_ledger_and_remaining_bulk",
-      "signature": "6f5307c03289c00b5d79053fcada3ef91717726413b894a67ed203ba08c07f7c",
+      "signature": "aa05214fd11d61220dc5b3a8c7431a69bef4bce6a415434eb790daa7784271d7",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:test_exact_owner_cells_pid_ledger_and_remaining_bulk: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."

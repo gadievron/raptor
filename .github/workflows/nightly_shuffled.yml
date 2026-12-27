@@ -197,6 +197,7 @@ jobs:
             "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[388]"
             "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[416]"
             "core/witness/tests/test_provenance_default_reader_lifetime.py::test_permissive_witness_key_refuses_without_rekey[432]"
+            "packages/fuzzing/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
           )
           rc=0
           index=0
@@ -223,7 +224,7 @@ jobs:
           root = Path(sys.argv[1])
           selectors = sys.argv[2:]
           pids = (root / "pytest-witness-fresh-pids.txt").read_text().splitlines()
-          assert len(pids) == len(set(pids)) == len(selectors) == 9
+          assert len(pids) == len(set(pids)) == len(selectors) == 10
           assert all(pid.isdecimal() and int(pid) > 0 for pid in pids)
           for index, selector in enumerate(selectors):
               module, name = selector.split("::")
@@ -1676,7 +1677,7 @@ jobs:
           for index in {1..8}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/core-key-iter-${{ matrix.iteration }}-${index}.xml")
           done
-          for index in {0..8}; do
+          for index in {0..9}; do
             junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-witness-fresh-${index}.xml")
           done
           for index in {0..3}; do

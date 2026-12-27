@@ -1,4 +1,5 @@
 nightly_deselect=(
+  "--deselect=packages/fuzzing/tests/test_witness_adapter.py::test_round_trip_through_witness_store"
   "--deselect=core/audit/tests/test_detector_cache.py::TestPerFilePartialInvalidation::test_only_the_changed_file_recomputes"
   "--deselect=core/audit/tests/test_detector_cache.py::TestJoernPresence::test_joern_run_neither_serves_nor_wipes_the_condition_lane"
   "--deselect=core/security/tests/test_original_journal_execution_entry_controls.py"

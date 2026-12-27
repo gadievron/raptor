@@ -21,6 +21,7 @@ OWNERS.append('core/orchestration/tests/test_reachability_prepass.py::test_mark_
 PRIOR_SAGE_NODES = ['core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_replacement_fails_old_tokens', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_0600_key_mints_and_verifies', 'core/sage/tests/test_rowmac_key_guard.py::TestHealthyKey::test_absent_key_is_created_and_usable', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_truncated_key_reads_exact_length', 'core/sage/tests/test_rowmac_key_guard.py::TestShortReadDelivery::test_chunked_read_loads_full_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_concurrent_first_create_converges_on_one_key', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_deletion_demotes_without_error', 'core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_verify_never_raises_when_key_dir_unusable', 'core/sage/tests/test_sage_hooks.py::TestRecallConceptsForStudy::test_handles_partial_errors', 'core/sage/tests/test_sage_hooks.py::TestRecallConceptsForStudy::test_returns_per_identifier']
 FLOOR = 'packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry'
 WITNESS = 'packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
+FUZZ_WITNESS = 'packages/fuzzing/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
 SPEC = importlib.util.spec_from_file_location(
     'owned_orchestration_route_yaml', ROOT / '.github/scripts/ci_workflow_yaml.py',
 )
@@ -37,12 +38,12 @@ if args and args[0] == '-':
 if args[:2] != ['-m', 'pytest']:
     raise SystemExit('unexpected owned command')
 owners = json.loads(os.environ['OWNED_ORCHESTRATION_NODES'])
-known = owners + json.loads(os.environ['OWNED_PRIOR_SAGE_NODES']) + [os.environ['OWNED_SECOND_NODE'], os.environ['OWNED_FLOOR_NODE']]
+known = owners + json.loads(os.environ['OWNED_PRIOR_SAGE_NODES']) + [os.environ['OWNED_SECOND_NODE'], os.environ['OWNED_FUZZ_NODE'], os.environ['OWNED_FLOOR_NODE']]
 node = next((n for n in known if n in args and '--deselect=' + n not in args), None)
 kind = 'orchestration' if node in owners else 'other-fresh' if node else 'bulk'
 with open(os.environ['OWNED_CALL_LOG'], 'a') as log:
     log.write(json.dumps({'kind':kind,'node':node,'pid':os.getpid(),'ppid':os.getppid(),'args':args,'guard':os.environ.get('RAPTOR_MAX_TEST_SECONDS'),'addopts':os.environ.get('PYTEST_ADDOPTS'),'session':os.environ.get('RAPTOR_MAX_SESSION_SECONDS'),'seed':os.environ.get('RAPTOR_RANDOMISE_TESTS')}) + '\n')
-mode = os.environ['OWNED_FRESH_MODE'] if kind == 'orchestration' and node == owners[0] else 'success'
+mode = os.environ['OWNED_FRESH_MODE'] if node == os.environ['OWNED_FAULT_NODE'] else 'success'
 status = 1 if mode in {'failure','error'} else 5 if mode == 'status5' else 7 if mode == 'nonzero' else 0
 if kind == 'bulk':
     status = int(os.environ['OWNED_BULK_STATUS'])
@@ -55,7 +56,7 @@ if mode != 'missing':
             classname = '.'.join([module.removesuffix('.py').replace('/','.'),*classes])
         else:
             classname,name = 'owned_bulk','test_other'
-        case = ET.SubElement(root,'testcase',{'classname':classname,'name':'wrong_case' if mode=='wrong' else name})
+        case = ET.SubElement(root,'testcase',{'classname':'packages.llm_analysis.tests.test_witness_adapter' if mode=='wrong-class' else classname,'name':'wrong_case' if mode=='wrong' else name})
         if mode in {'failure','error','skipped'}:
             ET.SubElement(case,mode)
         if mode == 'duplicate':
@@ -67,7 +68,7 @@ raise SystemExit(status)
 '''
 
 
-def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
+def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0, fault_node=NODE, inherited_session=None):
     workflow = YAML_SOURCE.load_mapping(Path(os.environ.get('OWNED_ORCHESTRATION_CANDIDATE', str(ROOT / '.github/workflows/_tier.yml'))).read_text())
     step = next(s for s in workflow['jobs'][job]['steps'] if s.get('id') == 'test_profiles')
     assert step['env']['RAPTOR_MAX_TEST_SECONDS'] == '10'
@@ -85,6 +86,8 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
     env = dict(os.environ)
     # The owned shell must supply its budget instead of borrowing the author environment.
     env.pop("RAPTOR_MAX_SESSION_SECONDS", None)
+    if inherited_session is not None:
+        env["RAPTOR_MAX_SESSION_SECONDS"] = inherited_session
     env.update({
         'PATH': str(tools) + os.pathsep + env['PATH'],
         'RUNNER_TEMP': str(reports), 'TEST_PATH': selection,
@@ -92,7 +95,7 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
         'PYTEST_ADDOPTS': step['env']['PYTEST_ADDOPTS'],
         'RAPTOR_MAX_TEST_SECONDS': step['env']['RAPTOR_MAX_TEST_SECONDS'],
         'RAPTOR_RANDOMISE_TESTS': 'owned-route-data-only',
-        'OWNED_PRIOR_SAGE_NODES': json.dumps(PRIOR_SAGE_NODES), 'OWNED_ORCHESTRATION_NODES': json.dumps(OWNERS), 'OWNED_FLOOR_NODE': FLOOR, 'OWNED_WITNESS_NODE': NODE, 'OWNED_SECOND_NODE': WITNESS, 'OWNED_CALL_LOG': str(calls),
+        'OWNED_PRIOR_SAGE_NODES': json.dumps(PRIOR_SAGE_NODES), 'OWNED_ORCHESTRATION_NODES': json.dumps(OWNERS), 'OWNED_FLOOR_NODE': FLOOR, 'OWNED_WITNESS_NODE': NODE, 'OWNED_SECOND_NODE': WITNESS, 'OWNED_FUZZ_NODE': FUZZ_WITNESS, 'OWNED_FAULT_NODE': fault_node, 'OWNED_CALL_LOG': str(calls),
         'OWNED_FRESH_MODE': mode, 'OWNED_BULK_STATUS': str(bulk_status),
     })
     result = subprocess.run(
@@ -118,15 +121,25 @@ def _owned_run(tmp_path, job, selection, mode='success', bulk_status=0):
 
 
 @pytest.mark.parametrize('job', ['image', 'runner'])
-@pytest.mark.parametrize('selection,indices,bulk', [
-    (OWNERS[0], [0], False), (MODULE, [0, 1, 2], False),
-    ('core/orchestration ' + OTHER, [0, 1, 2, 3], True),
-    ('core packages engine', [0, 1, 2, 3], True), ('', [0, 1, 2, 3], True),
-    (OTHER, [], True),
-    (WITNESS + ' ' + FLOOR + ' ' + MODULE + ' ' + OTHER, [0, 1, 2], True),
+@pytest.mark.parametrize('selection,indices,bulk,other_count', [
+    (OWNERS[0], [0], False, 0), (MODULE, [0, 1, 2], False, 0),
+    ('core/orchestration ' + OTHER, [0, 1, 2, 3], True, 0),
+    ('core packages engine', [0, 1, 2, 3], True, len(PRIOR_SAGE_NODES) + 3),
+    ('', [0, 1, 2, 3], True, len(PRIOR_SAGE_NODES) + 3),
+    (OTHER, [], True, 0),
+    (WITNESS + ' ' + FLOOR + ' ' + MODULE + ' ' + OTHER, [0, 1, 2], True, 2),
+    (FUZZ_WITNESS, [], False, 1),
+    (WITNESS, [], False, 1),
+    ('packages/fuzzing/tests/test_witness_adapter.py', [], True, 1),
+    ('packages/fuzzing', [], True, 1),
+    (FUZZ_WITNESS + ' ' + FUZZ_WITNESS, [], False, 1),
+    (WITNESS + ' ' + FUZZ_WITNESS, [], False, 2),
+    (FUZZ_WITNESS + ' ' + OWNERS[0] + ' ' + OTHER, [0], True, 1),
 ])
-def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selection, indices, bulk):
-    result, calls, reports = _owned_run(tmp_path, job, selection)
+
+@pytest.mark.parametrize('inherited_session', [None, '73'])
+def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selection, indices, bulk, other_count, inherited_session):
+    result, calls, reports = _owned_run(tmp_path, job, selection, inherited_session=inherited_session)
     assert result.returncode == 0, result.stderr
     selected = [OWNERS[index] for index in indices]
     owners = [call for call in calls if call['kind'] == 'orchestration']
@@ -155,18 +168,28 @@ def test_exact_owner_cells_pid_ledger_and_remaining_bulk(tmp_path, job, selectio
     if bulk:
         for node in OWNERS:
             assert bulks[0]['args'].count('--deselect=' + node) == int(node in selected)
-    assert len(others) == (len(PRIOR_SAGE_NODES) + 2 if selection in {'', 'core packages engine'} else 2 if WITNESS in selection else 0)
+    assert len(others) == other_count
+    for node in (WITNESS, FUZZ_WITNESS):
+        selected_witness = [call for call in others if call['node'] == node]
+        assert len(selected_witness) <= 1
+        if selected_witness:
+            assert selected_witness[0]['guard'] == '10' and selected_witness[0]['session'] == inherited_session
+            assert selected_witness[0]['args'][-3:-1] == ['-n', '0']
+        if bulk:
+            assert bulks[0]['args'].count('--deselect=' + node) == len(selected_witness)
     expected_reports = {Path(next(arg.split('=', 1)[1] for arg in call['args'] if arg.startswith('--junitxml='))).name for call in calls}
     assert {path.name for path in reports.glob('*.xml')} == expected_reports
 
 
 @pytest.mark.parametrize('job', ['image', 'runner'])
-@pytest.mark.parametrize('mode', ['failure', 'error', 'skipped', 'missing', 'zero', 'wrong', 'duplicate', 'extra', 'nonzero', 'status5'])
-def test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk(tmp_path, job, mode):
-    result, calls, reports = _owned_run(tmp_path, job, MODULE + ' ' + OTHER, mode=mode)
+@pytest.mark.parametrize('mode', ['failure', 'error', 'skipped', 'missing', 'zero', 'wrong', 'duplicate', 'extra', 'nonzero', 'status5', 'wrong-class'])
+@pytest.mark.parametrize('family', ['orchestration', 'fuzz-witness'])
+def test_bad_first_owner_report_refuses_and_attempts_other_cells_and_bulk(tmp_path, job, mode, family):
+    selection = MODULE if family == 'orchestration' else FUZZ_WITNESS
+    result, calls, reports = _owned_run(tmp_path, job, selection + ' ' + OTHER, mode=mode, fault_node=NODE if family == 'orchestration' else FUZZ_WITNESS)
     assert result.returncode != 0
-    assert [call['node'] for call in calls if call['kind'] == 'orchestration'] == OWNERS[:3]
-    assert [call['kind'] for call in calls] == ['orchestration'] * 3 + ['bulk']
+    assert [call['node'] for call in calls if call['kind'] == 'orchestration'] == (OWNERS[:3] if family == 'orchestration' else [])
+    assert [call['kind'] for call in calls] == (['orchestration'] * 3 if family == 'orchestration' else ['other-fresh']) + ['bulk']
     assert (reports / 'pytest-junit.xml').exists()
     if mode in {'nonzero', 'status5'}:
         assert result.returncode == {'nonzero': 7, 'status5': 5}[mode]
