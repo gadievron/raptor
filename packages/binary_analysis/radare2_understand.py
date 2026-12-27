@@ -110,7 +110,7 @@ logger = logging.getLogger(__name__)
 
 
 class R2CommandTimeout(TimeoutError):
-    """One r2 command exceeded its budget; the r2 child was killed.
+    """One r2 command exceeded its budget; cleanup was attempted.
 
     Distinct from a bare TimeoutError so per-function isolation
     handlers can recognise "the r2 session just died" and route it
@@ -687,11 +687,11 @@ class BinaryUnderstand:
         a "this binary is being weird, abort" signal in seconds-to-
         minutes rather than 30 minutes wasted.
 
-        On timeout the r2 subprocess is killed via r2pipe's `process`
-        handle, the pipe read unblocks with EOF, and R2CommandTimeout
-        (a TimeoutError) propagates. After timeout r2 is dead; callers
-        going through _cmd_deg record the degradation and restart the
-        session; the analyse() try/finally cleans up env/scratch.
+        On timeout, child termination, reaping and the reader join are
+        attempted with their existing bounds before R2CommandTimeout
+        (a TimeoutError) propagates. Callers going through _cmd_deg record
+        the degradation and attempt a session restart; analyse() owns
+        the remaining environment and scratch cleanup.
 
         Threaded rather than signal-based because signals can only fire
         in the main thread, and radare2_understand may be called from
@@ -743,23 +743,42 @@ class BinaryUnderstand:
                         raise cleanup from primary
             raise
         if t.is_alive():
-            # Kill the r2 subprocess to unblock the pipe read.
-            proc = getattr(r2, "process", None)
+            # Keep each cleanup attempt independent: a failed kill must
+            # not skip reaping, and a failed reap must not skip the reader.
+            retirement_errors: list[BaseException] = []
+            proc = None
+            try:
+                proc = getattr(r2, "process", None)
+            except BaseException as error:
+                retirement_errors.append(error)
             if proc is not None:
                 try:
                     proc.kill()
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                except BaseException as error:
+                    retirement_errors.append(error)
+                try:
                     proc.wait(timeout=2)
                 except (OSError, subprocess.SubprocessError):
-                    # Best-effort child reap: already-exited child
-                    # (ProcessLookupError) or a wait timeout.
                     pass
-            # Give kill time to land; the worker thread is daemon so
-            # an extra-stubborn r2 won't keep the Python interpreter
-            # alive past process exit.
-            t.join(2)
+                except BaseException as error:
+                    retirement_errors.append(error)
+            try:
+                t.join(2)
+            except BaseException as error:
+                retirement_errors.append(error)
+            if retirement_errors:
+                selected = retirement_errors[0]
+                for retirement_error in retirement_errors:
+                    if not isinstance(retirement_error, Exception) or isinstance(retirement_error, LLMBudgetExceededError):
+                        selected = retirement_error
+                        break
+                selected_error, trace = _exception_state(selected)
+                raise BaseException.with_traceback(selected_error, trace)
             msg = (
-                f"r2 command {command!r} exceeded {timeout_s}s — likely "
-                f"a malicious binary or r2 parser bug; r2 was killed."
+                f"r2 command {command!r} exceeded {timeout_s}s; "
+                "bounded cleanup was attempted."
             )
             raise R2CommandTimeout(msg)
         if exc_holder[0] is not None:
@@ -793,7 +812,7 @@ class BinaryUnderstand:
         except R2CommandTimeout as e:
             note = (
                 f"radare2 timeout: {what} exceeded {timeout_s:.0f}s — "
-                f"r2 killed and restarted; this result is missing"
+                "this result is missing; session recovery is required"
             )
             ctx.notes.append(note)
             logger.warning("%s", note)
