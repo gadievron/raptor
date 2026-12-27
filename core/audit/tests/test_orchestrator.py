@@ -112,6 +112,7 @@ class TestGetReviewedSet:
         result = get_reviewed_set(tmp_path)
         assert result == set()
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reads_record_actions(self, tmp_path: Path):
         from core.audit.record import append_audit_log
         append_audit_log(tmp_path, {"action": "record",
@@ -125,6 +126,7 @@ class TestGetReviewedSet:
         assert "src/util.c:helper" in result
         assert "src/auth.c:validate" not in result
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_reads_orchestrator_review_actions(self, tmp_path: Path):
         from core.audit.record import append_audit_log
         append_audit_log(tmp_path, {"action": "orchestrator_review",
@@ -135,6 +137,7 @@ class TestGetReviewedSet:
         assert "src/auth.c:check_pw" in result
         assert "src/auth.c:validate" not in result
 
+    @pytest.mark.usefixtures("_owned_audit_key_metadata")
     def test_lined_key_produces_bare_fallback(self, tmp_path: Path):
         from core.audit.record import append_audit_log
         append_audit_log(tmp_path, {"action": "orchestrator_review",
