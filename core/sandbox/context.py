@@ -6359,6 +6359,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         _b_fallback_reason = None
         _b_fallback_instr = None
         _prefer_mountless_spawn = False
+        # What the child will execute. A caller that allows PATH divergence
+        # asked for the child's own resolution: judging the caller's copy (a
+        # venv in a home) would give up the mount view for a tool that never runs.
+        _exec_name = cmd[0] if cmd else ""
+        if allow_path_divergence and _exec_name and os.sep not in _exec_name:
+            _exec_name = shutil.which(
+                _exec_name, path=(kwargs.get("env") or os.environ).get("PATH")) or _exec_name
         _spawn_without_mount = _skip_mount_ns
         # Per-call check that cmd[0] is visible inside the mount-ns
         # bind tree. The bind tree is fixed: standard system dirs,
@@ -6380,10 +6387,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # is forbidden for rootfs anyway (gate #2). Skip both.
         if spawn_eligible and use_mount and cmd and rootfs is None:
             _all_extra = list(_call_read_paths or []) + list(tool_paths or [])
-            _resolved = shutil.which(cmd[0]) or cmd[0]
+            # Give up the mounts only when neither copy is visible. The child's
+            # first PATH hit may be a link into a home; the bind tree hides it
+            # and the child's lookup moves on to the next, visible one.
+            _visible_cmd = (
+                cmd if _cmd_visible_in_mount_tree(cmd, target, output, _all_extra)
+                else [_exec_name, *cmd[1:]])
+            _resolved = shutil.which(_exec_name) or _exec_name
             # B fallback: cmd[0] not in mount-ns bind tree → skip
             # mount-ns directly.
-            if not _cmd_visible_in_mount_tree(cmd, target, output, _all_extra):
+            if not _cmd_visible_in_mount_tree(_visible_cmd, target, output, _all_extra):
                 logger.debug(
                     "Sandbox: mountless namespace backend for cmd[0]=%r "
                     "(resolved=%r, outside mount-ns bind tree). "
@@ -7827,7 +7840,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     )
                                 else:
                                     _resolved_cmd0 = (
-                                        shutil.which(cmd[0]) or cmd[0])
+                                        shutil.which(_exec_name) or _exec_name)
                                     with state._cache_lock:
                                         _first_seen = (
                                             _resolved_cmd0 not in

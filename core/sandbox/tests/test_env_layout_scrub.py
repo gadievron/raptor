@@ -27,7 +27,7 @@ import unittest
 
 import pytest
 from core.sandbox import python_runtime_tool_paths
-from core.sandbox.tests.capability import requires_landlock
+from core.sandbox.tests.capability import requires_landlock, requires_mount
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="sandbox env scrub paths are Linux-only",
@@ -206,6 +206,98 @@ class TestSandboxedChildLayoutScrub(unittest.TestCase):
                     capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (r.returncode, r.stderr[-300:])
         assert "system-pip-marker" in r.stdout
+
+    def _view_probe(self, folder):
+        """Make this folder's pip report which filesystem view it runs in."""
+        path = os.path.join(folder, "pip")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\ntest -e /var/log && echo host-view || echo private-view\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def _run_pip(self, **kw):
+        from core.sandbox import sandbox
+        kw.setdefault("allow_path_divergence", True)
+        if "env" in kw:
+            kw["env_caller_filtered"] = True
+        with sandbox(output=self.out, restrict_reads=True) as run:
+            return run(["pip"], capture_output=True, text=True, timeout=60, **kw)
+
+    @requires_mount
+    @requires_landlock
+    def test_opt_out_keeps_the_mount_view(self):
+        """The caller's copy never runs, so where it lives must not cost the
+        child its private mounts. Without a key that loss was only logged."""
+        _venv_bin, sys_bin = self._divergent_pip_dirs()
+        self._view_probe(sys_bin)
+        r = self._run_pip()
+        assert (r.returncode, r.stdout.strip()) == (0, "private-view"), r.stderr[-300:]
+
+    @requires_mount
+    @requires_landlock
+    def test_opt_out_with_a_home_folder_first_keeps_the_mount_view(self):
+        """The bind tree hides the home copy; the child finds the next one."""
+        venv_bin, sys_bin = self._divergent_pip_dirs()
+        self._view_probe(sys_bin)
+        os.environ["PATH"] = sys_bin + os.pathsep + "/usr/bin:/bin"
+        r = self._run_pip(env={"PATH": os.pathsep.join([venv_bin, sys_bin, "/usr/bin", "/bin"])})
+        assert (r.returncode, r.stdout.strip()) == (0, "private-view"), r.stderr[-300:]
+
+    @requires_mount
+    @requires_landlock
+    def test_opt_out_with_a_link_into_a_home_keeps_the_mount_view(self):
+        """A link anyone can place in the output must not switch the mounts off."""
+        venv_bin, sys_bin = self._divergent_pip_dirs()
+        self._view_probe(sys_bin)
+        link_bin = os.path.join(self.out, "bin")
+        os.mkdir(link_bin)
+        os.symlink(os.path.join(venv_bin, "pip"), os.path.join(link_bin, "pip"))
+        os.environ["PATH"] = sys_bin + os.pathsep + "/usr/bin:/bin"
+        r = self._run_pip(env={"PATH": os.pathsep.join([link_bin, sys_bin, "/usr/bin", "/bin"])})
+        assert (r.returncode, r.stdout.strip()) == (0, "private-view"), r.stderr[-300:]
+
+    @requires_mount
+    @requires_landlock
+    def test_opt_out_tool_only_the_caller_finds_stays_refused_beside_a_key(self):
+        from core.sandbox import SandboxSetupError
+        venv_bin, sys_bin = self._divergent_pip_dirs()
+        os.unlink(os.path.join(sys_bin, "pip"))
+        os.environ["PATH"] = venv_bin + os.pathsep + "/nonexistent"
+        with pytest.raises(SandboxSetupError, match="private filesystem view"):
+            self._run_pip(env={"PATH": sys_bin})
+
+    @requires_mount
+    @requires_landlock
+    def test_without_the_opt_out_the_caller_copy_is_judged(self):
+        """An explicit env= alone does not ask for the child's own lookup."""
+        from core.sandbox import SandboxSetupError
+        _venv_bin, sys_bin = self._divergent_pip_dirs()
+        self._view_probe(sys_bin)
+        with pytest.raises(SandboxSetupError, match="private filesystem view"):
+            self._run_pip(env={"PATH": sys_bin + ":/usr/bin:/bin"}, allow_path_divergence=False)
+
+    @requires_mount
+    @requires_landlock
+    def test_opt_out_remembers_a_failed_tool_by_the_child_copy(self):
+        """A failure of one copy must not cost the other its private mounts."""
+        from unittest import mock
+        from core.sandbox import SandboxSetupError, state
+        venv_bin, sys_bin = self._divergent_pip_dirs()
+        child, caller = os.path.join(sys_bin, "pip"), os.path.join(venv_bin, "pip")
+        with mock.patch.dict(state._speculative_failure_cache, {caller: True}, clear=True):
+            self._view_probe(sys_bin)
+            assert self._run_pip().stdout.strip() == "private-view"
+        with mock.patch.dict(state._speculative_failure_cache, {child: True}, clear=True):
+            with pytest.raises(SandboxSetupError, match="private filesystem view"):
+                self._run_pip()
+        # No other pip to move on to once the child's copy fails to start.
+        os.environ["PATH"] = venv_bin + os.pathsep + sys_bin
+        with mock.patch.dict(state._speculative_failure_cache, clear=True):
+            with open(child, "w", encoding="utf-8") as f:  # Its interpreter is not in the view.
+                f.write(f"#!{caller}\n")
+            with pytest.raises(SandboxSetupError):
+                self._run_pip()
+            assert list(state._speculative_failure_cache) == [child]
 
     @requires_landlock
     def test_gate_absolute_path_untouched(self):
