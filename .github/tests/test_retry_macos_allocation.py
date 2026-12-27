@@ -1,24 +1,38 @@
 """Recover allocation failures without retrying tests or executing source-run code."""
 from copy import deepcopy
 import ast
-import importlib.util
+import importlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('macos_allocation_recovery', ROOT / '.github/scripts/retry_macos_allocation.py')
-recovery = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(recovery)
+from core.testing.module_registry import fresh_module_tree
 
-yaml_spec = importlib.util.spec_from_file_location('recovery_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-workflow_source = importlib.util.module_from_spec(yaml_spec)
-yaml_spec.loader.exec_module(workflow_source)
+ROOT = Path(__file__).resolve().parents[2]
+with fresh_module_tree('retry_macos_allocation'), fresh_module_tree('ci_workflow_yaml'):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(ROOT / '.github/scripts'), *_original_sys_path]
+        recovery = importlib.import_module('retry_macos_allocation')
+        workflow_source = importlib.import_module('ci_workflow_yaml')
+        for _module, _filename in (
+            (recovery, 'retry_macos_allocation.py'),
+            (workflow_source, 'ci_workflow_yaml.py'),
+        ):
+            _expected = ROOT / '.github/scripts' / _filename
+            if not isinstance(_module.__file__, str) or Path(_module.__file__).resolve() != _expected:
+                raise ImportError('allocation helper resolved outside script directory')
+            if (_module.__spec__ is None or not isinstance(_module.__spec__.origin, str)
+                    or Path(_module.__spec__.origin).resolve() != _expected):
+                raise ImportError('allocation helper has an unexpected source origin')
+    finally:
+        sys.path = _original_sys_path
 
 
 def _workflow_source(text):
