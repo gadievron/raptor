@@ -478,6 +478,7 @@ class TestGenuineUbsanStillSanitizerGrade:
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
 @pytest.mark.parametrize("body", [
     "return 0;",
@@ -544,6 +545,7 @@ def test_only_a_harness_that_started_is_evidence(tmp_path, monkeypatch, startabl
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
 class TestExceptionOnlyTargetLive:
     """Live end-to-end: a hostile repo module whose function raises a
