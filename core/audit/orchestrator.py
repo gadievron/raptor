@@ -18048,6 +18048,21 @@ def _synthesis_follow_up_unsupported(config, runtime) -> bool:
     return original_normal_runtime(config) is runtime
 
 
+def _note_missing_call_graph(result, checklist) -> None:
+    """Callers are then found only where a review named the function it relies on."""
+    from core.inventory.call_graph import INDIRECTION_INCOMPLETE_PARSE
+    from .review_availability import CALL_GRAPH_MISSING
+    graphs = [info.get("call_graph") or {} for info in (checklist or {}).get("files") or []
+              if info.get("items")]
+    if (not any(INDIRECTION_INCOMPLETE_PARSE in (graph.get("indirection") or ()) and not graph.get("calls")
+                for graph in graphs)
+            or not any(outcome.status in POSITIVE_STATUSES for outcome in result.outcomes)):
+        return
+    with result._lock:
+        if CALL_GRAPH_MISSING not in result.processing_limitations:
+            result.processing_limitations.append(CALL_GRAPH_MISSING)
+
+
 def _note_re_review_incomplete(result) -> None:
     """Let the report say that a follow-up review was refused or failed."""
     from .review_availability import RE_REVIEW_INCOMPLETE
@@ -37987,6 +38002,8 @@ def _requeue_ready_callee_assessments(
     from collections import Counter
     from .callee_assessment_context import build_callee_assessment_bundle, snapshot_callee_declarations
 
+    if config.propagate_constraints:
+        _note_missing_call_graph(result, checklist)
     from .knowledge_resume_normal import original_normal_runtime
     from .ordinary_primary_publication import recorded_without_review, superseded_by_an_unrecorded_review
 

@@ -9,9 +9,10 @@ from types import FunctionType, SimpleNamespace
 import pytest
 
 from core.audit import (
-    ordinary_generation_transition as transition,
+    orchestrator as orch, ordinary_generation_transition as transition,
     ordinary_primary_publication as publication, original_callee_continuation as callee,
     original_source_continuation as scalar)
+from core.audit.review_availability import CALL_GRAPH_MISSING
 
 
 class _Owner(SimpleNamespace):
@@ -124,3 +125,20 @@ def test_only_the_pipelines_own_dispatch_is_invoked(monkeypatch, difference):
         scalar.invoke_original_scalar(object(), chosen)
     if difference is not None:
         assert str(stopped.value) == "original_scalar_foreign_dispatch"
+
+
+_PARSED = {"indirection": [], "calls": [{"caller": "f"}]}
+_UNPARSED = {"indirection": ["incomplete_parse"], "calls": []}
+_RECOVERED = {"indirection": ["incomplete_parse"], "calls": [{"caller": "f"}]}
+
+
+@pytest.mark.parametrize("graph, status, named", [
+    (_UNPARSED, "suspicious", True), (_UNPARSED, "clean", False),
+    (_PARSED, "suspicious", False), (_RECOVERED, "suspicious", False), (None, "suspicious", False)])
+def test_a_missing_call_graph_is_named_when_a_function_is_suspicious(graph, status, named):
+    result = orch.OrchestratorResult(outcomes=[
+        orch.ReviewOutcome(file="a.c", function="f", status=status, body="review")])
+    checklist = {"files": [{"path": "a.c", "items": [{"name": "f"}], "call_graph": graph}]}
+    for _ in range(2):
+        orch._note_missing_call_graph(result, checklist)
+    assert result.processing_limitations == ([CALL_GRAPH_MISSING] if named else [])

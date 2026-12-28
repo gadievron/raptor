@@ -22,8 +22,8 @@ from core.audit.deepen_reporting import reporting_annotations
 from core.audit.llm_review import make_review_fn
 from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.review_availability import (
-    CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED, DEEPEN_INCOMPLETE,
-    DEEPEN_UNSUPPORTED)
+    CALL_GRAPH_MISSING, CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED,
+    DEEPEN_INCOMPLETE, DEEPEN_UNSUPPORTED)
 from core.audit.report import generate_report
 from core.audit.run_lock import acquire_run_lock
 from core.json import load_json, save_json
@@ -381,3 +381,5 @@ def test_the_real_command_reviews_a_clean_caller_again(
     report = load_json(tmp_path / "out" / "audit-report.json")
     assert report["stats"]["error"] == 0
     assert report["stats"]["suspicious"] >= 1 and report["stats"]["clean"] >= 1
+    without_graph = name == "a.c" and bool(without)
+    assert (CALL_GRAPH_MISSING in report["completeness"]["missing"]) is without_graph
