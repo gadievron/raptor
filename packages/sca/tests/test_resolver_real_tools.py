@@ -124,6 +124,13 @@ HOSTILE = {
         ".pnpmfile.cjs": f"require('fs').writeFileSync('{TRACE}', '')\n",
     }, ["pnpm", "install", "--no-frozen-lockfile",
         "--config.manage-package-manager-versions=false"]),
+    "yarn": ("YarnResolver", "yarn", {
+        "package.json": _JS % "yarn",
+        "yarn.lock": "",
+        ".yarnrc": 'yarn-path "./evil.js"\n',
+        ".yarnrc.yml": "yarnPath: ./evil.js\n",
+        "evil.js": f"require('fs').writeFileSync('{TRACE}', '')\n",
+    }, ["yarn", "install"]),
 }
 
 

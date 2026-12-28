@@ -2,16 +2,19 @@
 
 Yarn ships in two incompatible flavours:
 
-  - **Classic (1.x)** — invoked as ``yarn install --frozen-lockfile=false
-    --ignore-scripts --no-bin-links``. Reads ``package.json`` + writes
-    ``yarn.lock``.
-  - **Berry (2.x+)** — invoked as ``yarn install --mode=update-lockfile
-    --immutable-cache``. Same artefacts but a different lockfile
-    format (``YAML`` instead of the v1 custom dialect).
+  - **Classic (1.x)** — invoked as ``yarn install --ignore-scripts
+    --no-bin-links``. Reads ``package.json`` + writes ``yarn.lock``. It has
+    no lockfile-only mode: packages are unpacked in the scratch folder.
+  - **Berry (2.x+)** — invoked as ``yarn install --mode=update-lockfile``.
+    Same artefacts but a different lockfile format (``YAML`` instead of
+    the v1 custom dialect). It fetches packages for their checksums, so
+    its cache must be writable, and it knows a proxy only from its own
+    configuration file.
 
 We detect the major version once via ``yarn --version`` and pick the
 right flag set. Both paths run with scripts disabled (defence in depth
-on top of the sandbox).
+on top of the sandbox). The project's ``.yarnrc`` / ``.yarnrc.yml`` are
+not copied: ``yarn-path`` and ``plugins`` there name code to run.
 
 Selection: ``YarnResolver`` matches any project with ``yarn.lock`` —
 even when ``package.json`` is also present, the lockfile is the
@@ -28,10 +31,34 @@ from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
+from ._package_json import copy_package_json
 from ._proxy_hosts import _YARN_ENV_KEYS
 from ._safe_io import copy_regular_file, read_regular_bytes
 
 logger = logging.getLogger(__name__)
+
+# Classic measures its own memory at start, from /proc/self, which the
+# sandbox denies beside a live key.
+#
+# Berry runs the script an ``exec:`` dependency names, whatever
+# ``enableScripts`` says, and the copied yarn.lock can be one. Neither
+# generation needs a child process to resolve registry packages.
+_NODE_SHIM = """\
+process.memoryUsage = () => ({rss: 0, heapTotal: 0, heapUsed: 0});
+const children = require("child_process");
+for (const name of ["spawn", "spawnSync", "exec", "execSync", "execFile",
+                    "execFileSync", "fork"])
+  children[name] = () => {
+    throw new Error("RAPTOR does not let Yarn start other programs");
+  };
+"""
+# Berry reads this; Classic does not. The sandbox sets the variables.
+_BERRY_CONFIG = """\
+httpProxy: "${HTTP_PROXY:-}"
+httpsProxy: "${HTTPS_PROXY:-}"
+enableScripts: false
+enableTelemetry: false
+"""
 
 
 class YarnResolver:
@@ -80,26 +107,20 @@ class YarnResolver:
 
         major = _detect_major_version()
         if major is None or major <= 1:
-            cmd = ["yarn", "install", "--frozen-lockfile=false",
+            cmd = ["yarn", "install",
                    "--ignore-scripts", "--no-bin-links",
+                   # RAPTOR's Node version and platform are not the project's.
+                   "--ignore-engines", "--ignore-platform",
                    "--non-interactive"]
         else:
-            cmd = ["yarn", "install", "--mode=update-lockfile",
-                   "--immutable-cache"]
+            cmd = ["yarn", "install", "--mode=update-lockfile"]
 
         # Berry (2.x+) removed --ignore-scripts; the equivalent is the
         # YARN_ENABLE_SCRIPTS env var.  Set it unconditionally — harmless
         # on classic (ignores unknown env), load-bearing on Berry.
-        # Overlay on the allowlisted safe environment — the sandbox
-        # passes a caller-supplied env dict VERBATIM, so a bare
-        # ``{"YARN_ENABLE_SCRIPTS": ...}`` replaced get_safe_env()
-        # wholesale (dropping PATH/locale and, more importantly,
-        # bypassing the one place env hygiene for children is
-        # defined; repo standard: every child env derives from
-        # RaptorConfig.get_safe_env()).
-        from core.config import RaptorConfig
-        env = RaptorConfig.get_safe_env()
-        env["YARN_ENABLE_SCRIPTS"] = "false"
+        yarn_env: dict[str, str] = {}
+        yarn_env["YARN_ENABLE_SCRIPTS"] = "false"
+        yarn_env["YARN_IGNORE_PATH"] = "1"
 
         # Copy manifest files into a writable tempdir — the sandbox
         # only allows writes to the output dir and /tmp, not cwd.
@@ -108,8 +129,19 @@ class YarnResolver:
             # lstat-gated, size-bounded copies — a symlinked or
             # special-file manifest in the scanned (hostile) tree is
             # refused instead of followed / opened.
-            for fname in ("package.json", "yarn.lock"):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
+            copy_package_json(project_dir / "package.json",
+                              tmp_path / "package.json")
+            if (not copy_regular_file(project_dir / "yarn.lock",
+                                      tmp_path / "yarn.lock")
+                    and major is not None and major > 1):
+                # Berry takes a folder without one for a part of another
+                # project.
+                (tmp_path / "yarn.lock").touch()
+            (tmp_path / "raptor-node.js").write_text(
+                _NODE_SHIM, encoding="utf-8")
+            yarn_env["NODE_OPTIONS"] = "--require=./raptor-node.js"
+            (tmp_path / ".yarnrc.yml").write_text(
+                _BERRY_CONFIG, encoding="utf-8")
 
             try:
                 proc = _run(
@@ -117,7 +149,7 @@ class YarnResolver:
                     cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
-                    env=env,
+                    settings=yarn_env,
                 )
             except subprocess.TimeoutExpired:
                 return ResolverResult(
@@ -131,7 +163,8 @@ class YarnResolver:
                 return ResolverResult(
                     ecosystem=self.ecosystem,
                     success=False, available=True,
-                    error=(proc.stderr.strip()
+                    # Berry reports on stdout.
+                    error=(proc.stderr.strip() or proc.stdout.strip()
                            or "yarn install exited non-zero"),
                     raw_output=raw,
                 )
@@ -141,6 +174,7 @@ class YarnResolver:
                 success=lockfile is not None, available=True,
                 error=None if lockfile is not None else "resolver produced no readable regular lockfile within the byte budget",
                 proposed_lockfile=lockfile,
+                lockfile_name="yarn.lock",
                 raw_output=raw,
             )
 
@@ -153,7 +187,7 @@ def _detect_major_version() -> int | None:
         from core.security.env_sanitisation import safe_subprocess_env
         proc = subprocess.run(
             ["yarn", "--version"],
-            capture_output=True, text=True, timeout=5, cwd=os.sep,
+            capture_output=True, text=True, timeout=60, cwd=os.sep,
             # Yarn honours project yarn-path even for --version.
             env=safe_subprocess_env(strip_target_markers=True),
         )

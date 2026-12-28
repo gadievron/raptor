@@ -223,6 +223,9 @@
     "artifacts:write_only_artifact::.reason.json": {
       "note": "durable operator/audit record by design: <part>.reason.json preserves the quarantine reason next to the quarantined part for operator triage; no production reader intended"
     },
+    "artifacts:write_only_artifact::.yarnrc.yml": {
+      "note": "Yarn configuration that the SCA Yarn resolver writes into its scratch folder (packages/sca/resolvers/yarn.py): proxy from the environment, scripts and telemetry off. Read by the external Yarn program, not by repo python"
+    },
     "artifacts:write_only_artifact::_dataflow_instructions.txt": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },

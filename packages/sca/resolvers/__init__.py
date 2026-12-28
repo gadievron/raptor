@@ -234,7 +234,6 @@ class _ResolverRunOptions(TypedDict):
     capture_output: bool
     text: bool
     timeout: int
-    env: dict | None
     caller_label: str
     target: str
     output: str
@@ -248,7 +247,6 @@ def _run(
     timeout: int,
     proxy_hosts: Sequence[str],
     settings: dict[str, str] | None = None,
-    env: dict | None = None,
     block_network: bool = False,
     output: Path | None = None,
 ) -> subprocess.CompletedProcess:
@@ -315,7 +313,6 @@ def _run(
             "capture_output": True,
             "text": True,
             "timeout": timeout,
-            "env": env,
             "target": str(cwd),
             "output": out_dir,
             "restrict_reads": True,

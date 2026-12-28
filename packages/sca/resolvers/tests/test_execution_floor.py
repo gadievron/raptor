@@ -131,11 +131,12 @@ if read value; then exit 13; fi
 printf scratch > "$HOME/owned-scratch"
 printf contained
 '''
+    # The caller's own trust markers must not reach the target's program.
+    for name, value in (('_RAPTOR_TRUSTED', '1'), ('CLAUDECODE', '1'), ('RAPTOR_DIR', str(source))):
+        monkeypatch.setenv(name, value)
     result = _run(['/bin/sh', '-c', script, 'fixture', str(secret), str(outside)],
                   cwd=source, timeout=30,
-                  proxy_hosts=['registry.example'] if networked else [],
-                  env={'PATH': '/usr/bin:/bin', '_RAPTOR_TRUSTED': '1',
-                       'CLAUDECODE': '1', 'RAPTOR_DIR': str(source)})
+                  proxy_hosts=['registry.example'] if networked else [])
     assert result.returncode == 0, result.stderr
     assert result.stdout == 'contained'
     assert not outside.exists() and secret.read_text() == 'private'

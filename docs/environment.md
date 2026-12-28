@@ -1034,6 +1034,7 @@ setting them manually either does nothing or weakens a boundary.
 | `CARGO_TARGET_DIR` | CargoFuzz runner, Rust binary-oracle corpus builder | Redirects Cargo build artifacts into the run or fixture build directory. |
 | `RUST_BACKTRACE` | CargoFuzz runner | Set to `1` so panic output includes stack frames used to identify findings. |
 | `YARN_ENABLE_SCRIPTS` | SCA Yarn resolver | Set to `false` to disable package lifecycle scripts during resolution. |
+| `YARN_IGNORE_PATH` | SCA Yarn resolver | Set to `1` so that Yarn does not start another program named by a project's `yarn-path`. |
 | `RAPTOR_FRIDA_RUNDIR_NONCE` | Frida active runner | Nonce matching the child helper's run-directory announcement to its parent invocation; the helper unsets it after the handoff. |
 | `RAPTOR_GCOV_OUT` | Coverage collector | Output path used by the child shell wrapper to capture gcov output. |
 | `RAPTOR_PROJECT_PIN_THREADED` | Project-dispatch harness | Set to `1` when forwarding a project selection to a child, distinguishing an inherited selection from an operator-supplied `--project`. |

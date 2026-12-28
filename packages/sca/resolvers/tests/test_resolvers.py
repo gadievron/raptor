@@ -958,7 +958,8 @@ def test_yarn_classic_v1_uses_legacy_flags(monkeypatch, tmp_path):
     captured = _capture_sandbox_call(monkeypatch)
     YarnResolver().dry_run(tmp_path)
     install = next(c for c, _ in captured if c[:2] == ["yarn", "install"])
-    assert "--frozen-lockfile=false" in install
+    # Yarn 1 reads ``--frozen-lockfile=false`` as "install package false".
+    assert not any("frozen-lockfile" in arg for arg in install)
     assert "--ignore-scripts" in install
 
 
@@ -972,6 +973,8 @@ def test_yarn_berry_uses_update_lockfile_mode(monkeypatch, tmp_path):
     YarnResolver().dry_run(tmp_path)
     install = next(c for c, _ in captured if c[:2] == ["yarn", "install"])
     assert "--mode=update-lockfile" in install
+    # Berry fetches each package to checksum it; its cache starts empty.
+    assert "--immutable-cache" not in install
 
 
 def test_yarn_berry_disables_scripts(monkeypatch, tmp_path):
@@ -983,8 +986,7 @@ def test_yarn_berry_disables_scripts(monkeypatch, tmp_path):
     captured = _capture_sandbox_call(monkeypatch)
     YarnResolver().dry_run(tmp_path)
     _, kwargs = next((c, k) for c, k in captured if c[:2] == ["yarn", "install"])
-    env = kwargs.get("env") or {}
-    assert env.get("YARN_ENABLE_SCRIPTS") == "false"
+    assert kwargs["settings"]["YARN_ENABLE_SCRIPTS"] == "false"
 
 
 def test_yarn_proxy_hosts(monkeypatch, tmp_path):
@@ -1400,10 +1402,10 @@ def test_pip_set_allow_sdist_builds_process_default():
 
 
 def test_yarn_env_overlays_safe_env(monkeypatch, tmp_path) -> None:
-    """The Berry scripts-off variable must OVERLAY the allowlisted
-    safe environment — a bare one-key dict replaced get_safe_env()
-    wholesale (the sandbox passes caller env verbatim), dropping
-    PATH/locale and bypassing the repo's one child-env chokepoint."""
+    """The Berry scripts-off variable must be ADDED to the allowlisted
+    safe environment — a bare one-key ``env`` replaced get_safe_env()
+    wholesale, dropping PATH/locale and bypassing the repo's one
+    child-env chokepoint."""
     from packages.sca.resolvers import yarn as yarn_mod
 
     seen: dict = {}
@@ -1414,7 +1416,7 @@ def test_yarn_env_overlays_safe_env(monkeypatch, tmp_path) -> None:
         stderr = ""
 
     def _fake_run(cmd, **kw):
-        seen["env"] = kw.get("env")
+        seen.update(kw)
         return _Proc()
 
     monkeypatch.setattr(yarn_mod, "_run", _fake_run)
@@ -1424,10 +1426,8 @@ def test_yarn_env_overlays_safe_env(monkeypatch, tmp_path) -> None:
     (tmp_path / "yarn.lock").write_text("", encoding="utf-8")
     resolver = yarn_mod.YarnResolver()
     resolver.dry_run(tmp_path)
-    env = seen.get("env")
-    assert env is not None
-    assert env.get("YARN_ENABLE_SCRIPTS") == "false"
-    assert "PATH" in env, "safe-env base missing — bare dict again"
+    assert seen["settings"]["YARN_ENABLE_SCRIPTS"] == "false"
+    assert "env" not in seen, "the sandbox supplies the safe environment"
 
 
 def test_pip_batch_markers_unforgeable_from_manifest_output(
