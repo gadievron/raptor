@@ -1,14 +1,13 @@
 """npm resolver wrapper.
 
-Runs ``npm install --dry-run --package-lock-only --ignore-scripts``
-in the project directory. ``--ignore-scripts`` is **always** set —
-this is the sandbox-not-needed mode; npm's preinstall/postinstall hooks
-never execute via this path.
+Runs ``npm install --package-lock-only --ignore-scripts`` on a scratch
+copy of the project's manifest. ``--package-lock-only`` resolves from
+registry metadata and writes ``package-lock.json`` without installing
+anything; we read that file back as the result. ``--dry-run`` must not be
+added: npm then writes no lockfile either.
 
-The resolved lockfile is written to ``package-lock.json`` even with
-``--dry-run`` when ``--package-lock-only`` is also given (which
-synthesises the lockfile from the manifest without actually installing
-node_modules). We read that file back as the result.
+``--ignore-scripts`` is **always** set, and the copy has no scripts to
+begin with (see ``_package_json``). The project's ``.npmrc`` is not copied.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
+from ._package_json import copy_package_json
 from ._proxy_hosts import _NPM_ENV_KEYS
 from ._safe_io import copy_regular_file, read_regular_bytes
 
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 class NpmResolver:
-    """``npm install --dry-run`` wrapper."""
+    """``npm install --package-lock-only`` wrapper."""
 
     ecosystem = "npm"
     # Files the resolver-cache wrapper hashes to key memoisation.
@@ -82,12 +82,14 @@ class NpmResolver:
             # lstat-gated, size-bounded copies — a symlinked or
             # special-file manifest in the scanned (hostile) tree is
             # refused instead of followed / opened.
-            for fname in ("package.json", "package-lock.json"):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
+            copy_package_json(project_dir / "package.json",
+                              tmp_path / "package.json")
+            copy_regular_file(project_dir / "package-lock.json",
+                              tmp_path / "package-lock.json")
 
             try:
                 proc = _run(
-                    ["npm", "install", "--dry-run", "--package-lock-only",
+                    ["npm", "install", "--package-lock-only",
                       "--ignore-scripts", "--no-audit", "--no-fund",
                       # Cap per-origin sockets well under the sandbox
                       # egress proxy's tunnel limit.
@@ -109,7 +111,7 @@ class NpmResolver:
                     ecosystem=self.ecosystem,
                     success=False, available=True,
                     error=(proc.stderr.strip()
-                            or "npm install --dry-run exited non-zero"),
+                            or "npm install exited non-zero"),
                     raw_output=raw,
                 )
             lockfile = _read_if_exists(tmp_path / "package-lock.json")

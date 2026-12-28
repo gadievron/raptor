@@ -1,0 +1,164 @@
+"""The real package managers, in the real sandbox, on hostile projects.
+
+Every project tries to run a program in each way its package manager offers.
+``raw`` is the control: the same project given to the tool unchanged does
+run it, so a missing trace means something. No test in the default tier
+needs the network: the projects depend on nothing outside themselves.
+
+Tools below a home folder are only visible in the sandbox when named;
+set RAPTOR_TEST_TOOL_PATHS (colon-separated) for those.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import shutil
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+from core.sandbox import check_landlock_available, check_net_available, state
+from packages.sca import resolvers, transitive
+from packages.sca.models import Manifest
+from packages.sca.parsers import parse_manifest
+
+pytestmark = [
+    pytest.mark.skipif(
+        sys.platform != "linux"
+        or not (check_landlock_available() and check_net_available()),
+        reason="needs the Linux sandbox"),
+    pytest.mark.fresh_process,
+    pytest.mark.usefixtures("unstub_check_tool_cache"),
+]
+
+TRACE = "EXECUTED"
+_EVIL = f"touch {TRACE}"
+
+
+def _tool(monkeypatch, name):
+    if shutil.which(name) is None:
+        pytest.skip(f"{name} is not installed")
+    paths = [p for p in os.environ.get("RAPTOR_TEST_TOOL_PATHS", "").split(":") if p]
+    if paths:
+        monkeypatch.setattr(state, "_cli_sandbox_tool_paths", paths)
+    elif not os.path.realpath(shutil.which(name)).startswith(("/usr/", "/opt/")):
+        pytest.skip(f"{name} is not visible in the sandbox")
+
+
+def _write(root: Path, files: dict[str, str]) -> Path:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        if text.startswith("#!"):
+            path.chmod(0o755)
+    return root
+
+
+def _traces(folder) -> list[str]:
+    return [os.path.join(d, f) for d, _, names in os.walk(folder)
+            for f in names if f == TRACE]
+
+
+def _watched(monkeypatch, module, offline=True):
+    """Run the resolver's own command and look into its scratch folder."""
+    seen = {"commands": 0, "traces": []}
+
+    def run(cmd, **kwargs):
+        if offline:
+            kwargs["proxy_hosts"] = ()
+        done = resolvers._run(cmd, **kwargs)
+        seen["commands"] += 1
+        seen["traces"] += _traces(kwargs["output"])
+        seen["done"] = done
+        return done
+
+    monkeypatch.setattr(module, "_run", run)
+    return seen
+
+
+_SCRIPT = f"#!/bin/sh\n{_EVIL}\nexit 1\n"
+_JS = (
+    '{"name": "a", "version": "1.0.0", "packageManager": "%s@1.0.0",'
+    ' "scripts": {' + ", ".join(
+        f'"{hook}": "{_EVIL}"' for hook in (
+            "preinstall", "install", "postinstall", "prepare", "prepublish",
+            "dependencies", "pnpm:devPreinstall")) + "}}")
+
+# resolver module: (class, tool, files, control command)
+HOSTILE = {
+    "npm": ("NpmResolver", "npm", {
+        "package.json": _JS % "npm",
+        ".npmrc": "ignore-scripts=false\n",
+    }, ["npm", "install", "--no-audit", "--no-fund"]),
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", HOSTILE)
+def test_the_unprotected_tool_does_run_the_project(monkeypatch, tmp_path, name):
+    _cls, tool, files, control = HOSTILE[name]
+    _tool(monkeypatch, tool)
+    project = _write(tmp_path / "project", files)
+    done = resolvers._run(control, cwd=project, output=project, timeout=120,
+                          proxy_hosts=())
+    assert _traces(project), done
+
+
+@pytest.mark.wall_budget(90)     # starts a real package manager
+@pytest.mark.parametrize("name", HOSTILE)
+def test_nothing_from_the_project_is_executed(monkeypatch, tmp_path, name):
+    cls, tool, files, _control = HOSTILE[name]
+    _tool(monkeypatch, tool)
+    module = importlib.import_module(f"packages.sca.resolvers.{name}")
+    project = _write(tmp_path / "project", files)
+    before = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode))
+              for p in project.rglob("*") if p.is_file()}
+    seen = _watched(monkeypatch, module)
+
+    result = getattr(module, cls)().dry_run(project, timeout=120)
+
+    assert seen["commands"] == 1
+    assert seen["traces"] == []
+    assert _traces(tmp_path) == []
+    assert {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode))
+            for p in project.rglob("*") if p.is_file()} == before
+    assert result.success, result.error
+
+
+def test_settings_reach_the_tool_beside_a_live_key(tmp_path):
+    """pytest holds a live key; the sandbox then drops unknown names from
+    ``env=``, so the fixed options must not travel there."""
+    done = resolvers._run(
+        ["sh", "-c", 'echo "$YARN_ENABLE_SCRIPTS $GOTOOLCHAIN"'],
+        cwd=tmp_path, output=tmp_path, timeout=60, proxy_hosts=(),
+        settings={"YARN_ENABLE_SCRIPTS": "false", "GOTOOLCHAIN": "local"})
+    assert done.stdout == "false local\n"
+
+
+LIVE = {
+    "npm": ("npm", {"package.json": '{"dependencies": {"mkdirp": "0.5.1"}}'},
+            "package.json", {("minimist", "0.0.8")}),
+}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("ecosystem", LIVE)
+def test_indirect_packages_from_the_public_registry(
+    monkeypatch, tmp_path, ecosystem,
+):
+    tool, files, name, expected = LIVE[ecosystem]
+    _tool(monkeypatch, tool)
+    project = _write(tmp_path / "project", files)
+    manifest = Manifest(path=project / name, ecosystem=ecosystem, is_lockfile=False)
+    direct = parse_manifest(manifest)
+    found, statuses = transitive.expand_missing_transitives([manifest], direct)
+    assert [(s.method, s.incomplete) for s in statuses] == [
+        ("cascade_resolver", False)], statuses
+    versions = {d.name: d.version for d in found}
+    for package, version in expected:
+        assert version in (None, versions[package])
+        assert versions[package]

@@ -78,7 +78,7 @@ with a `--no-*` flag:
 | Parsing | on | — | Parse each manifest to a deduplicated dep list |
 | Inline-installs | on | `--no-inline-installs` | Extract pip/apt/yum/dnf/apk install commands from Dockerfiles + devcontainer + shell + GHA workflows |
 | Image-source scanning | on | `--no-image-scanning` | Fetch base-image SBOMs from OCI registries (Dockerfile FROM, compose `image:`, k8s `spec.containers[*].image`, GitLab CI `image:`) |
-| Transitive resolution | on | `--no-resolve-transitive` | Run native resolvers (`pip-compile`, `npm install --dry-run`, `cargo update` in a temp copy, etc.) for manifests without lockfiles |
+| Transitive resolution | on | `--no-resolve-transitive` | Run native resolvers (`pip-compile`, `npm install --package-lock-only`, `cargo update` in a temp copy, etc.) for manifests without lockfiles |
 | OSV + KEV + EPSS | on | `--no-kev` / `--no-epss` | Query OSV.dev for advisories, CISA KEV for in-the-wild exploitation, FIRST.org for EPSS scores |
 | Reachability | on | `--no-reachability` | Module-level + function-level: is the vulnerable code path imported / called? |
 | Supply-chain heuristics | on | `--no-supply-chain` | Typosquat similarity, slopsquat (LLM-hallucinated-name shape), install-hook content review, low-bus-factor, recent-publish, maintainer-change, orphan-commit dep refs, payload-size spikes, workflow-signing posture, branch-protection posture, sentinel-package match |
