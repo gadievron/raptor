@@ -1,32 +1,42 @@
-"""Exercise the shipped push resolver and changed-file shell together."""
+"""Check push workflow policy and checkpoint timing with a private transport."""
 
-import importlib.util
 import io
 import json
-import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
-import textwrap
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+from core.testing.module_views import module_function_view
+
 ROOT = Path(__file__).resolve().parents[2]
-BASE, BEFORE, HEAD = "a" * 40, "b" * 40, "c" * 40
 WORKFLOWS = {"tests.yml": "changes", "codeql.yml": "changes",
              "lint.yml": "command-metadata", "sandbox-wrappers.yml": "scope"}
 
 
 @pytest.fixture
-def resolver():
+def resolver_with_transport():
+    """Give each test a fresh resolver whose API can only use its recorder."""
     path = ROOT / ".github/scripts/ci_push_base.py"
-    spec = importlib.util.spec_from_file_location("owned_push_timing", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    with fresh_module_tree("ci_push_base"), patch.object(sys, "path", [str(path.parent), *sys.path]):
+        import ci_push_base
+
+    if ci_push_base.__file__ is None or Path(ci_push_base.__file__).resolve() != path.resolve():
+        raise ImportError("Push resolver belongs to a different checkout")
+    if (ci_push_base.__spec__ is None or ci_push_base.__spec__.loader is None
+            or ci_push_base.__spec__.origin is None
+            or Path(ci_push_base.__spec__.origin).resolve() != path.resolve()):
+        raise ImportError("Push resolver has a foreign import origin")
+
+    def build(run):
+        return module_function_view(ci_push_base, bindings={"subprocess": SimpleNamespace(run=run)})
+
+    return build
 
 
 @pytest.mark.parametrize("phase,endpoint", [
@@ -34,7 +44,7 @@ def resolver():
     ("jobs", "repos/private/sentinel/actions/runs/123/jobs?filter=all"),
     ("compare", "repos/private/sentinel/compare/secret-base...secret-head"),
 ], ids=["runs", "jobs", "compare"])
-def test_api_timing_discloses_only_phase(resolver, monkeypatch, phase, endpoint):
+def test_api_timing_discloses_only_phase(resolver_with_transport, monkeypatch, phase, endpoint):
     calls = []
     ticks = iter([10.0, 10.375])
     output = io.StringIO()
@@ -43,7 +53,7 @@ def test_api_timing_discloses_only_phase(resolver, monkeypatch, phase, endpoint)
         calls.append((argv, kwargs))
         return SimpleNamespace(stdout='{"ok": true}')
 
-    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    resolver = resolver_with_transport(run)
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=output))
     assert resolver._api(endpoint) == {"ok": True}
@@ -58,7 +68,7 @@ def test_api_timing_discloses_only_phase(resolver, monkeypatch, phase, endpoint)
                          ids=["error", "interrupt", "exit"])
 @pytest.mark.parametrize("primary", ["success", "json-error", "api-error"])
 def test_api_failure_priority_and_observer_stop_contract(
-        resolver, monkeypatch, stage, observer_error, primary):
+        resolver_with_transport, monkeypatch, stage, observer_error, primary):
     endpoint = "repos/private/sentinel/compare/base...head"
     calls = []
     primary_error = subprocess.CalledProcessError(7, ["gh", "api", endpoint])
@@ -92,7 +102,7 @@ def test_api_failure_priority_and_observer_stop_contract(
             raise primary_error
         return SimpleNamespace(stdout="invalid JSON" if primary == "json-error" else '{"ok": true}')
 
-    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    resolver = resolver_with_transport(run)
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=clock))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=Sink()))
     protected = observer_error in (KeyboardInterrupt, SystemExit)
@@ -120,7 +130,7 @@ def test_api_failure_priority_and_observer_stop_contract(
                          ids=["keyboard-interrupt", "system-exit"])
 @pytest.mark.parametrize("observer_error", [RuntimeError, KeyboardInterrupt, SystemExit])
 def test_primary_interrupt_survives_diagnostic_failure(
-        resolver, monkeypatch, primary_error, observer_error):
+        resolver_with_transport, monkeypatch, primary_error, observer_error):
     ticks = iter([10.0, 10.375])
 
     def run(*args, **kwargs):
@@ -130,7 +140,7 @@ def test_primary_interrupt_survives_diagnostic_failure(
         def write(self, text):
             raise observer_error("diagnostic failed")
 
-    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    resolver = resolver_with_transport(run)
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=Sink()))
     with pytest.raises(type(primary_error)) as error:
@@ -174,76 +184,6 @@ def test_lint_invariant_rider_also_uses_verified_base():
     assert "actions: read" in block
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
-@pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
-@pytest.mark.parametrize("scenario", ["cancelled-predecessor", "pre-policy", "compare-cap"])
-def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scenario):
-    path = ROOT / ".github/tests/test_changed_files_step.py"
-    spec = importlib.util.spec_from_file_location("owned_changed_step", path)
-    harness = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(harness)
-    run = dict(id=12, run_attempt=1, head_sha=BASE, status="completed", conclusion="success",
-               event="push", head_branch="main", path=f".github/workflows/{workflow}",
-               repository={"full_name": "owner/repo"}, head_repository={"full_name": "owner/repo"})
-    job = dict(name=WORKFLOWS[workflow], run_id=12, run_attempt=1, head_sha=BASE,
-               status="completed", conclusion="success", steps=[] if scenario == "pre-policy" else [{
-                   "name": "Record verified push scope v1", "status": "completed", "conclusion": "success",
-               }])
-    files = [{"filename": "core/inventory/dead_scope.py"}, {"filename": ".github/tests/latest.py"}]
-    if scenario == "compare-cap":
-        files = [{"filename": f"core/changed_{i}.py"} for i in range(300)]
-    compare = dict(status="ahead", base_commit={"sha": BASE}, merge_base_commit={"sha": BASE}, files=files)
-    payload = tmp_path / "api.json"
-    payload.write_text(json.dumps(dict(run=run, job=job, compare=compare)))
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    stub = bindir / "gh"
-    stub.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''
-        import json,os,sys
-        from pathlib import Path
-        endpoint=sys.argv[-1]
-        with Path(os.environ['API_CALLS']).open('a') as out:out.write(endpoint+'\\n')
-        data=json.loads(Path(os.environ['API_DATA']).read_text())
-        if '/workflows/' in endpoint: result={'workflow_runs':[data['run']]}
-        elif '/jobs?' in endpoint: result={'total_count':1,'jobs':[data['job']]}
-        elif '/compare/' in endpoint:
-            assert endpoint.endswith(data['run']['head_sha']+'...'+os.environ['GITHUB_SHA'])
-            result=data['compare']
-        else: raise AssertionError(endpoint)
-        print(json.dumps(result))
-    '''))
-    stub.chmod(0o700)
-    output, compare_path, calls = (tmp_path / name for name in ["resolver.out", "compare.json", "calls"])
-    env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ.get("PATH", ""),
-               API_DATA=str(payload), API_CALLS=str(calls), GITHUB_OUTPUT=str(output),
-               GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY="owner/repo", GITHUB_REF_NAME="main",
-               GITHUB_SHA=HEAD, GITHUB_RUN_ID="99", EVENT="push", REPO="owner/repo", AFTER=HEAD,
-               BEFORE=BEFORE)
-    resolved = subprocess.run([sys.executable, str(ROOT / ".github/scripts/ci_push_base.py"),
-                               "--workflow", workflow, "--compare-out", str(compare_path)],
-                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
-    assert resolved.returncode == 0, resolved.stdout + resolved.stderr
-    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
-    env.update(BEFORE=values["base"], VERIFIED_COMPARE=values["compare"])
-    script = harness._extract_changed_files_run(ROOT / ".github/workflows" / workflow)
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-    env["RUNNER_TEMP"] = str(scratch)
-    output.write_text("")
-    result = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env,
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    listed = scratch / "changed_files.txt"
-    if scenario == "cancelled-predecessor":
-        assert values["base"] == BASE
-        assert listed.read_text().splitlines() == [row["filename"] for row in files]
-        assert len(calls.read_text().splitlines()) == 3  # cached compare is not fetched again
-    else:
-        assert not listed.exists() and "list=" not in output.read_text()
-        if scenario == "pre-policy":
-            assert values["base"] == "0" * 40 and values["compare"] == ""
-
-
 @pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
 def test_scope_job_declares_required_metadata_read_permissions(workflow):
     source = (ROOT / ".github/workflows" / workflow).read_text()
@@ -255,11 +195,10 @@ def test_scope_job_declares_required_metadata_read_permissions(workflow):
         assert role + ": read" in lines, f"{workflow}: metadata reader lacks {role}: read"
 
 
-
 @pytest.mark.parametrize("primary_kind", ["api", "json"])
 @pytest.mark.parametrize("observer_error", [KeyboardInterrupt, SystemExit])
 def test_pending_api_or_json_error_keeps_identity(
-        resolver, monkeypatch, primary_kind, observer_error):
+        resolver_with_transport, monkeypatch, primary_kind, observer_error):
     endpoint = "repos/owned/fixture/compare/base...head"
     primary_error = (subprocess.CalledProcessError(7, ["gh", "api", endpoint])
                      if primary_kind == "api" else json.JSONDecodeError("owned invalid", "invalid", 0))
@@ -281,7 +220,7 @@ def test_pending_api_or_json_error_keeps_identity(
         def write(self, text):
             raise observer_failure
 
-    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    resolver = resolver_with_transport(run)
     monkeypatch.setattr(resolver, "json", SimpleNamespace(loads=decode))
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=Sink()))
@@ -296,7 +235,7 @@ def test_pending_api_or_json_error_keeps_identity(
 @pytest.mark.parametrize("stage", ["clock-start", "clock-end"])
 @pytest.mark.parametrize("observer_error", [KeyboardInterrupt, SystemExit])
 def test_outer_handled_exception_does_not_hide_new_observer_stop(
-        resolver, monkeypatch, stage, observer_error):
+        resolver_with_transport, monkeypatch, stage, observer_error):
     endpoint = "repos/owned/fixture/actions/runs/123/jobs?filter=all"
     observer_failure = observer_error("owned observer stop")
     calls = []
@@ -314,7 +253,7 @@ def test_outer_handled_exception_does_not_hide_new_observer_stop(
         calls.append((argv, kwargs))
         return SimpleNamespace(stdout='{"ok": true}')
 
-    monkeypatch.setattr(resolver, "subprocess", SimpleNamespace(run=run))
+    resolver = resolver_with_transport(run)
     monkeypatch.setattr(resolver, "time", SimpleNamespace(monotonic=clock))
     monkeypatch.setattr(resolver, "sys", SimpleNamespace(stderr=io.StringIO()))
     try:

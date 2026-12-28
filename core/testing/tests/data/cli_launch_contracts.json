@@ -42,13 +42,12 @@
     ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
     ".github/tests/test_aggregate_gate_diagnostics.py": "757c6a37e15ccaf116638403e0f3c1704434c752f5665afe522ba6c7eca8ea7d",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
-    ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
+    ".github/tests/test_changed_files_step.py": "8bb8590335f6f0936965158785ee9ce019385b288c41e606aa2a2bc32f881432",
     ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
     ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
     ".github/tests/test_codeql_source_scope.py": "87c641f2c73bbb9fce6414ff6a1ea8ad8df5e1565005025cd6c481d80e2a94fb",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
-    ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_image_retention.py": "a678ba4ee0a75e9958e9d63d8ff5596e49f6ad8cc11a9dd82dc9b1a891a0f73d",
@@ -5346,36 +5345,20 @@
       "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_workflow_shell_blocks_parse_without_executing_them: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_cumulative_push_scope.py",
-      "scope": "resolver",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Load owned cumulative-push checkpoint resolver for scripted API timing/error controls"
-    },
-    {
-      "path": ".github/tests/test_cumulative_push_scope.py",
+      "path": ".github/tests/test_changed_files_step.py",
       "scope": "test_real_resolver_and_shell_keep_unverified_paths",
-      "signature": "1b75ec783e2d44242f4667015249b12e08c0756860270209528dd85bf5ef28eb",
+      "signature": "852544c86358805b72747a3782f102a5820062007d42f6d1f8258f7e3cf89eb5",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_cumulative_push_scope.py:test_real_resolver_and_shell_keep_unverified_paths: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_changed_files_step.py:test_real_resolver_and_shell_keep_unverified_paths: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_cumulative_push_scope.py",
+      "path": ".github/tests/test_changed_files_step.py",
       "scope": "test_real_resolver_and_shell_keep_unverified_paths",
-      "signature": "487a0bf47a101dbb7d9134c1d32038a0a757d01dcf609e93f26d87979d2ac705",
+      "signature": "31f7e6bac8a0721dc4d96968bc9b9dff80a7e424c9c9c90b48d7f0ceadcb3522",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_cumulative_push_scope.py:test_real_resolver_and_shell_keep_unverified_paths: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_cumulative_push_scope.py",
-      "scope": "test_real_resolver_and_shell_keep_unverified_paths",
-      "signature": "8190abfe8b57e5d56a644056d4eeec9c7ab1c0f1b91c0bad6d368160b149b528",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_cumulative_push_scope.py:test_real_resolver_and_shell_keep_unverified_paths: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "purpose": ".github/tests/test_changed_files_step.py:test_real_resolver_and_shell_keep_unverified_paths: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_red_green_glyph_census.py",
@@ -52384,14 +52367,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:test_real_gate_process_preserves_success_with_unwritable_summary: Run actual extracted aggregate-gate Python in fresh -I child with owned successful NEEDS_JSON and genuinely unwritable directory summary; verify ordinary optional-report failure preserves gate result, no API needed on success."
-    },
-    {
-      "path": ".github/tests/test_changed_files_step.py",
-      "scope": "",
-      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_changed_files_step.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('changed_file_workflow_source', REPO_ROOT / '.github/scripts/ci_workflow_yaml.py')."
     },
     {
       "path": ".github/tests/test_changed_files_step.py",
