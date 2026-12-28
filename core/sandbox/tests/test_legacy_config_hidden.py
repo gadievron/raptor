@@ -214,6 +214,7 @@ def test_a_refused_capability_step_stops_the_launch(operation):
         mount_ns.drop_mount_capabilities(lambda number, *_: -1 if number == operation else 0)
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("part", ["file", "directory"])
 def test_a_mount_that_does_not_cover_is_noticed(old, monkeypatch, part):
     monkeypatch.setattr(mount_ns, "_mount", lambda *_: None)
@@ -274,11 +275,13 @@ def test_a_run_started_inside_the_directory_does_not_read_the_file(old, monkeypa
     assert "ran" in result.stdout and SECRET not in result.stdout
 
 
+@pytest.mark.linux_native
 def test_a_replaced_directory_is_not_accepted(old):
     with pytest.raises(mount_ns.HiddenConfigError, match="replaced"):
         mount_ns.cover_config(str(old.parent), (0, 0))
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 def test_an_uncertain_location_stops_the_launch(old):
     old.unlink()
@@ -288,6 +291,7 @@ def test_an_uncertain_location_stops_the_launch(old):
         run(["/bin/true"], profile="network-only", degraded_net_deny=False)
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 def test_a_host_without_private_mounts_reports_the_exposure(old, monkeypatch, caplog):
     monkeypatch.setattr(probes, "check_mount_available", lambda: False)
@@ -301,6 +305,7 @@ def test_a_host_without_private_mounts_reports_the_exposure(old, monkeypatch, ca
     assert SECRET not in caplog.text
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 def test_a_disabled_sandbox_reports_the_exposure(old, caplog):
     with caplog.at_level(logging.WARNING):

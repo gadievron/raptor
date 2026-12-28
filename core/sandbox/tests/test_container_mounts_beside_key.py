@@ -193,6 +193,7 @@ def _write(path, mode, text=None):
     return path
 
 
+@pytest.mark.linux_native
 def test_copy_holds_public_files_and_nothing_else(source, monkeypatch):
     for name, mode in (("open", 0o755), ("open/deeper", 0o755), ("listed-only", 0o744),
                        ("entered-only", 0o711), ("group", 0o750), ("known", 0o755),
@@ -224,6 +225,7 @@ def test_copy_holds_public_files_and_nothing_else(source, monkeypatch):
     assert all(only_path or name.startswith("/proc/self/fd/") for name, only_path in opened)
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("change", ["private", "public"])
 def test_file_whose_mode_changes_while_it_is_copied_is_dropped(source, monkeypatch, change):
     file = _write(source / "file", 0o600 if change == "public" else 0o644)
@@ -238,6 +240,7 @@ def test_file_whose_mode_changes_while_it_is_copied_is_dropped(source, monkeypat
     assert list(copy.iterdir()) == []
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("call, result", [
     ("open", []),  # It has no name any more, so it may be an older version.
     ("fstat", ["first"]),  # What was judged is what is read.
@@ -260,6 +263,7 @@ def test_object_replaced_during_the_copy_is_not_read(source, monkeypatch, call, 
     assert replaced and [path.read_text() for path in copy.iterdir()] == result
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("limit, value", [
     ("_MAX_ENTRIES", 2), ("_MAX_BYTES", 10), ("_MAX_SECONDS", -1.0), ("_MAX_DEPTH", 0)])
 def test_copy_beyond_a_limit_is_refused(source, monkeypatch, limit, value):
@@ -271,6 +275,7 @@ def test_copy_beyond_a_limit_is_refused(source, monkeypatch, limit, value):
         _public_copy(source)
 
 
+@pytest.mark.linux_native
 def test_file_that_grows_beyond_the_limit_is_refused(source, monkeypatch):
     file = _write(source / "file", 0o644, "x")
     limit = 200_000
@@ -290,6 +295,7 @@ def test_file_that_grows_beyond_the_limit_is_refused(source, monkeypatch):
         _public_copy(source)
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("state", ["private", "known"])
 def test_no_copy_is_made_of_a_folder_that_must_not_be_shown(source, state):
     if state == "private":
@@ -299,6 +305,7 @@ def test_no_copy_is_made_of_a_folder_that_must_not_be_shown(source, state):
         _public_copy(source, known)
 
 
+@pytest.mark.linux_native
 def test_unexpected_open_error_is_not_skipped(source, monkeypatch):
     _write(source / "file", 0o644)
     real = os.open
@@ -313,6 +320,7 @@ def test_unexpected_open_error_is_not_skipped(source, monkeypatch):
         _public_copy(source)
 
 
+@pytest.mark.linux_native
 @pytest.mark.parametrize("mounts, left_out", [
     ([("file", b"nfs4")], ["file"]),  # Never opened: it could hang.
     ([("folder", b"autofs"), ("folder", b"ext4")], ["folder"]),
@@ -334,6 +342,7 @@ def test_mount_on_another_filesystem_is_reported_unopened(source, monkeypatch, m
     assert not set(left_out) & {*opened, *(path.name for path in copy.iterdir())}
 
 
+@pytest.mark.linux_native
 def test_mounts_that_change_meanwhile_are_refused(source, monkeypatch):
     _write(source / "file", 0o644)
     table = _carried_mounts._mount_table()
@@ -344,6 +353,7 @@ def test_mounts_that_change_meanwhile_are_refused(source, monkeypatch):
         _public_copy(source)
 
 
+@pytest.mark.linux_native
 def test_filesystem_of_every_opened_object_is_checked(source, monkeypatch):
     """The mount table alone does not decide what may be copied."""
     refused = _write(source / "file", 0o644).stat().st_ino

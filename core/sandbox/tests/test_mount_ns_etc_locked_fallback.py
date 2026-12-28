@@ -86,6 +86,7 @@ def test_einval_on_non_etc_dir_requires_recursive_sealing():
     copy.assert_not_called()
 
 
+@pytest.mark.linux_native
 def test_protected_view_carries_locked_mounts_only_after_the_check():
     rec = _MountRecorder(OSError(errno.EINVAL, "Invalid argument"))
     keys = frozenset({(1, 2, 3)})
@@ -103,6 +104,7 @@ def test_protected_view_carries_locked_mounts_only_after_the_check():
     copy.assert_not_called()
 
 
+@pytest.mark.linux_native
 def test_protected_view_refuses_by_name_when_the_check_fails():
     rec, copy = _MountRecorder(OSError(errno.EINVAL, "Invalid argument")), mock.Mock()
     failed = OSError(errno.EACCES, "not proven", "/usr/x")
