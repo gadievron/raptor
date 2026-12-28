@@ -219,7 +219,7 @@ def transcript_subject(subject: str | None) -> Iterator[None]:
         _subject_var.reset(token)
 
 
-def current_subject() -> str | None:
+def _current_subject() -> str | None:
     """The subject tag in effect for the calling context, if any."""
     return _subject_var.get()
 
@@ -337,7 +337,7 @@ class TranscriptRecorder:
             "method": method,
             "task_type": task_type,
             "call_class": _call_class(task_type, kwargs),
-            "subject": current_subject(),
+            "subject": _current_subject(),
             "model_requested": getattr(model_cfg, "model_name", None),
             "prompt_sha256": _sha256(prompt),
             "system_sha256": _sha256(system_prompt or ""),
@@ -521,7 +521,7 @@ class TranscriptReplayer:
         schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         call_class = _call_class(task_type, kwargs)
-        subject = current_subject()
+        subject = _current_subject()
         exact = (
             method,
             _sha256(prompt),

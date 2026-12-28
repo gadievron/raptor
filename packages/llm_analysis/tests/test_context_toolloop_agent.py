@@ -21,7 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import packages.llm_analysis.agent as agent_mod
-from core.llm.transcript import current_subject
+from core.llm.transcript import _current_subject
 from packages.llm_analysis.agent import (
     AutonomousSecurityAgentV2,
     VulnerabilityContext,
@@ -49,7 +49,7 @@ class _QueueLLM:
         self.calls.append({
             "prompt": kwargs.get("prompt", ""),
             "schema": kwargs.get("schema", {}),
-            "subject": current_subject(),
+            "subject": _current_subject(),
         })
         return dict(self._responses.pop(0)), "raw response"
 
@@ -311,7 +311,7 @@ class TestToolLoopRerun:
         class _FailsSecond(_QueueLLM):
             def generate_structured(self, **kwargs):
                 if self.calls:
-                    self.calls.append({"subject": current_subject()})
+                    self.calls.append({"subject": _current_subject()})
                     raise RuntimeError("transport down")
                 return super().generate_structured(**kwargs)
 

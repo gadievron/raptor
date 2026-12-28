@@ -24,7 +24,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import packages.llm_analysis.agent as agent_mod  # noqa: E402
-from core.llm.transcript import current_subject  # noqa: E402
+from core.llm.transcript import _current_subject  # noqa: E402
 from packages.llm_analysis.agent import (  # noqa: E402
     AutonomousSecurityAgentV2,
     VulnerabilityContext,
@@ -50,7 +50,7 @@ class _QueueLLM:
             raise AssertionError("unexpected extra LLM call")
         self.calls.append({
             "prompt": kwargs.get("prompt", ""),
-            "subject": current_subject(),
+            "subject": _current_subject(),
         })
         return dict(self._responses.pop(0)), "raw response"
 
@@ -261,7 +261,7 @@ class TestExpansionRerun:
         class _FailsSecond(_QueueLLM):
             def generate_structured(self, **kwargs):
                 if self.calls:
-                    self.calls.append({"subject": current_subject()})
+                    self.calls.append({"subject": _current_subject()})
                     raise RuntimeError("transport down")
                 return super().generate_structured(**kwargs)
 
