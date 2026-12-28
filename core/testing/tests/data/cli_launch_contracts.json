@@ -583,7 +583,7 @@
     "core/sandbox/tests/test_stack_limits.py": "452f1952967a2f6292b37277503fc3bcd4a498edb27bdceec17d423821498695",
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
-    "core/sandbox/tests/test_stdio_capabilities.py": "899000d2c063a84a3ca6feacb389b15406d1b25d3ff6d5045a5ebc7f8f5b8766",
+    "core/sandbox/tests/test_stdio_capabilities.py": "97e1652853ed68573b9ec19bad04a67f228c0020320ccee1199a67c1a6ebe236",
     "core/sandbox/tests/test_supervised.py": "d10697d7604963e489f40e3c751a43f681d6d08f9a7f81b2340eb77955c3ed7e",
     "core/sandbox/tests/test_supervised_invariants.py": "38a567343586acd87c4202a520e47105145e0248dac18f703b2eb47eb5218c56",
     "core/sandbox/tests/test_supervised_scan_churn_live.py": "dc9f9ada1743076ad1da238207527ea4a3e8f79cae58a291258814aef0689d45",
@@ -633,7 +633,7 @@
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
     "core/startup/tests/test_install_guard.py": "cc67833ce485733b6cd2d79a98909ab348cb12f2d926d0c6685a7918d62f47e8",
-    "core/startup/tests/test_install_launcher.py": "f38c628fbd239fd03edb66b6a29d7a3aa41bdce2f4d9f6b8dec9504e482a3a6d",
+    "core/startup/tests/test_install_launcher.py": "83b922fd70f155a3b52e0df703398780e3672f0387b8344d4fd0bc17f5aa25fc",
     "core/startup/tests/test_install_mount_acceptance.py": "77d49f4d03af34ac3e424956d87e0f370795657285829adbe1c3d8772ed5a75d",
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_launcher_guards.py": "1e396896d9436210ee7c3ecffaa3171d0517fd07ac9c8b75c8f046e51fa4e810",
@@ -1026,7 +1026,7 @@
     "packages/binary_analysis/tests/test_stage_hints_cli.py": "a9658c18f673100dcce77e6c1a89397a06eac33a4aa143ce1fe8904f151e2c91",
     "packages/checker_synthesis/tests/conftest.py": "d6ad14e46c60f44b726bfc5762ff3f2975e8b7338cbda6cfa9d0f976cf0fe39c",
     "packages/checker_synthesis/tests/test_synthesise_checker_outdir.py": "8d17acd76dcc264f0dfbdad1876974b400b47150790c306fd02f99de5a95e58f",
-    "packages/coccinelle/tests/test_runner.py": "df910f02df4c468afeb9d9b04019783abe6a64f0c8a78cca399975e275e2f7e0",
+    "packages/coccinelle/tests/test_runner.py": "c9e0c88d96a9e84f4e570298f0648295654176161cc7767242a2adb5c294b0d1",
     "packages/code_understanding/tests/test_context_map_sites.py": "854bafd980debe8ef7541cb3af0fe174d89169b157fc1c1d2eb7e2048d6b837b",
     "packages/code_understanding/tests/test_graph_seed_envelope.py": "9e3a8eab0edd651231f2f59303f38a3681b2898005859d630c2db6dd6119dff1",
     "packages/code_understanding/tests/test_hunt_rank.py": "0794cbbfe671fcd34af3877f5aeb0c521d634f7cf8c27f7beae00c7ad01810b0",
@@ -1385,10 +1385,17 @@
     "core/security/tests/test_launches_from_threads.py": "ef77efff63e0eb5f9ed63b5a9b94f6dd5321a41e476ca685fabaa7adc2c6e3f1",
     "core/testing/record_account.py": "3d034c8519a6c0b3aae3e156c269508cdf614d52b5a07858483cf908f7288eaf",
     "core/testing/tests/test_key_metadata_shared_fixtures.py": "cf7f6399ace117030c123cb05cb1088912fac5d0fb5741271249cbe10f3dbb8f",
-    "packages/codeql/tests/test_cache_key_after_launch.py": "39bc2faa19df016ef5d8fa19d616f0cdcafdc69b14b23f3a04b4bf83a25f9c8b",
+    "packages/codeql/tests/test_cache_key_after_launch.py": "9cb269ebc22d8be4c98d98718789c28f7d0f2d895f5cd87ef0f5853d8866f92b",
     "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
     "core/audit/tests/test_journal_key_before_codeql_build.py": "429c07d09da288563d38736eb6c0403d409252575048e924286b534d89e58267",
-    "core/startup/tests/test_journal_registration_cli.py": "b518f9d5190c8880c3400dd466146aa22b06afa609cf21043152e871f44cc9ab"
+    "core/startup/tests/test_journal_registration_cli.py": "b518f9d5190c8880c3400dd466146aa22b06afa609cf21043152e871f44cc9ab",
+    "core/audit/tests/test_checkpoint_key_after_launch.py": "ce5605078d6c2ad14bd19c4ea6b4d0c2c5139d24beb0bf09c3945eb55ba1d66c",
+    "core/audit/tests/test_sandbox_refusal_exit.py": "0ae528c99301350eac57c03370dacdd7d05342730162db73dd5791be5bc90da3",
+    "core/llm/tests/test_cache_key_after_launch.py": "d9eeac332bec81cfeeb5e25dad5fa49a47e99d7caa45f66ea39fe409102e59a6",
+    "core/run/tests/test_resume_state_signing_after_launch.py": "02961141ab789d57d660d2e87f828af2383e60bdaf92c36954c3c34779907531",
+    "core/security/tests/test_late_key_loaders.py": "b9492a4fe2448dfedb4fabab3833799ea9284def4753f31b8427c76051373094",
+    "core/security/tests/test_private_folder.py": "aad466c807b5920da7420878e14fc48f2a253b2e323707888434dd9354a50ef0",
+    "packages/joern/tests/test_cpg_sanity.py": "36631f45d46852e340fc296d595b6e6c7c26605661d2a74c2a246a9d03f053b7"
   },
   "sites": [
     {
@@ -55841,14 +55848,6 @@
     },
     {
       "path": "packages/codeql/tests/test_cache_key_after_launch.py",
-      "scope": "test_detached_descendant_is_dead_before_the_key_loads",
-      "signature": "2d2294edb922c2cabe32466c764d099d1304857fe6058edbda138083fc109bd7",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
-    },
-    {
-      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
       "scope": "test_detached_descendant_outside_the_namespace_still_refuses",
       "signature": "334fbed287952a35bd13d832eba68ca05d20901e8343d5f281c780dd04bbc68d",
       "count": 1,
@@ -56070,6 +56069,350 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed owned-suite runner to check that a lane entry does not admit a marked test."
+    },
+    {
+      "path": "core/audit/tests/test_checkpoint_key_after_launch.py",
+      "scope": "test_sweeps_launches_and_rows_continue",
+      "signature": "5fdefb711fd779c724b8624bd64895d54c3f56a1ee2429e8ec0ea9f79006b43a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and models config; one call prints the key path, one runs a fixed command through the real sweep step."
+    },
+    {
+      "path": "core/audit/tests/test_checkpoint_key_after_launch.py",
+      "scope": "test_sweeps_launches_and_rows_continue",
+      "signature": "82fe5cf43674d802b778e56f1c4f720eb9b810bfa5952cae33de145421a6ee7b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and models config; one call prints the key path, one runs a fixed command through the real sweep step."
+    },
+    {
+      "path": "core/audit/tests/test_sandbox_refusal_exit.py",
+      "scope": "test_refusal_is_reported_and_fails_the_run",
+      "signature": "266c266e744f711c076deccb41396f873f0f15b089943d4773e336cec6dff0a8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter that runs the audit command with a stubbed pipeline, to check the message and the exit code after a refused launch."
+    },
+    {
+      "path": "core/audit/tests/test_sandbox_refusal_exit.py",
+      "scope": "test_refusal_is_reported_and_fails_the_run",
+      "signature": "4e945cc27edde7fe41654cf99235b15aa067a83584459879cc8ec0d0eb3d4484",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter that runs the audit command with a stubbed pipeline, to check the message and the exit code after a refused launch."
+    },
+    {
+      "path": "core/audit/tests/test_sandbox_refusal_exit.py",
+      "scope": "test_refusal_is_reported_and_fails_the_run.command",
+      "signature": "c120b5d17adccc8aeece6d145d6440d6af8d535c3f31bf169060a836d3e9a64d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter that runs the audit command with a stubbed pipeline, to check the message and the exit code after a refused launch."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "_fresh",
+      "signature": "a255735793d02cb550a2ff349c49fb031ce67255de99742b964aa2e01b2d1aba",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: fresh."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_a_key_already_in_use_stays_usable_after_launches",
+      "signature": "130795705e9689648291eaf90551b28ef8d22bd21955454ccd69742da082417e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: a key already in use stays usable after launches."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_a_replaced_key_file_is_refused",
+      "signature": "164fc6d5bf6246e73e7724b3dc590b4e8347ccbcab5c81e15bbcd8cf846edb92",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: a replaced key file is refused."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_an_unchecked_entry_is_a_miss_and_not_tampering",
+      "signature": "b860b54a083a3df29a183ba89fdf5b1e362c6817b1045b0c4c4cd08bab95eaf5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: an unchecked entry is a miss and not tampering."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_first_use_after_a_launch_is_refused_and_harms_nothing",
+      "signature": "0d0dab3675b8c408ee26e41b6a391764c1083ca2baec3e418d5c80b39c1dd60c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: first use after a launch is refused and harms nothing."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_hits_and_tamper_detection_work_after_a_launch",
+      "signature": "e8a9dcfdc52cc21d6c239bdfa504f8a306a0b8445f1837099d3eba8a440ad76b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: hits and tamper detection work after a launch."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_no_child_can_read_the_key",
+      "signature": "40aff383646458234bc182ec30965b2c09b1c16e9958129d91e11dfd6d0edf49",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and dummy config, to check the response-cache key before and after a sandboxed launch: no child can read the key."
+    },
+    {
+      "path": "core/run/tests/test_resume_state_signing_after_launch.py",
+      "scope": "_run",
+      "signature": "2676e09b3b27adee3058579a722d7984d6c955d2371ecf3e0ebdfb8176e0a59e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the spending signer beside a short sandboxed command in its own process, to check what it signs after a launch."
+    },
+    {
+      "path": "core/run/tests/test_resume_state_signing_after_launch.py",
+      "scope": "test_a_key_not_registered_before_the_launch_is_still_refused",
+      "signature": "002b8210e79b6213ca16abde341e8cacf819129c28e7b3dd627e409687a84d48",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the spending signer beside a short sandboxed command in its own process, to check that an unregistered key is still refused."
+    },
+    {
+      "path": "core/run/tests/test_resume_state_signing_after_launch.py",
+      "scope": "test_a_registered_key_signs_later_spend_and_a_replaced_reader_is_refused",
+      "signature": "78a85a224484c4b0d0ac7930034ed6c54e4cd7af054886e5cb25372e6c161b20",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the spending signer beside a short sandboxed command in its own process, to check that a registered key signs later spending and a replaced reader is refused."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "fresh.run",
+      "signature": "ff8e571399484953fee04c5f537c77da5a4c1b70467fd883173943f11f43d531",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and models config for each case; time-limited, without stdin; it runs fixed system commands in the sandbox and reports facts."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_busy_checkpoint_is_asked_for_again",
+      "signature": "ad077cfc3e32b52e4d07a6b71185629a81d493cfd4aca01383af16100d25245f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a busy checkpoint key is asked for again."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_busy_codeql_cache_is_a_miss_and_never_evicted",
+      "signature": "8824dafdbe817e2419f8d7baa9f04e79a85ab132d00b40a61396421ac8dc9a18",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a busy CodeQL cache is a miss and is never evicted."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_busy_override_check_is_not_called_forged",
+      "signature": "b2f0eac4184a11c2ef7bc341560ddf6c9d98e13acd28d45b3deb1e44de104ca9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a busy override check is not called forged."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_busy_scorecard_earns_no_trust_and_loses_nothing",
+      "signature": "b458821264d58b5b214b845f414664109268c732f2b319f33e6a9a99332601d3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a busy scorecard earns no trust and loses nothing."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_failed_process_is_not_busy_beside_a_live_child",
+      "signature": "b87ebb4d3ebe2b2c3adf28f2b332578564fa3e32a420689184099110bcb37f69",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a failed process is never reported as busy."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_launch_that_is_just_starting_is_busy",
+      "signature": "9fb4b0e2517c0c869f8528d35538edd189105cbfbd5f04b71e2a3f0ceaf128a6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a launch that is just starting is reported as busy."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_a_passing_refusal_does_not_quarantine_the_scorecard",
+      "signature": "408660191ecd4496d1cf81661b21f36c0b60c71e00cd9db5f5b543c35644ad80",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a passing refusal does not move the scorecard aside."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_descendant_is_dead_before_the_key_loads",
+      "signature": "325a4af68e9157a081a227607c84f45969143e2f894f70974aaf1347b65754d6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that descendants are dead before the key loads."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_failed_creation_leaves_no_file_and_no_later_launch",
+      "signature": "d0076134525dd6b7446c8fdc0ed383a9e1960f22c9779c0bb3cbedd0ed14b0aa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a failed creation leaves no file and no later launch."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_key_loads_after_a_finished_launch",
+      "signature": "9aadb11a4c6e5175b214e4e7c8d8dda3ee2301e3f0f0d108c8b69810bf73a6d8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a key loads after a finished launch."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_later_child_cannot_read_the_new_key",
+      "signature": "2a74fdd7f22e94d116d70b936bf749b92b8148a2111f83b77b610e39b8bec499",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a later child cannot read the new key."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_launch_waits_until_the_key_is_registered",
+      "signature": "46a0e79e8c6e1cfaccf77822cfe7169e7b1c6450aab538d3e0758c80cf2d414a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a launch waits until the key is registered."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_registered_key_stays_usable_beside_a_live_child",
+      "signature": "46dd95d1b45fb61e92b5a6dafaea16f210436062adf012a6d948ba87c35dcf66",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a registered key stays usable beside a live child."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_surviving_descendant_still_refuses",
+      "signature": "cd7c4c5780ea721004c16801906a8cc1f8645d3e9cdf5957fc0f98d5916494b1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a surviving descendant still refuses."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_uncertain_history_still_refuses",
+      "signature": "09673e3406888e6a7a96f7f9c44b06be59c5169d6020d7566d0a7c47582f7f16",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that uncertain launch history still refuses."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_unregistered_key_refuses_beside_a_live_child",
+      "signature": "d3c2ddf26930bd8fbc0ef41abd6f51845360ea5330bae04f19a013e18d120fba",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a new key is refused beside a live child."
+    },
+    {
+      "path": "core/security/tests/test_late_key_loaders.py",
+      "scope": "test_unregistered_key_refuses_while_the_first_launch_prepares",
+      "signature": "e1e3e80ee9b5c0576e3f22e1dcf591653b09b18148a760b7606bf15a22c3c7d5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the owned fresh-interpreter runner to check that a new key is refused while the first launch prepares."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_first_writer_leaves_private_folders",
+      "signature": "a1f6faaecfc952d66f67ded58441601105a506cc932f364510204c218eabb266",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a disposable home and a chosen umask; it runs one RAPTOR writer so that the modes of the folders it creates can be checked."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_first_writer_leaves_private_folders",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a disposable home and a chosen umask; it runs one RAPTOR writer so that the modes of the folders it creates can be checked."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_remedy_command_works",
+      "signature": "292bb997c704eb6ab5e19456c1877a2b957cb553541034fc71280b970520b461",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the chmod command that RAPTOR suggests on an owned temporary folder and check the resulting mode."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_run_start_names_an_existing_open_folder",
+      "signature": "702a11f3648e3d4fd4c0a108c8b3701b24c9a8de68e350d4339b2941f73d2b17",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a run through the real lifecycle command with a disposable home whose data folder is first too open and then private."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_run_start_names_an_existing_open_folder",
+      "signature": "b7e27949cae1c8ada5400369433ee9bd34c278189c754f85fcab0bfb99f2ecad",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a run through the real lifecycle command with a disposable home whose data folder is first too open and then private."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_run_start_names_an_existing_open_folder",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a run through the real lifecycle command with a disposable home whose data folder is first too open and then private."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_run_start_names_an_existing_open_folder.start",
+      "signature": "fbb021276f1df5bbe35fe9b894ee230feeece267cde98e9868aebd395e5d536a",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Start a run through the real lifecycle command with a disposable home whose data folder is first too open and then private."
+    },
+    {
+      "path": "core/security/tests/test_private_folder.py",
+      "scope": "test_shell_writers_cover_the_parents",
+      "signature": "d322bd18d611fa52cf7af5757b7df628b94de2a96fba2d61dc53a90422c349ad",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run one folder-creating line of a launcher script in bash, on an owned temporary folder, to check the modes of the folders and their parents."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_detached_descendant_is_dead_before_the_key_loads",
+      "signature": "0825f26a4995045cd059cc15b8bf052d6df6bf184dd42bd3fda7a33a425f4b0d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner in this file for key loading around real guarded launches."
+    },
+    {
+      "path": "packages/joern/tests/test_cpg_sanity.py",
+      "scope": "TestBuildCpgEmptyRejection.test_no_graph_after_exit_zero_is_a_failed_build.plain",
+      "signature": "09ded49b19e7b551cbb0a59107054e388acb1b89d9b5e940e3326ba2a7f02817",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run an owned stand-in for the graph builder that exits normally without writing a graph."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
@@ -56643,7 +56986,7 @@
   "shell_routers": {
     "bin/cve-diff": "33cebeb2c4ccfbce1ba55688cf4719d67d4e3b473d2cfb696985d677b954217c",
     "bin/cve-env": "c064893159f3db1315913836dfb772cdca1723bf9598c776085b9fbebf6bc7f8",
-    "bin/raptor": "973b75941ca0458d2e38700ca4a6e8b63d9a93167028e58d47ae6c3e5b7b3aa5",
+    "bin/raptor": "2efeaea98ce275e10c03e5e5b1cc7b2030393949ff7648e6ef7b2a9531588306",
     "bin/raptor-sca": "800e3c8cc1c5a77f30418f5d5a535f23c52d8d6e260567eeece35fcf1711f203",
     "libexec/raptor-agentic": "6959f1df127ebe15107150ebbd120966b4eaa81f8ee01974eda8f787aac228b5",
     "libexec/raptor-cc-trust-check": "266fc600c33b65296cd790738bb8c82e97db49f52b51b157e1e7721c064757fb",
@@ -56652,7 +56995,7 @@
     "libexec/raptor-llm-scorecard": "df99a022dedfe257cf0c282d07e860efa8c2454549a160f713cf42638fc47cc1",
     "libexec/raptor-openant": "0d6d29934ecf77f02a510b1da7577b8af87ff94afb7e50a727824f799b0f6627",
     "libexec/raptor-sage-mcp": "172942da085fb332d5fcf0adec73b133dd3d2a16683e13f614a22ed51cd5ad66",
-    "libexec/raptor-sage-setup": "649c3e6b30d5546a5d7872fb18a73b85b8bc08316ee697ae531cfd6362711de3",
+    "libexec/raptor-sage-setup": "f87cfb4044febb544fb11be3faee455b9c5bba81a3848bf88a7d4cc8d921576f",
     "libexec/raptor-threat-model": "344baa9ac2f5bfbff571a0f5e5265b178a1189735e7886cdeddc0d7aa66a17f2"
   }
 }
