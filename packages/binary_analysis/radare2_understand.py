@@ -384,7 +384,7 @@ class RecoveredMethodInfo:
     """
 
     name: str
-    address: int
+    address: int | None
     language: str = ""
     flag: str = ""
     is_class_method: bool = False
@@ -1385,7 +1385,7 @@ class BinaryUnderstand:
             if not name:
                 continue
             methods: list[RecoveredMethodInfo] = []
-            seen_methods: set[tuple[str, int]] = set()
+            seen_methods: set[tuple[str, int | None]] = set()
             raw_methods = raw.get("methods") or []
             if isinstance(raw_methods, list):
                 capped_methods = capped_methods or len(raw_methods) > self._MAX_METHODS_PER_CLASS
@@ -1395,21 +1395,35 @@ class BinaryUnderstand:
                     method_name = str(method_raw.get("name") or "")
                     if not method_name:
                         continue
-                    try:
-                        method_addr = int(method_raw.get("addr") or 0)
-                    except (TypeError, ValueError):
-                        method_addr = 0
+                    # Unknown metadata must not bind to a real function
+                    # at zero. Retain the selector, but record no address
+                    # until an integer value has actually been observed.
+                    raw_method_addr = method_raw.get("addr")
+                    method_addr: int | None = None
+                    if isinstance(raw_method_addr, (int, str)) and not isinstance(
+                        raw_method_addr, bool
+                    ):
+                        try:
+                            method_addr = int(raw_method_addr)
+                        except (TypeError, ValueError, OverflowError):
+                            method_addr = None
                     key = (method_name, method_addr)
                     if key in seen_methods:
                         continue
                     seen_methods.add(key)
-                    bound = by_addr.get(method_addr)
+                    bound = by_addr.get(method_addr) if method_addr is not None else None
+                    # Hostile JSON may encode flags as a scalar. Keep the
+                    # recovered method without a class-method flag then.
+                    try:
+                        is_class_method = "class" in (method_raw.get("flags") or [])
+                    except TypeError:
+                        is_class_method = False
                     methods.append(RecoveredMethodInfo(
                         name=method_name,
                         address=method_addr,
                         language=str(method_raw.get("lang") or raw.get("lang") or ""),
                         flag=str(method_raw.get("flag") or ""),
-                        is_class_method="class" in (method_raw.get("flags") or []),
+                        is_class_method=is_class_method,
                         bound_function_address=(bound.address if bound else None),
                         bound_function_name=(bound.name if bound else ""),
                     ))
@@ -1431,12 +1445,12 @@ class BinaryUnderstand:
                         field["type"] = str(field_raw["type"])
                     try:
                         field["address"] = hex(int(field_raw.get("addr") or 0))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, OverflowError):
                         field["address"] = ""
                     fields.append(field)
             try:
                 class_addr = int(raw.get("addr") or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 class_addr = 0
             raw_superclasses = raw.get("super") or []
             if not isinstance(raw_superclasses, list):
