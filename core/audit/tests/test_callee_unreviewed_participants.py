@@ -18,10 +18,13 @@ from core.audit import (
     callee_assessment_context as bundles, capabilities, orchestrator as orch,
     ordinary_primary_publication as publication, triage)
 from core.audit import ready_review_context as _bound_before_any_patch  # noqa: F401
+from core.audit.deepen_reporting import reporting_annotations
 from core.audit.llm_review import make_review_fn
 from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.review_availability import (
-    CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED, DEEPEN_INCOMPLETE)
+    CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED, DEEPEN_INCOMPLETE,
+    DEEPEN_UNSUPPORTED)
+from core.audit.report import generate_report
 from core.audit.run_lock import acquire_run_lock
 from core.json import load_json, save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
@@ -235,8 +238,33 @@ def test_a_failed_deepen_review_ends_only_its_follow_up(tmp_path, monkeypatch, s
         on_prompt=fail_the_second)
     outcome, = [item for item in result.outcomes if item.function == "callee_a"]
     assert outcome.status == "suspicious"
-    assert DEEPEN_INCOMPLETE in result.processing_limitations
-    assert CALLEE_FOLLOW_UP_INTERRUPTED in result.processing_limitations
+    report = generate_report(tmp_path / "out", processing_limitations=result.processing_limitations)
+    named = str(report["completeness"]["missing"])
+    assert DEEPEN_INCOMPLETE in named
+    assert CALLEE_FOLLOW_UP_INTERRUPTED in named
+
+
+def test_several_review_passes_name_the_missing_second_review(tmp_path, monkeypatch):
+    runtime = object()
+    monkeypatch.setattr("core.audit.knowledge_resume_normal.original_normal_runtime", lambda _config: runtime)
+    prior = orch.ReviewOutcome(
+        file="unit.py", function="f", status="suspicious", body="A concern",
+        review_result={"body": "A concern"}, line=1)
+    result = orch.OrchestratorResult(outcomes=[prior])
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path, review_passes=2)
+    checklist = {"files": [{"path": "unit.py", "items": [
+        {"name": "f", "kind": "function", "line_start": 1, "line_end": 90}]}]}
+
+    def review(*_args):
+        raise AssertionError("no second review may start")
+
+    orch._deepen_suspicious(result, config, review, checklist, None, None, [], None, set(), 0.0, None,
+                            knowledge_runtime=runtime)
+    assert result.outcomes == [prior] and prior.status == "suspicious"
+    assert reporting_annotations(prior) == {"deepen_unadjudicated": "several_models_or_passes"}
+    report = generate_report(tmp_path, processing_limitations=result.processing_limitations)
+    named = str(report["completeness"]["missing"])
+    assert DEEPEN_UNSUPPORTED in named and DEEPEN_INCOMPLETE not in named
 
 
 @pytest.mark.slow

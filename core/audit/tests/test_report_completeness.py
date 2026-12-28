@@ -513,3 +513,16 @@ def test_every_limitation_text_of_the_orchestrator_can_reach_the_report():
     named = {text for text in texts if text.endswith("original assessment retained.")}
     assert named and named <= shown
     assert {review_availability.DEEPEN_INCOMPLETE, review_availability.SYNTHESIS_DEFERRED} <= shown
+
+
+def test_every_limitation_label_is_named_in_the_report(tmp_path):
+    """Each label constant, by name: a new one that is not on the allow-list fails here."""
+    from core.audit import review_availability
+    labels = {name: value for name, value in vars(review_availability).items()
+              if name.isupper() and not name.startswith("_") and isinstance(value, str)
+              and " " in value}  # A sentence for the reader, not a path or an identifier.
+    assert {"DEEPEN_INCOMPLETE", "DEEPEN_UNSUPPORTED", "CALLEE_FOLLOW_UP_OMITTED"} <= set(labels)
+    out = _truncated_run(tmp_path)
+    for name, label in labels.items():
+        report = generate_report(out, processing_limitations=[label])
+        assert any(label in str(item) for item in report["completeness"]["missing"]), name

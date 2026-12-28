@@ -29780,6 +29780,18 @@ def _deepen_suspicious(
     if not targets:
         return result
 
+    if native and max(1, config.review_passes, len(config.models or ()) if config.multi_model else 1) > 1:
+        # The strict runtime can record only a single review as a successor.
+        from .review_availability import DEEPEN_UNSUPPORTED
+        with result._lock:
+            if DEEPEN_UNSUPPORTED not in result.processing_limitations:
+                result.processing_limitations.append(DEEPEN_UNSUPPORTED)
+        for prior_outcome, _gap in targets:
+            _mark_deepen_unadjudicated(prior_outcome, "several_models_or_passes")
+        logger.warning("deepen: %d second review(s) not started, because this run uses several "
+                       "models or review passes — the first verdicts stand", len(targets))
+        return result
+
     effective_workers = max(1, max_workers)
     logger.info(
         "deepen: %d suspicious verdicts to re-review (workers=%d)",

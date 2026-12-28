@@ -6,7 +6,7 @@ _ALLOWED = {
     "deepen_stranded": frozenset(("below_sloc_floor", "duplicate_hypothesis", "unknown_reason")),
     "deepen_unadjudicated": frozenset(("dispatch_error", "budget_exhausted",
         "max_cost_usd", "llm_budget_exceeded", "max_seconds", "sigterm",
-        "shutdown", "environment", "unknown_reason")),
+        "shutdown", "environment", "several_models_or_passes", "unknown_reason")),
 }
 
 

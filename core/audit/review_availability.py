@@ -37,6 +37,8 @@ CALLEE_FOLLOW_UP_INTERRUPTED = (
 AUDIT_HISTORY_INCOMPLETE = "audit history of the last steps (could not be written)"
 #: Shown in the report; the earlier verdict of each function still counts.
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
+DEEPEN_UNSUPPORTED = (
+    "Suspicious functions got no second review: it is not available with several models or review passes")
 SYNTHESIS_DEFERRED = (
     "Synthesis follow-up deferred; its source, context or run admission limits require attention.")
 PROMOTION_UNAVAILABLE = "Native precondition promotion is unavailable; original assessment retained."
@@ -47,7 +49,8 @@ CONTINUATION_UNSUPPORTED = (
 #: The report shows only these fixed texts; any other limitation stays in the log.
 REVIEW_DEFERRAL_LIMITATIONS = (
     *_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED, CALLEE_FOLLOW_UP_OMITTED,
-    CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, DEEPEN_INCOMPLETE, SYNTHESIS_DEFERRED,
+    CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, DEEPEN_INCOMPLETE,
+    DEEPEN_UNSUPPORTED, SYNTHESIS_DEFERRED,
     PROMOTION_UNAVAILABLE, REFERENCE_PACKET_UNAVAILABLE, CONTINUATION_UNSUPPORTED)
 
 
