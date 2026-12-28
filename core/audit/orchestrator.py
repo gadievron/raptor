@@ -11464,6 +11464,10 @@ def _define_original_audit_body():
                 knowledge_runtime=knowledge_runtime,
                 ready_live_sinks=ready_live_sinks,
                 ready_disagreements=ready_disagreements,
+                processing_inputs=dict(checklist=checklist, context_map=context_map, evidence_index=evidence_index,
+                    entry_points=entry_points, audit_log=audit_log, sarif_cache=sarif_cache, joern_server=joern_server,
+                    mechanical_findings=mechanical_findings, synthesis_counter=getattr(shared, "synthesis_counter", None),
+                    discovered_evidence=discovered_evidence, on_progress=on_progress),
             )
             _pass_ledger.end_phase()
             logger.debug("exited _iterative_re_review")
@@ -30637,6 +30641,7 @@ def _iterative_re_review(
     knowledge_runtime: "AuditKnowledgeRuntime | None" = None,
     ready_live_sinks: dict | None = None,
     ready_disagreements: dict | None = None,
+    processing_inputs: dict | None = None,
 ) -> OrchestratorResult:
     """Re-review callers of findings with propagated knowledge.
 
@@ -30662,7 +30667,8 @@ def _iterative_re_review(
                 fuzz_coverage=fuzz_coverage, evidence_index=evidence_index or {},
                 discovered_evidence=discovered_evidence, start_time=start_time,
                 max_workers=max_workers, knowledge_runtime=knowledge_runtime,
-                ready_live_sinks=ready_live_sinks, ready_disagreements=ready_disagreements)
+                ready_live_sinks=ready_live_sinks, ready_disagreements=ready_disagreements,
+                processing_inputs=processing_inputs)
             for outcome in result.outcomes:
                 if id(outcome) not in previous and outcome.review_result:
                     constraints = _extract_and_propagate(
@@ -37769,6 +37775,13 @@ def _re_review_joern_enriched(
     return result
 
 
+def _note_unfinished_follow_up(result) -> None:
+    from .review_availability import CALLEE_FOLLOW_UP_INTERRUPTED
+    with result._lock:
+        if CALLEE_FOLLOW_UP_INTERRUPTED not in result.processing_limitations:
+            result.processing_limitations.append(CALLEE_FOLLOW_UP_INTERRUPTED)
+
+
 def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, env_gate, start_time,
                               ready_joern_gaps=(), evidence_index=None, processing_inputs=None):
     """Admit advisory callee context through the run-owned continuation ledger."""
@@ -37873,6 +37886,7 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                 disposition,returned_status=original
                 if disposition!='published':
                     runtime.fail(reservation,disposition,ctx=ctx)
+                    _note_unfinished_follow_up(result)
                 published += int(disposition=='published')
                 settled=True
                 continue
@@ -37924,6 +37938,7 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
             if not isinstance(error,Exception) or _protected(error):
                 primary_error=error
                 raise
+            _note_unfinished_follow_up(result)
             logger.warning("callee continuation failed for %s:%s", gap.get("file"),
                            gap.get("name"), exc_info=True)
         finally:

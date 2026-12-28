@@ -33,7 +33,7 @@ CALLEE_FOLLOW_UP_OMITTED = (
     "the caller or the callee had no model review in this run")
 CALLEE_FOLLOW_UP_INTERRUPTED = (
     "Some callers of suspicious functions were not reviewed again: "
-    "an earlier re-review of the caller or the callee did not complete")
+    "a re-review of the caller or the callee did not complete")
 AUDIT_HISTORY_INCOMPLETE = "audit history of the last steps (could not be written)"
 #: Shown in the report; the earlier verdict of each function still counts.
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"

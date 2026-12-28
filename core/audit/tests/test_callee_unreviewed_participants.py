@@ -196,13 +196,15 @@ def test_a_deepened_callee_has_a_record_and_its_caller_is_reviewed_again(
         tmp_path, monkeypatch, sdk_clients, set(), before_the_follow_up, body_lines=30,
         deepen_suspicious=True, max_workers=workers,
         second=lambda payload: {**payload, "hypothesis": "A second concern in " + payload["body"]})
-    assert len(prompts) == 6, [name for name, _ in prompts]
+    assert len(prompts) == 7, [name for name, _ in prompts]
     assert [name for name, _ in prompts].count("callee_a") == 2
     assert [name for name, _ in prompts].count("callee_b") == 2
     # The follow-up runs before and after the deepen pass and needs both records.
     assert records[-1]["callee_a"] == records[-1]["callee_b"] == "actual-original-scalar-continuation"
-    second = [prompt for name, prompt in prompts if name == "caller"][1]
+    _first, second, third = [prompt for name, prompt in prompts if name == "caller"]
     assert "Unresolved concern in callee_a" in second
+    assert "A second concern" in third and "A second concern" not in second
+    assert CALLEE_FOLLOW_UP_INTERRUPTED not in result.processing_limitations
     assert {item.function: item.status for item in result.outcomes} == {
         "callee_a": "suspicious", "callee_b": "suspicious", "caller": "clean"}
 
