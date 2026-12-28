@@ -2126,4 +2126,6 @@ def _print_summary(
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     sys.exit(main(sys.argv[1:]))

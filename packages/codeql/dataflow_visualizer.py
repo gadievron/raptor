@@ -20,6 +20,8 @@ from pathlib import Path
 # silently breaking under relocation.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.atomic_fs import write_text_atomically
 from core.llm.context_window import DATAFLOW_STEP_CONTEXT_LINES

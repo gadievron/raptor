@@ -92,6 +92,8 @@ def describe_main(
             if resolved is None:
                 return 1
             target_path, tmp_extract_root, archive_label = resolved
+            from core.startup.project_path import leave_out_project_tools
+            leave_out_project_tools(target_path)
 
         from packages.describe.report import (
             build_describe_report, format_json, format_text,

@@ -26,6 +26,8 @@ from urllib.parse import unquote
 # positional `parents[2]` walk silently breaking under relocation.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.dataflow.evidence_renderer import render_evidence_for_prompt
 from core.dataflow.sanitizer_evidence import SanitizerEvidence

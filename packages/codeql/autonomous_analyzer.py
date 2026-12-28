@@ -21,6 +21,8 @@ from typing import Any
 # silently breaking under relocation.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.atomic_fs import write_text_atomically
 from core.json import save_json

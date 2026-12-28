@@ -1656,4 +1656,6 @@ def _cli_main(argv: list | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     raise SystemExit(_cli_main())

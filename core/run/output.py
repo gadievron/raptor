@@ -214,6 +214,7 @@ def resolve_default_target() -> str | None:
     runs, whichever layer supplies them.
     """
     from core.security.log_sanitisation import sanitise_for_terminal
+    from core.startup.project_path import leave_out_project_tools
 
     active = _resolve_active_project()
     if active is not None:
@@ -265,6 +266,7 @@ def resolve_default_target() -> str | None:
             return None
         _warn_windows_interop(
             project_target, "default target (active project)")
+        leave_out_project_tools(project_target)
         return project_target
     env = os.environ.get("RAPTOR_CALLER_DIR")
     if not env:
@@ -286,6 +288,7 @@ def resolve_default_target() -> str | None:
         print(banner, file=sys.stderr)
         return None
     _warn_windows_interop(env, "default target (RAPTOR_CALLER_DIR)")
+    leave_out_project_tools(env)
     return env
 
 

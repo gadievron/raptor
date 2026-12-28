@@ -31,6 +31,8 @@ from typing import TypedDict
 # at startup instead of a positional walk silently breaking.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.atomic_fs import rmtree_hardened
 from core.build.build_detector import BuildSystem

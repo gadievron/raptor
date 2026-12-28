@@ -37,6 +37,8 @@ from typing import Any, TYPE_CHECKING
 # positional-walk fallback that silently imports a different checkout.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.atomic_fs import open_exclusive_artifact, open_hardened_append
 from core.hash import sha256_file

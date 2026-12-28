@@ -563,6 +563,8 @@ def _format_transitive_line(result) -> str | None:
 
 
 if __name__ == "__main__":               # pragma: no cover — entrypoint
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     try:
         sys.exit(main())
     except SandboxSetupError as e:

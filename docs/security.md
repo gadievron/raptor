@@ -174,6 +174,33 @@ exits with code 2. Sandboxed untrusted subprocesses additionally have
 the markers stripped from their environment, so a target-spawned
 process inside the sandbox cannot replay them to pass this gate.
 
+### 8. Tools Supplied by the Scanned Project
+
+A developer often has the project's own tool folder on `PATH`
+(`node_modules/.bin`, an active virtual environment). RAPTOR starts some
+tools outside the sandbox, so a tool from the project that is scanned
+must not be used.
+
+**Defences:** Before a command does anything else, it takes the folders
+of its target, and relative entries, off its own `PATH`; the programs it
+starts inherit that (`core/startup/project_path.py`). The project is the
+target, the folder of a single file, and the folders above it with a
+project marker (`.git`, `package.json`, `pyproject.toml`, ...) up to the
+home folder; for a git worktree also the main checkout. Variables that
+name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`, ...) are ignored,
+and `--codeql-cli` is refused. One line on stderr names what was left
+out. There is no option to allow it. System folders and RAPTOR's own
+checkout stay.
+
+If RAPTOR runs with the project's virtual environment, that Python goes
+on running, but the environment's other programs are not used: install
+RAPTOR's tools outside the project. A scan of the home folder leaves out
+the tools in it, such as `~/.local/bin`.
+
+**Not covered:** a folder outside the project whose entries are links to,
+or copies of, the project's programs, and a bind mount of only a part of
+the project.
+
 ### Defence-in-Depth Summary
 
 | Attack vector | Primary defence | Secondary defence |
@@ -185,6 +212,7 @@ process inside the sandbox cannot replay them to pass this gate.
 | Autofetch exfiltration via input | Autofetch markup stripping | Null-byte pre-strip |
 | Write/Bash confused deputy | Rule of Two (human or sandbox) | Permission prompt (interactive) |
 | Direct libexec invocation | Trusted-caller marker | Exits before sys.path modified |
+| Tools from the scanned project | Taken off `PATH` at program start | Refused variables and options |
 | Network exfil from child process | Network namespace / SBPL | Egress proxy hostname allowlist |
 | Filesystem writes outside output | Landlock / SBPL file-write deny | seccomp closes AF_NETLINK (and AF_UNIX on lanes where namespaces don't already neutralise it) |
 | Long-game findings poisoning | Per-run output isolation | Output schema validation |

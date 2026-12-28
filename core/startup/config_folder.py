@@ -76,11 +76,16 @@ def started_as_program() -> bool:
 
 
 def at_process_start() -> None:
-    """Fix each enabled folder, with one line on stderr for each. Never raises."""
+    """Fix each enabled folder, with one line on stderr for each. Never raises.
+
+    First the scanned project's programs are taken off PATH, also in a child.
+    """
     global _started
     if _started:
         return
     _started = True
+    from core.startup.project_path import at_program_start
+    at_program_start(sys.argv[1:])
     try:
         if _sandboxed_child() or _guard_in_use():
             return

@@ -21,6 +21,8 @@ from typing import ClassVar
 # silently breaking under relocation.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.logging import get_logger
 

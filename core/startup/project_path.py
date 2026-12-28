@@ -1,0 +1,255 @@
+"""Keep the scanned project from supplying RAPTOR's tools.
+
+A developer often has the project's own tool folder on PATH, such as
+``node_modules/.bin`` or a virtual environment. RAPTOR starts some tools
+outside the sandbox, for example git, or a scanner to ask for its version. A
+program found in the project that is scanned is input and never a tool.
+
+``at_program_start`` applies this to what the command line names, before the
+program does anything else. ``start_run`` and ``resolve_default_target`` apply
+it to a target that is only known later.
+"""
+from __future__ import annotations
+
+import os
+import shlex
+import stat
+import sys
+from pathlib import Path
+
+_MARKERS = (
+    ".git", ".hg", ".svn", ".bzr", ".jj", "package.json", "node_modules", "pyproject.toml",
+    "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts",
+    "composer.json", "Gemfile", "CMakeLists.txt",
+)
+_SYSTEM_FOLDERS = frozenset(map(Path, (
+    "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/snap/bin",
+    "/opt/homebrew/bin", "/opt/homebrew/sbin", "/opt/local/bin", "/opt/local/sbin",
+)))
+# Variables that name a program, or a folder that programs are started from.
+_TOOL_VARIABLES = (
+    "CODEQL_CLI", "CODEQL_HOME", "JAVA_HOME", "GHIDRA_INSTALL_DIR", "AFL_PATH", "CC", "CXX", "CPP", "LD", "AR",
+    "GOROOT", "CARGO_HOME", "RUSTUP_HOME", "RUSTC", "RUSTC_WRAPPER", "DOTNET_ROOT", "DOTNET_HOST_PATH",
+    "M2_HOME", "MAVEN_HOME", "MAVEN_USER_HOME", "GRADLE_HOME", "GRADLE_USER_HOME", "ANT_HOME", "GEM_HOME",
+    "COMPOSER_HOME", "POETRY_HOME", "CMAKE_PROGRAM_PATH", "COMPILER_PATH", "PYTHONUSERBASE", "VIRTUAL_ENV",
+    "PLAYWRIGHT_NODEJS_PATH", "PLAYWRIGHT_BROWSERS_PATH", "RAPTOR_WEB_BROWSER_EXECUTABLE",
+    "RAPTOR_EF_CONFIG", "RAPTOR_EF_CHECKSEC_PATH", "RAPTOR_EF_ROPGADGET_PATH", "RAPTOR_EF_ONE_GADGET_PATH",
+    "SHELL", "EDITOR", "VISUAL", "PAGER", "GIT_EDITOR", "GIT_PAGER", "GIT_SSH", "GIT_SSH_COMMAND",
+    "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXEC_PATH",
+)
+# Options whose value is where results go, or the user's own choice of a tool.
+_NOT_A_TARGET = frozenset({
+    "-o", "--out", "--output", "--out-dir", "--output-dir", "--report-output",
+    "--codeql-cli", "--codeql-bin", "--ffuf-bin",
+})
+
+
+def _spellings(path: str | Path) -> set[Path]:
+    return {Path(os.path.abspath(path)), Path(os.path.realpath(path))}
+
+
+def _identity(path: Path) -> tuple[int, int] | None:
+    try:
+        info = path.stat()
+    except (OSError, ValueError):
+        return None
+    return info.st_dev, info.st_ino
+
+
+def _inside(path: str | Path, folders: set[Path]) -> bool:
+    """By name, and by identity for bind mounts and folders that ignore case."""
+    known = {_identity(folder) for folder in folders} - {None}
+    return any(
+        folder in folders or _identity(folder) in known
+        for place in _spellings(path) for folder in (place, *place.parents))
+
+
+def _home() -> Path | None:
+    """The account's home. HOME can point into the project."""
+    try:
+        import pwd
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (ImportError, KeyError):
+        home = os.environ.get("HOME")
+        return Path(home) if home else None
+
+
+def _is_system(folder: str | Path) -> bool:
+    return Path(os.path.realpath(folder)) in _SYSTEM_FOLDERS
+
+
+def _is_everybodys(folder: Path) -> bool:
+    """A folder like /tmp. Anyone can leave a ``.git`` or ``node_modules`` there."""
+    try:
+        return bool(folder.stat().st_mode & stat.S_ISVTX)
+    except OSError:
+        return False
+
+
+def _holds_shared_tools(folder: Path, home: Path | None) -> bool:
+    """A system folder, or one like ``~/.local/bin``, ``~/bin``, ``~/go/bin``."""
+    if _is_system(folder):
+        return True
+    if home is None or folder.name not in {"bin", "shims"}:
+        return False
+    return any(
+        folder.is_relative_to(base) and (
+            len(below := folder.relative_to(base).parts) == 1
+            or below[0].startswith(".") or below == ("go", "bin"))
+        for base in _spellings(home))
+
+
+def _main_checkout(folder: Path) -> Path | None:
+    """The main checkout, if *folder* is a git worktree of it."""
+    try:
+        with open(folder / ".git", encoding="utf-8") as link:
+            text = link.read(4096)
+    except (OSError, ValueError):
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    store = Path(os.path.realpath(folder / text[len("gitdir:"):].strip()))
+    if store.parent.name != "worktrees":
+        return None  # A submodule: the repository around it is found anyway.
+    common = store.parent.parent
+    if not (common / "HEAD").is_file():
+        return None  # The file is the project's own word; it has to name a repository.
+    return common.parent if common.name == ".git" else common
+
+
+def _raptor_folders() -> set[Path]:
+    own = Path(__file__).resolve().parents[2]
+    return {own, _main_checkout(own) or own}
+
+
+def _project_folders(target: str | Path, *, scanned: bool = True) -> set[Path]:
+    """The scanned folder, and the projects it belongs to.
+
+    A folder that holds the user's home counts only when it is scanned itself:
+    a repository of dotfiles does not make the user's tools a project's.
+    """
+    home = _home()
+    folders: set[Path] = set()
+    if not os.path.exists(target):
+        return folders  # An address, a process, or nothing yet.
+
+    def holds_home(folder: Path) -> bool:
+        return folder == folder.parent or (home is not None and _inside(home, {folder}))
+
+    for start in _spellings(target):
+        if os.path.isdir(start):
+            if scanned or not holds_home(start):
+                folders.add(start)
+            above = (start, *start.parents)
+        else:
+            if not holds_home(start.parent) and not _holds_shared_tools(start.parent, home):
+                folders.add(start.parent)
+            above = tuple(start.parents)
+        for folder in above:
+            if holds_home(folder):
+                break
+            if not _is_everybodys(folder) and any(os.path.lexists(folder / marker) for marker in _MARKERS):
+                folders.add(folder)
+            main = _main_checkout(folder)
+            if main is not None and not holds_home(main):
+                folders.add(main)
+    return folders
+
+
+def from_project(path: str | Path, target: str | Path | None, *, scanned: bool = True) -> bool:
+    """True when *path* lies in the project of *target*.
+
+    RAPTOR's own checkout runs here already and is not such a project, only a
+    target below it: targets often lie in its ``out`` folder.
+    """
+    folders = _project_folders(target, scanned=scanned) if target else set()
+    return _from(path, folders)
+
+
+def _from(path: str | Path, folders: set[Path]) -> bool:
+    if not folders or _is_system(path) or _is_system(Path(os.path.realpath(path)).parent) or not _inside(path, folders):
+        return False
+    raptor = _raptor_folders()
+    if not _inside(path, raptor):
+        return True
+    return _inside(path, {folder for folder in folders if _inside(folder, raptor)
+                          and not any(_inside(own, {folder}) for own in raptor)})
+
+
+def _names_project_program(value: str, folders: set[Path]) -> bool:
+    """*value* can be a path, a list of folders, or a command with arguments."""
+    try:
+        command = shlex.split(value)
+    except ValueError:
+        command = []
+    program = command[0] if command else value
+    if os.sep in program and not os.path.isabs(program):
+        return True  # Relative to whatever folder it is used in.
+    return any(os.path.isabs(path) and _from(path, folders)
+               for path in (value, *command, *value.split(os.pathsep)))
+
+
+def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) -> list[str]:
+    """Take folders of the scanned project, and relative ones, off PATH.
+
+    Variables that name a program there are removed too. Applies to the rest of
+    this process and what it starts. Returns what was left out, and says so.
+    ``scanned=False``: *target* is only the folder the user works in.
+    """
+    folders = _project_folders(target, scanned=scanned) if target else set()
+    kept, dropped = [], []
+    current = os.environ.get("PATH")
+    for entry in current.split(os.pathsep) if current is not None else ():
+        if os.path.isabs(entry) and not _from(entry, folders):
+            kept.append(entry)
+        else:
+            dropped.append(entry or ".")
+    if dropped:
+        os.environ["PATH"] = os.pathsep.join(kept) or os.defpath
+    for name in _TOOL_VARIABLES:
+        value = os.environ.get(name)
+        if value and _names_project_program(value, folders):
+            del os.environ[name]
+            dropped.append(name)
+    if dropped:
+        from core.security.log_sanitisation import escape_nonprintable
+        own = str(Path(sys.executable).parent)
+        print("raptor: not using programs from the scanned project; left out: "
+              + escape_nonprintable(", ".join(dropped))
+              + (" (RAPTOR's own Python is there; its other programs are not used)" if own in dropped else ""),
+              file=sys.stderr)
+    return dropped
+
+
+def _recorded_target(path: str) -> str | None:
+    """The target of the run that *path* is or lies in, for a resume or a fix."""
+    folder = path if os.path.isdir(path) else os.path.dirname(path)
+    if not os.path.lexists(os.path.join(folder, ".raptor-run.json")):
+        return None
+    from core.run.metadata import load_run_metadata
+    metadata = load_run_metadata(Path(folder))
+    target = metadata.get("target_path") if isinstance(metadata, dict) else None
+    return target if isinstance(target, str) else None
+
+
+def at_program_start(arguments: list[str]) -> None:
+    """Apply the rule to every existing path on the command line."""
+    targets: list[str | None] = []
+    caller = os.environ.get("RAPTOR_CALLER_DIR", "")
+    option = ""
+    for argument in arguments:
+        value = argument
+        if argument.startswith("-"):
+            option, _, value = argument.partition("=")
+            if not value:
+                continue
+        for path in {os.path.expanduser(value), os.path.join(caller, value)}:
+            if os.path.exists(path):
+                recorded = _recorded_target(path)
+                if recorded:
+                    targets.append(recorded)
+                if option not in _NOT_A_TARGET:
+                    targets.append(path)
+        option = ""
+    for target in targets or [None]:
+        leave_out_project_tools(target)

@@ -326,6 +326,8 @@ def _run_composition(
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     import argparse
     import sys
 

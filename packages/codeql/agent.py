@@ -345,6 +345,10 @@ class CodeQLAgent:
         if not self.repo_path.exists():
             msg = f"Repository path does not exist: {repo_path}"
             raise ValueError(msg)
+        from core.startup.project_path import from_project
+        if codeql_cli and from_project(codeql_cli, self.repo_path):
+            msg = f"The CodeQL CLI lies in the scanned project and is not used: {codeql_cli}"
+            raise ValueError(msg)
 
         # Generate output directory
         if out_dir:

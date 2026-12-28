@@ -106,6 +106,9 @@ def main(argv: Sequence[str]) -> int:
     )
     exclude_root = (Path(args.target).resolve()
                     if getattr(args, "target", None) else None)
+    from core.startup.project_path import leave_out_project_tools
+    for folder in {exclude_root} if exclude_root else {plan.manifest.parent for plan in targets.values()}:
+        leave_out_project_tools(folder)
     targets, excluded_files = _filter_excluded_plans(
         targets, args.exclude, root=exclude_root,
     )

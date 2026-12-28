@@ -275,4 +275,6 @@ def _complete_report(args, results, *, dropped=0, findings_path=None, summary_pa
 
 
 if __name__ == "__main__":  # pragma: no cover
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     sys.exit(main(sys.argv[1:]))

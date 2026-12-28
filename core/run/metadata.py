@@ -1178,7 +1178,10 @@ def start_run(output_dir: Path, command: str,
     runs (status=running, dead recorded pid) never block.
     """
     from core.run.safe_io import safe_run_mkdir
+    from core.startup.project_path import leave_out_project_tools
 
+    # Before anything below starts a program: the provenance snapshot runs git.
+    leave_out_project_tools(target)
     output_dir = Path(output_dir)
     output_dir.parent.mkdir(parents=True, exist_ok=True)
 
@@ -3600,6 +3603,10 @@ def _apply_standard_provenance(metadata: dict[str, Any], output_dir: Path) -> No
     if not existing or existing.get("provenance") == "unavailable":
         return
     from core.run.provenance import standard_completion_provenance
+    from core.startup.project_path import leave_out_project_tools
+    # A hook can end a run whose target its own command line does not name.
+    target = metadata.get("target_path")
+    leave_out_project_tools(target if isinstance(target, str) else None)
     standard = standard_completion_provenance(output_dir, metadata.get("command"))
     for key, value in standard.items():
         existing.setdefault(key, value)

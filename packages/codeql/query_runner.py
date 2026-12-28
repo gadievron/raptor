@@ -24,6 +24,8 @@ from typing import Any, ClassVar
 # silently breaking under relocation.
 if __name__ == "__main__":
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal, version_tuple as _release_version
 from core.security.capped_read import read_capped_text

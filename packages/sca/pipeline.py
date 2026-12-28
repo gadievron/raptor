@@ -314,8 +314,12 @@ def run_sca(
 ) -> RunResult:
     """Run SCA while pinning the disk cache against concurrent cleanup."""
     from contextlib import ExitStack
+
+    from core.startup.project_path import leave_out_project_tools
+
     from .cache_budget import cache_session
 
+    leave_out_project_tools(target)
     options = options or RunOptions()
     if options.sbom_source_root is not None and (options.sbom_input is None or not options.sbom_source_root.is_dir()):
         raise ValueError("SBOM source association requires an SBOM and an existing directory")

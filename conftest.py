@@ -358,6 +358,19 @@ def pytest_fixture_setup(fixturedef, request):
 
 
 @pytest.fixture(autouse=True)
+def _own_tools_for_each_test():
+    """A run takes the scanned project's tools off PATH for its whole process."""
+    from core.startup.project_path import _TOOL_VARIABLES
+    before = {name: os.environ.get(name) for name in ("PATH", *_TOOL_VARIABLES)}
+    yield
+    for name, value in before.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
+@pytest.fixture(autouse=True)
 def _healthy_key_metadata(tmp_path_factory, _contained_system_tmp):
     """Stop healthy test keys accumulating to the process registry's cap.
 
