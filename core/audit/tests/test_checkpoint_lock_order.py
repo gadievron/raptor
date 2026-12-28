@@ -152,7 +152,10 @@ def test_every_signed_checkpoint_row_is_written_in_a_write_turn():
     """No caller signs under the bare lock."""
     signed = set()
     for path in sorted(AUDIT.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if "_append_anchor" not in text:
+            continue  # Unparsing every other module takes most of the time.
+        tree = ast.parse(text)
 
         def visit(node, name, turn):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
