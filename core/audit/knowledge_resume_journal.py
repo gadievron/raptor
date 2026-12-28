@@ -6,6 +6,7 @@ Normal admission integration and snapshot archive retirement remain separate.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -14,7 +15,7 @@ import os
 from pathlib import Path
 import re
 import time
-from threading import RLock
+from threading import RLock, local
 from weakref import WeakKeyDictionary, ref
 
 from . import knowledge_checkpoint as bounded
@@ -759,6 +760,7 @@ class OriginalJournal:
         self.state, self.cursor, self.shard = loaded.state, loaded.cursor, loaded.shard
         self.bytes = loaded.bytes_read
         self._lock = RLock()
+        self._turns = local()
         self._unit_locks = {}
         self._pending_unit_debits = {}
         self._committed_unit_debits = {}
@@ -781,8 +783,38 @@ class OriginalJournal:
     def _filename(self):
         return ".knowledge-resume-" + self.identity["attempt_id"] + ".delta.%06d.jsonl" % self.shard
 
+    @contextmanager
+    def write_turn(self, deadline):
+        """Hold this journal, then the launch mutex, for one write; yields its deadline.
+
+        Lock order: the launch mutex is always taken last. Every signature takes
+        it, whatever its caller holds, so code that holds the mutex must not wait
+        for a lock under which rows are signed. Use this for each write that signs
+        a row, keep other work out of it, and never take the mutex first.
+
+        Rows are signed beside running tools, but a launch that must run alone
+        holds the mutex for minutes. The deadline bounds the write and not the
+        wait before it. Otherwise a long wait would count as failed storage, after
+        which this journal admits no further model call. One deadline may serve
+        several writes of a thread, so the time waited so far is kept for it.
+        """
+        from core.security import mac_key
+        turns = self._turns
+        if getattr(turns, "active", False):  # Nested: both are held, *deadline* is adjusted.
+            yield deadline
+            return
+        waited = turns.waited if getattr(turns, "deadline", None) == deadline else 0.0
+        begun = time.monotonic()
+        with self._lock, mac_key._NORMAL_DENIAL_LOCK:
+            turns.deadline, turns.waited = deadline, waited + (time.monotonic() - begun)
+            turns.active = True
+            try:
+                yield deadline + turns.waited
+            finally:
+                turns.active = False
+
     def _append(self, kind, body, deadline):
-        with self._lock:
+        with self.write_turn(deadline) as deadline:
             self._current()
             if self._poisoned:
                 raise ValueError("resume_new_admission_storage_uncertain")
@@ -1059,7 +1091,7 @@ class OriginalJournal:
         """Bounded dirty pages then a real root anchor; old events remain until custody."""
         from core.coverage import journal_mac
         _runtime = self._current()
-        with self._lock:
+        with self.write_turn(deadline_monotonic) as deadline_monotonic:
             if (not force and self._events_since_root < max(128, len(self.state.items))
                     and self.bytes - self._bytes_at_root < 16 * 1024 * 1024):
                 return None

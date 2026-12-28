@@ -508,7 +508,7 @@ def record_original_requests(runtime,requests,*,deadline_monotonic):
             value["intent_id"]=data.request_identity(value)
             rows.append(value);originals.append(request)
     if rows:
-        with controller._lock:
+        with controller.write_turn(deadline_monotonic) as deadline_monotonic:
             registration=[controller.namespace,controller.cursor.sequence+1]
             for value in rows:
                 value["registration_occurrence"]=registration

@@ -393,7 +393,7 @@ class _OriginalBatchObservation(_OriginalAuxiliaryObservation):
             row = self._row(event, attempt, receipt, None if event == "accepted" else prior["digest"])
             try:
                 # No native locks/callbacks inside the journal metadata gate.
-                with controller._lock:
+                with controller.write_turn(io_deadline) as io_deadline:
                     controller._current()
                     journal._append_anchor(controller.config.out_dir, row, io_deadline)
                 self._current()

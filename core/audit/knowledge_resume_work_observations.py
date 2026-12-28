@@ -289,7 +289,7 @@ def _append_response(runtime,work_id,units,producer_attempt_id,*,through_sequenc
         issuers.append(value)
     if len({(r["intent_id"],r["request_id"],r["pass_id"],tuple(r["registration_occurrence"]),r["dispatch_occurrence"]) for r in issuers})!=len(issuers):
         raise ValueError("resume_actual_response_duplicate_issuer")
-    with controller._lock:
+    with controller.write_turn(deadline_monotonic) as deadline_monotonic:
         controller._current()
         if type(through_sequence) is not int or not 1<=through_sequence<=controller.cursor.sequence:
             raise ValueError("resume_actual_response_admission_cursor_missing")

@@ -184,13 +184,14 @@ class _OriginalAuxiliaryObservation:
             "scope_occurrence":self.scope.invocation_id,"admission_receipt":list(receipt),
             "accepted_digest":None if event=="accepted" else prior["digest"],
             "authority":False,"source_verified":False}
-        io_deadline = checkpoint_io_deadline(self.runtime)
         # Serialize callbacks within this one actual SDK invocation, not across
         # unrelated native A/B or the SDK/store semantic locks.
         with self._lock,controller._lock:
-            self._current()
+            self._current()  # Takes other locks, so it stays outside the write turn.
+            io_deadline = checkpoint_io_deadline(self.runtime)
             try:
-                journal._append_anchor(controller.config.out_dir,row,io_deadline)
+                with controller.write_turn(io_deadline) as io_deadline:
+                    journal._append_anchor(controller.config.out_dir,row,io_deadline)
                 self._current()
             except BaseException:
                 # Future metadata admissions stop; already admitted unrelated
@@ -537,7 +538,7 @@ class _OriginalSourcePreparation(_OriginalAuxiliaryObservation):
             # Original source/owner checks outside collector/runtime/store locks.
             self._current()
             io_deadline = checkpoint_io_deadline(self.runtime)
-            with controller._lock:
+            with controller.write_turn(io_deadline) as io_deadline:
                 controller._current()
                 journal._append_anchor(controller.config.out_dir,row,
                     io_deadline)
