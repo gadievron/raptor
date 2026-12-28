@@ -88,7 +88,7 @@ class PoetryResolver:
             try:
                 proc = _run(
                     ["poetry", "lock", "--no-update", "--no-interaction"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

@@ -99,7 +99,7 @@ class NugetResolver:
                     ["dotnet", "restore",
                      "--use-lock-file", "--force-evaluate",
                      "--no-cache", "--nologo"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

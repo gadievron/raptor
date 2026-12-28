@@ -854,7 +854,9 @@ def test_npm_run_routes_through_sandbox_with_proxy(monkeypatch, tmp_path):
     # writable surface to a tempdir avoids polluting the operator's
     # project tree with the fake-HOME directory hierarchy.
     assert kwargs["output"] != str(tmp_path)
-    assert "raptor-sca-resolver-" in kwargs["output"]
+    # It is the copy-dir itself: npm writes its lockfile there, and a
+    # target that is not the output is read-only in the sandbox.
+    assert kwargs["output"] == kwargs["target"] == kwargs["cwd"]
     assert kwargs["restrict_reads"] is True
     assert kwargs["fake_home"] is True
     assert kwargs["caller_label"] == "sca-resolver"

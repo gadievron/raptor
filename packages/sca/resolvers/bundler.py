@@ -92,7 +92,7 @@ class BundlerResolver:
             try:
                 proc = _run(
                     ["bundle", "lock"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

@@ -77,7 +77,7 @@ class PnpmResolver:
                 proc = _run(
                     ["pnpm", "install", "--lockfile-only",
                      "--ignore-scripts", "--no-frozen-lockfile"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

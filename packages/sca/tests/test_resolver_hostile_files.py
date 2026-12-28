@@ -214,7 +214,7 @@ def _stub_run_recording(record: dict):
     """Return a ``_run`` stand-in that snapshots the temp dir the
     resolver populated, then aborts the dry_run."""
     def _fake_run(cmd, cwd, timeout, proxy_hosts, env=None,
-                  block_network=False):
+                  block_network=False, output=None):
         record["proxy_hosts"] = proxy_hosts
         record["files"] = {
             p.name: p.read_bytes()

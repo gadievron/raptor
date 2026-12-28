@@ -138,7 +138,7 @@ class GoResolver:
             try:
                 proc = _run(
                     ["go", "mod", "tidy", "-v", "-e"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

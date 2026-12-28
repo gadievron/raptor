@@ -345,6 +345,10 @@ def test_batch_timeout_falls_back_to_sequential(
     command, options = batch_calls[0]
     assert command[:2] == ["sh", "-c"]
     assert "pip-compile" in command[2]
+    # The venv is built in the resolver's own scratch folder, the only
+    # place the sandbox lets it write.
+    venv = options.pop("output")
+    assert venv.name.startswith("raptor-sca-venv-") and str(venv) in command[2]
     assert options == {
         "cwd": tmp_path, "timeout": 1, "proxy_hosts": ["registry.invalid"],
     }

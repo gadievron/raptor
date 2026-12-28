@@ -85,7 +85,7 @@ class ComposerResolver:
                      # on ``update`` regardless of ``--no-install`` —
                      # disable both so resolution stays metadata-only.
                      "--no-scripts", "--no-plugins"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

@@ -239,6 +239,7 @@ def _run(
     proxy_hosts: Sequence[str],
     env: dict | None = None,
     block_network: bool = False,
+    output: Path | None = None,
 ) -> subprocess.CompletedProcess:
     """Run a resolver subprocess sandboxed.
 
@@ -248,7 +249,10 @@ def _run(
         readable surface so the resolver can read manifests +
         lockfiles.
       - ``output=<tempdir>``: the sandbox's writable surface is a
-        per-call tempdir, NOT the project dir. The resolver's venv
+        per-call tempdir, NOT the project dir. A resolver that needs
+        its result back passes its own scratch dir as *output*: the
+        tool then writes there and the caller reads it afterwards.
+        The resolver's venv
         lives under ``/tmp`` anyway (see ``pip.py:_venv_dir``); the
         project dir doesn't need to be writable. Routing ``output=``
         to a tempdir avoids two collateral effects of using ``cwd``:
@@ -277,10 +281,13 @@ def _run(
     ``dry_run`` catches it and translates to a ``ResolverResult`` with
     a "timed out after Xs" error.
     """
+    from contextlib import nullcontext
+
     from core.run.scratch import scratch_dir
     from core.sandbox.context import run_untrusted, run_untrusted_networked
 
-    with scratch_dir("raptor-sca-resolver-") as out_path:
+    with (nullcontext(output) if output is not None
+          else scratch_dir("raptor-sca-resolver-")) as out_path:
         out_dir = str(out_path)
         # When the call is local-only (e.g. ``python -m venv``,
         # ``ensurepip``), pass ``block_network=True`` and skip the proxy

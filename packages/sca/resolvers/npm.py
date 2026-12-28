@@ -92,7 +92,7 @@ class NpmResolver:
                       # Cap per-origin sockets well under the sandbox
                       # egress proxy's tunnel limit.
                       "--maxsockets=8"],
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                 )

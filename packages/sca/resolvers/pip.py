@@ -29,12 +29,9 @@ systems; if the system pip-compile refuses (or is missing), we fall
 back to creating an ephemeral venv, installing pip-tools into it,
 and re-running pip-compile with the venv's pip (which doesn't have
 the marker). Per-run cost is ~3-5s for venv create + pip-tools
-install. The venv lives at an unpredictable ``mkdtemp``-created
-``/tmp/raptor-sca-venv-*/`` path — the sandbox mounts most of the
-project tree read-only, so ``/tmp`` is the writeable surface — and
-vanishes with the sandbox tmpfs when the call ends (with a
-best-effort host-side cleanup for sandbox lanes that share the host
-``/tmp``). See :meth:`PipResolver._venv_dir` for the path rationale.
+install. The venv lives in an unpredictable scratch dir that is the
+sandbox's only writable output, so it also works when ``TMPDIR`` is
+not ``/tmp``; it is removed when the call ends. See :meth:`PipResolver._venv_dir` for the path rationale.
 """
 
 from __future__ import annotations
@@ -278,9 +275,8 @@ class PipResolver:
     def _venv_dir(self):
         """Own an unpredictable private venv reservation through setup and run.
 
-        In mount-namespace lanes the sandbox recreates this name in its
-        private tmpfs. Shared-/tmp lanes populate the host reservation.
-        Both need host cleanup; keepalive protects long resolver calls.
+        The sandbox gets it as its output, so every lane populates the host
+        reservation. It needs host cleanup; keepalive protects long calls.
         """
         return scratch_dir("raptor-sca-venv-")
 
@@ -410,7 +406,7 @@ class PipResolver:
             try:
                 proc = _run(
                     ["sh", "-c", script],
-                    cwd=common_root, timeout=timeout,
+                    cwd=common_root, timeout=timeout, output=venv_dir,
                     proxy_hosts=self.proxy_hosts,
                 )
             except subprocess.TimeoutExpired:
@@ -611,7 +607,7 @@ class PipResolver:
             try:
                 proc = _run(
                     ["sh", "-c", script],
-                    cwd=project_dir, timeout=timeout,
+                    cwd=project_dir, timeout=timeout, output=venv_dir,
                     proxy_hosts=self.proxy_hosts,
                 )
             except subprocess.TimeoutExpired:

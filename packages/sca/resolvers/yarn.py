@@ -114,7 +114,7 @@ class YarnResolver:
             try:
                 proc = _run(
                     cmd,
-                    cwd=tmp_path,
+                    cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
                     env=env,
