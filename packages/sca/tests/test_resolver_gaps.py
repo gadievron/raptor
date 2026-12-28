@@ -88,6 +88,7 @@ def test_copied_manifests_have_a_total_size_limit(monkeypatch, tmp_path):
     assert _safe_io.find_manifests(tmp_path, "go.mod") == ("a/go.mod", "b/go.mod")
 
 
+@pytest.mark.linux_native  # macOS refuses such a name.
 def test_folder_name_that_is_not_utf8_is_hashed(tmp_path):
     (tmp_path / "go.mod").write_text("module a\n")
     folder = os.path.join(os.fsencode(tmp_path), b"\xff")

@@ -76,7 +76,7 @@ def test_a_call_is_admitted_only_after_its_row_is_on_disk(tmp_path, monkeypatch)
     synced, real = [], os.fsync
 
     def observe(fd):
-        synced.append(os.readlink(f"/proc/self/fd/{fd}"))
+        synced.append(os.fstat(fd).st_ino)
         return real(fd)
 
     def call(name):
@@ -84,7 +84,7 @@ def test_a_call_is_admitted_only_after_its_row_is_on_disk(tmp_path, monkeypatch)
                 "reservation_usd": 0.1, "reservation_tokens": 10, "beneficiaries": [], "provider": "p", "model": "m"}
     monkeypatch.setattr(attempt_reservations.os, "fsync", observe)
     assert store.admit(call("a"))
-    assert synced[:2] == [str(tmp_path / LOG), str(tmp_path)]
+    assert synced[:2] == [(tmp_path / LOG).stat().st_ino, tmp_path.stat().st_ino]
 
     def fail(_fd):
         raise OSError("disk")

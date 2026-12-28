@@ -358,7 +358,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 
 def test_the_fuzz_command_analyses_the_copy(crashes, tmp_path):
-    shutil.copy("/bin/true", tmp_path / "campaign" / "t")
+    shutil.copy(shutil.which("true"), tmp_path / "campaign" / "t")
     opened = _python(tmp_path, _COMMAND, crashes, REPO / "raptor_fuzzing.py", "--binary",
                      tmp_path / "campaign" / "t", "--corpus", tmp_path / "campaign", "--out",
                      tmp_path / "run", "--project", "-", "--legacy")
@@ -400,7 +400,7 @@ print(report.read_text().replace("\\n", " "))
 @pytest.mark.parametrize("found, more", [(1, ["id:000001,sig:11"]), (0, [])])
 def test_the_report_names_what_was_left_out(crashes, tmp_path, found, more):
     (crashes / "id:000001,sig:11").symlink_to(tmp_path / "other")
-    shutil.copy("/bin/true", tmp_path / "campaign" / "t")
+    shutil.copy(shutil.which("true"), tmp_path / "campaign" / "t")
     report = _python(tmp_path, _WHOLE_COMMAND, crashes, found, REPO / "raptor_fuzzing.py",
                      "--binary", tmp_path / "campaign" / "t", "--corpus", tmp_path / "campaign",
                      "--out", tmp_path / "run", "--project", "-", "--legacy",

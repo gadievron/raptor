@@ -100,6 +100,7 @@ def test_final_installed_endpoint_check_precedes_descriptor_sweep(monkeypatch):
     assert events == [("check", 0)]
 
 
+@pytest.mark.linux_native
 def test_actual_checked_anchor_refuses_observed_inode_without_payload_read(tmp_path, monkeypatch):
     path = tmp_path / "synthetic-private"
     path.write_bytes(b"not a real key")
@@ -122,6 +123,7 @@ def test_actual_checked_anchor_refuses_observed_inode_without_payload_read(tmp_p
     assert reads == []
 
 
+@pytest.mark.linux_native
 def test_checked_walk_returns_actual_ordinary_anchor_not_a_policy_grant(tmp_path):
     path = tmp_path / "ordinary"
     path.write_bytes(b"ordinary data")
