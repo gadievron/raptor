@@ -3703,6 +3703,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
     run_cfg = load_run_config(out_dir)
     if run_cfg is None:
+        from core.coverage.journal import JOURNAL_FILENAME
+        if not any((out_dir / name).exists() for name in (
+                ".audit-log.jsonl", "spend-floor.json", JOURNAL_FILENAME)):
+            print(
+                f"error: the audit in {out_dir} was stopped while it was being "
+                "prepared: no model was called and nothing was reviewed. Start "
+                "it with the same command again; `--out` with this folder works",
+                file=sys.stderr)
+            return 1
         print(
             f"error: no audit-run-config.json in {out_dir} — this run "
             "predates resumable audits (or the config persist failed). "

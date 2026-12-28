@@ -222,3 +222,21 @@ def test_an_unusable_key_keeps_the_last_signed_floor(tmp_path, monkeypatch):
     assert resume.spend_floor_usd(tmp_path) == 0.25 and resume.spend_floor_trusted(tmp_path)
     resume.persist_spend_floor(tmp_path, 0.75)
     assert resume.spend_floor_usd(tmp_path) == 0.75 and resume.spend_floor_trusted(tmp_path)
+
+
+def test_a_run_stopped_during_its_preparation_says_how_to_go_on(tmp_path):
+    env, out = _setup(tmp_path), tmp_path / "out"
+    out.mkdir()
+    (out / ".raptor-run.json").write_text(json.dumps({
+        "command": "audit", "status": "running", "target": str(tmp_path / "target")}))
+
+    def refused():
+        done = subprocess.run(
+            [sys.executable, str(REPO / "libexec" / "raptor-audit"), "resume", str(out)],
+            env={**env, "_RAPTOR_TRUSTED": "1"}, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=120)
+        assert done.returncode == 1
+        return " ".join(done.stderr.split())
+    assert "same command again" in refused()
+    (out / ".audit-log.jsonl").write_text("{}\n")  # Work was recorded: not claimed as unstarted.
+    assert "no audit-run-config.json" in refused()
