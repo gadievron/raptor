@@ -2860,7 +2860,7 @@ def _stream_options_rejected(exc: BaseException) -> bool:
     )
     return bool(re.search(
         r"\b(?:unsupported|unknown|unexpected|unrecognized|unrecognised)\s+"
-        r"(?:parameter|field|(?:keyword\s+)?argument)\s*[:=]?\s*" + field, text,
+        r"(?:parameter|field|(?:keyword\s+)?argument)(?:\s*[:=])?\s*" + field, text,
     ) or re.search(field + r"\s+(?:is\s+)?(?:not\s+supported|unsupported)\b", text))
 
 
