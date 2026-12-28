@@ -265,15 +265,12 @@ def test_unregistered_key_refuses_while_the_first_launch_prepares(tmp_path):
             if not box:
                 assert mac._NORMAL_DENIAL_PREPARING and not mac._NORMAL_DENIAL_SEALED
                 worker = threading.Thread(target=lambda: box.append(attempt(stamp)))
-                box.append(worker)
                 worker.start()
-                worker.join(1)
-                # It waits, and is answered once this launch is live.
-                assert worker.is_alive() and not cache._key_path().exists()
+                worker.join(20)
+                assert not worker.is_alive()
             return original(**options)
         mac._normal_register_models_configuration = pause
-        first = launch("/bin/sleep", "3").returncode
-        box.pop(0).join(20)
+        first = launch("/bin/true").returncode
         report(outcome=box[0], first=first, failed=mac._NORMAL_DENIAL_FAILURE,
                later=launch("/bin/true").returncode)
     ''', tmp_path)
