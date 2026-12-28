@@ -1,5 +1,6 @@
 """Lifecycle admission refuses unsupported primary routes before audit dispatch."""
 import ast
+import logging
 from pathlib import Path
 import sys
 from threading import RLock
@@ -109,8 +110,11 @@ def _cli_guard(entry_index, names):
                 if isinstance(node, ast.FunctionDef) and guard in node.body)
     imported = body[body.index(guard) - 1]
     assert ast.unparse(imported) == "from core.sandbox.errors import SandboxSetupError"
-    wrapper = ast.parse("def captured_cli_guard():\n    pass\n")
-    wrapper.body[0].body = [imported, guard, ast.Return(ast.Constant(77))]
+    ending = next(node for node in tree.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "_pipeline_failed")
+    wrapper = ast.parse("from pathlib import Path\ndef captured_cli_guard():\n    pass\n")
+    wrapper.body[1].body = [imported, guard, ast.Return(ast.Constant(77))]
+    wrapper.body.append(ending)
     ast.fix_missing_locations(wrapper)
     namespace = dict(names)
     exec(compile(wrapper, str(script), "exec"), namespace)
@@ -124,14 +128,16 @@ def test_actual_cli_pipeline_failure_guard_marks_failed_and_returns_one(
     """Exercise the existing run/resume guard without CLI/native setup."""
     opts, _, _, _ = factory
     (opts.out_dir / RUN_METADATA_FILE).write_text("{}")
-    failures = []
+    failures, resumes = [], []
     guard = _cli_guard(entry_index, {
         "run_audit_pipeline": lambda unused: pipeline._make_llm_client(opts),
         "opts": opts, "out_dir": opts.out_dir, "sys": sys,
         "sanitise_for_terminal": lambda text, **kwargs: text,
         "_lifecycle_fail": lambda path, reason: failures.append((path, reason)),
+        "_print_resume_command": resumes.append, "logging": logging,
     })
     assert guard() == 1
+    assert resumes == [opts.out_dir]
     assert len(failures) == 1 and failures[0][0] == opts.out_dir
     assert "unsupported/not_run" in failures[0][1]
     assert "unsupported/not_run" in capsys.readouterr().err
