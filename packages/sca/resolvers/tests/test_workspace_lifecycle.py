@@ -24,6 +24,8 @@ def workspace(tmp_path, monkeypatch, _owned_resolver_keepalive):
     for name in ("Gemfile", "Cargo.toml", "composer.json", "go.mod", "package.json",
                  "example.csproj", "pyproject.toml", "requirements.in"):
         (project / name).write_text("fixture\n")
+    (project / "example.csproj").write_text(
+        "<Project><TargetFramework>net8.0</TargetFramework></Project>")
     before = {p.name: p.read_bytes() for p in project.iterdir()}
     allocated = []
     original = tempfile.mkdtemp

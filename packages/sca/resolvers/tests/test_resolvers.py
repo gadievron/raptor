@@ -1242,14 +1242,15 @@ def test_nuget_matches_sln(tmp_path):
 
 def test_nuget_proxy_hosts(monkeypatch, tmp_path):
     from packages.sca.resolvers.nuget import NugetResolver
-    (tmp_path / "x.csproj").write_text("<Project></Project>", encoding="utf-8")
+    (tmp_path / "x.csproj").write_text((
+        "<Project><TargetFramework>net8.0</TargetFramework></Project>"), encoding="utf-8")
     _patch_run(monkeypatch, [
         (lambda c: c == ["dotnet", "--version"], _ok_proc("8.0.0")),
     ])
     captured = _capture_sandbox_call(monkeypatch)
     NugetResolver().dry_run(tmp_path)
     cmd, kwargs = next(
-        (c, k) for c, k in captured if c[:2] == ["dotnet", "restore"])
+        (c, k) for c, k in captured if c[3:5] == ["dotnet", "restore"])
     assert "--use-lock-file" in cmd
     assert "api.nuget.org" in kwargs["proxy_hosts"]
 

@@ -299,6 +299,16 @@ def test_dynamic_resolver_inputs_invalidate_cache(tmp_path, module, cls, base, e
     assert manifest_hash(resolver, tmp_path) != before
 
 
+def test_nuget_cache_bypasses_central_versions(tmp_path):
+    from packages.sca.resolvers.nuget import NugetResolver
+    project = tmp_path / "src"
+    project.mkdir()
+    (project / "a.csproj").write_text("<Project />")
+    assert manifest_hash(NugetResolver(), project)
+    (tmp_path / "Directory.Packages.props").write_text("<Project />")
+    assert manifest_hash(NugetResolver(), project) is None
+
+
 def test_pip_cache_bypasses_dynamic_and_included_inputs(tmp_path):
     from packages.sca.resolvers.pip import PipResolver
     req = tmp_path / "requirements.txt"

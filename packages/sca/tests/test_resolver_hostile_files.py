@@ -233,8 +233,6 @@ _COPYING_RESOLVERS = [
     ("packages.sca.resolvers.gomod", "GoResolver", ("go.mod", "go.sum")),
     ("packages.sca.resolvers.npm", "NpmResolver",
      ("package.json", "package-lock.json")),
-    ("packages.sca.resolvers.nuget", "NugetResolver",
-     ("app.csproj", "packages.lock.json")),
     ("packages.sca.resolvers.pnpm", "PnpmResolver",
      ("package.json", "pnpm-lock.yaml")),
     ("packages.sca.resolvers.yarn", "YarnResolver",
@@ -306,11 +304,32 @@ def test_bundler_copy_refuses_symlinked_gemspec(
     assert "evil.gemspec" not in record["files"]
 
 
-def test_gomod_go_file_copy_refuses_symlink_target(
+def test_nuget_refuses_symlinked_project(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The ``*.go`` source-copy loop must not follow a symlink even
-    when it appears as a regular ``.go`` path at copy time."""
+    """Without a readable project file dotnet is not started at all."""
+    from packages.sca.resolvers import nuget
+
+    secret = tmp_path / "operator-secret"
+    secret.write_bytes(b"AWS_SECRET=hunter2\n")
+    hostile = tmp_path / "hostile"
+    hostile.mkdir()
+    (hostile / "app.csproj").symlink_to(secret)
+    os.mkfifo(hostile / "packages.lock.json")
+
+    record: dict = {}
+    monkeypatch.setattr(nuget, "_run", _stub_run_recording(record))
+    monkeypatch.setattr(nuget, "_check_tool", lambda *a, **k: True)
+    result = _copy_only_resolver(nuget.NugetResolver).dry_run(hostile)
+    assert record == {}
+    assert result.success is False
+    assert "regular file" in result.error and "hunter2" not in result.error
+
+
+def test_gomod_nested_copy_refuses_symlink_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nested ``go.mod`` files are copied, but never through a symlink."""
     from packages.sca.resolvers import gomod
 
     secret = tmp_path / "operator-secret"
