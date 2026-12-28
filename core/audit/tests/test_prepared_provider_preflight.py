@@ -1,13 +1,19 @@
 """Lifecycle admission refuses unsupported primary routes before audit dispatch."""
+import ast
+from pathlib import Path
+import sys
 from threading import RLock
 from types import SimpleNamespace
 
 import pytest
 
-from core.audit import pipeline
+# Loaded before a fixture replaces LLMClient: the orchestrator records the real
+# class when it is first imported.
+from core.audit import llm_review, orchestrator, pipeline
 from core.llm.budget_errors import LLMCallAdmissionRefused
 from core.llm.client import LLMClient
 from core.run.metadata import RUN_METADATA_FILE
+from core.sandbox.errors import SandboxSetupError
 
 
 @pytest.fixture
@@ -74,7 +80,6 @@ def test_metadata_free_library_keeps_legacy_without_provider_probe(factory):
 
 def test_pipeline_refusal_precedes_review_and_orchestrator(factory, monkeypatch):
     opts, _, _, calls = factory
-    from core.audit import llm_review, orchestrator
 
     (opts.out_dir / RUN_METADATA_FILE).write_text("{}")
     monkeypatch.setattr(pipeline, "_maybe_auto_siblings", lambda opts: None)
@@ -89,17 +94,8 @@ def test_pipeline_refusal_precedes_review_and_orchestrator(factory, monkeypatch)
     assert calls == ["provider"]
 
 
-@pytest.mark.parametrize("entry_index", [0, 1])
-def test_actual_cli_pipeline_failure_guard_marks_failed_and_returns_one(
-    factory, capsys, entry_index,
-):
-    """Exercise the existing run/resume guard without CLI/native setup."""
-    import ast
-    from pathlib import Path
-    import sys
-
-    opts, _, _, _ = factory
-    (opts.out_dir / RUN_METADATA_FILE).write_text("{}")
+def _cli_guard(entry_index, names):
+    """The run or resume guard, with the import its handlers depend on."""
     script = Path(__file__).resolve().parents[3] / "libexec" / "raptor-audit"
     tree = ast.parse(script.read_text())
     guards = [node for node in ast.walk(tree) if isinstance(node, ast.Try)
@@ -109,19 +105,50 @@ def test_actual_cli_pipeline_failure_guard_marks_failed_and_returns_one(
               and node.body[0].value.func.id == "run_audit_pipeline"]
     assert len(guards) == 2
     guard = sorted(guards, key=lambda node: node.lineno)[entry_index]
+    body = next(node.body for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and guard in node.body)
+    imported = body[body.index(guard) - 1]
+    assert ast.unparse(imported) == "from core.sandbox.errors import SandboxSetupError"
     wrapper = ast.parse("def captured_cli_guard():\n    pass\n")
-    wrapper.body[0].body = [guard, ast.Return(ast.Constant(77))]
+    wrapper.body[0].body = [imported, guard, ast.Return(ast.Constant(77))]
     ast.fix_missing_locations(wrapper)
+    namespace = dict(names)
+    exec(compile(wrapper, str(script), "exec"), namespace)
+    return namespace["captured_cli_guard"]
+
+
+@pytest.mark.parametrize("entry_index", [0, 1])
+def test_actual_cli_pipeline_failure_guard_marks_failed_and_returns_one(
+    factory, capsys, entry_index,
+):
+    """Exercise the existing run/resume guard without CLI/native setup."""
+    opts, _, _, _ = factory
+    (opts.out_dir / RUN_METADATA_FILE).write_text("{}")
     failures = []
-    namespace = {
+    guard = _cli_guard(entry_index, {
         "run_audit_pipeline": lambda unused: pipeline._make_llm_client(opts),
         "opts": opts, "out_dir": opts.out_dir, "sys": sys,
         "sanitise_for_terminal": lambda text, **kwargs: text,
         "_lifecycle_fail": lambda path, reason: failures.append((path, reason)),
-    }
-    exec(compile(wrapper, str(script), "exec"), namespace)
-    assert namespace["captured_cli_guard"]() == 1
+    })
+    assert guard() == 1
     assert len(failures) == 1 and failures[0][0] == opts.out_dir
     assert "unsupported/not_run" in failures[0][1]
     assert "unsupported/not_run" in capsys.readouterr().err
     assert not (opts.out_dir / "audit-report.json").exists()
+
+
+@pytest.mark.parametrize("entry_index", [0, 1])
+def test_actual_cli_guard_ends_a_sandbox_refusal_separately(tmp_path, entry_index):
+    refusal = SandboxSetupError("isolation could not engage")
+
+    def refuse(unused):
+        raise refusal
+
+    ended = []
+    guard = _cli_guard(entry_index, {
+        "run_audit_pipeline": refuse, "opts": None, "out_dir": tmp_path,
+        "_sandbox_refused": lambda path, exc: ended.append((path, exc)) or 3,
+    })
+    assert guard() == 3
+    assert ended == [(tmp_path, refusal)]
