@@ -781,6 +781,29 @@ def test_rlimits_applied(tmp_path):
     assert soft == 10 * 1024 * 1024
 
 
+@pytest.mark.darwin_native
+def test_stack_limit_applies_beside_a_python_with_its_own_stack_size(tmp_path):
+    """Semgrep asks for this limit on every scan.
+
+    A framework Python (python.org, Homebrew) has a fixed stack size, so macOS
+    refuses a stack limit in that process. The forked child of the real launch
+    does not inherit this and must accept the limit, or every scan is refused.
+    """
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    cap = 64 * 1024 * 1024
+    for inherited in (soft, hard):
+        if inherited != resource.RLIM_INFINITY:
+            cap = min(cap, inherited)
+    r = _macos_spawn.run_sandboxed(
+        ["/bin/sh", "-c", "ulimit -Ss; ulimit -Hs"], **spawn_kwargs(
+            output=str(tmp_path), limits={"stack_mb": 64},
+            capture_output=True, text=True, timeout=10))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == [str(cap // 1024)] * 2
+
+
 @pytest.mark.slow  # real kernel log startup/drain can exceed the default budget
 @pytest.mark.darwin_native
 def test_audit_verbose_records_extended_categories(tmp_path):
