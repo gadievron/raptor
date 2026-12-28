@@ -374,22 +374,30 @@ chmod 600 ~/.config/raptor/models.json    # then add your models
 ```
 
 **Coming from LiteLLM.** RAPTOR no longer converts `~/.config/litellm/config.yaml`
-by itself. While that file exists and `models.json` does not, every command that
-needs an LLM stops with "Migration required". It uses no other keys, Ollama or
-Claude Code instead. Do one of these:
+by itself. While that file exists and `models.json` does not, RAPTOR selects no
+model and shows "Migration required". It uses no other keys, Ollama or Claude
+Code instead. Commands that need an LLM stop; those that can work without one,
+such as `sca` and `web`, go on without a model. Do one of these:
 
 - Finish other RAPTOR runs, then run `raptor migrate-config` in your own
   terminal. It writes `models.json` once and never replaces a file. The folder
-  must be closed to other users (mode 700), and links are refused.
+  must be closed to other users (mode 700), and links are refused. It converts
+  only the model list and names what it leaves out, for example an entry with
+  its own endpoint for a provider that RAPTOR always calls directly.
 - Write `models.json` yourself.
 - Delete the old file if you do not need it.
 
 Deleting the old file does not undo an earlier exposure of the keys in it.
 
-While the old file exists, sandboxed programs on Linux see an empty
-`~/.config/litellm` folder, whether or not `models.json` exists. Where the host
-allows no private mounts, or with `--sandbox none`, RAPTOR cannot hide the file.
-It then warns once and sets `legacy_config_exposed` in `sandbox_info`.
+If the old file exists when a sandboxed program starts, that program sees an
+empty `~/.config/litellm` folder on Linux; on macOS reading the folder is denied.
+This does not depend on `models.json`. A file created, or a folder replaced,
+while a program is running is not hidden from that program. Other hard links to
+the file are not hidden.
+
+Where the host allows no private mounts, or with `--sandbox none`, RAPTOR cannot
+hide the file. It then warns once and sets `legacy_config_exposed` in
+`sandbox_info`.
 
 ```json
 {
