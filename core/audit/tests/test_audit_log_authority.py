@@ -393,6 +393,9 @@ _AUTHORITY_READERS = {
         "decides which corrective final-status rows reach the log",
     ("core/audit/orchestrator.py", "_g3_prior_review_rows"):
         "feeds _check_finding_gates G3 (prior rows demote findings)",
+    ("core/audit/resume.py", "moved_run_origin"):
+        "refuses to resume a copy; believes a row about its folder only if the"
+        " row verifies for that folder",
     ("libexec/raptor-audit", "cmd_record"):
         "G5 READ-FIRST / G2 sweep-receipt gates relax on matching rows"
         " (documented unverified degrade only when no MAC key is"
