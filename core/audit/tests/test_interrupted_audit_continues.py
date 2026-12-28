@@ -169,6 +169,13 @@ def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monke
     command = ["run", target, "--out", out, "--max-cost", "5", "--max-workers", "1",
                "--model", "gpt-4.1-mini", "--unit-model-call-limit", "12", "--no-supervisor-bound"]
     stops = (signal.SIGKILL, signal.SIGTERM, signal.SIGINT)
+
+    def ended(code, message, *args):
+        child, log = start("resume", *args)
+        assert child.wait(900) == code and message in " ".join(log.read_text().split()), (
+            log.read_text()[-4000:])
+        return log.read_text()
+
     for number, stop in enumerate(stops, 1):
         seen = len(model.prompts)
         child, log = start(*command)
@@ -188,13 +195,31 @@ def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monke
         model.waiting, model.drop = threading.Event(), threading.Event()
         assert _json(out / ".raptor-run.json")["status"] != "completed", log.read_text()[-4000:]
         command = ["resume", out, "--no-supervisor-bound"]
+        if number == 1:
+            # The held amount alone uses up this limit: refused, and still resumable.
+            before = (out / ".raptor-run.json").read_bytes()
+            ended(1, "error: not resumed", out, "--max-cost", "0.1")
+            moved = out.rename(tmp_path / "moved")
+            ended(1, f"Its signed records belong to {out}.", moved)
+            moved.rename(out)
+            assert (out / ".raptor-run.json").read_bytes() == before
+        elif number == 2:
+            command += ["--max-cost", "6"]  # The operator raises the limit.
     held = len(_calls(out, "admitted")) - len(_calls(out, "reported"))
     assert held >= len(stops)
 
+    # A lower limit, reached because of the held amounts, does not end the run.
     model.hold = False
-    child, log = start(*command)
-    code, text = child.wait(900), log.read_text()
-    assert code == 0 and "Terminated: complete" in text, text[-4000:]
+    ended(1, "Spending limit reached, with $", out, "--max-cost", "0.4", "--no-supervisor-bound")
+    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
+
+    # Altered settings cannot lift the limit or add a database; the run goes on.
+    settings = _json(out / "audit-run-config.json")
+    settings.update(max_cost_usd=1000.0, codeql_db_paths=[str(tmp_path / "planted")])
+    (out / "audit-run-config.json").write_text(json.dumps(settings))
+    text = ended(0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert "Applying $50.00 for this segment" in text
+    assert "CodeQL database paths are not signed for this run folder" in " ".join(text.split())
     assert _json(out / ".raptor-run.json")["status"] == "completed"
     reviewed = {json.loads(line)["function"]: json.loads(line)["verdict"]
                 for line in (out / "review-journal.jsonl").read_text().splitlines()}

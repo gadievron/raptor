@@ -8,6 +8,7 @@ made where its work would begin.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 
@@ -15,6 +16,7 @@ import pytest
 
 from core.audit import codeql_provision, resume
 from core.audit.tests.test_journal_key_before_codeql_build import REPO, _setup
+from core.run import resume_state_provenance as provenance
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
 
@@ -53,6 +55,7 @@ def settings():
             resume.spend_floor_trusted(out)]
 
 def build(target_path, *, out_dir=None, traced_build=None):
+    facts["sealed by the binary"] = mac_key._NORMAL_DENIAL_SEALED
     facts["at build"] = settings()
     facts["key protected"] = (
         mac_key._retained_fd_identity(KEY.stat()) in mac_key._NORMAL_DENIAL_RECORDS)
@@ -104,6 +107,8 @@ if mode == "refused":
     provenance._load_or_create_key = refuse
 
 sys.argv = ["raptor-audit", "run", target, "--out", str(out), "--max-cost", "1"]
+if mode == "forecast":
+    sys.argv.append("--forecast")
 code = attempt(script.main)
 for thread in threads:
     thread.join(120)
@@ -152,7 +157,11 @@ def test_an_audit_that_cannot_be_resumed_does_not_start(tmp_path, mode):
     elif mode == "foreign floor":
         (out / resume.SPEND_FLOOR_FILENAME).write_text(
             '{"spend_usd": 0.0, "spend_usd_provenance": "%s"}' % ("0" * 64))
+        (out / resume.RUN_CONFIG_FILENAME).write_text('{"max_cost_usd": 7.0, "earlier": true}')
     code, facts, stderr = _run(tmp_path, mode, env)
+    if mode == "foreign floor":  # The earlier audit is still there to be resumed.
+        assert (out / resume.RUN_CONFIG_FILENAME).read_text() == '{"max_cost_usd": 7.0, "earlier": true}'
+        assert f"raptor-audit resume {out}" in " ".join(stderr.split())
     assert code == 1 and facts == {}, stderr[-3000:]  # No build and no work.
     assert "error: audit not started, because it could not be resumed" in stderr
     assert "run the audit again" in " ".join(stderr.split())
@@ -174,3 +183,42 @@ def test_failed_later_update_keeps_the_last_valid_settings(tmp_path, monkeypatch
     assert [item.name for item in tmp_path.iterdir()] == [path.name]
     codeql_provision.stamp_run_config_dbs(tmp_path, ["later-db"])
     assert resume.load_run_config(tmp_path)["codeql_db_paths"] == ["later-db"]
+
+
+def test_a_target_with_a_compiled_binary_starts_with_signed_settings(tmp_path):
+    env = _setup(tmp_path)
+    shutil.copy(shutil.which("true"), tmp_path / "target" / "program")
+    code, facts, stderr = _run(tmp_path, "binary", env)
+    assert code == 1 and "reached the first work" in stderr, stderr[-3000:]
+    assert facts["sealed by the binary"] is True  # Its children ran before the settings.
+    assert facts["at build"] == facts["at work"] == [True, 1.0, True, True]
+
+
+def test_a_forecast_does_not_need_the_resume_key(tmp_path):
+    env = _setup(tmp_path)
+    key = tmp_path / "data" / "raptor" / "resume-state-mac.key"
+    key.write_bytes(b"K" * 32)
+    key.chmod(0o644)
+    code, facts, stderr = _run(tmp_path, "forecast", env)
+    assert code == 0 and facts == {} and "could not be resumed" not in stderr, stderr[-3000:]
+
+
+def test_settings_that_do_not_verify_after_writing_stop_the_audit(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    def wrong(config, _out):
+        config[provenance.COST_CAP_PROVENANCE_KEY] = "0" * 64
+    monkeypatch.setattr(provenance, "stamp_cost_cap", wrong)
+    with pytest.raises(RuntimeError, match="does not verify after writing"):
+        resume.prepare_run_for_resume(tmp_path, {"version": 1, "max_cost_usd": 1.0})
+
+
+def test_an_unusable_key_keeps_the_last_signed_floor(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    resume.persist_spend_floor(tmp_path, 0.25)
+    with monkeypatch.context() as patch:
+        patch.setattr(provenance, "_load_or_create_key", lambda: None)
+        resume.persist_spend_floor(tmp_path, 0.5)
+    assert resume.spend_floor_usd(tmp_path) == 0.25 and resume.spend_floor_trusted(tmp_path)
+    resume.persist_spend_floor(tmp_path, 0.75)
+    assert resume.spend_floor_usd(tmp_path) == 0.75 and resume.spend_floor_trusted(tmp_path)

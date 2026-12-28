@@ -399,3 +399,26 @@ def test_damaged_records_are_never_interrupted_calls(setup_run, run_lock, damage
         log.unlink()
     store = _reopen(setup_run)
     assert store.gap and store.interrupted() == [] and not store.every_earlier_call_accounted()
+
+
+@pytest.mark.parametrize("change", ["lowered", "deleted"])
+def test_signed_call_records_replace_a_destroyed_spend_floor(setup_run, change):
+    client = _make(setup_run)
+    client.generate("captured", call_class="review")
+    spent = client.reported_spend_usd
+    floor = setup_run / "spend-floor.json"
+    if change == "lowered":
+        floor.write_text('{"spend_usd": 0.0}')
+    assert spent > 0 and resolve_prior_spend(setup_run) == (
+        pytest.approx(spent), "signed records of the model calls")
+
+
+def test_a_moved_run_names_the_folder_of_its_signed_records(setup_run):
+    from core.audit.resume import moved_run_origin
+    _make(setup_run).generate("captured", call_class="review")
+    assert moved_run_origin(setup_run) is None
+    moved = setup_run.rename(setup_run.parent / "moved")
+    assert moved_run_origin(moved) == setup_run
+    log = moved / ".audit-log.jsonl"
+    log.write_text(log.read_text().replace(str(setup_run), "/elsewhere"))
+    assert moved_run_origin(moved) is None  # An unsigned claim is not repeated.

@@ -1948,6 +1948,14 @@ def _is_binary_audit_target(target: Path) -> bool:
     ) or magic[:2] == b"MZ"
 
 
+def _not_resumable(out_dir: Path, exc: Exception) -> int:
+    """Stop before any work: an audit that cannot be resumed does not start."""
+    print("error: audit not started, because it could not be resumed after an interruption: "
+          f"{sanitise_for_terminal(str(exc) or type(exc).__name__, max_len=700)}", file=sys.stderr)
+    _lifecycle_fail(out_dir, f"resume settings not written: {exc}")
+    return 1
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run the full audit orchestrator with LLM review."""
     import subprocess
@@ -2285,6 +2293,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     from core.inventory import read_checklist as _read_checklist
     checklist_data = _read_checklist(out_dir) or None
 
+    # The binary oracle below launches sandboxed children; the key that signs the
+    # resume settings must be loaded before them. A forecast is never resumed.
+    if not getattr(args, "forecast", False):
+        try:
+            from core.audit.resume import require_resume_key
+            require_resume_key()
+        except Exception as exc:  # noqa: BLE001 — every failure stops the audit
+            return _not_resumable(out_dir, exc)
+
     # --- binary oracle ---
     binary_verdicts = None
     from core.analysis.binary_oracle_cli import apply_to_config as _bo_apply
@@ -2413,10 +2430,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             args, target_path, supervisor_bound_s=supervisor_bound,
         ))
     except Exception as exc:  # noqa: BLE001 — every failure stops the audit
-        print("error: audit not started, because it could not be resumed after an interruption: "
-              f"{sanitise_for_terminal(str(exc) or type(exc).__name__, max_len=700)}", file=sys.stderr)
-        _lifecycle_fail(out_dir, f"resume settings not written: {exc}")
-        return 1
+        return _not_resumable(out_dir, exc)
 
     # CodeQL database provisioning: an explicit --codeql-db wins
     # untouched; otherwise discover cached databases for this exact
@@ -3660,6 +3674,17 @@ def cmd_resume(args: argparse.Namespace) -> int:
     except AuditRunLocked as exc:
         print(f"error: {sanitise_for_terminal(str(exc), max_len=1000)}",
               file=sys.stderr)
+        return 1
+
+    from core.audit.resume import moved_run_origin
+    origin = moved_run_origin(out_dir)
+    if origin is not None:
+        print(
+            "error: this run folder was moved or copied. Its signed records belong to "
+            f"{sanitise_for_terminal(str(origin), max_len=1000)}. Move it back to that path "
+            "and resume it there; nothing was changed here.",
+            file=sys.stderr,
+        )
         return 1
 
     # Refuse native selection before eligibility can reopen contradictory

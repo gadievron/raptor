@@ -498,8 +498,15 @@ def persist_spend_floor(
     # resume budget clamp trusts only a floor whose stamp verifies
     # (see spend_floor_trusted). Stamped over the ROUNDED value so the
     # verify side reproduces it from the JSON round trip.
-    from core.run.resume_state_provenance import stamp_spend_floor
+    from core.run.resume_state_provenance import (
+        SPEND_FLOOR_PROVENANCE_KEY,
+        stamp_spend_floor,
+    )
     stamp_spend_floor(payload, out_dir)
+    if SPEND_FLOOR_PROVENANCE_KEY not in payload and path.is_file():
+        earlier = load_json(path, max_bytes=_RESUME_JSON_MAX_BYTES)
+        if isinstance(earlier, dict) and earlier.get(SPEND_FLOOR_PROVENANCE_KEY):
+            return  # The key became unusable: keep the last signed floor.
     save_json(path, payload)
 
 

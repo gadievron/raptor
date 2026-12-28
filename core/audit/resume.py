@@ -91,14 +91,11 @@ def save_run_config(out_dir: Path, config: dict[str, Any]) -> Path:
     return _save_run_config(out_dir, config, filename=RUN_CONFIG_FILENAME)
 
 
-def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
-    """Sign and write what ``raptor-audit resume`` needs, or raise.
+def require_resume_key() -> None:
+    """Load the key that signs resume settings, or raise with the remedy.
 
-    Called once, before the audit starts any work. The signature covers the
-    cost cap (``None`` included): resume treats it as the whole-run budget and
-    clamps a value that does not verify. The $0 spend floor lets a later resume
-    tell "no spend yet" from "spend evidence destroyed". Both are read back
-    and verified, because the writers persist unsigned when they have no key.
+    To be called before anything launches a sandboxed child: a key that is
+    first needed after a launch is refused.
     """
     from core.run import resume_state_provenance as provenance
 
@@ -112,6 +109,27 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
             f"cannot use the key that signs resume settings, {provenance._key_path()}: "
             f"{reason} (it needs mode 600 in a private folder; if another RAPTOR "
             "process was using it, run the audit again)")
+
+
+def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
+    """Sign and write what ``raptor-audit resume`` needs, or raise.
+
+    Called once, before the audit starts any work. The signature covers the
+    cost cap (``None`` included): resume treats it as the whole-run budget and
+    clamps a value that does not verify. The $0 spend floor lets a later resume
+    tell "no spend yet" from "spend evidence destroyed". Both are read back
+    and verified, because the writers persist unsigned when they have no key.
+    An earlier run's settings are not replaced when its floor is refused.
+    """
+    from core.run import resume_state_provenance as provenance
+
+    require_resume_key()
+    floor = Path(out_dir) / SPEND_FLOOR_FILENAME
+    unsigned = (
+        f"{floor} was not signed for this folder (continue the earlier audit with "
+        f"`raptor-audit resume {out_dir}`, or run the audit again with a new output folder)")
+    if (floor.exists() or floor.is_symlink()) and not spend_floor_trusted(out_dir):
+        raise RuntimeError(unsigned)
     provenance.stamp_cost_cap(config, out_dir)
     provenance.stamp_codeql_dbs(config, out_dir)
     try:
@@ -124,9 +142,7 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
     if not provenance.verify_cost_cap(load_run_config(out_dir) or {}, out_dir):
         raise RuntimeError(f"{path} does not verify after writing (run the audit again)")
     if not spend_floor_trusted(out_dir):
-        raise RuntimeError(
-            f"{Path(out_dir) / SPEND_FLOOR_FILENAME} was not signed for this folder "
-            "(run the audit again with a new output folder)")
+        raise RuntimeError(unsigned)
 
 
 def load_run_config(out_dir: Path) -> dict[str, Any] | None:
@@ -141,6 +157,26 @@ def load_run_config(out_dir: Path) -> dict[str, Any] | None:
         out_dir, filename=RUN_CONFIG_FILENAME,
         max_bytes=_RUN_CONFIG_MAX_BYTES,
     )
+
+
+def moved_run_origin(out_dir: Path) -> Path | None:
+    """The folder this run was made in, if its signed records name another one.
+
+    Every accounting row is signed together with the run folder's path, so a
+    copy cannot continue, or spend, as the original run. ``None`` when a row
+    belongs to *out_dir*, or when no row verifies for the path that it names.
+    """
+    from core.coverage import journal_mac
+
+    from .attempt_reservations import _ACTION
+    from .record import load_audit_log_disclosed
+    here = journal_mac.audit_log_run_binding(out_dir)
+    for row in load_audit_log_disclosed(Path(out_dir))[0]:
+        binding = row.get("run_binding") if isinstance(row, dict) else None
+        if (row.get("action") == _ACTION and isinstance(binding, str)
+                and journal_mac.verify_audit_log_row(row, row.get(journal_mac.TOKEN_KEY), binding)):
+            return None if binding == here else Path(binding)
+    return None
 
 
 # ── Eligibility ──────────────────────────────────────────────────────
@@ -357,7 +393,7 @@ def resolve_prior_spend(out_dir: Path) -> tuple[float, str]:
     source for the operator-facing resume line. The rule (single
     source of truth for both the remaining-budget math and the amount
     the resumed segment books into its OWN rewritten ledger): the MAX
-    of the three surviving evidence sources —
+    of the surviving evidence sources —
 
     * the reconciled ledger (``cost-breakdown.json``
       ``totals.total_spend_usd``);
@@ -368,7 +404,8 @@ def resolve_prior_spend(out_dir: Path) -> tuple[float, str]:
       the best surviving evidence of the chain;
     * the incremental spend floor (``spend-floor.json``) — a
       hard-killed segment (SIGKILL/OOM) never reconciled, but the
-      floor was persisted while it ran.
+      floor was persisted while it ran;
+    * the signed accounting rows of the single model calls.
 
     The resolved figure MUST be what the resumed segment carries
     forward: booking only the prior ledger used to drop every segment
@@ -396,6 +433,11 @@ def resolve_prior_spend(out_dir: Path) -> tuple[float, str]:
         "incremental spend floor — the prior segment died before "
         "its ledger reconciliation",
     ))
+    # Signed per call, so a lowered or deleted floor cannot give the limit back.
+    from .attempt_reservations import AttemptReservations
+    store = AttemptReservations(out_dir, resume=True)
+    if store.gap is None:
+        evidence.append((store.known_spend_usd, "signed records of the model calls"))
     return max_of_evidence(evidence)
 
 
