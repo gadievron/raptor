@@ -34,7 +34,7 @@
     ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_check_launch_contracts.py": "e7a23d0fc7777347f6acef35025e9da8d7135bf3302fdfdaafd8f2fd25ae3621",
     ".github/scripts/tests/test_check_skip_budget.py": "fa539bc8ce2e31a16b4de9ca80e0694c25e92941e46f83750aeaa2c71c382dbc",
-    ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
+    ".github/scripts/tests/test_ci_gate_bootstrap.py": "04e59c41989867b18a26e94f1fcdda1d5c6b64714b32fbb3855ad22b757f065b",
     ".github/scripts/tests/test_ci_publish_scope.py": "d2daadef9009d681644106e0a51c52cde0bb086cc5cb155cd3e6a6753dcb3c7f",
     ".github/scripts/tests/test_update_published_image_docs.py": "d916874b85e95a0c4923b74c542911d88f99d131dd1b2ee41b170efa717030e3",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
@@ -52354,20 +52354,12 @@
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_actual_ci_skip_report_command_uses_real_cli: Execute the shipped CI report Bash against a copied actual check_skip_budget.py in an owned temporary repository, preserving/reporting parent environment and exact no-baseline-write assertions. This is a real first-party detector CLI, not a non-CLI or shared-standalone claim."
     },
     {
-      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
-      "scope": "test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('pipeline_bootstrap_yaml', _SCRIPT.with_name('ci_workflow_yaml.py'))."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
+      "path": ".github/scripts/tests/test_ci_gate_bootstrap.py",
       "scope": "test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure",
       "signature": "7acbf228154730c873941c58217fd2eb841b3fae433e806c7311e55931ae3ef5",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure: Execute the actual workflow bootstrap shell in an owned repository with real copied requirement selector and explicitly inert pip argv/status stub; verify missing-pin and pip-failure propagation. No package-install qualification."
+      "purpose": ".github/scripts/tests/test_ci_gate_bootstrap.py:test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure: Execute the actual workflow bootstrap shell in an owned repository with real copied requirement selector and explicitly inert pip argv/status stub; verify missing-pin and pip-failure propagation. No package-install qualification."
     },
     {
       "path": ".github/tests/test_image_retention.py",
@@ -52378,12 +52370,12 @@
       "purpose": "Execute the shared resolver shell against owned Docker/jq/sleep stand-ins and synthetic recipe files; verify exact content-tag lookup, delayed publication, bounded missing refusal, authentication and other error propagation, digest validation and output secrecy. No real registry/image/build/pull/workflow/native/provider/probe execution or grant."
     },
     {
-      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
+      "path": ".github/scripts/tests/test_ci_gate_bootstrap.py",
       "scope": "test_ci_bootstrap_resolves_both_existing_pins_before_install",
       "signature": "5f3465d601d0c9e05c69c3a53a8d3aae2e3b034719e1f1ad8650f48b0faf9cff",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
+      "purpose": ".github/scripts/tests/test_ci_gate_bootstrap.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
     },
     {
       "path": ".github/tests/test_aggregate_gate_diagnostics.py",
@@ -52914,7 +52906,7 @@
       "purpose": "Guarded __main__ calls the exact local console closure main. It loads the fixed installed detector and reports tracked-source offences; no provider/backend, privilege or standalone isolation authority."
     },
     {
-      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
+      "path": ".github/scripts/tests/test_ci_gate_bootstrap.py",
       "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
       "count": 1,
