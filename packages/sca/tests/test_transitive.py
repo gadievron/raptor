@@ -1179,3 +1179,86 @@ def test_common_ancestor_single_root_input_refused() -> None:
 
     assert _common_ancestor([_P("/")]) is None
     assert _common_ancestor([_P("/srv/app")]) == _P("/srv/app")
+
+
+# ---------------------------------------------------------------------------
+# What the resolver did not cover is named, and counts as incomplete
+# ---------------------------------------------------------------------------
+
+def _expand(monkeypatch, tmp_path, ecosystem, manifest_name, result, names,
+            **dep_fields):
+    from dataclasses import replace
+    host = tmp_path / manifest_name
+    host.touch()
+    resolver = MagicMock()
+    resolver.is_available.return_value = True
+    resolver.dry_run.return_value = result
+    monkeypatch.setattr(
+        "packages.sca.resolvers.get_resolver", lambda *a, **k: resolver)
+    direct = [replace(_direct(ecosystem, name, "1.0.0", host), **dep_fields)
+              for name in names]
+    return expand_missing_transitives([_manifest(ecosystem, host)], direct)
+
+
+def _answer(ecosystem, lockfile, **fields):
+    return ResolverResult(ecosystem=ecosystem, success=True, available=True,
+                          proposed_lockfile=lockfile, **fields)
+
+
+def test_empty_answer_for_declared_packages_is_a_failure(monkeypatch, tmp_path):
+    empty = b'{"lockfileVersion": 3, "packages": {"": {"name": "app"}}}'
+    deps, (status,) = _expand(
+        monkeypatch, tmp_path, "npm", "package.json", _answer("npm", empty),
+        ["express"])
+    assert deps == []
+    assert status.method == "skipped_no_method_succeeded" and status.incomplete
+    assert "npm resolver returned no packages" in status.reason
+
+
+def test_empty_answer_is_fine_when_only_local_code_is_declared(
+    monkeypatch, tmp_path,
+):
+    lock = b'version = 3\n[[package]]\nname = "app"\nversion = "0.1.0"\n'
+    deps, (status,) = _expand(
+        monkeypatch, tmp_path, "Cargo", "Cargo.toml", _answer("Cargo", lock),
+        ["mine"], pin_style=PinStyle.PATH)
+    assert deps == []      # the project's own crate is not a dependency
+    assert status.method == "cascade_resolver" and not status.incomplete
+
+
+def test_declared_package_missing_from_the_answer_is_named(monkeypatch, tmp_path):
+    deps, (status,) = _expand(
+        monkeypatch, tmp_path, "PyPI", "requirements.txt",
+        _answer("PyPI", b"flask==1.0.0\nclick==8.0.0\n"), ["flask", "forgotten"])
+    assert {d.name for d in deps} == {"click"}
+    assert status.method == "cascade_resolver" and status.incomplete
+    assert status.unresolved == ("forgotten",) and "forgotten" in status.reason
+
+
+def test_entries_the_wrapper_left_out_are_named(monkeypatch, tmp_path):
+    lock = b"GEM\n  specs:\n    rack (1.0.0)\n    tilt (2.0.0)\n"
+    deps, (status,) = _expand(
+        monkeypatch, tmp_path, "RubyGems", "Gemfile",
+        _answer("RubyGems", lock, unresolved=("gemspec",)), ["rack"])
+    assert {d.name for d in deps} == {"tilt"}
+    assert status.incomplete and "gemspec" in status.reason
+
+
+def test_lockfile_is_read_in_the_format_the_tool_wrote(monkeypatch, tmp_path):
+    """pnpm's YAML used to go to the package-lock.json parser, which found
+    nothing in it: a success with no packages."""
+    lock = (b"lockfileVersion: '9.0'\npackages:\n  mkdirp@1.0.0:\n"
+            b"    resolution: {integrity: sha512-x}\n  minimist@0.0.8:\n"
+            b"    resolution: {integrity: sha512-x}\n")
+    deps, (status,) = _expand(
+        monkeypatch, tmp_path, "npm", "package.json",
+        _answer("npm", lock, lockfile_name="pnpm-lock.yaml"), ["mkdirp"])
+    assert {(d.name, d.version) for d in deps} == {("minimist", "0.0.8")}
+    assert not status.incomplete
+
+
+def test_refusal_for_a_typosquat_is_incomplete(tmp_path):
+    from packages.sca.transitive import TransitiveStatus
+    status = TransitiveStatus(manifest=tmp_path, ecosystem="npm",
+                              method="skipped_typosquat_refused", reason="x")
+    assert status.incomplete

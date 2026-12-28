@@ -161,6 +161,19 @@ def _strip_env_prefix(cmd: list[str]) -> list[str]:
     return cmd[i:]
 
 
+def _split_settings(fake_run):
+    """Hand a fake the tool's own command, and the fixed options that stand
+    before it (``env NAME=VALUE ...``) as ``settings``."""
+    def run(cmd, **kwargs):
+        tool = _strip_env_prefix(cmd)
+        if tool is not cmd and not cmd[1].startswith("PIP_"):
+            kwargs["settings"] = dict(
+                word.split("=", 1) for word in cmd[1:len(cmd) - len(tool)])
+            cmd = tool
+        return fake_run(cmd, **kwargs)
+    return run
+
+
 def _is_pip_compile(cmd: list[str]) -> bool:
     stripped = _strip_env_prefix(cmd)
     return bool(stripped) and stripped[0] == "pip-compile"
@@ -177,7 +190,7 @@ def _patch_exec(
     modules remain available to unrelated callers.
     """
     monkeypatch.setattr(subprocess, "run", fake_run)
-    monkeypatch.setattr(_resolver_exec_context, "run", fake_run)
+    monkeypatch.setattr(_resolver_exec_context, "run", _split_settings(fake_run))
 
 
 def _patch_run(monkeypatch, plan: list):
@@ -816,7 +829,8 @@ def _capture_sandbox_call(monkeypatch):
         return _FakeProc(returncode=0, stdout="", stderr="")
 
     from packages.sca.resolvers import _proxy_hosts as _ph
-    monkeypatch.setattr(_resolver_exec_context, "run", fake_sandbox_run)
+    monkeypatch.setattr(_resolver_exec_context, "run",
+                        _split_settings(fake_sandbox_run))
     monkeypatch.setattr(_ph, "_calibrated_profile", lambda *a, **k: None)
     return captured
 

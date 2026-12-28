@@ -153,7 +153,7 @@ def _resolution_context(resolver: Resolver) -> bytes | None:
     module = sys.modules.get(type(resolver).__module__)
     module_file: str | None = getattr(module, "__file__", None) if module else None
     code = read_regular_bytes(Path(module_file)) if module_file else None
-    return dumps_canonical({"schema": 2, "raptor_version": RaptorConfig.VERSION, "runtime": sys.version, "platform": platform.system() + "/" + platform.machine(),
+    return dumps_canonical({"schema": 3, "raptor_version": RaptorConfig.VERSION, "runtime": sys.version, "platform": platform.system() + "/" + platform.machine(),
                        "executable": sys.executable, "environment": env, "tools": tools,
                        "resolver": hashlib.sha256(code or b"").hexdigest(),
                        "sdist": getattr(resolver, "allow_sdist_builds", False),
@@ -191,6 +191,8 @@ def _serialise(result: ResolverResult) -> dict[str, Any]:
         "proposed_lockfile_b64": lockfile_b64,
         "error": result.error,
         "raw_output": result.raw_output,
+        "lockfile_name": result.lockfile_name,
+        "unresolved": list(result.unresolved),
     }
 
 
@@ -220,6 +222,11 @@ def _deserialise(data: dict[str, Any]) -> ResolverResult | None:
             return None
     error = data.get("error")
     raw = data.get("raw_output", "")
+    name = data.get("lockfile_name")
+    unresolved = data.get("unresolved") or []
+    if not (isinstance(unresolved, list)
+            and all(isinstance(entry, str) for entry in unresolved)):
+        return None
     return ResolverResult(
         ecosystem=eco,
         success=success,
@@ -227,6 +234,8 @@ def _deserialise(data: dict[str, Any]) -> ResolverResult | None:
         proposed_lockfile=lockfile,
         error=error if isinstance(error, str) else None,
         raw_output=raw if isinstance(raw, str) else "",
+        lockfile_name=name if isinstance(name, str) else None,
+        unresolved=tuple(unresolved),
     )
 
 

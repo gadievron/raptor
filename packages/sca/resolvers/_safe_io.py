@@ -138,8 +138,55 @@ def copy_regular_file(
     return True
 
 
+_SKIP_DIRS = frozenset({"vendor", "node_modules", ".git", "testdata", "target"})
+_MAX_FILES = 10_000
+
+
+def find_manifests(project_dir: Path, name: str) -> tuple[str, ...]:
+    """Relative paths of the regular files called ``name`` below
+    ``project_dir``, sorted, at most ``_MAX_FILES``.
+
+    Walks with ``os.walk(..., followlinks=False)`` — NOT ``rglob``:
+    before Python 3.13 ``Path.rglob`` recurses THROUGH directory
+    symlinks, so a hostile ``dir -> /`` link walked the whole host
+    filesystem and a symlink cycle recursed unboundedly. Pruning in
+    place keeps ``_SKIP_DIRS`` out of the traversal itself.
+    """
+    found: list[str] = []
+    root = project_dir.resolve()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        if name not in filenames:
+            continue
+        path = os.path.join(dirpath, name)
+        # Keeps symlink farms from logging one refusal per entry; the
+        # copy re-checks under O_NOFOLLOW.
+        if os.path.islink(path):
+            continue
+        found.append(os.path.relpath(path, root))
+        if len(found) >= _MAX_FILES:
+            logger.warning(
+                "sca.resolvers: more than %d %s files below %s; the rest "
+                "are not passed to the package manager",
+                _MAX_FILES, name, project_dir)
+            break
+    return tuple(found)
+
+
+def copy_manifests(project_dir: Path, dest: Path, name: str) -> None:
+    """Copy every file :func:`find_manifests` returns to the same place
+    below ``dest``."""
+    root = project_dir.resolve()
+    for rel in find_manifests(project_dir, name):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy_regular_file(root / rel, target)
+
+
 __all__ = [
+    "copy_manifests",
     "copy_regular_file",
+    "find_manifests",
     "read_regular_bytes",
     "read_regular_text",
 ]

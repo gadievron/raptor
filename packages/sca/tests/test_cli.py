@@ -153,6 +153,30 @@ def test_transitive_skip_line_escapes_resolver_stderr_bytes() -> None:
     assert "pip failed" in line
 
 
+def test_transitive_line_names_every_ecosystem_with_a_gap() -> None:
+    from types import SimpleNamespace
+
+    from packages.sca.transitive import TransitiveStatus
+
+    def row(ecosystem, method, reason=None, **fields):
+        return TransitiveStatus(manifest=Path("x"), ecosystem=ecosystem,
+                                method=method, reason=reason, **fields)
+
+    failed = [row(eco, "skipped_no_method_succeeded", f"{eco} failed")
+              for eco in ("Cargo", "Go", "npm")]
+    nothing = cli._format_transitive_line(SimpleNamespace(
+        transitive_statuses=failed, transitive_added=0))
+    assert all(eco in nothing for eco in ("Cargo", "Go", "npm"))
+
+    some = cli._format_transitive_line(SimpleNamespace(
+        transitive_statuses=[
+            *failed, row("RubyGems", "skipped_typosquat_refused", "squat"),
+            row("PyPI", "cascade_resolver", "gap", unresolved=("x",))],
+        transitive_added=3))
+    assert "not resolved: Cargo, Go, RubyGems, npm" in some
+    assert "incomplete: PyPI" in some
+
+
 # ---------------------------------------------------------------------------
 # fix positional translation — value-flag set derived from update.py
 # ---------------------------------------------------------------------------

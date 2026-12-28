@@ -86,6 +86,13 @@ class ResolverResult:
     proposed_lockfile: bytes | None = None
     error: str | None = None
     raw_output: str = ""
+    # File name that says which format ``proposed_lockfile`` has, when the
+    # tool writes another one than the ecosystem's usual lockfile (npm is
+    # served by three tools, PyPI by two).
+    lockfile_name: str | None = None
+    # Declared entries the wrapper could not pass to the tool. The result
+    # is good for the others but does not cover the whole manifest.
+    unresolved: tuple[str, ...] = ()
 
 
 class Resolver(Protocol):
@@ -240,6 +247,7 @@ def _run(
     cwd: Path,
     timeout: int,
     proxy_hosts: Sequence[str],
+    settings: dict[str, str] | None = None,
     env: dict | None = None,
     block_network: bool = False,
     output: Path | None = None,
@@ -278,6 +286,10 @@ def _run(
         read ~/.ssh / ~/.aws / ~/.config/raptor; the tool's own
         caches are written to the tempdir-located fake $HOME.
 
+    *settings* are fixed, public options for the tool. They stand in the
+    command, through ``env(1)``: beside a live key the sandbox passes only
+    the names on RAPTOR's list, and drops others from ``env=`` silently.
+
     Never raises on non-zero exit — the caller decides what's a
     failure. Does propagate :class:`subprocess.TimeoutExpired` from
     the sandbox when ``timeout`` elapses; each per-resolver
@@ -286,6 +298,8 @@ def _run(
     """
     from contextlib import nullcontext
 
+    if settings:
+        cmd = ["env", *(f"{k}={v}" for k, v in settings.items()), *cmd]
     from core.run.scratch import scratch_dir
     from core.sandbox.context import run_untrusted, run_untrusted_networked
 

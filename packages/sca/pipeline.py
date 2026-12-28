@@ -878,7 +878,7 @@ def _run_sca(
         })
     from .scan_observability import query_accounting
     query_coverage = query_accounting(canonical, osv_client, osv_results)
-    incomplete_transitives = [status for status in transitive_statuses if status.method in {"skipped_no_method_succeeded", "metadata_walk"}]
+    incomplete_transitives = [status for status in transitive_statuses if status.incomplete]
     if incomplete_transitives:
         scan_health.append({"kind": "transitive_coverage_incomplete", "detail":
                             "Native dependency coverage is unavailable or approximate: " + "; ".join(

@@ -528,17 +528,16 @@ def _format_transitive_line(result) -> str | None:
         n_eco = len({s.ecosystem for s in statuses
                      if s.method in ("cascade_resolver", "metadata_walk")})
         missing = sorted({s.ecosystem for s in statuses
-                          if s.method == "skipped_no_method_succeeded"})
+                          if s.incomplete and s.method.startswith("skipped_")})
+        gaps = sorted({s.ecosystem for s in statuses if s.incomplete} - set(missing))
         return (f"raptor-sca: transitive        +{result.transitive_added} dep(s) "
                 f"across {n_eco} ecosystem(s)"
-                + (f"; not resolved: {', '.join(missing)}" if missing else ""))
+                + (f"; not resolved: {', '.join(missing)}" if missing else "")
+                + (f"; incomplete: {', '.join(gaps)}" if gaps else ""))
     # Nothing was added — surface the most-informative skip reason so
     # operators see why coverage is incomplete. Prefer "toolchain
     # missing" over generic skip messages.
-    interesting = [
-        s for s in statuses
-        if s.method == "skipped_no_method_succeeded"
-    ]
+    interesting = [s for s in statuses if s.incomplete]
     if not interesting:
         return None
     by_reason: dict = {}
@@ -546,7 +545,8 @@ def _format_transitive_line(result) -> str | None:
         by_reason.setdefault(s.reason or "unknown", []).append(s.ecosystem)
     # Pick the reason hit by the most ecosystems for the headline.
     top_reason, top_ecos = max(by_reason.items(), key=lambda kv: len(kv[1]))
-    eco_list = ", ".join(sorted(set(top_ecos))[:4])
+    eco_list = ", ".join(sorted(set(top_ecos)))
+    others = sorted({s.ecosystem for s in interesting} - set(top_ecos))
     # Resolver error messages can carry embedded newlines (pip's
     # "externally-managed-environment" output is a multi-line block).
     # Collapse whitespace so the summary stays one line. Truncate
@@ -558,7 +558,8 @@ def _format_transitive_line(result) -> str | None:
     # collapses whitespace but passes ESC/C1 through).
     collapsed = _sft(" ".join(top_reason.split()), max_len=200)
     return (f"raptor-sca: transitive        skipped — {collapsed} "
-            f"({eco_list})")
+            f"({eco_list})"
+            + (f"; not resolved: {', '.join(others)}" if others else ""))
 
 
 if __name__ == "__main__":               # pragma: no cover — entrypoint

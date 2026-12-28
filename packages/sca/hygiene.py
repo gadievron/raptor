@@ -212,6 +212,8 @@ def check_lockfile_drift(
     out: list[HygieneFinding] = []
     by_key: dict[tuple[str, Path, str], dict[str, Dependency]] = defaultdict(dict)
     for d in deps:
+        if d.source_kind == "cascade_resolver":
+            continue      # our own resolution; the project has no lockfile
         # Group by (ecosystem, parent dir of declared file, name) so we
         # only compare manifests + lockfiles in the same workspace.
         ws_key = (d.ecosystem, d.declared_in.parent, d.name)

@@ -119,6 +119,18 @@ def test_lockfile_drift_when_exact_pin_disagrees_with_lockfile(
     assert "4.17.20" in drift[0].detail
 
 
+def test_resolved_transitive_is_no_lockfile_drift(tmp_path: Path) -> None:
+    """npm may nest a second version of a pinned package. Without a lockfile
+    in the project nothing can have drifted."""
+    pkg = tmp_path / "package.json"
+    nested = _dep("minimist", version="0.0.8", path=pkg, is_lockfile=True)
+    nested.source_kind = "cascade_resolver"
+    findings = evaluate([], [
+        _dep("minimist", version="1.2.0", path=pkg, pin_style=PinStyle.EXACT),
+        nested])
+    assert all(f.kind != "lockfile_drift" for f in findings)
+
+
 def test_lockfile_drift_silenced_when_versions_match(tmp_path: Path) -> None:
     pkg = tmp_path / "package.json"
     lock = tmp_path / "package-lock.json"

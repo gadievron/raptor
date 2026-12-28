@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-from .models import Dependency, Manifest
+from .models import Dependency, Manifest, PinStyle
 from .naming import parent_join_key as _parent_join_key
 from .parsers._safe_read import read_bounded
 from typing import TYPE_CHECKING
@@ -72,6 +72,19 @@ class TransitiveStatus:
     reason: str | None
     deps_added: int = 0
     failures: int = 0
+    # Declared packages the resolver's answer does not mention: what they
+    # pull in is unknown, so the result does not cover the manifest.
+    unresolved: tuple[str, ...] = ()
+
+    @property
+    def incomplete(self) -> bool:
+        """Indirect packages of this manifest may be missing."""
+        return bool(self.unresolved) or self.method in _INCOMPLETE_METHODS
+
+
+_INCOMPLETE_METHODS = frozenset({
+    "skipped_no_method_succeeded", "skipped_typosquat_refused", "metadata_walk",
+})
 
 
 # ``-r`` / ``-c`` include directives in requirements-style files. Kept
@@ -234,6 +247,21 @@ def _collapse_cargo_workspaces(
         if not collapsed:
             out[(eco, project_dir)] = eco_manifests
     return out
+
+
+def _declared_registry_packages(
+    direct_deps: Sequence[Dependency], ecosystem: str, manifests: Sequence[Manifest],
+) -> dict[str, str]:
+    """``{join key: name}`` of the packages these manifests ask a registry
+    for, without the ones a package manager may leave out by design."""
+    paths = {m.path for m in manifests}
+    return {
+        _parent_map_key(ecosystem, d.name): d.name for d in direct_deps
+        if d.ecosystem == ecosystem and d.declared_in in paths and d.direct
+        and not d.commented_out and d.source_kind == "manifest"
+        and d.scope not in ("peer", "optional")
+        and d.pin_style not in (PinStyle.GIT, PinStyle.PATH)
+    }
 
 
 def expand_missing_transitives(
@@ -404,15 +432,35 @@ def expand_missing_transitives(
         reason: str | None = None
         failures = 0
         cascade_reason: str | None = None
+        unresolved: tuple[str, ...] = ()
 
         if enable_resolver:
             cascade_deps, cascade_reason = cascade_results.get(
                 (eco, project_dir), (None, None),
             )
             if cascade_deps is not None:
+                declared = _declared_registry_packages(
+                    direct_deps, eco, eco_manifests)
+                resolved = {_parent_map_key(eco, d.name) for d in cascade_deps}
+                unresolved = tuple(sorted({
+                    *(name for key, name in declared.items()
+                      if key not in resolved),
+                    *([cascade_reason] if cascade_reason else ())}))
+                if declared and not cascade_deps:
+                    # Exit status 0 with an empty answer is no answer.
+                    cascade_deps = None
+                    cascade_reason = (
+                        f"{eco} resolver returned no packages although the "
+                        f"manifest declares {len(declared)}")
+            if cascade_deps is not None:
                 added = cascade_deps
                 method = "cascade_resolver"
-                reason = None
+                reason = (
+                    f"declared but not in the resolver's result: "
+                    f"{', '.join(unresolved[:10])}"
+                    + (f" and {len(unresolved) - 10} more"
+                       if len(unresolved) > 10 else "")
+                ) if unresolved else None
 
         # Registry-metadata walk — opt-in fallback, approximate.
         # Use ``added is None`` (sentinel) to distinguish "cascade
@@ -459,6 +507,7 @@ def expand_missing_transitives(
             manifest=eco_manifests[0].path, ecosystem=eco,
             method=method, reason=reason,
             deps_added=len(deduped), failures=failures,
+            unresolved=unresolved,
         ))
 
     return new_transitives, statuses
@@ -583,7 +632,8 @@ def _run_resolver_group(
     cache: JsonCache | None,
 ) -> list[tuple[Path, Path, list[Dependency] | None, str | None]]:
     """Run one resolver over the work items that matched it and parse
-    the resulting lockfile bytes."""
+    the resulting lockfile bytes. A reason next to a dependency list names
+    what the resolver could not cover."""
     from .resolvers._cache import cached_dry_run_batch
 
     out: list[tuple[Path, Path, list[Dependency] | None, str | None]] = []
@@ -632,6 +682,7 @@ def _run_resolver_group(
             continue
         deps = _parse_lockfile_bytes(
             ecosystem, result.proposed_lockfile, parser, host,
+            result.lockfile_name,
         )
         if deps is None:
             out.append((
@@ -640,6 +691,10 @@ def _run_resolver_group(
                 f"(unexpected format from resolver)"),
             ))
             continue
+        # The project's own crates (no source) and packages (Yarn Berry's
+        # fixed version for them) are listed too, but are no dependencies.
+        deps = [d for d in deps if d.version != "0.0.0-use.local"
+                and not (ecosystem == "Cargo" and d.pin_style is PinStyle.PATH)]
         # PyPI cascade outputs (pip-compile) carry ``# via <parent>``
         # annotations after each transitive; extract that map before
         # parsing strips comments so we can record parent linkage in
@@ -674,7 +729,7 @@ def _run_resolver_group(
             )
             for d in deps
         ]
-        out.append((pd, host, tagged, None))
+        out.append((pd, host, tagged, "; ".join(result.unresolved) or None))
     return out
 
 
@@ -986,10 +1041,21 @@ def _parse_lockfile_bytes(
     ecosystem: str, blob: bytes,
     parser: Callable[[Path], list[Dependency]],
     _host_manifest_path: Path,
+    lockfile_name: str | None = None,
 ) -> list[Dependency] | None:
     """Most lockfile parsers take a ``Path``. Write the bytes to a
-    temp file matching the parser's expected name, parse, return."""
+    temp file matching the parser's expected name, parse, return.
+
+    ``lockfile_name`` is set when the tool that ran writes another format
+    than the ecosystem's default; its registered parser is used then."""
     expected_name = _CASCADE_LOCKFILE_NAMES[ecosystem]
+    if lockfile_name is not None and lockfile_name != expected_name:
+        from .parsers import _resolve
+        expected_name = lockfile_name
+        found = _resolve(Path(lockfile_name))
+        if found is None:
+            return None
+        parser = found
     try:
         with scratch_dir("raptor-sca-cascade-") as workspace:
             tmp = workspace / expected_name
