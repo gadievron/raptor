@@ -16,7 +16,7 @@ def _load(name):
     return yaml.safe_load((_WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("tier", ["engine", "source_intel", "llm_analysis", "fuzzing"])
+@pytest.mark.parametrize("tier", ["engine", "source_intel", "llm_analysis", "fuzzing", "codeql"])
 def test_sandboxed_tier_never_selects_the_container(tier):
     callers = [job["with"] for job in _load("tests.yml")["jobs"].values()
                if job.get("uses") == "./.github/workflows/_tier.yml"

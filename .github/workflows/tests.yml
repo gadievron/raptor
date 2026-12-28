@@ -3353,7 +3353,9 @@ jobs:
       tier: codeql
       test_path: ${{ needs.changes.outputs.codeql_files }}
       timeout_minutes: 25
-      use_container: ${{ needs.changes.outputs.pkg_access == 'true' }}
+      # Live-credential launches need a working namespace sandbox, which the
+      # deps container cannot provide; the host-runner setup can.
+      use_container: false
 
   python-unit-tests-llm-analysis:
     needs: [changes]
