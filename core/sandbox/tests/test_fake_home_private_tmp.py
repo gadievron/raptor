@@ -282,6 +282,7 @@ class TestMountLanePrivateHome:
         # trace of the identity-surface degradation.
         assert r.sandbox_info.get("fake_home") == "degraded-attributable"
 
+    @pytest.mark.credential_free_process
     def test_skip_mount_lane_keeps_output_home(self, tmp_path: Path) -> None:
         """No private /tmp exists without the mount namespace — a
         host-shared /tmp/.home would be attacker-plantable, so the
