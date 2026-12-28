@@ -2,8 +2,7 @@
 
 import textwrap
 
-import pytest
-
+# ruff: noqa: F811  (the imported fixture is also a parameter name)
 from core.security.tests.test_launches_from_threads import _fresh, config, pytestmark  # noqa: F401
 
 _HOLD = '''
