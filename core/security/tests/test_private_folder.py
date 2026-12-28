@@ -113,10 +113,15 @@ def test_new_folder_of_another_user_is_refused(tmp_path, monkeypatch):
 
 
 def test_mode_that_does_not_hold_is_refused(tmp_path, monkeypatch):
-    tmp_path.chmod(0o2755)
     monkeypatch.setattr(private_folder.os, "fchmod", lambda *_args: None)
-    with pytest.raises(PermissionError, match="cannot be made private"):
-        ensure_private_folder(tmp_path / "raptor")
+    # The new folder starts with another mode on every system; only Linux
+    # would inherit a set-group-ID bit from the parent.
+    before = os.umask(0o100)
+    try:
+        with pytest.raises(PermissionError, match="cannot be made private"):
+            ensure_private_folder(tmp_path / "raptor")
+    finally:
+        os.umask(before)
 
 
 def test_parallel_creation(tmp_path):
