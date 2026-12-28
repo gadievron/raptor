@@ -121,7 +121,7 @@ def test_an_audit_that_this_version_cannot_check_has_a_way_on(audit, tmp_path, m
     asked = _interrupted(audit)
     log = out / ".audit-log.jsonl"
     complete = log.read_text()
-    assert complete.count('"audit_raptor_version"') == 1
+    assert [row["workers"] for row in _versions(out)] == [1]  # As in _start_command.
 
     def rows():
         return {path: path.read_bytes() for path in out.iterdir()

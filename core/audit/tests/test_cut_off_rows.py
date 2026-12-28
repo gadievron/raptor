@@ -32,6 +32,14 @@ def test_a_row_without_its_line_end_is_moved(tmp_path, name, tail):
     assert (tmp_path / f"{name}.cut-off").read_bytes() == tail + b"\nsecond\n"
 
 
+def test_a_long_review_row_is_moved_too(tmp_path):
+    path, tail = tmp_path / "review-journal.jsonl", b'{"body":"' + b"x" * (3 * 1024 * 1024)
+    path.write_bytes(b'{"n":1}\n' + tail)
+    assert set_aside_cut_off_rows(tmp_path) == [path.name]
+    assert path.read_bytes() == b'{"n":1}\n'
+    assert (tmp_path / f"{path.name}.cut-off").read_bytes() == tail + b"\n"
+
+
 def test_damage_before_the_end_stays_for_the_strict_readers(tmp_path):
     contents = {
         LOG: b'{"n":1}\n{"n"\n{"n":3}\n', DELTA.format(1): b'{"n":1}\n{"n', DELTA.format(2): b'{"n":3}\n'}
