@@ -21,6 +21,19 @@ for _module in ("ci_test_timings", "junit_durations", "test_scope"):
     assert Path(_module_file).resolve() == SCRIPTS / f"{_module}.py"
 
 
+
+with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+    import test_scope as scope
+assert Path(scope.__file__).resolve() == SCRIPTS / 'test_scope.py'
+
+_RESERVED_FILENAMES = [
+    'core/tests/test_owned[case].py',
+    'core/tests/[owned]/test_case.py',
+    'core/tests/test_base.py::test_other.py',
+    'core/tests/dir::case/test_other.py',
+]
+
+
 @pytest.fixture
 def selected(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -306,4 +319,205 @@ def test_real_duration_step_fetches_only_for_multiple_batches(tmp_path, selectio
     else:
         assert not calls.exists()
         assert not output.exists()
+
+
+
+@pytest.mark.parametrize('separator', [' ', '\n'])
+def test_original_scope_cli_refuses_ambiguous_full_dispatch(tmp_path, separator):
+    target = tmp_path / 'core/tests' / f'test_{separator}owned.py'
+    target.parent.mkdir(parents=True)
+    target.write_text('def test_owned(): pass\n')
+    output = tmp_path / 'outputs'
+    env = dict(os.environ, GITHUB_OUTPUT=str(output), PYTHONDONTWRITEBYTECODE='1')
+    process = subprocess.run([sys.executable, '-B', str(SCRIPTS / 'test_scope.py'),
+                              '--repo', str(tmp_path)],
+                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
+    assert process.returncode == 2, process.stdout + process.stderr
+    assert 'whitespace' in process.stderr
+    assert not output.exists() or 'python=' not in output.read_text()
+
+
+
+@pytest.fixture(scope='module')
+def filename_preflight():
+    import importlib.util
+
+    script = SCRIPTS / 'preflight_scope.py'
+    spec = importlib.util.spec_from_file_location('filename_preflight', script)
+    module = importlib.util.module_from_spec(spec)
+    borrowed = sys.path
+    contents = list(sys.path)
+    spec.loader.exec_module(module)
+    assert Path(module.__file__).resolve() == script
+    assert sys.path is borrowed and sys.path == contents
+    return module
+
+
+
+@pytest.mark.parametrize('name', _RESERVED_FILENAMES[:2])
+def test_preflight_refuses_reserved_physical_filenames(filename_preflight, tmp_path, name):
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('# Inert source; never imported.\n')
+    with pytest.raises(ValueError, match='pytest selection'):
+        filename_preflight.changed_test_files([name], tmp_path)
+
+
+
+@pytest.mark.parametrize('name', _RESERVED_FILENAMES[:2])
+def test_preflight_reports_selection_refusal_before_outputs_or_run(filename_preflight, tmp_path, monkeypatch, capsys, name):
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('# Inert source; never imported.\n')
+    output = tmp_path / 'output'
+    output.write_text('previous=value\n')
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr(filename_preflight, 'changed_paths', lambda *_: [name])
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda *args: calls.append(args) or 0)
+    assert filename_preflight.main(['--base', 'a' * 40, '--repo', str(tmp_path), '--run']) == 2
+    assert calls == []
+    assert output.read_text() == 'previous=value\n'
+    assert 'pytest selection' in capsys.readouterr().err
+
+
+
+@pytest.mark.parametrize('name', ['core/tests/test_λ.py', 'core/tests/test_closing].py'])
+def test_valid_filename_punctuation_and_unicode_still_round_trip(filename_preflight, tmp_path, monkeypatch, name):
+    monkeypatch.delenv('RAPTOR_TEST_DURATIONS', raising=False)
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('# Inert source.\n')
+    assert filename_preflight.changed_test_files([name], tmp_path) == [name]
+    assert scope.batch_matrix([Path(name)])[0]['files'] == name
+
+
+
+def test_preflight_keeps_its_direct_whitespace_filename_support(filename_preflight, tmp_path):
+    name = 'core/tests/test_with spaces.py'
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_text('# Inert source.\n')
+    assert filename_preflight.changed_test_files([name], tmp_path) == [name]
+
+
+
+def test_preflight_direct_api_preserves_intentional_node_selectors(filename_preflight, tmp_path):
+    from types import ModuleType
+    from core.testing.module_registry import mock_module_registry
+
+    fake = ModuleType('pytest')
+    calls = []
+    fake.main = lambda args: calls.append(args) or 0
+    selector = 'test_base.py::test_example[owned]'
+    with mock_module_registry({'pytest': fake}):
+        assert filename_preflight.run_tests([selector], tmp_path) == 0
+    assert calls == [[selector]]
+
+
+
+@pytest.mark.parametrize('mode', ['base', 'line-list'])
+@pytest.mark.parametrize('name', ['@owned_test.py', '--owned_test.py'])
+def test_preflight_formats_only_generated_file_arguments(filename_preflight, tmp_path, monkeypatch, mode, name):
+    (tmp_path / name).write_text('# Inert source; never imported.\n')
+    assert filename_preflight.changed_test_files([name], tmp_path) == [name]
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda args, repo: calls.append(args) or 0)
+    args = ['--repo', str(tmp_path), '--run']
+    if mode == 'base':
+        monkeypatch.setattr(filename_preflight, 'changed_paths', lambda *_: [name])
+        args += ['--base', 'a' * 40]
+    else:
+        changed = tmp_path / 'changed'
+        changed.write_text(name + '\n')
+        args += ['--changed-files', str(changed)]
+    assert filename_preflight.main(args) == 0
+    assert calls == [['./' + name]]
+    fields = dict(line.split('=', 1) for line in output.read_text().splitlines())
+    assert fields['run'] == 'true'
+    if mode == 'line-list':
+        assert fields['test_files'] == './' + name
+    else:
+        assert 'test_files' not in fields
+
+
+
+def test_legacy_space_list_refuses_whitespace_before_publish_or_run(filename_preflight, tmp_path, monkeypatch):
+    name = 'core/tests/test_with spaces.py'
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_text('# Inert source.\n')
+    changed = tmp_path / 'changed'
+    changed.write_text(name + '\n')
+    output = tmp_path / 'output'
+    output.write_text('previous=value\n')
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda *args: calls.append(args) or 0)
+    assert filename_preflight.main(['--repo', str(tmp_path), '--changed-files', str(changed), '--run']) == 2
+    assert calls == []
+    assert output.read_text() == 'previous=value\n'
+
+
+
+def test_modern_direct_preflight_keeps_whitespace_arguments(filename_preflight, tmp_path, monkeypatch):
+    name = 'core/tests/test_with spaces.py'
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_text('# Inert source.\n')
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr(filename_preflight, 'changed_paths', lambda *_: [name])
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda args, repo: calls.append(args) or 0)
+    assert filename_preflight.main(['--repo', str(tmp_path), '--base', 'a' * 40, '--run']) == 0
+    assert calls == [[name]]
+    assert output.read_text() == 'run=true\n'
+
+
+
+@pytest.mark.parametrize("script", ["test_scope", "test_impact"])
+@pytest.mark.parametrize("failure_kind", ["none", "ordinary", "protected"])
+def test_scoper_import_restores_callers_path(tmp_path, script, failure_kind):
+    import builtins
+    import importlib.util
+
+    borrowed = [str(tmp_path / "owned-first"), *sys.path]
+    contents = list(borrowed)
+    spec = importlib.util.spec_from_file_location("owned_" + script + "_path", SCRIPTS / (script + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    original_import = builtins.__import__
+    failure = (ImportError("owned helper import refusal") if failure_kind == "ordinary"
+               else KeyboardInterrupt("owned helper import stop") if failure_kind == "protected" else None)
+    seen = []
+
+    def importing(name, *args, **kwargs):
+        if name == "codeql_scope":
+            seen.append(sys.path[0])
+            if failure is not None:
+                raise failure
+        return original_import(name, *args, **kwargs)
+
+    with patch.object(sys, "path", borrowed), patch.object(builtins, "__import__", importing):
+        if failure is None:
+            spec.loader.exec_module(module)
+            assert Path(module.build_graph.__code__.co_filename).resolve() == SCRIPTS / "codeql_scope.py"
+        else:
+            with pytest.raises(type(failure)) as caught:
+                spec.loader.exec_module(module)
+            assert caught.value is failure
+        assert seen == [str(SCRIPTS)]
+        assert sys.path is borrowed
+        assert sys.path == contents
+
+
+
+@pytest.mark.parametrize("script", ["test_scope", "test_impact"])
+def test_scoper_cli_help_keeps_cold_start_imports_working(tmp_path, script):
+    result = subprocess.run([sys.executable, "-B", str(SCRIPTS / (script + ".py")), "--help"],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "usage:" in result.stdout.lower()
 
