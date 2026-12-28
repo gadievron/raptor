@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.build.build_detector import BuildSystem
+from core.testing.bound_settings import split_settings
 from packages.codeql.database_manager import DatabaseManager
 
 from core.testing.module_bindings import patch_module_attribute
@@ -340,6 +341,7 @@ class TestBuildEnvFilter:
         def fake_run(cmd, **kwargs):
             if "database" in cmd and "create" in cmd:
                 captured["env"] = dict(kwargs.get("env") or {})
+                captured["bound"], captured["command"] = split_settings(cmd)
             r = MagicMock()
             r.returncode = 0
             r.stdout = "2.16.0\n"
@@ -350,9 +352,14 @@ class TestBuildEnvFilter:
         constants = dict(declared_env_constants())
         bs = BuildSystem(type="maven", command="mvn compile",
                          working_dir=tmp_path,
-                         env_vars={"MAVEN_OPTS": constants["MAVEN_OPTS"]},
+                         env_vars={"MAVEN_OPTS": constants["MAVEN_OPTS"],
+                                   "LD_PRELOAD": "/tmp/evil.so"},
+                         env_detect=["JAVA_HOME"],
                          confidence=1.0, detected_files=[])
+        java = tmp_path / "jdk"
+        java.mkdir()
         with patch('core.sandbox.run', side_effect=fake_run), \
+             patch.dict('core.build.toolchain.DETECTORS', JAVA_HOME=lambda: str(java)), \
              patch.object(db_manager, '_count_database_files',
                           return_value=0), \
              patch.object(db_manager, 'save_metadata'), \
@@ -365,6 +372,11 @@ class TestBuildEnvFilter:
             db_manager.create_database(tmp_path, "java", bs,
                                        traced_build=True)
         assert captured["env"].get("MAVEN_OPTS") == constants["MAVEN_OPTS"]
+        # Beside a models config the sandbox drops these names from env=.
+        # The admitted ones, and no refused one, stand in the command too.
+        assert captured["bound"] == {
+            "MAVEN_OPTS": constants["MAVEN_OPTS"], "JAVA_HOME": str(java)}
+        assert "create" in captured["command"]
 
 
 class TestFilterBuildEnvVars:

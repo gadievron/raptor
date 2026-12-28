@@ -36,6 +36,7 @@ from core.atomic_fs import rmtree_hardened
 from core.build.build_detector import BuildSystem
 from core.config import RaptorConfig
 from core.sandbox.preexec import cpu_limits_for_wall_time
+from core.sandbox.settings import bind_settings
 from core.run.scratch import write_temp_text
 from core.git import get_safe_git_env
 from packages.codeql.temp_env import temporary_command
@@ -2094,8 +2095,12 @@ class DatabaseManager:
         for _ident in ("USER", "LOGNAME", "HOSTNAME", "PWD", "OLDPWD"):
             env.pop(_ident, None)
         env["USER"] = env["LOGNAME"] = "sandbox"
+        # Only these admitted names are bound to the command line below.
+        build_settings: list[str] = []
         if build_system and build_system.env_vars:
-            env.update(_filter_build_env_vars(build_system.env_vars))
+            admitted = _filter_build_env_vars(build_system.env_vars)
+            env.update(admitted)
+            build_settings.extend(admitted)
         # Auto-detect toolchain-home env vars (JAVA_HOME, GOROOT, etc.)
         # per build system's env_detect list. Per-subprocess scope —
         # these land only in this build invocation, not in other sandbox
@@ -2103,6 +2108,7 @@ class DatabaseManager:
         if build_system and build_system.env_detect:
             from core.build.toolchain import apply_toolchain_env
             apply_toolchain_env(env, build_system.env_detect)
+            build_settings.extend(build_system.env_detect)
 
         # Add build command if provided.
         # CodeQL splits --command on whitespace without shell interpretation,
@@ -2298,7 +2304,7 @@ class DatabaseManager:
                     repo_path)
             try:
                 result = sandbox_run(
-                    temporary_command(cmd),  # type: ignore[arg-type]
+                    bind_settings(temporary_command(cmd), env, build_settings, follow_links=True),  # type: ignore[arg-type]
                     block_network=True,
                     cwd=working_dir,
                     env=env,
