@@ -67,6 +67,7 @@ def test_live_epoch_refuses_before_witness_creator(witness_root, monkeypatch):
     assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
 
 
+@pytest.mark.fresh_process  # Leaves failed key state behind.
 def test_actual_registration_fault_refuses_before_witness_creator(witness_root, monkeypatch):
     mac_key._normal_register_consumed_key(provenance._key_path(), -1)
     assert mac_key._NORMAL_DENIAL_FAILURE is True
