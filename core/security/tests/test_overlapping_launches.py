@@ -557,3 +557,37 @@ def test_a_config_that_appears_while_a_child_runs(tmp_path, granted):
     assert early == (["LATEran"] if granted else ["ran"])
     # Refused at once, or run only after the earlier child has ended.
     assert "LATE" not in "".join(late) and (late == ["refused"] or not beside_early), late
+
+
+def test_a_launch_that_ends_while_a_row_is_checked_changes_nothing(tmp_path, config):
+    # The first, unlocked look of the custody must not read the live records:
+    # another thread changes them, and a genuine row then counted as tampered.
+    seen = _case('''
+        from core.coverage import journal_mac as journal
+        row = {"function": "f", "verdict": "clean"}
+        token = journal.mint_row(row)
+        go, ended, monitor = threading.Event(), threading.Event(), sys.monitoring
+        def first():
+            mac._guard_key_launch(lambda: go.wait(60))()
+            ended.set()
+        started = [in_thread(first)]
+        wait_live(1)
+        done = threading.Event()
+        started.append(in_thread(mac._guard_key_launch(lambda: done.wait(60))))
+        wait_live(2)
+        def look(code, offset):
+            if (threading.current_thread() is threading.main_thread() and not go.is_set()
+                    and not mac._NORMAL_DENIAL_LOCK._is_owned() and code.co_name == "<genexpr>"
+                    and sys._getframe(2).f_code is mac._launches_refuse_custody.__code__):
+                go.set()
+                ended.wait(60)
+        monitor.use_tool_id(4, "look")
+        monitor.register_callback(4, monitor.events.PY_START, look)
+        monitor.set_events(4, monitor.events.PY_START)
+        genuine = journal.verify_row(row, token)
+        monitor.set_events(4, 0)
+        go.set(), done.set()
+        finish(started)
+        print(json.dumps([genuine, mac._NORMAL_DENIAL_FAILURE]))
+    ''', tmp_path, config)
+    assert seen == [True, False], seen

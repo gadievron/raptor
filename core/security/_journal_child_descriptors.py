@@ -86,14 +86,17 @@ class _MutationLock:
         global _MUTATION_DEPTH, _UNCERTAIN
         if _FORK_CHILD:
             raise DescriptorCustodyRefused("fork child cannot acquire parent transaction lock")
-        _INSTALL_LOCK.acquire()
+        held = _INSTALL_LOCK._recursion_count()
         try:
+            _INSTALL_LOCK.acquire()
             if _FORK_DEPTH:
                 _UNCERTAIN = True
                 raise DescriptorCustodyRefused("descriptor mutation during fork preparation")
             _MUTATION_DEPTH += 1
         except BaseException:
-            _INSTALL_LOCK.release()
+            # Also after an interrupt that arrived just after the lock was taken.
+            while _INSTALL_LOCK._recursion_count() > held:
+                _INSTALL_LOCK.release()
             raise
         return self
 
@@ -193,6 +196,15 @@ def _after_parent():
             _mac_key._NORMAL_DENIAL_LOCK.release()
 
 
+def _after_parent_again():
+    """Finish a fork whose _after_parent was interrupted at its first steps.
+
+    Python only reports such an interrupt; both locks would stay held.
+    """
+    if not _FORK_CHILD and not _UNCERTAIN and _FORK_THREAD == threading.get_ident():
+        _after_parent()
+
+
 def _finish_parent_fork():
     global _FORK_DEPTH, _FORK_LOCKED, _FORK_UNSAFE, _FORK_THREAD, _UNCERTAIN
     if (_FORK_DEPTH < 1 or not _FORK_LOCKED
@@ -288,6 +300,7 @@ def _ensure_hook():
     if os.register_at_fork(before=_before_fork, after_in_parent=_after_parent,
                            after_in_child=_after_child) is not None:
         raise DescriptorCustodyRefused("original hook registration acknowledgement refused")
+    os.register_at_fork(after_in_parent=_after_parent_again)
     _HOOK_READY = True
 
 

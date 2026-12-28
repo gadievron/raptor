@@ -2203,6 +2203,13 @@ def _guard_key_launch(execute):
         finally:
             _settle_interrupted_launch(depth, outer, borrowed)
 
+    def unwind(turn):
+        """End an interrupted turn now. Left suspended, it would be collected at
+        any later time and release the lock under whoever holds it then."""
+        steps = getattr(turn, "gen", None)  # None for the plain lock.
+        if steps is not None:
+            steps.close()
+
     def launch(*args, **kwargs):
         """Admit under the lock, run without it, complete under it."""
         global _NORMAL_DENIAL_SEALED
@@ -2221,6 +2228,9 @@ def _guard_key_launch(execute):
         except (ExistingKeyRefused, OSError) as error:
             raise SandboxSetupError("original key launch protection is unavailable",
                                     launch_refusal_remedy()) from error
+        except BaseException:
+            unwind(turn)
+            raise
         try:
             try:
                 if own is not None:
@@ -2256,6 +2266,7 @@ def _guard_key_launch(execute):
                 turn.__exit__(None, None, None)
             except BaseException as error:
                 primary = error if primary is None else primary
+                unwind(turn)
         if primary is None:
             try:
                 result = execute(*args, **kwargs)
@@ -2398,9 +2409,9 @@ class _original_normal_custody:
                 raise ParentDataExclusionRefused("original metadata epoch retired")
             self.borrowed = current
             return current
-        # The transient flags of another thread's admission are judged below,
-        # under the lock, where they can only mean uncertainty.
-        if _launches_refuse_custody() or _NORMAL_DENIAL_FAILURE:
+        # Other threads change the live records and the transient flags of an
+        # admission. They are judged below, under the lock.
+        if _own_normal_launch() is not None or _NORMAL_DENIAL_FAILURE:
             raise _live_launch_refusal()
         module = loaded_original_module("core.coverage.journal_mac")
         if module is not None and module._JOURNAL_MATERIAL.get() is not None:
@@ -2425,6 +2436,9 @@ class _original_normal_custody:
             faults = []
             self.locked = False
             try:
+                # None was installed on entry; an interrupt may have hidden ours.
+                if _NORMAL_MATERIAL_CUSTODY.get() is self:
+                    _NORMAL_MATERIAL_CUSTODY.set(None)
                 # Also after an interrupt before the lock was noticed, or here.
                 while _NORMAL_DENIAL_LOCK._recursion_count() > self.depth:
                     _NORMAL_DENIAL_LOCK.release()
@@ -2436,12 +2450,18 @@ class _original_normal_custody:
             raise
 
     def __exit__(self, kind, value, traceback):
-        self.require_owner()
+        faults = []
+        try:
+            self.require_owner()
+        except Exception:
+            raise  # A wrong caller releases nothing.
+        except BaseException as error:  # Interrupted: still retire what is ours.
+            self.require_owner()
+            faults.append(error)
         if self.inert or self.borrowed is not None:
             self.closed = True
-            return False
+            return _finish_parent_context(value, faults, self.budget_type)
         self.closed = True
-        faults = []
         try:
             token, self.token = self.token, None
             if token is not None:

@@ -38,6 +38,7 @@ def left_behind():
              "active": int(mac._NORMAL_DENIAL_ACTIVE is not None),
              "dispatches": len(retirement._DISPATCHES),
              "current": int(retirement._CURRENT.get() is not None),
+             "custody": int(mac._NORMAL_MATERIAL_CUSTODY.get() is not None),
              "fork depth": descriptors._FORK_TURN.depth}
     return {name: count for name, count in found.items() if count}
 '''
@@ -83,7 +84,8 @@ def test_interrupt_between_a_child_and_its_bookkeeping(tmp_path, config):
     seen = _run('''
         real, planted = turns.completion, []
         def interrupted(lock, faults):
-            if not planted:
+            # Only the outermost launch: the next one out would mark a nested one.
+            if not planted and sys._getframe(1).f_locals["epoch"] is not None:
                 planted.append(len(mac._NORMAL_LIVE_LAUNCHES))
                 raise KeyboardInterrupt("planted")
             return real(lock, faults)
@@ -120,8 +122,19 @@ def test_interrupt_between_a_child_and_its_bookkeeping(tmp_path, config):
 def test_no_interrupt_point_leaves_anything_behind(tmp_path, config, work):
     # Ctrl-C at every point of the bookkeeping, one at a time, without children.
     # Python delivers a signal when a function starts, after a call into C and
-    # on a jump back, so exactly those points are used.
-    seen = _run('''
+    # on a jump back, so exactly those points are used. An interrupted launch may
+    # bar its process for good, so the next point then gets a new process.
+    first = 1
+    while first:
+        folder = tmp_path / str(first)
+        folder.mkdir(mode=0o700)
+        faults, number, first = _run(_EVERY_POINT.replace("WORK", work).replace("FIRST", str(first)),
+                                     folder, config)
+        assert not faults, faults
+    assert number > 3, number
+
+
+_EVERY_POINT = '''
         import contextlib
         WATCHED = {
             contextlib.__file__: {"__enter__", "__exit__"},
@@ -192,23 +205,71 @@ def test_no_interrupt_point_leaves_anything_behind(tmp_path, config, work):
                 pass
             state["left"] = 0
             descriptors._after_parent()
-        faults, number = [], 0
+        faults, number, again = [], FIRST, 0
         descriptors.ensure_fork_hook()
-        while True:
+        while place := interrupt_at(number, WORK):
             number += 1
-            # Only here: each point needs a process that still launches.
-            mac._NORMAL_DENIAL_FAILURE = False
-            descriptors._UNCERTAIN = False
-            place = interrupt_at(number, WORK)
-            if not place:
+            # Python itself calls __exit__: nothing can cover its very first step.
+            if place[0].startswith("custody ") and place[0].endswith("entering __exit__"):
+                assert left_behind() == {"launch lock": 1, "custody": 1}
+                again = number
                 break
             if left_behind():
                 faults.append([place, left_behind()])
                 break
-        print(json.dumps([faults, number]))
-    '''.replace("WORK", work), tmp_path, config)
-    faults, number = seen
-    assert not faults and number > 3, seen
+            if mac._NORMAL_DENIAL_FAILURE or descriptors._UNCERTAIN:
+                again = number
+                break
+        print(json.dumps([faults, number, again]))
+    '''
+
+
+def test_an_interrupted_turn_cannot_release_a_later_custody(tmp_path, config):
+    # Collected late, the suspended turn released the lock under its new holder.
+    seen = _run('''
+        import contextlib, gc
+        gc.disable()
+        monitor, armed = sys.monitoring, [1]
+        def leaving(code, offset):
+            if (armed and code.co_name == "__exit__" and code.co_filename == contextlib.__file__
+                    and sys._getframe(2).f_code.co_name == "launch"):
+                armed.clear()
+                raise KeyboardInterrupt("planted")
+        monitor.use_tool_id(4, "leaving")
+        monitor.register_callback(4, monitor.events.PY_START, leaving)
+        monitor.set_events(4, monitor.events.PY_START)
+        try:
+            mac._guard_key_launch(lambda: None)()
+        except KeyboardInterrupt:
+            pass
+        monitor.set_events(4, 0)
+        with mac._original_normal_custody():
+            gc.collect()
+            held = mac._NORMAL_DENIAL_LOCK._recursion_count()
+        print(json.dumps([armed, held, left_behind()]))
+    ''', tmp_path, config)
+    assert seen == [[], 1, {}], seen
+
+
+def test_an_interrupt_right_after_a_fork_keeps_no_lock(tmp_path, config):
+    seen = _run('''
+        descriptors.ensure_fork_hook()
+        monitor, armed = sys.monitoring, [1]
+        def entering(code, offset):
+            if armed and code is descriptors._after_parent.__code__:
+                armed.clear()
+                raise KeyboardInterrupt("planted")
+        monitor.use_tool_id(4, "entering")
+        monitor.register_callback(4, monitor.events.PY_START, entering)
+        monitor.set_events(4, monitor.events.PY_START)
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        os.waitpid(pid, 0)
+        monitor.set_events(4, 0)
+        print(json.dumps([armed, left_behind(), descriptors._FORK_DEPTH]))
+    ''', tmp_path, config)
+    assert seen == [[], {}, 0], seen
 
 
 def test_a_fork_that_cannot_wait_for_the_lock_ends_its_child(tmp_path, config):
