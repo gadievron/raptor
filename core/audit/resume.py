@@ -113,6 +113,7 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
     try:
         path = save_run_config(out_dir, config)
         persist_spend_floor(out_dir, 0.0, segment=1)
+    provenance.stamp_codeql_dbs(config, out_dir)
     except OSError as error:
         raise RuntimeError(
             f"cannot write the resume settings in {out_dir}: {error} (make the "

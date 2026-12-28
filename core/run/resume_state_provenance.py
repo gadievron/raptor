@@ -71,6 +71,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import threading
 from collections.abc import Mapping
@@ -90,6 +91,9 @@ WORKER_PROVENANCE_KEY = "tool_pid_provenance"
 #: Run-config key under which the cost-cap token is stored.
 COST_CAP_PROVENANCE_KEY = "max_cost_usd_provenance"
 
+#: Run-config key under which the CodeQL database paths' token is stored.
+CODEQL_DBS_PROVENANCE_KEY = "codeql_db_paths_provenance"
+
 #: Metadata key under which the sealed-target token is stored.
 TARGET_PATH_PROVENANCE_KEY = "target_path_provenance"
 
@@ -98,6 +102,7 @@ SPEND_FLOOR_PROVENANCE_KEY = "spend_usd_provenance"
 
 _WORKER_KIND = "run-worker-liveness"
 _COST_CAP_KIND = "audit-resume-cost-cap"
+_CODEQL_DBS_KIND = "audit-resume-codeql-databases"
 _TARGET_KIND = "run-target-path"
 _SPEND_FLOOR_KIND = "resume-spend-floor"
 
@@ -435,6 +440,43 @@ def verify_cost_cap(config: Mapping[str, Any], out_dir: Path) -> bool:
         return _verify(
             _cost_cap_fields(config.get("max_cost_usd"), out_dir), token)
     except OSError:
+        return False
+
+
+# ── CodeQL database paths (run config) ───────────────────────────────
+
+def _codeql_dbs_fields(config: Mapping[str, Any], out_dir: Path) -> dict[str, str]:
+    return {
+        "kind": _CODEQL_DBS_KIND,
+        "paths": json.dumps([config.get("codeql_db_path"), config.get("codeql_db_paths")]),
+        "run_dir": str(Path(out_dir).resolve()),
+    }
+
+
+def stamp_codeql_dbs(config: dict[str, Any], out_dir: Path) -> None:
+    """Stamp the CodeQL database paths of a run config, bound to *out_dir*.
+
+    They are found while the run is under way, so they are signed on their own.
+    No usable key leaves them unsigned, and a resume then searches again."""
+    config.pop(CODEQL_DBS_PROVENANCE_KEY, None)
+    if not config.get("codeql_db_paths"):
+        return
+    try:
+        token = _mint(_codeql_dbs_fields(config, out_dir))
+    except Exception:  # noqa: BLE001 — also refused beside a running build
+        return
+    if token:
+        config[CODEQL_DBS_PROVENANCE_KEY] = token
+
+
+def verify_codeql_dbs(config: Mapping[str, Any], out_dir: Path) -> bool:
+    """Whether the database paths in *config* were stamped for THIS run dir."""
+    token = config.get(CODEQL_DBS_PROVENANCE_KEY) if isinstance(config, Mapping) else None
+    if not token:
+        return False
+    try:
+        return _verify(_codeql_dbs_fields(config, out_dir), token)
+    except (OSError, TypeError, ValueError):
         return False
 
 

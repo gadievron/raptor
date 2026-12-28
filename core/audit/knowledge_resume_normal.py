@@ -82,6 +82,11 @@ _CORE_UNSUPPORTED_POLICY_NAMES = ('core/audit/actual_review_return.py', 'core/au
 
 def _selected_policy_material(config, package_root, read_current, runtime_policy):
     """Versioned source/data binding, never a native permission or resume grant.
+_RUN_VARIABLE_OPTIONS = frozenset({
+    "max_cost_usd", "max_cost_usd_provenance",
+    "codeql_db_path", "codeql_db_paths", "codeql_db_paths_provenance"})
+
+
 
     FULL keeps its historical domain and exact list. CORE is an explicit
     intermediate scope: missing selected input refuses, unimplemented families
@@ -332,11 +337,17 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
         raise ValueError("resume_normal_unit_model_call_policy_changed")
     client_config = config.llm_budget_client.config
     actual_caps = {key: cap(getattr(client_config, key, None)) for key in (
-        "max_cost_per_scan", "max_seconds_per_scan", "max_calls_per_scan", "max_tokens_per_scan")}
+        "max_calls_per_scan", "max_tokens_per_scan")}
+    # The money and time limits of one segment are not identity: a resume gets what
+    # is left, or the operator's new value. The client enforces them.
     from .knowledge_resume_runtime_hooks import checkpoint_io_budget_seconds
     from .failed_review_recovery import recovery_allowance, effective_recovery_allowance
     configuration_fingerprint = data._digest({"original_normal_options": options,
         "actual_checkpoint_io_timeout_s": checkpoint_io_budget_seconds(config),
+    # Settings that change honestly within one run have their own rule instead:
+    # the spending limit is checked by the resume command (an unverified one can
+    # only lower it), and database paths are signed and used only if they verify.
+    options = {key: value for key, value in options.items() if key not in _RUN_VARIABLE_OPTIONS}
         "actual_caps": actual_caps, "actual_cycle_policy": runtime._policy,
         "actual_job_cap": runtime._study_jobs.job_call_limit if runtime._study_jobs else None,
         "actual_models": config.models, "actual_multi_model": config.multi_model,

@@ -188,15 +188,23 @@ def stamp_run_config_dbs(out_dir: Path, paths: list[str]) -> None:
         return
     try:
         from core.audit.resume import load_run_config, save_run_config
+        from core.run import resume_state_provenance as provenance
 
         cfg = load_run_config(Path(out_dir))
         if not isinstance(cfg, dict):
             return
-        merged = list(dict.fromkeys(
-            [*(cfg.get("codeql_db_paths") or []), *paths],
-        ))
+        earlier = cfg.get("codeql_db_paths") or []
+        trusted = provenance.verify_codeql_dbs(cfg, Path(out_dir))
+        merged = list(dict.fromkeys([*earlier, *paths]))
         cfg["codeql_db_paths"] = merged
         cfg["codeql_db_path"] = merged[0]
+        # Never sign paths that were not signed before.
+        if trusted or not earlier:
+            provenance.stamp_codeql_dbs(cfg, Path(out_dir))
+            if trusted and not cfg.get(provenance.CODEQL_DBS_PROVENANCE_KEY):
+                return  # Keep the last signed list.
+        else:
+            cfg.pop(provenance.CODEQL_DBS_PROVENANCE_KEY, None)
         save_run_config(Path(out_dir), cfg)
     except Exception:  # noqa: BLE001 — stamping is best-effort
         logger.debug("codeql run-config stamp failed", exc_info=True)
