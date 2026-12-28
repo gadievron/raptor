@@ -42,6 +42,18 @@ SCHEMA = {"type": "object", "properties": {
 
 
 @contextmanager
+def section_is_offered():
+    """The audit loop does not offer this section to the original runtime yet.
+
+    It would refuse the re-review there. These tests cover the other half: once
+    offered, the real client reserves, sends and accounts for it.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(normal, "original_normal_runtime", lambda _config: None)
+        yield
+
+
+@contextmanager
 def native_conditional_case(sdk_clients, tmp_path, *, conditional=True, cap=None):
     target, out = tmp_path / "target", tmp_path / "run"
     for name, source in FIXTURES.items():
@@ -123,8 +135,9 @@ def native_conditional_case(sdk_clients, tmp_path, *, conditional=True, cap=None
         assert orch._initial_publication_acknowledged(row, outcome, gap,
             target_path=target, source_scope=outcome.review_input_scope)
         orch._tally_outcome(result, outcome)
-        helper.acknowledge(ctx, outcome, acknowledgement=row, gap=gap,
-            source_scope=outcome.review_input_scope)
+        with section_is_offered():
+            helper.acknowledge(ctx, outcome, acknowledgement=row, gap=gap,
+                source_scope=outcome.review_input_scope)
         helper.close()
         yield SimpleNamespace(runtime=runtime, config=config, bundle=bundle, ctx=ctx,
             gap=gap, checklist=checklist, selected=selected, result=result,
@@ -138,9 +151,10 @@ def native_conditional_case(sdk_clients, tmp_path, *, conditional=True, cap=None
 
 
 def generated_continuation(c):
-    frames = collect_ready_review_frames(c.runtime, c.result, c.config, c.checklist, {}, {},
-        ready_joern_gaps=(), call_edges=(), classifications=None, disagreements=(), cache={},
-        assemble=lambda gap: orch._build_context(c.config, gap, c.checklist, {}, {}))
+    with section_is_offered():
+        frames = collect_ready_review_frames(c.runtime, c.result, c.config, c.checklist, {}, {},
+            ready_joern_gaps=(), call_edges=(), classifications=None, disagreements=(), cache={},
+            assemble=lambda gap: orch._build_context(c.config, gap, c.checklist, {}, {}))
     frame = frames[KEY]
     reservation, = c.runtime.ready_continuations(admission=lambda: True)
     ctx = frame.context()
