@@ -39,3 +39,23 @@ def test_existing_ignored_key_filter_is_preserved() -> None:
         "auth_predicates": {"authorize_item": "domain", 0: None, "": None},
     }, DomainVocabulary)
     assert vocab.auth_predicates == frozenset({("authorize_item", "domain")})
+
+
+class PredicateName(str):
+    def __bool__(self) -> bool:
+        return not str.__len__(self)
+
+
+@pytest.mark.parametrize("case", ["nonempty", "empty", "invalid-label"])
+def test_stored_key_controls_predicate_label_validation(case: str) -> None:
+    name = PredicateName("" if case == "empty" else "is_ready")
+    predicates = {"authorize_item": "domain", name: "state" if case == "nonempty" else None}
+    if case == "invalid-label":
+        with pytest.raises(_MalformedPack, match="auth_predicates labels must be strings"):
+            _build_vocabulary({"auth_predicates": predicates}, DomainVocabulary)
+        return
+    vocab = _build_vocabulary({"auth_predicates": predicates}, DomainVocabulary)
+    expected = {("authorize_item", "domain")}
+    if case == "nonempty":
+        expected.add(("is_ready", "state"))
+    assert vocab.auth_predicates == frozenset(expected)

@@ -97,7 +97,7 @@ def _build_vocabulary(raw: dict, vocab_cls: type) -> DomainVocabulary:
             if not all(isinstance(name, str) for name in pair):
                 raise _MalformedPack("lock_pairs names must be strings")
     lock_pairs = frozenset(
-        (str(a), str(r))
+        (str.__str__(a), str.__str__(r))
         for a, r in (
             p for p in lock_raw
             if isinstance(p, (list, tuple)) and len(p) == 2
@@ -106,14 +106,16 @@ def _build_vocabulary(raw: dict, vocab_cls: type) -> DomainVocabulary:
     auth_raw = raw.get("auth_predicates", {})
     if not isinstance(auth_raw, dict):
         raise _MalformedPack("auth_predicates must be an object")
+    auth: set[tuple[str, str]] = set()
     for name, label in auth_raw.items():
-        if isinstance(name, str) and name and not isinstance(label, str):
+        if not isinstance(name, str):
+            continue
+        name = str.__str__(name)
+        if not name:
+            continue
+        if not isinstance(label, str):
             raise _MalformedPack("auth_predicates labels must be strings")
-    auth = frozenset(
-        (str(k), str(v))
-        for k, v in auth_raw.items()
-        if isinstance(k, str) and k
-    )
+        auth.add((name, str.__str__(label)))
 
     return vocab_cls(
         allocators=_names("allocators"),
@@ -125,7 +127,7 @@ def _build_vocabulary(raw: dict, vocab_cls: type) -> DomainVocabulary:
         callback_cancels=_names("callback_cancels"),
         security_fields=_names("security_fields"),
         nullable_returns=_names("nullable_returns"),
-        auth_predicates=auth,
+        auth_predicates=frozenset(auth),
         boundary_transfers=_names("boundary_transfers"),
     )
 
