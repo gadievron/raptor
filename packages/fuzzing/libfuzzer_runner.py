@@ -37,6 +37,7 @@ from core.logging import get_logger
 from core.sandbox import run as _sandbox_run
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.source import open_regular
 from packages.fuzzing.output_hygiene import strip_terminal_controls
 
 logger = get_logger()
@@ -362,8 +363,11 @@ class LibFuzzerRunner:
     @classmethod
     def _read_log_tail(cls, path: Path) -> str:
         try:
-            size = path.stat().st_size
-            with open(path, "rb") as fh:
+            fh = open_regular(path, "rb")  # No planted link, no blocking FIFO.
+            if fh is None:
+                return ""
+            with fh:
+                size = os.fstat(fh.fileno()).st_size
                 if size > cls._MAX_PARSE_BYTES:
                     fh.seek(size - cls._MAX_PARSE_BYTES)
                 return fh.read(cls._MAX_PARSE_BYTES).decode(errors="replace")

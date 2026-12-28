@@ -1222,7 +1222,8 @@ Examples:
         # target can write the campaign folder. The names stay the same.
         from packages.fuzzing.crash_inputs import private_crash_inputs
         campaign_crashes_dir = Path(crashes_dir)
-        crashes_dir = private_crash_inputs(campaign_crashes_dir, out_dir)
+        inputs_left_out: list[str] = []
+        crashes_dir = private_crash_inputs(campaign_crashes_dir, out_dir, inputs_left_out)
         collector = CrashCollector(crashes_dir)
         # With --rank-crashes, collect the 3x-cap pool the campaign
         # was asked to produce — ranking sees no stack identity, so
@@ -1239,6 +1240,9 @@ Examples:
 
         print(f"\nCollected {len(crashes)} unique crashes")
         print(f"   Analysing top {min(len(crashes), args.max_crashes)}")
+        if inputs_left_out:
+            print(f"   Left out {len(inputs_left_out)} crash input(s) (no plain file, or too "
+                  f"large), first: {inputs_left_out[0]}")
 
         # Record each crash as a canonical Witness for downstream
         # consumers (reporting, future ZKPoX bundle assembly,
@@ -1615,6 +1619,7 @@ Examples:
         "binary": str(binary_path),
         "duration": args.duration,
         "total_crashes": num_crashes,
+        "crash_inputs_left_out": inputs_left_out,
         "analysed": analysed,
         "exploitable": exploitable,
         "exploits_generated": exploits_generated,

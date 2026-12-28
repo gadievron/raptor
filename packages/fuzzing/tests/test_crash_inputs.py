@@ -58,6 +58,83 @@ def test_a_linked_campaign_folder_is_not_followed(crashes, tmp_path):
     assert _content(private_crash_inputs(link, tmp_path / "run")) == {}
 
 
+def test_no_link_on_the_way_to_the_folder_is_followed(tmp_path):
+    # The target may replace <campaign>/main after the folder was chosen.
+    run, other = tmp_path / "run", tmp_path / "other" / "crashes"
+    (run / "campaign").mkdir(parents=True)
+    other.mkdir(parents=True)
+    (other / "id:000000,sig:11").write_bytes(b"of another run")
+    (run / "campaign" / "main").symlink_to(other.parent)
+    left_out = []
+    copies = private_crash_inputs(run / "campaign" / "main" / "crashes", run, left_out)
+    assert _content(copies) == {} and len(left_out) == 1
+
+
+def test_a_second_name_of_a_private_file_is_left_out_and_reported(crashes, tmp_path):
+    os.link(tmp_path / "other", crashes / "id:000001,sig:11")
+    left_out = []
+    copies = private_crash_inputs(crashes, tmp_path / "run", left_out)
+    assert _content(copies) == {"id:000000,sig:11": b"one"}
+    assert left_out == ["id:000001,sig:11"]
+
+
+def test_a_failed_copy_leaves_no_half_made_folder(crashes, tmp_path, monkeypatch):
+    def full(*_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(crash_inputs, "open_exclusive_artifact", full)
+    with pytest.raises(OSError, match="No space"):
+        private_crash_inputs(crashes, tmp_path / "run")
+    assert list((tmp_path / "run").iterdir()) == []
+
+
+def test_the_handoff_names_what_was_left_out(crashes, tmp_path, monkeypatch):
+    import packages.binary_analysis
+    import raptor_agentic
+    (crashes / "id:000000,sig:11").unlink()
+    (crashes / "id:000001,sig:11").symlink_to(tmp_path / "other")
+    monkeypatch.setattr(packages.binary_analysis, "CrashAnalyser", lambda _binary: None)
+    made = raptor_agentic._prepare_fuzz_crashes_for_validate(
+        binary_path=tmp_path / "t", fuzzing_result={"crashes_dir": str(crashes)},
+        fuzz_out=tmp_path / "run", limit=0)
+    triage = json.loads(made["triage"].read_text())
+    assert triage["crash_inputs_left_out"] == ["id:000001,sig:11"]
+
+
+@pytest.fixture
+def campaign(tmp_path):
+    from packages.fuzzing.afl_runner import AFLRunner
+    runner = AFLRunner.__new__(AFLRunner)
+    runner.output_dir = tmp_path / "campaign"
+    (runner.output_dir / "main").mkdir(parents=True)
+    (tmp_path / "host").mkdir()
+    (tmp_path / "host" / "file").write_text("password: secret\n")
+    return runner
+
+
+def test_merged_crashes_are_never_written_through_a_link(campaign, tmp_path):
+    source = campaign.output_dir / "secondary01" / "crashes" / "id:000000,sig:11"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"one")
+    (campaign.output_dir / "merged_crashes").symlink_to(tmp_path / "host")
+    merged = campaign._merge_crash_files([source])
+    assert _content(merged) == {"id:000000,sig:11,instance:secondary01": b"one"}
+    assert [path.name for path in (tmp_path / "host").iterdir()] == ["file"]
+
+
+@pytest.mark.parametrize("planted", ["link", "fifo"])
+def test_campaign_files_are_read_only_if_plain(campaign, tmp_path, planted):
+    from packages.fuzzing.libfuzzer_runner import LibFuzzerRunner
+    name = campaign.output_dir / "main" / "fuzzer_stats"
+    if planted == "link":
+        name.symlink_to(tmp_path / "host" / "file")
+    else:
+        os.mkfifo(name)  # A plain open would block for ever.
+    assert campaign.get_stats() == {}
+    assert campaign._tail_file(name) == ""
+    assert campaign._parse_showmap_output(name, "") == {}
+    assert LibFuzzerRunner._read_log_tail(name) == ""
+
+
 @pytest.mark.parametrize("name, limit", [("MAX_INPUT_BYTES", 4), ("MAX_TOTAL_BYTES", 6)])
 def test_size_limits(crashes, tmp_path, monkeypatch, caplog, name, limit):
     monkeypatch.setattr(crash_inputs, name, limit)

@@ -1223,10 +1223,11 @@ def _prepare_fuzz_crashes_for_validate(
 
     from packages.fuzzing.crash_inputs import private_crash_inputs
     crashes_dir = fuzzing_result.get("crashes_dir")
-    crash_files = []
-    # A folder that is a link, "" and "." mean "no crashes" to the collector.
-    if crashes_dir and _collect_crash_files(Path(crashes_dir)):
-        crash_files = _collect_crash_files(private_crash_inputs(Path(crashes_dir), fuzz_out))
+    crash_files, left_out = [], []
+    # "" and "." mean "no crashes" to the collector.
+    if str(crashes_dir or "") not in ("", ".") and Path(crashes_dir).is_dir():
+        crash_files = _collect_crash_files(
+            private_crash_inputs(Path(crashes_dir), fuzz_out, left_out))
     if limit > 0:
         crash_files = crash_files[:limit]
 
@@ -1275,6 +1276,7 @@ def _prepare_fuzz_crashes_for_validate(
         triage_path,
         {
             "total_crashes": len(crash_files),
+            "crash_inputs_left_out": left_out,
             "unique_root_causes": len(findings),
             "replay_binaries": _candidate_replay_binaries(Path(binary_path)),
             "dedupe_key": "stack_hash or signal:type:function:address",

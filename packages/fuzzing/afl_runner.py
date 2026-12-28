@@ -1654,6 +1654,9 @@ class AFLRunner:
             return main_crashes
 
         merged = self.output_dir / "merged_crashes"
+        # The target can have planted a link here; mkdir would follow it.
+        if merged.is_symlink():
+            merged.unlink()
         merged.mkdir(parents=True, exist_ok=True)
         for f in crash_files:
             instance = f.parent.parent.name
@@ -1719,7 +1722,10 @@ class AFLRunner:
         # whole for a 4 KiB tail is a memory sink (same idiom as
         # LibFuzzerRunner._read_log_tail).
         try:
-            with path.open("rb") as fh:
+            fh = open_regular(path, "rb")  # No planted link, no blocking FIFO.
+            if fh is None:
+                return ""
+            with fh:
                 size = os.fstat(fh.fileno()).st_size
                 if size > max_bytes:
                     fh.seek(size - max_bytes)
@@ -2000,7 +2006,10 @@ class AFLRunner:
             # Byte-capped read: the file is target-writable, and one
             # giant line would materialise whole through per-line
             # iteration. Real fuzzer_stats is ~30 short lines.
-            with open(stats_file, "rb") as f:
+            f = open_regular(stats_file, "rb")  # No planted link, no blocking FIFO.
+            if f is None:
+                return stats
+            with f:
                 data = f.read(_MAX_STATS_BYTES)
         except OSError:
             return stats
@@ -2197,7 +2206,10 @@ class AFLRunner:
             # output dir. A real union edge map is at most a few MB
             # (one short line per edge); anything over the cap is a
             # planted file — skip it loudly rather than count it.
-            with map_file.open(encoding="utf-8", errors="replace") as fh:
+            fh = open_regular(map_file, "r", encoding="utf-8", errors="replace")
+            if fh is None:
+                return coverage
+            with fh:
                 text = fh.read(_MAX_SHOWMAP_MAP_BYTES + 1)
         except OSError:
             return coverage

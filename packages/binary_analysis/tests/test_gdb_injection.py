@@ -511,6 +511,8 @@ class TestCrashAnalyserScriptSandboxVisibility:
                     captured["paths"].append(p)
                     captured["existed"].append(p.exists())
                     captured["granted"].append((Path(kw["target"]), Path(kw["output"])))
+                    # The program still starts in its own folder.
+                    assert kw["cwd"] == kw["target"]
             r = MagicMock()
             r.stdout = "Program received signal SIGSEGV"
             r.stderr = ""
@@ -555,3 +557,20 @@ class TestCrashAnalyserScriptSandboxVisibility:
 
         assert len(captured["paths"]) == 2
         self._check(analyser, captured)
+
+    def test_the_sanitizer_run_writes_only_to_the_scratch_folder(self, tmp_path, monkeypatch):
+        analyser = self._make_analyser(tmp_path)
+        input_file = tmp_path / "crash.bin"
+        input_file.write_bytes(b"A")
+        seen = []
+
+        def fake_run(_cmd, **kw):
+            seen.append((Path(kw["output"]), kw["cwd"], kw["target"]))
+            return MagicMock(stdout="", stderr="", returncode=-11)
+        monkeypatch.setattr("packages.binary_analysis.crash_analyser._sandbox_run", fake_run)
+        analyser._run_asan_analysis(input_file)
+
+        folder = analyser.binary.parent.resolve()
+        [(output, cwd, target)] = seen
+        assert output != folder and folder not in output.parents and not output.exists()
+        assert cwd == target == str(folder)
