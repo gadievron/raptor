@@ -44,6 +44,7 @@ from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.probe_run import run_probe as _run_probe
 from core.sandbox.python_paths import python_tool_paths
+from core.sandbox.settings import bind_settings
 from core.security._launch_turn import launch_turn_policy
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular
@@ -148,14 +149,8 @@ def _bind_tool_env(cmd: list[str], env: dict) -> list[str]:
     and leave the credential filter intact. They are positional arguments,
     never shell text.
     """
-    bound = [f"{name}={value}" for name, value in env.items()
-             if name.startswith("AFL_") or name == "ASAN_OPTIONS"]
-    if not bound:
-        return list(cmd)
-    return ["/bin/sh", "-c",
-            'while [ "$1" != -- ]; do export "$1"; shift; done; '
-            'shift; exec "$@"',
-            "sh", *bound, "--", *cmd]
+    return bind_settings(cmd, env, [
+        name for name in env if name.startswith("AFL_") or name == "ASAN_OPTIONS"])
 
 
 class _SandboxedAFLInstance:

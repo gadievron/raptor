@@ -34,14 +34,29 @@ from core.atomic_fs import open_exclusive_artifact, write_new_bytes
 from core.config import RaptorConfig
 from core.paths import confine
 from core.logging import get_logger
-from core.sandbox import run as _sandbox_run
+from core.sandbox import run as _run_in_sandbox
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.preexec import cpu_limits_for_wall_time
+from core.sandbox.settings import bind_settings
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular
 from packages.fuzzing.output_hygiene import strip_terminal_controls
 
 logger = get_logger()
+
+# What the engines and their build tools read. RAPTOR sets every value itself:
+# the safe environment they start from holds none of these names.
+_TOOL_SETTINGS = (
+    "ASAN_OPTIONS", "UBSAN_OPTIONS", "RUST_BACKTRACE",
+    "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+    "CARGO_NET_OFFLINE", "CARGO_TARGET_DIR", "CARGO_HOME", "RUSTUP_HOME",
+    "JAVA_HOME", "GRADLE_USER_HOME",
+)
+
+
+def _sandbox_run(cmd: list[str], *, env: dict, **kwargs):
+    """Launch for every engine here; its settings also reach it beside a config."""
+    return _run_in_sandbox(bind_settings(cmd, env, _TOOL_SETTINGS), env=env, **kwargs)
 
 # libFuzzer status-line grammar, shared by every libFuzzer-driven
 # engine (native harnesses here, atheris in atheris_runner — atheris
