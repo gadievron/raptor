@@ -78,7 +78,8 @@ def test_original_crossfile_callee_scalar_and_bounded_rounds(
     callee_calls=[];scalar_calls=[];refreshes=[];observer_errors=[]
     body='Actual returned callee model concern remains advisory. END-CALLEE-PARITY'
     if scenario=='complete-body':body='Unverified input bound. '*500+'END-CALLEE-PARITY'
-    token_cap=65000 if scenario=='complete-body' else 30000
+    # The C prompt of the mixed case alone reserves about 32000 tokens.
+    token_cap=65000 if scenario=='complete-body' else 45000 if qualified_mixed else 30000
     output_limit=4096 if scenario=='complete-body' else 16
     withdrawal=scenario.startswith('withdraw-')
     mixed_boundary=scenario=='withdraw-default-mixed-boundary'
