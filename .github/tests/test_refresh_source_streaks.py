@@ -7,20 +7,21 @@ tests pin the log parsers, the ledger fold semantics, the end-to-end
 streak alarm, and the workflow wiring on both refresh workflows.
 """
 from pathlib import Path
-import importlib.util
 import json
-import subprocess
 import sys
+from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github/scripts/check_refresh_source_streaks.py"
 
-spec = importlib.util.spec_from_file_location("check_refresh_source_streaks", SCRIPT)
-assert spec is not None and spec.loader is not None
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    import check_refresh_source_streaks as mod
+
+assert mod.__file__ is not None and Path(mod.__file__).resolve() == SCRIPT
+assert mod.__spec__ is not None and mod.__spec__.origin is not None
+assert Path(mod.__spec__.origin).resolve() == SCRIPT
 
 
 # ── Log parsing ──────────────────────────────────────────────────────────
@@ -93,61 +94,14 @@ def test_corrupt_or_missing_ledger_starts_fresh(tmp_path):
 
 # ── End-to-end ───────────────────────────────────────────────────────────
 
-def run_script(log: Path, ledger: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(SCRIPT), "--log", str(log),
-         "--ledger", str(ledger), *args],
-        capture_output=True, text=True,
-    )
 
 
-def test_streak_builds_across_runs_and_alarms_at_threshold(tmp_path):
-    log = tmp_path / "refresh.log"
-    log.write_text(BUILD_CORPUS_LOG)
-    ledger = tmp_path / "streaks" / "build-corpus.json"
-    for expected_streak in (1, 2):
-        result = run_script(log, ledger, "--format", "build-corpus",
-                            "--threshold", "3")
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert json.loads(ledger.read_text())["osv"] == expected_streak
-    result = run_script(log, ledger, "--format", "build-corpus",
-                        "--threshold", "3")
-    assert result.returncode == 1
-    assert "::error::" in result.stdout
-    assert "osv" in result.stdout
-    # Healthy sources never alarm.
-    assert json.loads(ledger.read_text())["kev"] == 0
 
 
-def test_recovery_resets_the_streak(tmp_path):
-    log = tmp_path / "refresh.log"
-    log.write_text(BUILD_CORPUS_LOG)
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text(json.dumps({"osv": 2}))
-    healed = BUILD_CORPUS_LOG.replace(
-        "osv FAILED: connection reset by peer", "osv updated (5 records)"
-    )
-    log.write_text(healed)
-    result = run_script(log, ledger, "--format", "build-corpus",
-                        "--threshold", "3")
-    assert result.returncode == 0
-    assert json.loads(ledger.read_text())["osv"] == 0
 
 
-def test_zero_parsed_sources_is_a_loud_failure(tmp_path):
-    # Anti-vacuity: a format drift must red the run, not disarm the alarm.
-    log = tmp_path / "refresh.log"
-    log.write_text("some completely unrelated output\n")
-    result = run_script(log, tmp_path / "ledger.json", "--format", "typosquat")
-    assert result.returncode == 2
-    assert "format drift" in result.stdout
 
 
-def test_missing_log_is_a_loud_failure(tmp_path):
-    result = run_script(tmp_path / "absent.log", tmp_path / "ledger.json",
-                        "--format", "typosquat")
-    assert result.returncode == 2
-    assert "unreadable" in result.stdout
 
 
 def test_threshold_default_documented_both_directions():

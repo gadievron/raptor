@@ -1,6 +1,8 @@
 """Generate the maintenance PR body from inert, owned phase artifacts."""
 from pathlib import Path
 import runpy
+import json
+import subprocess
 import sys
 
 import pytest
@@ -25,6 +27,18 @@ try:
         raise ImportError("ci_workflow_yaml has a foreign import origin")
 finally:
     sys.path = _original_sys_path
+
+
+
+SCRIPT = ROOT / ".github/scripts/check_refresh_source_streaks.py"
+
+BUILD_CORPUS_LOG = """\
+building corpus from 3 sources
+raptor-sca-build-corpus: kev updated (1234 records)
+raptor-sca-build-corpus: epss unchanged (98765 records)
+raptor-sca-build-corpus: osv FAILED: connection reset by peer
+raptor-sca-build-corpus: wrote corpus.json (99999 records)
+"""
 
 
 def _steps():
@@ -260,3 +274,65 @@ def test_actual_report_step_runs_standalone_helper_with_owned_artifacts(tmp_path
     else:
         assert result.returncode == (27 if state == 'git-failure' else 1), result.stdout + result.stderr
         assert not (runtime / 'pr-body.md').exists()
+
+
+def run_script(log: Path, ledger: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--log", str(log),
+         "--ledger", str(ledger), *args],
+        capture_output=True, text=True,
+    )
+
+
+
+def test_streak_builds_across_runs_and_alarms_at_threshold(tmp_path):
+    log = tmp_path / "refresh.log"
+    log.write_text(BUILD_CORPUS_LOG)
+    ledger = tmp_path / "streaks" / "build-corpus.json"
+    for expected_streak in (1, 2):
+        result = run_script(log, ledger, "--format", "build-corpus",
+                            "--threshold", "3")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert json.loads(ledger.read_text())["osv"] == expected_streak
+    result = run_script(log, ledger, "--format", "build-corpus",
+                        "--threshold", "3")
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert "osv" in result.stdout
+    # Healthy sources never alarm.
+    assert json.loads(ledger.read_text())["kev"] == 0
+
+
+
+def test_recovery_resets_the_streak(tmp_path):
+    log = tmp_path / "refresh.log"
+    log.write_text(BUILD_CORPUS_LOG)
+    ledger = tmp_path / "ledger.json"
+    ledger.write_text(json.dumps({"osv": 2}))
+    healed = BUILD_CORPUS_LOG.replace(
+        "osv FAILED: connection reset by peer", "osv updated (5 records)"
+    )
+    log.write_text(healed)
+    result = run_script(log, ledger, "--format", "build-corpus",
+                        "--threshold", "3")
+    assert result.returncode == 0
+    assert json.loads(ledger.read_text())["osv"] == 0
+
+
+
+def test_zero_parsed_sources_is_a_loud_failure(tmp_path):
+    # Anti-vacuity: a format drift must red the run, not disarm the alarm.
+    log = tmp_path / "refresh.log"
+    log.write_text("some completely unrelated output\n")
+    result = run_script(log, tmp_path / "ledger.json", "--format", "typosquat")
+    assert result.returncode == 2
+    assert "format drift" in result.stdout
+
+
+
+def test_missing_log_is_a_loud_failure(tmp_path):
+    result = run_script(tmp_path / "absent.log", tmp_path / "ledger.json",
+                        "--format", "typosquat")
+    assert result.returncode == 2
+    assert "unreadable" in result.stdout
+

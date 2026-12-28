@@ -70,12 +70,11 @@
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
-    ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
-    ".github/tests/test_sca_self_bump_report.py": "c613a9b6e084543a829bdf652df4690bc613814f63105be4863a863b06b3926c",
+    ".github/tests/test_sca_self_bump_report.py": "9483d3509a66fd7b8cfe4b20ece1ce9a5dadba5f99d52b961d4ec9aa22efdcc3",
     ".github/tests/test_scheduled_ci_provisioning.py": "ea742b5e1adf9464fc08bc457b57809426417e8b97ae8d46d0c254eb2d6709dd",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
@@ -6659,15 +6658,7 @@
       "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_out_of_contract_exit_codes_fail_the_run: runs the extracted refit workflow step under bash with a stubbed tool; asserts out-of-contract exits fail."
     },
     {
-      "path": ".github/tests/test_refresh_source_streaks.py",
-      "scope": "",
-      "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_refresh_source_streaks.py:<module>: scoped test loader/library entry; the detector/helper module is imported by path for in-process unit testing; no external process launched."
-    },
-    {
-      "path": ".github/tests/test_refresh_source_streaks.py",
+      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "run_script",
       "signature": "f76166a49d1b551b128a69c678fda1a8bc561329aebb2bb77044a1809e9689ce",
       "count": 1,
@@ -6675,7 +6666,7 @@
       "purpose": ".github/tests/test_refresh_source_streaks.py:run_script: launches the streak-check gate script with sys.executable and list-based argv against scratch logs/ledgers; callers assert exit semantics."
     },
     {
-      "path": ".github/tests/test_refresh_source_streaks.py",
+      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_missing_log_is_a_loud_failure",
       "signature": "22bb9d41c65aea9ca9e79f58455517b23230b966c7ace16498b1cba4e4d893c0",
       "count": 1,
@@ -6683,7 +6674,7 @@
       "purpose": ".github/tests/test_refresh_source_streaks.py:test_missing_log_is_a_loud_failure: launches the streak-check gate script against a missing log; asserts the loud failure."
     },
     {
-      "path": ".github/tests/test_refresh_source_streaks.py",
+      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_recovery_resets_the_streak",
       "signature": "80a41ca2fbf62f6d745b3e5eba9c68722423fedb28db39601bdbf7f3d4d10115",
       "count": 1,
@@ -6691,7 +6682,7 @@
       "purpose": ".github/tests/test_refresh_source_streaks.py:test_recovery_resets_the_streak: launches the streak-check gate script across runs; asserts recovery resets the streak."
     },
     {
-      "path": ".github/tests/test_refresh_source_streaks.py",
+      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_streak_builds_across_runs_and_alarms_at_threshold",
       "signature": "80a41ca2fbf62f6d745b3e5eba9c68722423fedb28db39601bdbf7f3d4d10115",
       "count": 2,
@@ -6699,7 +6690,7 @@
       "purpose": ".github/tests/test_refresh_source_streaks.py:test_streak_builds_across_runs_and_alarms_at_threshold: launches the streak-check gate script across consecutive runs; asserts the threshold alarm."
     },
     {
-      "path": ".github/tests/test_refresh_source_streaks.py",
+      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_zero_parsed_sources_is_a_loud_failure",
       "signature": "985f236700beae20c907218a5ade1a8520d1df03ca7f4d7358332db3be4f4f61",
       "count": 1,
