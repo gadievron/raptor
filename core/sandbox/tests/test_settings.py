@@ -1,10 +1,11 @@
 """Settings bound to the command reach a child that ``env=`` cannot reach."""
 
+import subprocess
 import sys
 
 import pytest
 
-from core.sandbox.settings import bind_settings
+from core.sandbox.settings import bind_settings, without_start_error
 from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 from core.testing.bound_settings import split_settings
 from core.testing.config_pair import reports_with_and_without_config
@@ -62,3 +63,41 @@ def test_links_are_followed_only_on_request(tmp_path):
     named = [split_settings(bind_settings([str(link)], {"A": "1"}, ["A"], follow_links=follow))[1]
              for follow in (False, True)]
     assert named == [[str(link)], [str(real.resolve())]]
+
+
+def test_a_bare_name_is_found_on_the_given_path(tmp_path):
+    real = tmp_path / "install" / "tool"
+    real.parent.mkdir()
+    real.write_text("")
+    real.chmod(0o755)
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "tool").symlink_to(real)
+    command = bind_settings(["tool"], {"A": "1", "PATH": str(folder)}, ["A"], follow_links=True)
+    assert split_settings(command)[1] == [str(real.resolve())]
+
+
+@pytest.mark.parametrize("name", [
+    "LD_PRELOAD", "ld_library_path", "DYLD_INSERT_LIBRARIES", "HTTPS_PROXY", "no_proxy",
+    "NPM_TOKEN", "MAVEN_PASSWORD", "ANTHROPIC_API_KEY", "A=B", "--", "",
+])
+def test_names_that_must_not_stand_in_a_command_are_refused(name):
+    for environment in ({name: "owned"}, {}):
+        with pytest.raises(ValueError, match="must not be bound"):
+            bind_settings(["tool"], environment, [name])
+
+
+@pytest.mark.parametrize("kind", ["missing", "not-executable"])
+def test_only_the_start_message_of_the_shell_is_removed(tmp_path, kind):
+    program = tmp_path / "tool=1"
+    if kind != "missing":
+        program.write_text("")
+        program.chmod(0o644)
+    command = bind_settings([str(program)], {"A": "1"}, ["A"])
+    done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=30)
+    assert done.returncode == (127 if kind == "missing" else 126)
+    assert done.stderr and without_start_error(command, done.stderr) == ""
+    own = "sh: 1: exec: /other: not found\ntool: failed\n"
+    assert without_start_error(command, done.stderr + own) == own
+    assert without_start_error([str(program)], done.stderr) == done.stderr
