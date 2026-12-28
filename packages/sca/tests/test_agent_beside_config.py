@@ -11,6 +11,7 @@ import pytest
 
 from core.sandbox import SandboxSetupError
 from core.testing.config_pair import reports_with_and_without_config
+from core.git.worktree_metadata import git_metadata_paths
 from packages.sca import _read_scope
 from packages.sca.agent import run_sca_subprocess
 
@@ -153,15 +154,15 @@ def test_home_paths_are_existing_regular_public_files(monkeypatch, tmp_path):
 
 def test_git_folder_is_granted_only_when_it_points_back(worktree, tmp_path, caplog):
     common = tmp_path / "main/.git"
-    assert _read_scope.git_metadata_paths(worktree) == [str(common)]
-    assert _read_scope.git_metadata_paths(tmp_path / "main") == []
+    assert git_metadata_paths(worktree) == [str(common)]
+    assert git_metadata_paths(tmp_path / "main") == []
     # The same link in another folder names a repository that is not its own.
     thief = tmp_path / "thief"
     thief.mkdir()
     shutil.copy(worktree / ".git", thief / ".git")
-    assert _read_scope.git_metadata_paths(thief) == []
+    assert git_metadata_paths(thief) == []
     (thief / ".git").write_text(f"gitdir: {common}\n")
-    assert _read_scope.git_metadata_paths(thief) == []
+    assert git_metadata_paths(thief) == []
     assert "does not point back" in caplog.text
 
 
@@ -171,7 +172,7 @@ def test_submodule_git_folder_is_granted(worktree, tmp_path):
     _git(outer, "init")
     _git(outer, "-c", "protocol.file.allow=always", "submodule", "add",
          str(tmp_path / "main"), "sub")
-    assert _read_scope.git_metadata_paths(outer / "sub") == [str(outer / ".git/modules/sub")]
+    assert git_metadata_paths(outer / "sub") == [str(outer / ".git/modules/sub")]
 
 
 def test_lost_docker_login_and_borrowed_objects_are_reported(tmp_path, caplog):

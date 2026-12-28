@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ from core.audit.git_oracle import (
 )
 from core.audit.sweep import SweepResult
 from core.git.clone import safe_git_readonly_command
+from core.testing.config_pair import reports_with_and_without_config
 from core.testing import git_run, init_scratch_repo
 
 import core.audit.git_oracle as _tool_lookup_consumer
@@ -621,3 +623,39 @@ class TestParsing:
     def test_use_after_free_variants(self):
         assert "use_after_free" in _match_labels("fix use-after-free", "")
         assert "use_after_free" in _match_labels("Use after free in x", "")
+
+
+# ---------------------------------------------------------------------------
+# Beside a models config
+# ---------------------------------------------------------------------------
+
+_CONFIG_WORKER = r'''
+import json, sys
+from pathlib import Path
+from core.audit.fix_history import mine_security_fixes
+from core.audit.git_oracle import corroborate_finding
+report = []
+for repo in map(Path, sys.argv[1:]):
+    found = corroborate_finding(
+        target_path=repo, file_path="src.c", line_start=1, line_end=5)
+    report.append([found.available, [[r.subject, r.touches_range] for r in found.records],
+                   [fix.subject for fix in mine_security_fixes(repo)]])
+print(json.dumps(report))
+'''
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox lane")
+def test_history_is_read_beside_a_models_config(tmp_path):
+    """The key guard refuses a launch that does not restrict its reads."""
+    from core.sandbox import check_landlock_available, check_mount_available
+    if not (check_mount_available() and check_landlock_available()):
+        pytest.skip("requires mount namespaces and Landlock")
+    repo = _make_repo(tmp_path)
+    linked = tmp_path / "linked"
+    _git(repo, "worktree", "add", "-q", str(linked), "-b", "linked")
+    beside, without = reports_with_and_without_config(
+        _CONFIG_WORKER, tmp_path, str(repo), str(linked))
+    fixes = ["sanitize input length to close a use-after-free window",
+             "Fix buffer overflow in parser (CVE-2021-1234)"]
+    expected = [True, [[fixes[0], False], [fixes[1], True]], fixes]
+    assert beside == without == [expected, expected]
