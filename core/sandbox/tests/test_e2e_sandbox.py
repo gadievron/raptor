@@ -100,9 +100,11 @@ class TestE2ENetworkBlocking(unittest.TestCase):
 
     def test_wget_blocked(self):
         """wget inside sandbox fails with network error."""
+        d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
             ["wget", "-q", "-O", "/dev/null", "http://1.1.1.1", "--timeout=2"],
             block_network=True, capture_output=True, text=True, timeout=10,
+            target=d, output=d, restrict_reads=True,
         )
         # Strict assertion shape: a network-block test is supposed to
         # observe wget's "could not resolve" / "connection refused"
@@ -120,12 +122,14 @@ class TestE2ENetworkBlocking(unittest.TestCase):
 
     def test_curl_blocked(self):
         """curl inside sandbox fails with network error."""
+        d = self.enterContext(TemporaryDirectory())
         import shutil
         if not shutil.which("curl"):
             self.skipTest("curl not installed")
         result = sandbox_run(
             ["curl", "-s", "--connect-timeout", "2", "http://1.1.1.1"],
             block_network=True, capture_output=True, text=True, timeout=10,
+            target=d, output=d, restrict_reads=True,
         )
         # Same strict shape as test_wget_blocked above — curl exits
         # 6 / 7 / 28 on the realistic block paths, all < 128.
@@ -136,21 +140,28 @@ class TestE2ENetworkBlocking(unittest.TestCase):
 
     def test_python_socket_blocked(self):
         """Python socket inside sandbox fails."""
+        d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
             ["python3", "-c",
-             "import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1', 80))"],
+             "print('started', flush=True); import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1', 80))"],
             block_network=True, allow_path_divergence=True,
             capture_output=True, text=True, timeout=10,
+            target=d, output=d, restrict_reads=True,
         )
+        self.assertIn("started", result.stdout, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
     def test_dns_blocked(self):
         """DNS resolution inside sandbox fails."""
+        d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
-            ["python3", "-c", "import socket; socket.getaddrinfo('example.com', 80)"],
+            ["python3", "-c",
+             "print('started', flush=True); import socket; socket.getaddrinfo('example.com', 80)"],
             block_network=True, allow_path_divergence=True,
             capture_output=True, text=True, timeout=10,
+            target=d, output=d, restrict_reads=True,
         )
+        self.assertIn("started", result.stdout, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
 
@@ -192,6 +203,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"echo evil > {sentinel} 2>&1"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             combined = result.stdout + result.stderr
             denied = ("Permission denied" in combined
@@ -212,6 +224,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"echo evil > {sentinel} 2>&1"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             combined = result.stdout + result.stderr
             denied = ("Permission denied" in combined
@@ -228,6 +241,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"echo allowed > {output}/test.txt"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0)
             self.assertEqual(Path(f"{output}/test.txt").read_text().strip(), "allowed")
@@ -270,6 +284,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"echo ok > {probe} && cat {probe}"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0)
             self.assertIn("ok", result.stdout)
@@ -287,6 +302,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"echo pwned > {output}/escape/raptor_test 2>&1"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertFalse(Path(sentinel).exists())
 
@@ -306,6 +322,7 @@ class TestE2ELandlockWriteBlocking(unittest.TestCase):
                 ["sh", "-c", f"mv {output}/source.txt {sentinel} 2>&1"],
                 target=target, output=output,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertFalse(Path(sentinel).exists(),
                              "REFER rule should prevent cross-dir rename")
@@ -333,6 +350,7 @@ class TestE2EGccCompilation(unittest.TestCase):
                 ["gcc", "-o", str(binary), str(src)],
                 block_network=True,
                 capture_output=True, text=True, timeout=30,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0, f"gcc failed: {result.stderr}")
 
@@ -341,6 +359,7 @@ class TestE2EGccCompilation(unittest.TestCase):
                 [str(binary)],
                 block_network=True,
                 capture_output=True, text=True, timeout=5,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0)
             self.assertIn("sandboxed", result.stdout)
@@ -360,6 +379,7 @@ class TestE2EGccCompilation(unittest.TestCase):
                 ["gcc", "-fsanitize=address", "-o", str(binary), str(src)],
                 block_network=True,
                 capture_output=True, text=True, timeout=30,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0, f"gcc failed: {result.stderr}")
 
@@ -368,6 +388,7 @@ class TestE2EGccCompilation(unittest.TestCase):
                 [str(binary)],
                 block_network=True,
                 capture_output=True, text=True, timeout=10,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(hasattr(result, "sandbox_info"))
@@ -408,6 +429,7 @@ class TestE2ECrashObservability(unittest.TestCase):
             result = sandbox_run(
                 [str(binary)], block_network=True,
                 capture_output=True, text=True, timeout=60,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertTrue(result.sandbox_info["crashed"])
             self.assertEqual(result.sandbox_info["signal"], "SIGSEGV")
@@ -441,6 +463,7 @@ class TestE2ECrashObservability(unittest.TestCase):
             result = sandbox_run(
                 [str(binary)], block_network=True,
                 capture_output=True, text=True, timeout=60,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertTrue(result.sandbox_info["crashed"],
                             f"abort() should be detected as a crash; "
@@ -449,9 +472,11 @@ class TestE2ECrashObservability(unittest.TestCase):
 
     def test_normal_exit_no_crash(self):
         """Clean exit has no crash evidence."""
+        d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
             ["true"], block_network=True,
             capture_output=True, text=True, timeout=60,
+            target=d, output=d, restrict_reads=True,
         )
         self.assertFalse(result.sandbox_info["crashed"])
 
@@ -465,12 +490,15 @@ class TestE2EResourceLimits(unittest.TestCase):
 
     def test_cpu_limit(self):
         """CPU time limit kills runaway process."""
+        d = self.enterContext(TemporaryDirectory())
         result = sandbox_run(
-            ["python3", "-c", "while True: pass"],
+            ["python3", "-c", "print('started', flush=True)\nwhile True: pass"],
             block_network=True, allow_path_divergence=True,
             limits={"cpu_seconds": 2},
             capture_output=True, text=True, timeout=10,
+            target=d, output=d, restrict_reads=True,
         )
+        self.assertIn("started", result.stdout, result.stderr)
         self.assertNotEqual(result.returncode, 0)
 
     def test_file_size_limit(self):
@@ -482,6 +510,7 @@ class TestE2EResourceLimits(unittest.TestCase):
                 block_network=True, allow_path_divergence=True,
                 limits={"max_file_mb": 100},
                 capture_output=True, text=True, timeout=15,
+                target=d, output=d, restrict_reads=True,
             )
             # Should fail or file should be truncated
             big = Path(d) / "big"
@@ -591,6 +620,7 @@ class TestE2ESeccompDefenseInDepth(unittest.TestCase):
                 ["gcc", "-O0", str(src), "-o", str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
             if compile_result.returncode != 0:
                 self.skipTest(f"gcc failed: {compile_result.stderr[:200]}")
@@ -598,6 +628,7 @@ class TestE2ESeccompDefenseInDepth(unittest.TestCase):
                 [str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             # Every reported errno must be 1 (EPERM) — our seccomp block,
             # not a kernel-level error code.
@@ -646,6 +677,7 @@ class TestE2ESeccompTIOCSTI(unittest.TestCase):
                 ["gcc", "-O0", str(src), "-o", str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
             if compile_result.returncode != 0:
                 self.skipTest(f"gcc failed: {compile_result.stderr[:200]}")
@@ -653,6 +685,7 @@ class TestE2ESeccompTIOCSTI(unittest.TestCase):
                 [str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertIn("errno=1", result.stdout,
                           f"TIOCSTI should be blocked by seccomp (EPERM); "
@@ -697,6 +730,7 @@ class TestE2ESeccompIoUring(unittest.TestCase):
                 ["gcc", "-O0", str(src), "-o", str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
             if compile_result.returncode != 0:
                 self.skipTest(f"gcc failed: {compile_result.stderr[:200]}")
@@ -707,6 +741,7 @@ class TestE2ESeccompIoUring(unittest.TestCase):
                 [str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertIn("errno=1", result.stdout,
                           f"io_uring_setup should be blocked by seccomp "
@@ -904,6 +939,7 @@ class TestE2EEgressProxy(unittest.TestCase):
             target="/tmp", output="/tmp",
             use_egress_proxy=True, proxy_hosts=["example.com"],
             capture_output=True, text=True, timeout=10,
+            restrict_reads=True,
         )
         # curl exit 56 = CURLE_RECV_ERROR (proxy refused); anything non-zero
         # is acceptable — what matters is the proxy recorded the denial.
@@ -940,6 +976,7 @@ class TestE2EEgressProxy(unittest.TestCase):
             target="/tmp", output="/tmp",
             use_egress_proxy=True, proxy_hosts=["github.com"],
             capture_output=True, text=True, timeout=20,
+            restrict_reads=True,
         )
         events = r.sandbox_info.get("proxy_events", [])
         diagnostic = (
@@ -961,6 +998,7 @@ class TestE2EEgressProxy(unittest.TestCase):
             target="/tmp", output="/tmp",
             use_egress_proxy=True, proxy_hosts=["example.com"],
             capture_output=True, text=True, timeout=10,
+            restrict_reads=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr[:200])
         env_lines = dict(
@@ -999,6 +1037,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                     target=out, output=out,
                     env=None,
                     capture_output=True, text=True, timeout=5,
+                    restrict_reads=True,
                 )
                 self.assertEqual(r.returncode, 0)
                 self.assertNotIn("LD_PRELOAD", r.stdout,
@@ -1007,6 +1046,7 @@ class TestE2EEgressProxy(unittest.TestCase):
         finally:
             _os.environ.pop("LD_PRELOAD", None)
 
+    @pytest.mark.credential_free_process
     def test_caller_env_passes_through_verbatim(self):
         """Caller-supplied env= dict is NOT filtered by DANGEROUS_ENV_VARS.
 
@@ -1041,6 +1081,7 @@ class TestE2EEgressProxy(unittest.TestCase):
             self.assertIn("GIT_CONFIG_SYSTEM=/dev/null", r.stdout)
             self.assertIn("MY_LEGITIMATE_VAR=kept", r.stdout)
 
+    @pytest.mark.credential_free_process
     def test_strict_env_keeps_only_exact_git_neutralisers(self):
         """Strict filtering keeps /dev/null pins but rejects overrides."""
         with TemporaryDirectory() as out:
@@ -1055,6 +1096,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                 },
                 strict_env=True,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0)
             self.assertIn("GIT_CONFIG_GLOBAL=/dev/null", r.stdout)
@@ -1127,6 +1169,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                     target=out, output=out,
                     shell=True,
                     capture_output=True, text=True, timeout=3,
+                    restrict_reads=True,
                 )
             self.assertIn("shell=True", str(ctx.exception))
 
@@ -1157,6 +1200,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                     ["cat", evil],
                     target=out, output=out,
                     capture_output=True, text=True, timeout=3,
+                    restrict_reads=True,
                 )
             logged = handler_buf.getvalue()
             self.assertNotIn("\x1b[31m", logged,
@@ -1293,6 +1337,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                 target=out, output=out,
                 use_egress_proxy=True, proxy_hosts=["allowed.example.com"],
                 capture_output=True, text=True, timeout=8,
+                restrict_reads=True,
             )
             # Success criterion: we got here at all (no hang). The
             # curl rc doesn't matter; what matters is the post-sandbox
@@ -1425,6 +1470,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                 target=out, output=out,
                 use_egress_proxy=True, proxy_hosts=["example.com"],
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
 
             # The symlink target MUST be unchanged.
@@ -1462,6 +1508,7 @@ class TestE2EEgressProxy(unittest.TestCase):
                 target=d, output=d,
                 use_egress_proxy=True, proxy_hosts=["example.com"],
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
             tier = r.sandbox_info.get("proxy_enforcement")
             if tier == "netns":
@@ -1549,6 +1596,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
                              f"stderr={r.stderr[:200]!r}")
             self.assertTrue(bin_path.exists())
 
+    @pytest.mark.credential_free_process
     def test_skip_mount_ns_keeps_restrict_reads(self):
         """skip_mount_ns=True must NOT demote restrict_reads.
 
@@ -1651,6 +1699,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
             self.assertEqual(r.returncode, 0,
                              "read of /dev/urandom should succeed")
 
+    @pytest.mark.credential_free_process
     def test_proc_self_maps_readable_through_subprocess_fork(self):
         """/proc/self/maps must remain readable across intra-sandbox forks.
 
@@ -1758,6 +1807,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
                           f"expected ENOENT (pid hidden by the PID "
                           f"namespace); got stderr={r.stderr[:200]!r}")
 
+    @pytest.mark.credential_free_process
     def test_environ_confidentiality_under_landlock_only_demotion(self):
         """Pin what the Landlock-only posture actually guarantees for
         host /proc/<pid>/environ reads — and attribute the denial to
@@ -2010,6 +2060,7 @@ class TestE2EHomeToolchainSeam(unittest.TestCase):
                     ["seamtool", "hi"],
                     block_network=True, target=out, output=out,
                     capture_output=True, text=True, timeout=30,
+                    restrict_reads=True,
                 )
             msg = str(ctx.exception)
             self.assertIn("seamtool", msg)
@@ -2026,6 +2077,7 @@ class TestE2EHomeToolchainSeam(unittest.TestCase):
                 ["/bin/echo", "abs-ok"],
                 block_network=True, target=out, output=out,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0, r.stderr[:300])
             self.assertIn("abs-ok", r.stdout)
@@ -2046,6 +2098,7 @@ class TestE2EHomeToolchainSeam(unittest.TestCase):
                     ["seamtool-missing-everywhere", "hi"],
                     block_network=True, target=out, output=out,
                     capture_output=True, text=True, timeout=30,
+                    restrict_reads=True,
                 )
             self.assertIn("seamtool-missing-everywhere",
                           str(ctx.exception))
@@ -2060,6 +2113,7 @@ class TestE2EHomeToolchainSeam(unittest.TestCase):
                 fake_home=True,
                 tool_paths=[str(self.proxy_dir), str(self.real_dir)],
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(
                 r.returncode, 0,
@@ -2077,6 +2131,7 @@ class TestE2EHomeToolchainSeam(unittest.TestCase):
                 block_network=True, target=out, output=out,
                 tool_paths=[str(self.proxy_dir)],
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertNotEqual(
                 r.returncode, 0,
@@ -2187,6 +2242,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 tool_paths=self._pip_tool_paths(),
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"pip under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2203,6 +2259,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 tool_paths=self._pip_tool_paths(),
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"pip list under sandbox failed: stderr={r.stderr[:300]!r}")
@@ -2216,6 +2273,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 tool_paths=self._toolchain_paths("cargo"),
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"cargo under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2242,6 +2300,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 block_network=True, target=out, output=out,
                 tool_paths=self._toolchain_paths("rustc"),
                 capture_output=True, text=True, timeout=60,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"rustc compile+link failed: stderr={r.stderr[:400]!r}")
@@ -2251,6 +2310,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 [str(bin_path)],
                 block_network=True, target=out, output=out,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0)
             self.assertIn("hi", r.stdout)
@@ -2276,6 +2336,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 cwd=out,
                 tool_paths=tool_paths,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"cargo new failed: stderr={r.stderr[:300]!r}")
@@ -2293,6 +2354,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 cwd=str(proj), env=env,
                 tool_paths=tool_paths,
                 capture_output=True, text=True, timeout=120,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"cargo build failed: stderr={r.stderr[:400]!r}")
@@ -2306,6 +2368,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 block_network=True,
                 target=out, output=out,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"go under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2316,29 +2379,28 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
         Even read-only commands like `go env` try to init the build cache,
         which defaults to ~/.cache/go-build and Landlock blocks. Any
         sandboxed go invocation must redirect GOCACHE / GOPATH / GOTMPDIR
-        into the output dir. Documents the pattern for callers.
+        into the output dir. Documents the pattern for callers: the values
+        stand in the command, through env(1), because beside a live key the
+        sandbox drops names outside RAPTOR's allowlist from ``env=``.
         """
         self._require("go")
         with TemporaryDirectory() as out:
-            import os as _os
             gocache = Path(out) / ".gocache"
             gocache.mkdir(parents=True, exist_ok=True)
             gotmp = Path(out) / ".gotmp"
             gotmp.mkdir(parents=True, exist_ok=True)
-            env = dict(_os.environ)
-            env["GOCACHE"] = str(gocache)
-            env["GOPATH"] = str(Path(out) / ".gopath")
-            env["GOTMPDIR"] = str(gotmp)
             r = sandbox_run(
-                ["go", "env"],
+                ["env", f"GOCACHE={gocache}", f"GOPATH={out}/.gopath",
+                 f"GOTMPDIR={gotmp}", "go", "env"],
                 block_network=True,
                 target=out, output=out,
-                env=env,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"go env failed: stderr={r.stderr[:300]!r}")
             self.assertIn("GOROOT=", r.stdout)
+            self.assertIn(str(gocache), r.stdout)
 
     def test_go_build_hello(self):
         """go build of a trivial hello-world — exercises compiler + linker."""
@@ -2352,23 +2414,19 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
             # Go writes its build cache to $GOCACHE (default ~/.cache/go-build).
             # Point it into the sandbox's output so Landlock allows writes.
             # Must pre-create — Go doesn't bootstrap GOTMPDIR itself.
-            import os as _os
             gocache = Path(out) / ".gocache"
             gocache.mkdir()
             gopath = Path(out) / ".gopath"
             gopath.mkdir()
             gotmp = Path(out) / ".gotmp"
             gotmp.mkdir()
-            env = dict(_os.environ)
-            env["GOCACHE"] = str(gocache)
-            env["GOPATH"] = str(gopath)
-            env["GOTMPDIR"] = str(gotmp)
             r = sandbox_run(
-                ["go", "build", "-o", str(Path(out) / "hello"), str(src)],
+                ["env", f"GOCACHE={gocache}", f"GOPATH={gopath}", f"GOTMPDIR={gotmp}",
+                 "go", "build", "-o", str(Path(out) / "hello"), str(src)],
                 block_network=True,
                 target=out, output=out,
-                env=env,
                 capture_output=True, text=True, timeout=60,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"go build failed: stderr={r.stderr[:400]!r}")
@@ -2382,6 +2440,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 block_network=True,
                 target=out, output=out,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"npm under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2404,6 +2463,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 cwd=out, env=env,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             if r.returncode != 0:
                 self.skipTest(f"npm init failed: stderr={r.stderr[:300]!r}")
@@ -2414,6 +2474,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 cwd=out, env=env,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"npm pack failed: stderr={r.stderr[:300]!r}")
@@ -2439,6 +2500,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 env=env,
                 capture_output=True, text=True, timeout=60,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"mvn under sandbox failed: stderr={r.stderr[:300]!r}")
@@ -2453,6 +2515,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 block_network=True,
                 target=out, output=out,
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"ninja under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2467,6 +2530,7 @@ class TestE2EBuildToolCompatibility(unittest.TestCase):
                 target=out, output=out,
                 tool_paths=self._toolchain_paths("rustc"),
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0,
                              f"rustc under sandbox failed: stderr={r.stderr[:200]!r}")
@@ -2497,6 +2561,7 @@ class TestE2EMaliciousMakefile(unittest.TestCase):
                 ["make", "-C", d],
                 block_network=True,
                 capture_output=True, text=True, timeout=15,
+                target=d, output=d, restrict_reads=True,
             )
             # wget should fail but make should continue
             combined = result.stdout + result.stderr
@@ -2521,6 +2586,7 @@ class TestE2EMaliciousMakefile(unittest.TestCase):
                 ["make", "-C", d],
                 block_network=True,
                 capture_output=True, text=True, timeout=15,
+                target=d, output=d, restrict_reads=True,
             )
             self.assertIn("exfil_blocked", result.stdout + result.stderr)
 
@@ -2541,6 +2607,7 @@ class TestE2ESandboxSummaryRecording(unittest.TestCase):
         if not check_net_available():
             self.skipTest("User namespaces not available")
 
+    @pytest.mark.fresh_process
     def test_blocked_network_lands_in_sandbox_summary(self):
         import json as _json
 
@@ -2553,6 +2620,8 @@ class TestE2ESandboxSummaryRecording(unittest.TestCase):
 
         with TemporaryDirectory() as d:
             run_dir = Path(d) / "scan-e2e"
+            work = Path(d) / "work"
+            work.mkdir()
             try:
                 start_run(run_dir, command="scan")
 
@@ -2564,6 +2633,7 @@ class TestE2ESandboxSummaryRecording(unittest.TestCase):
                      "import socket; s=socket.socket(); s.settimeout(2); s.connect(('1.1.1.1', 80))"],
                     block_network=True, allow_path_divergence=True,
                     capture_output=True, text=True, timeout=10,
+                    target=str(work), output=str(work), restrict_reads=True,
                 )
 
                 complete_run(run_dir)
@@ -2610,12 +2680,14 @@ class TestSandboxInfoMountNsFlag(unittest.TestCase):
             r = sandbox_run(
                 ["true"], target=d, output=d,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             self.assertIn("mount_ns_active", r.sandbox_info)
             self.assertIn("restrict_reads", r.sandbox_info)
             self.assertIsInstance(r.sandbox_info["mount_ns_active"], bool)
             self.assertIsInstance(r.sandbox_info["restrict_reads"], bool)
 
+    @pytest.mark.credential_free_process
     def test_restrict_reads_flag_reflects_caller_setting(self):
         with TemporaryDirectory() as d:
             r1 = sandbox_run(
@@ -2779,6 +2851,7 @@ class TestLandlockOnlyModeWarning(unittest.TestCase):
         self.assertIn("restrict_reads=True", text)
         self.assertIn("THREAT_MODEL.md", text)
 
+    @pytest.mark.credential_free_process
     def test_warning_fires_when_mount_ns_unavailable(self):
         """E2E for the Landlock-only mode path: monkeypatch
         ``check_mount_available()`` to return False, run a sandboxed
@@ -2823,6 +2896,7 @@ class TestLandlockOnlyModeWarning(unittest.TestCase):
         self.assertIn("restrict_reads=True", warning_text)
         self.assertIn("THREAT_MODEL.md", warning_text)
 
+    @pytest.mark.credential_free_process
     def test_warning_throttled_to_once_per_process(self):
         """Once the warning has fired for the process, subsequent
         Landlock-only runs do NOT re-emit it. Avoids flooding
@@ -2916,6 +2990,7 @@ class TestE2EObserveMode(unittest.TestCase):
                 output=str(run_dir),
                 observe=True,
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0,
                              f"true should exit 0; stderr={result.stderr!r}")
@@ -2994,6 +3069,7 @@ class TestE2ELandlockIoctlDev(unittest.TestCase):
                 ["gcc", "-O0", str(src), "-o", str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=15,
+                restrict_reads=True,
             )
             if compile_result.returncode != 0:
                 self.skipTest(f"gcc failed: {compile_result.stderr[:200]}")
@@ -3001,6 +3077,7 @@ class TestE2ELandlockIoctlDev(unittest.TestCase):
                 [str(bin_path)],
                 block_network=True, target=d, output=d,
                 capture_output=True, text=True, timeout=5,
+                restrict_reads=True,
             )
             # EACCES (13) from Landlock, not ENOTTY (25) which is the
             # normal /dev/null response without Landlock IOCTL_DEV.
@@ -3132,6 +3209,7 @@ class TestDegradedModeTcpDeny(unittest.TestCase):
                 (f"import socket; s = socket.socket(); s.settimeout(5); "
                  f"s.connect(('127.0.0.1', {port})); print('connected')")]
 
+    @pytest.mark.credential_free_process
     def test_deny_blocks_tcp_connect(self):
         """Loopback connect denied — with and without an fs ruleset."""
         from unittest.mock import patch
@@ -3163,6 +3241,7 @@ class TestDegradedModeTcpDeny(unittest.TestCase):
         finally:
             srv.close()
 
+    @pytest.mark.credential_free_process
     def test_optout_allows_connect_and_bind_still_works(self):
         """degraded_net_deny=False restores pre-fix behaviour; bind is
         never restricted under the deny either."""
@@ -3196,6 +3275,7 @@ class TestDegradedModeTcpDeny(unittest.TestCase):
         finally:
             srv.close()
 
+    @pytest.mark.credential_free_process
     def test_daemon_env_nudge(self):
         """GRADLE_OPTS / NX_DAEMON nudges injected only under the deny."""
         from unittest.mock import patch
@@ -3212,6 +3292,7 @@ class TestDegradedModeTcpDeny(unittest.TestCase):
                              capture_output=True, text=True, timeout=15)
             self.assertNotIn("org.gradle.daemon", r2.stdout)
 
+    @pytest.mark.credential_free_process
     def test_caller_allowlist_wins_over_deny(self):
         """allowed_tcp_ports is already the network policy — the
         degraded deny must not override it."""
@@ -3226,7 +3307,8 @@ class TestDegradedModeTcpDeny(unittest.TestCase):
 
     def test_per_call_override_rejected(self):
         """degraded_net_deny is context-level; per-call must TypeError."""
-        with sandbox(block_network=True) as run_fn, \
+        d = self.enterContext(TemporaryDirectory())
+        with sandbox(block_network=True, target=d, output=d, restrict_reads=True) as run_fn, \
                 self.assertRaises(TypeError):
             run_fn(["true"], degraded_net_deny=False)
 
@@ -3259,6 +3341,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
                     ["rm", "-f", str(victim)],
                     target=out, output=out,
                     capture_output=True, text=True, timeout=10,
+                    restrict_reads=True,
                 )
                 self.assertTrue(victim.exists(),
                                 "victim file was deleted through the sandbox"
@@ -3269,6 +3352,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
             except OSError:
                 pass
 
+    @pytest.mark.credential_free_process
     def test_unlink_outside_denied_by_landlock(self):
         """skip_mount_ns leaves the host fs visible — only Landlock's
         handled REMOVE_FILE stands between the child and the unlink."""
@@ -3301,6 +3385,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
                     ["rmdir", str(victim_dir)],
                     target=out, output=out,
                     capture_output=True, text=True, timeout=10,
+                    restrict_reads=True,
                 )
                 self.assertNotEqual(r.returncode, 0)
                 self.assertTrue(victim_dir.is_dir(),
@@ -3323,6 +3408,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
                  f"rm {inner}/f.txt && rmdir {inner} && echo DEL-OK"],
                 target=out, output=out,
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0, r.stderr[-200:])
             self.assertIn("DEL-OK", r.stdout)
@@ -3368,6 +3454,7 @@ class TestStrictProfileDefaults(unittest.TestCase):
             except OSError:
                 pass
 
+    @pytest.mark.credential_free_process
     def test_explicit_kwargs_override_strict_defaults(self):
         with TemporaryDirectory() as out:
             r = sandbox_run(
@@ -3390,6 +3477,7 @@ class TestStrictProfileDefaults(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
             self.assertTrue(r.sandbox_info.get("restrict_reads"))
 
+    @pytest.mark.credential_free_process
     def test_full_profile_defaults_unchanged(self):
         with TemporaryDirectory() as out:
             r = sandbox_run(
@@ -3447,6 +3535,7 @@ class TestNetnsLoopbackUp(unittest.TestCase):
                 ["/usr/bin/python3", "-c", code],
                 block_network=True, target=out, output=out,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             self.assertEqual(r.returncode, 0, r.stderr[-300:])
             self.assertIn("SELF-CONNECT-OK", r.stdout,
@@ -3531,6 +3620,7 @@ class TestE2EEvidenceTamperResistanceMountNs(unittest.TestCase):
                      _EVIDENCE_TAMPER_SCRIPT, f"{d}/.audit"],
                     block_network=True, target=d, output=d,
                     capture_output=True, text=True, timeout=30,
+                    restrict_reads=True,
                 )
                 if not (getattr(r, "sandbox_info", None) or {}).get(
                         "mount_ns_active"):
@@ -3592,6 +3682,7 @@ class TestE2EEvidenceShadowSymlinkRefused(unittest.TestCase):
                 ["/usr/bin/python3", "-B", "-c", "print('ALIVE')"],
                 block_network=True, target=tgt, output=out,
                 capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             if not (getattr(r, "sandbox_info", None) or {}).get(
                     "mount_ns_active"):
