@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_LINK_BYTES = 4096
 _MAX_CONFIG_BYTES = 256 * 1024
-_WORKTREE_RE = re.compile(r"^\s*worktree\s*=\s*(.+?)\s*$", re.MULTILINE)
+_WORKTREE_RE = re.compile(r"^[ \t]*worktree[ \t]*=(.*)$", re.MULTILINE)
 
 
 def _read_text(path: Path, limit: int) -> str:
@@ -49,8 +49,8 @@ def _linked_git_folder(target: Path) -> Path | None:
             granted = gitdir.parent.parent
         else:
             worktree = _WORKTREE_RE.search(_read_text(gitdir / "config", _MAX_CONFIG_BYTES))
-            owned = bool(worktree) and (
-                gitdir / worktree[1].strip('"')).resolve() == target.resolve()
+            named = worktree[1].strip().strip('"') if worktree else ""
+            owned = bool(named) and (gitdir / named).resolve() == target.resolve()
             granted = gitdir
         usable = (owned and (granted / "HEAD").is_file()
                   and (granted / "objects").is_dir() and not any(
