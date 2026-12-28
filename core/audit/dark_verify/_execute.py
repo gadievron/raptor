@@ -52,7 +52,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from core.sandbox._pathpin import PythonRuntimeAlias
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -1474,6 +1474,7 @@ def _sandbox_run_capped(
     *,
     cap_dir: Path,
     stderr_anchors: tuple[bytes, ...] = (),
+    settings: Mapping[str, str] | None = None,
     **kwargs,
 ) -> subprocess.CompletedProcess:
     """sandbox_run with bounded on-disk capture instead of pipes.
@@ -1497,13 +1498,19 @@ def _sandbox_run_capped(
     byte was dropped so classification can refuse to conclude from a
     truncated stream. A runner that captured inline anyway
     (stub/injected runner) keeps its own already-in-memory text.
+    *settings* are fixed, public options for the tool. The wrapper shell
+    sets them: beside a live key the sandbox drops every name outside
+    RAPTOR's allowlist from ``env=`` without a message.
     Exceptions (TimeoutExpired etc.) propagate exactly as before.
     """
     import shlex
 
     out_path = Path(cap_dir) / _CAP_STDOUT_NAME
     err_path = Path(cap_dir) / _CAP_STDERR_NAME
-    script = (
+    script = "".join(
+        f"export {name}={shlex.quote(value)}; "
+        for name, value in (settings or {}).items()
+    ) + (
         'exec "$@" > ' + shlex.quote(str(out_path))
         + " 2> " + shlex.quote(str(err_path))
     )
@@ -1693,6 +1700,7 @@ def _sandboxed_compile(
     work_dir: Path,
     caller_label: str,
     env: dict | None = None,
+    settings: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
     """Run a compile step in the same sandbox shape as the run steps.
 
@@ -1732,6 +1740,7 @@ def _sandboxed_compile(
         # work_dir doubles as the capture dir — it is the compile's
         # output= channel (writable inside the sandbox, parent-visible).
         cap_dir=work_dir,
+        settings=settings,
         block_network=True,
         restrict_reads=True,
         target=str(target_root),
@@ -1889,7 +1898,8 @@ def _run_native_binary(
     """
     from core.config import RaptorConfig
     env = RaptorConfig.get_safe_env()
-    env["ASAN_OPTIONS"] = "detect_leaks=0"
+    sanitizer_settings = {"ASAN_OPTIONS": "detect_leaks=0"}
+    env.update(sanitizer_settings)
     sandbox_run = _import_sandbox_run()
     if sandbox_run is None:
         return _sandbox_refusal_result(spec, lang)
@@ -1911,6 +1921,7 @@ def _run_native_binary(
             [str(binary)],
             cap_dir=cap_dir,
             stderr_anchors=tuple(anchors),
+            settings=sanitizer_settings,
             block_network=True,
             restrict_reads=True,
             target=str(target_root),
@@ -2438,8 +2449,11 @@ def _execute_go(
 
             from core.config import RaptorConfig
             safe_env = RaptorConfig.get_safe_env()
-            safe_env["GOPATH"] = str(work_dir / "gopath")
-            safe_env["GOCACHE"] = str(work_dir / "gocache")
+            go_settings = {
+                "GOPATH": str(work_dir / "gopath"),
+                "GOCACHE": str(work_dir / "gocache"),
+            }
+            safe_env.update(go_settings)
 
             binary = work_dir / "harness_bin"
             build_cmd = [go_bin, "build", "-o", str(binary)] + build_files
@@ -2456,6 +2470,7 @@ def _execute_go(
                 target_root=target_root, work_dir=work_dir,
                 caller_label="audit-dark-verify-go-compile",
                 env=safe_env,
+                settings=go_settings,
             )
             if comp.returncode != 0:
                 stderr = (comp.stderr or "")[:300]
