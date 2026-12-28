@@ -742,8 +742,12 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
     """Lightweight API key smoke test — no SDK imports."""
     import requests
 
+    from core.llm.entry_endpoint import has_custom_endpoint
+
     timeout = 3
     try:
+        if provider == "gemini" and has_custom_endpoint(provider, api_base):
+            return True  # Its interface is unknown, so it is not tested.
         if provider == "gemini":
             # Use `x-goog-api-key` header rather than `?key=...` query
             # parameter. Both are documented; the header form keeps the
@@ -767,7 +771,7 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             )
             return r.status_code == 200
         if provider == "openai":
-            base = (api_base or "https://api.openai.com").rstrip("/")
+            base = (api_base or "https://api.openai.com").rstrip("/").removesuffix("/v1")
             r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
                 f"{base}/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},
@@ -782,8 +786,9 @@ def _test_key(provider: str, api_key: str, api_base: str | None = None) -> bool:
             )
             return r.status_code == 200
         if provider == "mistral":
+            base = (api_base or "https://api.mistral.ai").rstrip("/").removesuffix("/v1")
             r = requests.get(  # nosemgrep: sinks.raptor.web.ssrf.dynamic-url
-                "https://api.mistral.ai/v1/models",
+                f"{base}/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},
                 timeout=timeout,
             )

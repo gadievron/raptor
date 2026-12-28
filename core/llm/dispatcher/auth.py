@@ -82,6 +82,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.llm.entry_endpoint import has_custom_endpoint
 from core.llm.model_brokers import MODEL_BROKERS, read_broker_key
 
 _log = logging.getLogger(__name__)
@@ -1378,6 +1379,10 @@ def seed_from_config(store: CredentialStore) -> None:
         _seed_bedrock_override(store, entry, provider)
         api_key = entry.get("api_key")
         if not isinstance(provider, str) or not isinstance(api_key, str):
+            continue
+        # The slot serves the provider's own address. A key for another
+        # endpoint is used directly with that endpoint.
+        if has_custom_endpoint(provider, entry.get("api_base")):
             continue
         # Env wins: only fill empty slots. Also handles the duplicate-
         # provider case (operator lists two gemini entries for different

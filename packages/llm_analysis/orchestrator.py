@@ -539,6 +539,7 @@ def build_llm_config_from_flags(
         provider = provider_of(name)
         bare = bare_model_id(name)
         entry: dict[str, Any] = {"model": bare, "provider": provider, "role": role}
+        matches = []
         for cfg_entry in _get_configured_models():
             # Match against either the resolved model name or the
             # operator's original alias. The Anthropic resolver
@@ -553,10 +554,16 @@ def build_llm_config_from_flags(
                 continue
             cfg_name = cfg_entry.get("model")
             cfg_alias = cfg_entry.get("_configured_model")
-            if (bare in (cfg_name, cfg_alias)) and cfg_entry.get("api_key"):
-                entry["api_key"] = cfg_entry["api_key"]
+            if bare in (cfg_name, cfg_alias):
+                matches.append(cfg_entry)
+        # Key and endpoint always come from the same entry. When several
+        # match, the first one that can authenticate wins.
+        for match in matches or [{}]:
+            pair = {field: match[field] for field in ("api_key", "api_base") if match.get(field)}
+            mc = _model_config_from_entry(
+                {**entry, "provider": provider or match.get("provider") or "", **pair})
+            if _entry_auth_resolvable(mc):
                 break
-        mc = _model_config_from_entry(entry)
         if not _entry_auth_resolvable(mc):
             if not provider:
                 # Unrecognizable name and no configured entry matched it by

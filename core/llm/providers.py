@@ -1927,12 +1927,16 @@ class OpenAICompatibleProvider(LLMProvider):
             # so idle keepalive outlives the inter-call gap.
             from core.llm.egress import url_is_loopback
             from core.llm.http_pool import sdk_http_client
-            _loopback = bool(
-                config.api_base and url_is_loopback(config.api_base)
-            )
+            # A key without an endpoint goes to its own provider, not to the
+            # SDK's default, which is OpenAI.
+            base_url = config.api_base
+            if not base_url and config.provider != "openai":
+                from core.llm.model_data import PROVIDER_ENDPOINTS
+                base_url = PROVIDER_ENDPOINTS.get(config.provider)
+            _loopback = bool(base_url and url_is_loopback(base_url))
             self.client = _provider_sdk_object("OpenAI")(
                 api_key=config.api_key or "unused",
-                base_url=config.api_base,
+                base_url=base_url,
                 timeout=config.timeout,
                 # RAPTOR's own retry loops (LLMClient.generate /
                 # generate_structured, the provider turn() loops) are
