@@ -16,6 +16,8 @@ exercise:
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -163,13 +165,16 @@ def _strip_env_prefix(cmd: list[str]) -> list[str]:
 
 def _split_settings(fake_run):
     """Hand a fake the tool's own command, and the fixed options that stand
-    before it (``env NAME=VALUE ...``) as ``settings``."""
+    before it (``env NAME=VALUE ...``) as ``settings``. A tool installed outside
+    the system folders, such as Go in ``/opt``, is named in full there; the
+    fakes know it by its name."""
     def run(cmd, **kwargs):
         tool = _strip_env_prefix(cmd)
         if tool is not cmd and not cmd[1].startswith("PIP_"):
             kwargs["settings"] = dict(
                 word.split("=", 1) for word in cmd[1:len(cmd) - len(tool)])
-            cmd = tool
+            name = os.path.basename(tool[0])
+            cmd = [name, *tool[1:]] if tool[0] == shutil.which(name) else tool
         return fake_run(cmd, **kwargs)
     return run
 
