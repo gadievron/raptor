@@ -202,6 +202,14 @@ class TestReplaySandboxIsolation(_ReplayCase):
                             "output= must be set so fake_home can "
                             "materialise inside a writable dir")
 
+    def test_the_crash_input_alone_is_readable(self):
+        """The input is stdin, and the sandbox audits that descriptor against
+        the read allowlist. Beside a signing key a miss ends the whole run."""
+        _, calls = self._replay_and_capture_kwargs()
+        self.assertTrue(calls, "sandbox run was never invoked")
+        for _cmd, kwargs in calls:
+            self.assertEqual(kwargs.get("readable_paths"), [str(self.crash_file.resolve())])
+
     def test_replay_entries_still_recorded(self):
         """The isolation kwargs must not change the replay contract:
         stdout/stderr logs written, reproduced flag derived from crash

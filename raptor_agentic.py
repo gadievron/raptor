@@ -1369,7 +1369,8 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
 
     for crash_file in crash_files:
         entries: list[dict[str, str | int | bool]] = []
-        if not crash_file.is_file():
+        # The read grant below must never cover the target of a planted link.
+        if crash_file.is_symlink() or not crash_file.is_file():
             # Same basename key as the replayed path below — a mixed
             # absolute-path/basename summary would silently detach
             # this entry from every basename-joining consumer.
@@ -1389,10 +1390,14 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
                 # input=<bytes> kwarg cleanly (see core/sandbox/
                 # context.py audit), but a real FD survives the
                 # fork+exec.
-                with open(crash_file, "rb") as crash_fh:
+                # The sandbox audits that FD against its read allowlist,
+                # so grant exactly this file, as CrashAnalyser does.
+                input_path = Path(crash_file).resolve()
+                with input_path.open("rb") as crash_fh:
                     proc = _sandbox_run(
                         [str(candidate)],
                         stdin=crash_fh,
+                        readable_paths=[str(input_path)],
                         block_network=True,
                         target=str(candidate.parent),
                         output=str(out_dir),
@@ -1459,10 +1464,14 @@ def _collect_crash_files(crashes_dir: Path) -> list[Path]:
     # dir) for crash files. Treat both spellings as "no crashes dir".
     if str(crashes_dir) in ("", ".") or not crashes_dir.exists():
         return []
+    # The fuzzed target can write here. A link it planted would hand a host
+    # file to the replay and the debugger, so links are never followed.
+    if crashes_dir.is_symlink():
+        return []
     prefixes = ("crash-", "timeout-", "oom-", "id:")
     return sorted(
         path for path in crashes_dir.iterdir()
-        if path.is_file() and path.name.startswith(prefixes)
+        if path.name.startswith(prefixes) and not path.is_symlink() and path.is_file()
     )
 
 

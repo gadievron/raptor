@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 from core.json import save_json
 from raptor_agentic import (
     _build_fuzz_phase_summary,
@@ -162,3 +164,33 @@ class TestCampaignFailedSummary:
             "stats": {"execs_done": "10"},
         }, None)
         assert summary["completed"] is True
+
+
+@pytest.mark.parametrize("planted", ["file", "folder"])
+def test_links_planted_by_the_target_are_never_followed(tmp_path, planted):
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "id:000001,sig:11").write_bytes(b"secret")
+    crashes = tmp_path / "crashes"
+    if planted == "folder":
+        crashes.symlink_to(host)
+    else:
+        crashes.mkdir()
+        (crashes / "id:000000,sig:11").symlink_to(host / "id:000001,sig:11")
+    assert _collect_crash_files(crashes) == []
+
+
+def test_replay_refuses_a_linked_input(tmp_path, monkeypatch):
+    import core.sandbox
+    from raptor_agentic import _replay_fuzz_crashes
+    for name in ("t", "t_debug"):
+        (tmp_path / name).write_bytes(b"x")
+        (tmp_path / name).chmod(0o755)
+    (tmp_path / "secret").write_bytes(b"secret")
+    link = tmp_path / "id:000000,sig:11"
+    link.symlink_to(tmp_path / "secret")
+    started = []
+    monkeypatch.setattr(core.sandbox, "run", lambda *_a, **_k: started.append(1))
+    result = _replay_fuzz_crashes(
+        binary_path=tmp_path / "t", crash_files=[link], out_dir=tmp_path / "out")
+    assert (result, started) == ({link.name: []}, [])
