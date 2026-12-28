@@ -6,6 +6,7 @@ to be read-only in there, so no lockfile ever came back.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,13 +14,18 @@ import pytest
 
 from core.sandbox import check_landlock_available, check_net_available
 from packages.sca import resolvers
-from packages.sca.resolvers import cargo, npm, pip
-
-pytestmark = pytest.mark.skipif(
-    sys.platform != "linux"
-    or not (check_landlock_available() and check_net_available()),
-    reason="needs the Linux sandbox",
+from packages.sca.resolvers import (
+    bundler, cargo, composer, gomod, npm, nuget, pip, pnpm, poetry, yarn,
 )
+
+pytestmark = [
+    pytest.mark.fresh_process,
+    pytest.mark.skipif(
+        sys.platform != "linux"
+        or not (check_landlock_available() and check_net_available()),
+        reason="needs the Linux sandbox",
+    ),
+]
 
 
 @pytest.fixture(params=["tmp", "elsewhere"])
@@ -46,6 +52,13 @@ def _with_stand_in(monkeypatch, module, script):
 @pytest.mark.parametrize(("module", "resolver", "manifest", "lockfile"), [
     (npm, npm.NpmResolver, "package.json", "package-lock.json"),
     (cargo, cargo.CargoResolver, "Cargo.toml", "Cargo.lock"),
+    (yarn, yarn.YarnResolver, "package.json", "yarn.lock"),
+    (pnpm, pnpm.PnpmResolver, "package.json", "pnpm-lock.yaml"),
+    (poetry, poetry.PoetryResolver, "pyproject.toml", "poetry.lock"),
+    (gomod, gomod.GoResolver, "go.mod", "go.sum"),
+    (bundler, bundler.BundlerResolver, "Gemfile", "Gemfile.lock"),
+    (composer, composer.ComposerResolver, "composer.json", "composer.lock"),
+    (nuget, nuget.NugetResolver, "app.csproj", "packages.lock.json"),
 ])
 def test_lockfile_comes_back_and_project_stays_unchanged(
     temp_root, monkeypatch, tmp_path, module, resolver, manifest, lockfile,
@@ -71,7 +84,8 @@ def test_a_link_left_as_lockfile_is_not_followed(temp_root, monkeypatch, tmp_pat
     outside.write_text("private")
     _with_stand_in(monkeypatch, npm, f"ln -s {outside} package-lock.json")
     result = npm.NpmResolver().dry_run(project, timeout=60)
-    assert b"private" not in (result.proposed_lockfile or b"")
+    assert result.proposed_lockfile is None
+    assert "no readable regular lockfile" in result.error  # The tool itself succeeded.
 
 
 def test_pip_venv_setup_works_in_the_sandbox(temp_root, tmp_path):
@@ -83,3 +97,15 @@ def test_pip_venv_setup_works_in_the_sandbox(temp_root, tmp_path):
             ["sh", "-c", resolver._venv_setup_script(venv) + "echo ready"],
             cwd=project, timeout=120, proxy_hosts=(), output=venv)
         assert (done.returncode, done.stdout.strip()) == (0, "ready"), done.stderr
+
+
+def test_single_pip_run_may_write_its_environment(monkeypatch, tmp_path):
+    seen = {}
+
+    def run(cmd, **options):
+        seen.update(options)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(pip, "_run", run)
+    pip.PipResolver()._run_pip_compile_in_venv(tmp_path, "requirements.txt", 5)
+    assert seen["output"].name.startswith("raptor-sca-venv-")

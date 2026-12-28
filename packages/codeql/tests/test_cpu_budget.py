@@ -37,3 +37,15 @@ def test_every_long_codeql_run_gets_that_budget(name, timeout, count):
     long_runs = [run for run in runs if run.get("timeout") == timeout]
     assert len(long_runs) == count
     assert all(f"cpu_limits_for_wall_time({timeout})" in run["limits"] for run in long_runs)
+
+
+def test_a_switched_off_time_limit_keeps_the_standing_budget():
+    """``--phase-timeout 0`` sets CODEQL_TIMEOUT to None, which has no budget."""
+    tree = ast.parse((SOURCES / "database_manager.py").read_text())
+    limits = next(k.value for node in ast.walk(tree) if isinstance(node, ast.Call)
+                  for k in node.keywords
+                  if k.arg == "limits" and "CODEQL_TIMEOUT" in ast.unparse(k.value))
+    config = type("Config", (), {"CODEQL_TIMEOUT": None})
+    code = compile(ast.Expression(limits), "limits", "eval")
+    assert eval(code, {"RaptorConfig": config,
+                       "cpu_limits_for_wall_time": preexec.cpu_limits_for_wall_time}) is None

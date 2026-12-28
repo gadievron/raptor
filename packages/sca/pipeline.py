@@ -498,7 +498,7 @@ def _run_sca(
     #     into raw_deps before join so they get OSV-queried alongside
     #     direct deps.
     transitive_statuses: list = []
-    inventory = None
+    inventory, inventory_tried = None, False
     if (options.enable_transitive_expansion
             or options.fallback_registry_metadata) and not options.offline:
         # Cascade expansion spawns sandbox subprocesses running
@@ -516,8 +516,14 @@ def _run_sca(
             # The function-level check needs the signed function list. Its key
             # must be loaded before the first sandboxed tool, so build the
             # list before a package manager runs; afterwards it is refused.
-            from .reachability import build_shared_inventory
-            inventory = build_shared_inventory(options.sbom_source_root or target)
+            from .reachability import build_shared_inventory, list_key_allows_launches
+            if list_key_allows_launches():
+                inventory_tried = True
+                inventory = build_shared_inventory(target)
+            else:
+                logger.warning(
+                    "sca.pipeline: the key of the function list or its folder "
+                    "is not private; the function-level check will be skipped")
         progress.stage("cascade")
         from .transitive import expand_missing_transitives
         new_transitives, transitive_statuses = expand_missing_transitives(
@@ -944,6 +950,7 @@ def _run_sca(
             options.sbom_source_root or target, canonical,
             http=http, cache=cache, cve_dep_keys=cve_dep_keys,
             osv_results=osv_results, inventory=inventory,
+            inventory_tried=inventory_tried,
         )
         # Augment with /understand context-map when present — promotes
         # ``imported`` to ``likely_called`` for deps imported at sink

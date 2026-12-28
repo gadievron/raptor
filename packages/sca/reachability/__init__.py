@@ -103,11 +103,13 @@ def scan(
     cve_dep_keys: set[str] | None = None,
     osv_results: list[Any] | None = None,
     inventory: Any | None = None,
+    inventory_tried: bool = False,
 ) -> dict[str, Reachability]:
     """Build per-dep ``Reachability`` for every dep we can analyse.
 
     *inventory* is one the caller has already built with
     :func:`build_shared_inventory`; without it, it is built when a tier needs it.
+    *inventory_tried* says that this build has failed, so it is not repeated.
 
     When ``http`` and ``cve_dep_keys`` are both provided, PyPI deps
     in ``cve_dep_keys`` that come up ``not_reachable`` from the first
@@ -255,7 +257,7 @@ def scan(
         # just failed, with 8 warning stacks. The per-tier fallback
         # stays for direct callers.
         shared_inventory = inventory
-        inventory_attempted = inventory is not None
+        inventory_attempted = inventory_tried or inventory is not None
 
         def get_inventory():
             nonlocal shared_inventory, inventory_attempted
@@ -369,6 +371,34 @@ def scan(
             )
 
     return out
+
+
+def list_key_allows_launches() -> bool:
+    """Whether loading the function list's key now cannot stop later launches.
+
+    A loaded key that is not private makes the sandbox refuse every launch, and
+    then no package manager could run. This approves no key: the loader repeats
+    every check.
+    """
+    import os
+    import stat
+
+    from core.inventory.checklist_frame_mac import _key_path
+
+    path = _key_path()
+    me = os.geteuid()
+    try:
+        folder = os.lstat(path.parent)
+        if (not stat.S_ISDIR(folder.st_mode) or folder.st_uid != me
+                or folder.st_mode & 0o077):
+            return False
+        key = os.lstat(path)
+    except FileNotFoundError:
+        return True  # The loader creates what is missing, private.
+    except OSError:
+        return False
+    return (stat.S_ISREG(key.st_mode) and key.st_uid == me
+            and not key.st_mode & 0o077 and key.st_nlink == 1)
 
 
 def build_shared_inventory(target: Path) -> Any:
@@ -559,4 +589,4 @@ def _not_evaluated_after_tier3(d: Dependency) -> Reachability:
 
 from .guard_quality import analyze_call_site_guards  # noqa: E402
 
-__all__ = ["analyze_call_site_guards", "build_shared_inventory", "scan"]
+__all__ = ["analyze_call_site_guards", "build_shared_inventory", "list_key_allows_launches", "scan"]
