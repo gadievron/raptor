@@ -1050,7 +1050,8 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
                         etc_overlay,
                         etc_has_missing_targets: bool,
                         protected_key_view: bool = False,
-                        key_exclusions=frozenset()) -> None:
+                        key_exclusions=frozenset(),
+                        not_copied=frozenset()) -> None:
     """Bind a system directory read-only, retaining locked child mounts.
 
     /etc keeps its bounded private-copy fallback. Other directories retry
@@ -1059,7 +1060,8 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
     Beside a protected key, the copy of /etc holds public files only, which no
     protected file ever is, so nothing has to be known about the mounts. Other
     directories are carried only if each mount is proven safe
-    (``_carried_mounts``).
+    (``_carried_mounts``). ``not_copied`` is left out of that copy as well: an
+    old LiteLLM config may be readable by every user.
     """
     if d == "etc" and etc_has_missing_targets:
         if protected_key_view:
@@ -1076,7 +1078,7 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
                 raise  # Nothing to judge the carried mounts against.
             if d == "etc":
                 _mount_etc_tmpfs_copy(root, host_dir, inside, etc_overlay,
-                                      key_exclusions=key_exclusions)
+                                      key_exclusions=key_exclusions | not_copied)
                 return
             source = os.open(host_dir, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
             try:
@@ -1352,12 +1354,14 @@ class HiddenConfigError(OSError):
     """A file that must be hidden is still visible. The target must not run."""
 
 
-def cover_config(path: str, identity: tuple[int, int], root: str = "") -> None:
+def cover_config(path: str, identity: tuple[int, int] | None, root: str = "") -> None:
     """Hide a file or directory from the child, in its own mount namespace.
 
     ``root`` is the private root being built, or empty for a child that keeps
     the host's view. Runs before Landlock, which denies mounts. A path that is
     absent below a private root is hidden already. Every other failure raises.
+    ``identity`` is None for another name of the same storage: a private root
+    may show a copy there, and whatever it shows is covered.
 
     A target with CAP_SYS_ADMIN in this user namespace could remove the cover,
     so ``drop_mount_capabilities`` must follow before exec.
@@ -1368,11 +1372,13 @@ def cover_config(path: str, identity: tuple[int, int], root: str = "") -> None:
         try:
             descriptor = os.open(place, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
         except FileNotFoundError:
-            if root:
+            if root or identity is None:
                 return
             raise
         try:
             info = os.fstat(descriptor)
+            if identity is None:
+                identity = info.st_dev, info.st_ino
             if (info.st_dev, info.st_ino) != identity:
                 raise OSError(errno.ESTALE, "it was replaced")
             if stat_module.S_ISDIR(info.st_mode):
@@ -1677,7 +1683,12 @@ def setup_mount_ns(target: str | None, output: str | None,
         _bind_system_ro_dir(d, root, host_dir, inside, etc_overlay,
                             _etc_has_missing_targets,
                             protected_key_view=protected_key_view,
-                            key_exclusions=key_exclusions)
+                            key_exclusions=key_exclusions,
+                            not_copied=frozenset(
+                                (*identity, kind) for identity in (
+                                    hidden_config.file_identity, hidden_config.cover_identity)
+                                for kind in (stat_module.S_IFREG, stat_module.S_IFDIR))
+                            if hidden_config is not None else frozenset())
 
     # 5. /dev: minimal per-sandbox device set (see _mount_minimal_dev
     # — the former recursive host bind carried EVERY host node,
@@ -2694,6 +2705,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                 # A view of the file alone, for example from an overlay.
                 for _view in _protected_read_views((hidden_config.file,), _config_bindings):
                     cover_config(_view, hidden_config.file_identity, root)
+            for _view in _protected_read_views(hidden_config.other_names, _config_bindings):
+                cover_config(_view, None, root)
 
     # 9. pivot_root. put_old must be a directory INSIDE new_root.
     # Last pre-pivot marker: the trace file lives on a HOST path, so

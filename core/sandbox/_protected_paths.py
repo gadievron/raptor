@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 
 
@@ -61,6 +63,49 @@ def require_key_mount_source_exclusion(descriptors, identities) -> None:
             raise SandboxSetupError(
                 "bind source filesystem is not admitted under key protection"
             ) from error
+
+
+def require_other_storage(descriptors, folders, identities) -> None:
+    """Refuse a grant that shows a protected file under another name.
+
+    Once per launch, beside a protected file: ``descriptors`` are the pinned
+    grants, ``folders`` the system folders that the child binds by path.
+    """
+    from core.security.config_location import ConfigLocationError, config_location
+    from core.security.log_sanitisation import escape_nonprintable
+    from ._storage_location import StorageView, held_files, name_of, shows
+    from .errors import SandboxSetupError
+
+    opened = []
+    try:
+        for folder in folders:
+            try:
+                opened.append(os.open(folder, os.O_PATH | os.O_CLOEXEC))
+            except FileNotFoundError:
+                continue
+        view = StorageView()
+        # A missing config may appear while the child runs.
+        config = os.path.realpath(config_location().file)
+        protected = {config: view.places_of_path(config), **held_files(view, identities)}
+        refused = next(((name_of(descriptor), name)
+                        for descriptor in (*descriptors, *opened)
+                        for granted in (view.places(descriptor),)
+                        for name, places in protected.items() if shows(granted, places)), None)
+        view.require_unchanged()
+    except (ConfigLocationError, OSError, ValueError) as error:
+        raise SandboxSetupError(
+            f"granted folders could not be compared with the protected files: {error}",
+            "stop whatever is changing mounts or folders, then try again") from error
+    finally:
+        for descriptor in opened:
+            os.close(descriptor)
+    if refused is not None:
+        source, name = map(escape_nonprintable, refused)
+        raise SandboxSetupError(
+            f"the sandboxed program would be able to read {name} through {source}: both "
+            "lead to the same storage, by a bind mount or an overlay",
+            f"do not give {source} to the program, or keep {name} in a folder that is "
+            "not stored below it")
 
 
 def prepare_key_descriptor_exclusion(kwargs):
@@ -134,6 +179,8 @@ def require_config_outside_writable(paths, *, descriptors=()) -> None:
         refused = next((path for path in host if location.covered_by(path)), None)
         if refused is None and any(map(location.covered_by_descriptor, descriptors)):
             refused = "a folder that changed during setup"
+        if refused is None:
+            refused = _other_name_of_config(host, descriptors, location)
     except (ConfigLocationError, OSError) as error:
         raise SandboxSetupError(
             f"writable folders could not be checked against the models config: {error}",
@@ -149,6 +196,39 @@ def require_config_outside_writable(paths, *, descriptors=()) -> None:
         "choose an output folder that does not contain the config, for example a "
         "subfolder of your home directory such as ~/raptor-out. If the folder named "
         "above is the temporary folder, set TMPDIR to another one")
+
+
+def _other_name_of_config(paths, descriptors, location) -> str | None:
+    """A grant whose storage holds the config location, though its path does not.
+
+    Only a proven match counts here: this runs for every launch, with or
+    without a config. Beside a credential, uncertainty is refused as well, by
+    ``require_other_storage``.
+    """
+    if sys.platform != "linux":
+        return None
+    from ._storage_location import StorageView, name_of, shows
+
+    opened, places = [], set()
+    try:
+        view = StorageView()
+        # Also the folders and links on the way: they decide what the file is.
+        for place in location.places:
+            with contextlib.suppress(OSError):
+                places |= view.places_of_path(place)
+        for path in paths:
+            with contextlib.suppress(OSError):
+                opened.append(os.open(path, os.O_PATH | os.O_CLOEXEC))
+        for descriptor in (*descriptors, *opened):
+            with contextlib.suppress(OSError):
+                if shows(view.places(descriptor), places):
+                    return f"{name_of(descriptor)}, another name for the same storage"
+    except OSError:
+        pass  # No usable mount table.
+    finally:
+        for descriptor in opened:
+            os.close(descriptor)
+    return None
 
 
 def models_config_read_paths() -> tuple[str, ...]:
@@ -183,7 +263,8 @@ class HiddenConfig:
     file_identity: tuple[int, int]
     cover: str  # the file, or the directory that exists only to hold it
     cover_identity: tuple[int, int]
-    identities: frozenset[tuple[int, int]]  # the file and its ancestors
+    identities: frozenset[tuple[int, int]]  # the file and its ancestors, by every name
+    other_names: tuple[str, ...] = ()  # where else a mount shows the file or the cover
 
 
 def legacy_config_to_hide() -> HiddenConfig | None:
@@ -221,10 +302,38 @@ def legacy_config_to_hide() -> HiddenConfig | None:
             f"RAPTOR cannot check whether there is an old LiteLLM config at {path}: "
             f"{error.strerror}",
             "make that location accessible to you, or remove what is there") from error
+    others = _other_names(cover, file)
+    for step in others:
+        while True:
+            with contextlib.suppress(OSError):
+                ancestors.append(os.stat(step))
+            if step == os.path.dirname(step):
+                break
+            step = os.path.dirname(step)
     return HiddenConfig(
         file=file, file_identity=(info.st_dev, info.st_ino), cover=cover,
         cover_identity=(cover_info.st_dev, cover_info.st_ino),
-        identities=frozenset((item.st_dev, item.st_ino) for item in (info, *ancestors)))
+        identities=frozenset((item.st_dev, item.st_ino) for item in (info, *ancestors)),
+        other_names=others)
+
+
+def _other_names(cover: str, file: str) -> tuple[str, ...]:
+    """Other paths to the same storage. Never a reason to refuse a launch."""
+    if sys.platform != "linux":
+        return ()
+    from ._storage_location import StorageView
+
+    try:
+        view = StorageView()
+        covers = view.names(view.places_of_path(cover))
+        files = view.names(view.places_of_path(file)) if file != cover else ()
+    except OSError as error:
+        logging.getLogger(__name__).info(
+            "Sandbox: other mounts of the old LiteLLM config were not looked for: %s", error)
+        return ()
+    names = [name for name in covers if name != cover]
+    names += [name for name in files if os.path.dirname(name) not in (cover, *names)]
+    return tuple(names)
 
 
 def require_hidden_config_descriptors(hidden: HiddenConfig, stdin, stdout, stderr,
@@ -263,7 +372,8 @@ def report_exposed_legacy_config(hidden: HiddenConfig | None, reason: str,
         return False
     if read_grants is not None:
         roots = [os.path.realpath(grant) for grant in read_grants if grant]
-        if not any(os.path.commonpath((root, hidden.file)) == root for root in roots):
+        if not any(os.path.commonpath((root, name)) == root
+                   for root in roots for name in (hidden.file, *hidden.other_names)):
             return False
     from . import state
     from core.security.log_sanitisation import escape_nonprintable

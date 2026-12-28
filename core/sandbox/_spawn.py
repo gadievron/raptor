@@ -100,7 +100,9 @@ from .landlock import _make_landlock_preexec
 from .mount_ns import ExtraRoBindError as _ExtraRoBindError
 from .mount_ns import _ESTALE as _PIN_TAMPER_ERRNO
 from .mount_ns import HiddenConfigError as _HiddenConfigError
-from .mount_ns import cover_config, drop_mount_capabilities, setup_mount_ns
+from .mount_ns import (
+    _SYSTEM_RO_DIRS, cover_config, drop_mount_capabilities, setup_mount_ns,
+)
 from .probes import _find_sandbox_binary
 from .seccomp import _make_seccomp_preexec
 
@@ -3813,7 +3815,8 @@ def run_sandboxed(
                 _bind_src_fds[key] for key in map(_canonical_bind_path, _host_writable)
                 if key in _bind_src_fds])
             if _key_launch_exclusions:
-                from ._protected_paths import require_key_mount_source_exclusion
+                from ._protected_paths import (
+                    require_key_mount_source_exclusion, require_other_storage)
                 require_key_mount_source_exclusion(
                     _bind_src_fds.values(), _key_launch_exclusions)
                 # Every source is open now. If a missing models config, or a
@@ -3828,6 +3831,10 @@ def run_sandboxed(
                         "a protected credential or the models config location "
                         "changed while the launch was being prepared; stop "
                         "whatever is changing it, then try again") from error
+                require_other_storage(
+                    _bind_src_fds.values(),
+                    () if rootfs else [f"/{d}" for d in _SYSTEM_RO_DIRS],
+                    _key_launch_exclusions)
 
         if persona is not None and _key_launch_exclusions:
             # Original parent ownership is established at every open, before
@@ -4824,6 +4831,8 @@ def run_sandboxed(
                 _status_step = b"C"
                 cover_config(
                     _hidden_config.cover, _hidden_config.cover_identity)
+                for _name in _hidden_config.other_names:
+                    cover_config(_name, None)
 
             # Step 9.5 (fingerprint sanitisation): pin sched_setaffinity
             # to a mask of size persona.cpu_count. The persona's

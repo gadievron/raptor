@@ -60,6 +60,7 @@ class _Mount(NamedTuple):
     options: frozenset
     propagation: tuple
     kind: bytes
+    detail: bytes = b""  # The filesystem's own options, still escaped.
 
 
 def _refuse(reason: str, name: str | None = None) -> NoReturn:
@@ -92,7 +93,7 @@ def _mount_table() -> dict[int, _Mount]:
             mount = _Mount(int(fields[0]), int(fields[1]), fields[2].decode("ascii"),
                            decode(fields[3]), decode(fields[4]),
                            frozenset(fields[5].split(b",")), tuple(fields[6:end]),
-                           fields[end + 1])
+                           fields[end + 1], fields[end + 3])
             if mount.number in table:
                 raise ValueError("repeated mount id")
             table[mount.number] = mount

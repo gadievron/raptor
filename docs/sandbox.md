@@ -192,8 +192,36 @@ process forks meanwhile without starting a sandboxed command, the fork waits up
 to 30 seconds for the lock, and if it does not get it the forked child ends at
 once with exit code 126. It could otherwise carry a copy of a key.
 
+**Other names for the same storage.** A bind mount shows a folder in a second
+place, and an overlay shows files that are stored in its layers. Before each
+launch on Linux, RAPTOR therefore also compares where things are stored: the
+filesystem, and the path inside it. While a models config or signing key is
+protected, no target, output, readable, writable, tool or system folder may be
+the place where such a file is stored, or lie above it. The error names both,
+with `both lead to the same storage`. Writable folders are compared with the
+config location in this way even if there is no config yet.
+An old LiteLLM config never stops a launch: it is hidden under each of its
+names that a mount on this computer shows.
+
+Some layouts cannot be compared, and launches there go on as before:
+
+- An overlay whose layers are not named by a path that can be opened, as for
+  the root of a container, or that were renamed or merged since. If the config
+  is on such an overlay, do not mount the folder that stores its layers, such
+  as `/var/lib/docker`, and give it to RAPTOR as a target or readable folder.
+- FUSE filesystems such as `fuse-overlayfs` or `bindfs`, which do not say where
+  they store their files, and a network share that this computer also exports.
+  A target on one of these is refused beside a config, but a local folder in
+  which they store the config is not recognised.
+- Mounts changed by a program outside the sandbox between the check and the
+  launch; see the assumption above.
+
+Btrfs subvolumes are compared like folders. Beside a protected file, a place
+that cannot be determined, or that changes during the check, stops the launch.
+
 **Limits.** If you bind-mount the config folder somewhere below an output
-folder, RAPTOR does not notice, and the child can write to it there. If your
+folder while there is no config yet, RAPTOR does not notice, and the child may
+be able to create one there. If your
 home folder is reached through a symbolic link and there is no models config,
 launches with a live signing key are refused; set `HOME` to the real path.
 Hiding a config from reads covers the one in use. While `RAPTOR_CONFIG` points
