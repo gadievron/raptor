@@ -2449,11 +2449,11 @@ def _execute_go(
 
             from core.config import RaptorConfig
             safe_env = RaptorConfig.get_safe_env()
+            safe_env["GOPATH"] = str(work_dir / "gopath")
+            safe_env["GOCACHE"] = str(work_dir / "gocache")
             go_settings = {
-                "GOPATH": str(work_dir / "gopath"),
-                "GOCACHE": str(work_dir / "gocache"),
+                name: safe_env[name] for name in ("GOPATH", "GOCACHE")
             }
-            safe_env.update(go_settings)
 
             binary = work_dir / "harness_bin"
             build_cmd = [go_bin, "build", "-o", str(binary)] + build_files
