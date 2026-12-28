@@ -27,12 +27,12 @@ while [ -L "$SCRIPT" ]; do
         echo "raptor-llm-scorecard: symlink hop limit exceeded resolving $0" >&2
         exit 3
     fi
-    DIR="$(CDPATH= cd -- "$(dirname "$SCRIPT")" && pwd)"
-    SCRIPT="$(readlink "$SCRIPT")"
+    DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")" && pwd)"
+    SCRIPT="$(command -p readlink "$SCRIPT")"
     [[ "$SCRIPT" != /* ]] && SCRIPT="$DIR/$SCRIPT"
 done
 unset _symhops
-REPO_ROOT="$(CDPATH= cd -- "$(dirname "$SCRIPT")/.." && pwd)"
+REPO_ROOT="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")/.." && pwd)"
 
 if [ ! -f "$REPO_ROOT/core/llm/scorecard/cli.py" ]; then
     echo "raptor-llm-scorecard: cannot find scorecard CLI under $REPO_ROOT" >&2
@@ -44,6 +44,7 @@ fi
 # launchers use. This script is also invoked directly by operators
 # (_RAPTOR_TRUSTED=1), so it cannot rely on bin/raptor having
 # stripped the environment already.
+RAPTOR_DIR="$REPO_ROOT"
 . "$REPO_ROOT/core/security/_dangerous_env_strip.sh"
 
 cd "$REPO_ROOT"

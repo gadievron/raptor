@@ -93,7 +93,7 @@ def test_real_wrapper_owner_cleans_stub_tree(native, tmp_path, wrapper, stage, f
         args = ["--before", str(before)]
     owner = module._owned_wrapper(
         ["bash", str(root / "libexec" / wrapper), *args], stub=stub,
-        env=env, cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env=env, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     with _expected(finish):
         with owner as process:

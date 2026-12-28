@@ -90,6 +90,45 @@ for _raptor_strip_var in \
 done
 unset _raptor_strip_var
 
+# Take the folder RAPTOR was started from, or the repository it lies in, off
+# PATH: a python3 or git found there belongs to a project and is not RAPTOR's
+# tool. System folders and RAPTOR's own checkout stay, and so does everything
+# when RAPTOR is started from the home folder or above it. The Python side
+# (core/startup/project_path.py) does the same for the scanned project.
+# HOME can point into the project; without it, ~ is the account's home.
+_raptor_home="$(unset HOME; CDPATH= cd -- ~ 2>/dev/null && pwd -P)" || _raptor_home=
+_raptor_own="$(CDPATH= cd -- "${RAPTOR_DIR:-/}" 2>/dev/null && pwd -P)" || _raptor_own=/
+_raptor_at="$(pwd -P 2>/dev/null)" || _raptor_at=
+_raptor_project=
+while [ -n "$_raptor_at" ]; do
+    case "$_raptor_home/" in "$_raptor_at"/*) break ;; esac
+    # Everybody's folder, such as /tmp, is not a repository (sticky bit).
+    if [ -z "$_raptor_project" ] || { [ -e "$_raptor_at/.git" ] && [ ! -k "$_raptor_at" ]; }; then
+        _raptor_project="$_raptor_at"
+    fi
+    _raptor_at="${_raptor_at%/*}"
+done
+if [ -n "$_raptor_project" ]; then
+    _raptor_rest="${PATH:-}:"
+    _raptor_kept=
+    while [ -n "$_raptor_rest" ]; do
+        _raptor_entry="${_raptor_rest%%:*}"
+        _raptor_rest="${_raptor_rest#*:}"
+        _raptor_at="$(CDPATH= cd -- "${_raptor_entry:-.}" 2>/dev/null && pwd -P)" || _raptor_at=
+        case "$_raptor_at/" in
+            "$_raptor_own"/*|/bin/|/sbin/|/usr/bin/|/usr/sbin/|/usr/local/bin/|/usr/local/sbin/|/opt/homebrew/bin/) ;;
+            "$_raptor_project"/*)
+                printf 'raptor: not using programs from the project RAPTOR was started in; left out of PATH: %s\n' \
+                    "${_raptor_entry//[![:print:]]/}" >&2
+                continue ;;
+        esac
+        _raptor_kept="$_raptor_kept${_raptor_kept:+:}$_raptor_entry"
+    done
+    PATH="${_raptor_kept:-/usr/bin:/bin}"
+    export PATH
+fi
+unset _raptor_home _raptor_own _raptor_at _raptor_project _raptor_rest _raptor_kept _raptor_entry
+
 # Leave POSIX mode only if this fragment enabled it.
 if [ "$_raptor_had_posix" != set ]; then
     unset POSIXLY_CORRECT

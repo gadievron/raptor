@@ -215,7 +215,7 @@ class TestGracefulSignalDisposition:
         with _owned_wrapper(
             ["bash", str(root / "libexec" / "raptor-frida"),
              "--target", "someprocess", "--template", "syscalls"],
-            env=env, cwd=str(tmp_path),
+            env=env, cwd=str(root),
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stub=tmp_path / "stub-bin" / "python3",
         ) as proc:
@@ -244,7 +244,7 @@ class TestGracefulSignalDisposition:
         with _owned_wrapper(
             ["bash", str(root / "libexec" / "raptor-frida"),
              "--target", "someprocess", "--template", "syscalls"],
-            env=env, cwd=str(tmp_path),
+            env=env, cwd=str(root),
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stub=tmp_path / "stub-bin" / "python3",
         ) as proc:
@@ -278,7 +278,7 @@ class TestProcessGroupKill:
         with _owned_wrapper(
             ["bash", str(root / "libexec" / "raptor-frida"),
              "--target", "someprocess", "--template", "syscalls"],
-            env=env, cwd=str(tmp_path),
+            env=env, cwd=str(root),
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stub=tmp_path / "stub-bin" / "python3",
         ) as proc:
@@ -308,7 +308,7 @@ class TestDashDashPassthrough:
             ["bash", str(root / "libexec" / "raptor-frida"),
              "--target", "someprocess", "--template", "syscalls",
              "--", "--out", "/nope"],
-            env=env, cwd=str(tmp_path), capture_output=True,
+            env=env, cwd=str(root), capture_output=True,
             text=True, check=False, timeout=60,
         )
         assert res.returncode == 0, res.stderr
@@ -332,7 +332,7 @@ class TestDashDashPassthrough:
             ["bash", str(root / "libexec" / "raptor-frida"),
              "--target", "someprocess", "--template", "syscalls",
              "--", "positional-payload"],
-            env=env, cwd=str(tmp_path), capture_output=True,
+            env=env, cwd=str(root), capture_output=True,
             text=True, check=False, timeout=60,
         )
         assert res.returncode == 0, res.stderr
@@ -369,7 +369,7 @@ class TestPatchVerifyDisposition:
         with _owned_wrapper(
             ["bash", str(root / "libexec" / "raptor-frida-patch-verify"),
              "--before", str(before)],
-            env=env, cwd=str(tmp_path),
+            env=env, cwd=str(root),
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             stub=tmp_path / "stub-bin" / "python3",
         ) as proc:

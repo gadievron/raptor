@@ -76,7 +76,7 @@
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
-    ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
+    ".github/tests/test_libexec_marker_coverage.py": "a88387c7df9c33c9d4c61002a1b8a684bb96ec97e6f6f18fb7ae1254facba831",
     ".github/tests/test_metadata_capacity_process_isolation.py": "9f8ada04c9ea55965d438eac9e350e6c1192a4bd4ef73975333b3c13c54a4229",
     ".github/tests/test_orchestration_owner_process_isolation.py": "6084b29594c1873f9f18c0469b7e60cad418172adbeca5c7e3887ab9e1a282f7",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
@@ -454,7 +454,7 @@
     "core/run/tests/test_cli.py": "c3a83998aae75525e68682fa3887e7bb2fe139d9fb8a8d8ea298a21ff6da32cf",
     "core/run/tests/test_emu_basetemp_sweep.py": "f6b22dc1e6983db08017ed9f507e698c2a0a08d4520be5608525c627f2710476",
     "core/run/tests/test_frida_wrapper_project_pin.py": "703bafff3787653601bbcc65944660f8c477bac7479874f4eb207a35a434b875",
-    "core/run/tests/test_frida_wrapper_signals.py": "f74f17f0c81afe12cb887a4c9328b770665a4cbbba487cd82bd955077d688976",
+    "core/run/tests/test_frida_wrapper_signals.py": "2fa40e891ff93ee0da708660857ac0d724bda28b05a830bca032310408f5b1aa",
     "core/run/tests/test_hook_finalize_precedence.py": "dd20928c4e85f57d7870be4c3ae6b23355703079446b862a555386e426ec0e8f",
     "core/run/tests/test_interrupt_resume.py": "19820437259eeaa450824c560e021d50b8f5596c9c379e145234f91cc1144391",
     "core/run/tests/test_launcher_import_paths.py": "f3c0f2becac9a9cae1dfec3385ad55b701fa5f5c4aaf41bf0d0bd511d14b7dbb",
@@ -687,7 +687,7 @@
     "core/security/tests/test_late_key_loaders.py": "9f1f3ed33ab16f71f10494d4d25b54978b217d91f2e53afaf5cdcf8a166c0a60",
     "core/security/tests/test_launch_scratch.py": "dbaaaee6ec4e0ac86012ded956faa20789034f1665b9915dc27e83d56732a041",
     "core/security/tests/test_launch_turns.py": "73278b38657d0bea18f2e68f579415a89c637cef2d4b4a6bf3d2d91bd957bc49",
-    "core/security/tests/test_launcher_env_strip.py": "a39acc6d713e7247f1a9b937590a2fe462bc8e52f1ca75efa61f9c4c7a2ee792",
+    "core/security/tests/test_launcher_env_strip.py": "8bf7aff83a84ee4f5ee3cbc0545ac216f1178fc61a25e12f0cfa8f65bd4bcc55",
     "core/security/tests/test_launches_from_threads.py": "ea2003f0ab766cd7eb40924cb1051f5c7c1dee3b0ac1a05212aa32bb22303786",
     "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
     "core/security/tests/test_original_metadata_native.py": "fd311603e6b0049578ddb45fb912a008cc5e4145afca7cf1b64eb902a93962df",
@@ -723,10 +723,10 @@
     "core/startup/tests/test_install_mount_acceptance.py": "b202ca35d54e542b43ed2e93d21c8512b6514e2ebb90495769f9a481070e199e",
     "core/startup/tests/test_install_namespace.py": "db227aa9a0a0573671c52528ee25bd3c7d25d17e3c8199df7e1d7c48f6a19c6a",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
-    "core/startup/tests/test_launcher_guards.py": "1e396896d9436210ee7c3ecffaa3171d0517fd07ac9c8b75c8f046e51fa4e810",
+    "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "be6ebe36fdc21001f637907e382a2a56588aec63a617910fd0a396ffe5d723de",
+    "core/startup/tests/test_project_path.py": "526157cceed2e2c93ec923bc95042df82bbe707d7bd96148edbdcac95b021549",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -19794,52 +19794,52 @@
       "purpose": "Run the Frida wrapper in Bash with a 60-second timeout and capture its output and status. The accepted case uses a stand-in for Python."
     },
     {
+      "contract": "owned-custom-launch",
+      "count": 1,
       "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the Frida wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test checks that an output option after the separator is passed on, and ends the wrapper after 60 seconds.",
       "scope": "TestDashDashPassthrough.test_out_after_separator_not_consumed",
-      "signature": "543ae5a02dc2659550461c6ee34d583efc2fffd82c9abe9871b807f1d4604ee0",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the wrapper 60 seconds and put an output option after the argument separator. Check that it still starts a managed run and exits successfully."
+      "signature": "5919e81c2dd5954975fcf6aefb5a8760fd4e3ccd49f5c67ed59865156ecd6c85"
     },
     {
+      "contract": "owned-custom-launch",
+      "count": 1,
       "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the Frida wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test checks that the wrapper puts its own output option before the separator, and ends the wrapper after 60 seconds.",
       "scope": "TestDashDashPassthrough.test_wrapper_out_lands_before_separator",
-      "signature": "19406fa8d137219a31069a6fad694b6b9968bdcc85a664bdb7ec8912ba4fec4a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the wrapper with a 60-second timeout and inspect the simulated child's arguments. Check that the output option precedes the separator and the following argument stays unchanged."
+      "signature": "fe7c3261087b8056111b1a08109f64ee9a1b28d347b63315f5613689e22ddecd"
     },
     {
+      "contract": "owned-custom-launch",
+      "count": 1,
       "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the Frida wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test asks the wrapper to end, checks that the run is recorded as complete, and ends all processes it started.",
       "scope": "TestGracefulSignalDisposition.test_sigterm_with_clean_child_exit_completes",
-      "signature": "88f391b0767e957dffd8e7b1c1d6473ffad859830a640472d48afa0f7e9f396c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Request termination after the simulated child starts and allow 30 seconds for exit. Check that a clean exit records both start and completion with no failure."
+      "signature": "47862a09910b85a75c28b957bf46aaf7b71084bbf8e18571320721f294c7bf29"
     },
     {
+      "contract": "owned-custom-launch",
+      "count": 1,
       "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the Frida wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test asks the wrapper to end, checks that the failure is recorded once, and ends all processes it started.",
       "scope": "TestGracefulSignalDisposition.test_sigterm_with_failing_child_fails_once",
-      "signature": "88f391b0767e957dffd8e7b1c1d6473ffad859830a640472d48afa0f7e9f396c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Request termination while the simulated child is running and allow 30 seconds for exit. Check that its failure is logged exactly once with the signal and no completion."
+      "signature": "47862a09910b85a75c28b957bf46aaf7b71084bbf8e18571320721f294c7bf29"
     },
     {
+      "contract": "owned-custom-launch",
+      "count": 1,
       "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the patch verification wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test asks the wrapper to end, checks that a run with a verdict is recorded as complete, and ends all processes it started.",
       "scope": "TestPatchVerifyDisposition.test_sigterm_with_verdict_exit_completes",
-      "signature": "ba74fb15cba9481fdefc2c7d12062e0f3a457a50bac61b770d924ad5060ed29f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Request termination while the verification wrapper's simulated child is running. Allow 30 seconds for exit and check that a verdict status of 1 records completion without failure."
+      "signature": "3205e11e04ac505e075a708bd1474414d6ac61a563fac367ff4b30639e22e6cb"
     },
     {
-      "path": "core/run/tests/test_frida_wrapper_signals.py",
-      "scope": "TestProcessGroupKill.test_grandchild_killed_on_sigterm",
-      "signature": "88f391b0767e957dffd8e7b1c1d6473ffad859830a640472d48afa0f7e9f396c",
-      "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Start the wrapper with a simulated child that starts another process. After requesting termination, allow 30 seconds for the wrapper to exit and check that its grandchild also stops."
+      "count": 1,
+      "path": "core/run/tests/test_frida_wrapper_signals.py",
+      "purpose": "Starts a copy of the Frida wrapper with a stand-in Python and a stand-in program that records the run. No real Frida session starts. The test asks the wrapper to end, checks that the programs below it end too, and ends all processes it started.",
+      "scope": "TestProcessGroupKill.test_grandchild_killed_on_sigterm",
+      "signature": "47862a09910b85a75c28b957bf46aaf7b71084bbf8e18571320721f294c7bf29"
     },
     {
       "path": "core/run/tests/test_frida_wrapper_signals.py",
@@ -28170,12 +28170,12 @@
       "purpose": "Check within 15 seconds that the standalone command records the resolved path of the caller's temporary directory."
     },
     {
-      "path": "core/security/tests/test_launcher_env_strip.py",
-      "scope": "TestBehaviouralStrip._run_with_stub",
-      "signature": "af09883755859c51e4d87b5f0c2a7b2082fa76f6d699e7eeeae563497f7f67bc",
-      "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": "Give the selected Bash launcher 60 seconds to start a substitute Python program that prints the environment it receives."
+      "count": 1,
+      "path": "core/security/tests/test_launcher_env_strip.py",
+      "purpose": "Starts a launcher with a stand-in for python3 that prints its variables, to check that dangerous ones are removed. No real Python starts, and the launcher is ended after 60 seconds.",
+      "scope": "TestBehaviouralStrip._run_with_stub",
+      "signature": "e57d4878c0d437e9d59d49f6f34152e50a166cf69a28fccb610241da156b0d69"
     },
     {
       "path": "core/security/tests/test_launcher_env_strip.py",
@@ -29418,12 +29418,12 @@
       "purpose": "Supply a target name containing control characters and confirm that the launcher warns and passes the cleaned path to the substitute frontend."
     },
     {
-      "path": "core/startup/tests/test_launcher_guards.py",
-      "scope": "test_cve_launchers_sweep_python_family",
-      "signature": "1447a7971bf5b580a9ee39b9f1bdf9cbfa9285e33645383df2b9b4b344c5a770",
-      "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Give each CVE launcher 60 seconds to confirm that the substitute interpreter receives a module search path but no inherited Python warning or fault handler settings."
+      "count": 1,
+      "path": "core/startup/tests/test_launcher_guards.py",
+      "purpose": "Starts the CVE launchers with a stand-in for python3 that prints its variables, to check that Python's own variables are removed. No real Python starts, and the launcher is ended after 60 seconds.",
+      "scope": "test_cve_launchers_sweep_python_family",
+      "signature": "3f42d76c4d7f74ecb7fd9bd3267e365c7d75e5da77748cebacc2961e1b58005e"
     },
     {
       "path": "core/startup/tests/test_launcher_guards.py",
@@ -29677,9 +29677,33 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts one shell that loads the launchers' shared code and prints PATH. It starts no Python, and it is ended after 30 seconds.",
+      "scope": "_path_after_the_strip",
+      "signature": "7a55e0924d615cc3289f9bdd2f5f94572958804804e2f250f46a854d348bc742"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts one real RAPTOR command to check that it does not start programs from the scanned project. It has a private home folder and stand-in tools that only write down that they ran, and it is ended after 100 seconds.",
       "scope": "_run",
       "signature": "2ec7ba7796575d991601837c219a8fcdf3f18966687a9de317ea74c40106fa5a"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Creates a private Git repository, and starts each launcher in it to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_launcher_does_not_start_python_from_the_folder_it_is_started_in",
+      "signature": "1095c7433dc07a16d46d88bb780701b8ebaa2db4178ef857a398d10f923b0730"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Creates a private Git repository, and starts each launcher in it to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_launcher_does_not_start_python_from_the_folder_it_is_started_in",
+      "signature": "4ca00f4ff11b4e9ac85d702a1e9d6181318ba7afcdd64389b0c6eede8e7325d3"
     },
     {
       "contract": "owned-custom-launch",
@@ -29704,6 +29728,62 @@
       "purpose": "Creates a private Git repository, and starts a real RAPTOR command on it to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_no_program_of_the_project_runs",
       "signature": "751898daa6b3b62ec9ff60a407d28a08efc3cd342e7e7e2dc0b3e7b13eb4cf70"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "5303749dc923e52a749007504eb3e3e7aaa358f66e3ed9ddd37892428066128a"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "81acca16a90827c03a872d7d2da38387b80b8b68a34f95be1b6914ba14092334"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "81bfd4c3be048b2c7fcf5c88dbbf080d2e3a7ab77425733d07fc3a60ed7459c6"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "8f95a57711ea4ceb87afa39e4223a2ec3490b7eed2bb6e0c66065a4d977e629d"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "e7fdf6fd263ff753405bcc03b29309add202efd74efc93c695cc11fe945bbb3f"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "f9c4f029e909442c923e7bf39668194d21ac179c8d4a8d108a1b23408d1e8257"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Checks which folders of PATH a launcher keeps. The helper _path_after_the_strip starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_what_a_launcher_keeps_on_path",
+      "signature": "fa96b2947f873a5dfa76b7e1c7720b88d995de9fe15d51d627d7d195b4927d59"
     },
     {
       "path": "core/startup/tests/test_python_import_acceptance.py",
@@ -58579,18 +58659,18 @@
     }
   ],
   "shell_routers": {
-    "bin/cve-diff": "904af6a246272006f4a41f2a92cef6f4bb8e5a119dd673a5460c6425f46ee924",
-    "bin/cve-env": "1d89a056ec754fbf9a9bc652b1538feb09bf22fea547d681a7dacd7a5c0a6b7b",
+    "bin/cve-diff": "23c76af40c08b3b69e8dcb2a00fe041f4c33e129361a591025d4ea1a823bbe2a",
+    "bin/cve-env": "7450f609ff9bdd296bf85a825cbc694742d802911aeca7aa493729baf72e38cd",
     "bin/raptor": "e85b7a9062d32913b5ef67509e4a1a0e38e91da1b6e9b348bb6890fd5bd9dc47",
-    "bin/raptor-sca": "800e3c8cc1c5a77f30418f5d5a535f23c52d8d6e260567eeece35fcf1711f203",
-    "libexec/raptor-agentic": "6959f1df127ebe15107150ebbd120966b4eaa81f8ee01974eda8f787aac228b5",
-    "libexec/raptor-cc-trust-check": "266fc600c33b65296cd790738bb8c82e97db49f52b51b157e1e7721c064757fb",
-    "libexec/raptor-frida": "bda83eace88c3b9db2154f2520b6ebb6bd10cd375502fe0cf5027476ed273b17",
-    "libexec/raptor-frida-patch-verify": "455dc10d0b172b93a68c3dbe83481f955935d8ccec7b8a51f3949525e9fea3d5",
-    "libexec/raptor-llm-scorecard": "df99a022dedfe257cf0c282d07e860efa8c2454549a160f713cf42638fc47cc1",
-    "libexec/raptor-openant": "0d6d29934ecf77f02a510b1da7577b8af87ff94afb7e50a727824f799b0f6627",
-    "libexec/raptor-sage-mcp": "172942da085fb332d5fcf0adec73b133dd3d2a16683e13f614a22ed51cd5ad66",
-    "libexec/raptor-sage-setup": "f87cfb4044febb544fb11be3faee455b9c5bba81a3848bf88a7d4cc8d921576f",
-    "libexec/raptor-threat-model": "344baa9ac2f5bfbff571a0f5e5265b178a1189735e7886cdeddc0d7aa66a17f2"
+    "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
+    "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
+    "libexec/raptor-cc-trust-check": "b668ba65db0c9009755ac4566d804aef977a4b0e288cbe6fe3c984a27abd36cb",
+    "libexec/raptor-frida": "2e7fc0ef3f1da060c893464792b15d6111585648bbf27ac0b65c6db93d7dfa3d",
+    "libexec/raptor-frida-patch-verify": "5cd603414b7abe670d8fb05f14d909a861cdfdd3bc60dd545ee777f8c9a66e70",
+    "libexec/raptor-llm-scorecard": "b009f27124aaae616a638ba9fd4dd6ebc16ad7cca8039e2a4cebe50ce4752cc9",
+    "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",
+    "libexec/raptor-sage-mcp": "57f1d89975d638f7771b5aa26b544780a8d9bbac0799b032245c33e7527560bf",
+    "libexec/raptor-sage-setup": "f1661325d17aeb039ce42a4633fab41523a738936e3adb958194e5e513025b65",
+    "libexec/raptor-threat-model": "2a821c17acc6d314dc5a40624495169f5925d137908542363fb19bbe317c744d"
   }
 }

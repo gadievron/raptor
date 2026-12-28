@@ -235,7 +235,7 @@ def test_cve_launchers_sweep_python_family(tmp_path, launcher):
     r = subprocess.run(
         ["bash", str(REPO_ROOT / "bin" / launcher)],
         env=env, capture_output=True, text=True, timeout=60,
-        cwd=str(tmp_path), check=False,
+        cwd=str(REPO_ROOT), check=False,
     )
     assert "PYTHONWARNINGS" not in r.stdout, (r.stdout, r.stderr)
     assert "PYTHONFAULTHANDLER" not in r.stdout, (r.stdout, r.stderr)

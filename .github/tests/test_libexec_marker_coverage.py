@@ -431,8 +431,8 @@ def _symlink_block(label: str, exit_code: int, extra: tuple = ()) -> str:
         # the CDPATH base AND print the destination into the
         # substitution — a wrong, newline-doubled DIR that then
         # mis-derives the script's root.
-        '    DIR="$(CDPATH= cd -- "$(dirname "$SCRIPT")" && pwd)"',
-        '    SCRIPT="$(readlink "$SCRIPT")"',
+        '    DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")" && pwd)"',
+        '    SCRIPT="$(command -p readlink "$SCRIPT")"',
         '    [[ "$SCRIPT" != /* ]] && SCRIPT="$DIR/$SCRIPT"',
         "done",
         "unset _symhops",

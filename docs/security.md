@@ -190,7 +190,8 @@ home folder; for a git worktree also the main checkout. Variables that
 name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`, ...) are ignored,
 and `--codeql-cli` is refused. One line on stderr names what was left
 out. There is no option to allow it. System folders and RAPTOR's own
-checkout stay.
+checkout stay. The shell launchers do the same for the folder they are
+started in, before they start `python3`.
 
 If RAPTOR runs with the project's virtual environment, that Python goes
 on running, but the environment's other programs are not used: install

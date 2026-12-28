@@ -114,7 +114,7 @@ class TestBehaviouralStrip(unittest.TestCase):
                 text=True,
                 timeout=60,
                 env=env,
-                cwd=td,
+                cwd=REPO,  # A python3 in the start folder is not used.
                 check=False,
             )
             self.assertEqual(

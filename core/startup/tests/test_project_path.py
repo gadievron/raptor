@@ -443,3 +443,46 @@ def test_no_program_of_the_project_runs(project, command, git):
                 OLLAMA_HOST="http://127.0.0.1:9")
     assert f"left out: {_tools(project)}" in done.stdout + done.stderr, done.stderr[-2000:]
     assert _ran(project) == "", done.stderr[-2000:]
+
+
+_LAUNCHERS = {
+    "bin/raptor": ["--version"], "bin/raptor-sca": ["--help"], "bin/cve-diff": ["--help"], "bin/cve-env": ["--help"],
+    "libexec/raptor-agentic": ["--help"], "libexec/raptor-openant": ["--help"], "libexec/raptor-frida": ["--help"],
+    "libexec/raptor-llm-scorecard": ["--help"], "libexec/raptor-threat-model": ["--help"],
+    "libexec/raptor-frida-patch-verify": ["--help"],
+}
+
+
+@pytest.mark.wall_budget(60)  # Starts a real launcher and its program.
+@pytest.mark.parametrize("launcher", _LAUNCHERS)
+def test_a_launcher_does_not_start_python_from_the_folder_it_is_started_in(project, launcher):
+    for name in ("dirname", "readlink"):
+        shutil.copy(_tools(project) / "npm", _tools(project) / name)
+    subprocess.run(["/usr/bin/git", "init", "-q", project], check=True)
+    for start in (project, project / "sub"):
+        done = _run(project, _REPO / launcher, *_LAUNCHERS[launcher], cwd=start)
+        assert "RAPTOR was started in" in done.stderr and _ran(project) == "", done.stderr[-2000:]
+
+
+def _path_after_the_strip(raptor, start, *entries, home=None):
+    done = subprocess.run(
+        ["/bin/bash", "-euc", f'RAPTOR_DIR="{raptor}"; . "{_REPO}/core/security/_dangerous_env_strip.sh"; echo "$PATH"'],
+        cwd=start, env={"PATH": os.pathsep.join(map(str, entries)), "HOME": str(home or start)},
+        capture_output=True, text=True, timeout=30, check=True)
+    return done.stdout.strip().split(os.pathsep)
+
+
+def test_what_a_launcher_keeps_on_path(tmp_path):
+    raptor, own, other = tmp_path / "raptor", tmp_path / "raptor/.venv/bin", tmp_path / "work/bin"
+    for folder in (own, other, tmp_path / "work/sub", tmp_path / "work/.git"):
+        folder.mkdir(parents=True)
+    assert _path_after_the_strip(raptor, raptor, own, "/usr/bin") == [str(own), "/usr/bin"]
+    assert _path_after_the_strip(raptor, tmp_path, own, other, "/usr/bin") == [str(own), "/usr/bin"]
+    assert _path_after_the_strip(raptor, raptor, other, "/usr/bin") == [str(other), "/usr/bin"]
+    assert _path_after_the_strip(raptor, other.parent / "sub", other, "", "/usr/bin") == ["/usr/bin"]
+    assert _path_after_the_strip(raptor, other.parent, other) == ["/usr/bin", "/bin"]
+    assert _path_after_the_strip(raptor, "/usr", "/usr/bin", "/usr/local/bin") == ["/usr/bin", "/usr/local/bin"]
+    import pwd
+    account = pwd.getpwuid(os.getuid()).pw_dir
+    if os.path.isdir(account):
+        assert _path_after_the_strip(raptor, account, account, "/usr/bin") == [account, "/usr/bin"]
