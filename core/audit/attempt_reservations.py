@@ -92,8 +92,11 @@ def _held_in_full(row: dict[str, Any]) -> bool:
 
 def _write_to_disk(path: Path) -> None:
     """Return only when the row survives a power loss: its call is sent next."""
-    for name, flags in ((path, os.O_RDONLY | os.O_NOFOLLOW), (path.parent, os.O_RDONLY | os.O_DIRECTORY)):
-        fd = os.open(name, flags | os.O_CLOEXEC)
+    for is_folder in (False, True):
+        if is_folder:
+            fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)  # raw-open: folder fsync handle, no bytes read
+        else:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
         try:
             os.fsync(fd)
         finally:

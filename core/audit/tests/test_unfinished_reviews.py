@@ -277,6 +277,26 @@ def test_a_failed_exchange_of_the_journal_changes_nothing(run, monkeypatch):
     assert set_aside_unfinished_reviews(run.out, workers=1).reviews == ("unit.py:other_1",)
 
 
+@pytest.mark.parametrize("kind", ["link", "pipe"])
+def test_a_journal_replaced_after_the_check_is_not_opened(run, monkeypatch, kind):
+    run.file(run.add(1)).unlink()
+    moved = run.out / "moved.jsonl"
+
+    def replace(_root):
+        run.path.rename(moved)
+        if kind == "link":
+            run.path.symlink_to(moved)
+        else:
+            os.mkfifo(run.path)
+
+    monkeypatch.setattr(unfinished_reviews.compact, "refuse_live_run", replace)
+    before = run.path.read_bytes()
+    with pytest.raises(UnfinishedReviewRefused, match="cannot be read as a regular file"):
+        set_aside_unfinished_reviews(run.out, workers=1)
+    assert moved.read_bytes() == before
+    assert not list(run.out.glob("*.pre-resume*"))
+
+
 def test_a_live_run_is_left_alone(run, monkeypatch):
     from core.coverage.journal_compact import CompactRefused
     run.add(1, confirmed=False)

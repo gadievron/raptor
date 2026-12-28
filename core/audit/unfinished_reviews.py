@@ -13,12 +13,13 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from core.atomic_fs.fs_lock import acquire_flock_bounded, artifact_lock
 from core.coverage import journal as journal_store
 from core.coverage import journal_compact as compact
 from core.coverage import journal_mac, ordinary_commit
+from core.source import open_regular
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +52,19 @@ class _Row:
     entry: Any
 
 
+def _open_journal(path: Path) -> BinaryIO:
+    """The journal file itself: never a link, a pipe or a device."""
+    stream = open_regular(path, "rb")
+    if stream is None:
+        raise UnfinishedReviewRefused(f"the review journal file {path.name} cannot be read as a regular file")
+    return stream
+
+
 def _read(shards: list[Path]) -> tuple[list[_Row], list[tuple[int, ...]]]:
     """Every review row that needs a commit file, in the order of writing."""
     rows, versions = [], []
     for number, path in enumerate(shards):
-        with path.open("rb") as stream:
+        with _open_journal(path) as stream:
             versions.append(compact._shard_version(os.fstat(stream.fileno())))
             for line, raw in enumerate(stream):
                 entry, _ = compact._classify(raw.strip())
@@ -155,7 +164,7 @@ def _require_order_of_an_interruption(rows: list[_Row], pending: list[_Row], wor
 def _rewrite(root: Path, path: Path, version: tuple[int, ...], dropped: set[int]) -> str:
     """Drop the lines from one journal file; the unchanged file stays as an archive."""
     from core.atomic_fs import write_bytes_atomically
-    with path.open("rb") as stream:
+    with _open_journal(path) as stream:
         if not acquire_flock_bounded(stream.fileno(), path, subject="journal shard"):
             raise UnfinishedReviewRefused("the review journal is in use")
         compact._ensure_current_shard(stream, path, version)
