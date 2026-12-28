@@ -37,6 +37,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+def _warn_collection_failure(message: str, *args: object) -> None:
+    """Keep warning transport errors from changing the collector's result."""
+    try:
+        logger.warning(message, *args, exc_info=True, stacklevel=2)
+    except OSError:
+        # A broken log sink must not revoke an acknowledgement or abort
+        # the remaining writes. Retrying through that same sink is unsafe.
+        return
+
+
 _GUARD_TYPE_VALUES = frozenset({
     "bounds", "null_safety", "validation", "sanitisation",
     "lifetime", "ordering", "concurrency", "other",
@@ -1090,9 +1101,9 @@ class Collector:
         except Exception:
             # Optional grading and telemetry cannot revoke a journal write
             # that has already succeeded, or make its caller retry it.
-            logger.warning(
+            _warn_collection_failure(
                 "post-journal collection failed for %s:%s",
-                outcome.file, outcome.function, exc_info=True,
+                outcome.file, outcome.function,
             )
         return acknowledgement
 
@@ -1229,7 +1240,7 @@ class Collector:
         try:
             flush_journal(self.out_dir)
         except Exception:
-            logger.warning("journal fsync failed", exc_info=True)
+            _warn_collection_failure("journal fsync failed")
 
         try:
             self._flush_audit_log()
@@ -1237,10 +1248,10 @@ class Collector:
             # flush runs from end-of-run paths and the SIGTERM hook,
             # where an uncaught row-shape surprise would take the
             # whole shutdown path down with it.
-            logger.warning(
+            _warn_collection_failure(
                 "audit-log flush failed — %d buffered entries retained "
                 "for the next flush",
-                len(self._log_entries), exc_info=True,
+                len(self._log_entries),
             )
 
     def _flush_audit_log(self) -> None:

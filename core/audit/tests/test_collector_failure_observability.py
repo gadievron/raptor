@@ -5,8 +5,9 @@ import logging
 import pytest
 
 from core.audit import collector as collector_mod
-from core.audit.journal import load_entries
+from core.audit.journal import ReviewJournalEntry, load_entries
 from core.audit.tests.test_collector_acknowledgement import owned as owned
+from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
 
 pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
 
@@ -122,6 +123,129 @@ def test_protected_message_formatting_stop_preserves_identity(owned, monkeypatch
     assert caught.value is stop
     assert not load_entries(collector.out_dir)
     assert collector.pending_count() == 0
+
+
+@pytest.fixture
+def failing_warning_handler(monkeypatch):
+    class BrokenHandler(logging.Handler):
+        error: BaseException = OSError("warning transport unavailable")
+
+        def emit(self, record):
+            records.append(record)
+            raise self.error
+
+    records: list[logging.LogRecord] = []
+    handler = BrokenHandler()
+    logger = logging.Logger("collector-warning-test", logging.WARNING)
+    logger.addHandler(handler)
+    monkeypatch.setattr(collector_mod, "logger", logger)
+    try:
+        yield handler, records
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+
+
+def test_warning_io_failure_keeps_returned_acknowledgement(
+    owned, monkeypatch, failing_warning_handler,
+):
+    collector, outcome, gap = owned
+    _, records = failing_warning_handler
+    # Supply the writer result but let the collector check its actual fields.
+    acknowledgement = ReviewJournalEntry(
+        ts="2025-01-01T00:00:00Z", run_id=collector.run_id, source_hash="",
+        file=outcome.file, function=outcome.function, verdict=outcome.status,
+        line_start=gap["line_start"], line_end=gap["line_end"],
+    )
+    primary = ValueError("optional processing failed")
+
+    def fail_optional(*args, **kwargs):
+        raise primary
+
+    monkeypatch.setattr(collector, "_append_journal_entry", lambda *args: acknowledgement)
+    monkeypatch.setattr(collector, "_record_acknowledged_outcome", fail_optional)
+    assert collector.submit(outcome, gap) is acknowledgement
+    (warning,) = records
+    assert warning.funcName == "submit"
+    assert warning.getMessage() == "post-journal collection failed for unit.py:unit"
+    assert warning.exc_info is not None and warning.exc_info[1] is primary
+
+
+def test_warning_io_failure_does_not_skip_log_drain(
+    tmp_path, monkeypatch, failing_warning_handler,
+):
+    collector = collector_mod.Collector(out_dir=tmp_path, target_path=tmp_path)
+    _, records = failing_warning_handler
+    row = {"seq": 1}
+    collector._log_entries.append(row)
+    written = []
+    primary = OSError("journal sync failed")
+
+    def fail_sync(directory):
+        raise primary
+
+    monkeypatch.setattr(collector_mod, "flush_journal", fail_sync)
+    monkeypatch.setattr(
+        "core.audit.record.append_audit_log", lambda directory, entry: written.append(entry),
+    )
+    assert collector.flush() is None
+    assert written == [row]
+    assert collector.pending_count() == 0
+    (warning,) = records
+    assert warning.funcName == "flush"
+    assert warning.getMessage() == "journal fsync failed"
+    assert warning.exc_info is not None and warning.exc_info[1] is primary
+
+
+def test_warning_io_failure_preserves_unwritten_tail(
+    tmp_path, monkeypatch, failing_warning_handler,
+):
+    collector = collector_mod.Collector(out_dir=tmp_path, target_path=tmp_path)
+    _, records = failing_warning_handler
+    collector._log_entries.extend({"seq": n} for n in (1, 2, 3))
+    attempts = []
+    primary = OSError("audit write failed")
+
+    def append(directory, entry):
+        attempts.append(entry["seq"])
+        if entry["seq"] == 2:
+            raise primary
+
+    monkeypatch.setattr(collector_mod, "flush_journal", lambda directory: None)
+    monkeypatch.setattr("core.audit.record.append_audit_log", append)
+    assert collector.flush() is None
+    assert attempts == [1, 2]
+    assert collector._log_entries == [{"seq": 2}, {"seq": 3}]
+    (warning,) = records
+    assert warning.getMessage() == (
+        "audit-log flush failed — 2 buffered entries retained for the next flush"
+    )
+    assert warning.exc_info is not None and warning.exc_info[1] is primary
+
+
+@pytest.mark.parametrize(
+    "stop_type", [KeyboardInterrupt, LLMBudgetExceededError, LLMCallAdmissionRefused],
+)
+def test_warning_handler_stop_preserves_identity(
+    tmp_path, monkeypatch, failing_warning_handler, stop_type,
+):
+    collector = collector_mod.Collector(out_dir=tmp_path, target_path=tmp_path)
+    handler, records = failing_warning_handler
+    stop = stop_type("protected handler stop")
+    handler.error = stop
+
+    def fail_sync(directory):
+        raise OSError("journal sync failed")
+
+    def forbidden():
+        pytest.fail("continued after a protected stop")
+
+    monkeypatch.setattr(collector_mod, "flush_journal", fail_sync)
+    monkeypatch.setattr(collector, "_flush_audit_log", forbidden)
+    with pytest.raises(stop_type) as caught:
+        collector.flush()
+    assert caught.value is stop
+    assert len(records) == 1
 
 
 @pytest.mark.parametrize("error", [OSError("owned fsync failure"), ValueError("owned flush failure")])
