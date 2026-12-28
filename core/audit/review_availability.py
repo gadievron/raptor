@@ -34,10 +34,21 @@ CALLEE_FOLLOW_UP_OMITTED = (
 CALLEE_FOLLOW_UP_INTERRUPTED = (
     "Some callers of suspicious functions were not reviewed again: "
     "an earlier re-review of the caller or the callee did not complete")
+AUDIT_HISTORY_INCOMPLETE = "audit history of the last steps (could not be written)"
 #: Shown in the report; the earlier verdict of each function still counts.
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
-REVIEW_DEFERRAL_LIMITATIONS = (*_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED,
-    CALLEE_FOLLOW_UP_OMITTED, CALLEE_FOLLOW_UP_INTERRUPTED)
+SYNTHESIS_DEFERRED = (
+    "Synthesis follow-up deferred; its source, context or run admission limits require attention.")
+PROMOTION_UNAVAILABLE = "Native precondition promotion is unavailable; original assessment retained."
+REFERENCE_PACKET_UNAVAILABLE = (
+    "Source-issued reference packet is unavailable; original assessment retained.")
+CONTINUATION_UNSUPPORTED = (
+    "Native continuation family is unsupported; original assessment retained.")
+#: The report shows only these fixed texts; any other limitation stays in the log.
+REVIEW_DEFERRAL_LIMITATIONS = (
+    *_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED, CALLEE_FOLLOW_UP_OMITTED,
+    CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, DEEPEN_INCOMPLETE, SYNTHESIS_DEFERRED,
+    PROMOTION_UNAVAILABLE, REFERENCE_PACKET_UNAVAILABLE, CONTINUATION_UNSUPPORTED)
 
 
 def review_deferral_reason(reason: str) -> str:

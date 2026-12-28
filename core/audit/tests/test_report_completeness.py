@@ -500,3 +500,16 @@ class TestValidatePostpassSkipSurfaced:
 
 
 pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
+def test_every_limitation_text_of_the_orchestrator_can_reach_the_report():
+    """A text outside the allow-list would be dropped from the report without a word."""
+    import ast
+    from core.audit import orchestrator, review_availability
+    from core.audit.report import _RETENTION_LIMITATIONS
+    shown = {*_RETENTION_LIMITATIONS, *review_availability.REVIEW_DEFERRAL_LIMITATIONS}
+    texts = {node.value for node in ast.walk(ast.parse(Path(orchestrator.__file__).read_text()))
+             if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    named = {text for text in texts if text.endswith("original assessment retained.")}
+    assert named and named <= shown
+    assert {review_availability.DEEPEN_INCOMPLETE, review_availability.SYNTHESIS_DEFERRED} <= shown

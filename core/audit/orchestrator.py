@@ -10972,8 +10972,9 @@ def _define_original_audit_body():
                 if synth_gaps:
                     from .synthesis_preparation import prepare_synthesis_frame, PreparedSynthesisFrame
 
+                    from .review_availability import SYNTHESIS_DEFERRED
                     def _record_synthesis_deferred(occurrence, reason):
-                        limitation = "Synthesis follow-up deferred; its source, context or run admission limits require attention."
+                        limitation = SYNTHESIS_DEFERRED
                         with result._lock:
                             if limitation not in result.processing_limitations:
                                 result.processing_limitations.append(limitation)
