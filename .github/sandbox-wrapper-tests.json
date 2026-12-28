@@ -110,8 +110,14 @@
         "_run_git"
       ],
       "contracts": [
-        "core/audit/tests/test_git_oracle.py::TestHardenedInvocation::test_sandbox_kwargs_and_hardening_flags"
-      ]
+        "core/audit/tests/test_git_oracle.py::TestHardenedInvocation::test_sandbox_kwargs_and_hardening_flags",
+        "core/audit/tests/test_git_oracle.py::test_history_is_read_beside_a_models_config"
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "core/audit/tests/test_git_oracle.py::TestHardenedInvocation::test_sandbox_kwargs_and_hardening_flags"
+        ]
+      }
     },
     {
       "source": "core/audit/invariant_batch.py",
@@ -710,8 +716,15 @@
         "run_sca_subprocess"
       ],
       "contracts": [
-        "packages/sca/tests/test_dispatch_trust_markers.py::test_sca_subprocess_opts_into_keep_trust_markers"
-      ]
+        "packages/sca/tests/test_dispatch_trust_markers.py::test_sca_subprocess_opts_into_keep_trust_markers",
+        "packages/sca/tests/test_agent_beside_config.py::test_agent_results_and_reads_beside_config",
+        "packages/sca/tests/test_agent_beside_config.py::test_launch_names_every_read"
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "packages/sca/tests/test_dispatch_trust_markers.py::test_sca_subprocess_opts_into_keep_trust_markers"
+        ]
+      }
     },
     {
       "source": "packages/sca/harden.py",

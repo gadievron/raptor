@@ -4,6 +4,7 @@ from pkgutil import resolve_name as _mock_owner
 
 
 
+import subprocess
 import json
 import os
 import re
@@ -2075,6 +2076,8 @@ class TestDefaultRunnerConfinement:
         assert kwargs["target"] == str(target)
         assert kwargs["cwd"] == str(target)
         assert kwargs["block_network"] is True
+        # Beside a models config an inherited socket would be refused.
+        assert kwargs["stdin"] is subprocess.DEVNULL
         assert kwargs["env_caller_filtered"] is True
         # The rule file is materialised inside the sandbox's writable
         # output= surface — the only path both sides of the mount view
