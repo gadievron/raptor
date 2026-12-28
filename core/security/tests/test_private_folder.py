@@ -255,6 +255,7 @@ def test_setup_hint_creates_a_private_folder():
     assert "mkdir -p ~/.config/raptor" not in text
 
 
+@pytest.mark.linux_native  # Only the Linux record journal takes this lock.
 @pytest.mark.parametrize("mode", [0o755, 0o775])
 def test_material_lock_and_store_name_the_folder(tmp_path, mode):
     from core.security.file_policy import FilePermissionRefused
@@ -274,6 +275,7 @@ def test_material_lock_and_store_name_the_folder(tmp_path, mode):
     assert _mode(folder) == mode
 
 
+@pytest.mark.linux_native  # The key guard refuses the folder; see the next test.
 def test_run_start_names_an_existing_open_folder(tmp_path):
     with standalone_cli_env() as env:
         home = Path(env["HOME"])
@@ -303,6 +305,26 @@ def test_run_start_names_an_existing_open_folder(tmp_path):
         folder.chmod(0o700)
         accepted = start("second")
         assert accepted.returncode == 0, accepted.stderr
+
+
+def test_run_start_accepts_an_existing_folder_on_macos(tmp_path):
+    """macOS has no key guard at launch: readable by others is no refusal."""
+    as_macos = ("import ctypes.util, runpy, sys, urllib.request; sys.platform = 'darwin'; "
+                "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+    with standalone_cli_env() as env:
+        home = Path(env["HOME"])
+        folder = home / ".local/share/raptor"
+        folder.mkdir(parents=True)
+        folder.chmod(0o755)
+        env.update(_RAPTOR_TRUSTED="1")
+        env.pop("RAPTOR_DIR", None)
+        started = subprocess.run(
+            [sys.executable, "-c", as_macos, str(_REPO / "libexec/raptor-run-lifecycle"),
+             "start", "scan", "--target", str(tmp_path), "--out", str(home / "run")],
+            cwd=home, env=env, umask=0o022, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=120)
+        assert started.returncode == 0, started.stderr
+        assert _mode(folder) == 0o755
 
 
 def test_folder_is_never_open_for_a_moment(tmp_path, monkeypatch, umask):

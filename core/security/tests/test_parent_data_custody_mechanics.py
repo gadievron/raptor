@@ -23,6 +23,7 @@ def test_cleanup_priority_never_truth_tests_original_exception():
     assert calls == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 @pytest.mark.parametrize("flag", ["_NORMAL_DENIAL_ACTIVE", "_NORMAL_DENIAL_IMPORT_PENDING",
                                   "_NORMAL_DENIAL_PREPARING", "_NORMAL_DENIAL_FAILURE"])
 def test_phase_changed_after_real_mutex_acquire_refuses_and_releases(monkeypatch, flag):

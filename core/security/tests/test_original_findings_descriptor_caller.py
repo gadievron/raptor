@@ -2,6 +2,10 @@
 import json
 import os
 
+import pytest
+
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 def test_original_findings_payload_joins_explicit_outer_scope(tmp_path):
     # Genuine original modules. Their cold import effects require the named

@@ -113,6 +113,7 @@ def synthetic_models(tmp_path, monkeypatch):
     return path
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_original_metadata_fd_outlives_material(tmp_path, metadata_owner):
     path = tmp_path / "synthetic"
     path.write_bytes(b"not-a-secret")
@@ -133,6 +134,7 @@ def test_original_metadata_fd_outlives_material(tmp_path, metadata_owner):
     assert mac_key._retire_key_fd_records(records) == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_first_fstat_fault_retires_allocator_positive(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic"
     path.write_bytes(b"not-a-secret")
@@ -165,6 +167,7 @@ def test_first_fstat_fault_retires_allocator_positive(tmp_path, metadata_owner, 
     assert mac_key._retire_key_fd_records(records) == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_consumed_fd_registered_before_read(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic.key"
     material = b"s" * 32
@@ -188,6 +191,7 @@ def test_consumed_fd_registered_before_read(tmp_path, metadata_owner, monkeypatc
     assert observed and len(set(observed)) == 1
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_creator_registered_before_write(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic.key"
     actual_write = os.write
@@ -206,6 +210,7 @@ def test_creator_registered_before_write(tmp_path, metadata_owner, monkeypatch):
     assert observed
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_installation_cannot_replace_material_scope():
     assert mac_key._NORMAL_METADATA_SCOPE is None
     lexical = descriptors.DescriptorScope().enter()
@@ -218,6 +223,7 @@ def test_installation_cannot_replace_material_scope():
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_retained_actual_fd_checked_before_pread(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic.key"
     path.write_bytes(b"s" * 32)
@@ -244,6 +250,7 @@ def test_retained_actual_fd_checked_before_pread(tmp_path, metadata_owner, monke
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_sealed_unknown_retained_fd_never_read(tmp_path, metadata_owner, monkeypatch):
     path = tmp_path / "synthetic.key"
     path.write_bytes(b"s" * 32)
@@ -268,6 +275,7 @@ def test_sealed_unknown_retained_fd_never_read(tmp_path, metadata_owner, monkeyp
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 @pytest.mark.parametrize("which", ["key", "parent", "duplicate"])
 def test_actual_epoch_refuses_forwarded_key_capability(
     tmp_path, metadata_owner, synthetic_models, which,
@@ -294,6 +302,7 @@ def test_actual_epoch_refuses_forwarded_key_capability(
         os.close(fd)
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_retained_consistency_check_inside_original_epoch(
     tmp_path, metadata_owner, synthetic_models,
 ):
@@ -312,6 +321,7 @@ def test_retained_consistency_check_inside_original_epoch(
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_original_epoch_distinguishes_unrelated_borrowed_data(
     tmp_path, metadata_owner, synthetic_models,
 ):
@@ -331,6 +341,7 @@ def test_original_epoch_distinguishes_unrelated_borrowed_data(
         os.close(fd)
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_original_strict_reader_reuses_known_object_after_sealing(
     tmp_path, metadata_owner, monkeypatch,
 ):
@@ -350,6 +361,7 @@ def test_original_strict_reader_reuses_known_object_after_sealing(
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 def test_original_strict_malformed_key_does_not_attempt_creation(
     tmp_path, metadata_owner, monkeypatch,
 ):
@@ -383,6 +395,7 @@ def test_original_strict_malformed_key_does_not_attempt_creation(
         assert lexical.retire() == []
 
 
+@pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
 @pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt])
 def test_installer_initialization_fault_remains_sticky(
     tmp_path, metadata_owner, monkeypatch, error_type,

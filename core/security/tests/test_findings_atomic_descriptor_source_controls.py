@@ -4,6 +4,8 @@ import os
 
 import pytest
 
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 @pytest.mark.fresh_process  # Needs an interpreter that never held a key.
 def test_original_atomic_payload_uses_outer_ledger(tmp_path):

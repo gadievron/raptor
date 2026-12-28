@@ -8,6 +8,8 @@ import pytest
 
 from core.testing.standalone_cli import run_standalone_cli
 
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 _SCRIPT = r'''
 import os

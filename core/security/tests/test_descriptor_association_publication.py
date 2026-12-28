@@ -156,7 +156,10 @@ print(json.dumps({'mode': mode, 'ok': True}))
 '''
 
 
-@pytest.mark.parametrize('mode', ['cold', 'active', 'alias', 'getter', 'module', 'republication'])
+@pytest.mark.parametrize('mode', [
+    'cold', 'alias', 'getter', 'module', 'republication',
+    # macOS opens no descriptor scope: test_key_custody_on_macos.py
+    pytest.param('active', marks=pytest.mark.linux_native)])
 def test_original_descriptor_association_publication(mode):
     root = Path(__file__).resolve().parents[3]
     with standalone_cli_env() as env:

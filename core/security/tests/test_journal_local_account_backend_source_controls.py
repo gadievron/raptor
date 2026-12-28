@@ -9,6 +9,10 @@ import json
 import os
 import stat
 
+import pytest
+
+pytestmark = pytest.mark.linux_native  # Only Linux registers accounts: test_key_custody_on_macos.py
+
 
 def test_original_local_account_backend_returns_current_identity(tmp_path):
     from core.config._journal_account_location import AccountLocation, select_local_account_location

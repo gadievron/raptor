@@ -6,6 +6,8 @@ import pytest
 
 from core.security.tests.test_key_metadata_enrollment import metadata_owner as metadata_owner
 
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 @pytest.fixture(autouse=True)
 def finite_original_state():

@@ -5,6 +5,8 @@ import pytest
 
 from core.security import _journal_child_descriptors as descriptors
 
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 def _original_consumer_close(scope, token):
     scope.begin_original_close(token)

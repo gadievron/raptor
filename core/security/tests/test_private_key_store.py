@@ -10,6 +10,8 @@ from core.security import _private_key_store as store
 from core.security import mac_key
 from core.security.tests.test_key_metadata_enrollment import metadata_owner as metadata_owner
 
+pytestmark = pytest.mark.linux_native  # macOS keeps no such record: test_key_custody_on_macos.py
+
 
 @pytest.fixture
 def inventory(tmp_path, metadata_owner):
