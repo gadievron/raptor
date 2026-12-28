@@ -1034,7 +1034,7 @@
     "packages/codeql/tests/conftest.py": "6ee0307a94c36ce1eb97fe7cf018d2ab05694e3837be102895756a57e00155dd",
     "packages/codeql/tests/test_buildless_mode.py": "c19076cc2e0d4ddb8c4e139f3939eb93014eb85691acbba00669036d158d22ea",
     "packages/codeql/tests/test_curated_queries.py": "1a059a6ea8b202cc66e213b881e67dfebc754fe4438b836e6b6b8c33182948d8",
-    "packages/codeql/tests/test_database_manager.py": "b2aff1d17b8710bb4431e3bc862b2db6e349761e0138e7f9eb1f99603f96bd6b",
+    "packages/codeql/tests/test_database_manager.py": "23f11a7fdb8feb67135c8c44b065dc320a2d48b26ac6356855c332eeaeff248d",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_first_use_install.py": "44ddab98974e6feaf8d83cb44d7821c4775ab2d32611f9de33c0aa529d49d19e",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
@@ -1139,7 +1139,7 @@
     "packages/fuzzing/tests/test_afl_runner.py": "5cec146384267e94f9e273dd33fa9e157a4d5d7f3efa26c5fc705f743011aa95",
     "packages/fuzzing/tests/test_cargofuzz_live_e2e.py": "52e99866ac45785f790acd43fed4d4d4b999d994466f94a0c5a2f92f3d4a676b",
     "packages/ghidra/tests/conftest.py": "af0423b5596fb62962903b5bc94fe87334872df260ef6e8fb69b3af87896fddc",
-    "packages/ghidra/tests/test_attach.py": "4d824147212bad2023e41520b66e64c9102aacbb569f93b8411214b08bd6619c",
+    "packages/ghidra/tests/test_attach.py": "e648303231c5d5fa80131faf07825c9ea6eed5435bfba13429702d0028e2cf5b",
     "packages/ghidra/tests/test_binary_study_cli.py": "9bc48a5db35e379c69c5c643a85165843dce564d9cef53f801e04ca080226649",
     "packages/ghidra/tests/test_binary_study_oneshot_cli.py": "3cf8c36a926e561092fe2c21982c11c28c6d926be7bd9881c08f8f3a87ebc870",
     "packages/ghidra/tests/test_cli_exception_relays.py": "1a21d9c25ee5f26b411d876cdb62bdeb9ec3eda72a6903bc9db46921ae8dacd5",
@@ -1429,7 +1429,11 @@
     "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py": "c9cab86deb4172aab111bff9616d901dc6ca747337f4a13f4c64238efa27a6c2",
     "packages/fuzzing/tests/test_fuzz_to_the_end.py": "4df2691e27ef479e337db2de363cfc345b1812e3b97f1925a0843deaa53ac463",
     "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd",
-    "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5"
+    "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5",
+    "core/sandbox/tests/test_settings.py": "aeedbd6dd67c457907a58badd97d8239cb8db7c65be53d663cd4a6ef75b3fb6f",
+    "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
+    "packages/fuzzing/tests/test_engine_settings_reach_child.py": "fb4ce25703ac75dc7d04da80fac0a0e5f0936a84ebd8c9ef6b2bedc120210a76",
+    "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "2bbfb532bc6be88ba28641a4807643836c55cb0427cb42e8f4bc183797b3cef1"
   },
   "sites": [
     {
@@ -59087,6 +59091,30 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Enter an own user and mount namespace, copy the test folder in and back out, and run the caller's one command between, without stdin; the callers bound the time. No mount or key state reaches the test process."
+    },
+    {
+      "path": "core/sandbox/tests/test_settings.py",
+      "scope": "test_only_a_bound_setting_reaches_the_child_beside_a_config",
+      "signature": "9a15e82bb53e21e558f38e8bc34e515687e8da40d05027fa85422797fba39284",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: only a setting bound to the command may reach the child beside the config."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_engine_settings_reach_child.py",
+      "scope": "test_settings_reach_the_child",
+      "signature": "a6bc2947ad9c8e98b0215003684b58af1c9aebab8009f2b114bdda205c4ef30c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed config-pair owner, which runs one bounded worker beside a private models config and one without, and compares their reports: recording stand-ins for the fuzz engines must receive the runner settings."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_libfuzzer_native_verdict.py",
+      "scope": "test_only_the_faulty_harness_has_a_crash",
+      "signature": "ead5f9372d08721e2ea2fd788cc8d7e09933ad3b8d83c86f4e48f63136ab9d2a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compile a fixed test-owned harness with the host clang; bounded, no stdin. The campaign itself runs through the sandboxed libFuzzer runner."
     }
   ],
   "shell_routers": {
