@@ -10,6 +10,7 @@ from core.audit import executor as executor_mod
 from core.audit import orchestrator as orch
 from core.audit.executor import ExecutorConfig, run_executor_sync
 from core.audit.journal_quiesce import JournalCheckpointQuiescer
+from core.audit.resume import require_resume_key
 from core.audit.shared_state import SharedState
 from core.audit.task_graph import TaskGraph
 from core.audit.tests.test_journal_quiesce import _arm, _compressible_journal
@@ -26,6 +27,8 @@ def test_actual_quiesce_run_deadline_preserves_committed_work(tmp_path, monkeypa
     _arm(out, monkeypatch)
     journal = out / JOURNAL_FILENAME
     before = journal.read_bytes()
+    # Like the command: the key is loaded before a worker thread needs it.
+    require_resume_key()
     committed = {(e.file, e.function, e.verdict) for e in load_entries(out)}
     gaps = [
         {"file": "owned.py", "name": name, "line_start": line, "priority_score": .9}
