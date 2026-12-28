@@ -110,7 +110,7 @@ def manifest_hash(
             return None
         if not stat.S_ISREG(info.st_mode) or info.st_size > remaining or remaining <= 0:
             return None
-        rel_bytes = rel.encode("utf-8")
+        rel_bytes = os.fsencode(rel)
         payload = read_regular_bytes(path, max_bytes=remaining)
         if payload is None:
             return None

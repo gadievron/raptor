@@ -140,11 +140,13 @@ def copy_regular_file(
 
 _SKIP_DIRS = frozenset({"vendor", "node_modules", ".git", "testdata", "target"})
 _MAX_FILES = 10_000
+_MAX_TOTAL_BYTES = 50 * 1024 * 1024
 
 
 def find_manifests(project_dir: Path, name: str) -> tuple[str, ...]:
     """Relative paths of the regular files called ``name`` below
-    ``project_dir``, sorted, at most ``_MAX_FILES``.
+    ``project_dir``, sorted, at most ``_MAX_FILES`` and
+    ``_MAX_TOTAL_BYTES`` together.
 
     Walks with ``os.walk(..., followlinks=False)`` — NOT ``rglob``:
     before Python 3.13 ``Path.rglob`` recurses THROUGH directory
@@ -153,6 +155,7 @@ def find_manifests(project_dir: Path, name: str) -> tuple[str, ...]:
     place keeps ``_SKIP_DIRS`` out of the traversal itself.
     """
     found: list[str] = []
+    total = 0
     root = project_dir.resolve()
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
@@ -161,15 +164,20 @@ def find_manifests(project_dir: Path, name: str) -> tuple[str, ...]:
         path = os.path.join(dirpath, name)
         # Keeps symlink farms from logging one refusal per entry; the
         # copy re-checks under O_NOFOLLOW.
-        if os.path.islink(path):
+        try:
+            info = os.lstat(path)
+        except OSError:
             continue
-        found.append(os.path.relpath(path, root))
-        if len(found) >= _MAX_FILES:
+        if not _stat.S_ISREG(info.st_mode):
+            continue
+        total += info.st_size
+        if len(found) >= _MAX_FILES or total > _MAX_TOTAL_BYTES:
             logger.warning(
-                "sca.resolvers: more than %d %s files below %s; the rest "
-                "are not passed to the package manager",
-                _MAX_FILES, name, project_dir)
+                "sca.resolvers: more than %d files or %d bytes of %s below "
+                "%s; the rest are not passed to the package manager",
+                _MAX_FILES, _MAX_TOTAL_BYTES, name, project_dir)
             break
+        found.append(os.path.relpath(path, root))
     return tuple(found)
 
 

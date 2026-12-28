@@ -100,6 +100,12 @@ class SandboxSetupError(BaseException):
         super().__init__(msg)
 
 
+class PathDivergenceRefused(SandboxSetupError):
+    """The bare command name means another program inside the sandbox than
+    outside (a tool below a home folder that was not declared). Nothing was
+    started; isolation itself is fine."""
+
+
 class LiveKeyModeRefused(SandboxSetupError):
     """A models config or signing key is present and the call leaves its reads unrestricted.
 

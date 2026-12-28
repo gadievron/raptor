@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -173,7 +174,22 @@ def dry_run_batch(
                 "falling back to sequential dry_run",
                 type(resolver).__name__, e,
             )
-    return [resolver.dry_run(p, timeout=timeout) for p in project_dirs]
+    return [_dry_run_or_failure(resolver, p, timeout) for p in project_dirs]
+
+
+def _dry_run_or_failure(
+    resolver: Resolver, project_dir: Path, timeout: int,
+) -> ResolverResult:
+    """One project that cannot be prepared must not cost the results of the
+    others in its batch."""
+    try:
+        return resolver.dry_run(project_dir, timeout=timeout)
+    except Exception as e:                              # noqa: BLE001
+        logger.warning("sca.resolvers: %s failed for %s: %s",
+                       type(resolver).__name__, project_dir, e)
+        return ResolverResult(
+            ecosystem=resolver.ecosystem, success=False, available=True,
+            error=f"{type(e).__name__}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +257,20 @@ class _ResolverRunOptions(TypedDict):
     fake_home: bool
 
 
+def _below_a_home(path: str) -> bool:
+    home = os.path.expanduser("~").rstrip("/")
+    return path.startswith("/home/") or (
+        bool(home) and path.startswith(home + os.sep))
+
+
+def _hidden_tool(path: str) -> str:
+    """What to do about a tool the sandbox does not show."""
+    if not _below_a_home(path):
+        return f"{os.path.basename(path)} did not start in the sandbox. "
+    return (f"{os.path.basename(path)} is below a home folder; name that "
+            "folder with --sandbox-tool-path. ")
+
+
 def _run(
     cmd: list,
     cwd: Path,
@@ -296,10 +326,18 @@ def _run(
     """
     from contextlib import nullcontext
 
+    tool = str(cmd[0])
+    found = shutil.which(tool) or tool
     if settings:
+        # The sandbox compares only the first word with the caller's PATH,
+        # and that is ``env`` here. Name a tool below a home folder in full,
+        # or another program of the same name would run in its place.
+        if _below_a_home(found):
+            cmd = [found, *cmd[1:]]
         cmd = ["env", *(f"{k}={v}" for k, v in settings.items()), *cmd]
     from core.run.scratch import scratch_dir
     from core.sandbox.context import run_untrusted, run_untrusted_networked
+    from core.sandbox.errors import PathDivergenceRefused, SandboxSetupError
 
     with (nullcontext(output) if output is not None
           else scratch_dir("raptor-sca-resolver-")) as out_path:
@@ -319,13 +357,27 @@ def _run(
             "fake_home": True,
             "caller_label": "sca-resolver",
         }
-        if block_network or not proxy_hosts:
-            return run_untrusted(cmd, **sandbox_kwargs)
-        # Resolver manifests and wrapper scripts can execute target code even
-        # during dependency resolution. Keep the floor, fresh procfs, terminal
-        # detachment and trust-marker stripping mandatory on both lanes.
-        return run_untrusted_networked(cmd, proxy_hosts=list(proxy_hosts),
-                                      **sandbox_kwargs)
+        try:
+            if block_network or not proxy_hosts:
+                done = run_untrusted(cmd, **sandbox_kwargs)
+            else:
+                # Resolver manifests and wrapper scripts can execute target
+                # code even during dependency resolution. Keep the floor,
+                # fresh procfs, terminal detachment and trust-marker
+                # stripping mandatory on both lanes.
+                done = run_untrusted_networked(
+                    cmd, proxy_hosts=list(proxy_hosts), **sandbox_kwargs)
+        except SandboxSetupError as e:
+            # Only "this program is not in the sandbox" is a failure of the
+            # one resolver. Isolation that did not engage still ends the run.
+            if not (isinstance(e, PathDivergenceRefused)
+                    or e.setup_category == "X"):
+                raise
+            return subprocess.CompletedProcess(
+                cmd, 127, "", _hidden_tool(found) + str(e))
+        if done.returncode == 127 and _below_a_home(found):
+            done.stderr = _hidden_tool(found) + (done.stderr or "")
+        return done
 
 
 # ---------------------------------------------------------------------------

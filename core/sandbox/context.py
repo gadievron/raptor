@@ -5347,7 +5347,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 _child_res is None
                                 or os.path.realpath(_child_res)
                                 != os.path.realpath(_caller_res)):
-                            from .errors import SandboxSetupError
+                            from .errors import PathDivergenceRefused
                             msg_0 = (
                                 f"sandbox run(): target {cmd[0]!r} "
                                 f"resolves to {_caller_res!r} in the "
@@ -5358,7 +5358,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 f"refusing to exec a different binary "
                                 f"than the caller's environment names."
                             )
-                            raise SandboxSetupError(
+                            raise PathDivergenceRefused(
                                 msg_0,
                                 "declare the toolchain dir via "
                                 "tool_paths=[...] so it stays visible "
