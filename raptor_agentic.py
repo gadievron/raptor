@@ -4716,6 +4716,7 @@ def main() -> int:
         if rc == SANDBOX_ENGAGE_EXIT_CODE:
             # CodeQL subprocess reported the sandbox could not engage —
             # abort loud rather than continuing with partial findings.
+            _print_codeql_stderr_tail(codeql_stderr)
             _join_scan_lanes(_scan_lanes)
             msg = (
                 "the codeql scan subprocess reported the sandbox could not "
