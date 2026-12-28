@@ -356,6 +356,23 @@ def _print_codeql_tick(ran: bool, metrics: dict | None) -> None:
         print(f"   ⚠ {problem}" if problem else "   ✓ Scanned with CodeQL")
 
 
+def _joern_phase(metrics: dict) -> dict:
+    """The Joern part of the final report. *metrics* is empty if it never ran."""
+    return {
+        "enabled": bool(metrics),
+        "completed": bool(metrics) and not metrics.get("degraded"),
+        "findings": metrics.get("total_findings", 0),
+        "errors": list(metrics.get("errors") or []),
+    }
+
+
+def _print_joern_tick(metrics: dict) -> None:
+    """The Joern line of the closing list: no findings is not the same as not scanned."""
+    if metrics:
+        print("   ⚠ Joern scan incomplete; its missing findings do not mean clean code"
+              if metrics.get("degraded") else "   ✓ Scanned with Joern")
+
+
 def _sca_phase(ran: bool, metrics: dict, result) -> dict:
     """The SCA part of the final report: the deep phase, or the default agent.
 
@@ -4766,6 +4783,10 @@ def main() -> int:
     except Exception:
         logger.warning("Joern scan phase failed; continuing without it",
                        exc_info=True)
+        joern_scan_metrics = {
+            **joern_scan_metrics, "degraded": True,
+            "errors": [*(joern_scan_metrics.get("errors") or []),
+                       "the scan phase failed; see the log"]}
         print("⚠️  Joern scan phase failed — continuing without it",
               file=sys.stderr)
 
@@ -5289,7 +5310,8 @@ def main() -> int:
     if codeql_metrics:
         print(f"  CodeQL: {codeql_metrics.get('total_findings', 0)} findings")
     if joern_scan_metrics:
-        print(f"  Joern: {joern_findings_count} findings")
+        print(f"  Joern: {joern_findings_count} findings"
+              + (" (scan incomplete)" if joern_scan_metrics.get("degraded") else ""))
     if sca_findings_count:
         print(f"  SCA: {sca_findings_count} findings")
     if openant_findings_count:
@@ -5852,6 +5874,7 @@ def main() -> int:
                     "findings": semgrep_metrics.get('total_findings', 0) if semgrep_metrics else 0,
                 },
                 **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics, ran=run_codeql),
+                "joern": _joern_phase(joern_scan_metrics),
             },
             "threat_model": threat_model_phase,
             "sca": _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result),
@@ -6363,6 +6386,7 @@ def main() -> int:
     elif not args.codeql_only and semgrep_metrics:
         print("   ⚠ Semgrep scan incomplete; inspect scan errors and coverage")
     _print_codeql_tick(run_codeql, codeql_metrics)
+    _print_joern_tick(joern_scan_metrics)
     if codeql_metrics.get('total_findings', 0) > 0:
         print("   ✓ Validated dataflow paths")
     if sca_metrics:
