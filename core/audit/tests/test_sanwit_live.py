@@ -44,6 +44,10 @@ def runtime():
     return resolved
 
 
+# On the native tier the probe is a real sandboxed launch.
+_LIVE = pytest.mark.fresh_process
+
+
 def _check(hypothesis: str, source: str, cwe: str):
     return run_sanwit_check(
         "/nonexistent", "web/a.php", "f", hypothesis,
@@ -97,6 +101,7 @@ def _skip_if_runtime_degraded(res: SanwitResult) -> None:
         pytest.skip(f"live witness runtime degraded: {res.reason}")
 
 
+@_LIVE
 class TestShellFamilyGroundTruth:
     def test_escapeshellcmd_argument_injection(self, runtime):
         """The founding case: escaping LOOKS applied, but a space
@@ -171,6 +176,7 @@ class TestShellFamilyGroundTruth:
         assert ids & {"semi", "pipe", "space-arg"}
 
 
+@_LIVE
 class TestHtmlFamilyGroundTruth:
     def test_ent_compat_leaves_single_quote(self, runtime):
         res = _check(
@@ -505,6 +511,7 @@ class TestOrphanRecovery:
                     ex._daemon_remove(runtime.docker_path, cid)
 
 
+@_LIVE
 class TestReceiptScoping:
     def test_interpreter_version_recorded(self, runtime):
         res = _check(

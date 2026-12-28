@@ -100,6 +100,7 @@ class TestSemgrepAdapterTruth:
 
 @needs_spatch
 class TestCoccinelleAdapterTruth:
+    @pytest.mark.fresh_process  # Really runs spatch.
     def test_invalid_rule_surfaces_engine_error(self, tmp_path):
         rule = tmp_path / "bad.cocci"
         rule.write_text("@r@\nthis is not smpl\n", encoding="utf-8")

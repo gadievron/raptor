@@ -176,6 +176,7 @@ def test_understand_hunt_writes_trajectory_at_resolved_out_dir(
     assert payload["terminated_by"] == "terminal_tool"
 
 
+@pytest.mark.fresh_process  # Leaves key records only it could retire.
 def test_understand_does_not_clobber_existing_trajectory_env_var(
     repo, tmp_path, monkeypatch,
 ):

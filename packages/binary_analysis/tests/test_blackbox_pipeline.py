@@ -8,6 +8,8 @@ import struct
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from packages.binary_analysis.constraints import validate_constraint_file
 from packages.binary_analysis.diff import diff_manifests
 from packages.binary_analysis.graph_store import graph_summary, query_edges, query_evidence
@@ -119,6 +121,7 @@ def test_fat_macho_manifest_records_slices_and_bundle_metadata(tmp_path: Path) -
     assert any(record.kind == "app_bundle_metadata" for record in manifest.evidence)
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_quick_binary_map_does_not_claim_deep_analysis(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -140,6 +143,7 @@ def test_quick_binary_map_does_not_claim_deep_analysis(tmp_path: Path) -> None:
     assert result.context_map["analysis_scope"]["all_slices_analysed"] is False
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_radare2_failure_is_reported_as_unavailable_not_empty_success(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -159,6 +163,7 @@ def test_radare2_failure_is_reported_as_unavailable_not_empty_success(tmp_path: 
     assert "radare2 analysis unavailable" in report
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_exported_data_demotion_count_surfaces_in_report(tmp_path: Path) -> None:
     """The exported_data demotion must stay operator-visible end to
     end: the type byte that drives it is attacker-controlled, so a
@@ -206,6 +211,7 @@ def test_input_channels_upgrade_only_when_runtime_observed() -> None:
     assert runtime_evidence[0].tier.value == "observed_runtime"
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_writes_graph_and_candidate_flows(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -243,6 +249,7 @@ def test_pipeline_writes_graph_and_candidate_flows(tmp_path: Path) -> None:
     assert any(item["tier"] == "xref_backed" for item in query_evidence(result.graph_path))
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_recovers_bounded_parser_boundary_behind_ingress(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -281,6 +288,7 @@ def test_pipeline_recovers_bounded_parser_boundary_behind_ingress(tmp_path: Path
     assert summary["edges"]["PARSER_BOUNDARY_CALLS_SURFACE"] == 1
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_persists_decompilation_and_validation_handoff(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -386,6 +394,7 @@ def test_native_surfaces_are_not_all_reported_as_sinks() -> None:
     assert classify_security_api("sym.imp.readlink").is_sink is False
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_runtime_scaffolding_is_not_presented_as_entry_point(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -411,6 +420,7 @@ def test_runtime_scaffolding_is_not_presented_as_entry_point(tmp_path: Path) -> 
     }
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_append_fuzz_evidence_updates_json_and_graph_without_reanalysis(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -466,6 +476,7 @@ def test_append_fuzz_evidence_updates_json_and_graph_without_reanalysis(tmp_path
     assert summary["edges"]["REPLAYED_ON"] == 1
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_surfaces_frida_observations_without_inventing_taint(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -491,6 +502,7 @@ def test_pipeline_surfaces_frida_observations_without_inventing_taint(tmp_path: 
     assert summary["edges"]["OBSERVED_RUNTIME"] == 1
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_binds_aslr_relative_runtime_callsites_to_functions(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -523,6 +535,7 @@ def test_pipeline_binds_aslr_relative_runtime_callsites_to_functions(tmp_path: P
     assert summary["edges"]["OBSERVED_CALLSITE"] == 1
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_runtime_parser_callsite_strengthens_parser_boundary_candidate(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -561,6 +574,7 @@ def test_runtime_parser_callsite_strengthens_parser_boundary_candidate(tmp_path:
     assert summary["edges"]["OBSERVED_PARSER_CALLSITE"] == 1
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_append_runtime_evidence_refreshes_existing_parser_boundary_run(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     out = tmp_path / "out"
@@ -656,6 +670,7 @@ def test_runtime_parser_backtrace_recovers_boundary_when_static_dispatch_is_miss
     assert boundary["evidence_tier"] == "observed_runtime"
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_diff_is_explicitly_not_a_reachability_claim(tmp_path: Path) -> None:
     base_path = _write_binary(tmp_path / "base", b"\x7fELF" + b"\x00" * 80)
     head_path = _write_binary(tmp_path / "head", b"\x7fELF" + b"\x00" * 81)
@@ -671,6 +686,7 @@ def test_diff_is_explicitly_not_a_reachability_claim(tmp_path: Path) -> None:
     assert "does not claim" in diff["interpretation"]
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_records_binary_diff_as_graph_evidence(tmp_path: Path) -> None:
     base_path = _write_binary(tmp_path / "base", b"\x7fELF" + b"\x00" * 80)
     head_path = _write_binary(tmp_path / "head", b"\x7fELF" + b"\x00" * 81)
@@ -714,6 +730,7 @@ def test_constraint_file_only_checks_explicit_conditions(tmp_path: Path) -> None
     assert evidence[0].tier.value == "smt_proved"
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_append_fuzz_evidence_rejects_wrong_binary_binding(tmp_path: Path) -> None:
     binary = _write_binary(tmp_path / "sample", b"\x7fELF" + b"\x00" * 128)
     other = _write_binary(tmp_path / "other", b"\x7fELF" + b"\x01" * 128)
@@ -850,6 +867,7 @@ def test_pipeline_handles_empty_binary(tmp_path):
     assert result.context_map is not None
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_pipeline_handles_truncated_elf(tmp_path):
     """A truncated ELF (just magic bytes) should produce a valid result."""
     binary = _write_binary(tmp_path / "truncated", b"\x7fELF")
@@ -870,6 +888,7 @@ def test_pipeline_handles_random_bytes(tmp_path):
     assert (tmp_path / "out" / "binary-manifest.json").is_file()
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_fuzz_replay_join_survives_run_dir_relocation(tmp_path: Path) -> None:
     # replay-summary.json is written at replay time and consumed by a
     # later process that re-enumerates the crash files — the join key
@@ -923,6 +942,7 @@ def test_fuzz_replay_join_survives_run_dir_relocation(tmp_path: Path) -> None:
     assert any(item["kind"] == "crash_replay" for item in evidence)
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_fuzz_replay_join_keeps_legacy_absolute_path_keys(tmp_path: Path) -> None:
     # Summaries written by earlier runs keyed on absolute paths must
     # stay joinable (fallback lookup) as long as the path spelling is
@@ -1000,6 +1020,7 @@ def test_analysis_scope_lanes_escaped(tmp_path: Path) -> None:
         assert raw not in text
 
 
+@pytest.mark.fresh_process  # Really runs readelf.
 def test_analyse_path_context_map_evidence_is_self_contained(tmp_path: Path) -> None:
     """Every evidence id referenced from the map's candidate arrays
     must resolve within the map's OWN embedded evidence list on the
