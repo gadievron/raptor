@@ -514,6 +514,7 @@ class TestSandboxRun(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("test", result.stdout)
 
+    @pytest.mark.credential_free_process
     def test_disabled(self):
         result = sandbox_run(["echo", "test"], disabled=True,
                              capture_output=True, text=True)
@@ -1168,6 +1169,7 @@ class TestFdIsolation(unittest.TestCase):
                 run(["true"], close_fds=False)
             self.assertIn("close_fds=False", str(cm.exception))
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_unix_socket_rejected(self):
         """A Unix socket in pass_fds would bypass the seccomp socket()
         family filter entirely — e.g. an inherited /var/run/docker.sock.
@@ -1183,6 +1185,7 @@ class TestFdIsolation(unittest.TestCase):
         finally:
             s.close()
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_own_socketpair_half_accepted(self):
         """The ONE admissible socket shape: a connected anonymous
         AF_UNIX stream socketpair half created by this process —
@@ -1204,6 +1207,7 @@ class TestFdIsolation(unittest.TestCase):
             child_half.close()
 
     @pytest.mark.usefixtures("_owned_short_socket_directory")
+    @pytest.mark.credential_free_process
     def test_pass_fds_pathname_socket_rejected_even_declared(self):
         """The docker.sock client shape (connected to a PATHNAME
         server) stays refused, and pass_fds_declared cannot override
@@ -1229,6 +1233,7 @@ class TestFdIsolation(unittest.TestCase):
                 cli.close()
                 srv.close()
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_pipe_accepted(self):
         """Pipes (S_ISFIFO) are a legitimate pass_fds use — not blocked."""
         r, w = os.pipe()
@@ -1241,6 +1246,7 @@ class TestFdIsolation(unittest.TestCase):
             os.close(r)
             os.close(w)
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_invalid_fd_rejected(self):
         """Non-existent FD numbers in pass_fds should raise cleanly."""
         with sandbox() as run:
@@ -1248,6 +1254,7 @@ class TestFdIsolation(unittest.TestCase):
                 run(["true"], pass_fds=[9999])
             self.assertIn("not a valid open file descriptor", str(cm.exception))
 
+    @pytest.mark.credential_free_process
     def test_sandboxed_child_does_not_see_parent_fd(self):
         """Open an FD in the parent; sandboxed child should NOT see it.
         Default close_fds=True must close FDs ≥3 at fork."""
@@ -1283,6 +1290,7 @@ class TestFdIsolation(unittest.TestCase):
             import os as _os
             _os.unlink(leaked_path)
 
+    @pytest.mark.credential_free_process
     def test_pass_fds_logged(self):
         """Explicit pass_fds=[N] is allowed but logs INFO for audit."""
         import os as _os
