@@ -37880,12 +37880,12 @@ def _requeue_ready_callee_assessments(
     from .callee_assessment_context import build_callee_assessment_bundle, snapshot_callee_declarations
 
     from .knowledge_resume_normal import original_normal_runtime
-    from .ordinary_primary_publication import recorded_without_review
+    from .ordinary_primary_publication import recorded_without_review, superseded_by_an_unrecorded_review
 
     # Only this runtime demands a publication record from every participant.
     without_review = ((lambda outcome: recorded_without_review(outcome, runtime))
                       if original_normal_runtime(config) is runtime else None)
-    never_reviewed = []
+    never_reviewed, interrupted = [], []
     original_declarations = snapshot_callee_declarations(checklist)
     outcomes = tuple(result.outcomes)
     occurrences = Counter((item.file, item.function, item.line) for item in outcomes)
@@ -37926,6 +37926,11 @@ def _requeue_ready_callee_assessments(
         if without_review is not None and without_review(caller):
             # Nothing to re-review: a skipped or imported caller has no prior here.
             never_reviewed.append(caller)
+            continue
+        if without_review is not None and any(
+                superseded_by_an_unrecorded_review(item, runtime) for item in (caller, *bundle.contributors)):
+            # A failed re-review left only its earlier record, which is history.
+            interrupted.append(caller)
             continue
         from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
             _original_scalar_function_binding_current)
@@ -37980,6 +37985,13 @@ def _requeue_ready_callee_assessments(
             "run and keep their status: %s", len(never_reviewed), ", ".join(
                 sanitise_for_terminal(f"{item.file}:{item.function} ({item.evidence_tool})", max_len=200)
                 for item in never_reviewed[:10]))
+    if interrupted:
+        from .review_availability import CALLEE_FOLLOW_UP_INTERRUPTED
+        logger.warning("callee re-review: %d caller(s) skipped, an earlier re-review did not complete",
+                       len(interrupted))
+        with result._lock:
+            if CALLEE_FOLLOW_UP_INTERRUPTED not in result.processing_limitations:
+                result.processing_limitations.append(CALLEE_FOLLOW_UP_INTERRUPTED)
     if never_reviewed or without_review is not None and any(
             item.status in POSITIVE_STATUSES and without_review(item) for item in outcomes):
         from .review_availability import CALLEE_FOLLOW_UP_OMITTED

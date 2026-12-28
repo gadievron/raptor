@@ -801,6 +801,29 @@ def recorded_without_review(outcome, runtime):
             owners.primary_processing, owners.primary_publications, owners.published, owners.applied))
 
 
+def superseded_by_an_unrecorded_review(outcome, runtime):
+    """Whether a later review of *outcome* started and recorded nothing.
+
+    The earlier record is then intact, but it is no longer the current one and
+    supports no follow-up. A lost or altered record, or a result that is older
+    than the newest record, does not qualify.
+    """
+    ticket = _ticket(outcome)
+    if (ticket is None or _g_read(ticket, "stage") != "acknowledged"
+            or not _same_material(outcome, _g_read(ticket, "material"))):
+        return False
+    receipt = _g_read(ticket, "receipt")
+    owner, owners = receipt.owner, runtime._assessment_owners
+    if receipt.runtime is not runtime or owner.registry is not owners:
+        return False
+    with owners.lock:
+        current = owners.current.get(owner.occurrence)
+        # Starting a review removes the earlier publication; recording adds one.
+        return (current is not None and current is not owner and type(current) is type(owner)
+            and current.generation > owner.generation
+            and owner.occurrence not in owners.primary_publications)
+
+
 def _ticket(outcome):
     with _LOCK:
         returned = _DERIVED.get(id(outcome))

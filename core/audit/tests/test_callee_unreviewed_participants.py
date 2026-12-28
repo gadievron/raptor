@@ -26,7 +26,7 @@ from core.audit import ready_review_context as _bound_before_any_patch  # noqa: 
 from core.audit.llm_review import make_review_fn
 from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.review_availability import (
-    CALLEE_FOLLOW_UP_OMITTED)
+    CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED, DEEPEN_INCOMPLETE)
 from core.audit.run_lock import acquire_run_lock
 from core.json import save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
@@ -227,6 +227,21 @@ def test_a_deepen_review_that_only_says_clean_keeps_the_claim(tmp_path, monkeypa
     assert records[-1] == ["actual-original-scalar-continuation"]
     events = (tmp_path / "out" / "audit-log.jsonl").read_text()
     assert "deepen_prior_retained" in events
+
+
+@pytest.mark.slow
+def test_a_failed_deepen_review_ends_only_its_follow_up(tmp_path, monkeypatch, sdk_clients):
+    def fail_the_second(name, prompts):
+        if name == "callee_a" and [seen for seen, _ in prompts].count(name) > 1:
+            raise ConnectionError("stand-in connection lost")
+
+    result, _prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, {"callee_b"}, body_lines=30, deepen_suspicious=True,
+        on_prompt=fail_the_second)
+    outcome, = [item for item in result.outcomes if item.function == "callee_a"]
+    assert outcome.status == "suspicious"
+    assert DEEPEN_INCOMPLETE in result.processing_limitations
+    assert CALLEE_FOLLOW_UP_INTERRUPTED in result.processing_limitations
 
 
 @pytest.mark.slow

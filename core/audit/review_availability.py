@@ -31,10 +31,13 @@ _ALLOWANCE_DEFERRED = "Knowledge review allowance exhausted"
 CALLEE_FOLLOW_UP_OMITTED = (
     "Some callers of suspicious functions were not reviewed again: "
     "the caller or the callee had no model review in this run")
+CALLEE_FOLLOW_UP_INTERRUPTED = (
+    "Some callers of suspicious functions were not reviewed again: "
+    "an earlier re-review of the caller or the callee did not complete")
 #: Shown in the report; the earlier verdict of each function still counts.
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
 REVIEW_DEFERRAL_LIMITATIONS = (*_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED,
-    CALLEE_FOLLOW_UP_OMITTED)
+    CALLEE_FOLLOW_UP_OMITTED, CALLEE_FOLLOW_UP_INTERRUPTED)
 
 
 def review_deferral_reason(reason: str) -> str:
