@@ -151,7 +151,7 @@ class TestPtyReadbackPlugged(unittest.TestCase):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
         proc = subprocess.Popen(
-            ["/usr/bin/python3", "-c", wrapper],
+            [sys.executable, "-c", wrapper],
             stdin=slave, stdout=slave, stderr=slave,
             start_new_session=False, close_fds=True,
         )

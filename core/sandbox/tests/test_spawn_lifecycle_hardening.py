@@ -68,7 +68,7 @@ class TestKillpgConfusedDeputyGuard(unittest.TestCase):
             print("DRIVER-SURVIVED")
         """)
         r = subprocess.run(
-            ["/usr/bin/python3", "-c", driver],
+            [sys.executable, "-c", driver],
             capture_output=True, text=True, timeout=60,
             start_new_session=True,
         )
