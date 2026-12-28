@@ -59,8 +59,7 @@
     ".github/tests/test_launcher_registry_home.py": "66cdc4c7d4da760e2c1676654e123ce0ea773c05dd7f6df6210078830f297d12",
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_scratch_sweep.py": "cc3dff57c8fb4c996aa9569c89114c217631d0e7e2d672a3bafb6ee1e6d32909",
-    ".github/tests/test_launcher_target_resolution.py": "f778c1b89c9e900e90e215828c5d551ad282896995f02fa546545a396310d540",
-    ".github/tests/test_launcher_target_strip.py": "df1f3a2ce0c31fbf005a5074fcb18d04b711bad9214de55942fc1cc8ec1f34bf",
+    ".github/tests/test_launcher_target_resolution.py": "d039c6362fe99de6d5f952450ad9faeefb1e903a0de39e1749d84ebf02f208c2",
     ".github/tests/test_libexec_help_contract.py": "c736f81a84fee982e0b250b2b362be48e3f646dcda59653717e83bea2dca9076",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
     ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
@@ -5798,7 +5797,7 @@
       "purpose": ".github/tests/test_launcher_target_resolution.py:TestTargetResolutionRefusesLoudly.test_non_traversable_target_refuses_with_message: explicit launcher/installed-interpreter or host-consent fixture; retain its supplied environment and refusal semantics."
     },
     {
-      "path": ".github/tests/test_launcher_target_strip.py",
+      "path": ".github/tests/test_launcher_target_resolution.py",
       "scope": "TestTargetControlStrip.test_strip_covers_full_c0_range_and_del",
       "signature": "c7093a52c224e5a660d892d08918291a6b3c22c980c28dacb86d2041e0a79701",
       "count": 1,

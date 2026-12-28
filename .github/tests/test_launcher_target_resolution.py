@@ -28,6 +28,7 @@ session state is touched on any path.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -104,6 +105,35 @@ class TestTargetResolutionRefusesLoudly(unittest.TestCase):
                          "CDPATH redirected target resolution to the decoy")
         self.assertEqual(proc.returncode, 1, combined)
         self.assertIn("cannot resolve target directory", proc.stderr)
+
+
+class TestTargetControlStrip(unittest.TestCase):
+    def _strip_line(self) -> str:
+        for line in _LAUNCHER.read_text(encoding="utf-8").splitlines():
+            if line.startswith("_target_clean=$(printf"):
+                return line
+        raise AssertionError("TARGET strip line not found in bin/raptor")
+
+    def test_strip_covers_full_c0_range_and_del(self):
+        line = self._strip_line()
+        # Byte-level behavioural pin of the launcher's own line: TAB,
+        # DEL, ESC, and newline all stripped; printable text kept.
+        script = (
+            "TARGET=$'a\\tb\\x7fc\\x1bd\\ne'\n"
+            f"{line}\n"
+            "printf '%s' \"$_target_clean\"\n"
+        )
+        out = subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True,
+            timeout=30, check=True,
+        )
+        self.assertEqual(out.stdout, "abcde")
+
+    def test_range_spelling_matches_cntrl_class(self):
+        line = self._strip_line()
+        m = re.search(r"tr -d '([^']+)'", line)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "\\000-\\037\\177")
 
 
 if __name__ == "__main__":
