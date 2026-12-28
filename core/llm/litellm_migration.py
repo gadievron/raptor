@@ -50,6 +50,7 @@ _KNOWN_SECTIONS = (
     "environment_variables", "include",
 )
 _MAX_OLD_CONFIG_BYTES = 1024 * 1024
+_MAX_MERGED_SETTINGS = 100_000
 _MAX_ENTRY_NOTES = 50
 _TEMPORARY_NAME = ".models.json.migrating"
 
@@ -208,11 +209,12 @@ def _read_old_config(path: Path) -> bytes:
         os.close(directory)
     with os.fdopen(descriptor, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                or info.st_mode & 0o022):
+        regular = stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+        if not regular or info.st_mode & 0o022:
+            hint = f"\n  Run: chmod 600 {shlex.quote(_shown(path))}" if regular else ""
             raise MigrationRefused(
                 f"{_shown(path)} must be a regular file that belongs to you "
-                "and that only you can change.")
+                f"and that only you can change.{hint}")
         data = stream.read(_MAX_OLD_CONFIG_BYTES + 1)
     if len(data) > _MAX_OLD_CONFIG_BYTES:
         raise MigrationRefused(f"{_shown(path)} is too large.")
@@ -228,7 +230,7 @@ def _sets_endpoint(section: object) -> bool:
             continue  # YAML aliases can make a value contain itself.
         seen.add(id(value))
         if isinstance(value, dict):
-            if any(setting and _ENDPOINT_SETTING.search(str(name))
+            if any(setting and isinstance(name, str) and _ENDPOINT_SETTING.search(name)
                    for name, setting in value.items()):
                 return True
             pending.extend(value.values())
@@ -237,17 +239,32 @@ def _sets_endpoint(section: object) -> bool:
     return False
 
 
+def _load_yaml(text: bytes) -> object:
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        """Bounds ``<<`` merges, which can turn a small file into a huge one."""
+
+        merged = 0
+
+        def flatten_mapping(self, node):
+            super().flatten_mapping(node)
+            self.merged += len(node.value)
+            if self.merged > _MAX_MERGED_SETTINGS:
+                raise yaml.YAMLError("too many merged settings")
+
+    return yaml.load(text, Loader=Loader)  # noqa: S506 - a SafeLoader.
+
+
 def convert(text: bytes) -> tuple[list[dict], list[str]]:
     """Convert LiteLLM YAML to models.json entries, plus notes to print."""
     try:
-        import yaml
+        data = _load_yaml(text)
     except ImportError:
         raise OldConfigUnusable(
             "PyYAML is not installed, so the old config cannot be read.") from None
-    try:
-        data = yaml.safe_load(text)
-    except (yaml.YAMLError, UnicodeError, ValueError, RecursionError):
-        # The parser quotes the offending line, which can hold a key.
+    except Exception:  # noqa: BLE001 - tagged values raise many types.
+        # The parser quotes the offending text, which can hold a key.
         raise OldConfigUnusable("The old config is not valid YAML.") from None
 
     entries = data.get("model_list") if isinstance(data, dict) else None
@@ -277,6 +294,10 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
                 "know, and they can change where its key is sent. Add it by hand.")
             continue
         bases = [params[name] for name in ("api_base", "base_url") if params.get(name)]
+        if not all(isinstance(base, str) and base.startswith(("http://", "https://"))
+                   for base in bases):
+            notes.append(f"Entry {number} was left out: its api_base is not a plain URL.")
+            continue
         if len(bases) == 2 and bases[0] != bases[1]:
             notes.append(f"Entry {number} was left out: it has two different endpoints.")
             continue
@@ -292,9 +313,6 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
                 "this provider and would send its key to the provider itself.")
             continue
         if base:
-            if not isinstance(base, str) or not base.startswith(("http://", "https://")):
-                notes.append(f"Entry {number} was left out: its api_base is not a plain URL.")
-                continue
             base = base.rstrip("/")
             if provider == "ollama" and not base.endswith("/v1"):
                 base += "/v1"
@@ -323,6 +341,9 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         if dropped:
             notes.append(f"Entry {number}: not copied: {', '.join(dropped)}.")
         models.append(converted)
+    # Aliases can repeat one long value in many entries.
+    if sum(len(value) for model in models for value in model.values()) > _MAX_OLD_CONFIG_BYTES:
+        raise OldConfigUnusable("The converted config would be too large.")
     if len(notes) > _MAX_ENTRY_NOTES:
         more = len(notes) - _MAX_ENTRY_NOTES
         notes[_MAX_ENTRY_NOTES:] = [f"{more} more notes about entries are not shown."]
@@ -430,8 +451,12 @@ def migrate() -> tuple[Path, int, list[str]]:
             raise MigrationRefused(f"There is no old LiteLLM config at {_shown(old)}.") from None
         models, notes = convert(data)
         from core.json import dumps_display
-        _publish(directory, folder, lexical.name,
-                 (dumps_display({"models": models}) + "\n").encode("utf-8"))
+        try:
+            content = (dumps_display({"models": models}) + "\n").encode("utf-8")
+        except UnicodeError:
+            raise OldConfigUnusable(
+                "The old config contains text that cannot be stored.") from None
+        _publish(directory, folder, lexical.name, content)
     except FileExistsError:
         raise MigrationRefused(
             f"{_shown(lexical)} appeared during the migration. It was not changed.") from None

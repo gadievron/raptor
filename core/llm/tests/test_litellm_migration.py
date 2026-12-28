@@ -332,6 +332,69 @@ def test_an_included_file_can_set_an_endpoint():
         migration.convert(f"include: [other.yaml]\n{_YAML}".encode())
 
 
+@pytest.mark.parametrize("tag", ["bool", "timestamp", "int", "float"])
+def test_a_wrongly_tagged_value_is_not_quoted(tag):
+    text = f"{_YAML}\nx: !!{tag} {'' if tag == 'int' else _KEY}\n"
+    with pytest.raises(migration.OldConfigUnusable) as caught:
+        migration.convert(text.encode())
+    assert _KEY not in str(caught.value) and caught.value.__suppress_context__
+
+
+def _merges():
+    lines = ["a0: &a0 {k: 1}"]
+    lines += [f"a{n}: &a{n} {{<<: [{', '.join([f'*a{n - 1}'] * 10)}]}}" for n in range(1, 7)]
+    return "\n".join(lines) + _YAML  # A million settings, and a usable entry.
+
+
+@pytest.mark.parametrize("text", [
+    pytest.param("[" * 100_000, id="deep-flow"),
+    pytest.param("- " * 5_000 + "x", id="deep-block"),
+    pytest.param(_merges(), id="merges"),
+    pytest.param(f"? 0x{'f' * 5_000}\n: 1", id="huge-number-as-name"),
+    pytest.param(f"model_list:\n- litellm_params: &p {{model: openai/{'m' * 9_000}}}\n"
+                 + "- litellm_params: *p\n" * 200, id="repeated-by-aliases"),
+    pytest.param("model_list: [{litellm_params: {model: openai/m, "
+                 "api_base: &a [*a], base_url: &b [*b]}}]", id="contains-itself"),
+])
+def test_huge_or_deep_old_config_is_refused(home, text):
+    _new(home).parent.mkdir(mode=0o700)
+    _old(home).write_text(f"# {_KEY}\n{text}\n")
+    _refused(home, "old config|converted config")
+
+
+def test_text_that_cannot_be_stored_is_refused(home):
+    _old(home).write_text(_YAML.replace(_KEY, '"\\uD800"'))
+    with pytest.raises(migration.MigrationRefused, match="cannot be stored"):
+        migration.migrate()
+    assert not _new(home).exists()
+
+
+def test_mode_of_the_old_file_comes_with_a_hint(home):
+    _old(home).chmod(0o660)
+    with pytest.raises(migration.MigrationRefused) as caught:
+        migration.migrate()
+    assert f"Run: chmod 600 {_old(home)}" in str(caught.value)
+
+
+def test_file_of_another_user_is_refused(home, monkeypatch):
+    real = os.fstat
+    inode = _old(home).stat().st_ino
+
+    def foreign(descriptor):
+        info = real(descriptor)
+        if info.st_ino != inode:
+            return info
+        values = list(info)
+        values[4] += 1
+        return os.stat_result(values)
+
+    monkeypatch.setattr(migration.os, "fstat", foreign)
+    with pytest.raises(migration.MigrationRefused, match="belongs to you") as caught:
+        migration.migrate()
+    assert "chmod" not in str(caught.value)  # It would not help.
+    assert not _new(home).exists()
+
+
 def test_usual_environment_variable_needs_no_key_or_note(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     models, notes = _convert(
