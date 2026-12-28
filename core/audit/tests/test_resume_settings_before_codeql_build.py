@@ -18,7 +18,10 @@ from core.audit import codeql_provision, resume
 from core.audit.tests.test_journal_key_before_codeql_build import REPO, _setup
 from core.run import resume_state_provenance as provenance
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+pytestmark = [
+    pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection"),
+    pytest.mark.wall_budget(60),  # Real launches in a process of their own.
+]
 
 CASE = '''
 import importlib.machinery, importlib.util, json, os, sys, tempfile, threading, time

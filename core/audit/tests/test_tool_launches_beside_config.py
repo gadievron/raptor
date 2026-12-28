@@ -8,6 +8,8 @@ import pytest
 
 from core.testing.config_pair import reports_with_and_without_config
 
+pytestmark = pytest.mark.wall_budget(60)  # Real tools, started with and without a config.
+
 _COMPILERS = r'''
 import json, sys
 from pathlib import Path
