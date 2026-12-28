@@ -106,13 +106,13 @@ print(json.dumps({"private_exposed": bool(private_bytes),
 def _fixture_paths(tmp_path, monkeypatch, placement):
     target, output, private = (tmp_path / name for name in ("target", "output", "private"))
     for directory in (target, output, private):
-        directory.mkdir()
+        directory.mkdir(mode=0o700)
     public = target / "public.txt"
     public.write_text("public fixture")
     config = (output if placement == "output" else target) / "models.json"
     readable = []
     child_path = config
-    if placement in ("directory-alias", "exact-grant", "file-overlay"):
+    if placement in ("separate", "directory-alias", "exact-grant", "file-overlay"):
         config = private / "models.json"
         if placement == "directory-alias":
             directory_alias = tmp_path / "config-alias"
@@ -121,6 +121,8 @@ def _fixture_paths(tmp_path, monkeypatch, placement):
             child_path = directory_alias / config.name
         elif placement == "exact-grant":
             readable.append(str(config))
+            child_path = config
+        elif placement == "separate":
             child_path = config
         else:
             child_path = output / "presented-config.json"
@@ -138,26 +140,23 @@ def _fixture_paths(tmp_path, monkeypatch, placement):
 @pytest.mark.integration
 @pytest.mark.linux_native
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux mount-namespace enforcement")
-@pytest.mark.parametrize("placement", ["target", "output", "directory-alias", "exact-grant", "symlink-override", "file-overlay"])
-def test_mount_namespace_hides_config_contents_but_keeps_public_file(monkeypatch, tmp_path, placement):
+@pytest.mark.fresh_process
+def test_mount_namespace_hides_config_contents_but_keeps_public_file(monkeypatch, tmp_path):
     from core.sandbox import run
     from core.sandbox._spawn import mount_ns_available
     from core.sandbox.landlock import check_landlock_available
 
     if not mount_ns_available() or not check_landlock_available():
         pytest.skip("mount namespaces and Landlock required for actual denial proof")
-    target, output, config, child_path, public, readable = _fixture_paths(tmp_path, monkeypatch, placement)
+    target, output, config, child_path, public, readable = _fixture_paths(tmp_path, monkeypatch, "separate")
     result = run(
         ["/usr/bin/python3", "-I", "-S", "-c", _CHILD, str(child_path), str(public)],
         target=str(target), output=str(output), restrict_reads=True,
         readable_paths=readable, capture_output=True, text=True, timeout=60,
-        etc_overlay={str(child_path): str(config)} if placement == "file-overlay" else None,
     )
     assert result.returncode == 0, result.stderr
     if not result.sandbox_info.get("mount_ns_active"):
         pytest.skip("mount-namespace lane was not available for this invocation")
-    # Exact grants and symlink views can report refused binds or an
-    # unavailable alias while the protected contents remain inaccessible.
     # The native contract is denial and public-file access, not silence;
     # warning emission is checked by the focused mask tests below.
     assert json.loads(result.stdout) == {"private_exposed": False, "public_readable": True}
@@ -165,49 +164,90 @@ def test_mount_namespace_hides_config_contents_but_keeps_public_file(monkeypatch
     assert config.stat().st_mode & 0o777 == 0o600
 
 
+def _reasons(error):
+    while error is not None:
+        yield str(error)
+        error = error.__cause__
+
+
 @pytest.mark.integration
 @pytest.mark.linux_native
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux unrestricted compatibility")
-def test_read_unrestricted_sandbox_retains_config_access(monkeypatch, tmp_path):
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux mount-namespace enforcement")
+@pytest.mark.fresh_process
+@pytest.mark.parametrize("placement,reason", [
+    ("target", "bind source would expose protected key custody"),
+    ("symlink-override", "bind source would expose protected key custody"),
+    ("output", "would be able to write to"),
+    ("directory-alias", "bind source would expose protected key custody"),
+    ("exact-grant", "bind source would expose protected key custody"),
+    ("file-overlay", "live keys cannot use unverified mount overlays"),
+])
+def test_launch_that_hands_out_the_config_is_refused(monkeypatch, tmp_path, placement, reason):
+    """These folders or files lead to the config, so nothing is started at all."""
+    from core.sandbox import SandboxSetupError, run
+    from core.sandbox._spawn import mount_ns_available
+    from core.sandbox.landlock import check_landlock_available
+
+    if not mount_ns_available() or not check_landlock_available():
+        pytest.skip("mount namespaces and Landlock required for actual denial proof")
+    target, output, config, child_path, _public, readable = _fixture_paths(tmp_path, monkeypatch, placement)
+    marker = output / "command-ran"
+    with pytest.raises(SandboxSetupError) as refusal:
+        run(["/usr/bin/touch", str(marker)],
+            target=str(target), output=str(output), restrict_reads=True,
+            readable_paths=readable, capture_output=True, text=True, timeout=60,
+            etc_overlay={str(child_path): str(config)} if placement == "file-overlay" else None)
+    assert any(reason in text for text in _reasons(refusal.value))
+    assert not marker.exists()
+    assert config.read_text() == "dummy-private-config"
+
+
+@pytest.mark.integration
+@pytest.mark.linux_native
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux unrestricted refusal")
+@pytest.mark.fresh_process
+def test_read_unrestricted_sandbox_is_refused_beside_the_config(monkeypatch, tmp_path):
     from core.sandbox import run
     from core.sandbox._spawn import mount_ns_available
+    from core.sandbox.errors import LiveKeyModeRefused
 
     if not mount_ns_available():
-        pytest.skip("mount namespaces required for compatibility control")
-    target, output, _config, child_path, public, _readable = _fixture_paths(tmp_path, monkeypatch, "target")
-    result = run(
-        ["/usr/bin/python3", "-I", "-S", "-c", _CHILD, str(child_path), str(public)],
-        target=str(target), output=str(output), restrict_reads=False,
-        capture_output=True, text=True, timeout=60,
-    )
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {"private_exposed": True, "public_readable": True}
+        pytest.skip("mount namespaces required: another refusal would come first")
+    target, output, config, _child_path, _public, _readable = _fixture_paths(tmp_path, monkeypatch, "target")
+    marker = output / "command-ran"
+    with pytest.raises(LiveKeyModeRefused, match="enforced read-restricted backend"):
+        run(["/usr/bin/touch", str(marker)], target=str(target), output=str(output),
+            restrict_reads=False, capture_output=True, text=True, timeout=60)
+    assert not marker.exists()
+    assert config.read_text() == "dummy-private-config"
 
 
 @pytest.mark.integration
 @pytest.mark.linux_native
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux Landlock-only compatibility")
-def test_mountless_lane_keeps_existing_read_allowlist_behavior(monkeypatch, tmp_path, caplog):
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux mountless refusal")
+@pytest.mark.fresh_process
+def test_mountless_lane_is_refused_beside_the_config(monkeypatch, tmp_path):
+    """Without a mount view the read allowlist alone would expose the config."""
     from core.config import RaptorConfig
     from core.sandbox._spawn import run_sandboxed, mount_ns_available
+    from core.sandbox.errors import SandboxSetupError
     from core.sandbox.landlock import check_landlock_available
 
     if not mount_ns_available() or not check_landlock_available():
         pytest.skip("existing namespace/Landlock backend required for mountless control")
-    target, output, config, child_path, public, _readable = _fixture_paths(tmp_path, monkeypatch, "target")
-    with caplog.at_level("INFO"):
-        result = run_sandboxed(
-            ["/usr/bin/python3", "-I", "-S", "-c", _CHILD, str(child_path), str(public)],
+    target, output, config, _child_path, _public, _readable = _fixture_paths(tmp_path, monkeypatch, "target")
+    marker = output / "command-ran"
+    with pytest.raises(SandboxSetupError, match="require a private filesystem view"):
+        run_sandboxed(
+            ["/usr/bin/touch", str(marker)],
             target=str(target), output=str(output), block_network=False,
             nproc_limit=1024, limits={}, writable_paths=[str(output)],
             readable_paths=["/usr", "/lib", "/lib64", "/etc", str(target)],
-            allowed_tcp_ports=None, seccomp_profile=None, seccomp_block_udp=False,
+            allowed_tcp_ports=None, seccomp_profile="full", seccomp_block_udp=False,
             env=RaptorConfig.get_safe_env(), cwd=str(target), timeout=30,
-            restrict_reads=True, skip_mount_ns=True, skip_pid_ns=True,
+            restrict_reads=True, skip_mount_ns=True,
         )
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {"private_exposed": True, "public_readable": True}
-    assert "read-allowlist-only" in caplog.text
+    assert not marker.exists()
     assert config.read_text() == "dummy-private-config"
 
 
