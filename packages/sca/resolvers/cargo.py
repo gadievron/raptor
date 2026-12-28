@@ -1,7 +1,8 @@
 """Cargo resolver wrapper.
 
-Runs ``cargo update`` against a temp copy of ``Cargo.toml`` /
-``Cargo.lock`` so the user's checkout is untouched, then reads back
+Runs ``cargo update`` against a temp copy of the project's ``Cargo.toml``
+files, reduced to what the resolver needs (see ``_cargo_manifest``), and
+``Cargo.lock``, so the user's checkout is untouched, then reads back
 the resulting ``Cargo.lock`` as the proposed lockfile.
 
 We intentionally don't pass ``--dry-run`` to the inner ``cargo
@@ -28,8 +29,9 @@ from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
+from ._cargo_manifest import copy_cargo_manifests
 from ._proxy_hosts import _CARGO_ENV_KEYS
-from ._safe_io import copy_regular_file, read_regular_bytes
+from ._safe_io import copy_regular_file, find_manifests, read_regular_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,10 @@ class CargoResolver:
     CACHE_ENV_KEYS = _CARGO_ENV_KEYS
     CACHE_TOOLS = ("cargo",)
     MANIFEST_FILES = ("Cargo.toml", "Cargo.lock")
+
+    def input_files(self, project_dir: Path) -> tuple[str, ...]:
+        return (*self.MANIFEST_FILES, *find_manifests(project_dir, "Cargo.toml"))
+
     @property
     def proxy_hosts(self) -> list:
         """Egress-proxy hostname allowlist for the cargo subprocess.
@@ -85,11 +91,9 @@ class CargoResolver:
                 error="no Cargo.toml in project",
             )
 
-        # Copy the manifest + lockfile to a temp dir; never mutate
-        # the operator's checkout. Workspace members aren't copied
-        # — virtual workspaces (no [package]) will fail to resolve
-        # since member manifests are absent; .cargo/config.toml
-        # (private registries, source replacements) is also omitted.
+        # Copy the manifests + lockfile to a temp dir; never mutate the
+        # operator's checkout. ``.cargo/config.toml`` and
+        # ``rust-toolchain.toml`` are left out: they name programs to run.
         # lstat-gated content copy: the sources sit in the scanned
         # (hostile) directory — symlinks are not followed (a
         # ``Cargo.lock -> ~/.ssh/id_ed25519`` link would otherwise
@@ -97,8 +101,9 @@ class CargoResolver:
         # opened (a blocking open would hang the resolver worker).
         with scratch_dir("raptor-sca-cargo-") as tmp:
             tmp_path = Path(tmp)
-            for fname in ("Cargo.toml", "Cargo.lock"):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
+            copy_cargo_manifests(project_dir, tmp_path)
+            copy_regular_file(project_dir / "Cargo.lock",
+                              tmp_path / "Cargo.lock")
 
             try:
                 proc = _run(

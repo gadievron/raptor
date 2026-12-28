@@ -1262,3 +1262,29 @@ def test_refusal_for_a_typosquat_is_incomplete(tmp_path):
     status = TransitiveStatus(manifest=tmp_path, ecosystem="npm",
                               method="skipped_typosquat_refused", reason="x")
     assert status.incomplete
+
+
+def test_cargo_members_are_resolved_at_their_workspace_root(tmp_path):
+    files = {
+        "Cargo.toml": "[workspace]\nmembers = ['crates/*']\nexclude = ['crates/out']\n",
+        "crates/a/Cargo.toml": "[package]\nname = 'a'\n",
+        "crates/b/Cargo.toml": "[package]\nname = 'b'\n",
+        "crates/out/Cargo.toml": "[package]\nname = 'out'\n",
+        "alone/Cargo.toml": "[package]\nname = 'alone'\n",
+    }
+    manifests = {}
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        manifests[name] = _manifest("Cargo", path)
+    groups = {("Cargo", m.path.parent): [m]
+              for name, m in manifests.items() if name != "Cargo.toml"}
+    result = _collapse_cargo_workspaces(groups, {}, list(manifests.values()))
+    assert result == {
+        ("Cargo", tmp_path): [manifests["Cargo.toml"],
+                              manifests["crates/a/Cargo.toml"],
+                              manifests["crates/b/Cargo.toml"]],
+        ("Cargo", tmp_path / "crates/out"): [manifests["crates/out/Cargo.toml"]],
+        ("Cargo", tmp_path / "alone"): [manifests["alone/Cargo.toml"]],
+    }

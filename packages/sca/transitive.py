@@ -39,7 +39,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 
 
 from .models import Dependency, Manifest, PinStyle
@@ -201,9 +201,42 @@ def _is_cargo_workspace_root(cargo_toml: Path) -> bool:
     return False
 
 
+def _cargo_workspace_covers(root_toml: Path, member: Path) -> bool:
+    """True if the workspace in *root_toml* has *member* as a member: named
+    by ``members``, or a direct path dependency of the root package."""
+    text = read_bounded(root_toml, follow_symlinks=False)
+    if text is None:
+        return False
+    try:
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib  # type: ignore[import,no-redef]
+        data = tomllib.loads(text)
+        workspace = data["workspace"]
+        rel = member.relative_to(root_toml.parent)
+
+        def named(key: str) -> bool:
+            return any(
+                len(PurePath(pattern).parts) == len(rel.parts)
+                and rel.match(str(PurePath(pattern)))
+                for pattern in workspace.get(key, ()))
+
+        if any(rel.is_relative_to(path) for path in workspace.get("exclude", ())):
+            return False
+        return named("members") or any(
+            isinstance(spec, dict) and isinstance(spec.get("path"), str)
+            and PurePath(spec["path"]) == rel
+            for key in ("dependencies", "dev-dependencies", "build-dependencies")
+            for spec in data.get(key, {}).values())
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return False
+
+
 def _collapse_cargo_workspaces(
     by_eco_dir: dict[tuple[str, Path], list[Manifest]],
     lockfile_dirs: dict[tuple[str, Path], Manifest],
+    manifests: Sequence[Manifest] = (),
 ) -> dict[tuple[str, Path], list[Manifest]]:
     """Remap Cargo workspace members to their workspace root.
 
@@ -217,7 +250,14 @@ def _collapse_cargo_workspaces(
     with ``[workspace]`` that has a sibling ``Cargo.lock``. If found,
     drop the member entry — the root's lockfile is already parsed by
     the pipeline's lockfile-present gate.
+
+    Without a lock, members join the entry of their workspace root, so one
+    ``cargo update`` at the root resolves them together, as Cargo does.
+    Only roots among *manifests* (the scanned tree) count.
     """
+    roots = {m.path.parent: m for m in manifests
+             if m.ecosystem == "Cargo" and m.path.name == "Cargo.toml"
+             and _is_cargo_workspace_root(m.path)}
     out: dict[tuple[str, Path], list[Manifest]] = {}
     for (eco, project_dir), eco_manifests in by_eco_dir.items():
         if eco != "Cargo":
@@ -245,7 +285,13 @@ def _collapse_cargo_workspaces(
                 break
             parent = parent.parent
         if not collapsed:
-            out[(eco, project_dir)] = eco_manifests
+            root = next((roots[p] for p in project_dir.parents if p in roots), None)
+            if (root is not None and project_dir not in roots
+                    and _cargo_workspace_covers(root.path, project_dir)):
+                out.setdefault((eco, root.path.parent), [root]).extend(eco_manifests)
+                continue
+            known = out.setdefault((eco, project_dir), [])
+            known.extend(m for m in eco_manifests if m not in known)
     return out
 
 
@@ -342,7 +388,7 @@ def expand_missing_transitives(
     # that copies only the member's Cargo.toml, fails or resolves a
     # wrong dep graph, and wastes CI time. Detect workspace membership
     # by walking parent dirs for a Cargo.toml containing [workspace].
-    by_eco_dir = _collapse_cargo_workspaces(by_eco_dir, lockfile_dirs)
+    by_eco_dir = _collapse_cargo_workspaces(by_eco_dir, lockfile_dirs, manifests)
 
     # Pre-resolution typosquat gate. The cascade resolver will fetch
     # PyPI / npm / etc. metadata for every name in the manifest — if
@@ -354,6 +400,12 @@ def expand_missing_transitives(
     # typosquat-flagged name. The mechanical-layer typosquat finding
     # still surfaces; cascade just doesn't compound it.
     typosquat_dirs = _typosquat_dirs(direct_deps)
+    # A Cargo workspace is resolved at its root for all its members.
+    for (eco, project_dir), eco_manifests in by_eco_dir.items():
+        names = {name for m in eco_manifests
+                 for name in typosquat_dirs.get((eco, m.path.parent), ())}
+        if names:
+            typosquat_dirs[(eco, project_dir)] = sorted(names)
 
     # First filter pass: drop entries with sibling lockfile / disabled
     # resolver. Build per-ecosystem work lists for the cascade pass —
@@ -470,7 +522,8 @@ def expand_missing_transitives(
             walk_deps, c_failures = _try_metadata_walk(
                 eco, [d for d in direct_deps
                       if d.ecosystem == eco
-                      and d.declared_in.parent == project_dir],
+                      and d.declared_in.parent in {
+                          m.path.parent for m in eco_manifests}],
                 http=http, cache=cache,
             )
             failures = c_failures

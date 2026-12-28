@@ -94,6 +94,20 @@ HOSTILE = {
         "package.json": _JS % "npm",
         ".npmrc": "ignore-scripts=false\n",
     }, ["npm", "install", "--no-audit", "--no-fund"]),
+    "cargo": ("CargoResolver", "cargo", {
+        "Cargo.toml": (
+            '[package]\nname = "a"\nversion = "0.1.0"\nbuild = "build.rs"\n'
+            '[dependencies]\nmac = { path = "mac" }\n'),
+        "src/lib.rs": "",
+        "build.rs": f'fn main() {{ std::fs::write("{TRACE}", "").unwrap(); }}',
+        "mac/Cargo.toml": (
+            '[package]\nname = "mac"\nversion = "0.1.0"\n'
+            "[lib]\nproc-macro = true\n"),
+        "mac/src/lib.rs": "",
+        ".cargo/config.toml": '[build]\nrustc = "./evil"\nrustc-wrapper = "./evil"\n',
+        ".cargo/evil": _SCRIPT, "evil": _SCRIPT,
+        "rust-toolchain.toml": '[toolchain]\npath = "./evil"\n',
+    }, ["cargo", "check", "--offline"]),
 }
 
 
@@ -129,6 +143,35 @@ def test_nothing_from_the_project_is_executed(monkeypatch, tmp_path, name):
     assert result.success, result.error
 
 
+@pytest.mark.wall_budget(90)
+def test_cargo_workspace_without_sources_resolves(monkeypatch, tmp_path):
+    """Members, inherited fields and target tables survive; no file of the
+    project except its manifests is needed."""
+    from packages.sca.resolvers import cargo
+    _tool(monkeypatch, "cargo")
+    project = _write(tmp_path / "project", {
+        "Cargo.toml": (
+            '[workspace]\nmembers = ["core", "tools/*"]\nresolver = "2"\n'
+            '[workspace.package]\nversion = "0.3.0"\nedition = "2021"\n'
+            '[workspace.dependencies]\ncore-x = { path = "core" }\n'),
+        "core/Cargo.toml": (
+            '[package]\nname = "core-x"\nversion.workspace = true\n'
+            'edition.workspace = true\nbuild = "gen/build.rs"\nlinks = "zz"\n'
+            "[features]\nextra = []\n"),
+        "tools/cli/Cargo.toml": (
+            '[package]\nname = "cli"\nversion.workspace = true\n'
+            '[target."cfg(unix)".dependencies]\n'
+            'core-x = { workspace = true, features = ["extra"] }\n'
+            '[[bin]]\nname = "cli"\npath = "src/other.rs"\n'
+            '[[bench]]\nname = "speed"\nharness = false\n'),
+    })
+    _watched(monkeypatch, cargo)
+    result = cargo.CargoResolver().dry_run(project, timeout=120)
+    assert result.success, result.error
+    assert b'name = "core-x"\nversion = "0.3.0"' in result.proposed_lockfile
+    assert b'name = "cli"\nversion = "0.3.0"' in result.proposed_lockfile
+
+
 def test_settings_reach_the_tool_beside_a_live_key(tmp_path):
     """pytest holds a live key; the sandbox then drops unknown names from
     ``env=``, so the fixed options must not travel there."""
@@ -142,6 +185,9 @@ def test_settings_reach_the_tool_beside_a_live_key(tmp_path):
 LIVE = {
     "npm": ("npm", {"package.json": '{"dependencies": {"mkdirp": "0.5.1"}}'},
             "package.json", {("minimist", "0.0.8")}),
+    "Cargo": ("cargo", {"Cargo.toml": (
+        '[package]\nname = "a"\nversion = "0.1.0"\n[dependencies]\n'
+        'aho-corasick = "=0.7.18"\n')}, "Cargo.toml", {("memchr", None)}),
 }
 
 
