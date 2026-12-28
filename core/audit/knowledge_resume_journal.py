@@ -837,7 +837,7 @@ class OriginalJournal:
         if not valid_identity(identity) or not bounded._hex(configuration_fingerprint):
             raise ValueError("resume_real_lifecycle_identity_unavailable")
         store = getattr(config.llm_budget_client, "_attempt_reservation_store", None)
-        if type(store) is not AttemptReservations or store.gap or store.pending():
+        if type(store) is not AttemptReservations or store.gap or store.open_calls():
             raise ValueError("resume_latest_real_accounting_unavailable")
         anchor, custody = _root_anchors(Path(config.out_dir), identity, deadline_monotonic)
         root = _load_root(Path(config.out_dir), anchor, identity) if anchor is not None else None

@@ -2618,8 +2618,15 @@ def _finalize_run(
     # otherwise — tell the report which, so its completeness block
     # names the run's terminal state instead of the mid-finalisation
     # "running" snapshot.
+    # A limit reached while amounts are held for interrupted calls also stays
+    # resumable: part of it is an estimate, and a higher limit continues the run.
+    interrupted_calls = getattr(getattr(result, "cost_tracker", None), "interrupted_calls", None)
+    if not isinstance(interrupted_calls, list):
+        interrupted_calls = []
+    held_budget_stop = bool(
+        interrupted_calls and result.terminated_by in ("llm_budget_exceeded", "max_cost_usd"))
     _final_status = (
-        "interrupted" if result.terminated_by in ("sigterm", "environment")
+        "interrupted" if held_budget_stop or result.terminated_by in ("sigterm", "environment")
         else "completed"
     )
     processing_limitations = getattr(result, "processing_limitations", None)
@@ -2764,10 +2771,13 @@ def _finalize_run(
     from core.audit.knowledge_reporting import knowledge_processing_lines
     for knowledge_line in knowledge_processing_lines(report):
         print(knowledge_line, flush=True)
-    from core.audit.cost_tracker import format_cost_summary
+    from core.audit.cost_tracker import format_cost_summary, format_interrupted_calls
     cost_line = format_cost_summary(result)
     if cost_line:
         print(cost_line, flush=True)
+    interrupted_line = format_interrupted_calls(interrupted_calls)
+    if interrupted_line:
+        print(interrupted_line, flush=True)
     if forecast_entry is not None:
         # Contained like the recording above: a malformed calibration
         # entry must never fail a fully-paid run at a print statement
@@ -2828,7 +2838,7 @@ def _finalize_run(
             pass
 
     # --- lifecycle transition ---
-    if result.terminated_by in ("sigterm", "environment"):
+    if held_budget_stop or result.terminated_by in ("sigterm", "environment"):
         # Interrupted conclusions (SIGTERM drain, environment-guard
         # fault): the report above covers whatever the journal holds;
         # the run stays re-enterable.
@@ -2840,6 +2850,16 @@ def _finalize_run(
             _int_reason = "SIGTERM — salvage report written"
             _int_line = "Interrupted by SIGTERM — salvage report written."
             _int_exit = 130
+        elif held_budget_stop:
+            _held = sum(row["estimated_usd"] for row in interrupted_calls)
+            _int_reason = (f"spending limit reached, with ${_held:.4f} reserved for "
+                           "interrupted model calls")
+            _int_line = (
+                f"Spending limit reached, with ${_held:.4f} reserved for "
+                f"{len(interrupted_calls)} interrupted model call(s). To continue, "
+                "resume with a higher limit (--max-cost)."
+            )
+            _int_exit = 1
         else:
             _fault = (
                 getattr(result, "environment_fault", "")
@@ -3826,6 +3846,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return 1
     from core.audit.resume import (
         EXHAUSTED_BUDGET_EPSILON_USD,
+        RESUME_MINIMUM_USD,
         remaining_budget_usd,
     )
     remaining = remaining_budget_usd(original_cap, booked)
@@ -3874,6 +3895,26 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
     remaining = _spend_evidence_clamped_remaining(
         remaining, cap_overridden, out_dir)
+
+    # Calls that were cut off stay booked at their full reservation. If that
+    # leaves nothing for a review, stop before the run is touched, so that it
+    # can still be resumed with a higher limit.
+    from core.audit.attempt_reservations import AttemptReservations
+    held_calls = AttemptReservations(out_dir, resume=True).interrupted()
+    if held_calls:
+        from core.audit.cost_tracker import format_interrupted_calls
+        held = sum(row["reservation_usd"] for row in held_calls)
+        print(format_interrupted_calls(held_calls, "reservation_usd"), flush=True)
+        if (remaining is not None and remaining != EXHAUSTED_BUDGET_EPSILON_USD
+                and remaining - held < RESUME_MINIMUM_USD):
+            print(
+                f"error: not resumed: of the ${remaining:.2f} left, ${held:.4f} is reserved "
+                "for interrupted model calls, which leaves too little for another review. "
+                f"Resume with a limit above ${booked + held + RESUME_MINIMUM_USD:.2f} "
+                "(--max-cost); the run is unchanged.",
+                file=sys.stderr,
+            )
+            return 1
 
     # --- lifecycle: interrupted/failed → running, segment row ---
     try:
@@ -3935,6 +3976,12 @@ def cmd_resume(args: argparse.Namespace) -> int:
             or ([run_cfg["codeql_db_path"]]
                 if run_cfg.get("codeql_db_path") else [])
         )
+        from core.run.resume_state_provenance import verify_codeql_dbs
+        if _stamped and not verify_codeql_dbs(run_cfg, out_dir):
+            print("note: the recorded CodeQL database paths are not signed for this "
+                  "run folder and are not used; databases for this target are "
+                  "searched again", flush=True)
+            _stamped = []
         resume_codeql_dbs = validate_db_paths(_stamped)
         for _p in discover_codeql_dbs(target_path):
             if _p not in resume_codeql_dbs:
@@ -3987,12 +4034,6 @@ def cmd_resume(args: argparse.Namespace) -> int:
         annotations_dir=(
             Path(run_cfg["annotations_dir"])
             if run_cfg.get("annotations_dir") else None
-        from core.run.resume_state_provenance import verify_codeql_dbs
-        if _stamped and not verify_codeql_dbs(run_cfg, out_dir):
-            print("note: the recorded CodeQL database paths are not signed for this "
-                  "run folder and are not used; databases for this target are "
-                  "searched again", flush=True)
-            _stamped = []
         ),
         codeql_db_path=(
             resume_codeql_dbs[0] if resume_codeql_dbs else None

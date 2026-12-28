@@ -84,6 +84,12 @@ def _admission(value: object) -> dict[str, Any]:
     return result
 
 
+def _held_in_full(row: dict[str, Any]) -> bool:
+    """An unsettled call with a real amount to hold; nothing is held as $0."""
+    return (row["billing_state"] == "unknown" and row["reservation_kind"] == "prepared"
+            and row["reservation_usd"] > 0)
+
+
 class AttemptReservations:
     """Authenticated attempt holds for one lifecycle attempt and directory.
 
@@ -105,6 +111,8 @@ class AttemptReservations:
         self._rows: dict[str, dict[str, Any]] = {}
         self._stages: dict[str, str] = {}
         self._baseline_known = 0.0
+        self._after_ended_segment = False
+        self._interrupted: frozenset[str] = frozenset()
         self._binding = journal_mac.audit_log_run_binding(self.out_dir)
         try:
             metadata = load_run_metadata(self.out_dir)
@@ -114,6 +122,10 @@ class AttemptReservations:
             self.identity = {key: identity[key] for key in _IDENTITY_KEYS}
             prior = _amount(prior_known_usd)
             self._load()
+            if resume and self._owned_by_this_process():
+                self._after_ended_segment = True
+                self._interrupted = frozenset(
+                    key for key, row in self._rows.items() if _held_in_full(row))
             if not self._sequence:
                 if resume:
                     raise ValueError("missing_attempt_recovery_state")
@@ -267,6 +279,35 @@ class AttemptReservations:
     def pending(self) -> list[dict[str, Any]]:
         with self._lock:
             return deepcopy([row for row in self._rows.values() if row["billing_state"] == "unknown"])
+
+    def _owned_by_this_process(self) -> bool:
+        """Whether this process holds the run lock, so no other one can be calling."""
+        from .run_lock import original_process_run_lock, run_lock_path
+        return original_process_run_lock(run_lock_path(self.out_dir)) is not None
+
+    def interrupted(self) -> list[dict[str, Any]]:
+        """Calls that an earlier, ended segment left open, still unsettled.
+
+        Their cost stays unknown. The full reservation is held against the
+        limit in every later segment, as an estimate and never as a cost.
+        """
+        with self._lock:
+            return deepcopy([self._rows[key] for key in sorted(self._interrupted)
+                             if self._rows[key]["billing_state"] == "unknown"])
+
+    def open_calls(self) -> list[dict[str, Any]]:
+        """Unsettled calls that may still be running or have no valid hold."""
+        with self._lock:
+            return deepcopy([row for key, row in self._rows.items()
+                             if row["billing_state"] == "unknown" and key not in self._interrupted])
+
+    def every_earlier_call_accounted(self) -> bool:
+        """Whether all calls of the ended segments have a cost or a full hold.
+
+        True only on a resume that holds the run lock, so none can still run.
+        """
+        with self._lock:
+            return self._after_ended_segment and not self.gap and not self.open_calls()
 
     def reported(self) -> list[dict[str, Any]]:
         with self._lock:

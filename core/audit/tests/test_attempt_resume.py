@@ -322,3 +322,80 @@ def test_completed_usage_stays_separate_from_another_active_hold(setup_run, monk
 
 
 pytestmark = pytest.mark.usefixtures("_owned_audit_key_metadata")
+
+
+@pytest.fixture
+def run_lock(setup_run):
+    from core.audit.run_lock import acquire_run_lock
+    handle = acquire_run_lock(setup_run, "resume")
+    yield handle
+    handle.release()
+
+
+def _reopen(out, **kwargs):
+    from core.audit.attempt_reservations import AttemptReservations
+    return AttemptReservations(out, resume=True, **kwargs)
+
+
+def test_only_the_process_that_owns_the_run_calls_an_open_call_interrupted(setup_run):
+    from core.audit.run_lock import acquire_run_lock
+    row = _unknown(_make(setup_run))
+    foreign = _reopen(setup_run)
+    assert foreign.interrupted() == [] and not foreign.every_earlier_call_accounted()
+    assert [item["attempt_id"] for item in foreign.open_calls()] == [row["attempt_id"]]
+    handle = acquire_run_lock(setup_run, "resume")
+    try:
+        owner = _reopen(setup_run)
+        assert [item["attempt_id"] for item in owner.interrupted()] == [row["attempt_id"]]
+        assert owner.open_calls() == [] and owner.every_earlier_call_accounted()
+    finally:
+        handle.release()
+
+
+def test_interrupted_calls_stay_held_as_unknown_over_several_resumes(setup_run, run_lock):
+    log = setup_run / ".audit-log.jsonl"
+    expected = [_unknown(_make(setup_run))]
+    for segment in (2, 3):
+        before = log.read_bytes()
+        client = _make(setup_run, same_run_reuse=True, resume_segment=segment)
+        assert log.read_bytes() == before  # The record is not rewritten to look settled.
+        store = client._attempt_reservation_store
+        held = {row["attempt_id"]: row["reservation_usd"] for row in store.interrupted()}
+        assert held == {row["attempt_id"]: row["reservation_usd"] for row in expected}
+        assert all(value > 0 for value in held.values())
+        assert store.known_spend_usd == 0 and client.reported_spend_usd == 0
+        left = 1.0 - sum(held.values())
+        assert client._check_budget(left - 1e-9) and not client._check_budget(left + 1e-9)
+        # A new unknown call belongs to this live process and is not "interrupted".
+        fresh = [row for row in [_unknown(client), *client.pending_usage_reservations]
+                 if row["attempt_id"] not in held]
+        assert {row["attempt_id"] for row in store.open_calls()} == {fresh[0]["attempt_id"]}
+        assert not store.every_earlier_call_accounted()
+        expected.append(fresh[0])
+
+
+@pytest.mark.parametrize("change", [{"reservation_usd": 0.0}, {"reservation_kind": "estimate"}])
+def test_a_call_without_a_valid_reservation_is_not_accepted_as_interrupted(
+        setup_run, run_lock, change):
+    store = _make(setup_run)._attempt_reservation_store
+    assert store.admit({"attempt_id": "a", "call_id": "c", "work_id": "w", "call_class": "review",
+        "provider": "openai", "model": "gpt-4o", "reservation_usd": 0.1,
+        "reservation_tokens": 10, "reservation_kind": "prepared", **change})
+    again = _reopen(setup_run)
+    assert again.gap is None and again.interrupted() == []
+    assert len(again.open_calls()) == 1 and not again.every_earlier_call_accounted()
+
+
+@pytest.mark.parametrize("damage", ["other run", "altered", "missing"])
+def test_damaged_records_are_never_interrupted_calls(setup_run, run_lock, damage):
+    _unknown(_make(setup_run))
+    log = setup_run / ".audit-log.jsonl"
+    if damage == "other run":
+        save_json(setup_run / ".raptor-run.json", {"command": "audit", "status": "interrupted",
+            "reporting_identity": fresh_identity()})
+    elif damage == "altered":
+        log.write_text(log.read_text().replace('"reservation_usd":', '"reservation_usd":1', 1))
+    else:
+        log.unlink()
+    store = _reopen(setup_run)
+    assert store.gap and store.interrupted() == [] and not store.every_earlier_call_accounted()

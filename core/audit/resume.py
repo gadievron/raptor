@@ -62,6 +62,9 @@ logger = logging.getLogger(__name__)
 
 RUN_CONFIG_FILENAME = "audit-run-config.json"
 
+#: The review loop stops when less than this is left (the client's own probe).
+RESUME_MINIMUM_USD = 0.10
+
 # Byte budget for loading audit resume evidence (run config, prior
 # ledger, pipeline-tail marker). Real payloads are a few KiB; 8 MiB is
 # generous headroom while keeping a planted oversize file unread.
@@ -110,10 +113,10 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
             f"{reason} (it needs mode 600 in a private folder; if another RAPTOR "
             "process was using it, run the audit again)")
     provenance.stamp_cost_cap(config, out_dir)
+    provenance.stamp_codeql_dbs(config, out_dir)
     try:
         path = save_run_config(out_dir, config)
         persist_spend_floor(out_dir, 0.0, segment=1)
-    provenance.stamp_codeql_dbs(config, out_dir)
     except OSError as error:
         raise RuntimeError(
             f"cannot write the resume settings in {out_dir}: {error} (make the "

@@ -35,7 +35,9 @@ def _frontier(config):
             or store.identity!={k:identity[k] for k in data._IDENTITY_KEYS} or store.gap):
         raise ValueError("resume_current_original_accounting_unavailable")
     with store._lock:
-        if any(row["billing_state"]=="unknown" for row in store._rows.values()):
+        # Only a call left open by an earlier, ended segment may stay unknown;
+        # its full reservation remains held against the limit.
+        if store.open_calls():
             raise ValueError("resume_prior_attempt_settlement_unknown")
     return store
 
@@ -80,13 +82,13 @@ _CORE_REQUIRED_POLICY_NAMES = ('core/atomic_fs/__init__.py', 'core/atomic_fs/dir
 _CORE_UNSUPPORTED_POLICY_NAMES = ('core/audit/actual_review_return.py', 'core/audit/batch_member_publication.py', 'core/audit/binary_initial_assessment.py', 'core/audit/binary_initial_completion.py', 'core/audit/binary_initial_publication.py', 'core/audit/callee_continuation_ownership.py', 'core/audit/constructor_callers.py', 'core/audit/early_dark_ownership.py', 'core/audit/flow_relation_data.py', 'core/audit/flow_review_ownership.py', 'core/audit/full_member_intake.py', 'core/audit/full_member_requests.py', 'core/audit/initial_batch_execution.py', 'core/audit/initial_batch_input.py', 'core/audit/initial_batch_runtime.py', 'core/audit/initial_member_publication_inputs.py', 'core/audit/panel_review_ownership.py', 'core/audit/primary_refinement.py', 'core/audit/scalar_study_ownership.py', 'core/audit/scalar_study_publication.py')
 
 
-def _selected_policy_material(config, package_root, read_current, runtime_policy):
-    """Versioned source/data binding, never a native permission or resume grant.
 _RUN_VARIABLE_OPTIONS = frozenset({
     "max_cost_usd", "max_cost_usd_provenance",
     "codeql_db_path", "codeql_db_paths", "codeql_db_paths_provenance"})
 
 
+def _selected_policy_material(config, package_root, read_current, runtime_policy):
+    """Versioned source/data binding, never a native permission or resume grant.
 
     FULL keeps its historical domain and exact list. CORE is an explicit
     intermediate scope: missing selected input refuses, unimplemented families
@@ -336,18 +338,18 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
             or runtime._policy["max_model_calls"]!=config.unit_model_call_limit):
         raise ValueError("resume_normal_unit_model_call_policy_changed")
     client_config = config.llm_budget_client.config
-    actual_caps = {key: cap(getattr(client_config, key, None)) for key in (
-        "max_calls_per_scan", "max_tokens_per_scan")}
     # The money and time limits of one segment are not identity: a resume gets what
     # is left, or the operator's new value. The client enforces them.
+    actual_caps = {key: cap(getattr(client_config, key, None)) for key in (
+        "max_calls_per_scan", "max_tokens_per_scan")}
     from .knowledge_resume_runtime_hooks import checkpoint_io_budget_seconds
     from .failed_review_recovery import recovery_allowance, effective_recovery_allowance
-    configuration_fingerprint = data._digest({"original_normal_options": options,
-        "actual_checkpoint_io_timeout_s": checkpoint_io_budget_seconds(config),
     # Settings that change honestly within one run have their own rule instead:
     # the spending limit is checked by the resume command (an unverified one can
     # only lower it), and database paths are signed and used only if they verify.
     options = {key: value for key, value in options.items() if key not in _RUN_VARIABLE_OPTIONS}
+    configuration_fingerprint = data._digest({"original_normal_options": options,
+        "actual_checkpoint_io_timeout_s": checkpoint_io_budget_seconds(config),
         "actual_caps": actual_caps, "actual_cycle_policy": runtime._policy,
         "actual_job_cap": runtime._study_jobs.job_call_limit if runtime._study_jobs else None,
         "actual_models": config.models, "actual_multi_model": config.multi_model,

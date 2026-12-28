@@ -115,6 +115,10 @@ def unresolved_original_work(config,identity,*,deadline_monotonic):
     if (type(store) is not AttemptReservations or store.gap or store.identity!=journal._identity(identity)
             or store.out_dir!=out.resolve()):
         raise ValueError("resume_genuine_current_accounting_unavailable")
+    # On a resume that owns the run, every earlier call has ended and is counted,
+    # by its cost or its full reservation. An interrupted unit may then be reviewed
+    # again: its call count stays, and only a unit whose own count is unknown blocks.
+    accounted=store.every_earlier_call_accounted()
     with store._lock:
         accounting_sequence=store._sequence
         known={}
@@ -134,7 +138,7 @@ def unresolved_original_work(config,identity,*,deadline_monotonic):
     _,custody=journal._root_anchors(out,identity,deadline_monotonic)
     names=journal._names(out,identity["attempt_id"],custody)
     binding=journal_mac.audit_log_run_binding(out)
-    sequence,digest,total=0,None,0;blocked=set();last_work={};heads={};unresolved={};unit_calls={}
+    sequence,digest,total=0,None,0;blocked=set();count_unknown=set();last_work={};heads={};unresolved={};unit_calls={}
     for number,name in sorted(names.items()):
         stream=open_regular_beneath(out,name,"rb");archived=stream is None;ref=custody.get(name)
         if archived:
@@ -194,6 +198,7 @@ def unresolved_original_work(config,identity,*,deadline_monotonic):
                         unit_effects[key]={**effect,"unit":list(key)}
                         if effect["unknown"]:
                             blocked.add(key)  # Sticky original floor, before any completed-batch shortcut.
+                            count_unknown.add(key)
                         # A metadata-only ROUND need not carry work. However an
                         # actual auxiliary call may still have legacy work=None;
                         # known money cannot join its outcome to an occurrence.
@@ -250,6 +255,8 @@ def unresolved_original_work(config,identity,*,deadline_monotonic):
             known_issuers.add((intent,request_id,pass_id,registration,occurrence,work))
     remaining=set(unresolved)-known_issuers
     blocked.update(unresolved[issuer] for issuer in remaining)
+    if accounted:
+        blocked=count_unknown
     return WorkRecovery(frozenset(blocked),frozenset(known_issuers),frozenset(remaining))
 
 

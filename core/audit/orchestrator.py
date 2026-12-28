@@ -13694,6 +13694,9 @@ def _reconcile_cost_ledgers(config, result) -> None:
             float(getattr(client, "provider_spend_usd", 0.0) or 0.0),
         )
         result.cost_tracker.set_total_spend(spent)
+        store = getattr(client, "_attempt_reservation_store", None)
+        if store is not None:
+            result.cost_tracker.set_interrupted_calls(store.interrupted())
     projection = getattr(sink, "attempt_projection", None) if sink is not None else None
     if callable(projection):
         attempt_snapshot = projection()
@@ -17849,15 +17852,17 @@ def _check_budget(
         return True
     # A completed attempt with unknown usage leaves a durable hold. The
     # knowledge journal refuses new continuation reservations while it
-    # remains unresolved. In-flight admissions have no outcome event.
+    # remains unresolved. In-flight admissions have no outcome event, and
+    # calls that an earlier segment left open are already held in full.
     client = getattr(config, "llm_budget_client", None)
     store = getattr(client, "_attempt_reservation_store", None)
     if store is not None and any(
         row.get("outcome_event") in {"call", "attempt_failed"}
-        for row in store.pending()
+        for row in store.open_calls()
     ):
         result.terminated_by = "environment"
-        result.environment_fault = "model attempt billing is unknown; reconcile usage before resume"
+        result.environment_fault = (
+            "model attempt billing is unknown; a resume counts it at its full reserved cost")
         return True
     # A raised client budget error remains terminal even without a live ledger.
     if result.terminated_by == "llm_budget_exceeded":

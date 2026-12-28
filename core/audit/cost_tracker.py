@@ -94,6 +94,7 @@ class PhaseCostLedger:
     segments: list[dict[str, Any]] = field(default_factory=list)
     _active_phase: str | None = field(default=None, repr=False)
     _phase_start: float = field(default=0.0, repr=False)
+    interrupted_calls: list[dict[str, Any]] = field(default_factory=list)
     _attempt_accounting: dict[str, Any] = field(default_factory=dict, repr=False)
     # Authoritative end-of-run LLM-client ledger (None until injected
     # via set_total_spend — e.g. runs without a budget client).
@@ -321,6 +322,18 @@ class PhaseCostLedger:
                 "prior_spend_usd": round(amount, 4),
             })
 
+    def set_interrupted_calls(self, calls: list[dict[str, Any]]) -> None:
+        """Disclose calls that earlier segments left without a known cost.
+
+        Their full reservation counts against the limit. It is an estimate,
+        so it is listed apart and never added to the spend.
+        """
+        self.interrupted_calls = [
+            {"attempt_id": row["attempt_id"], "phase": row["call_class"],
+             "settlement": "unknown", "estimated_usd": row["reservation_usd"]}
+            for row in calls
+        ]
+
     @property
     def prior_segments_spend_usd(self) -> float:
         """Spend booked from prior segments of a resumed run."""
@@ -480,6 +493,8 @@ class PhaseCostLedger:
             out["attempt_accounting"] = deepcopy(self._attempt_accounting)
         if self.segments:
             out["segments"] = list(self.segments)
+        if self.interrupted_calls:
+            out["interrupted_calls"] = [dict(row) for row in self.interrupted_calls]
         return out
 
     def write(self, out_dir: Path) -> Path:
@@ -562,6 +577,16 @@ class PhaseCostLedger:
                 f"**Prompt cache**: {cr:,} read, {cw:,} written"
             )
         return "\n".join(lines)
+
+
+def format_interrupted_calls(calls: list[dict[str, Any]], usd_key: str = "estimated_usd") -> str | None:
+    """Operator line for calls whose cost was never reported."""
+    if not calls:
+        return None
+    noun = "call was" if len(calls) == 1 else "calls were"
+    return (f"Interrupted: {len(calls)} earlier model {noun} cut off and the cost is unknown; "
+            f"${sum(row[usd_key] for row in calls):.4f} (estimate, the full reservation) "
+            "counts against the limit and is not part of the cost above")
 
 
 def format_cost_summary(result: Any) -> str | None:

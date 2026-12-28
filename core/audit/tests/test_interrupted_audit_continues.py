@@ -1,0 +1,214 @@
+"""A real audit, stopped in the middle of a model call, is resumed to its end.
+
+The real command runs, with a local stand-in for the model. It is stopped three
+times in a row, by SIGKILL, SIGTERM and SIGINT, each time while a review waits
+for its answer. Then it runs to the end. No part of the audit is replaced.
+"""
+
+import http.server
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from core.audit.record import load_verified_audit_log
+
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(sys.platform != "linux", reason="POSIX signals and Linux launch protection"),
+]
+REPO = Path(__file__).resolve().parents[3]
+TARGET = "import subprocess\n" + "".join(f'''
+
+def handle_{number}(name, limit):
+    path = "/srv/{number}/" + name
+    for _ in range(limit):
+        subprocess.run("cat " + path, shell=True)
+    return path
+''' for number in range(3))
+UNIT = re.compile(r"## unit\.py:(handle_\d)")
+
+
+def _fill(schema, root):
+    """A plain answer that fits the requested JSON schema."""
+    if "$ref" in schema:
+        schema = root[schema["$ref"].split("/")[1]][schema["$ref"].split("/")[-1]]
+    options = [item for item in schema.get("anyOf", schema.get("oneOf", ()))
+               if item.get("type") != "null"]
+    if options:
+        return _fill(options[0], root)
+    if "enum" in schema:
+        return next((word for word in ("suspicious", "high") if word in schema["enum"]),
+                    schema["enum"][0])
+    kind = schema.get("type")
+    if kind == "object" or "properties" in schema:
+        return {key: _fill(value, root) for key, value in schema.get("properties", {}).items()}
+    simple = {"array": [], "integer": 1, "number": 0.5, "boolean": True}
+    return simple.get(kind, "The name reaches a shell command (CWE-78).")
+
+
+class _Model(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), _Answer)
+        self.prompts, self.answered, self.first = [], 0, None
+        self.hold, self.waiting, self.drop = True, threading.Event(), threading.Event()
+
+
+class _Answer(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def _send(self, value):
+        data = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._send({"object": "list", "data": [{"id": "gpt-4.1-mini", "object": "model"}]})
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        found = UNIT.search(str(request["messages"][-1]["content"]))
+        unit, model = found and found.group(1), self.server
+        model.prompts.append(unit)
+        model.first = model.first or unit
+        if model.hold and unit != model.first:
+            drop = model.drop
+            model.waiting.set()
+            drop.wait(300)
+            self.close_connection = True
+            return  # No answer: the cost of this call stays unknown.
+        message, finish = {"role": "assistant", "content": "Nothing more to add."}, "stop"
+        schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
+        if schema:
+            message["content"] = json.dumps(_fill(schema, schema))
+        if request.get("tools"):
+            tool = request["tools"][0]["function"]
+            message, finish = {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "call", "type": "function", "function": {"name": tool["name"],
+                "arguments": json.dumps(_fill(tool["parameters"], tool["parameters"]))}}]}, "tool_calls"
+        model.answered += 1
+        self._send({"id": "answer", "object": "chat.completion", "created": 1,
+                    "model": "gpt-4.1-mini",
+                    "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}})
+
+
+@pytest.fixture
+def audit(tmp_path):
+    """Start ``raptor-audit`` with dummy settings and only the stand-in model."""
+    model = _Model()
+    threading.Thread(target=model.serve_forever, daemon=True).start()
+    tmp_path.chmod(0o755)
+    for name in ("home", "data", "config", "tmp"):
+        (tmp_path / name).mkdir(mode=0o700)
+    settings = tmp_path / "config" / "models.json"
+    settings.write_text(json.dumps({"models": [{
+        "provider": "openai", "model": "gpt-4.1-mini", "api_key": "dummy",
+        "api_base": f"http://127.0.0.1:{model.server_port}/v1"}]}))
+    settings.chmod(0o600)
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "unit.py").write_text(TARGET)
+    env = {
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "LANG": "C.UTF-8",
+        "HOME": str(tmp_path / "home"), "XDG_DATA_HOME": str(tmp_path / "data"),
+        "TMPDIR": str(tmp_path / "tmp"), "RAPTOR_DIR": str(REPO), "_RAPTOR_TRUSTED": "1",
+        "RAPTOR_CONFIG": str(settings), "RAPTOR_CC_TRANSPORT_DISABLED": "1",
+        "OLLAMA_HOST": "http://127.0.0.1:9", "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+    }
+    children = []
+
+    def start(*args):
+        log = tmp_path / f"log{len(children)}"
+        with log.open("w") as stream:
+            child = subprocess.Popen(
+                [sys.executable, str(REPO / "libexec" / "raptor-audit"), *map(str, args)],
+                env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=stream,
+                stderr=subprocess.STDOUT, start_new_session=True,
+                # A test run in the background ignores SIGINT and would pass that on.
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        children.append(child)
+        return child, log
+
+    yield model, start, tmp_path / "target", tmp_path / "out"
+    model.drop.set()
+    for child in children:
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGKILL)
+        child.wait()
+    model.shutdown()
+    model.server_close()
+
+
+def _json(path):
+    return json.loads(path.read_text())
+
+
+def _calls(out, stage):
+    return [row for row in load_verified_audit_log(out)
+            if row.get("action") == "llm_attempt_accounting" and row.get("stage") == stage]
+
+
+@pytest.mark.fresh_process
+def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    command = ["run", target, "--out", out, "--max-cost", "5", "--max-workers", "1",
+               "--model", "gpt-4.1-mini", "--unit-model-call-limit", "12", "--no-supervisor-bound"]
+    stops = (signal.SIGKILL, signal.SIGTERM, signal.SIGINT)
+    for number, stop in enumerate(stops, 1):
+        seen = len(model.prompts)
+        child, log = start(*command)
+        until = time.monotonic() + 900
+        while not model.waiting.wait(0.2):
+            assert child.poll() is None and time.monotonic() < until, log.read_text()[-4000:]
+        if number > 1:  # The finished review is kept; only the open one is asked again.
+            assert model.first not in model.prompts[seen:]
+            # A second process must not take over the live run and its open call.
+            other, other_log = start("resume", out, "--no-supervisor-bound")
+            assert other.wait(300) == 1 and "lock" in other_log.read_text().lower()
+        child.send_signal(stop)
+        if stop == signal.SIGKILL:
+            child.wait(60)
+        model.drop.set()
+        child.wait(300)
+        model.waiting, model.drop = threading.Event(), threading.Event()
+        assert _json(out / ".raptor-run.json")["status"] != "completed", log.read_text()[-4000:]
+        command = ["resume", out, "--no-supervisor-bound"]
+    held = len(_calls(out, "admitted")) - len(_calls(out, "reported"))
+    assert held >= len(stops)
+
+    model.hold = False
+    child, log = start(*command)
+    code, text = child.wait(900), log.read_text()
+    assert code == 0 and "Terminated: complete" in text, text[-4000:]
+    assert _json(out / ".raptor-run.json")["status"] == "completed"
+    reviewed = {json.loads(line)["function"]: json.loads(line)["verdict"]
+                for line in (out / "review-journal.jsonl").read_text().splitlines()}
+    assert reviewed == dict.fromkeys(("handle_0", "handle_1", "handle_2"), "suspicious")
+
+    # Every answered call is booked once; the open ones stay unknown, as estimates.
+    admitted, reported = _calls(out, "admitted"), _calls(out, "reported")
+    assert len(reported) == model.answered and len(admitted) - len(reported) == held
+    ledger, known = _json(out / "cost-breakdown.json"), sum(row["cost_usd"] for row in reported)
+    assert known > 0 and ledger["totals"]["total_spend_usd"] == pytest.approx(known, abs=1e-4)
+    open_calls = ledger["interrupted_calls"]
+    assert len(open_calls) == held and {row["settlement"] for row in open_calls} == {"unknown"}
+    settled = {row["attempt"]["attempt_id"] for row in reported}
+    amounts = {row["attempt"]["attempt_id"]: row["attempt"]["reservation_usd"]
+               for row in admitted if row["attempt"]["attempt_id"] not in settled}
+    assert {row["attempt_id"]: row["estimated_usd"] for row in open_calls} == amounts
+    assert min(amounts.values()) > 0 and "(estimate, the full reservation)" in text
