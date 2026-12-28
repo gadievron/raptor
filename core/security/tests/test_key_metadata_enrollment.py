@@ -416,6 +416,7 @@ def test_installer_initialization_fault_remains_sticky(
     assert reads == []
 
 
+@pytest.mark.fresh_process  # Leaves the failure behind: nothing may clear it.
 def test_original_metadata_fixture_refuses_prior_sticky_failure(
     request: pytest.FixtureRequest,
 ):

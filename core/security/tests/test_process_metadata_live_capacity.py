@@ -7,6 +7,10 @@ import pytest
 
 from core.security import _journal_child_descriptors as descriptors
 
+pytestmark = [
+    pytest.mark.fresh_process,  # Uncertainty stays: every later fork of the process would exit.
+]
+
 
 def _close_original(scope, token):
     scope.begin_original_close(token)
@@ -100,7 +104,6 @@ def test_lexical_material_scope_keeps_existing_record_history(tmp_path):
 
 @pytest.mark.parametrize('error_type', [OSError, KeyboardInterrupt])
 def test_uncertain_close_is_never_reclaimed_or_reopened(tmp_path, error_type):
-    # This intentionally uncertain negative case runs in its own fresh PID.
     path = tmp_path / 'ordinary-data'
     path.write_bytes(b'ordinary')
     scope = descriptors._ProcessMetadataScope().enter()
