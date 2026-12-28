@@ -29,6 +29,7 @@ def raw_pipeline_fixture(tmp_path_factory):
     return binary, root, backend
 
 
+@pytest.mark.fresh_process  # Really runs Ghidra.
 def test_original_raw_import_export_cache_read(raw_pipeline_fixture):
     from packages.ghidra.binary_pipeline import original_raw_binary_cache
 
@@ -45,6 +46,7 @@ def test_original_raw_import_export_cache_read(raw_pipeline_fixture):
         assert type(matches[0].decompilation) is str and matches[0].decompilation
 
 
+@pytest.mark.fresh_process  # Really runs Ghidra.
 def test_original_read_mutation_ends_pipeline(raw_pipeline_fixture):
     from packages.ghidra.binary_pipeline import original_raw_binary_cache
 
@@ -64,6 +66,7 @@ def _foreign_export(*args, **kwargs):
     raise AssertionError("changed exporter must not execute")
 
 
+@pytest.mark.fresh_process  # Really runs Ghidra.
 @pytest.mark.parametrize("change", ["original-bytes", "private-copy", "exporter-code"])
 def test_original_import_drift_refuses_before_export(raw_pipeline_fixture, monkeypatch, change):
     from packages.ghidra import binary_pipeline as pipeline
