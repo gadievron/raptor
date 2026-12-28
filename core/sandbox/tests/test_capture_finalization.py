@@ -141,7 +141,7 @@ def test_native_capture_finalization_reaches_current_reader(tmp_path, monkeypatc
         assert result.evidence_verified is (not failed_verification)
     else:
         result = _spawn.run_sandboxed(
-            ['/bin/true'], **common, target=None, output=None,
+            ['/bin/true'], **common, target=str(run), output=str(run),
             block_network=False, nproc_limit=0, limits={}, allowed_tcp_ports=None,
             seccomp_profile='full', seccomp_block_udp=False, cwd=None,
             audit_mode=True, audit_required=True,

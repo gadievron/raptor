@@ -592,7 +592,7 @@
     "core/sandbox/tests/test_telemetry_marker_io.py": "058adf7cfc7aa111f3b3f2065f24fa946527730f1d460a90e427753215f219a0",
     "core/sandbox/tests/test_timeout_snapshot_encoding.py": "519828b5506fe0ccbf90a82e500cd0e02ad4906345ecc23715816df4728c4840",
     "core/sandbox/tests/test_tracer.py": "4cb85c6c71c49b5b562ea11d451ce905cdf286ada7c3057bf33f8d8d2c298dcc",
-    "core/sandbox/tests/test_tracer_startup_identity.py": "08c66dcde1136a025efa43ce2849cb1b79ef5c90d6955d96f927d02b687ee0e9",
+    "core/sandbox/tests/test_tracer_startup_identity.py": "fe488732235541beae70f7a47949fc852df106e43ade5d4853815f5cf0447c97",
     "core/sandbox/tests/test_tracer_wait_loop.py": "3d49dc82dd87c16ea54cbe1f4afceed3f8d3a5cc041aa80a354c1793093ef02c",
     "core/sandbox/tests/test_wsl_consent_cli.py": "38e48bdd748a707bc79ad73c4df6acd7e713b67d7be6d46a13a0de642eaaf378",
     "core/sandbox/tests/test_wstat_frame_channel.py": "b433f54bc7355cb35631cf3fcaaa5a213335c8aaffdba35f492d66c48845e0fc",

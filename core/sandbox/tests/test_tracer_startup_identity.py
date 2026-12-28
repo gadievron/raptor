@@ -1,5 +1,6 @@
 """Trusted tracer startup, independent of cwd and ambient checkout settings."""
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -99,13 +100,16 @@ import errno, os, sys
 try:
     fd = os.open(sys.argv[1], os.O_RDONLY)
 except OSError as error:
-    assert error.errno in (errno.EACCES, errno.EPERM), error
+    assert error.errno in map(int, sys.argv[2].split(',')), error
 else:
     os.close(fd)
     raise AssertionError('outside-policy read was admitted')
 print('READ-DENIED')
 """
-    cmd = [sys.executable, '-I', '-S', '-c', probe, str(denied)]
+    # The mount view does not contain the file at all; Landlock alone refuses it.
+    refusals = (errno.EACCES, errno.EPERM) if backend == 'landlock' else (errno.ENOENT,)
+    cmd = [sys.executable, '-I', '-S', '-c', probe, str(denied),
+           ','.join(map(str, refusals))]
     module = _landlock_audit if backend == 'landlock' else _spawn
     verified = []
     close_evidence = evidence.EvidenceFile.close
@@ -135,7 +139,7 @@ print('READ-DENIED')
         )
     else:
         result = module.run_sandboxed(
-            cmd, **common, target=None, output=None, block_network=False,
+            cmd, **common, target=str(cwd), output=str(run), block_network=False,
             nproc_limit=0, limits={}, allowed_tcp_ports=None,
             seccomp_profile='full', seccomp_block_udp=False,
             audit_mode=True, audit_required=True,

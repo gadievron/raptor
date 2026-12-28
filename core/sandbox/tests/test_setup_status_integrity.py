@@ -291,7 +291,7 @@ def test_bad_cwd_raises_typed_error_not_fake_result(tmp_path):
     missing = tmp_path / "no-such-cwd"
     try:
         r = _ctx.run(["/bin/true"], target=str(tmp_path),
-                     output=str(tmp_path), cwd=str(missing), timeout=60)
+                     output=str(tmp_path), cwd=str(missing), timeout=60, restrict_reads=True)
     except SandboxSetupError as e:
         assert e.setup_category == "C", str(e)
         assert "cwd" in str(e)
@@ -326,7 +326,7 @@ def test_rlimit_core_failure_raises_typed_error(tmp_path, monkeypatch):
     monkeypatch.setattr(resource, "setrlimit", refusing)
     try:
         r = _ctx.run(["/bin/true"], target=str(tmp_path),
-                     output=str(tmp_path), timeout=60)
+                     output=str(tmp_path), timeout=60, restrict_reads=True)
     except SandboxSetupError as e:
         assert e.setup_category == "C", str(e)
         assert "RLIMIT_CORE" in str(e)
@@ -367,7 +367,7 @@ def test_involuntary_child_death_raises_typed_error(tmp_path, monkeypatch):
     monkeypatch.setattr(resource, "setrlimit", killer)
     try:
         r = _ctx.run(["/bin/true"], target=str(tmp_path),
-                     output=str(tmp_path), timeout=60)
+                     output=str(tmp_path), timeout=60, restrict_reads=True)
     except SandboxSetupError as e:
         assert e.setup_category == "!", str(e)
         assert "could not be confirmed" in str(e)
@@ -425,7 +425,7 @@ def test_callback_kill_before_exec_is_a_result_not_a_refusal(
         r = _ctx.run(["/bin/sleep", "30"], target=str(tmp_path),
                      output=str(tmp_path), timeout=30,
                      capture_output=True, text=True,
-                     exec_pid_callback=kill_it)
+                     exec_pid_callback=kill_it, restrict_reads=True)
     except SandboxSetupError as e:
         pytest.fail(
             f"caller-initiated callback kill came back as a refusal: "
@@ -487,7 +487,7 @@ def test_child_failure_diagnostic_escapes_hostile_bytes(
     monkeypatch.setattr(_spawn_mod, "_set_rlimits", raising)
     try:
         _ctx.run(["/bin/true"], target=str(tmp_path),
-                 output=str(tmp_path), timeout=60)
+                 output=str(tmp_path), timeout=60, restrict_reads=True)
     except SandboxSetupError:
         pass  # fail-loud parent outcome — diagnostic already on fd 2
     except (pytest.skip.Exception, pytest.fail.Exception):

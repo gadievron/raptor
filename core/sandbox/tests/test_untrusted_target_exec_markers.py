@@ -86,6 +86,7 @@ def test_trusted_tool_child_keeps_allowlisted_knobs(tmp_path):
     result = _ctx.run(
         [env_bin], target=str(tgt), output=str(out),
         env=env, capture_output=True, text=True, timeout=60,
+        restrict_reads=True,
     )
     assert result.returncode == 0, (
         f"env exited {result.returncode}: {result.stderr!r}"
