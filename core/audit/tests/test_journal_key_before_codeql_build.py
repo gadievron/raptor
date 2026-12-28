@@ -193,7 +193,7 @@ def test_a_key_folder_open_to_others_is_named_with_the_command(tmp_path, name, c
     folder = tmp_path / name
     folder.chmod(0o775)
     _codes, _steps, stderr = _finish(_start(tmp_path, env, "row"))
-    assert (f"the audit journal key cannot be used: {folder} is open to other users "
+    assert (f"cannot use the key that signs resume settings: {folder} is open to other users "
             f"(mode 0775). Run: chmod {change} {folder}, then start RAPTOR again") in stderr
     assert folder.stat().st_mode & 0o777 == 0o775
 

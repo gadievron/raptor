@@ -105,6 +105,11 @@ def require_resume_key() -> None:
     except Exception as error:  # noqa: BLE001 — the key guard's refusals included
         usable, reason = False, str(error) or type(error).__name__
     if not usable:
+        from core.security.private_folder import open_key_folder
+        folder = open_key_folder(provenance._key_path())
+        if folder:
+            raise RuntimeError("cannot use the key that signs resume settings: "
+                               f"{folder}, then start RAPTOR again")
         raise RuntimeError(
             f"cannot use the key that signs resume settings, {provenance._key_path()}: "
             f"{reason} (it needs mode 600 in a private folder; if another RAPTOR "

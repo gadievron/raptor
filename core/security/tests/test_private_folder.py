@@ -249,10 +249,12 @@ def test_shell_writers_cover_the_parents(tmp_path, source, line):
 
 
 def test_setup_hint_creates_a_private_folder():
-    text = (_REPO / "core/llm/detection.py").read_text()
+    # An old LiteLLM config is converted by RAPTOR itself, without such a hint.
+    text = (_REPO / "docs/llm.md").read_text()
     assert "mkdir -p -m 700 ~/.config/raptor" in text
     assert "chmod 700 ~/.config/raptor" in text
-    assert "mkdir -p ~/.config/raptor" not in text
+    for name in ("docs/llm.md", "README.md", "core/llm/detection.py", "core/llm/litellm_migration.py"):
+        assert "mkdir -p ~/.config/raptor" not in (_REPO / name).read_text(), name
 
 
 @pytest.mark.linux_native  # Only the Linux record journal takes this lock.
@@ -360,3 +362,16 @@ def test_title_folder_that_is_open_is_named(tmp_path):
     with pytest.raises(PermissionError, match=f"chmod 700 {folder}$"):
         request_title(folder, "claude", "abc", "title", None)
     assert _mode(folder) == 0o755
+
+
+@pytest.mark.parametrize(("name", "mode", "shown"), [
+    ("home/share/raptor", 0o755, "chmod 700 "), ("home/share", 0o775, "chmod go-w "),
+    ("home/share", 0o755, ""), ("home/share/raptor", 0o700, "")])
+def test_folder_that_stops_a_key_is_named(tmp_path, name, mode, shown):
+    tmp_path.chmod(0o700)
+    (tmp_path / "home/share/raptor").mkdir(mode=0o700, parents=True)
+    for folder in ("home", "home/share"):
+        (tmp_path / folder).chmod(0o700)
+    (tmp_path / name).chmod(mode)
+    found = private_folder.open_key_folder(tmp_path / "home/share/raptor/some.key")
+    assert found.endswith(f"{shown}{tmp_path / name}") if shown else found == ""

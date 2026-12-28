@@ -77,3 +77,21 @@ def open_folder_remedy(path: str | os.PathLike[str], info: os.stat_result, *,
         change = "ug-s,go-w" if shared else "ug-s,u=rwx,go="
     return (f"{name} is open to other users (mode {stat.S_IMODE(info.st_mode):04o}). "
             f"Run: chmod {change} {shlex.quote(name)}")
+
+
+def open_key_folder(key_path: Path) -> str:
+    """What to do about a folder that stops the key; empty if none is known.
+
+    The key folder must be private. The user's folders above it may be read by
+    others, but the journal lock refuses one that others can write to.
+    """
+    for folder, refused in ((key_path.parent, 0o6077),
+                            *((parent, 0o6022) for parent in key_path.parent.parents)):
+        try:
+            info = folder.lstat()
+        except OSError:
+            continue
+        if (stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                and info.st_mode & refused):
+            return open_folder_remedy(folder, info, shared=folder != key_path.parent)
+    return ""
