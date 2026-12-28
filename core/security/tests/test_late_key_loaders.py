@@ -189,6 +189,48 @@ def test_unregistered_key_refuses_beside_a_live_child(fresh, key):
     assert (seen["failed"], seen["later"], seen["after"]) == (False, 0, True)
 
 
+@KEYS
+def test_a_finished_launch_does_not_admit_a_key_beside_its_sibling(fresh, key):
+    # The caller's own launch is over, another one overlapped it and still runs.
+    seen = fresh('''
+        calls = count_loads()
+        def wait_live(count):
+            while len(mac._NORMAL_LIVE_LAUNCHES) != count:
+                time.sleep(0.01)
+        def sibling():
+            assert launch("/bin/sleep", "6").returncode == 0
+        thread = threading.Thread(target=sibling)
+        thread.start(); wait_live(1)
+        own = launch("/bin/true").returncode
+        outcome = attempt(load)
+        beside, touched, failed = thread.is_alive(), len(calls), mac._NORMAL_DENIAL_FAILURE
+        thread.join(60)
+        # Verified retirement of a launch that ran alone admits the key.
+        report(own=own, outcome=outcome, beside=beside, touched=touched, failed=failed,
+               later=launch("/bin/true").returncode, after=load())
+    ''', key=key)
+    assert seen["outcome"].startswith("KeyBusyRefused: "), seen
+    assert (seen["own"], seen["beside"], seen["touched"], seen["failed"]) == (0, True, 0, False)
+    assert (seen["later"], seen["after"], seen["size"]) == (0, True, 32)
+
+
+@KEYS
+def test_an_overlap_that_has_ended_still_refuses(fresh, key):
+    # Nothing runs any more, but which thread ended last is chance.
+    seen = fresh('''
+        thread = threading.Thread(target=lambda: launch("/bin/sleep", "2"))
+        thread.start()
+        while not mac._NORMAL_LIVE_LAUNCHES:
+            time.sleep(0.01)
+        own = launch("/bin/sleep", "4").returncode
+        thread.join(60)
+        report(own=own, live=len(mac._NORMAL_LIVE_LAUNCHES), outcome=attempt(load))
+    ''', key=key)
+    assert (seen["own"], seen["live"]) == (0, 0)
+    assert "Refused: " in str(seen["outcome"]) and "KeyBusyRefused" not in seen["outcome"], seen
+    assert seen["size"] == (None if key is None else 32)
+
+
 def test_descendant_is_dead_before_the_key_loads(fresh):
     # The kernel kills the whole PID namespace before its first process is
     # reported finished; the check waits for that report, not for the child.
