@@ -2,6 +2,8 @@
 
 The original scalar worker consumes native completion inside its actual unit.
 Its exact handoff is admitted only by the original scalar main-thread loop.
+The deepen pass is the second enrolled controller: it dispatches the same
+continuation from its own worker and publishes from its own main-thread loop.
 Panel, binary, callee and external callback producers are not enrolled here.
 """
 from contextvars import ContextVar
@@ -21,6 +23,7 @@ _RESULT_LOCK_TYPE = type(Lock())
 _ISSUED = {}  # type: dict[int, tuple[ref[object], tuple[int, ...]]]
 _ACTIVE = ContextVar('original_scalar_continuation', default=None)
 _CODES = None
+_DEEPEN = None  # (dispatcher, controller, their codes, call code, dispatch code)
 _FUNCTIONS = None
 _LAYOUT = None
 _RUNTIME_STORAGE = None
@@ -99,7 +102,7 @@ def _read(value):
             or g._g_read(epoch, 'config') is not data['config']
             or g._g_read(epoch, 'gap') is not data['gap']
             or g._g_read(epoch, 'result') is not data['result']
-            or g._g_read(epoch, 'original') is not _FUNCTIONS[0]):
+            or not any(g._g_read(epoch, 'original') is item for item in (_FUNCTIONS[0], _DEEPEN[0]))):
         raise ValueError('original_scalar_epoch_changed')
     from .ordinary_generation_transition import _record_field,_Generation,_SealedData
     if type(data['generation']) is not _Generation:
@@ -133,10 +136,19 @@ def _gone(pointer):
                 _ISSUED.pop(identity, None)
 
 
-def _caller(index):
+def _caller(index, *, preparing=False):
     frame = sys._getframe(2)
-    if (_CODES is None or frame.f_code is not _CODES[index]
-            or frame.f_globals is not _FUNCTIONS[0].__globals__):
+    if _CODES is None or frame.f_globals is not _FUNCTIONS[0].__globals__:
+        raise ValueError('original_scalar_not_original_callsite')
+    dispatcher, controller, dispatcher_code, controller_code, call_code, _ = _DEEPEN
+    deepen_code = call_code if index == 1 else dispatcher_code if preparing else controller_code
+    if frame.f_code is deepen_code:
+        if any(frame.f_globals.get(name) is not original or original.__code__ is not code
+               for name, original, code in (
+                   ('_dispatch_original_deepen', dispatcher, dispatcher_code),
+                   ('_deepen_suspicious', controller, controller_code))):
+            raise ValueError('original_scalar_producer_replaced')
+    elif frame.f_code is not _CODES[index]:
         raise ValueError('original_scalar_not_original_callsite')
     for name, original, code in _FUNCTIONS[1]:
         if frame.f_globals.get(name) is not original or original.__code__ is not code:
@@ -208,6 +220,18 @@ def _reservation_pure(data):
         and raw.get('_closed') is False and _packet_pin(reservation) == packet_pin)
 
 
+def _deepen_selection_only(external, ctx):
+    """The deepen pass's own selection is policy, not source evidence.
+
+    It adds no dependency that this family would have to bind. Any other
+    external section, also one beside the selection, stays unsupported.
+    """
+    from .continuation_context import context_version
+    from .deepen_continuation import render_deepen_selection
+    selection = render_deepen_selection(ctx.get('deepen_quality_selection'))
+    return bool(selection) and external == ('context:deepen_quality:' + context_version(selection),)
+
+
 def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservation, refusal_maker_binding):
     """Original loop, before this successor changes the assessment owner."""
     if runtime is None or reservation is None:
@@ -215,7 +239,7 @@ def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservatio
     from .knowledge_resume_normal import original_normal_runtime
     if original_normal_runtime(config) is not runtime:
         return None  # Existing legacy paths retain their original contract.
-    _caller(0)
+    _caller(0, preparing=True)
     if refusal_maker_binding is not _REFUSAL_MAKER_BINDING:
         raise ValueError('original_scalar_refusal_issuer_definition_changed')
     # The ORIGINAL controller already holds this cold enrolled tuple.
@@ -250,9 +274,10 @@ def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservatio
         raise ValueError('original_scalar_packet_family_shape')
     reference_cap = (_reference_prepare(runtime,g._g_read(prior_ticket,'receipt'),reservation,packet)
                      if packet['references'] else None)
-    if packet['external_context_ids']:
+    external = packet['external_context_ids']
+    if external and not (sys._getframe(1).f_code is _DEEPEN[2] and _deepen_selection_only(external, ctx)):
         raise ValueError('original_scalar_external_continuation_unavailable')
-    if not (packet['references'] or packet['explanations'] or packet['caller_contexts']):
+    if not (packet['references'] or packet['explanations'] or packet['caller_contexts'] or external):
         raise ValueError('original_scalar_empty_continuation_unavailable')
     occurrence = runtime._gap_key(gap)
     if (type(occurrence) is not tuple or len(occurrence)!=3
@@ -263,7 +288,8 @@ def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservatio
         raise ValueError('original_scalar_occurrence_shape')
     if occurrence != runtime._key(reservation.origin):
         raise ValueError('original_scalar_reservation_occurrence')
-    epoch = g.begin_original_scalar_epoch(_FUNCTIONS[0],gap,config,runtime,result,selection)
+    original = _DEEPEN[0] if sys._getframe(1).f_code is _DEEPEN[2] else _FUNCTIONS[0]
+    epoch = g.begin_original_scalar_epoch(original,gap,config,runtime,result,selection)
     from .ordinary_generation_transition import enroll_original_scalar_predecessor
     generation = enroll_original_scalar_predecessor(epoch, prior, ctx)
     raw = _storage(runtime, _RUNTIME_STORAGE, _RUNTIME_TYPE)
@@ -306,7 +332,8 @@ def invoke_original_scalar(value, dispatch):
             or not runtime.can_publish(data['reservation'])):
         raise ValueError('original_scalar_actual_unit_or_reservation_unavailable')
     # The callback is the actual nested dispatch function, not a user delegate.
-    if (type(dispatch) is not FunctionType or dispatch.__code__ is not _CODES[2]
+    if (type(dispatch) is not FunctionType
+            or dispatch.__code__ is not (_DEEPEN[5] if sys._getframe(1).f_code is _DEEPEN[4] else _CODES[2])
             or dispatch.__globals__ is not _FUNCTIONS[0].__globals__):
         raise ValueError('original_scalar_foreign_dispatch')
     _transition(value, stage='dispatching')
@@ -436,7 +463,7 @@ def _caller_exit_original():
     while frame is not None and frame.f_code in (
             g._cleanup.__code__,_MainProcessing.__exit__.__code__,_RETIRE_CODE):
         frame=frame.f_back
-    if (frame is None or frame.f_code is not _CODES[0]
+    if (frame is None or frame.f_code not in (_CODES[0], _DEEPEN[3])
             or frame.f_globals is not _FUNCTIONS[0].__globals__):
         raise ValueError('original_scalar_retirement_not_original')
 
@@ -470,7 +497,7 @@ def publish_original_scalar(config, result, runtime, reservation, prior, candida
     controller=frame.f_back
     if (_CODES is None or frame.f_code not in _CODES[3:5]
             or frame.f_globals is not _FUNCTIONS[0].__globals__
-            or controller is None or controller.f_code is not _CODES[0]
+            or controller is None or controller.f_code not in (_CODES[0], _DEEPEN[3])
             or controller.f_globals is not frame.f_globals
             or controller.f_locals.get('scalar_handoff') is not value):
         raise ValueError('original_scalar_publication_not_original')
@@ -739,7 +766,7 @@ def original_scalar_writer_current(ticket, *, physical):
 
 
 def seal_original_scalar(original, changed, candidates, runtime_type, result_type):
-    global _CODES, _FUNCTIONS, _RUNTIME_TYPE, _RUNTIME_STORAGE, _RESULT_TYPE, _RESULT_STORAGE
+    global _CODES, _DEEPEN, _FUNCTIONS, _RUNTIME_TYPE, _RUNTIME_STORAGE, _RESULT_TYPE, _RESULT_STORAGE
     global _RESULT_LAYOUT, _RUNTIME_LAYOUT, _CONFIG_LAYOUT, _CONFIG_STORAGE, _CONFIG_TYPE
     global _COUNTER_BINDINGS
     frame = sys._getframe(1)
@@ -755,6 +782,13 @@ def seal_original_scalar(original, changed, candidates, runtime_type, result_typ
     worker = nested(original.__code__, '_do_review')
     _CODES = (original.__code__, nested(nested(worker, 'owned_dispatch'), 'original_call'), nested(worker, 'dispatch'),
               changed.__code__, candidates.__code__)
+    dispatcher, controller = (frame.f_globals.get(name) for name in
+                              ('_dispatch_original_deepen', '_deepen_suspicious'))
+    if any(type(function) is not FunctionType or function.__globals__ is not frame.f_globals
+           for function in (dispatcher, controller)):
+        raise ValueError('original_scalar_deepen_controller_unavailable')
+    _DEEPEN = (dispatcher, controller, dispatcher.__code__, controller.__code__,
+               nested(dispatcher.__code__, 'original_call'), nested(dispatcher.__code__, 'dispatch'))
     names = ('_re_review_study_enriched','_publish_study_outcome','_publish_study_candidates',
              '_merge_unverified_study_candidates','_retain_delivered_context_history',
              '_untally_outcome_unlocked','_tally_outcome_unlocked')

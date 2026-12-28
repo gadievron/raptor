@@ -1339,8 +1339,9 @@ class AuditKnowledgeRuntime:
                         [("target", origin.file, origin.source_identity.sha256)]
                         if origin.source_identity is not None else [], complete=False))
             if callee_only:
-                if (history.get('source_inputs') is not None or reference_manifest is not None
-                        or reservation.packet.references):
+                # The language rules that this runtime adds to every review of such
+                # a file are its own input; only requested ones would be foreign.
+                if history.get('source_inputs') is not None or reservation.packet.references:
                     raise ValueError('original_callee_input_capture_mixed_annotation')
                 dependencies = study_manifest
             else:

@@ -28,6 +28,8 @@ _REVIEW_DEFERRAL_REASONS = {
         "Binary implementation input could not be bound; review deferred",
 }
 _ALLOWANCE_DEFERRED = "Knowledge review allowance exhausted"
+#: Shown in the report; the earlier verdict of each function still counts.
+DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
 REVIEW_DEFERRAL_LIMITATIONS = (*_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED)
 
 

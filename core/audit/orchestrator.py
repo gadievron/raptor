@@ -29560,6 +29560,40 @@ def _deepen_stop_reason(result: OrchestratorResult) -> str:
     return "budget_exhausted"
 
 
+def _dispatch_original_deepen(continuation_owner, idx, prior, gap, ctx, config, result,
+                              knowledge_runtime, review_fn):
+    """Run one deepen review as an owned successor of the recorded prior.
+
+    The strict runtime needs a publication record for every review it keeps.
+    This enrolls the review with the same continuation as a study re-review;
+    ``_deepen_suspicious`` publishes the returned handoff on the main thread.
+    """
+    from .ordinary_primary_publication import _SCALAR_REFUSAL_BINDING
+    from .original_source_continuation import (_original_scalar_refusal_endpoints,
+        invoke_original_scalar, prepare_original_scalar)
+    scalar_refusal_binding, refusal_maker = _original_scalar_refusal_endpoints()
+    if scalar_refusal_binding is not _SCALAR_REFUSAL_BINDING:
+        raise ValueError("original_scalar_refusal_definition_epoch_changed")
+    reservation = continuation_owner.admit(idx, ctx, config, late_sections=False)
+    try:
+        handoff = prepare_original_scalar(
+            knowledge_runtime, config, result, prior, gap, ctx, reservation, refusal_maker)
+        if handoff is None:
+            raise ValueError("deepen_prior_record_unavailable")
+        selected = _knowledge_review_for_run(config, knowledge_runtime, review_fn)
+
+        def dispatch():
+            return selected(ctx, config)
+
+        def original_call():
+            return invoke_original_scalar(handoff, dispatch)
+
+        return _knowledge_continuation_unit(config, knowledge_runtime, gap, original_call), handoff
+    except BaseException:
+        continuation_owner.fail(idx, "deepen_review_failed")
+        raise
+
+
 def _deepen_suspicious(
     result: OrchestratorResult,
     config: OrchestratorConfig,
@@ -29596,6 +29630,8 @@ def _deepen_suspicious(
     ThreadPoolExecutor.  Post-processing (sweep, gates, tally) runs
     in the main thread as futures complete.
     """
+    from .knowledge_resume_normal import original_normal_runtime
+    native = knowledge_runtime is not None and original_normal_runtime(config) is knowledge_runtime
     suspicious = [
         o
         for o in result.outcomes
@@ -29745,11 +29781,13 @@ def _deepen_suspicious(
         if prior_hyps:
             ctx["prior_hypotheses"] = prior_hyps
 
+        # The strict runtime refuses a review that carries these sections, so
+        # they stay with their own passes instead of costing this one.
         live_names = (ready_live_sinks or {}).get((prior_outcome.file, prior_outcome.function, gap.get("line_start")))
-        if live_names:
+        if live_names and not native:
             ctx["live_sinks"] = live_names
         disagreement = (ready_disagreements or {}).get((prior_outcome.file, prior_outcome.function, gap.get("line_start")))
-        if disagreement:
+        if disagreement and not native:
             ctx["disagreement_override"] = disagreement
         ctx["deepen"] = True
         ctx["deepen_quality_selection"] = {
@@ -29758,6 +29796,7 @@ def _deepen_suspicious(
         }
         prepared.append((deepen_idx, prior_outcome, gap, ctx))
 
+    native_handoffs: dict[int, Any] = {}
     continuation_owner = None
     if knowledge_runtime is not None:
         from .deepen_continuation import DeepenContinuations
@@ -29766,8 +29805,13 @@ def _deepen_suspicious(
             lambda: not _check_budget(config, start_time, result))
 
     def _do_review(item):
-        idx, _prior, _gap, ctx = item
+        idx, prior, gap, ctx = item
         try:
+            if native:
+                outcome, native_handoffs[idx] = _dispatch_original_deepen(
+                    continuation_owner, idx, prior, gap, ctx, config, result,
+                    knowledge_runtime, review_fn)
+                return (idx, outcome, None)
             outcome = (continuation_owner.dispatch(idx, ctx, config)
                        if continuation_owner is not None else review_fn(ctx, config))
             return (idx, outcome, None)
@@ -29788,6 +29832,8 @@ def _deepen_suspicious(
         )
 
         # --- Process results (always in main thread) ---
+        from .ordinary_primary_publication import _SCALAR_REFUSAL_BINDING
+        from .original_source_continuation import original_scalar_processing
         idx_to_prepared = {item[0]: item for item in prepared}
         # Deepen targets the phase never adjudicated: dispatched calls
         # that died (budget cap, or any other dispatch error) collect
@@ -29827,284 +29873,317 @@ def _deepen_suspicious(
                 )
                 continue
 
-            outcome.line = gap.get("line_start", 0)
-            # Phase ledger: deepen calls cost money whether or not the new
-            # verdict is accepted below — without this the spend appeared
-            # in result.total_cost_usd (when accepted) but in no phase of
-            # cost-breakdown.json, so the ledgers couldn't reconcile.
-            result.cost_tracker.record_call(
-                "re_review",
-                cost_usd=outcome.cost_usd,
-                wall_time_s=outcome.duration_s,
-            )
-
-            if continuation_owner is not None:
-                with result._lock:
-                    result.total_cost_usd += outcome.cost_usd
-                if outcome.status not in ("clean", "suspicious", "finding", "dormant"):
-                    continuation_owner.fail(idx, "deepen_assessment_failed")
-                    continue
-                if ctx.get("live_sinks") or ctx.get("disagreement_override"):
-                    from .live_sink_continuation import retain_unbound_advisory_input_limit
-                    retain_unbound_advisory_input_limit(outcome, continuation_owner.reservation(idx))
-                if not continuation_owner.can_publish(idx):
-                    continuation_owner.fail(idx, "deepen_context_or_source_not_admissible")
-                    continue
-
-            # Reconsideration cannot erase prior claims through a model
-            # flag or merely because the previous context was reduced.
-            # Reuse the same scoped-negative and explicit-withdrawal
-            # admission as the study continuation, without granting proof
-            # authority to a source-grounded model judgment.
-            withdrawing = (outcome.status == "clean"
-                           and prior_outcome.status in POSITIVE_STATUSES)
-            clean_adjudicated = not withdrawing
-            remaining_concerns = False
-            if withdrawing:
-                current_source = capture_source_identity(config.target_path, prior_outcome.file)
-                prior_claims = [h["mechanism"] for h in _extract_all_hypotheses(prior_outcome)]
-                if prior_outcome.hypothesis and prior_outcome.hypothesis not in prior_claims:
-                    prior_claims.append(prior_outcome.hypothesis)
-                same_occurrence = (outcome.file, outcome.function, outcome.line) == (
-                    prior_outcome.file, prior_outcome.function, prior_outcome.line)
-                refuted_prior = same_occurrence and claims_refuted(
-                    outcome, prior_claims, source_identity=current_source, claim_outcome=prior_outcome)
+            scalar_handoff = native_handoffs.get(idx)
+            # The publisher reads this local from the frame of its controller.
+            knowledge_reservation = (continuation_owner.reservation(idx)  # noqa: F841
+                                     if continuation_owner is not None else None)
+            returned_outcome = outcome
+            # True while the prior is still the only recorded review. Such an
+            # exit must keep it as history: its successor already started.
+            prior_only = scalar_handoff is not None
+            with original_scalar_processing(scalar_handoff, outcome):
                 try:
-                    withdrawal = _model_withdrawal_assessment(config, prior_outcome, outcome, current_source)
-                except BaseException:
-                    if continuation_owner is None:
+                    outcome.line = gap.get("line_start", 0)
+                    # Phase ledger: deepen calls cost money whether or not the new
+                    # verdict is accepted below — without this the spend appeared
+                    # in result.total_cost_usd (when accepted) but in no phase of
+                    # cost-breakdown.json, so the ledgers couldn't reconcile.
+                    result.cost_tracker.record_call(
+                        "re_review",
+                        cost_usd=outcome.cost_usd,
+                        wall_time_s=outcome.duration_s,
+                    )
+
+                    if continuation_owner is not None:
                         with result._lock:
                             result.total_cost_usd += outcome.cost_usd
-                    else:
-                        continuation_owner.fail(idx, "withdrawal_validation_cancelled")
-                    raise
-                fresh_review = outcome.review_result or {}
-                remaining_concerns = bool(_extract_all_hypotheses(outcome))
-                knowledge_pending = any(fresh_review.get(field) for field in (
-                    "reading_list", "language_reference_requests", "caller_context_requests"))
-                clean_adjudicated = (same_occurrence and not remaining_concerns and not knowledge_pending
-                    and (refuted_prior or withdrawal["admissible"] is True)
-                    and not _is_verification_evidence_for_gate(prior_outcome))
-                if clean_adjudicated and refuted_prior and not withdrawal["admissible"]:
-                    outcome.clean_basis = "gate_resolved"
-                    # Record the exact enumerated receipts only after the
-                    # existing source/material admission above; this is a
-                    # historical basis, not checker or whole-function assurance.
-                    history = (outcome.review_result or {}).get("review_claims")
-                    review_record = history.get("review") if isinstance(history, dict) else None
-                    attempt_id = review_record.get("attempt_id") if isinstance(review_record, dict) else None
-                    if outcome.review_input_scope is not None and isinstance(attempt_id, str):
-                        from .refutation_assessment_basis import record_refutation_basis
-                        recorded = record_refutation_basis(history, origin=outcome.review_input_scope.origin,
-                            attempt_id=attempt_id, hypotheses=prior_claims, receipts=outcome.claim_refutations)
-                        if recorded is not None:
-                            outcome.review_result = {**(outcome.review_result or {}), "review_claims": recorded}
-                if not clean_adjudicated:
-                    prior_outcome.review_result = {**(prior_outcome.review_result or {}),
-                        "demotion_referee": "prior claims retained: " + withdrawal["reason"]}
-            _referee_holds = _deepen_demotion_refereed(prior_outcome, outcome)
-            _deepen_dominated = outcome.status == "clean" and not clean_adjudicated
+                        if outcome.status not in ("clean", "suspicious", "finding", "dormant"):
+                            continuation_owner.fail(idx, "deepen_assessment_failed")
+                            continue
+                        if ctx.get("live_sinks") or ctx.get("disagreement_override"):
+                            from .live_sink_continuation import retain_unbound_advisory_input_limit
+                            retain_unbound_advisory_input_limit(outcome, continuation_owner.reservation(idx))
+                        if not continuation_owner.can_publish(idx):
+                            continuation_owner.fail(idx, "deepen_context_or_source_not_admissible")
+                            continue
 
-            if _referee_holds:
-                # The rejected deepen call still spent real money.
-                if continuation_owner is None:
-                    with result._lock:
-                        result.total_cost_usd += outcome.cost_usd
-                if prior_outcome.review_result is None:
-                    prior_outcome.review_result = {}
-                prior_outcome.review_result["demotion_referee"] = (
-                    "probe-backed suspicious retained — deepen refutation "
-                    "was LLM-only"
-                )
-                prior_outcome.body = (
-                    "[demotion referee: the deepen re-review concluded "
-                    "clean on LLM argument alone, but this suspicious is "
-                    "backed by a fired probe — retained pending a "
-                    "verification-role refuter]\n\n"
-                    + (prior_outcome.body or "")
-                )
-                logger.info(
-                    "deepen [%d/%d] %s:%s: demotion referee — stays "
-                    "suspicious (probe-backed; LLM-only refutation)",
-                    idx,
-                    len(targets),
-                    gap["file"],
-                    gap["name"],
-                )
-            elif _deepen_dominated:
-                # The discarded deepen call still spent real money; the
-                # accepted path books it via _tally_outcome below.
-                if continuation_owner is None:
-                    with result._lock:
-                        result.total_cost_usd += outcome.cost_usd
-                logger.info(
-                    "deepen [%d/%d] %s:%s: stayed %s (prior claims not withdrawn or refuted)",
-                    idx,
-                    len(targets),
-                    gap["file"],
-                    gap["name"],
-                    prior_outcome.status,
-                )
-                if continuation_owner is not None:
-                    advisory = replace(outcome, status="suspicious") if remaining_concerns else outcome
-                    prepared_candidates: list[ReviewOutcome] = []
-                    try:
-                        disposition = _publish_study_candidates(
-                            config, result, continuation_owner.runtime, continuation_owner.reservation(idx),
-                            prior_outcome, advisory, gap, candidate_sink=prepared_candidates.append)
-                    except BaseException:
-                        with result._lock:
-                            committed_candidate = next((candidate for candidate in prepared_candidates
-                                if any(current is candidate for current in result.outcomes)), None)
-                        if committed_candidate is not None:
-                            continuation_owner.complete(idx, committed_candidate.status)
-                        else:
-                            continuation_owner.fail(idx, "deepen_advisory_publication_cancelled")
-                        raise
-                    if disposition == "published":
-                        continuation_owner.complete(idx, prior_outcome.status)
-                    else:
-                        continuation_owner.fail(idx, "deepen_claim_withdrawal_not_admitted")
-                continue
-            else:
-                if outcome.status in POSITIVE_STATUSES:
-                    if config.immediate_verify:
-                        outcome = _verify_hypotheses_immediate(
-                            outcome,
-                            config,
-                            result,
-                            sarif_cache=sarif_cache,
-                            evidence_index=evidence_index,
-                            joern_server=joern_server,
-                            mechanical_findings=mechanical_findings,
-                            synthesis_counter=synthesis_counter,
-                            gap=gap,
-                            source=gap.get("source") or ctx.get("source"),
-                            source_is_numbered=not bool(gap.get("source")),
+                    # Reconsideration cannot erase prior claims through a model
+                    # flag or merely because the previous context was reduced.
+                    # Reuse the same scoped-negative and explicit-withdrawal
+                    # admission as the study continuation, without granting proof
+                    # authority to a source-grounded model judgment.
+                    withdrawing = (outcome.status == "clean"
+                                   and prior_outcome.status in POSITIVE_STATUSES)
+                    clean_adjudicated = not withdrawing
+                    remaining_concerns = False
+                    if withdrawing:
+                        current_source = capture_source_identity(config.target_path, prior_outcome.file)
+                        prior_claims = [h["mechanism"] for h in _extract_all_hypotheses(prior_outcome)]
+                        if prior_outcome.hypothesis and prior_outcome.hypothesis not in prior_claims:
+                            prior_claims.append(prior_outcome.hypothesis)
+                        same_occurrence = (outcome.file, outcome.function, outcome.line) == (
+                            prior_outcome.file, prior_outcome.function, prior_outcome.line)
+                        refuted_prior = same_occurrence and claims_refuted(
+                            outcome, prior_claims, source_identity=current_source, claim_outcome=prior_outcome)
+                        try:
+                            withdrawal = _model_withdrawal_assessment(config, prior_outcome, outcome, current_source)
+                        except BaseException:
+                            if continuation_owner is None:
+                                with result._lock:
+                                    result.total_cost_usd += outcome.cost_usd
+                            else:
+                                continuation_owner.fail(idx, "withdrawal_validation_cancelled")
+                            raise
+                        fresh_review = outcome.review_result or {}
+                        remaining_concerns = bool(_extract_all_hypotheses(outcome))
+                        knowledge_pending = any(fresh_review.get(field) for field in (
+                            "reading_list", "language_reference_requests", "caller_context_requests"))
+                        clean_adjudicated = (same_occurrence and not remaining_concerns and not knowledge_pending
+                            and (refuted_prior or withdrawal["admissible"] is True)
+                            and not _is_verification_evidence_for_gate(prior_outcome))
+                        if clean_adjudicated and refuted_prior and not withdrawal["admissible"]:
+                            outcome.clean_basis = "gate_resolved"
+                            # Record the exact enumerated receipts only after the
+                            # existing source/material admission above; this is a
+                            # historical basis, not checker or whole-function assurance.
+                            history = (outcome.review_result or {}).get("review_claims")
+                            review_record = history.get("review") if isinstance(history, dict) else None
+                            attempt_id = review_record.get("attempt_id") if isinstance(review_record, dict) else None
+                            if outcome.review_input_scope is not None and isinstance(attempt_id, str):
+                                from .refutation_assessment_basis import record_refutation_basis
+                                recorded = record_refutation_basis(history, origin=outcome.review_input_scope.origin,
+                                    attempt_id=attempt_id, hypotheses=prior_claims, receipts=outcome.claim_refutations)
+                                if recorded is not None:
+                                    outcome.review_result = {**(outcome.review_result or {}), "review_claims": recorded}
+                        if not clean_adjudicated and not native:
+                            prior_outcome.review_result = {**(prior_outcome.review_result or {}),
+                                "demotion_referee": "prior claims retained: " + withdrawal["reason"]}
+                    _referee_holds = _deepen_demotion_refereed(prior_outcome, outcome)
+                    _deepen_dominated = outcome.status == "clean" and not clean_adjudicated
+                    if native and (_referee_holds or _deepen_dominated):
+                        # The prior is recorded material and may not be edited.
+                        # Its status is kept in a new record with both reviews.
+                        reason = ("probe-backed claim needs a verification-role refuter" if _referee_holds
+                                  else "prior claims retained: " + withdrawal["reason"])
+                        _referee_holds, _deepen_dominated = False, True
+                        logger.info("deepen %s:%s: %s", gap["file"], gap["name"], reason)
+                        if config.out_dir is not None:
+                            append_audit_log(config.out_dir, {
+                                "action": "deepen_prior_retained", "key": f"{gap['file']}:{gap['name']}:{outcome.line}",
+                                "file": gap["file"], "function": gap["name"], "line_start": outcome.line,
+                                "prior_status": prior_outcome.status, "proposed_status": outcome.status,
+                                "reason": reason, "model": outcome.model, "cost_usd": outcome.cost_usd})
+
+                    if _referee_holds:
+                        # The rejected deepen call still spent real money.
+                        if continuation_owner is None:
+                            with result._lock:
+                                result.total_cost_usd += outcome.cost_usd
+                        if prior_outcome.review_result is None:
+                            prior_outcome.review_result = {}
+                        prior_outcome.review_result["demotion_referee"] = (
+                            "probe-backed suspicious retained — deepen refutation "
+                            "was LLM-only"
                         )
-                    elif outcome.status == "finding" and config.sweep_validate_findings:
-                        outcome = _sweep_validate(
-                            outcome,
-                            config,
-                            sarif_cache,
-                            tier_counters=result.tier_counters,
-                            evidence_index=evidence_index,
-                            joern_server=joern_server,
+                        prior_outcome.body = (
+                            "[demotion referee: the deepen re-review concluded "
+                            "clean on LLM argument alone, but this suspicious is "
+                            "backed by a fired probe — retained pending a "
+                            "verification-role refuter]\n\n"
+                            + (prior_outcome.body or "")
                         )
-                if outcome.status == "finding":
-                    outcome = _apply_reachability_gate(
-                        outcome,
-                        ctx,
-                        entry_points,
-                        config,
-                    )
-                if outcome.status == "finding":
-                    gate_violations = _check_finding_gates(
-                        outcome,
-                        audit_log=audit_log,
-                        mode=config.mode,
-                    )
-                    if gate_violations:
-                        for v in gate_violations:
-                            logger.warning(
-                                "gate violation %s:%s: %s — demoted to suspicious",
-                                outcome.file,
-                                outcome.function,
-                                v,
-                            )
-                        outcome = _demote_outcome(
-                            outcome,
-                            f"[gate violation: {'; '.join(gate_violations)}]",
-                        )
-
-                # A genuine receipt on the prior row survives the replace:
-                # the deepen re-review is an LLM pass whose (sanitised)
-                # restated evidence would otherwise erase mechanical
-                # provenance the run already earned for this same
-                # still-standing verdict. A deepen outcome that earned its
-                # own tool stamp (e.g. sweep-validated finding) keeps it.
-                if (
-                    continuation_owner is None
-                    and outcome.status in POSITIVE_STATUSES
-                    and prior_outcome.status in POSITIVE_STATUSES
-                    and prior_outcome.evidence_tool
-                    and _is_tool_confirmed(prior_outcome.evidence_tool)
-                    and not _is_tool_confirmed(outcome.evidence_tool or "")
-                ):
-                    # Same merge rule as refinement.merge_outcomes: a
-                    # channel probative in EITHER outcome stays probative;
-                    # one inconclusive in both stays non-probative.
-                    _merged_inconclusive = (
-                        set(outcome.tools_inconclusive or set())
-                        | set(prior_outcome.tools_inconclusive or set())
-                    ) - probative_channels(outcome) - probative_channels(
-                        prior_outcome,
-                    )
-                    outcome.tools_dispatched = (
-                        set(outcome.tools_dispatched or set())
-                        | set(prior_outcome.tools_dispatched or set())
-                    )
-                    outcome.tools_inconclusive = _merged_inconclusive or None
-                    _stamp_evidence(outcome, prior_outcome.evidence_tool)
-
-                if continuation_owner is not None:
-                    if not continuation_owner.can_publish(idx):
-                        continuation_owner.fail(idx, "deepen_source_changed_before_publication")
-                        continue
-                    try:
-                        disposition = _publish_study_outcome(
-                            config, result, continuation_owner.runtime, continuation_owner.reservation(idx),
-                            prior_outcome, outcome, gap)
-                    except BaseException:
-                        with result._lock:
-                            committed = any(current is outcome for current in result.outcomes)
-                        if committed:
-                            continuation_owner.complete(idx, outcome.status)
-                        else:
-                            continuation_owner.fail(idx, "deepen_publication_cancelled")
-                        raise
-                    if disposition != "published":
-                        continuation_owner.fail(idx, disposition)
-                        continue
-                else:
-                    _untally_outcome(result, prior_outcome)
-                    _outcomes_to_remove.add(id(prior_outcome))
-
-                    try:
-                        _commit_outcome(config, outcome, gap)
-                    except Exception as exc:
-                        logger.warning(
-                            "commit failed for %s:%s: %s",
+                        logger.info(
+                            "deepen [%d/%d] %s:%s: demotion referee — stays "
+                            "suspicious (probe-backed; LLM-only refutation)",
+                            idx,
+                            len(targets),
                             gap["file"],
                             gap["name"],
-                            exc,
-                            exc_info=True,
+                        )
+                    elif _deepen_dominated:
+                        # The discarded deepen call still spent real money; the
+                        # accepted path books it via _tally_outcome below.
+                        if continuation_owner is None:
+                            with result._lock:
+                                result.total_cost_usd += outcome.cost_usd
+                        logger.info(
+                            "deepen [%d/%d] %s:%s: stayed %s (prior claims not withdrawn or refuted)",
+                            idx,
+                            len(targets),
+                            gap["file"],
+                            gap["name"],
+                            prior_outcome.status,
+                        )
+                        if continuation_owner is not None:
+                            outcome = replace(outcome, status="suspicious") if remaining_concerns else outcome
+                            prepared_candidates: list[ReviewOutcome] = []
+                            try:
+                                disposition = _publish_study_candidates(
+                                    config, result, continuation_owner.runtime, continuation_owner.reservation(idx),
+                                    prior_outcome, outcome, gap, candidate_sink=prepared_candidates.append)
+                                prior_only = scalar_handoff is not None and disposition == "source_changed"
+                            except BaseException:
+                                with result._lock:
+                                    committed_candidate = next((candidate for candidate in prepared_candidates
+                                        if any(current is candidate for current in result.outcomes)), None)
+                                if committed_candidate is not None:
+                                    continuation_owner.complete(idx, committed_candidate.status)
+                                else:
+                                    continuation_owner.fail(idx, "deepen_advisory_publication_cancelled")
+                                raise
+                            if disposition == "published":
+                                continuation_owner.complete(idx, prior_outcome.status)
+                            else:
+                                continuation_owner.fail(idx, "deepen_claim_withdrawal_not_admitted")
+                        continue
+                    else:
+                        if outcome.status in POSITIVE_STATUSES:
+                            if config.immediate_verify:
+                                outcome = _verify_hypotheses_immediate(
+                                    outcome,
+                                    config,
+                                    result,
+                                    sarif_cache=sarif_cache,
+                                    evidence_index=evidence_index,
+                                    joern_server=joern_server,
+                                    mechanical_findings=mechanical_findings,
+                                    synthesis_counter=synthesis_counter,
+                                    gap=gap,
+                                    source=gap.get("source") or ctx.get("source"),
+                                    source_is_numbered=not bool(gap.get("source")),
+                                )
+                            elif outcome.status == "finding" and config.sweep_validate_findings:
+                                outcome = _sweep_validate(
+                                    outcome,
+                                    config,
+                                    sarif_cache,
+                                    tier_counters=result.tier_counters,
+                                    evidence_index=evidence_index,
+                                    joern_server=joern_server,
+                                )
+                        if outcome.status == "finding":
+                            outcome = _apply_reachability_gate(
+                                outcome,
+                                ctx,
+                                entry_points,
+                                config,
+                            )
+                        if outcome.status == "finding":
+                            gate_violations = _check_finding_gates(
+                                outcome,
+                                audit_log=audit_log,
+                                mode=config.mode,
+                            )
+                            if gate_violations:
+                                for v in gate_violations:
+                                    logger.warning(
+                                        "gate violation %s:%s: %s — demoted to suspicious",
+                                        outcome.file,
+                                        outcome.function,
+                                        v,
+                                    )
+                                outcome = _demote_outcome(
+                                    outcome,
+                                    f"[gate violation: {'; '.join(gate_violations)}]",
+                                )
+
+                        # A genuine receipt on the prior row survives the replace:
+                        # the deepen re-review is an LLM pass whose (sanitised)
+                        # restated evidence would otherwise erase mechanical
+                        # provenance the run already earned for this same
+                        # still-standing verdict. A deepen outcome that earned its
+                        # own tool stamp (e.g. sweep-validated finding) keeps it.
+                        if (
+                            continuation_owner is None
+                            and outcome.status in POSITIVE_STATUSES
+                            and prior_outcome.status in POSITIVE_STATUSES
+                            and prior_outcome.evidence_tool
+                            and _is_tool_confirmed(prior_outcome.evidence_tool)
+                            and not _is_tool_confirmed(outcome.evidence_tool or "")
+                        ):
+                            # Same merge rule as refinement.merge_outcomes: a
+                            # channel probative in EITHER outcome stays probative;
+                            # one inconclusive in both stays non-probative.
+                            _merged_inconclusive = (
+                                set(outcome.tools_inconclusive or set())
+                                | set(prior_outcome.tools_inconclusive or set())
+                            ) - probative_channels(outcome) - probative_channels(
+                                prior_outcome,
+                            )
+                            outcome.tools_dispatched = (
+                                set(outcome.tools_dispatched or set())
+                                | set(prior_outcome.tools_dispatched or set())
+                            )
+                            outcome.tools_inconclusive = _merged_inconclusive or None
+                            _stamp_evidence(outcome, prior_outcome.evidence_tool)
+
+                        if continuation_owner is not None:
+                            if not continuation_owner.can_publish(idx):
+                                continuation_owner.fail(idx, "deepen_source_changed_before_publication")
+                                continue
+                            try:
+                                disposition = _publish_study_outcome(
+                                    config, result, continuation_owner.runtime, continuation_owner.reservation(idx),
+                                    prior_outcome, outcome, gap)
+                                prior_only = scalar_handoff is not None and disposition == "source_changed"
+                            except BaseException:
+                                with result._lock:
+                                    committed = any(current is outcome for current in result.outcomes)
+                                if committed:
+                                    continuation_owner.complete(idx, outcome.status)
+                                else:
+                                    continuation_owner.fail(idx, "deepen_publication_cancelled")
+                                raise
+                            if disposition != "published":
+                                continuation_owner.fail(idx, disposition)
+                                continue
+                        else:
+                            _untally_outcome(result, prior_outcome)
+                            _outcomes_to_remove.add(id(prior_outcome))
+
+                            try:
+                                _commit_outcome(config, outcome, gap)
+                            except Exception as exc:
+                                logger.warning(
+                                    "commit failed for %s:%s: %s",
+                                    gap["file"],
+                                    gap["name"],
+                                    exc,
+                                    exc_info=True,
+                                )
+
+                            _tally_outcome(result, outcome)
+
+                        if config.enable_session_context and outcome.review_result:
+                            _accumulate_observations(
+                                session_observations,
+                                outcome,
+                                gap,
+                                sweep_pre_status=prior_outcome.status,
+                                target_path=config.target_path,
+                            )
+
+                        logger.info(
+                            "deepen [%d/%d] %s:%s: %s -> %s",
+                            idx,
+                            len(targets),
+                            gap["file"],
+                            gap["name"],
+                            prior_outcome.status,
+                            outcome.status,
                         )
 
-                    _tally_outcome(result, outcome)
-
-                if config.enable_session_context and outcome.review_result:
-                    _accumulate_observations(
-                        session_observations,
-                        outcome,
-                        gap,
-                        sweep_pre_status=prior_outcome.status,
-                        target_path=config.target_path,
-                    )
-
-                logger.info(
-                    "deepen [%d/%d] %s:%s: %s -> %s",
-                    idx,
-                    len(targets),
-                    gap["file"],
-                    gap["name"],
-                    prior_outcome.status,
-                    outcome.status,
-                )
-
-            if continuation_owner is not None:
-                continuation_owner.complete(idx, (outcome.status
-                    if not (_referee_holds or _deepen_dominated) else prior_outcome.status))
+                    if continuation_owner is not None:
+                        continuation_owner.complete(idx, (outcome.status
+                            if not (_referee_holds or _deepen_dominated) else prior_outcome.status))
+                except BaseException:
+                    prior_only = False
+                    raise
+                finally:
+                    if prior_only:
+                        assert _SCALAR_REFUSAL_BINDING is not None
+                        _SCALAR_REFUSAL_BINDING[2](
+                            scalar_handoff, returned_outcome, result, config, prior_outcome)
 
         # Announced re-reviews that returned no result were never
         # dispatched (budget/SIGTERM rails, cancelled futures, gate
@@ -30120,6 +30199,10 @@ def _deepen_suspicious(
             if idx not in _returned
         )
         if _unadjudicated:
+            if native:
+                from .review_availability import DEEPEN_INCOMPLETE
+                if DEEPEN_INCOMPLETE not in result.processing_limitations:
+                    result.processing_limitations.append(DEEPEN_INCOMPLETE)
             _stop_reason = _deepen_stop_reason(result)
             for _prior, _gap, _reason in _unadjudicated:
                 _mark_deepen_unadjudicated(_prior, _reason or _stop_reason)
@@ -37667,12 +37750,16 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                                 if item.review_input_scope is not None))
                 if any(not scope.current(config.target_path) for scope in scopes):
                     continue
-            from .ready_review_context import offer_ready_joern_context
-            offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index or {})
-            from .ready_review_context import offer_ready_live_sink_context
-            offer_ready_live_sink_context(runtime, ctx)
-            from .ready_review_context import offer_ready_disagreement_context
-            offer_ready_disagreement_context(runtime, ctx)
+            # The strict runtime refuses a callee review that carries any other
+            # late section, so those are left to their own passes.
+            from .knowledge_resume_normal import original_normal_runtime
+            if original_normal_runtime(config) is not runtime:
+                from .ready_review_context import offer_ready_joern_context
+                offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index or {})
+                from .ready_review_context import offer_ready_live_sink_context
+                offer_ready_live_sink_context(runtime, ctx)
+                from .ready_review_context import offer_ready_disagreement_context
+                offer_ready_disagreement_context(runtime, ctx)
             kind = "binary_callee_assessments" if binary_bundle is not None else "callee_contract"
             rendered = (native_rendered if native_binary is not None else binary_bundle.render() if binary_bundle is not None else
                         render_callee_context(ctx.get("callee_contract_violation"),
@@ -37879,10 +37966,10 @@ def _requeue_ready_callee_assessments(
         if fuzz_coverage:
             ctx["fuzz_coverage"] = _fuzz_coverage_for(fuzz_coverage, path, gap["name"])
         live_names = (ready_live_sinks or {}).get((caller.file, caller.function, gap.get("line_start")))
-        if live_names:
+        if live_names and without_review is None:
             ctx["live_sinks"] = live_names
         disagreement = (ready_disagreements or {}).get((caller.file, caller.function, gap.get("line_start")))
-        if disagreement:
+        if disagreement and without_review is None:
             ctx["disagreement_override"] = disagreement
         ctx["callee_contract_violation"] = bundle.payload
         prepared.append((len(prepared), gap, caller, ctx, bundle.contributors,binding))

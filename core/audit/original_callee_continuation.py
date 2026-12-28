@@ -1475,6 +1475,25 @@ def _input_current(value, *, physical):
     return len(occurrences)==1 and occurrences[0] is expected
 
 
+def _contributor_generation_current(ticket):
+    """A re-reviewed contributor counts like an initial one if it is selected.
+
+    Its receipt, material and scope are those of the newest recorded review;
+    the scope already joins what the earlier review depended on.
+    """
+    from .ordinary_generation_transition import _record_field,_Projection,_Generation,_state
+    projection=g._g_read(ticket,'generation_projection')
+    if projection is None:
+        return True
+    if type(projection) is not _Projection:
+        return False
+    generation=_record_field(projection,'generation')
+    return (type(generation) is _Generation and _state(generation) is not None
+        and _record_field(generation,'successor') is ticket
+        and _record_field(generation,'selected') is True
+        and _record_field(generation,'refusal') is None)
+
+
 def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contributors,scopes,inputs,binding):
     """Only the maintained original callee controller may issue this input."""
     from .knowledge_resume_normal import original_normal_runtime
@@ -1516,8 +1535,8 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
         if (ticket is None or committed is None or g._g_read(ticket,'past') is not None
                 or g._g_read(ticket,'failure') is not None):
             raise ValueError('original_callee_contributor_ACK_unavailable')
-        if g._g_read(ticket,'generation_projection') is not None:
-            raise ValueError('original_callee_requires_initial_contributor')
+        if not _contributor_generation_current(ticket):
+            raise ValueError('original_callee_contributor_generation_unavailable')
         owner=g._g_read(ticket,'receipt').owner
         values=g._reasoned_owner_data(owner)
         storage=g._reasoned_storage_record(g._g_read(ticket,'epoch'))

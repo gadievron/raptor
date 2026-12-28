@@ -2577,7 +2577,8 @@ def begin_original_scalar_epoch(original, gap, config, runtime, result, selectio
     module=sys.modules.get('core.audit.orchestrator')
     controller=sys._getframe(2)
     if (module is None or type(original) is not FunctionType
-            or original is not vars(module).get('_re_review_study_enriched')
+            or not any(original is vars(module).get(name) for name in
+                       ('_re_review_study_enriched', '_dispatch_original_deepen'))
             or original.__globals__ is not vars(module)
             or controller.f_code is not original.__code__ or controller.f_globals is not vars(module)
             or controller.f_locals.get('config') is not config

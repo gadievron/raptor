@@ -45,17 +45,19 @@ class DeepenContinuations:
         self._lock = Lock()
         self._passes: dict[int, tuple[KnowledgeReservation, dict]] = {}
 
-    def dispatch(self, index, ctx, config):
+    def admit(self, index, ctx, config, *, late_sections=True):
+        """Reserve and enrich one review; the caller must then run or fail it."""
         value = render_deepen_selection(ctx.get("deepen_quality_selection"))
         if not value:
             raise KnowledgeCallRefused("deepen_quality_selection_unavailable")
         with self._lock:
             if index in self._passes:
                 raise KnowledgeCallRefused("deepen_pass_already_owned")
-        from .ready_review_context import offer_ready_live_sink_context
-        offer_ready_live_sink_context(self.runtime, ctx)
-        from .ready_review_context import offer_ready_disagreement_context
-        offer_ready_disagreement_context(self.runtime, ctx)
+        if late_sections:
+            from .ready_review_context import offer_ready_live_sink_context
+            offer_ready_live_sink_context(self.runtime, ctx)
+            from .ready_review_context import offer_ready_disagreement_context
+            offer_ready_disagreement_context(self.runtime, ctx)
         version = context_version(value)
         self.runtime.offer_context_delta(ctx, kind="deepen_quality", version=version)
         width = max(1, config.review_passes,
@@ -70,6 +72,14 @@ class DeepenContinuations:
         try:
             if not self.runtime.enrich_context(ctx, reservation):
                 raise KnowledgeCallRefused("deepen_context_stale")
+        except BaseException:
+            self.fail(index, "deepen_review_failed")
+            raise
+        return reservation
+
+    def dispatch(self, index, ctx, config):
+        self.admit(index, ctx, config)
+        try:
             # Reserve/enrich before taking a native unit: reserving a busy
             # unit would refuse. The original selector owns source issuance.
             from .orchestrator import _knowledge_review_for_run, _knowledge_continuation_unit

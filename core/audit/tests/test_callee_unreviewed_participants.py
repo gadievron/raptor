@@ -22,6 +22,7 @@ import pytest
 from core.audit import (
     callee_assessment_context as bundles, capabilities, orchestrator as orch,
     ordinary_primary_publication as publication, triage)
+from core.audit import ready_review_context as _bound_before_any_patch  # noqa: F401
 from core.audit.llm_review import make_review_fn
 from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.run_lock import acquire_run_lock
@@ -34,18 +35,26 @@ REPO = Path(__file__).resolve().parents[3]
 NAMES = ("callee_a", "callee_b", "caller")
 
 
-def _audit(tmp_path, monkeypatch, sdk_clients, skipped, tamper=None):
-    """Run the real pipeline; *skipped* functions get the real triage outcome."""
+def _audit(tmp_path, monkeypatch, sdk_clients, skipped, tamper=None, *,
+           second=None, body_lines=0, on_prompt=None, **settings):
+    """Run the real pipeline; *skipped* functions get the real triage outcome.
+
+    *second* answers the deepen review of a suspicious function. That review
+    needs a function above its size floor, see *body_lines*.
+    """
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     out.mkdir()
+    padding = "    value += 1\n" * body_lines
     (target / "unit.py").write_text(
-        "def callee_a(value):\n    return value\n\n"
-        "def callee_b(value):\n    return value\n\n"
+        f"def callee_a(value):\n{padding}    return value\n\n"
+        f"def callee_b(value):\n{padding}    return value\n\n"
         "def caller(value):\n    return callee_b(callee_a(value))\n")
     checklist = {"files": [{"path": "unit.py", "items": [
-        {"name": name, "kind": "function", "line_start": line, "line_end": line + 1}
-        for name, line in zip(NAMES, (1, 4, 7))]}]}
+        {"name": name, "kind": "function", "line_start": line, "line_end": end}
+        for name, line, end in ((NAMES[0], 1, 2 + body_lines),
+                                (NAMES[1], 4 + body_lines, 5 + 2 * body_lines),
+                                (NAMES[2], 7 + 2 * body_lines, 8 + 2 * body_lines))]}]}
     (out / "checklist.json").write_text(json.dumps(checklist))
     (out / "context-map.json").write_text(json.dumps({"call_edges": [
         {"caller_file": "unit.py", "caller": "caller", "callee_file": "unit.py", "callee": name}
@@ -72,7 +81,7 @@ def _audit(tmp_path, monkeypatch, sdk_clients, skipped, tamper=None):
             return snapshot(checklist)
 
         monkeypatch.setattr(bundles, "snapshot_callee_declarations", before_the_re_review)
-    current, prompts = {}, []
+    current, prompts = threading.local(), []
     save_json(out / "audit-run-config.json", {"target_path": str(target.resolve()),
                                               "checkpoint_io_timeout_s": 30.0})
     handle = acquire_run_lock(out, "callee participants")
@@ -83,17 +92,21 @@ def _audit(tmp_path, monkeypatch, sdk_clients, skipped, tamper=None):
         bundle = sdk_clients(cap=20.0, token_cap=1000000, run_dir=out, max_calls=20)
 
         def observe(request):
-            prompts.append((current["function"], "\n".join(
+            prompts.append((current.function, "\n".join(
                 message["content"] for message in json.loads(request.content)["messages"]
                 if message["role"] == "user")))
+            if on_prompt is not None:
+                on_prompt(current.function, prompts)
 
         def response(row):
-            name = current["function"]
+            name = current.function
             payload = {"status": "clean" if name == "caller" else "suspicious",
                        "body": f"Review of {name}",
                        "hypothesis": "" if name == "caller" else f"Unresolved concern in {name}",
                        "counter_hypothesis": "", "counter_direction": "refutes_vuln",
                        "hypotheses": [], "cwe": "", "verdict_rationale": f"Review of {name}"}
+            if second is not None and current.deepen:
+                payload = second(payload)
             message = row["choices"][0]["message"]
             if message.get("tool_calls"):
                 message["tool_calls"][0]["function"]["arguments"] = json.dumps(payload)
@@ -105,17 +118,17 @@ def _audit(tmp_path, monkeypatch, sdk_clients, skipped, tamper=None):
         rendered = make_review_fn(bundle.client, escalate_clean=False)
 
         def review(ctx, cfg):
-            current["function"] = ctx["function"]
+            current.function, current.deepen = ctx["function"], bool(ctx.get("deepen"))
             return rendered(ctx, cfg)
 
         review._knowledge_observed_client_contract = True
-        config = orch.OrchestratorConfig(
+        config = orch.OrchestratorConfig(**{**dict(
             target_path=target, out_dir=out, inventory=checklist, max_workers=1,
             batch_sloc_threshold=0, resume=False, triage=True, prefilter=False, validate=False,
             immediate_verify=False, sweep_validate_findings=False, max_refinements=0,
             deepen_suspicious=False, clean_check=False, open_discovery=False, sage_recall=False,
             iris=False, adversarial=False, propagate_constraints=True,
-            joern_overrides={"enabled": False}, llm_budget_client=bundle.client)
+            joern_overrides={"enabled": False}, llm_budget_client=bundle.client), **settings})
         config._knowledge_checkpoint_requirement = "required"
         config._knowledge_checkpoint_policy = "bc63-core-v1"
         with isolated_audit_shutdown(orch):
@@ -162,6 +175,55 @@ def test_a_reviewed_function_without_its_record_still_ends_the_audit(
     with pytest.raises(SourceFoundationUnavailable, match="completion_or_publication_unavailable"):
         _audit(tmp_path, monkeypatch, sdk_clients, set(), lose_the_record)
     assert seen[0] is True
+
+
+def _record(outcome):
+    committed = publication.require_original_completion_or_publication(outcome)
+    return publication.original_commit_payload(committed)[1]["disposition"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("workers", [1, 2])
+def test_a_deepened_callee_has_a_record_and_its_caller_is_reviewed_again(
+        tmp_path, monkeypatch, sdk_clients, workers):
+    records = []
+
+    def before_the_follow_up(result):
+        records.append({item.function: _record(item) for item in result.outcomes})
+
+    result, prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, set(), before_the_follow_up, body_lines=30,
+        deepen_suspicious=True, max_workers=workers,
+        second=lambda payload: {**payload, "hypothesis": "A second concern in " + payload["body"]})
+    assert len(prompts) == 6, [name for name, _ in prompts]
+    assert [name for name, _ in prompts].count("callee_a") == 2
+    assert [name for name, _ in prompts].count("callee_b") == 2
+    # The follow-up runs before and after the deepen pass and needs both records.
+    assert records[-1]["callee_a"] == records[-1]["callee_b"] == "actual-original-scalar-continuation"
+    second = [prompt for name, prompt in prompts if name == "caller"][1]
+    assert "Unresolved concern in callee_a" in second
+    assert {item.function: item.status for item in result.outcomes} == {
+        "callee_a": "suspicious", "callee_b": "suspicious", "caller": "clean"}
+
+
+@pytest.mark.slow
+def test_a_deepen_review_that_only_says_clean_keeps_the_claim(tmp_path, monkeypatch, sdk_clients):
+    records = []
+
+    def before_the_follow_up(result):
+        records.append([_record(item) for item in result.outcomes if item.function == "callee_a"])
+
+    result, prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, {"callee_b"}, before_the_follow_up, body_lines=30,
+        deepen_suspicious=True,
+        second=lambda payload: {**payload, "status": "clean", "hypothesis": ""})
+    assert [name for name, _ in prompts].count("callee_a") == 2
+    outcome, = [item for item in result.outcomes if item.function == "callee_a"]
+    assert outcome.status == "suspicious"
+    assert "Unresolved concern in callee_a" in outcome.hypothesis
+    assert records[-1] == ["actual-original-scalar-continuation"]
+    events = (tmp_path / "out" / "audit-log.jsonl").read_text()
+    assert "deepen_prior_retained" in events
 
 
 def _stand_in(schema, name="", root=None):
