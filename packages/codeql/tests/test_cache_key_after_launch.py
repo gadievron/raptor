@@ -265,12 +265,15 @@ def test_unregistered_key_refuses_while_the_first_launch_prepares(tmp_path):
             if not box:
                 assert mac._NORMAL_DENIAL_PREPARING and not mac._NORMAL_DENIAL_SEALED
                 worker = threading.Thread(target=lambda: box.append(attempt(stamp)))
+                box.append(worker)
                 worker.start()
-                worker.join(20)
-                assert not worker.is_alive()
+                worker.join(1)
+                # It waits, and is answered once this launch is live.
+                assert worker.is_alive() and not cache._key_path().exists()
             return original(**options)
         mac._normal_register_models_configuration = pause
-        first = launch("/bin/true").returncode
+        first = launch("/bin/sleep", "3").returncode
+        box.pop(0).join(20)
         report(outcome=box[0], first=first, failed=mac._NORMAL_DENIAL_FAILURE,
                later=launch("/bin/true").returncode)
     ''', tmp_path)
@@ -291,7 +294,8 @@ def test_registered_key_stays_usable_beside_a_live_child(tmp_path, work):
         outcome, waited = while_live(good)
         report(outcome=outcome, waited=waited, later=launch("/bin/true").returncode)
     '''), tmp_path)
-    assert (seen["outcome"], seen["waited"], seen["later"]) == (True, True, 0)
+    # Every child already excludes this key, so there is nothing to wait for.
+    assert (seen["outcome"], seen["waited"], seen["later"]) == (True, False, 0)
 
 
 def test_another_process_holding_the_journal_lock_does_not_matter(tmp_path):
