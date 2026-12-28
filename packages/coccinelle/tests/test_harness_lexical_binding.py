@@ -80,6 +80,7 @@ def test_reserved_live_position_names_remain_refused(name):
     assert runner._inject_harness(rule, "example") == rule
 
 
+@pytest.mark.fresh_process  # Really runs spatch.
 @pytest.mark.skipif(not runner.is_available(), reason="spatch not installed")
 @pytest.mark.parametrize("rule,baseline", CASES)
 def test_real_spatch_recovers_the_same_match_as_the_undecorated_rule(
