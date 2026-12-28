@@ -6,6 +6,10 @@ from types import ModuleType
 import packages.binary_analysis.tests.test_artifact_lock as native
 from core.testing.module_views import module_function_view
 
+# Its worker threads use a signing key and end: the key stays recorded for them.
+pytestmark = pytest.mark.fresh_process
+
+
 @contextmanager
 def exercise(phase, tmp_path):
     patch = pytest.MonkeyPatch()
