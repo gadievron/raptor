@@ -1031,26 +1031,26 @@
   },
   "core/audit/path_feasibility.py\u001fif_patterns": {
    "digests": [
-    "1f863d81f14a"
+    "73400790fbc3"
    ],
    "exp": 1.0,
-   "note": "The keyword boundary pins starts and the optional parenthesis gates its whitespace. All three current scan lanes measured linear after the predicate-suffix change.",
+   "note": "The keyword boundary pins starts and the optional parenthesis gates its whitespace. The trailing guards are lookaheads that fail at once inside the right-hand word. All current scan lanes measured linear (exp=1.00). This review belongs to this digest, not future pattern edits.",
    "verdict": "linear"
   },
   "core/audit/path_feasibility.py\u001fnonneg_patterns": {
    "digests": [
-    "96346abf1ef3"
+    "bed33861e3e3"
    ],
    "exp": 1.0,
-   "note": "Reviewed frozen main-002: explicit identifier start/continuation classes under the existing IGNORECASE flag narrow admitted identifiers; the word boundary and terminal token guard remain. Full position-density regeneration measured the current pattern linear (exp=1.00). This review belongs to this digest, not future pattern edits.",
+   "note": "Reviewed again after the phrase whitespace change. The identifier classes stay explicit, the word boundary pins every start, and the literal words separate all whitespace runs. The current text only widens a literal space between words to \\s+. Position-density oracle: linear (exp=1.00). This review belongs to this digest, not future pattern edits.",
    "verdict": "linear"
   },
   "core/audit/path_feasibility.py\u001fnull_patterns": {
    "digests": [
-    "bbea7cf6e6d2"
+    "2f06723150f1"
    ],
    "exp": 1.0,
-   "note": "Reviewed frozen main-002: explicit identifier start/continuation classes under the existing IGNORECASE flag narrow admitted identifiers; the word boundary and terminal token guard remain. Full position-density regeneration measured the current pattern linear (exp=1.00). This review belongs to this digest, not future pattern edits.",
+   "note": "Reviewed again after the phrase whitespace change. The identifier classes stay explicit, the word boundary pins every start, and the literal words separate all whitespace runs. The current text only widens a literal space between words to \\s+. Position-density oracle: linear (exp=1.00). This review belongs to this digest, not future pattern edits.",
    "verdict": "linear"
   },
   "core/audit/precondition_check.py\u001f\\b([A-Za-z_]\\w*)\\s*\\(": {
@@ -1900,9 +1900,10 @@
   },
   "core/inventory/header_api.py\u001f_DECL_RE": {
    "digests": [
-    "0773b6abe32e"
+    "c987d12d1140"
    ],
    "exp": 1.0,
+   "note": "Every repeat over delimited text or words has a fixed cap (24 words, 8 attributes, 4096 parameter characters), and a start needs a line start, ; or }. The constant is large but does not grow with the text. Current scan lanes measured linear (exp=1.00).",
    "verdict": "linear"
   },
   "core/inventory/header_api.py\u001f_OF_DECL_RE": {
