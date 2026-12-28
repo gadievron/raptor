@@ -31,6 +31,7 @@ from core.config import RaptorConfig
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
 from core.sandbox import SandboxSetupError
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from packages.codeql.temp_env import temporary_command
 from packages.codeql.tunables import CodeQLTunables
 
@@ -744,6 +745,7 @@ class QueryRunner:
                 capture_output=True,
                 text=True,
                 timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
             )
 
             success = result.returncode == 0
@@ -858,6 +860,7 @@ class QueryRunner:
                             audit_run_dir=str(out_dir),
                             capture_output=True, text=True,
                             timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                            limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
                         )
                         success = result.returncode == 0
                     else:
@@ -1164,6 +1167,7 @@ class QueryRunner:
                 capture_output=True,
                 text=True,
                 timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
             )
 
             success = result.returncode == 0
@@ -1650,6 +1654,7 @@ class QueryRunner:
                 audit_run_dir=str(out_dir),
                 capture_output=True, text=True,
                 timeout=RaptorConfig.CODEQL_ANALYZE_TIMEOUT,
+                limits=cpu_limits_for_wall_time(RaptorConfig.CODEQL_ANALYZE_TIMEOUT),
             )
         except SandboxSetupError:
             raise  # sandbox isolation could not engage — fail loud, never mask as a benign result

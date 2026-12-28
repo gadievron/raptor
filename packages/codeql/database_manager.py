@@ -35,6 +35,7 @@ if __name__ == "__main__":
 from core.atomic_fs import rmtree_hardened
 from core.build.build_detector import BuildSystem
 from core.config import RaptorConfig
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.run.scratch import write_temp_text
 from core.git import get_safe_git_env
 from packages.codeql.temp_env import temporary_command
@@ -2327,6 +2328,10 @@ class DatabaseManager:
                     capture_output=True,
                     text=True,
                     timeout=RaptorConfig.CODEQL_TIMEOUT,
+                    # Without a time limit the CPU budget is the only bound,
+                    # so it then stays as it is.
+                    limits=(cpu_limits_for_wall_time(RaptorConfig.CODEQL_TIMEOUT)
+                            if RaptorConfig.CODEQL_TIMEOUT else None),
                     # `codeql database create` invokes the target repo's
                     # autobuild / --command build, which is where
                     # target-supplied build scripts execute. Sanitise

@@ -243,6 +243,36 @@ def standing_cpu_seconds() -> int:
     return int(merged["cpu_seconds"])
 
 
+# A corrupted timeout must not turn into an unlimited CPU budget; 24 h is above
+# every wall timeout RAPTOR derives.
+_WALL_INPUT_CAP_S = 86400
+# Room for JVM start and end above wall x CPUs.
+_CPU_HEADROOM_S = 300
+
+
+def cpu_limits_for_wall_time(wall_timeout_s: int) -> dict[str, int]:
+    """``limits`` for a multi-threaded tool that *wall_timeout_s* already bounds.
+
+    RLIMIT_CPU counts the time of all threads together, so a JVM on many cores
+    uses up the standing budget long before its own time limit. This raises the
+    budget above wall x available CPUs, where it only catches a process that
+    outlived its time limit. It never lowers the standing budget, and it does
+    not bring back a limit the operator switched off (0).
+    """
+    try:
+        standing = standing_cpu_seconds()
+    except Exception:  # noqa: BLE001 — unreadable user limits: the default applies
+        standing = 3600
+    if standing == 0:
+        return {}
+    wall = max(0, min(int(wall_timeout_s), _WALL_INPUT_CAP_S))
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cpus = os.cpu_count() or 1
+    return {"cpu_seconds": max(standing, wall * max(1, cpus) + _CPU_HEADROOM_S)}
+
+
 # ── Out-of-band rlimit-degradation report ───────────────────────────
 #
 # The warn-only setrlimit failures below surface on fd 2, which in

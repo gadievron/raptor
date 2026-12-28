@@ -14,7 +14,6 @@ override per-run.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -204,19 +203,6 @@ def resolve_import_timeout_s(
     return derived
 
 
-# Clamp on the wall-timeout INPUT to the CPU-budget derivation, not on
-# the walls RAPTOR derives (those carry their own caps upstream): a
-# corrupted or hostile timeout value reaching a spawn site must not
-# mint an effectively unlimited RLIMIT_CPU. 24 h comfortably clears
-# every derivable Joern wall (build cap 4 h, import cap 3 h, pre-sweep
-# cap 2 h) and any plausible explicit override; smaller would silently
-# re-tighten a deliberate very-large operator wall back into the
-# SIGXCPU-before-wall failure this helper exists to remove.
-_SANDBOX_WALL_INPUT_CAP_S = 86400
-# Headroom above wall x CPUs for JVM boot/teardown accounting slop.
-_SANDBOX_CPU_HEADROOM_S = 300
-
-
 def sandbox_cpu_limits(wall_timeout_s: int) -> dict[str, int]:
     """Sandbox ``limits`` override sizing RLIMIT_CPU to a wall timeout.
 
@@ -236,22 +222,5 @@ def sandbox_cpu_limits(wall_timeout_s: int) -> dict[str, int]:
     (operator-configured "no CPU rlimit") returns ``{}``: nothing to
     raise, and the override must not resurrect a disabled limit.
     """
-    wall = max(0, min(int(wall_timeout_s), _SANDBOX_WALL_INPUT_CAP_S))
-    try:
-        from core.sandbox.preexec import standing_cpu_seconds
-        standing = standing_cpu_seconds()
-    except Exception:  # noqa: BLE001 — the sandbox layer may be absent
-        # (unsandboxed opt-out path); mirror its documented default.
-        standing = 3600
-    if standing == 0:
-        return {}
-    try:
-        cpus = len(os.sched_getaffinity(0))
-    except (AttributeError, OSError):
-        cpus = os.cpu_count() or 1
-    cpus = max(1, cpus)
-    return {
-        "cpu_seconds": max(
-            standing, wall * cpus + _SANDBOX_CPU_HEADROOM_S,
-        ),
-    }
+    from core.sandbox.preexec import cpu_limits_for_wall_time
+    return cpu_limits_for_wall_time(wall_timeout_s)
