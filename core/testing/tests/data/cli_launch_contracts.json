@@ -43,7 +43,7 @@
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
-    ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
+    ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_source_scope.py": "87c641f2c73bbb9fce6414ff6a1ea8ad8df5e1565005025cd6c481d80e2a94fb",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
@@ -83,7 +83,6 @@
     ".github/tests/test_tier_native_tooling.py": "c23c1e9ff8d3ebc801c5151d3b64ae873642381ed3197b8d0483773021adc4fb",
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
-    ".github/tests/test_workflow_open_pr_selection.py": "b9091f7b4ba5c8a35cfd652ae436ab07ca5cc48c3799af56b06ad004eac116f0",
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
@@ -7394,7 +7393,7 @@
       "purpose": ".github/tests/test_sca_pr_baseline.py:test_shallow_merge_uses_exact_base_and_cleans_worktree: delegates through reviewed helper(s) run_baseline; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_workflow_open_pr_selection.py",
+      "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_comment_uses_bot_author_and_all_pages",
       "signature": "b92f140fd22f56de131f8b954d675b796dadc9ff93c5deb22f9f0908ec4ce338",
       "count": 1,
@@ -7842,7 +7841,7 @@
       "purpose": "Delegate to the reviewed isolated workflow harness and check the nine exact expanded selectors each execute once with distinct modeled child process identities; controlled shims replace real pytest bodies."
     },
     {
-      "path": ".github/tests/test_workflow_open_pr_selection.py",
+      "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "test_auto_pr_selection_uses_only_open_matching_request",
       "signature": "6274d5c1f6643670a5c46b7b8f8420cd047b81f4070450918dcec211f0ed147d",
       "count": 1,
