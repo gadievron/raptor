@@ -753,6 +753,11 @@ class TestInterpreterEnvHardening:
 
     _CLI = str(REPO_ROOT / "libexec" / "raptor-review")
 
+    @pytest.fixture(autouse=True)
+    def _own_home(self, tmp_path_factory, monkeypatch):
+        """The CLI is a RAPTOR program, which fixes open folders in the home."""
+        monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+
     def _run(self, extra_env, args=("verdict", "x", "fp")):
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),

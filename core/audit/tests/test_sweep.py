@@ -500,6 +500,11 @@ class TestPathContainment:
 
 
 class TestRunSmtSweep:
+    @pytest.fixture(autouse=True)
+    def _own_home(self, tmp_path_factory, monkeypatch):
+        """The shims are RAPTOR programs, which fix open folders in the home."""
+        monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+
     def test_unknown_verb(self):
         result = run_smt_sweep(
             file_path="a.c",
