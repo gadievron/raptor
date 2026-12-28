@@ -222,3 +222,18 @@ def test_real_audit_without_due_reviews_exits_0(tmp_path, extra, source):
     assert done.returncode == 0, done.stderr[-3000:]
     assert "Model reviews" not in done.stdout
     assert not (tmp_path / "out" / FILENAME).exists()
+
+
+@pytest.mark.slow
+def test_real_audit_stopped_by_its_cost_limit_can_be_resumed(tmp_path):
+    tmp_path.chmod(0o700)
+    with StandInModel("ok") as model:
+        done, report = _run(tmp_path, model, "--max-cost", "0.10")
+        assert done.returncode == 0, done.stderr[-3000:]
+        assert _status(tmp_path) == "interrupted"
+        assert "Audit NOT complete" in done.stdout and "Spending limit reached" in done.stdout
+        assert report["completeness"]["resumable"]
+        again = audit_command(tmp_path, model, "resume", str(tmp_path / "out"), "--max-cost", "5")
+    assert again.returncode == 0, again.stderr[-3000:]
+    assert _status(tmp_path) == "completed"
+    assert load_json(tmp_path / "out" / "audit-report.json")["gaps_remaining"] == 0

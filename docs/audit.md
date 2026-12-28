@@ -439,7 +439,8 @@ classes. `review-failures.json` in the run directory lists the functions.
 | At least one model review succeeded, others failed | 0 | Completed |
 | Model reviews were due and none succeeded | 1 | Interrupted |
 | Nothing to review, or everything skipped on purpose | 0 | Completed |
-| Stopped by a budget or time limit | Unchanged: such reviews are not done, not failed | Unchanged |
+| Stopped by a cost or time limit with reviews still open | 0 | Interrupted |
+| Stopped by a cost or time limit after some reviews failed and none succeeded | 1 | Interrupted |
 
 Earlier segments of a resumed run count. A verdict reused from another run does
 not count as a review by this run. When no review succeeded, the report is still

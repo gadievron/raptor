@@ -292,6 +292,22 @@ class TestRunAuditPostpass:
         assert phase["skipped_reason"].startswith(expected)
         assert "raptor-audit resume" in phase["skipped_reason"]
 
+    @pytest.mark.parametrize("status", ["interrupted", "completed"])
+    def test_a_limit_stop_is_reported_as_not_finished(self, tmp_path, _postpass_env, status):
+        from raptor_agentic import _build_audit_report_section
+        audit_dir, calls, _fails = _postpass_env
+        calls["rc"] = 0
+        save_json(audit_dir / ".raptor-run.json", {"status": status})
+        out_dir = tmp_path / "agentic_out"
+        out_dir.mkdir()
+
+        phase = run_audit_postpass(_args(), tmp_path / "target", out_dir)
+
+        content = _build_audit_report_section(phase).content
+        assert phase["completed"] is True
+        assert (f"raptor-audit resume {audit_dir}" in content) is (status == "interrupted")
+        assert ("Not finished" in content) is (status == "interrupted")
+
     def test_interrupt_reports_resume_hint(self, tmp_path, _postpass_env):
         audit_dir, calls, fails = _postpass_env
         calls["rc"] = 130

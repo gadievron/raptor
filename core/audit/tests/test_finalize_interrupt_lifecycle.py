@@ -118,3 +118,31 @@ def test_clean_interrupt_transition_stays_quiet(
     assert rc == 130
     assert "lifecycle interrupt failed" not in captured.err
     assert "Interrupted by SIGTERM" in captured.out
+
+
+@pytest.mark.parametrize("stop, limit", [
+    ("max_cost_usd", "Spending"), ("llm_budget_exceeded", "Spending"), ("max_seconds", "Time")])
+@pytest.mark.parametrize("reviewed", [1, 2])
+def test_a_limit_stop_is_resumable_while_reviews_are_open(
+        finalize_env, monkeypatch, capsys, _private_finalize_run, stop, limit, reviewed):
+    import core.audit.report as report_mod
+    mod = _load_cli()
+    out_dir, result = finalize_env
+    statuses = []
+    monkeypatch.setattr(report_mod, "generate_report",
+                        lambda out, final_status=None: statuses.append(final_status) or {})
+    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out: (reviewed, 2))
+    calls: list[list[str]] = []
+    _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
+    result.terminated_by = stop
+    assert mod._finalize_run(out_dir, result, "") == 0
+    shown = capsys.readouterr().out
+    if reviewed == 2:
+        assert statuses == ["completed"] and "complete" in calls[0] and "Audit complete" in shown
+        assert "raptor-audit resume" not in shown
+        return
+    assert statuses == ["interrupted"] and "interrupt" in calls[0]
+    assert "Audit NOT complete" in shown and "Audit complete" not in shown
+    assert f"{limit} limit reached with 1 of 2 functions reviewed" in shown
+    assert f"libexec/raptor-audit resume {out_dir}" in shown
+    assert ("--max-cost USD" in shown) is (limit == "Spending")

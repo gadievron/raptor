@@ -30,6 +30,7 @@ import argparse
 import contextlib
 import json
 import logging
+import shlex
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -2664,10 +2665,15 @@ def _finalize_run(
         interrupted_calls = []
     held_budget_stop = bool(
         interrupted_calls and result.terminated_by in ("llm_budget_exceeded", "max_cost_usd"))
-    _final_status = (
-        "interrupted" if held_budget_stop or result.terminated_by in _INTERRUPTED_STOP_REASONS
-        else "completed"
-    )
+    # So does any limit that left scheduled reviews open: the run is not done.
+    from core.audit.report import run_scope_coverage
+    limit_progress = None
+    if result.terminated_by in _LIMIT_STOP_REASONS:
+        limit_progress = run_scope_coverage(out_dir)
+    limit_stop = limit_progress is not None and limit_progress[0] < limit_progress[1]
+    interrupted = (held_budget_stop or limit_stop
+                   or result.terminated_by in _INTERRUPTED_STOP_REASONS)
+    _final_status = "interrupted" if interrupted else "completed"
     processing_limitations = getattr(result, "processing_limitations", None)
     publication_failures = getattr(result, "publication_failures", None)
     unacknowledged_assessments = isinstance(publication_failures, list) and any(
@@ -2740,7 +2746,7 @@ def _finalize_run(
     # Completed-with-remainder note for supervisor-bounded runs: the
     # wall stop is a graceful completion, and the operator should know
     # what is left and how to continue.
-    if supervisor_bounded and result.terminated_by == "max_seconds":
+    if supervisor_bounded and result.terminated_by == "max_seconds" and not limit_stop:
         remaining = report.get("gaps_remaining", 0)
         print(
             f"Supervisor wall bound reached — run completed with "
@@ -2767,7 +2773,7 @@ def _finalize_run(
     from core.audit.review_failures import describe_failures, load_review_failures
     review_failures = load_review_failures(out_dir)
     errors = max(result.errors, len(review_failures["failed"]) if review_failures else 0)
-    headline = ("Audit NOT complete" if result.terminated_by in _INTERRUPTED_STOP_REASONS
+    headline = ("Audit NOT complete" if interrupted
                 else "Audit complete")
     print(f"{headline}{segment_s} in {duration_str}: "
           f"{result.reviewed} LLM-reviewed{mech_s}, "
@@ -2885,7 +2891,7 @@ def _finalize_run(
             pass
 
     # --- lifecycle transition ---
-    if held_budget_stop or result.terminated_by in _INTERRUPTED_STOP_REASONS:
+    if interrupted:
         # Interrupted conclusions (SIGTERM drain, environment-guard
         # fault): the report above covers whatever the journal holds;
         # the run stays re-enterable.
@@ -2917,6 +2923,14 @@ def _finalize_run(
                 f"higher --max-cost."
             )
             _int_exit = 1
+        elif limit_stop and limit_progress is not None:
+            _limit = "time" if result.terminated_by == "max_seconds" else "spending"
+            _int_reason = (f"{_limit} limit reached with {limit_progress[0]} of "
+                           f"{limit_progress[1]} functions reviewed")
+            _int_line = _int_reason[0].upper() + _int_reason[1:] + "."
+            if _limit == "spending":
+                _int_line += " A resume needs a higher limit (--max-cost)."
+            _int_exit = 0
         else:
             _fault = (
                 getattr(result, "environment_fault", "")
@@ -2929,6 +2943,7 @@ def _finalize_run(
                 f"environment, then resume."
             )
             _int_exit = 1
+        interrupted_by_spending = result.terminated_by in ("llm_budget_exceeded", "max_cost_usd")
         # Timeout expiry is reported like a nonzero exit: the console
         # must not claim a clean interrupt when the transition may
         # never have landed.
@@ -2959,7 +2974,8 @@ def _finalize_run(
             )
         print(
             f"{_int_line} "
-            f"Resume with: libexec/raptor-audit resume {out_dir}",
+            f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}"
+            + (" --max-cost USD" if interrupted_by_spending else ""),
             # Callers such as /agentic show an error's stderr.
             file=sys.stderr if _int_exit == 1 else None,
             flush=True,
@@ -3003,16 +3019,16 @@ def _finalize_run(
     return _exit_code_for(result.terminated_by) or int(report_delivery_failed)
 
 
-# Stop reasons that are COMPLETED runs with a stop reason, not errors.
-# A budget/time stop journals its outcomes, writes its report, and the
-# lifecycle above records status=completed — exiting 1 for it made the
-# exit code contradict the lifecycle status. Nonzero is reserved for
+# Stop reasons that are not errors. A budget/time stop journals its outcomes
+# and writes its report. With scheduled reviews still open the run is recorded
+# as interrupted, so that it can be resumed, and exits 0 all the same. Nonzero is reserved for
 # errors (pipeline exceptions, missing checklist, legacy state). The
 # stop reason itself is on the console ("Terminated: <reason>") and in
 # the run summary.
 _INTERRUPTED_STOP_REASONS = frozenset({
     "sigterm", "environment", "no_review_succeeded",
 })
+_LIMIT_STOP_REASONS = frozenset({"llm_budget_exceeded", "max_cost_usd", "max_seconds"})
 _COMPLETED_STOP_REASONS = frozenset({
     "complete",
     "llm_budget_exceeded",

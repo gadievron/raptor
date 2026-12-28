@@ -17,6 +17,7 @@ Complete end-to-end autonomous security testing:
 import argparse
 import contextlib
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -2341,6 +2342,10 @@ def run_audit_postpass(args: argparse.Namespace, target: Path, out_dir: Path) ->
             return phase
 
         phase["completed"] = True
+        if _audit_run_status(audit_dir) == "interrupted":
+            # A cost or time limit stopped it with reviews still open.
+            phase["resume_command"] = (
+                f"libexec/raptor-audit resume {shlex.quote(str(audit_dir))}")
         report = load_json(audit_dir / "audit-report.json")
         if isinstance(report, dict):
             stats = report.get("stats")
@@ -6788,6 +6793,9 @@ def _build_audit_report_section(audit_phase, validate_dir=None):
         f"- Dormant: **{audit_phase.get('dormant', 0)}**",
         f"- Gaps remaining: **{audit_phase.get('gaps_remaining', 0)}**",
     ]
+    if audit_phase.get("resume_command"):
+        lines.append("- Status: **Not finished**, stopped by its cost or time limit. "
+                     f"Continue with: `{audit_phase['resume_command']}`")
     if audit_phase.get("audit_dir"):
         lines.append(f"- Run directory: `{audit_phase['audit_dir']}`")
 
