@@ -303,7 +303,10 @@ def quote_prepared_request(request, provider, *, track_cost: bool = True) -> Pre
     rates = resolve_model_costs(provider.config.model_name)
     fallback = provider.config.cost_per_1k_tokens
     try:
-        if rates is None and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))
+        # Ollama never bills per token, so its zero is a price and not a gap.
+        # The token reservation still bounds it.
+        free = provider.config.provider.lower() == "ollama" and fallback == 0 and type(fallback) is not bool
+        if rates is None and not free and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))
                               or not math.isfinite(fallback) or fallback <= 0):
             _unavailable("model pricing missing")
         components = [provider._calculate_cost_split(body_len, 0),

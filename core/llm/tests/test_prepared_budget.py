@@ -178,3 +178,22 @@ def test_reasoning_output_key_is_read_from_wire_but_not_accepted_for_messages():
     assert quote_prepared_request(request, _provider()).reservation_tokens == len(request.content) + 64
     with pytest.raises(LLMCallAdmissionRefused):
         quote_prepared_request(_request(body, "/v1/messages"), _provider())
+
+
+@pytest.mark.parametrize("name", ["ollama", "Ollama"])
+def test_an_unlisted_ollama_model_costs_nothing_but_stays_bounded_by_tokens(name):
+    config = ModelConfig(provider=name, model_name="local-model:7b", api_key="inert",
+                         max_tokens=32000, cost_per_1k_tokens=0.0)
+    request = _request(_body(config.model_name))
+    quote = quote_prepared_request(request, _QuotedProvider(config))
+    assert quote.reservation_usd == 0
+    assert quote.reservation_tokens == len(request.content) + 32
+
+
+@pytest.mark.parametrize("rate", [None, -0.01, float("nan"), False, "0"])
+def test_an_ollama_model_with_an_invalid_price_is_refused(rate):
+    config = ModelConfig(provider="ollama", model_name="local-model:7b", api_key="inert",
+                         max_tokens=32000, cost_per_1k_tokens=0.0)
+    config.cost_per_1k_tokens = rate
+    with pytest.raises(LLMCallAdmissionRefused):
+        quote_prepared_request(_request(_body(config.model_name)), _QuotedProvider(config))
