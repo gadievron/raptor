@@ -9,6 +9,7 @@ redaction on provider error paths.
 import pytest
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 # Add parent directories to path for imports
@@ -19,6 +20,7 @@ if __name__ == "__main__":
 from core.llm.config import ModelConfig
 from core.llm.model_data import MODEL_COSTS
 from core.llm.providers import _endpoint_display, _redact_endpoint
+from core.llm.response_validation import _ModelRefusalError
 from core.llm.tool_use.types import Message, StopReason, TextBlock
 import core.llm.providers as _providers_module
 
@@ -462,8 +464,8 @@ class TestContentFilterDetection:
         finally:
             cleanup()
 
-    def test_content_filter_with_partial_content_passes(self):
-        """content_filter with non-empty content passes through (partial response)."""
+    def test_content_filter_with_partial_content_is_a_refusal(self):
+        """Text cut off by the content filter is a refusal, not an answer; its use is booked."""
         provider, mock_openai, cleanup = self._make_openai_provider()
         try:
             response = MagicMock()
@@ -472,15 +474,12 @@ class TestContentFilterDetection:
             response.choices[0].message.refusal = None
             response.choices[0].message.reasoning_content = None
             response.choices[0].finish_reason = "content_filter"
-            response.usage = MagicMock()
-            response.usage.prompt_tokens = 100
-            response.usage.completion_tokens = 10
-            response.usage.completion_tokens_details = None
+            response.usage = SimpleNamespace(prompt_tokens=100, completion_tokens=10)
             mock_openai.return_value.chat.completions.create.return_value = response
 
-            result = provider.generate("analyze this")
-            assert result.content == "The vulnerability is..."
-            assert result.finish_reason == "content_filter"
+            with pytest.raises(_ModelRefusalError, match="content filter"):
+                provider.generate("analyze this")
+            assert provider.total_tokens == 110
         finally:
             cleanup()
 
