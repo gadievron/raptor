@@ -550,7 +550,9 @@ def build_llm_config_from_flags(
             # claude-haiku-4-5``. Gate by provider too so two
             # same-named entries under different providers don't
             # collide (e.g. ``ollama/llama-3`` vs ``openrouter/llama-3``).
-            if provider and cfg_entry.get("provider") != provider:
+            entry_provider = cfg_entry.get("provider") or provider_of(
+                str(cfg_entry.get("model") or ""))
+            if provider and entry_provider != provider:
                 continue
             cfg_name = cfg_entry.get("model")
             cfg_alias = cfg_entry.get("_configured_model")
@@ -574,6 +576,10 @@ def build_llm_config_from_flags(
                 return None
             env_key = PROVIDER_ENV_KEYS.get(provider, "???")
             print(f"\n  ✗ No API key for --model {name}", file=sys.stderr)
+            if any(match.get("api_base") for match in matches):
+                print("  Its models.json entry has its own api_base. Add api_key to "
+                      "that entry.", file=sys.stderr)
+                return None
             print(f"  Set {env_key} or add the key to models.json", file=sys.stderr)
             return None
         return mc

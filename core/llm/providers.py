@@ -1930,9 +1930,14 @@ class OpenAICompatibleProvider(LLMProvider):
             # A key without an endpoint goes to its own provider, not to the
             # SDK's default, which is OpenAI.
             base_url = config.api_base
-            if not base_url and config.provider != "openai":
+            provider_name = config.provider.lower()
+            if not base_url and provider_name != "openai":
                 from core.llm.model_data import PROVIDER_ENDPOINTS
-                base_url = PROVIDER_ENDPOINTS.get(config.provider)
+                base_url = PROVIDER_ENDPOINTS.get(provider_name)
+                if not base_url and not os.environ.get("OPENAI_BASE_URL"):
+                    raise ValueError(
+                        f"RAPTOR does not know the address of provider {config.provider!r}. "
+                        'Set "api_base" in its models.json entry.')
             _loopback = bool(base_url and url_is_loopback(base_url))
             self.client = _provider_sdk_object("OpenAI")(
                 api_key=config.api_key or "unused",
@@ -6058,7 +6063,9 @@ def create_provider(config: ModelConfig) -> LLMProvider:
                 "For best results: pip install anthropic"
             )
             from dataclasses import replace
-            compat_config = replace(config, api_base="https://api.anthropic.com/v1")
+            from core.llm.entry_endpoint import has_custom_endpoint
+            compat_config = config if has_custom_endpoint(provider, config.api_base) else (
+                replace(config, api_base="https://api.anthropic.com/v1"))
             return OpenAICompatibleProvider(compat_config)
         msg = "Anthropic provider requires: pip install anthropic (or) pip install openai"
         raise RuntimeError(msg)

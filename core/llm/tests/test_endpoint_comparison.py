@@ -18,6 +18,8 @@ from core.llm.entry_endpoint import has_custom_endpoint
     ("bedrock", "https://bedrock-runtime.eu-west-1.amazonaws.com", False),
     ("bedrock", "https://bedrock-mantle.us-east-1.api.aws/anthropic", False),
     ("bedrock", "https://bedrock-runtime.eu-west-1.amazonaws.com.example", True),
+    ("bedrock", "http://bedrock-runtime.eu-west-1.amazonaws.com", True),
+    ("bedrock", "https://bedrock-runtime.eu-west-1.amazonaws.com:8443", True),
     ("unknown", "https://gateway.example/v1", True),
     ("openai", "https://api.openai.com:port", True),
     ("openai", ["https://api.openai.com"], True),

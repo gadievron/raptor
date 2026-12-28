@@ -74,7 +74,10 @@ def require_usable_endpoints(entries: list) -> None:
         other = ("For another Bedrock endpoint, set AWS_ENDPOINT_URL_BEDROCK instead."
                  if provider == "bedrock" else
                  'For a gateway with an OpenAI-compatible interface, set "provider": "openai".')
+        from core.llm.detection import _models_config_path
+        from core.security.log_sanitisation import escape_nonprintable
         raise UnsupportedEndpointError(
             f"models.json entry {number} sets api_base, but RAPTOR calls the provider "
             f"{provider} only at its own address. "
-            f"Remove api_base from the entry to use that address. {other}")
+            f"Remove api_base from the entry to use that address. {other} "
+            f"File: {escape_nonprintable(str(_models_config_path()))}")

@@ -243,6 +243,40 @@ def test_startup_checks_a_key_at_its_own_endpoint(models, servers, monkeypatch, 
     assert servers[2]["gateway"] == [_GATEWAY_KEY] and warnings == []
 
 
+def test_startup_does_not_send_a_gemini_gateway_key_to_google(monkeypatch):
+    requests = pytest.importorskip("requests")
+    from core.startup import init
+    monkeypatch.setattr(requests, "get", lambda *_, **__: pytest.fail("request"))
+    assert init._test_key("gemini", _GATEWAY_KEY, _GATEWAY)
+
+
+@pytest.mark.parametrize("provider, api_base", [
+    ("Mistral", "https://api.mistral.ai/v1"), ("acme", None)])
+def test_a_key_never_goes_to_openai_for_another_provider(monkeypatch, provider, api_base):
+    pytest.importorskip("openai")
+    from core.llm.providers import create_provider
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    entry = config.ModelConfig(provider=provider, model_name="m", api_key=_PUBLIC_KEY)
+    if api_base:
+        assert str(create_provider(entry).client.base_url).rstrip("/") == api_base
+    else:
+        with pytest.raises(ValueError, match="'acme'.*api_base") as caught:
+            create_provider(entry)
+        assert _PUBLIC_KEY not in str(caught.value)
+
+
+def test_without_the_anthropic_sdk_a_gateway_keeps_its_key(monkeypatch):
+    pytest.importorskip("openai")
+    from core.llm import providers
+    real = providers._provider_sdk_available
+    monkeypatch.setattr(providers, "_provider_sdk_available",
+                        lambda name: name != "ANTHROPIC_SDK_AVAILABLE" and real(name))
+    client = providers.create_provider(config.ModelConfig(
+        provider="anthropic", model_name="claude-opus-4-6",
+        api_key=_GATEWAY_KEY, api_base=_GATEWAY)).client
+    assert str(client.base_url).rstrip("/") == _GATEWAY
+
+
 # Providers that do not use an endpoint --------------------------------------
 
 @pytest.mark.parametrize("entry, remedy", [
