@@ -53,10 +53,11 @@ from typing import Any, Dict, Optional
 from core.atomic_fs import open_exclusive_artifact, rmtree_hardened
 from core.sandbox import check_child_unix_sockets_available
 from core.sandbox.preexec import cpu_limits_for_wall_time
+from core.sandbox.settings import bind_settings
 from core.source import open_regular
 
 from .detect import pyghidra_available
-from .headless import _install_read_paths
+from .headless import JVM_SETTINGS, _install_read_paths
 from .project_util import prepare_working_copy, release_working_copy
 from core.run.scratch import keepalive_register
 
@@ -348,7 +349,7 @@ class GhidraServer:
                 # gone, must not sit waiting for it to end.
                 with launch_turn_policy(long_running="the Ghidra server"):
                     proc = _sandbox_run(
-                        cmd,
+                        bind_settings(cmd, env, JVM_SETTINGS),
                         block_network=True,
                         target=str(self._work_dir),
                         output=str(self._work_dir),

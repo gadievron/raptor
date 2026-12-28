@@ -5,18 +5,29 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.testing.bound_settings import split_settings
+
 
 class TestCreateProjectFromBinary:
     """Raw-binary project creation: sandboxed invocation shape, the
     RAPTOR-chosen project name, and the same refusal gates as the
     other headless entry points."""
 
-    _HEADLESS = "/opt/ghidra/support/analyzeHeadless"
+    _HEADLESS = "/opt/owned-ghidra/support/analyzeHeadless"
+
+    @staticmethod
+    def _program(cmd, kwargs):
+        """The JVM's limits, home and scratch folder also stand in the command."""
+        settings, cmd = split_settings(cmd)
+        assert {"TMPDIR", "JAVA_TOOL_OPTIONS", "GHIDRA_HEADLESS_MAXMEM"} <= settings.keys()
+        assert settings.items() <= kwargs["env"].items()
+        return cmd
 
     def _stub(self, monkeypatch, calls, returncode=0):
         import packages.ghidra.headless as headless
 
         def fake_run(cmd, **kwargs):
+            cmd = self._program(cmd, kwargs)
             calls.append((cmd, kwargs))
             if returncode == 0:
                 project_dir = Path(cmd[1])
@@ -111,6 +122,7 @@ class TestCreateProjectFromBinary:
         calls: list = []
 
         def fake_run(cmd, **kwargs):
+            cmd = self._program(cmd, kwargs)
             calls.append(cmd)
             project_dir = Path(cmd[1])
             (project_dir / "raptor.gpr").write_text("partial")
@@ -274,7 +286,7 @@ class TestCreateFailureDiagnostics:
             (project / "raptor.rep").mkdir()
             return SimpleNamespace(returncode=23, stdout=stdout, stderr=stderr)
 
-        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/owned-ghidra/support/analyzeHeadless")
         monkeypatch.setattr("core.sandbox.run", transport)
         with pytest.raises(headless.GhidraError) as caught:
             headless.create_project_from_binary(binary, project, timeout=123)
@@ -290,7 +302,8 @@ class TestCreateFailureDiagnostics:
         assert not (project / "raptor.rep").exists()
         assert len(calls) == 1
         cmd, kwargs = calls[0]
-        assert cmd == ["/opt/ghidra/support/analyzeHeadless", str(project.resolve()),
+        cmd = split_settings(cmd)[1]
+        assert cmd == ["/opt/owned-ghidra/support/analyzeHeadless", str(project.resolve()),
                        "raptor", "-import", str(binary.resolve())]
         assert kwargs["timeout"] == 123
         assert kwargs["block_network"] is True and kwargs["restrict_reads"] is True
@@ -319,7 +332,7 @@ class TestCreateFailureDiagnostics:
             (project / "raptor.rep").mkdir()
             raise failure
 
-        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/owned-ghidra/support/analyzeHeadless")
         monkeypatch.setattr("core.sandbox.run", transport)
         if failure_kind == "protected":
             with pytest.raises(KeyboardInterrupt) as caught:
@@ -380,7 +393,7 @@ class TestJvmRootExceptionDiagnostics:
             (project / "raptor.gpr").write_text("partial")
             return SimpleNamespace(returncode=23, stdout=stdout, stderr="")
 
-        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/owned-ghidra/support/analyzeHeadless")
         monkeypatch.setattr("core.sandbox.run", transport)
         # Exercise the total cap without trusting or opening a tool-supplied path.
         monkeypatch.setattr(headless, "_jvm_crash_context", lambda *args: "x" * 30000)

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from core.sandbox.preexec import cpu_limits_for_wall_time
+from core.sandbox.settings import bind_settings
 from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.run.scratch import scratch_dir
@@ -214,6 +215,12 @@ def _bounded_jvm_env(env: dict, memory_bytes: int | None, available_cpus: int) -
     logger.debug('Ghidra JVM resource defaults: heap=%s memory_budget=%s cpu_ceiling=%s',
                  result['GHIDRA_HEADLESS_MAXMEM'], memory_bytes, cpu_ceiling)
     return result
+
+
+# Memory limit, scratch folder and home of the JVM, and the install that the
+# pyghidra worker loads.
+JVM_SETTINGS = ("TMPDIR", "JAVA_TOOL_OPTIONS", "GHIDRA_HEADLESS_MAXMEM",
+                "GHIDRA_INSTALL_DIR")
 
 
 def _safe_env() -> dict:
@@ -572,7 +579,7 @@ def create_project_from_binary(
                 # install; writes scoped to the project dir.
                 from core.sandbox import run as _sandbox_run
                 result = _sandbox_run(
-                    cmd,
+                    bind_settings(cmd, env, JVM_SETTINGS, follow_links=True),
                     block_network=True,
                     target=str(binary_path.parent),
                     output=str(project_dir),
@@ -720,7 +727,7 @@ def export_project(
             # working copy, which also receives the export.
             from core.sandbox import run as _sandbox_run
             result = _sandbox_run(
-                cmd,
+                bind_settings(cmd, env, JVM_SETTINGS, follow_links=True),
                 block_network=True,
                 # The copied project and JVM HOME are writable staging, not
                 # a read-only input target. A nested target would be mounted
@@ -887,7 +894,7 @@ def import_enrichments(
             # writes scoped to the destination copy + script dir.
             from core.sandbox import run as _sandbox_run
             result = _sandbox_run(
-                cmd,
+                bind_settings(cmd, env, JVM_SETTINGS, follow_links=True),
                 block_network=True,
                 target=str(dst_dir),
                 # The destination copy is what analyzeHeadless saves

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from core.testing.bound_settings import split_settings
 from packages.ghidra.model import REDatabase, REFunction
 
 
@@ -1813,7 +1814,7 @@ class TestRawBinaryImportOnramp:
             lambda: "/opt/ghidra/support/analyzeHeadless")
 
         def fake_run(cmd, **kwargs):
-            project_dir = Path(cmd[1])
+            project_dir = Path(split_settings(cmd)[1][1])
             (project_dir / "raptor.gpr").write_text("")
             (project_dir / "raptor.rep").mkdir()
             return SimpleNamespace(returncode=0, stdout="", stderr="")

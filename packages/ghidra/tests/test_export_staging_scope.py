@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from core.testing.bound_settings import split_settings
 from packages.ghidra import headless
 
 
@@ -37,6 +38,9 @@ def original_facts(gpr):
 
 
 def inspect_actual_export(cmd, kwargs, output, original, work_seen):
+    settings, cmd = split_settings(cmd)
+    assert settings.keys() == set(headless.JVM_SETTINGS) - {'GHIDRA_INSTALL_DIR'}
+    assert settings.items() <= kwargs['env'].items()
     # Only the private work folder: the export's own folder may be home.
     assert kwargs['target'] == kwargs['output'] == cmd[1]
     assert 'writable_paths' not in kwargs
@@ -56,7 +60,7 @@ def inspect_actual_export(cmd, kwargs, output, original, work_seen):
     assert (work / 'owned.rep/data').read_bytes() == b'original database bytes'
     assert ET.fromstring((work / 'owned.rep/project.prp').read_text()).find('STATE').get('VALUE') == getpass.getuser()
     assert (work / 'scripts/ExportRaptor.java').read_text() == headless.EXPORT_SCRIPT_JAVA
-    assert cmd[:3] == ['/opt/ghidra/support/analyzeHeadless', str(work), 'owned']
+    assert cmd[:3] == ['/opt/owned-ghidra/support/analyzeHeadless', str(work), 'owned']
     assert '-noanalysis' in cmd
     assert cmd[cmd.index('-scriptPath') + 1] == str(work / 'scripts')
     assert cmd[cmd.index('-postScript') + 1:][:2] == [
@@ -85,7 +89,7 @@ def test_export_working_copy_and_JVM_home_share_one_private_writable_folder(
         (seen[0] / 'raptor-export.json').write_bytes(b'{"owned":true}')
         return SimpleNamespace(returncode=0, stdout='owned export', stderr='')
 
-    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/owned-ghidra/support/analyzeHeadless')
     monkeypatch.setattr('core.sandbox.run', backend)
     assert headless.export_project(original_project, output, decompile=decompile, timeout=123) == output
     assert output.read_bytes() == b'{"owned":true}'
@@ -113,7 +117,7 @@ def test_export_staging_failure_preserves_original_and_retires_working_copy(
         return SimpleNamespace(returncode=1 if failure == 'nonzero' else 0,
             stdout='owned primary export diagnostic', stderr='owned secondary diagnostic')
 
-    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/owned-ghidra/support/analyzeHeadless')
     monkeypatch.setattr('core.sandbox.run', backend)
     if failure == 'abort':
         with pytest.raises(KeyboardInterrupt) as caught:
@@ -134,12 +138,12 @@ def test_export_staging_failure_preserves_original_and_retires_working_copy(
 
 
 def _export(monkeypatch, project, output, leave):
-    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/owned-ghidra/support/analyzeHeadless')
     launches = []
 
     def backend(cmd, **kwargs):
         launches.append(cmd)
-        leave(Path(cmd[1]) / 'raptor-export.json')
+        leave(Path(split_settings(cmd)[1][1]) / 'raptor-export.json')
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     monkeypatch.setattr('core.sandbox.run', backend)
