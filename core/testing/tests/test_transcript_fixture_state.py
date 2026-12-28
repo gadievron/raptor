@@ -30,7 +30,21 @@ def _view(module):
     return view
 
 
-def _fixture(case, owner, fail_at=None):
+@contextmanager
+def _metadata_scope(events, *roots):
+    """Record the ownership span; the key helper has its own tests.
+
+    The real one requires a process without any key metadata, which a shared
+    worker cannot promise this in-process call of the fixture.
+    """
+    events.append(("own", roots))
+    try:
+        yield
+    finally:
+        events.append(("retire", roots))
+
+
+def _fixture(case, owner, events, fail_at=None):
     """Run the native fixture against private module bindings, including faults."""
     path, name = case
     calls = 0
@@ -52,6 +66,8 @@ def _fixture(case, owner, fail_at=None):
     clone.__kwdefaults__ = raw.__kwdefaults__
     helper_view = _view(helper)
     helper_view.isolated_module_state = contextmanager(clone)
+    key_view = _view(import_module("core.testing.key_metadata"))
+    key_view._owned_test_key_metadata = lambda *roots: _metadata_scope(events, *roots)
     llm_view = _view(import_module("core.llm"))
     llm_view.transcript = owner
 
@@ -62,6 +78,8 @@ def _fixture(case, owner, fail_at=None):
             return owner
         if name == "core.testing.module_state":
             return helper_view
+        if name == "core.testing.key_metadata":
+            return key_view
         return __import__(name, globals, locals, fromlist, level)
 
     namespace = {
@@ -97,11 +115,21 @@ def _owner(tmp_path, state):
     return owner
 
 
-def _start(function, patch, tmp_path_factory):
-    available = {"self": object(), "monkeypatch": patch, "tmp_path_factory": tmp_path_factory}
+def _start(function, patch, tmp_path, tmp_path_factory):
+    # The private umask is only an ordering dependency of the native fixture.
+    private = tmp_path / "fixture"
+    private.mkdir(mode=0o700)
+    available = {"self": object(), "monkeypatch": patch, "tmp_path": private,
+                 "tmp_path_factory": tmp_path_factory, "_private_fixture_files": None}
     generator = function(**{name: available[name] for name in signature(function).parameters})
     next(generator)
     return generator
+
+
+def _assert_metadata_retired(case, events, tmp_path):
+    """Only the first fixture owns key metadata, for its own folder, and ends it."""
+    roots = (tmp_path / "fixture",)
+    assert events == ([("own", roots), ("retire", roots)] if case is CASES[0] else [])
 
 
 @pytest.mark.parametrize("case", CASES, ids=[Path(c[0]).stem for c in CASES])
@@ -115,10 +143,10 @@ def test_transcript_fixture_preserves_session(case, state, mode, tmp_path, tmp_p
                 if isinstance(value, (dict, list, set))}
     journal = tmp_path / "borrowed.jsonl"
     journal_before = journal.read_bytes() if journal.exists() else None
-    generator = None
+    generator, events = None, []
     try:
         with pytest.MonkeyPatch.context() as patch:
-            generator = _start(_fixture(case, owner), patch, tmp_path_factory)
+            generator = _start(_fixture(case, owner, events), patch, tmp_path, tmp_path_factory)
             assert owner._active is None
             assert owner._active_resolved is False
             assert owner._active_lock is lock
@@ -138,6 +166,7 @@ def test_transcript_fixture_preserves_session(case, state, mode, tmp_path, tmp_p
     assert owner._active is borrowed
     assert owner._active_resolved is resolved
     assert owner._active_lock is lock
+    _assert_metadata_retired(case, events, tmp_path)
     if borrowed is not None:
         assert vars(borrowed) == snapshot
         for name, value in snapshot.items():
@@ -151,13 +180,14 @@ def test_transcript_fixture_preserves_session(case, state, mode, tmp_path, tmp_p
 @pytest.mark.parametrize("fail_at", [1, 2])
 def test_transcript_fixture_restores_partial_setup(case, fail_at, tmp_path, tmp_path_factory):
     owner = _owner(tmp_path, "record")
-    borrowed, lock = owner._active, owner._active_lock
+    borrowed, lock, events = owner._active, owner._active_lock, []
     with pytest.MonkeyPatch.context() as patch:
         with pytest.raises(RuntimeError, match="injected setup failure"):
-            _start(_fixture(case, owner, fail_at), patch, tmp_path_factory)
+            _start(_fixture(case, owner, events, fail_at), patch, tmp_path, tmp_path_factory)
     assert owner._active is borrowed
     assert owner._active_resolved is True
     assert owner._active_lock is lock
+    _assert_metadata_retired(case, events, tmp_path)
 
 
 @pytest.mark.parametrize("case", CASES[1:], ids=[Path(c[0]).stem for c in CASES[1:]])
