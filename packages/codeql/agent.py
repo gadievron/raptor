@@ -446,6 +446,11 @@ class CodeQLAgent:
         Returns:
             CodeQLWorkflowResult with complete analysis results
         """
+        # Every finished database is signed with this key. Builds for several
+        # languages run in threads, and a first use after them is refused.
+        from packages.codeql import cache_integrity
+        cache_integrity.prepare_for_run()
+
         errors = []
         build_cleanup_paths: list[Path] = []
 

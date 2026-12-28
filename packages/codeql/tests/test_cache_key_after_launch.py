@@ -458,3 +458,22 @@ def test_launch_waits_until_the_key_is_registered(tmp_path):
         report(outcome=outcome, order=order[:1], ended=not threads[0].is_alive())
     ''', tmp_path, config=False)
     assert (seen["outcome"], seen["order"], seen["ended"]) == (64, ["key"], True)
+
+
+def test_analysis_loads_the_key_before_overlapping_builds(tmp_path):
+    """Builds run in threads, where no new key may be loaded after a launch."""
+    seen = _fresh('''
+        from packages.codeql.agent import CodeQLAgent
+        attempt(CodeQLAgent.__new__(CodeQLAgent)._run_autonomous_analysis)  # Ends at its first missing part.
+        gate, good = threading.Barrier(2), []
+        def build(language):
+            gate.wait(30)
+            assert launch("/bin/sleep", "1").returncode == 0
+            entry = cache.stamp(f"slot/{language}", {"language": language})
+            good.append(cache.verify_entry(f"slot/{language}", entry))
+        threads = [threading.Thread(target=build, args=(name,)) for name in ("cpp", "python")]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(120)
+        report(good=good, failed=mac._NORMAL_DENIAL_FAILURE, later=launch("/bin/true").returncode)
+    ''', tmp_path)
+    assert (seen["good"], seen["failed"], seen["later"]) == ([True, True], False, 0), seen
