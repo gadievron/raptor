@@ -61,6 +61,12 @@ if [ "$LANE" = default ]; then
 fi
 PATH="$VENV/bin:$PATH"
 export PATH
+# Private temp folders outside /tmp, as in the ordinary CI jobs. The session's
+# models config lives there, and a launch that may write to /tmp is rightly
+# refused while /tmp holds that config.
+TEMP_ROOT="$(mktemp -d "$HOME/raptor-ci-XXXXXX")"
+mkdir -m 700 "$TEMP_ROOT/tmp" "$TEMP_ROOT/pytest"
+export TMPDIR="$TEMP_ROOT/tmp" PYTEST_DEBUG_TEMPROOT="$TEMP_ROOT/pytest"
 
 # --- 5. tier ------------------------------------------------------------
 run_pytest() {
