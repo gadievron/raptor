@@ -81,13 +81,14 @@ def _lazy_decompile(
             with _SERVER_CACHE_LOCK:
                 srv = _SERVER_CACHE.get(key)
             if srv is None:
+                started = None
                 try:
                     gpr = _project_for_binary(Path(binary_path), out_dir)
                     if gpr is None:
                         with _SERVER_CACHE_LOCK:
                             _SERVER_CACHE[key] = False
                         return None
-                    srv = GhidraServer(gpr)
+                    srv = started = GhidraServer(gpr)
                     srv.start()
                     import atexit
                     atexit.register(srv.stop)
@@ -99,6 +100,11 @@ def _lazy_decompile(
                         "lazy decompile server boot failed for %s",
                         binary_path, exc_info=True,
                     )
+                    if started is not None:
+                        try:  # Unused, it would still keep new keys refused.
+                            started.stop()
+                        except Exception:  # noqa: BLE001 — best effort
+                            logger.debug("lazy decompile server stop failed", exc_info=True)
                     with _SERVER_CACHE_LOCK:
                         _SERVER_CACHE[key] = False
                     return None

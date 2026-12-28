@@ -17832,6 +17832,12 @@ def _checkpoint_stop_booked(
         if not result.environment_fault:
             result.environment_fault = "the record of model costs could not be saved or signed"
         return True
+    if gap == "prepared_usage_exceeded_reservation":
+        # Its cost is known and recorded. No budget was spent, so not an end.
+        result.terminated_by = "environment"
+        if not result.environment_fault:
+            result.environment_fault = "a model call used more than was reserved for it"
+        return True
     from .knowledge_resume_normal import original_normal_runtime
     from .knowledge_resume_runtime_hooks import selected_original_controller
     runtime = original_normal_runtime(config)
