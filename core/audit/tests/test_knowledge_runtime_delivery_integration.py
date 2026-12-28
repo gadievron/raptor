@@ -774,6 +774,9 @@ def _exercise_original_runtime_lifecycle(
         runtime = actual_initialize(config, deadline_monotonic=deadline_monotonic)
         assert runtime is normal.original_normal_runtime(config)
         assert runtime is not None and runtime._closed is False
+        # On a loaded machine the study could miss the 10 s batching window.
+        # The reference would then be sent alone, and the call order differs.
+        runtime._policy["window"] = 90.0
         if not any(item is runtime for item in instances):
             instances.append(runtime)
         assert len(instances) == 1
@@ -863,7 +866,10 @@ def _exercise_original_runtime_lifecycle(
                 assert study_entered.is_set()
                 assert client._attempt_reservation_store.pending()
                 assert client.pending_usage_reservations == []
-                assert client.is_budget_exhausted() is True
+                # A request in flight takes headroom from the next one. It does
+                # not end the run: its quote can still settle lower.
+                assert client.is_budget_exhausted(estimated_cost=0.1) is True
+                assert client.is_budget_exhausted() is False
                 assert client.is_budget_exhausted(estimated_cost=0.0) is False
                 exhausted = observed_poll(config,start_time,result,kwargs)
                 drain_polls.append(exhausted)

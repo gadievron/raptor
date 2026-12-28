@@ -272,6 +272,10 @@ def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservatio
     if any(type(packet[name]) is not tuple for name in (
             'references','explanations','caller_contexts','external_context_ids')):
         raise ValueError('original_scalar_packet_family_shape')
+    if packet['references'] and (packet['explanations'] or packet['caller_contexts']
+                                 or packet['external_context_ids']):
+        # The refusal that the controller knows: the prior review stands.
+        raise ValueError('original_scalar_reference_continuation_unavailable')
     reference_cap = (_reference_prepare(runtime,g._g_read(prior_ticket,'receipt'),reservation,packet)
                      if packet['references'] else None)
     if sys._getframe(1).f_code is _DEEPEN[2] and _deepen_selection_only(packet['external_context_ids'], ctx):
