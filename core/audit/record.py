@@ -761,6 +761,7 @@ def _load_verified_audit_log_disclosed(out_dir: Path, *, original_record_out=Non
             "an INCOMPLETE trail (%s); absence cannot establish complete "
             "history or a no-prior-record gate", out_dir, disclosure.reason,
         )
+    busy_before = journal_mac.busy_lock_refusals(this_thread=True)
     for row in rows:
         if not isinstance(row, dict):
             dropped += 1
@@ -778,6 +779,12 @@ def _load_verified_audit_log_disclosed(out_dir: Path, *, original_record_out=Non
             "consumers still see them; affected functions/sites "
             "re-review)", dropped,
         )
+        unchecked = journal_mac.busy_lock_refusals(this_thread=True) - busy_before
+        if unchecked:
+            logger.warning(
+                "audit log: %d of these rows could not be checked, because another "
+                "process kept the signing key in use; that does not mean they are false",
+                min(unchecked, dropped))
     return verified, disclosure, dropped
 
 

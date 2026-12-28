@@ -195,14 +195,17 @@ def _load_or_create_key() -> bytes | None:
         material._fail(mac_key.ExistingKeyRefused("ambient purpose creator inside selected custody refused"))
     key_path = _key_path()
     data_home = key_path.parent.parent
+
+    def load():
+        if _key_path() != key_path:
+            raise mac_key.ExistingKeyRefused("purpose key path changed before writer use")
+        key = _legacy_load_or_create_key()
+        if _key_path() != key_path:
+            raise mac_key.ExistingKeyRefused("purpose key path changed during writer use")
+        return key
+
     try:
-        with journal_mac._journal_material_use(data_home, writer=True):
-            if _key_path() != key_path:
-                raise mac_key.ExistingKeyRefused("purpose key path changed before writer use")
-            key = _legacy_load_or_create_key()
-            if _key_path() != key_path:
-                raise mac_key.ExistingKeyRefused("purpose key path changed during writer use")
-            return key
+        return journal_mac._when_lock_is_free(load, data_home)
     except (OSError, JournalMaterialLockRefused, FilePermissionRefused) as error:
         warn_refused_folder(error)
         return None

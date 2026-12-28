@@ -1456,9 +1456,21 @@ def _load_or_create_key_body(*, expected_data_home: Path | None = None) -> bytes
 
 # Shorter than the 30 s deadline of a resume-journal write, which may contain it.
 _BUSY_LOCK_WAIT_SECONDS = 5.0
+# A whole wait was in vain, so the holder is stuck: hundreds of rows must not each
+# wait that long, only 1 s. The next row that gets the lock ends this.
+_BUSY_LOCK_STUCK = False
+# Operations that ended without the key for that reason, by thread.
+_BUSY_LOCK_GIVEN_UP: dict[int, int] = {}
 
 
-def _when_lock_is_free(work):
+def busy_lock_refusals(*, this_thread: bool = False) -> int:
+    """How often a busy key was given up: those rows are unsigned or unchecked, not false."""
+    if this_thread:
+        return _BUSY_LOCK_GIVEN_UP.get(_existing_threading.get_ident(), 0)
+    return sum(list(_BUSY_LOCK_GIVEN_UP.values()))
+
+
+def _when_lock_is_free(work, data_home=None):
     """Run *work* with the ambient key material, after another process that uses it.
 
     One acquisition gives up after a quarter of a second. On a busy machine or
@@ -1466,15 +1478,20 @@ def _when_lock_is_free(work):
     called a genuine row unverified. Each attempt is a new acquisition with all
     its checks. Every other refusal ends the wait at once.
     """
+    global _BUSY_LOCK_STUCK
     from core.security._journal_material_lock import JournalMaterialLockBusy
     from time import monotonic, sleep
-    deadline = monotonic() + _BUSY_LOCK_WAIT_SECONDS
+    deadline = monotonic() + (1.0 if _BUSY_LOCK_STUCK else _BUSY_LOCK_WAIT_SECONDS)
     while True:
         try:
-            with _journal_material_use(_material_data_home(None), writer=True):
+            with _journal_material_use(
+                    _material_data_home(None) if data_home is None else data_home, writer=True):
+                _BUSY_LOCK_STUCK = False
                 return work()
         except JournalMaterialLockBusy:
             if monotonic() >= deadline:
+                _BUSY_LOCK_STUCK = True
+                _BUSY_LOCK_GIVEN_UP[_existing_threading.get_ident()] = busy_lock_refusals(this_thread=True) + 1
                 raise
         sleep(0.02)
 

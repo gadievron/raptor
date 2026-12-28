@@ -35,6 +35,8 @@ CALLEE_FOLLOW_UP_INTERRUPTED = (
     "Some callers of suspicious functions were not reviewed again: "
     "a re-review of the caller or the callee did not complete")
 AUDIT_HISTORY_INCOMPLETE = "audit history of the last steps (could not be written)"
+SIGNING_KEY_KEPT_BUSY = (
+    "some audit records (not signed or not checked, because another process kept the signing key in use)")
 #: Shown in the report; the earlier verdict of each function still counts.
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
 DEEPEN_UNSUPPORTED = (
@@ -49,7 +51,7 @@ CONTINUATION_UNSUPPORTED = (
 #: The report shows only these fixed texts; any other limitation stays in the log.
 REVIEW_DEFERRAL_LIMITATIONS = (
     *_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED, CALLEE_FOLLOW_UP_OMITTED,
-    CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, DEEPEN_INCOMPLETE,
+    CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, SIGNING_KEY_KEPT_BUSY, DEEPEN_INCOMPLETE,
     DEEPEN_UNSUPPORTED, SYNTHESIS_DEFERRED,
     PROMOTION_UNAVAILABLE, REFERENCE_PACKET_UNAVAILABLE, CONTINUATION_UNSUPPORTED)
 

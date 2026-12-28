@@ -168,16 +168,19 @@ def _load_or_create_key() -> bytes | None:
             "ambient witness creator inside selected custody refused"))
     path = _key_path()
     data_home = path.parent.parent
+
+    def load():
+        if _key_path() != path:
+            raise mac_key.ExistingKeyRefused(
+                "witness key path changed before writer use")
+        key = _load_key_at_original_path(path)
+        if _key_path() != path:
+            raise mac_key.ExistingKeyRefused(
+                "witness key path changed during writer use")
+        return key
+
     try:
-        with journal_mac._journal_material_use(data_home, writer=True):
-            if _key_path() != path:
-                raise mac_key.ExistingKeyRefused(
-                    "witness key path changed before writer use")
-            key = _load_key_at_original_path(path)
-            if _key_path() != path:
-                raise mac_key.ExistingKeyRefused(
-                    "witness key path changed during writer use")
-            return key
+        return journal_mac._when_lock_is_free(load, data_home)
     except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
         return None
 

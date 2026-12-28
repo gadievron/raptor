@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from core.coverage.journal import is_mechanical_echo as _is_mechanical_echo
+from core.coverage.journal_mac import busy_lock_refusals
 from core.coverage.record import READS_MANIFEST, read_manifest_lines
 from core.json import load_json, save_json
 from core.security.prompt_output_sanitise import sanitise_string
 from core.source.streams import preserving_stream_error
 
-from .review_availability import REVIEW_DEFERRAL_LIMITATIONS
+from .review_availability import REVIEW_DEFERRAL_LIMITATIONS, SIGNING_KEY_KEPT_BUSY
 from core.schema_constants import BENIGN_STATUSES
 
 # Byte budgets for the report's artifact reads: 1 MiB for run
@@ -253,6 +254,8 @@ def generate_report(
         ]))
         completeness["partial"] = True
     retained_limitations = _retained_processing_limitations(out_dir)
+    if busy_lock_refusals():
+        retained_limitations = [*retained_limitations, SIGNING_KEY_KEPT_BUSY]
     if retained_limitations:
         completeness["missing"] = list(dict.fromkeys([
             *completeness.get("missing", []), *retained_limitations,
