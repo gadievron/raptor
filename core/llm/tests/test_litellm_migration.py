@@ -336,6 +336,17 @@ def test_an_endpoint_that_raptor_would_ignore_leaves_the_entry_out(provider):
     assert _KEY not in str(caught.value)
 
 
+@pytest.mark.parametrize("provider, api_base", [
+    ("anthropic", "https://api.anthropic.com"),
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta"),
+    ("bedrock", "https://bedrock-runtime.eu-west-1.amazonaws.com"),
+])
+def test_the_providers_own_address_is_no_other_endpoint(provider, api_base):
+    models, notes = _convert({"model": f"{provider}/m", "api_key": _KEY, "api_base": api_base})
+    assert models == [{"provider": provider, "model": "m", "api_key": _KEY}]
+    assert ["region" in note for note in notes] == [True] * (provider == "bedrock")
+
+
 def test_an_included_file_can_set_an_endpoint():
     with pytest.raises(migration.OldConfigUnusable, match="Entry 1"):
         migration.convert(f"include: [other.yaml]\n{_YAML}".encode())
@@ -383,6 +394,15 @@ def test_mode_of_the_old_file_comes_with_a_hint(home):
     with pytest.raises(migration.MigrationRefused) as caught:
         migration.migrate()
     assert f"Run: chmod 600 {_old(home)}" in str(caught.value)
+
+
+@pytest.mark.parametrize("mode, warned", [(0o644, True), (0o640, True), (0o600, False)])
+def test_old_file_that_others_can_read_gives_a_warning(home, mode, warned):
+    _old(home).chmod(mode)
+    path, count, notes = migration.migrate()
+    assert path.exists() and count == 1 and len(notes) == warned
+    assert all(f"Run: chmod 600 {_old(home)}" in note for note in notes)
+    assert stat.S_IMODE(_old(home).stat().st_mode) == mode  # Only the owner changes it.
 
 
 def test_file_of_another_user_is_refused(home, monkeypatch):

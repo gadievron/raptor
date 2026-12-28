@@ -17,6 +17,8 @@ import shlex
 import stat
 from pathlib import Path
 
+from core.llm.entry_endpoint import has_custom_endpoint
+
 COMMAND = "raptor migrate-config"
 
 # LiteLLM knows many more providers. Only those the models.json loader
@@ -198,7 +200,8 @@ def _open_directory(path: Path, *, create: int = 0) -> int:
         raise
 
 
-def _read_old_config(path: Path) -> bytes:
+def _read_old_config(path: Path) -> tuple[bytes, list[str]]:
+    """Return the content, and a note if other users can read the file."""
     directory = _open_directory(path.parent)
     try:
         descriptor = os.open(
@@ -218,7 +221,10 @@ def _read_old_config(path: Path) -> bytes:
         data = stream.read(_MAX_OLD_CONFIG_BYTES + 1)
     if len(data) > _MAX_OLD_CONFIG_BYTES:
         raise MigrationRefused(f"{_shown(path)} is too large.")
-    return data
+    notes = [] if not info.st_mode & 0o044 else [
+        "Other users of this computer may be able to read the old config and its keys.\n"
+        f"    Run: chmod 600 {shlex.quote(_shown(path))}"]
+    return data, notes
 
 
 def _sets_endpoint(section: object) -> bool:
@@ -307,6 +313,12 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
                 f"Entry {number} was left out: another part of the old config, or a "
                 "file it includes, can set an endpoint for it. Add it by hand.")
             continue
+        if base and provider not in _CUSTOM_ENDPOINT_PROVIDERS and (
+                not has_custom_endpoint(provider, base)):
+            base = None  # The provider's own address, which RAPTOR uses anyway.
+            if provider == "bedrock":
+                notes.append(f"Entry {number}: its AWS region was not copied. "
+                             'Add "region" to the entry in models.json.')
         if base and provider not in _CUSTOM_ENDPOINT_PROVIDERS:
             notes.append(
                 f"Entry {number} was left out: RAPTOR cannot use another endpoint for "
@@ -446,7 +458,7 @@ def migrate() -> tuple[Path, int, list[str]]:
             raise MigrationRefused(
                 f"{_shown(lexical)} does not lead to the file RAPTOR reads.")
         try:
-            data = _read_old_config(old)
+            data, warnings = _read_old_config(old)
         except FileNotFoundError:
             raise MigrationRefused(f"There is no old LiteLLM config at {_shown(old)}.") from None
         models, notes = convert(data)
@@ -464,7 +476,7 @@ def migrate() -> tuple[Path, int, list[str]]:
         raise MigrationRefused(_os_reason("The migration", error)) from None
     finally:
         os.close(directory)
-    return new, len(models), notes
+    return new, len(models), [*warnings, *notes]
 
 
 def _os_reason(subject: str, error: Exception) -> str:
