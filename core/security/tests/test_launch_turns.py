@@ -36,7 +36,7 @@ def timed(work):
 
 def nothing_is_left_behind():
     custody_is_clean()
-    assert turns._ALONE_WAITING == 0 and not mac._NORMAL_LIVE_LAUNCHES
+    assert not turns._ALONE_WAITING and not mac._NORMAL_LIVE_LAUNCHES
     assert finish([in_thread(lambda: mac._NORMAL_DENIAL_LOCK.acquire(blocking=False)
                              and (mac._NORMAL_DENIAL_LOCK.release() or True))]) == [True]
 '''

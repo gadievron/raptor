@@ -43,6 +43,8 @@ def test_phase_changed_after_real_mutex_acquire_refuses_and_releases(monkeypatch
     acquired, released = [], []
 
     class RealThenPhaseLock:
+        _recursion_count = actual._recursion_count
+
         def acquire(self):
             actual.acquire()
             acquired.append(True)

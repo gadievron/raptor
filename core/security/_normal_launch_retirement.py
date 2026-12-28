@@ -371,6 +371,35 @@ class _DispatchEntry:
         _finish(None, faults, self.dispatch.terminal_type)
 
 
+def _abandon_own_dispatches(*, interrupted):
+    """Retire what an interrupt left of this thread's launch; its outcome is unknown.
+
+    The launch lock is held and the thread's outermost launch has returned.
+    After an ordinary launch there is nothing here and nothing changes.
+    """
+    global _UNKNOWN_HISTORY, _LATEST_RETIRED
+    left = [item for item in _DISPATCHES if item.identity[1] == threading.get_ident()]
+    if not left and not interrupted:
+        return
+    _UNKNOWN_HISTORY = True
+    _PROOFS.clear()
+    _LATEST_RETIRED = None
+    for owner in left:
+        owner.uncertain = True
+        owner.alive = False
+        for record in owner.records:
+            if record.alive:
+                record.alive = False
+                try:
+                    record._close_once()
+                except (NativeRetirementRefused, OSError):
+                    pass  # No longer ours to close; the outcome is unknown already.
+                _NATIVES.discard(record)
+        _DISPATCHES.discard(owner)
+        if _CURRENT.get() is owner:
+            _CURRENT.set(None)
+
+
 def _begin_original_dispatch(epoch, credentials, terminal_type):
     global _GENERATION, _LATEST_RETIRED, _HISTORY_ANCHORED
     _identity()

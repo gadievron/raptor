@@ -46,8 +46,14 @@ _FORK_DEPTH = 0
 _FORK_LOCKED = False
 _FORK_UNSAFE = False
 _FORK_THREAD = None
-# Per thread: whether its current fork holds the launch lock.
-_FORK_TURN = threading.local()
+
+
+class _ForkTurn(threading.local):
+    """Per thread: how many of its current forks hold the launch lock."""
+    depth = 0
+
+
+_FORK_TURN = _ForkTurn()
 # A fork that cannot get that lock in time goes ahead, but its child stops.
 _FORK_TURN_LIMIT_S = 30.0
 # Complete/capture the stdlib task dependency BEFORE any descriptor opens.
@@ -138,16 +144,22 @@ def _before_fork():
     # Launches overlap, so another thread may be reading a key right now under
     # the launch lock. Its descriptors and bytes must not be copied here. The
     # lock order is always launch lock first, then this ledger's lock.
-    turn = False
+    lock, depth, thread = _mac_key._NORMAL_DENIAL_LOCK, _FORK_TURN.depth, threading.get_ident()
+    held, installed = lock._recursion_count(), _INSTALL_LOCK._recursion_count()
     try:
-        turn = _mac_key._NORMAL_DENIAL_LOCK.acquire(timeout=_FORK_TURN_LIMIT_S)
+        turn = lock.acquire(timeout=_FORK_TURN_LIMIT_S)
         _INSTALL_LOCK.acquire()
-    except BaseException:
         if turn:
-            _mac_key._NORMAL_DENIAL_LOCK.release()
+            _FORK_TURN.depth = depth + 1
+    except BaseException:
+        # An interrupt may arrive after a lock was taken and before that was noted.
+        _FORK_TURN.depth = depth
+        while _INSTALL_LOCK._recursion_count() > installed:
+            _INSTALL_LOCK.release()
+        while lock._recursion_count() > held:
+            lock.release()
         _UNCERTAIN = True
         return
-    _FORK_TURN.depth = getattr(_FORK_TURN, "depth", 0) + bool(turn)
     _FORK_UNSAFE = True
     # Concurrent fork callers serialize here. Only the same thread can
     # reenter the RLock while an earlier fork callback is still armed.
@@ -157,7 +169,7 @@ def _before_fork():
         _UNCERTAIN = True
         _FORK_UNSAFE = True
         return
-    _FORK_THREAD = threading.get_ident()
+    _FORK_THREAD = thread  # No call from here on: an interrupt could stop at one.
     _FORK_UNSAFE = bool(not turn or _MUTATION_DEPTH or not _HOOK_READY or _UNCERTAIN)
 
 
@@ -176,7 +188,7 @@ def _after_parent():
     try:
         _finish_parent_fork()
     finally:
-        if getattr(_FORK_TURN, "depth", 0):
+        if _FORK_TURN.depth:
             _FORK_TURN.depth -= 1
             _mac_key._NORMAL_DENIAL_LOCK.release()
 

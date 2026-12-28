@@ -36,7 +36,9 @@ class _Policy:
 
 
 _POLICY: ContextVar[_Policy] = ContextVar("sandbox_launch_turn_policy", default=_Policy())
-_ALONE_WAITING = 0  # Changed only by a thread holding the launch lock.
+#: One token for each thread that waits to run alone. A set, so that taking a
+#: token back is safe wherever an interrupt arrived.
+_ALONE_WAITING: set[object] = set()
 
 
 @contextmanager
@@ -113,9 +115,14 @@ def launch_turn(lock) -> Iterator[None]:
         require_not_cancelled()
         yield
     finally:
-        # Also covers an interrupt between acquiring the lock and noticing it.
-        if lock._is_owned():
-            lock.release()
+        # Also covers an interrupt before the lock was noticed, or right here.
+        # Inline on purpose: a helper would add another point to interrupt.
+        try:
+            while lock._is_owned():
+                lock.release()
+        finally:
+            while lock._is_owned():
+                lock.release()
 
 
 @contextmanager
@@ -125,16 +132,14 @@ def alone(lock, live) -> Iterator[None]:
     *live* returns the live launch records. The caller must not hold the lock
     or have a launch of its own: it would wait for itself.
     """
-    global _ALONE_WAITING
     if lock._is_owned():
         raise RuntimeError("the launch lock is already held")
     wait = _Wait()
-    counted = False
+    token = object()
     try:
         require_not_cancelled()
         wait.lock(lock)
-        _ALONE_WAITING += 1
-        counted = True
+        _ALONE_WAITING.add(token)
         while running := tuple(live()):
             lock.release()
             time.sleep(_POLL_S)
@@ -145,16 +150,18 @@ def alone(lock, live) -> Iterator[None]:
                 wait.check(f"{name} is running in this process and stays up",
                            limit=_LONG_RUNNING_GRACE_S)
             wait.lock(lock)
-        _ALONE_WAITING -= 1
-        counted = False
+        _ALONE_WAITING.discard(token)
         require_not_cancelled()
         yield
     finally:
-        if counted:
-            with lock:
-                _ALONE_WAITING -= 1
-        if lock._is_owned():
-            lock.release()
+        try:
+            _ALONE_WAITING.discard(token)
+            while lock._is_owned():
+                lock.release()
+        finally:
+            _ALONE_WAITING.discard(token)
+            while lock._is_owned():
+                lock.release()
 
 
 @contextmanager

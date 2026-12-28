@@ -1975,6 +1975,31 @@ def _end_normal_launch(epoch):
         raise fault
 
 
+def _settle_interrupted_launch(depth, outer, borrowed):
+    """Undo what an interrupt between two bookkeeping steps left behind.
+
+    *depth*, *outer* and *borrowed* are this thread's lock depth, live record
+    and native dispatch at its start. What happened to such a launch is unknown, so no new key loads
+    afterwards. After an ordinary launch this changes nothing.
+    """
+    global _NORMAL_DENIAL_ACTIVE
+    try:
+        if outer is None or borrowed is None:  # Else both belong to an outer call.
+            from core.security import _normal_launch_retirement as retirement
+            with _NORMAL_DENIAL_LOCK:
+                epoch = _own_normal_launch() if outer is None else None
+                retirement._abandon_own_dispatches(interrupted=epoch is not None)
+                if epoch is not None:
+                    _end_normal_launch(epoch)
+                stale = _NORMAL_DENIAL_ACTIVE
+                if (type(stale) is _NormalKeyLaunchEpoch and not stale.active
+                        and stale.thread == _retained_threading.get_ident()):
+                    _NORMAL_DENIAL_ACTIVE = next(iter(_NORMAL_LIVE_LAUNCHES.values()), None)
+    finally:
+        while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
+            _NORMAL_DENIAL_LOCK.release()
+
+
 @_contextmanager
 def _normal_key_launch_epoch_context():
     if sys.platform != "linux":
@@ -1989,11 +2014,16 @@ def _normal_key_launch_epoch_context():
     with turn:
         if _NORMAL_DENIAL_ACTIVE is not None:
             raise ExistingKeyRefused("normal key launch epoch is unavailable")
-        epoch = _admit_normal_launch(credentials)
+        from core.security import _normal_launch_retirement as retirement
+        depth, borrowed = _NORMAL_DENIAL_LOCK._recursion_count(), retirement._CURRENT.get()
         try:
-            yield epoch
+            epoch = _admit_normal_launch(credentials)
+            try:
+                yield epoch
+            finally:
+                _end_normal_launch(epoch)
         finally:
-            _end_normal_launch(epoch)
+            _settle_interrupted_launch(depth, None, borrowed)
 
 
 def _launch_would_register_config():
@@ -2164,7 +2194,13 @@ def _guard_key_launch(execute):
             except (ExistingKeyRefused, OSError) as error:
                 raise SandboxSetupError("original key launch protection is unavailable") from error
             return execute(*args, **kwargs)  # Ordinary unselected platform compatibility.
-        return launch(*args, **kwargs)
+        from core.security import _normal_launch_retirement as retirement
+        depth, outer = _NORMAL_DENIAL_LOCK._recursion_count(), _own_normal_launch()
+        borrowed = retirement._CURRENT.get()
+        try:
+            return launch(*args, **kwargs)
+        finally:
+            _settle_interrupted_launch(depth, outer, borrowed)
 
     def launch(*args, **kwargs):
         """Admit under the lock, run without it, complete under it."""
@@ -2332,6 +2368,7 @@ class _original_normal_custody:
         self.borrowed = None
         self.metadata_epoch = None
         self.locked = False
+        self.depth = 0  # This thread's hold on the mutex before entering.
         self.closed = False
         self.inert = sys.platform != "linux"
 
@@ -2370,6 +2407,7 @@ class _original_normal_custody:
         from core.security._journal_child_descriptors import active_scope
         if active_scope() is not None:
             raise ParentDataExclusionRefused("NORMAL custody must precede original descriptor/artifact scope")
+        self.depth = _NORMAL_DENIAL_LOCK._recursion_count()
         try:
             _NORMAL_DENIAL_LOCK.acquire()
             self.locked = True
@@ -2384,12 +2422,15 @@ class _original_normal_custody:
             return self
         except BaseException as primary:
             faults = []
-            if self.locked:
-                self.locked = False
-                try:
+            self.locked = False
+            try:
+                # Also after an interrupt before the lock was noticed, or here.
+                while _NORMAL_DENIAL_LOCK._recursion_count() > self.depth:
                     _NORMAL_DENIAL_LOCK.release()
-                except BaseException as error:
-                    faults.append(error)
+            except BaseException as error:
+                faults.append(error)
+                while _NORMAL_DENIAL_LOCK._recursion_count() > self.depth:
+                    _NORMAL_DENIAL_LOCK.release()
             _finish_parent_context(primary, faults, self.budget_type)
             raise
 
@@ -2400,18 +2441,22 @@ class _original_normal_custody:
             return False
         self.closed = True
         faults = []
-        token, self.token = self.token, None
-        if token is not None:
-            try:
-                _NORMAL_MATERIAL_CUSTODY.reset(token)
-            except BaseException as error:
-                faults.append(error)
-        if self.locked:
-            self.locked = False
-            try:
+        try:
+            token, self.token = self.token, None
+            if token is not None:
+                try:
+                    _NORMAL_MATERIAL_CUSTODY.reset(token)
+                except BaseException as error:
+                    faults.append(error)
+            if self.locked:
+                self.locked = False
+                try:
+                    _NORMAL_DENIAL_LOCK.release()
+                except BaseException as error:
+                    faults.append(error)
+        finally:  # An interrupt between the steps above must not keep the lock.
+            while _NORMAL_DENIAL_LOCK._recursion_count() > self.depth:
                 _NORMAL_DENIAL_LOCK.release()
-            except BaseException as error:
-                faults.append(error)
         return _finish_parent_context(value, faults, self.budget_type)
 
 
@@ -2442,17 +2487,23 @@ def _original_late_key_custody():
     """
     _normal_denial_process()  # Never touch an inherited mutex first.
     _refuse_beside_tracked_launch()
-    while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
-        _refuse_beside_tracked_launch()
+    depth = _NORMAL_DENIAL_LOCK._recursion_count()
     try:
+        while not _NORMAL_DENIAL_LOCK.acquire(timeout=0.02):
+            _refuse_beside_tracked_launch()
         _refuse_beside_tracked_launch()
         if _NORMAL_DENIAL_SEALED:
             with _original_normal_custody():
                 yield
         else:
             yield
-    finally:
-        _NORMAL_DENIAL_LOCK.release()
+    finally:  # Also covers an interrupt before the lock was noticed, or here.
+        try:
+            while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
+                _NORMAL_DENIAL_LOCK.release()
+        finally:
+            while _NORMAL_DENIAL_LOCK._recursion_count() > depth:
+                _NORMAL_DENIAL_LOCK.release()
 
 
 class _original_parent_data_exclusion:
