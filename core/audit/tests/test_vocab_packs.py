@@ -45,6 +45,17 @@ class TestKernelPack:
         b = load_pack("linux_kernel")
         assert a is b
 
+    def test_cache_keys_use_stored_pack_names(self) -> None:
+        class PackName(str):
+            def __hash__(self) -> int:
+                raise AssertionError("cache used the caller's hash")
+
+        name = PackName("linux_kernel")
+        pack = load_pack(name)
+        assert pack is not None
+        assert load_pack("linux_kernel") is pack
+        assert load_pack(name) is pack
+
 
 class TestMalformedPacks:
     """The documented contract is None + a logged warning on ANY

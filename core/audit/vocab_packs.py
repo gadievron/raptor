@@ -48,6 +48,8 @@ def load_pack(name: str) -> DomainVocabulary | None:
     Failed loads are NOT cached, so a transient read failure does not
     disable the pack for the rest of the process.
     """
+    if isinstance(name, str):
+        name = str.__str__(name)
     if name in _pack_cache:
         return _pack_cache[name]
     vocab = _load_pack_uncached(name)
@@ -63,7 +65,8 @@ class _MalformedPack(ValueError):
 def _load_pack_uncached(name: str) -> DomainVocabulary | None:
     from .condition_smt import DomainVocabulary
 
-    path = _PACK_DIR / f"{name}.json"
+    pack_name = str.__str__(name) if isinstance(name, str) else name
+    path = _PACK_DIR / f"{pack_name}.json"
     raw = load_json(path, max_bytes=8 * 1024 * 1024)
     if raw is None:
         logger.warning("vocab pack %s unavailable", path)
