@@ -464,6 +464,9 @@ class AFLRunner:
     # Class-level defaults so partially-constructed runners (the
     # established __init__-bypass test pattern) behave like mode=auto.
     binary_only_mode: str = "auto"
+    # Crash entries of the last collection that were no plain file, safe to
+    # print, for the report. The copy step adds what it leaves out itself.
+    crash_inputs_left_out: tuple[str, ...] = ()
     _binary_only_support_dir: str | None = None
 
     # Default per-exec memory cap (MB) for the fuzzed target, matching
@@ -1613,11 +1616,16 @@ class AFLRunner:
         defense keyed on symlink-ness then passes on the copy.
         """
         crash_files: list[Path] = []
+        self.crash_inputs_left_out = ()
         for sub in sorted(self.output_dir.iterdir()):
             if sub.is_symlink() or not sub.is_dir():
+                if sub.is_symlink():
+                    self._leave_out(sub)
                 continue
             crashes_dir = sub / "crashes"
             if crashes_dir.is_symlink() or not crashes_dir.is_dir():
+                if crashes_dir.is_symlink():
+                    self._leave_out(crashes_dir)
                 continue
             for f in sorted(crashes_dir.iterdir()):
                 if not f.name.startswith("id:"):
@@ -1627,9 +1635,21 @@ class AFLRunner:
                         "crash merge: refusing non-regular crash entry %s",
                         sanitise_for_terminal(str(f)),
                     )
+                    self._leave_out(f)
                     continue
                 crash_files.append(f)
         return sorted(crash_files)
+
+    def _leave_out(self, path: Path) -> None:
+        self.crash_inputs_left_out += (
+            sanitise_for_terminal(str(path.relative_to(self.output_dir))),)
+
+    def _only_main_crashes(self, main_crashes: Path) -> Path:
+        """The copy step reads this folder itself, so it reports its entries."""
+        self.crash_inputs_left_out = tuple(
+            name for name in self.crash_inputs_left_out
+            if name != "main" and not name.startswith("main/"))
+        return main_crashes
 
     def _merge_crash_files(self, crash_files: list[Path]) -> Path | None:
         """Return one directory containing every collected crash file.
@@ -1651,11 +1671,12 @@ class AFLRunner:
         if not crash_files:
             return main_crashes if main_crashes.is_dir() else None
         if all(f.parent.parent.name == "main" for f in crash_files):
-            return main_crashes
+            return self._only_main_crashes(main_crashes)
 
         merged = self.output_dir / "merged_crashes"
-        # The target can have planted a link here; mkdir would follow it.
-        if merged.is_symlink():
+        # The target can write here. mkdir would follow a link, and would
+        # fail on any other file, which must not end the run.
+        if merged.is_symlink() or (merged.exists() and not merged.is_dir()):
             merged.unlink()
         merged.mkdir(parents=True, exist_ok=True)
         for f in crash_files:
@@ -1690,6 +1711,7 @@ class AFLRunner:
                     "crash merge: refusing non-regular crash source %s",
                     sanitise_for_terminal(str(f)),
                 )
+                self._leave_out(f)
                 continue
             # Destination-side plant landing inside the lstat→create
             # window makes open_exclusive_artifact raise

@@ -1222,12 +1222,13 @@ def _prepare_fuzz_crashes_for_validate(
     crash_analysis_dir.mkdir(parents=True, exist_ok=True)
 
     from packages.fuzzing.crash_inputs import private_crash_inputs
-    crashes_dir = fuzzing_result.get("crashes_dir")
-    crash_files, left_out = [], []
     # "" and "." mean "no crashes" to the collector.
-    if str(crashes_dir or "") not in ("", ".") and Path(crashes_dir).is_dir():
+    crashes_dir = Path(fuzzing_result.get("crashes_dir") or ".")
+    crash_files = []
+    left_out = list(fuzzing_result.get("crash_inputs_left_out") or [])
+    if crashes_dir != Path(".") and crashes_dir.is_dir():
         crash_files = _collect_crash_files(
-            private_crash_inputs(Path(crashes_dir), fuzz_out, left_out))
+            private_crash_inputs(crashes_dir, fuzz_out, left_out))
     if limit > 0:
         crash_files = crash_files[:limit]
 

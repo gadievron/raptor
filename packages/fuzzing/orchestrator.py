@@ -1301,6 +1301,7 @@ class FuzzingOrchestrator:
             # consumers (_resolve_crashes_dir, raptor_agentic) treat
             # falsy as "no crashes dir".
             "crashes_dir": str(crashes_dir) if crashes_dir else None,
+            "crash_inputs_left_out": list(getattr(runner, "crash_inputs_left_out", ())),
             "stats": runner.get_stats(),
             "input_mode": getattr(runner, "input_mode", "file"),
             "telemetry": str(out_dir / "fuzz-summary.json"),

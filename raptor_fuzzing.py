@@ -227,6 +227,7 @@ def _emit_validate_handoff(
     crashes_dir: Path | str | None,
     out_dir: Path,
     limit: int,
+    left_out: list[str] | None = None,
 ) -> Path | None:
     """Emit ``crashes_for_validation.json`` for the /fuzz → /validate handoff.
 
@@ -244,7 +245,8 @@ def _emit_validate_handoff(
         from raptor_agentic import _prepare_fuzz_crashes_for_validate
         artifacts = _prepare_fuzz_crashes_for_validate(
             binary_path=Path(binary_path),
-            fuzzing_result={"crashes_dir": str(crashes_dir)},
+            fuzzing_result={"crashes_dir": str(crashes_dir),
+                            **({"crash_inputs_left_out": left_out} if left_out else {})},
             fuzz_out=Path(out_dir),
             limit=limit,
         )
@@ -1113,8 +1115,12 @@ Examples:
         print(f"  - Duration: {args.duration}s")
         print(f"  - Unique crashes: {num_crashes}")
         print(f"  - Crashes dir: {crashes_dir or '(none)'}")
+        inputs_left_out = list(getattr(afl_runner, "crash_inputs_left_out", ()))
 
         if num_crashes == 0:
+            if inputs_left_out:
+                print(f"\nLeft out {len(inputs_left_out)} crash input(s) (no plain file), "
+                      f"first: {inputs_left_out[0]}")
             print("\nNo crashes found. Try:")
             print("    - Increasing duration (--duration)")
             print("    - Better seed corpus (--corpus)")
@@ -1133,6 +1139,7 @@ Examples:
                 "binary": str(binary_path),
                 "duration": args.duration,
                 "total_crashes": 0,
+                "crash_inputs_left_out": inputs_left_out,
                 "analysed": 0,
                 "exploitable": 0,
                 "exploits_generated": 0,
@@ -1222,7 +1229,6 @@ Examples:
         # target can write the campaign folder. The names stay the same.
         from packages.fuzzing.crash_inputs import private_crash_inputs
         campaign_crashes_dir = Path(crashes_dir)
-        inputs_left_out: list[str] = []
         crashes_dir = private_crash_inputs(campaign_crashes_dir, out_dir, inputs_left_out)
         collector = CrashCollector(crashes_dir)
         # With --rank-crashes, collect the 3x-cap pool the campaign
@@ -1699,7 +1705,7 @@ Examples:
     # a later /validate on this target imports the crash triage instead
     # of dropping it on the floor.
     handoff_path = _emit_validate_handoff(
-        binary_path, crashes_dir, out_dir, args.max_crashes)
+        binary_path, crashes_dir, out_dir, args.max_crashes, inputs_left_out)
     if handoff_path:
         print(f"   Validate handoff: {handoff_path}")
 

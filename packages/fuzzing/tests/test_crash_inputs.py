@@ -94,10 +94,10 @@ def test_the_handoff_names_what_was_left_out(crashes, tmp_path, monkeypatch):
     (crashes / "id:000001,sig:11").symlink_to(tmp_path / "other")
     monkeypatch.setattr(packages.binary_analysis, "CrashAnalyser", lambda _binary: None)
     made = raptor_agentic._prepare_fuzz_crashes_for_validate(
-        binary_path=tmp_path / "t", fuzzing_result={"crashes_dir": str(crashes)},
-        fuzz_out=tmp_path / "run", limit=0)
+        binary_path=tmp_path / "t", fuzz_out=tmp_path / "run", limit=0,
+        fuzzing_result={"crashes_dir": str(crashes), "crash_inputs_left_out": ["earlier"]})
     triage = json.loads(made["triage"].read_text())
-    assert triage["crash_inputs_left_out"] == ["id:000001,sig:11"]
+    assert triage["crash_inputs_left_out"] == ["earlier", "id:000001,sig:11"]
 
 
 @pytest.fixture
@@ -119,6 +119,45 @@ def test_merged_crashes_are_never_written_through_a_link(campaign, tmp_path):
     merged = campaign._merge_crash_files([source])
     assert _content(merged) == {"id:000000,sig:11,instance:secondary01": b"one"}
     assert [path.name for path in (tmp_path / "host").iterdir()] == ["file"]
+
+
+@pytest.mark.parametrize("planted", ["file", "fifo"])
+def test_another_file_named_merged_crashes_does_not_end_the_run(campaign, planted):
+    source = campaign.output_dir / "secondary01" / "crashes" / "id:000000,sig:11"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"one")
+    name = campaign.output_dir / "merged_crashes"
+    name.write_bytes(b"") if planted == "file" else os.mkfifo(name)
+    assert _content(campaign._merge_crash_files([source])) == {
+        "id:000000,sig:11,instance:secondary01": b"one"}
+
+
+def test_entries_dropped_before_the_copy_are_named(campaign, tmp_path):
+    for name in ("main", "secondary01", "secondary03"):
+        (campaign.output_dir / name / "crashes").mkdir(parents=True)
+        (campaign.output_dir / name / "crashes" / "id:000001").symlink_to(tmp_path / "host" / "file")
+    (campaign.output_dir / "secondary02").mkdir()
+    (campaign.output_dir / "secondary02" / "crashes").symlink_to(tmp_path / "host")
+    (campaign.output_dir / "secondary04").symlink_to(tmp_path / "host")
+    others = ("secondary01/crashes/id:000001", "secondary02/crashes",
+              "secondary03/crashes/id:000001", "secondary04")
+    for _ in range(2):  # Every collection starts from nothing.
+        assert campaign._collect_all_crash_files() == []
+    assert campaign.crash_inputs_left_out == ("main/crashes/id:000001", *others)
+
+    # Only main crashed: its folder is copied directly, which names its entries.
+    (campaign.output_dir / "main" / "crashes" / "id:000000").write_bytes(b"one")
+    campaign._merge_crash_files(campaign._collect_all_crash_files())
+    assert campaign.crash_inputs_left_out == others
+
+    late = campaign.output_dir / "secondary01" / "crashes" / "id:000000"
+    late.write_bytes(b"two")
+    files = campaign._collect_all_crash_files()
+    late.unlink()
+    late.symlink_to(tmp_path / "host" / "file")
+    campaign._merge_crash_files(files)
+    assert campaign.crash_inputs_left_out == (
+        "main/crashes/id:000001", *others, "secondary01/crashes/id:000000")
 
 
 @pytest.mark.parametrize("planted", ["link", "fifo"])
@@ -324,3 +363,47 @@ def test_the_fuzz_command_analyses_the_copy(crashes, tmp_path):
                      tmp_path / "campaign" / "t", "--corpus", tmp_path / "campaign", "--out",
                      tmp_path / "run", "--project", "-", "--legacy")
     assert opened == [str(tmp_path / "run" / "crash_inputs" / "id:000000,sig:11"), "one"]
+
+
+_WHOLE_COMMAND = """
+import runpy, sys
+from pathlib import Path
+import packages.binary_analysis, packages.fuzzing
+from packages.binary_analysis.crash_analyser import CrashContext
+crashes, found = Path(sys.argv[1]), int(sys.argv[2])
+
+class Campaign:
+    campaign_failed = False
+    crash_inputs_left_out = ("secondary01/crashes/id:000009",)
+    def __init__(self, *args, **kwargs): pass
+    def run_fuzzing(self, *args, **kwargs): return found, crashes
+    def get_stats(self): return {}
+
+class Analyser:
+    def __init__(self, binary): self.binary = binary
+    def classify_crash_type(self, context): return "unknown"
+    def analyse_crash(self, crash_id, input_file, signal):
+        return CrashContext(crash_id, self.binary, input_file, signal)
+
+packages.fuzzing.AFLRunner = Campaign
+packages.binary_analysis.CrashAnalyser = Analyser
+sys.argv = sys.argv[3:]
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except SystemExit as end:
+    assert not end.code, end.code
+report = Path(sys.argv[sys.argv.index("--out") + 1]) / "fuzzing_report.json"
+print(report.read_text().replace("\\n", " "))
+"""
+
+
+@pytest.mark.parametrize("found, more", [(1, ["id:000001,sig:11"]), (0, [])])
+def test_the_report_names_what_was_left_out(crashes, tmp_path, found, more):
+    (crashes / "id:000001,sig:11").symlink_to(tmp_path / "other")
+    shutil.copy("/bin/true", tmp_path / "campaign" / "t")
+    report = _python(tmp_path, _WHOLE_COMMAND, crashes, found, REPO / "raptor_fuzzing.py",
+                     "--binary", tmp_path / "campaign" / "t", "--corpus", tmp_path / "campaign",
+                     "--out", tmp_path / "run", "--project", "-", "--legacy",
+                     "--no-record-witnesses")
+    assert report["total_crashes"] == found
+    assert report["crash_inputs_left_out"] == ["secondary01/crashes/id:000009", *more]

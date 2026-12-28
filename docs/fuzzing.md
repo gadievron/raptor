@@ -675,7 +675,8 @@ out/fuzz_<binary>_<timestamp>_pid<N>_<seq>/
                                  the /validate handoff read only these: the
                                  target can write the campaign folders. Links
                                  and inputs over 64 MiB (1 GiB in all) are left
-                                 out with a warning
+                                 out with a warning and named in
+                                 fuzzing_report.json (crash_inputs_left_out)
   analysis/                   -- LLM crash-analysis output
     analysis/
       <safe_id>.json          -- Per-crash LLM analysis (<safe_id> is the
