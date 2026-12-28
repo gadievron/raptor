@@ -115,20 +115,35 @@ def test_a_saved_limit_that_is_no_number(audit, tmp_path, monkeypatch):  # noqa:
 
 
 @pytest.mark.fresh_process
-def test_an_audit_of_an_older_raptor_is_refused_before_any_change(audit, tmp_path, monkeypatch):  # noqa: F811
+def test_an_audit_that_this_version_cannot_check_has_a_way_on(audit, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     model, start, _, out = audit
     asked = _interrupted(audit)
     log = out / ".audit-log.jsonl"
     complete = log.read_text()
     assert complete.count('"audit_raptor_version"') == 1
-    log.write_text("".join(line for line in complete.splitlines(keepends=True)
-                           if '"audit_raptor_version"' not in line) + '{"cut')
-    before = {path: path.read_bytes() for path in out.iterdir()
-              if path.is_file() and path.suffix == ".jsonl"}
-    text = _ended(start, 1, "started with an older RAPTOR version", out, "--no-supervisor-bound")
-    assert "resume_current_config" not in text and f"  libexec/raptor-audit resume {out}" in text
-    assert {path: path.read_bytes() for path in before} == before and len(model.prompts) == asked
+
+    def rows():
+        return {path: path.read_bytes() for path in out.iterdir()
+                if path.is_file() and path.suffix == ".jsonl"}
+    before = rows()
+    key = tmp_path / "data" / "raptor" / "journal-mac.key"
+    original = key.read_bytes()
+    key.write_bytes(bytes(byte ^ 1 for byte in original))
+    text = _ended(start, 1, "Put the original key file back", out, "--no-supervisor-bound")
+    assert str(key) in text and "older RAPTOR" not in text and rows() == before
+    key.write_bytes(original)
+
+    older = "".join(line for line in complete.splitlines(keepends=True) if '"audit_raptor_version"' not in line)
+    log.write_text(older)
+    before = rows()
+    text = _ended(start, 1, "no signed record of the RAPTOR version", out, "--no-supervisor-bound")
+    assert "Nothing was changed" in text and f"  libexec/raptor-audit resume {out}" in text and rows() == before
+    log.write_text(older + '{"cut')  # The older version could not read past this row.
+    text = _ended(start, 1, "no signed record of the RAPTOR version", out, "--no-supervisor-bound")
+    assert "Nothing was changed" not in text and rows() == before and len(model.prompts) == asked
+    assert (out / ".audit-log.jsonl.cut-off").read_bytes() == b'{"cut\n'
+
     log.write_text(complete)  # The record of the version makes the difference.
     _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
 

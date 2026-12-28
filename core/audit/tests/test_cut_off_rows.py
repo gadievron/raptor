@@ -6,7 +6,7 @@ import pytest
 
 from core.audit import attempt_reservations
 from core.audit.record import append_audit_log
-from core.audit.resume import RAPTOR_VERSION_ACTION, bound_to_an_older_raptor, set_aside_cut_off_rows
+from core.audit.resume import RAPTOR_VERSION_ACTION, progress_not_checkable, set_aside_cut_off_rows
 from core.coverage import journal_mac
 from core.json.utils import save_json
 from core.run.report_identity import fresh_identity
@@ -86,18 +86,18 @@ def test_a_call_is_admitted_only_after_its_row_is_on_disk(tmp_path, monkeypatch)
     assert store.gap
 
 
-def test_a_journal_is_older_only_without_a_signed_version_row(tmp_path):
+def test_a_journal_needs_a_signed_version_row(tmp_path):
     save_json(tmp_path / ".raptor-run.json", {
         "command": "audit", "status": "running", "reporting_identity": fresh_identity()})
-    assert not bound_to_an_older_raptor(tmp_path)  # No progress was recorded yet.
+    assert progress_not_checkable(tmp_path) == ""  # No progress was recorded yet.
     (tmp_path / DELTA.format(1)).touch()
-    assert not bound_to_an_older_raptor(tmp_path)
+    assert progress_not_checkable(tmp_path) == ""
     (tmp_path / DELTA.format(1)).write_bytes(b"{}\n")
-    assert bound_to_an_older_raptor(tmp_path)
+    assert progress_not_checkable(tmp_path) == "version"  # No log at all.
     row = {"action": RAPTOR_VERSION_ACTION, "run_binding": journal_mac.audit_log_run_binding(tmp_path)}
     (tmp_path / LOG).write_text(json.dumps(row) + "\n")
-    assert bound_to_an_older_raptor(tmp_path)  # Nobody signed it.
+    assert progress_not_checkable(tmp_path) == "key"  # No row is signed with this key.
     append_audit_log(tmp_path, {**row, "run_binding": "/somewhere/else"})
-    assert bound_to_an_older_raptor(tmp_path)
+    assert progress_not_checkable(tmp_path) == "version"
     append_audit_log(tmp_path, row)
-    assert not bound_to_an_older_raptor(tmp_path)
+    assert progress_not_checkable(tmp_path) == ""

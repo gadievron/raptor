@@ -3805,17 +3805,32 @@ def cmd_resume(args: argparse.Namespace) -> int:
         print(f"error: {err}", file=sys.stderr)
         return 1
 
-    from core.audit.resume import bound_to_an_older_raptor, set_aside_cut_off_rows
-    if bound_to_an_older_raptor(out_dir):
+    from core.audit.resume import progress_not_checkable, set_aside_cut_off_rows
+    not_checkable = progress_not_checkable(out_dir)
+    if not_checkable == "key":
+        from core.coverage import journal_mac
+        print("error: no record in the audit log of this audit can be verified with the key "
+              f"{shlex.quote(str(journal_mac._key_path()))}. The key was replaced or lost, or the "
+              "records were changed. Nothing was changed in the run folder. Put the original key "
+              "file back, then run this command again. Without it, only a new audit is possible; "
+              "it reviews the functions again.", file=sys.stderr)
+        return 1
+    if not_checkable:
         from core.coverage.journal import load_entries_checked, set_aside_command
+        # The older version refuses a cut-off last row and cannot repair it.
+        cut_off_files = set_aside_cut_off_rows(out_dir)
+        changed = ("Nothing was changed" if not cut_off_files else
+                   "Only the incomplete last row of a write that was cut off was moved to a file "
+                   f"next to it (.cut-off): {', '.join(cut_off_files)}")
         first = ""
         if load_entries_checked(out_dir, fresh=True).reason == "ordinary_commit_pending":
             first = ("It also stopped while it was recording a review. First set that review "
                      f"aside, with this version:\n  {set_aside_command(out_dir)}\n")
-        print("error: this audit was started with an older RAPTOR version. Its progress record "
-              "is bound to exactly that version, and this one cannot check it. Nothing was "
-              "changed: the finished reviews and their cost records stay in the folder.\n"
-              f"{first}To go on, run this command with the RAPTOR version that started the audit:\n"
+        print("error: this audit has no signed record of the RAPTOR version that started it. "
+              "An older RAPTOR version did not write one; otherwise the record was removed. "
+              "This version cannot check the progress of such an audit. "
+              f"{changed}. The finished reviews and their cost records stay in the folder.\n"
+              f"{first}If an older version started the audit, go on with that version:\n"
               f"  libexec/raptor-audit resume {shlex.quote(str(out_dir))}\n"
               "Or start a new audit with this version; it reviews the functions again.",
               file=sys.stderr)
