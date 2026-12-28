@@ -1385,13 +1385,13 @@
     "core/security/tests/test_launches_from_threads.py": "ea2003f0ab766cd7eb40924cb1051f5c7c1dee3b0ac1a05212aa32bb22303786",
     "core/testing/record_account.py": "3d034c8519a6c0b3aae3e156c269508cdf614d52b5a07858483cf908f7288eaf",
     "core/testing/tests/test_key_metadata_shared_fixtures.py": "cf7f6399ace117030c123cb05cb1088912fac5d0fb5741271249cbe10f3dbb8f",
-    "packages/codeql/tests/test_cache_key_after_launch.py": "9cb9e14d3f37212dc6afdf130617a6b21d638987b98b76cb66971b3fe53984a3",
+    "packages/codeql/tests/test_cache_key_after_launch.py": "4687dde5c07b97038cdf2b5f0f7fe9e344670452adf4d26552f634b7b73d149e",
     "packages/codeql/tests/test_lost_language_reporting.py": "cfed7a6f63681dee3ab3ca8ad6d37f39d1d262d6950cbbb2e2be4c8c64136286",
-    "core/audit/tests/test_journal_key_before_codeql_build.py": "ffb579332da225e6afefdfab6a4b576134da2028e8c49b1cda06b80e1f390b5a",
+    "core/audit/tests/test_journal_key_before_codeql_build.py": "9805799f1602de3582fe3340d6f6bfc313cc55c05845f1ced652338cfd1cb98b",
     "core/startup/tests/test_journal_registration_cli.py": "ccb835cb8547f41ff1bc03746594faaaf9a798e3a70c0f62d752c9a67599e8ff",
     "core/audit/tests/test_checkpoint_key_after_launch.py": "ce5605078d6c2ad14bd19c4ea6b4d0c2c5139d24beb0bf09c3945eb55ba1d66c",
     "core/audit/tests/test_sandbox_refusal_exit.py": "9888ce001ed81f35eab97291874bbfb6f5e8657411493c2e092ed2c72a8a3999",
-    "core/llm/tests/test_cache_key_after_launch.py": "d9eeac332bec81cfeeb5e25dad5fa49a47e99d7caa45f66ea39fe409102e59a6",
+    "core/llm/tests/test_cache_key_after_launch.py": "a4e2c6067302d0e946214d447d3a1b63b130ed7d287f7d964ea882e86683d0ba",
     "core/run/tests/test_resume_state_signing_after_launch.py": "02961141ab789d57d660d2e87f828af2383e60bdaf92c36954c3c34779907531",
     "core/security/tests/test_late_key_loaders.py": "9f1f3ed33ab16f71f10494d4d25b54978b217d91f2e53afaf5cdcf8a166c0a60",
     "core/security/tests/test_private_folder.py": "07455a0d6bef9381878fe102b4d5ad39936f270f9c5757a8c4451f0aafecaec9",
@@ -1403,7 +1403,7 @@
     "core/audit/tests/test_interrupted_audit_continues.py": "53acc06895682b727082cbe986634365fc5a1a4b10883274969ce2fc938aba4e",
     "core/audit/tests/test_no_review_succeeded.py": "99a476340fbdf05e5f6e4eb4aed267962b43095378299b6a7fefc9eca9d3a18d",
     "core/audit/tests/test_resume_after_an_update.py": "b1b8438018e4cb2910454c4b806d313128c6029d60b37e4b2d26454dbf43e4a2",
-    "core/audit/tests/test_resume_settings_before_codeql_build.py": "b52d5074bc6096ab06f3028344f72191b040a3188df31393e08ff585be7f8c55",
+    "core/audit/tests/test_resume_settings_before_codeql_build.py": "bdf79d7536034071774848c5ea7a8c58607f516ed20023f79c4f0e30bab3d1d8",
     "core/audit/tests/test_stop_while_recording_a_review.py": "3ef06cd9232e1f437a3a2dfdd9fd5b67b99a081caf1f77978f5fef342bc0dfd0",
     "core/audit/tests/test_unfinished_reviews.py": "f909f8bf7c51056be98c31dad4e98472d30fb30549a26c7f050b88fd24c0ae09",
     "core/coverage/tests/test_verification_waits.py": "405db52a18dd0bd2cf9e3c5e46512be9a754cc41e15c1636d2f0eeda2e13b0d0",
@@ -1427,7 +1427,13 @@
     "packages/sca/tests/test_agent_beside_config.py": "6a7d3b6192d9f8f2e696bed3f481b4489c051da980ddc306057d849c86976f99",
     "packages/sca/tests/test_go_build_list_format.py": "fe20cbbaec0ae276e2d98bfdf7b6d656b8d0ff41efe7d4d7d208525e40163a57",
     "packages/sca/tests/test_resolver_real_tools.py": "2a2dea58c610fdf79239c02a139a84b4c270591d7bbdfad19f360c8a42623506",
-    "packages/sca/tests/test_yarn_starts_no_program.py": "a14b39157309fd8cf7310322d93101ffba2d1ccd1efcbc5c5e04f232e6729971"
+    "packages/sca/tests/test_yarn_starts_no_program.py": "a14b39157309fd8cf7310322d93101ffba2d1ccd1efcbc5c5e04f232e6729971",
+    "core/audit/tests/test_run_keys.py": "a36adfa1c7665443cb322cb12b73f1c02a99d766f15c82f649645668ddf795c2",
+    "core/run/tests/test_agentic_keys.py": "0a70b4a61f1b3936fb65cf975a065945974458c1f6af460e4639a32147599ff9",
+    "core/witness/tests/test_witness_key_after_launch.py": "690679edac718c4e17dc3aac05a4b1f57ee0aa40f911959cc349e0d8a22e4d0c",
+    "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py": "c9cab86deb4172aab111bff9616d901dc6ca747337f4a13f4c64238efa27a6c2",
+    "packages/fuzzing/tests/test_fuzz_to_the_end.py": "4df2691e27ef479e337db2de363cfc345b1812e3b97f1925a0843deaa53ac463",
+    "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd"
   },
   "sites": [
     {
@@ -58621,6 +58627,470 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run a fixed one-line node program in a private folder with and without the Yarn preload; the only child it starts creates a marker file; 60 second limit."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "_run",
+      "signature": "1f9d1e7bdfe1fbab0ed7ca55455db5b2b8ad5f2120d3664e34749ac54cf746ae",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter that runs the real audit command up to a pipeline stand-in, with a private data home, closed stdin and a 300 second limit."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_a_codeql_database_is_signed_after_a_tool",
+      "signature": "f9519f5db649371097bbf9024b8cc373caa126a234992664a9662e33849d9340",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: a codeql database is signed after a tool."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_a_forecast_loads_no_key_for_model_calls",
+      "signature": "39a8958f48aaed21137c80faa12f566b300795463facc15c9d2c8b46346aa1d1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the real audit command in its forecast mode, which calls no model, with a private data home, closed stdin and a 300 second limit."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_a_key_that_cannot_be_kept_from_a_tool_turns_off_only_its_feature",
+      "signature": "96748afd1dd29cca918db90c0c756d004b522353119215486da87ea13c556f29",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: a key that cannot be kept from a tool turns off only its feature."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_with_a_given_codeql_database_does_not_load_the_codeql_key",
+      "signature": "f388fea3c846faba52f60f394ca9adb4bf1dc231d211edca08ffa5ac0c4003cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: an audit with a given codeql database does not load the codeql key."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_audit_without_sweeps_does_not_load_the_sweep_key",
+      "signature": "40141acb010e465b1b9be0530d00fb4cdac66d8116e41b86e97a3e992a7a9b8e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: an audit without sweeps does not load the sweep key."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_unusable_scorecard_key_turns_off_only_the_signed_scorecard",
+      "signature": "b33052cad5f03413cbf36bcb81be3c58ef10d17d8a1d731264ec8b5e3e041c6c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: an unusable scorecard key turns off only the signed scorecard."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_an_unusable_sweep_key_turns_off_only_the_kept_sweeps",
+      "signature": "54875334253462d4f7436747a8859aa1a089bafe8da36e2bc1d9e8306c83c7ef",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: an unusable sweep key turns off only the kept sweeps."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_sweep_results_are_kept_after_a_tool_in_run_and_resume",
+      "signature": "1a5b2cddb6f853d3192a62272c34f6fb3e5eee07e38eec7296cc0edc82a3c629",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: sweep results are kept after a tool in run and resume."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_sweep_results_are_kept_after_a_tool_in_run_and_resume",
+      "signature": "b3d263c3640c21bc59c34402060811e8546297cebedbd84c0527a1cabb06e39b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: sweep results are kept after a tool in run and resume."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_the_response_cache_key_is_loaded_before_the_first_tool",
+      "signature": "518c1596d7b73ca57832ca3376e92b5fb05c50ec3409c455a7815071af2667fe",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: the response cache key is loaded before the first tool."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_the_response_cache_key_is_loaded_before_the_first_tool",
+      "signature": "b33052cad5f03413cbf36bcb81be3c58ef10d17d8a1d731264ec8b5e3e041c6c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: the response cache key is loaded before the first tool."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_the_scorecard_is_signed_after_a_tool",
+      "signature": "80b49495fe2e50e39ca73e998f208a8512c0df93185144345b8e3ae2132d7372",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: the scorecard is signed after a tool."
+    },
+    {
+      "path": "core/audit/tests/test_run_keys.py",
+      "scope": "test_the_scorecard_is_signed_after_a_tool",
+      "signature": "ddccbda230d3145b0e8450790708de81314018431cb39c94bee8962ed648724a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _run owner and assert which signing keys the audit loads before its first tool. Case: the scorecard is signed after a tool."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_a_key_prepared_for_the_run_works_after_a_launch",
+      "signature": "5ba3415206d674ba46b4f17f9dd0c1b5ea878c5445d207c694923880dcb6d6f1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process loads the response cache key before or after a sandboxed launch. Case: a key prepared for the run works after a launch."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_a_late_preparation_is_refused_and_harms_nothing",
+      "signature": "920a9d93291dcafbfbc565239074ca451e8076d897de49d0501c386cceda0367",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process loads the response cache key before or after a sandboxed launch. Case: a late preparation is refused and harms nothing."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_no_key_is_loaded_when_the_cache_is_off",
+      "signature": "d1e86605d028ced0a461b7801540953a86094097f158ceba84a34abd652f0160",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process loads the response cache key before or after a sandboxed launch. Case: no key is loaded when the cache is off."
+    },
+    {
+      "path": "core/llm/tests/test_cache_key_after_launch.py",
+      "scope": "test_no_state_of_the_key_stops_a_later_launch",
+      "signature": "d7efb4751b0d9c422937e604a7698f4e09d85f1d25b2d026e5f1f474f44c7c91",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process loads the response cache key before or after a sandboxed launch. Case: no state of the key stops a later launch."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "_fresh",
+      "signature": "b8cda841fbb3450bdc4876f4cb1df6877cc55ccab2565baea32a49d124976536",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home, closed stdin and a 300 second limit."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_a_journal_key_another_process_holds_ends_its_feature_and_no_launch",
+      "signature": "bebd646d366f8209f80630ad33fd30c2b6c77a938757d06c4a47d7469daefeff",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: a journal key another process holds ends its feature and no launch."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_a_key_that_cannot_be_created_now_ends_its_feature_and_no_launch",
+      "signature": "e2067225331a3f785a4aebff4ecc63df027de86067d512392ab5b16294d15217",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: a key that cannot be created now ends its feature and no launch."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_journal_key_names_the_open_folder_above_it",
+      "signature": "935f0451d51174cb4e6693f5b57d5e0839767fb654ef1fa5996ef40f156c69c0",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: journal key names the open folder above it."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_key_every_run_needs_still_refuses_with_the_command",
+      "signature": "936a001d787b10035451e8b08f93b3490b5f1cd19b3e199ed1d623cf171b78bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: key every run needs still refuses with the command."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_message_for_a_linked_data_home_names_a_way_that_works",
+      "signature": "0ef02de1cf97668395a2cc3edfb6b4590c80827b336d984540022d56496e0b60",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: message for a linked data home names a way that works."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_message_for_a_linked_data_home_names_a_way_that_works",
+      "signature": "98343bde79181f2019c8bef6ecab84ab962cc1dbdadb62c775feb6b843f82fc3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: message for a linked data home names a way that works."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_prepared_keys_serve_after_a_launch_in_another_thread",
+      "signature": "248702cd1beaec987fcac363182d45ed439b6c52b7500ec00bb4d9b346baf0ca",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: prepared keys serve after a launch in another thread."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_prepared_keys_serve_after_a_launch_in_another_thread",
+      "signature": "624813b039bb84fbdba4faa3220da86d9776e01e44f9d6d9ddad3614a5267032",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: prepared keys serve after a launch in another thread."
+    },
+    {
+      "path": "core/run/tests/test_agentic_keys.py",
+      "scope": "test_unusable_key_ends_its_feature_and_no_launch",
+      "signature": "effe0eab6d341aadbb6cdabc2bce36764fb0786de3def18a2d60a34c6ab44f63",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process prepares the keys of a run and then starts sandboxed children. Case: unusable key ends its feature and no launch."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "fresh.run",
+      "signature": "368027f67f7d774f028c7b082753e484326c9b5ed401ce7a9514edc39b0183ac",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh interpreter with a private data home and witness store, closed stdin and a 300 second limit."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_first_use_the_guard_refuses_still_bars_later_launches",
+      "signature": "677f923ed2d412c241a3e9c0b14b406fed6cd61960301c25e4fc8e4b774116ef",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a first use the guard refuses still bars later launches."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_key_in_use_before_the_first_launch_is_not_affected",
+      "signature": "1e7db48f4e0a2a88109cd1fd60a62f2381a87cb127538001f80981a74531ae79",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a key in use before the first launch is not affected."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_signed_record_is_not_verified_in_uncertain_state",
+      "signature": "7a59a218fcd446608496e253c5383f3ab654e18eb0f383c2b335c3748c6f320b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a signed record is not verified in uncertain state."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_signed_record_is_not_verified_in_uncertain_state",
+      "signature": "c8c93f7781f7f712c777aa447c7834373f69bec75239c94e27953eee714912bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a signed record is not verified in uncertain state."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_signed_record_read_beside_a_live_launch_is_not_verified",
+      "signature": "c8c93f7781f7f712c777aa447c7834373f69bec75239c94e27953eee714912bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a signed record read beside a live launch is not verified."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_a_signed_record_read_beside_a_live_launch_is_not_verified",
+      "signature": "e0e86152f8c4468e5e04cf195a64acd7ea90d3cf894db6d2f9136aa6ad9fdf54",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: a signed record read beside a live launch is not verified."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_busy_beside_a_live_launch",
+      "signature": "c35fec864ef795626fbc9670c1ad775be45274715ffa8ed57106b17fac59e2f6",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: busy beside a live launch."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_key_replaced_during_the_run_bars_later_launches",
+      "signature": "fb5208be9d8ec5b64894082675dfbaba633d47267970a0f08facd86b91c83cc9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: key replaced during the run bars later launches."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_no_launch_comes_between_the_question_and_the_key",
+      "signature": "4e686d60a09adfec0ecc1aa3f6906b550c3d339ffb391bb706a14fb3ecffbbff",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: no launch comes between the question and the key."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_no_launch_comes_between_the_question_and_the_key",
+      "signature": "c8c93f7781f7f712c777aa447c7834373f69bec75239c94e27953eee714912bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: no launch comes between the question and the key."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_reading_a_record_needs_the_key_in_the_same_way",
+      "signature": "214041158559b6428cb74ae12957f693af9aa49bc56b3d2cc289df9d5fdaa972",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: reading a record needs the key in the same way."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_reading_a_record_needs_the_key_in_the_same_way",
+      "signature": "c8c93f7781f7f712c777aa447c7834373f69bec75239c94e27953eee714912bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: reading a record needs the key in the same way."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_uncertain_state_is_not_reported_as_busy",
+      "signature": "6f469e3136999012b06a3dd8809266b4789f97f70402aa7638d63685f1abcbaf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: uncertain state is not reported as busy."
+    },
+    {
+      "path": "core/witness/tests/test_witness_key_after_launch.py",
+      "scope": "test_unusable_key_keeps_the_record_without_a_signature",
+      "signature": "455670d6f790b04c45db140bc38ed419cca5e98ba4d3d502f57c6f70a6634738",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh.run owner; a fresh process records or reads witnesses before, beside or after sandboxed launches. Case: unusable key keeps the record without a signature."
+    },
+    {
+      "path": "packages/codeql/tests/test_cache_key_after_launch.py",
+      "scope": "test_analysis_loads_the_key_before_overlapping_builds",
+      "signature": "8f0e77d1809559c142f18b9bf306db09d4cd2ad250719b60a612acd0234c8df1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _fresh owner; a fresh process starts a CodeQL analysis and then signs from two threads after sandboxed launches. Case: analysis loads the key before overlapping builds."
+    },
+    {
+      "path": "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py",
+      "scope": "stage.run",
+      "signature": "c994eb07fb830d6543fd9bfc6d2caa84331946b146c505d00fc9a871ac42d0c4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the validation helper up to its first launch, with a private data home, closed stdin and a 300 second limit."
+    },
+    {
+      "path": "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py",
+      "scope": "test_a_stage_without_witness_runs_leaves_the_key_alone",
+      "signature": "9f9016292eda107a375cd14d3cde4e87c91a89da719763e2306716454075111c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed stage.run owner and assert the state of the witness key before the first launch. Case: a stage without witness runs leaves the key alone."
+    },
+    {
+      "path": "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py",
+      "scope": "test_an_unusable_key_stops_the_stage_before_any_launch",
+      "signature": "33355be7abb53932df48f345cf817c0e95aac3f1d3a67a748fbf0dfa78d9b18e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed stage.run owner and assert the state of the witness key before the first launch. Case: an unusable key stops the stage before any launch."
+    },
+    {
+      "path": "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py",
+      "scope": "test_only_this_key_is_registered_before_the_first_launch",
+      "signature": "c1d8fcace6f82df123202b887bdc80ed47da24451d2460bd6107007e9ade3b15",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed stage.run owner and assert the state of the witness key before the first launch. Case: only this key is registered before the first launch."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_fuzz_to_the_end.py",
+      "scope": "fuzz.run",
+      "signature": "acdef4077110c99dd331842e35353688e9be9c7cf22084dcbd373552238ab530",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Compile a small private C target, then own the real fuzz command on it with a private home, no model, closed stdin and a bounded wait, and read its witness records."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_fuzz_to_the_end.py",
+      "scope": "fuzz.run",
+      "signature": "cc77d47c2ba0f0c09ad61410833b5bf213afe557c9cfe9d2e3211bc793f0cc26",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Compile a small private C target, then own the real fuzz command on it with a private home, no model, closed stdin and a bounded wait, and read its witness records."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_fuzz_to_the_end.py",
+      "scope": "fuzz.run",
+      "signature": "dd086b7ab909c21d8ceda12c0f364170f84ff9313c546f1f46d2966d32a4636c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Compile a small private C target, then own the real fuzz command on it with a private home, no model, closed stdin and a bounded wait, and read its witness records."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_fuzz_to_the_end.py",
+      "scope": "test_crash_is_recorded_and_signed",
+      "signature": "c6a77928754d7c442cbfa6bc2c52d720ff6a54ff9db45dcb9656f35bedbdcfb2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner, which fuzzes a small private target to its first crash. Case: crash is recorded and signed."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_fuzz_to_the_end.py",
+      "scope": "test_without_witnesses_the_key_is_never_opened",
+      "signature": "901661f85d3623faa4dca32f95022cc51ad991ef3ea476a573277d064010d97c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner, which fuzzes a small private target to its first crash. Case: without witnesses the key is never opened."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_witness_key_before_campaign.py",
+      "scope": "fuzz.run",
+      "signature": "ac3d1ec8bdb6a6974b52330cbdf5515d7ee359079ad713dcd6a6001491059745",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the fuzz command up to its first campaign, with a private home, closed stdin and a bounded wait."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_witness_key_before_campaign.py",
+      "scope": "test_a_run_without_witnesses_leaves_the_key_alone",
+      "signature": "d3499dd63cb928faf0321e5dadafc3dca11f4366f836ab50c67c97b8ccf30113",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner and assert the state of the witness key before the campaign. Case: a run without witnesses leaves the key alone."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_witness_key_before_campaign.py",
+      "scope": "test_an_unusable_key_stops_the_run_before_the_campaign",
+      "signature": "6a723f9b49c8a45ba25c2d0299c61318c556deafe0df1465e7856c5ff93bdb7b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner and assert the state of the witness key before the campaign. Case: an unusable key stops the run before the campaign."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_witness_key_before_campaign.py",
+      "scope": "test_an_unusable_key_stops_the_run_before_the_campaign",
+      "signature": "93e6925997cd694361c7f127b30720300289e3e213e3f9fe3c3507dda04c1a20",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner and assert the state of the witness key before the campaign. Case: an unusable key stops the run before the campaign."
+    },
+    {
+      "path": "packages/fuzzing/tests/test_witness_key_before_campaign.py",
+      "scope": "test_only_this_key_is_registered_before_the_first_launch",
+      "signature": "e94bea9d188f1286fa28e787407b6528c8aeda6f553c396982f211b7216d8219",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fuzz.run owner and assert the state of the witness key before the campaign. Case: only this key is registered before the first launch."
     }
   ],
   "shell_routers": {
