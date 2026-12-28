@@ -242,7 +242,10 @@ def test_sdk_error_envelopes_cannot_learn_from_diagnostics_or_nonvalidation_meta
         failed = list(provider.turn_stream([Message("user", [TextBlock("first")])], [], max_retries=1))
         assert len(b.requests) == 1
         assert failed[-1].stop_reason.value == "error"
-        assert str(status) in caplog.text
+        # From RAPTOR's own line: httpx may log the status too, or be silenced.
+        warned = [record.getMessage() for record in caplog.records
+                  if "OpenAICompatibleProvider.turn_stream" in record.getMessage()]
+        assert len(warned) == 1 and warned[0].count(f"Error code: {status}") == 1
         assert providers._STREAM_OPTIONS_UNSUPPORTED_WARNED == set()
         good = list(provider.turn_stream([Message("user", [TextBlock("second")])], [], max_retries=0))
         assert good[-1].stop_reason.value == "complete" and len(b.requests) == 2

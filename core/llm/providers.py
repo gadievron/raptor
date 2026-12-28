@@ -2643,10 +2643,16 @@ class OpenAICompatibleProvider(LLMProvider):
                         sanitise_for_terminal,
                     )
                     from core.security.redaction import redact_secrets
+                    # The SDK names the status only for JSON bodies; a
+                    # proxy's HTML or a cut-off body would hide it here.
+                    text = str(exc)
+                    if (isinstance(exc, APIStatusError)
+                            and f"Error code: {exc.status_code}" not in text):
+                        text = f"Error code: {exc.status_code} - {text}"
                     logger.warning(
                         "OpenAICompatibleProvider.turn_stream: %s",
                         sanitise_for_terminal(redact_secrets(_redact_endpoint(
-                            str(exc), self.config.api_base,
+                            text, self.config.api_base,
                         )), max_len=512),
                     )
                     yield StreamChunk(
