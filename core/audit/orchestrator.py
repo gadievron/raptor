@@ -10776,9 +10776,8 @@ def _define_original_audit_body():
         joern_future = joern_state["future"]
         _record_executor_stop(result, executor_stats)
         if executor_stats.budget_stopped:
-            _environment_stop_booked(config, result)
-            _announce_budget_stop(
-                result, executor_stats, graph, on_progress,
+            _conclude_executor_budget_stop(
+                config, result, executor_stats, graph, on_progress,
             )
 
         # Keep the source producer open for bounded follow-up requests.
@@ -10873,7 +10872,10 @@ def _define_original_audit_body():
 
         try:
             if config.out_dir is not None:
-                knowledge_runtime.write_artifacts(config.out_dir)
+                try:
+                    knowledge_runtime.write_artifacts(config.out_dir)
+                except OSError as error:
+                    _post_loop_write_failed(config, result, error)
                 try:
                     save_json(config.out_dir / "review-admission.json", {
                         "schema_version": 1, "scope": "main_review_graph",
@@ -10970,9 +10972,9 @@ def _define_original_audit_body():
                     synth_gaps = []
 
                 if synth_gaps:
+                    from .review_availability import SYNTHESIS_DEFERRED
                     from .synthesis_preparation import prepare_synthesis_frame, PreparedSynthesisFrame
 
-                    from .review_availability import SYNTHESIS_DEFERRED
                     def _record_synthesis_deferred(occurrence, reason):
                         limitation = SYNTHESIS_DEFERRED
                         with result._lock:
@@ -13093,7 +13095,10 @@ def _define_original_audit_body():
                     or history_endpoint[2].__defaults__ is not None
                     or history_endpoint[2].__kwdefaults__ is not None):
                 raise ValueError('original_callee_history_endpoint_changed')
-            history_endpoint[2](result,config)
+            try:
+                history_endpoint[2](result,config)
+            except OSError as error:
+                _post_loop_write_failed(config, result, error)
 
         if review_resources is not None:
             # Final review boundary precedes every final report consumer. The
@@ -17819,6 +17824,30 @@ def _accounting_fault(config: OrchestratorConfig) -> str:
             f"no more model calls were allowed")
 
 
+def _post_loop_write_failed(config: OrchestratorConfig, result: OrchestratorResult,
+                            error: OSError) -> None:
+    """Go on without a history row if the run already stops for the same fault.
+
+    The run still has to write its report and name the fault and the resume
+    command. Without such a stop, the failed write ends the run as before.
+    """
+    from .review_availability import AUDIT_HISTORY_INCOMPLETE
+    if not _accounting_fault(config):
+        raise error
+    with result._lock:
+        if AUDIT_HISTORY_INCOMPLETE not in result.processing_limitations:
+            result.processing_limitations.append(AUDIT_HISTORY_INCOMPLETE)
+            logger.warning("audit history could not be written: %s", error)
+
+
+def _append_post_loop_event(config: OrchestratorConfig, result: OrchestratorResult,
+                            entry: dict[str, Any]) -> None:
+    try:
+        append_audit_log(config.out_dir, entry)
+    except OSError as error:
+        _post_loop_write_failed(config, result, error)
+
+
 def _environment_stop_booked(
     config: OrchestratorConfig,
     result: OrchestratorResult,
@@ -18000,6 +18029,16 @@ def _synthesis_follow_up_unsupported(config, runtime) -> bool:
     """The original runtime refuses a re-review with a synthesis match."""
     from .knowledge_resume_normal import original_normal_runtime
     return original_normal_runtime(config) is runtime
+
+
+def _conclude_executor_budget_stop(config, result, executor_stats, graph, on_progress) -> None:
+    """Announce the executor's stop under its real cause.
+
+    The client raises the budget error also when it could not save a cost
+    record, so the fault must be booked before the reason is named.
+    """
+    _environment_stop_booked(config, result)
+    _announce_budget_stop(result, executor_stats, graph, on_progress)
 
 
 def _announce_budget_stop(
@@ -19602,7 +19641,7 @@ def _drain_study_consumer(
         return min(deadline, time.monotonic() + stop_grace_s)
 
     if budget_exhausted:
-        deadline = _request_stop("run budget exhausted before drain")
+        deadline = _request_stop("run stopped by a limit or a fault before drain")
 
     last_progress, _, _ = (
         study_queue.drain_state() if study_queue is not None
@@ -32123,7 +32162,7 @@ def _resweep_zero_dispatch_suspicious(
             _hb.beat(done=_done, total=len(candidates))
             if config.out_dir:
                 # O_APPEND line-atomic — safe from worker threads.
-                append_audit_log(config.out_dir, record)
+                _append_post_loop_event(config, result, record)
 
     workers = min(
         max(1, int(max_workers or 1)), _RESWEEP_SUBPROCESS_MAX_WORKERS,
@@ -32847,7 +32886,7 @@ def _promote_suspicious_preconditions(
             _increment_tier_dict(
                 result.tier_counters, "precondition_promotion", "confirmed",
             )
-        append_audit_log(config.out_dir, {
+        _append_post_loop_event(config, result, {
             "action": "precondition_verified_promotion",
             "key": f"{outcome.file}:{outcome.function}:{outcome.line or 0}",
             "file": outcome.file,
@@ -33535,7 +33574,7 @@ def _hold_smt_promotion(
     _increment_tier_dict(
         result.tier_counters, "refuted_sweep", "caller_gate_held",
     )
-    append_audit_log(config.out_dir, {
+    _append_post_loop_event(config, result, {
         "action": "smt_promotion_caller_gate_held",
         "key": f"{outcome.file}:{outcome.function}:{outcome.line or 0}",
         "file": outcome.file,
@@ -33956,7 +33995,7 @@ def _promote_clean_refuted(
                     result.refuted_rescued += 1
                     result.clean -= 1
                     result.suspicious += 1
-            append_audit_log(config.out_dir, {
+            _append_post_loop_event(config, result, {
                 "action": "refuted_hypothesis_confirmed",
                 "key": f"{outcome.file}:{outcome.function}:{outcome.line or 0}",
                 "file": outcome.file,
@@ -34277,7 +34316,7 @@ def _dispatch_secondary_hypotheses(
                 result.sweep_promoted += 1
                 result.suspicious -= 1
                 result.findings += 1
-            append_audit_log(config.out_dir, {
+            _append_post_loop_event(config, result, {
                 "action": "secondary_hypothesis_confirmed",
                 "key": f"{outcome.file}:{outcome.function}:{outcome.line or 0}",
                 "file": outcome.file,
@@ -34612,7 +34651,7 @@ def _adversarial_refute_pass(
                 verdict="stands",
                 models=config.models,
             )
-            append_audit_log(config.out_dir, log_entry)
+            _append_post_loop_event(config, result, log_entry)
             return
 
         if ref.verdict == VERDICT_NEEDS_EVIDENCE:
@@ -34622,7 +34661,7 @@ def _adversarial_refute_pass(
             _increment_tier_dict(
                 result.tier_counters, "adversarial_refute", "skipped",
             )
-            append_audit_log(config.out_dir, log_entry)
+            _append_post_loop_event(config, result, log_entry)
             return
 
         # A critique is not a scoped refutation. In particular, checking
@@ -34631,7 +34670,7 @@ def _adversarial_refute_pass(
         _increment_tier_dict(
             result.tier_counters, "adversarial_refute", "inconclusive",
         )
-        append_audit_log(config.out_dir, log_entry)
+        _append_post_loop_event(config, result, log_entry)
         logger.info(
             "adversarial objection retained without adjudication: %s:%s",
             outcome.file, outcome.function,
@@ -35579,7 +35618,7 @@ def _post_loop_receipt_rescue(
             continue
         if rv is None:
             continue
-        append_audit_log(config.out_dir, {
+        _append_post_loop_event(config, result, {
             "action": "refutation_gate",
             "gate": rv.gate,
             "key": f"{outcome.file}:{outcome.function}:{outcome.line or 0}",
@@ -40875,7 +40914,7 @@ def _run_dark_verification(
             record["evidence_tool"] = outcome.evidence_tool
             record["late_fold"] = disposition
             record["late_fold_error"] = type(error).__name__
-        append_audit_log(config.out_dir, {
+        _append_post_loop_event(config, result, {
             "action": "late_dark_fold_" + disposition,
             "file": outcome.file, "function": outcome.function,
             "line_start": outcome.line, "reason": type(error).__name__,
@@ -40922,7 +40961,7 @@ def _run_dark_verification(
                 if record is not None:
                     record["late_fold"] = "selected"
                     record["late_successor"] = fold
-                append_audit_log(config.out_dir, {
+                _append_post_loop_event(config, result, {
                     "action": "late_dark_fold_selected",
                     "file": outcome.file, "function": outcome.function,
                     "line_start": outcome.line,

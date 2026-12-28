@@ -1,5 +1,6 @@
 """An audit that cannot save its cost record stops with a fault, not "budget exhausted"."""
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -70,14 +71,50 @@ def test_every_failed_write_of_the_store_is_a_fault(gap):
     assert result.terminated_by == "environment" and gap in result.environment_fault
 
 
-def test_the_executors_budget_stop_is_renamed_and_sigterm_is_not():
+def test_the_executors_budget_stop_names_the_fault_and_sigterm_stays():
     config = SimpleNamespace(
         llm_budget_client=SimpleNamespace(_attempt_recovery_gap="attempt_usage_not_committed"))
     for before, after in (("llm_budget_exceeded", "environment"), ("complete", "environment"),
                           ("sigterm", "sigterm")):
         result = SimpleNamespace(terminated_by=before, environment_fault="")
-        orch._environment_stop_booked(config, result)
+        said = []
+        orch._conclude_executor_budget_stop(
+            config, result, SimpleNamespace(completed=0, repass_completed=0),
+            type("Graph", (), {"pending": 3, "__len__": lambda self: 3})(),
+            lambda index, total, outcome: said.append(outcome.body))
         assert result.terminated_by == after
+        if after == "sigterm":
+            assert said == []
+        else:
+            assert "budget exhausted" not in said[0] and "could not be saved or signed" in said[0]
+
+
+class _HistoryResult(SimpleNamespace):
+    def __init__(self):
+        super().__init__(_lock=nullcontext(), processing_limitations=[])
+
+
+@pytest.mark.parametrize("gap", [None, "attempt_usage_not_committed"])
+def test_a_lost_history_row_ends_the_run_unless_the_fault_is_already_known(
+        monkeypatch, tmp_path, gap):
+    """The report and the resume command must still come after a known fault."""
+    from core.audit.review_availability import AUDIT_HISTORY_INCOMPLETE
+
+    def unwritable(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(orch, "append_audit_log", unwritable)
+    config = SimpleNamespace(
+        out_dir=tmp_path, llm_budget_client=SimpleNamespace(_attempt_recovery_gap=gap))
+    result = _HistoryResult()
+    if gap is None:
+        with pytest.raises(PermissionError):
+            orch._append_post_loop_event(config, result, {"action": "x"})
+        assert result.processing_limitations == []
+        return
+    orch._append_post_loop_event(config, result, {"action": "x"})
+    orch._append_post_loop_event(config, result, {"action": "y"})
+    assert result.processing_limitations == [AUDIT_HISTORY_INCOMPLETE]
 
 
 def test_a_real_budget_stop_keeps_its_name_and_message():

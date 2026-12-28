@@ -237,3 +237,23 @@ def test_real_audit_stopped_by_its_cost_limit_can_be_resumed(tmp_path):
     assert again.returncode == 0, again.stderr[-3000:]
     assert _status(tmp_path) == "completed"
     assert load_json(tmp_path / "out" / "audit-report.json")["gaps_remaining"] == 0
+
+
+@pytest.mark.slow
+def test_real_audit_resumes_after_its_cost_record_could_not_be_saved(tmp_path):
+    tmp_path.chmod(0o700)
+    out = tmp_path / "out"
+    with StandInModel() as model:
+        # The first paid answer cannot be booked: its record became read-only.
+        model.on_request = lambda: (out / ".audit-log.jsonl").chmod(0o400)
+        stopped, report = _run(tmp_path, model)
+        assert stopped.returncode == 1 and model.requests == 1, stopped.stderr[-3000:]
+        assert "could not be saved or signed" in stopped.stderr
+        assert "budget exhausted" not in stopped.stdout + stopped.stderr
+        assert _status(tmp_path) == "interrupted" and report["completeness"]["resumable"]
+        model.on_request = lambda: None
+        (out / ".audit-log.jsonl").chmod(0o600)
+        resumed = audit_command(tmp_path, model, "resume", str(out))
+    assert resumed.returncode == 0, resumed.stderr[-3000:]
+    assert _status(tmp_path) == "completed"
+    assert load_json(out / "audit-report.json")["stats"]["reviewed"] >= 2

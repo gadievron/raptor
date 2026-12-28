@@ -2590,8 +2590,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except SandboxSetupError as exc:
         return _sandbox_refused(out_dir, exc)
     except Exception as exc:  # noqa: BLE001
-        print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
-        _lifecycle_fail(out_dir, f"audit pipeline failed: {exc}")
+        _pipeline_failed(out_dir, exc, "audit pipeline failed")
         return 1
 
     # --- report + lifecycle (shared with resume) ---
@@ -2603,12 +2602,31 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
 
 
+def _print_resume_command(out_dir: Path) -> None:
+    """After a stop that left the run resumable: how to go on."""
+    if (out_dir / "audit-run-config.json").is_file():
+        print("Finished reviews are kept. Fix the cause, then resume with: "
+              f"libexec/raptor-audit resume {shlex.quote(str(out_dir))}", file=sys.stderr, flush=True)
+
+
+def _pipeline_failed(out_dir: Path, exc: BaseException, what: str) -> None:
+    """End a run that an unexpected error stopped: cause, failed run, resume command."""
+    cause = str(exc)
+    if type(exc).__name__ not in cause:
+        cause = f"{type(exc).__name__}: {cause}" if cause else type(exc).__name__
+    print(f"error: audit pipeline failed: {sanitise_for_terminal(cause, max_len=300)}", file=sys.stderr)
+    logging.getLogger(__name__).debug("audit pipeline failed", exc_info=exc)
+    _lifecycle_fail(out_dir, f"{what}: {cause}")
+    _print_resume_command(out_dir)
+
+
 def _sandbox_refused(out_dir: Path, exc: BaseException) -> int:
     """End a run whose isolation could not engage: message, failed run, exit 3."""
     from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE
     print("error: audit stopped, sandbox isolation could not engage: "
           f"{sanitise_for_terminal(str(exc), max_len=600)}", file=sys.stderr)
     _lifecycle_fail(out_dir, f"sandbox isolation could not engage: {exc}")
+    _print_resume_command(out_dir)
     return SANDBOX_ENGAGE_EXIT_CODE
 
 
@@ -4215,8 +4233,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
     except SandboxSetupError as exc:
         return _sandbox_refused(out_dir, exc)
     except Exception as exc:  # noqa: BLE001
-        print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
-        _lifecycle_fail(out_dir, f"audit resume failed: {exc}")
+        _pipeline_failed(out_dir, exc, "audit resume failed")
         return 1
 
     model_id = models[0] if models else ""
