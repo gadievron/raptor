@@ -3797,6 +3797,13 @@ def cmd_resume(args: argparse.Namespace) -> int:
         print(f"error: {err}", file=sys.stderr)
         return 1
 
+    from core.audit.resume import set_aside_cut_off_rows
+    cut_off_files = set_aside_cut_off_rows(out_dir)
+    if cut_off_files:
+        print("note: the last write of the interrupted audit was cut off. The incomplete "
+              f"row was moved to a file next to it (.cut-off): {', '.join(cut_off_files)}. "
+              "All complete records are kept.", flush=True)
+
     run_cfg = load_run_config(out_dir)
     if run_cfg is None:
         from core.coverage.journal import JOURNAL_FILENAME

@@ -90,6 +90,16 @@ def _held_in_full(row: dict[str, Any]) -> bool:
             and row["reservation_usd"] > 0)
 
 
+def _write_to_disk(path: Path) -> None:
+    """Return only when the row survives a power loss: its call is sent next."""
+    for name, flags in ((path, os.O_RDONLY | os.O_NOFOLLOW), (path.parent, os.O_RDONLY | os.O_DIRECTORY)):
+        fd = os.open(name, flags | os.O_CLOEXEC)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 class AttemptReservations:
     """Authenticated attempt holds for one lifecycle attempt and directory.
 
@@ -270,7 +280,9 @@ class AttemptReservations:
             if len(encoded) + 1 > record._AUDIT_LOG_MAX_LINE_BYTES:
                 raise ValueError("oversize_attempt_recovery_row")
             # Commit the exact checked token, without a second optional mint.
-            _append_jsonl_bytes(record.audit_log_append_path(self.out_dir), encoded + b"\n", mode=0o600)
+            path = record.audit_log_append_path(self.out_dir)
+            _append_jsonl_bytes(path, encoded + b"\n", mode=0o600)
+            _write_to_disk(path)
             self._apply(row)
         except (OSError, TypeError, ValueError) as error:
             self.gap = str(error) if isinstance(error, ValueError) else "attempt_recovery_write_failed"

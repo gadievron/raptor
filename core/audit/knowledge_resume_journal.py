@@ -433,12 +433,19 @@ def _names(out_dir, attempt, custody=None):
 
 
 def replay(out_dir: Path, identity: dict, *, deadline_monotonic: float, required_tip=None) -> Replay:
-    """Strict bounded streaming MAC/sequence/parent replay; never skips bad suffix."""
+    """Strict bounded streaming MAC/sequence/parent replay; never skips bad suffix.
+
+    An event is written first and its central row second. A stop between the
+    two leaves one complete, signed event more than the central rows know. No
+    call was admitted for it yet, so its missing row is written here. Every
+    other difference stays refused.
+    """
     from core.coverage import journal_mac
     from core.source import open_regular_beneath
 
     out_dir = Path(out_dir)
     state, sequence, digest, total, rows = ResumeState(), 0, None, 0, 0
+    before_last: tuple[int, str | None] = (0, None)
     binding = journal_mac.audit_log_run_binding(out_dir)
     _, custody = _root_anchors(out_dir, identity, deadline_monotonic)
     frontier = _latest_frontier(out_dir, identity, deadline_monotonic)
@@ -500,6 +507,7 @@ def replay(out_dir: Path, identity: dict, *, deadline_monotonic: float, required
                         [row["namespace"],row["sequence"]] for value in row["body"]["requests"]):
                     raise ValueError("resume_registration_occurrence_header_mismatch")
                 state.commit(changes)
+                before_last = (sequence, digest)
                 sequence, digest = row["sequence"], _sha(raw)
                 if required_tip is not None and sequence == required_tip[0]:
                     if digest != required_tip[1]:
@@ -518,13 +526,17 @@ def replay(out_dir: Path, identity: dict, *, deadline_monotonic: float, required
             last_version = None
         else:
             last_version = storage._version(after)
-    if ((frontier is None and sequence != 0)
-            or frontier is not None and frontier["tip"] != [sequence, digest]):
+    known = frontier["tip"] if frontier is not None else [0, None]
+    unfinished = sequence != 0 and known == list(before_last)
+    if known != [sequence, digest] and not unfinished:
         raise ValueError("resume_frontier_wal_completeness_unknown")
     if names and archived:
         raise ValueError("resume_latest_active_shard_missing")
     if not required_seen:
         raise ValueError("resume_root_event_tip_missing")
+    if unfinished:
+        _commit_frontier(out_dir, {**identity, "segment": state.segment}, storage.Cursor(*before_last, None),
+                         storage.Cursor(sequence, digest, None), state.namespace, deadline_monotonic)
     return Replay(state, sequence, digest, max(names) if names else 1,
                   storage.Cursor(sequence, digest, last_version), active_bytes,
                   tuple("resume_partition_coverage_unknown:" + p for p in sorted(state.coverage_unknown)))

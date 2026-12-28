@@ -1,4 +1,4 @@
-"""A real audit, stopped between the two steps that record a review, is resumed.
+"""A real audit, stopped between two steps of recording its work, is resumed.
 
 The real command runs with a local stand-in for the model. The process stops
 itself at an exact step of the real writer; nothing else of the audit is
@@ -19,6 +19,7 @@ STOP = """
 import os, runpy, sys
 sys.path.insert(0, {repo!r})
 from core.audit import ordinary_primary_publication as publication
+from core.audit import knowledge_resume_journal
 from core.coverage import journal, ordinary_commit
 step, number, stop, seen = {step!r}, {number}, {stop}, []
 
@@ -44,8 +45,11 @@ def commit(snapshot):
     here("file written")
     return answer
 
+HALF = {{"half a file": b'{{"commit_id"', "half a cost row": b'{{"action":"llm_attempt_accounting"',
+        "half an event": b'{{"action":"knowledge_resume_event"'}}
+
 def write(fd, data):
-    if step == "half a file" and bytes(data[:12]) == b'{{"commit_id"':
+    if step in HALF and bytes(data[:len(HALF[step])]) == HALF[step]:
         real_write(fd, data[:len(data) // 2])
         here(step)
         return len(data) // 2 + real_write(fd, data[len(data) // 2:])
@@ -57,6 +61,13 @@ def link(source, target, **kwargs):
         here("both names")
     return answer
 
+real_central = knowledge_resume_journal._commit_frontier
+
+def central(*args, **kwargs):
+    here("event without its central row")
+    return real_central(*args, **kwargs)
+
+knowledge_resume_journal._commit_frontier = central
 ordinary_commit.write_original_commit, os.write, os.link = commit, write, link
 sys.argv = [{command!r}, *sys.argv[1:]]
 runpy.run_path({command!r}, run_name="__main__")
@@ -112,3 +123,25 @@ def test_two_stops_while_a_review_is_recorded(audit, tmp_path, monkeypatch, step
     total = _json(out / "cost-breakdown.json")["totals"]["total_spend_usd"]
     assert len(reported) == model.answered
     assert total == pytest.approx(sum(row["cost_usd"] for row in reported), abs=1e-4)
+
+
+@pytest.mark.fresh_process
+@pytest.mark.parametrize("step, number", [
+    ("half a cost row", 6), ("half an event", 9), ("event without its central row", 1),
+    ("event without its central row", 9)])
+def test_a_stop_while_progress_is_recorded(audit, tmp_path, monkeypatch, step, number):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    model.hold = False
+    child, log = start(*_start_command(target, out), script=_script(tmp_path, step, number, signal.SIGKILL))
+    assert child.wait(500) == -signal.SIGKILL, log.read_text()[-4000:]
+    done, asked = _recorded(out), len(model.prompts)
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert ("cut off" in text) == step.startswith("half")
+    assert bool(list(out.glob(".*.cut-off"))) == step.startswith("half")
+    assert _json(out / ".raptor-run.json")["status"] == "completed"
+    assert set(_recorded(out)) == {"handle_0", "handle_1", "handle_2"}
+    reported = _calls(out, "reported")
+    total = _json(out / "cost-breakdown.json")["totals"]["total_spend_usd"]
+    assert total == pytest.approx(sum(row["cost_usd"] for row in reported), abs=1e-4)
+    assert len(_calls(out, "admitted")) >= len(reported) and len(model.prompts) > asked and len(done) < 3

@@ -1,0 +1,81 @@
+"""A last row that was not written completely is set aside, and nothing else."""
+import os
+
+import pytest
+
+from core.audit import attempt_reservations
+from core.audit.resume import set_aside_cut_off_rows
+from core.json.utils import save_json
+from core.run.report_identity import fresh_identity
+
+LOG = ".audit-log.jsonl"
+DELTA = ".knowledge-resume-0a1b.delta.{:06}.jsonl"
+
+
+@pytest.mark.parametrize("tail", [b'{"action":"x","a', b'{"action":"x"}', b"\0\0\0"])
+@pytest.mark.parametrize("name", [LOG, DELTA.format(1)])
+def test_a_row_without_its_line_end_is_moved(tmp_path, name, tail):
+    path = tmp_path / name
+    path.write_bytes(b'{"n":1}\n{"n":2}\n' + tail)
+    assert set_aside_cut_off_rows(tmp_path) == [name]
+    assert path.read_bytes() == b'{"n":1}\n{"n":2}\n'
+    assert (tmp_path / f"{name}.cut-off").read_bytes() == tail + b"\n"
+    assert set_aside_cut_off_rows(tmp_path) == []
+    with path.open("ab") as stream:
+        stream.write(b"second")
+    assert set_aside_cut_off_rows(tmp_path) == [name]
+    assert (tmp_path / f"{name}.cut-off").read_bytes() == tail + b"\nsecond\n"
+
+
+def test_damage_before_the_end_stays_for_the_strict_readers(tmp_path):
+    contents = {
+        LOG: b'{"n":1}\n{"n"\n{"n":3}\n', DELTA.format(1): b'{"n":1}\n{"n', DELTA.format(2): b'{"n":3}\n'}
+    for name, content in contents.items():
+        (tmp_path / name).write_bytes(content)
+    assert set_aside_cut_off_rows(tmp_path) == []
+    assert {name: (tmp_path / name).read_bytes() for name in contents} == contents
+    assert sorted(os.listdir(tmp_path)) == sorted(contents)
+
+
+def test_links_and_special_files_are_left_alone(tmp_path):
+    other = tmp_path / "other"
+    other.write_bytes(b"not a row")
+    (tmp_path / LOG).symlink_to(other)
+    os.link(other, tmp_path / DELTA.format(1))
+    os.mkfifo(tmp_path / DELTA.replace("0a1b", "0c").format(1))
+    assert set_aside_cut_off_rows(tmp_path) == []
+    assert other.read_bytes() == b"not a row"
+
+
+def test_a_side_file_that_is_a_link_is_not_followed(tmp_path):
+    (tmp_path / LOG).write_bytes(b"cut")
+    (tmp_path / "victim").write_bytes(b"")
+    (tmp_path / f"{LOG}.cut-off").symlink_to(tmp_path / "victim")
+    with pytest.raises(OSError):
+        set_aside_cut_off_rows(tmp_path)
+    assert (tmp_path / LOG).read_bytes() == b"cut" and (tmp_path / "victim").read_bytes() == b""
+
+
+def test_a_call_is_admitted_only_after_its_row_is_on_disk(tmp_path, monkeypatch):
+    save_json(tmp_path / ".raptor-run.json", {
+        "command": "audit", "status": "running", "reporting_identity": fresh_identity()})
+    store = attempt_reservations.AttemptReservations(tmp_path, resume=False)
+    synced, real = [], os.fsync
+
+    def observe(fd):
+        synced.append(os.readlink(f"/proc/self/fd/{fd}"))
+        return real(fd)
+
+    def call(name):
+        return {"attempt_id": name, "call_id": "c", "work_id": "w", "call_class": "review",
+                "reservation_usd": 0.1, "reservation_tokens": 10, "beneficiaries": [], "provider": "p", "model": "m"}
+    monkeypatch.setattr(attempt_reservations.os, "fsync", observe)
+    assert store.admit(call("a"))
+    assert synced[:2] == [str(tmp_path / LOG), str(tmp_path)]
+
+    def fail(_fd):
+        raise OSError("disk")
+    monkeypatch.setattr(attempt_reservations.os, "fsync", fail)
+    with pytest.raises(ValueError, match="attempt_recovery_write_failed"):
+        store.admit(call("b"))
+    assert store.gap

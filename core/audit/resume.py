@@ -33,6 +33,9 @@ module binds them to the audit's journal, ledger, and artifacts.
 from __future__ import annotations
 
 import logging
+import os
+import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -174,6 +177,57 @@ def load_run_config(out_dir: Path) -> dict[str, Any] | None:
         out_dir, filename=RUN_CONFIG_FILENAME,
         max_bytes=_RUN_CONFIG_MAX_BYTES,
     )
+
+
+_DELTA_NAME = re.compile(r"(\.knowledge-resume-[0-9a-f]+\.delta\.)([0-9]{6})\.jsonl")
+
+
+def set_aside_cut_off_rows(out_dir: Path) -> list[str]:
+    """Move a last row whose write was cut off into ``<name>.cut-off``.
+
+    To be called by the owner of the run lock. A row is written with its line
+    end, and its writer goes on only afterwards: nothing was done yet on the
+    word of a row without one. Only the end of the newest file of a trail can
+    be such a row; everything else is left for the strict readers to refuse.
+    Returns the names of the files that lost a row.
+    """
+    from .record import _AUDIT_LOG_MAX_LINE_BYTES, audit_log_paths
+    out_dir = Path(out_dir)
+    newest: dict[str, str] = {}
+    for name in sorted(os.listdir(out_dir)):
+        match = _DELTA_NAME.fullmatch(name)
+        if match:
+            newest[match[1]] = name
+    changed = []
+    for path in [audit_log_paths(out_dir)[-1], *(out_dir / name for name in newest.values())]:
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError:
+            continue  # Missing or not usable: the readers decide.
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                continue
+            start = max(0, info.st_size - _AUDIT_LOG_MAX_LINE_BYTES)
+            tail = os.pread(fd, info.st_size - start, start)
+            cut_off = tail[tail.rfind(b"\n") + 1:]
+            if not cut_off or start and len(cut_off) == len(tail):
+                continue
+            aside = os.open(path.with_name(path.name + ".cut-off"),
+                            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                            0o600)
+            try:
+                if os.write(aside, cut_off + b"\n") != len(cut_off) + 1:
+                    raise OSError(f"{path.name}: the cut-off row could not be kept")
+                os.fsync(aside)
+            finally:
+                os.close(aside)
+            os.ftruncate(fd, info.st_size - len(cut_off))
+            os.fsync(fd)
+            changed.append(path.name)
+        finally:
+            os.close(fd)
+    return changed
 
 
 def moved_run_origin(out_dir: Path) -> Path | None:
