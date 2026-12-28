@@ -707,6 +707,7 @@ def test_failed_study_stays_unavailable_when_other_information_is_published(
 # Genuine SDK/factory/study/G lifecycle measured15.1-15.9s under n4.
 # Retain in the explicit slow tier; the default10s guard stays unchanged.
 @pytest.mark.slow
+@pytest.mark.fresh_process  # Its study thread leaves key records that nothing can retire.
 @pytest.mark.parametrize("block_admitted_study", [False, True])
 def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
     tmp_path, monkeypatch, sdk_clients, block_admitted_study
@@ -715,6 +716,7 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
 
 
 @pytest.mark.slow
+@pytest.mark.fresh_process  # Its study thread leaves key records that nothing can retire.
 @pytest.mark.parametrize("block_admitted_study", [False, True])
 def test_actual_runtime_mixed_reference_refuses_before_successor_and_retains_prior(
     tmp_path, monkeypatch, sdk_clients, block_admitted_study
