@@ -310,6 +310,7 @@ def _run_autobuild_sandboxed(cmd, *, work_root: Path, codeql_bin: str,
     """
     try:
         from core.sandbox import check_landlock_available, run_untrusted_networked
+        from core.sandbox.settings import bind_settings
     except ImportError as exc:
         msg = "core.sandbox unavailable — refusing to autobuild an untrusted repo"
         raise RuntimeError(msg) from exc
@@ -324,10 +325,11 @@ def _run_autobuild_sandboxed(cmd, *, work_root: Path, codeql_bin: str,
         raise RuntimeError(msg)
     proxy_hosts, env_extender = _AUTOBUILD_PROFILES[lang]
     env = RaptorConfig.get_safe_env(preserve_proxy=True)
-    env.update(env_extender(work_root))
+    settings = env_extender(work_root)
+    env.update(settings)
     try:
         proc = run_untrusted_networked(
-            cmd, target=str(work_root), output=str(work_root),
+            bind_settings(cmd, env, settings), target=str(work_root), output=str(work_root),
             proxy_hosts=proxy_hosts,
             readable_paths=_toolchain_readable_paths(codeql_bin),
             env=env, timeout=timeout,

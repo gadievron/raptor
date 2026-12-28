@@ -27,6 +27,7 @@ from core.logging import get_logger
 from core.sandbox import SandboxSetupError
 from core.sandbox import run as _sandbox_run
 from core.sandbox.context import untrusted_fresh_procfs_required
+from core.sandbox.settings import bind_settings
 
 logger = get_logger()
 
@@ -1782,7 +1783,7 @@ print(f"Compiled {{ok}}/{{total}} files ({{fail}} failed)")
             _tps = python_runtime_tool_paths()
             fresh_procfs = untrusted_fresh_procfs_required()
             result = _sandbox_run(
-                [sys.executable, str(script_path)],
+                bind_settings([sys.executable, str(script_path)], env, ("JAVA_HOME",)),
                 block_network=True,
                 require_fresh_procfs=fresh_procfs,
                 omit_proc_reads=not fresh_procfs,
