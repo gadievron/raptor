@@ -197,13 +197,17 @@ def test_a_finished_launch_does_not_admit_a_key_beside_its_sibling(fresh, key):
         def wait_live(count):
             while len(mac._NORMAL_LIVE_LAUNCHES) != count:
                 time.sleep(0.01)
+        stop = Path(os.environ["CASE_ROOT"]) / "sibling"
+        stop.mkdir()
         def sibling():
-            assert launch("/bin/sleep", "6").returncode == 0
+            assert launch("/bin/sh", "-c", 'until [ -e "$0/stop" ]; do sleep 0.1; done',
+                          str(stop), target=str(stop), output=str(stop)).returncode == 0
         thread = threading.Thread(target=sibling)
         thread.start(); wait_live(1)
         own = launch("/bin/true").returncode
         outcome = attempt(load)
         beside, touched, failed = thread.is_alive(), len(calls), mac._NORMAL_DENIAL_FAILURE
+        (stop / "stop").touch()
         thread.join(60)
         # Verified retirement of a launch that ran alone admits the key.
         report(own=own, outcome=outcome, beside=beside, touched=touched, failed=failed,

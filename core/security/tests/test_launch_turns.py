@@ -91,24 +91,28 @@ def test_a_process_that_stays_up_is_not_waited_for(tmp_path, config):
 
 
 def test_constant_launches_cannot_keep_a_waiter_out(tmp_path, config):
-    refused, waited, counts = _case('''
-        stop, counts = threading.Event(), []
-        def stream():
-            done = 0
+    refused, waited, ended = _case('''
+        stop, done = threading.Event(), [0, 0, 0]
+        def stream(number):
             while not stop.is_set():
                 assert attempt("/bin/sleep", "0.5") == 0
-                done += 1
-            return done
-        streams = [in_thread(stream) for _ in range(3)]
-        time.sleep(1.5)
+                done[number] += 1
+            return True
+        def until_each_did(least):
+            deadline = time.monotonic() + 60
+            while min(done) < least:
+                assert time.monotonic() < deadline, done
+                time.sleep(0.05)
+        streams = [in_thread(lambda number=number: stream(number)) for number in range(3)]
+        until_each_did(1)
         refused, waited = timed(alone)
-        time.sleep(1.5)
+        until_each_did(max(done) + 1)  # And the waiter does not keep them out either.
         stop.set()
-        counts = finish(streams)
+        ended = finish(streams)
         nothing_is_left_behind()
-        print(json.dumps([refused, waited, counts]))
+        print(json.dumps([refused, waited, ended]))
     ''', tmp_path, config)
-    assert refused is None and waited < 20 and min(counts) >= 2
+    assert refused is None and waited < 40 and ended == [True] * 3
 
 
 def test_stop_request_is_checked_just_before_the_command(tmp_path, config):

@@ -18,6 +18,18 @@ import sys
 from core.security import _journal_child_descriptors as descriptors
 from core.security import _launch_turn as turns
 
+def until(name):
+    """A child that runs until stop(name)."""
+    folder = os.path.join(os.environ["CASE_ROOT"], name)
+    os.mkdir(folder)
+    return in_thread(lambda: core.sandbox.run(
+        ["/bin/sh", "-c", 'until [ -e "$0/stop" ]; do sleep 0.1; done', folder],
+        target=folder, output=folder, block_network=True, restrict_reads=True,
+        capture_output=True).returncode)
+
+def stop(name):
+    open(os.path.join(os.environ["CASE_ROOT"], name, "stop"), "w").close()
+
 def left_behind():
     """What must be gone once no launch is under way in any thread."""
     found = {"launch lock": mac._NORMAL_DENIAL_LOCK._recursion_count(),
@@ -238,17 +250,26 @@ def test_fork_hook_is_there_before_the_first_launch_is_live(tmp_path, config):
 def test_a_launch_does_not_overtake_work_waiting_to_run_alone(tmp_path, config):
     seen = _run('''
         order = []
-        with beside():
-            def exclusive():
-                with mac.normal_key_launch_epoch():
-                    order.append("alone")
-            first = in_thread(exclusive)
-            deadline = time.monotonic() + 30
-            while not turns._ALONE_WAITING:
-                assert time.monotonic() < deadline
-                time.sleep(0.01)
-            second = in_thread(lambda: (attempt("/bin/true"), order.append("launch"))[0])
-        finish([first, second])
+        running = until("running")
+        wait_live(1)
+        def exclusive():
+            with mac.normal_key_launch_epoch():
+                order.append("alone")
+        first = in_thread(exclusive)
+        deadline = time.monotonic() + 30
+        while not turns._ALONE_WAITING:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        real = mac._admit_normal_launch
+        def admit(credentials):
+            if threading.current_thread() is second[0]:
+                order.append("launch")
+            return real(credentials)
+        mac._admit_normal_launch = admit
+        second = in_thread(lambda: (time.sleep(0.2), attempt("/bin/true"))[1])
+        time.sleep(3)  # Time to overtake, were that possible.
+        stop("running")
+        finish([running, first, second])
         print(json.dumps(order))
     ''', tmp_path, config)
     assert seen == ["alone", "launch"], seen
@@ -256,17 +277,16 @@ def test_a_launch_does_not_overtake_work_waiting_to_run_alone(tmp_path, config):
 
 def test_the_live_mark_passes_to_the_launch_that_remains(tmp_path, config):
     seen = _run('''
-        def newer():
-            with beside("6"):
-                pass
-        first = in_thread(lambda: attempt("/bin/sleep", "4"))
+        first = until("first")
         wait_live(1)
-        second = in_thread(newer)
+        second = until("second")
         wait_live(2)
         older = mac._NORMAL_DENIAL_ACTIVE
+        stop("first")
         first[0].join(60)
         live = list(mac._NORMAL_LIVE_LAUNCHES.values())
         same = len(live) == 1 and mac._NORMAL_DENIAL_ACTIVE is live[0] and live[0] is not older
+        stop("second")
         second[0].join(60)
         print(json.dumps([same, left_behind()]))
     ''', tmp_path, config)

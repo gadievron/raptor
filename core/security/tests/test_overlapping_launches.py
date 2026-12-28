@@ -36,14 +36,17 @@ def wait_live(count=1):
         time.sleep(0.01)
 
 @contextlib.contextmanager
-def beside(seconds="4", **options):
-    # Yields once the child itself runs, not only its setup.
+def beside(**options):
+    # Yields once the child itself runs, not only its setup. The child stays
+    # until the block ends, however slow the machine is.
     folder = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+    os.mkfifo(folder + "/stop")
     box = []
     def work():
         try:
             box.append(core.sandbox.run(
-                ["/bin/sh", "-c", f'echo up > "$0/up"; exec sleep {seconds}', folder],
+                ["/bin/sh", "-c", 'sleep 300 & echo up > "$0/up"; read x < "$0/stop"; kill $!; exit 0',
+                 folder],
                 target=folder, output=folder, block_network=True, restrict_reads=True,
                 capture_output=True, text=True, **options).returncode)
         except BaseException as error:
@@ -54,7 +57,11 @@ def beside(seconds="4", **options):
     while not os.path.exists(folder + "/up"):
         assert time.monotonic() < deadline and thread.is_alive(), box
         time.sleep(0.01)
-    yield thread, box
+    try:
+        yield thread, box
+    finally:
+        if thread.is_alive():
+            open(folder + "/stop", "w").close()
     thread.join(60)
     assert box == [0], box
 '''
@@ -125,7 +132,7 @@ def test_new_key_needs_a_launch_with_nothing_beside_it(tmp_path, config):
             except Exception as error:
                 return type(error).__name__
         assert attempt("/bin/true") == 0
-        with beside(seconds="1"):
+        with beside():
             pass
         assert finish([in_thread(lambda: attempt("/bin/sleep", "1")) for _ in range(2)]) == [0, 0]
         known = retirement._UNKNOWN_HISTORY is False
@@ -264,7 +271,7 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, config, kin
         # also survives an exec.
         pipes = [os.pipe(), os.pipe()]
         os.set_inheritable(pipes[1][1], True)
-        with beside(seconds="6") as (short, _):
+        with beside() as (short, _):
             before = family(os.getpid())
             foreign = {{link for link in descriptors_of(os.getpid()).values()
                        if link.startswith(("pipe:", "socket:", "anon_inode:[pidfd"))}}
@@ -273,12 +280,13 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, config, kin
                 if isinstance(held, dict):
                     foreign |= {{link for link in held.values() if link.startswith(("pipe:", "socket:"))}}
             folder = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
+            os.mkfifo(folder + "/stop")
             settings = dict(target=folder, output=folder, block_network=True, restrict_reads=True,
                             capture_output=True, text=True)
             settings.update(options)
             box = []
             long = threading.Thread(target=lambda: box.append(core.sandbox.run(
-                ["/bin/sh", "-c", 'echo up > "$0/up"; exec sleep 9', folder], **settings).returncode))
+                ["/bin/sh", "-c", 'echo up > "$0/up"; read x < "$0/stop"; exit 0', folder], **settings).returncode))
             long.start()
             deadline = time.monotonic() + 60
             while not os.path.exists(folder + "/up"):
@@ -303,8 +311,8 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, config, kin
                     if number > 2 and (link in foreign or link.startswith(secret_folder)
                                        or "[pidfd]" in link):
                         leaks.append([pid, number, link])
-        began = time.monotonic()
-        still = long.is_alive()  # The short launch has ended on its own schedule.
+        still = long.is_alive()  # The short launch has ended, this one has not.
+        open(folder + "/stop", "w").close()
         long.join(60)
         print(json.dumps([len(helpers), unread, leaks, names, still, box, ended]))
     '''), tmp_path, config)
@@ -317,7 +325,7 @@ def test_long_lived_helpers_hold_nothing_of_another_launch(tmp_path, config, kin
 
 def test_children_cannot_reach_each_other(tmp_path, config):
     seen = _case(f'PROBE = {_PROBE!r}\n' + textwrap.dedent('''
-        with beside(seconds="5") as (thread, _):
+        with beside() as (thread, _):
             others = [int(entry) for entry in os.listdir("/proc") if entry.isdigit()]
             probe = PROBE
             folder = tempfile.mkdtemp(dir=os.environ["CASE_ROOT"])
@@ -489,7 +497,7 @@ def test_journal_key_works_beside_a_live_child(tmp_path, config):
         row = {"function": "f", "verdict": "clean"}
         token = journal.mint_row(row)  # First use, before any launch.
         assert token
-        with beside(seconds="4") as (thread, _):
+        with beside() as (thread, _):
             began = time.monotonic()
             again = journal.mint_row(row)
             good = journal.verify_row(row, token)
