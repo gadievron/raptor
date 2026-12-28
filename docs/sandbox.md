@@ -139,9 +139,15 @@ with the full list of protected files, and that list does not change while any
 of them runs. A models config that is new, or was replaced, is therefore not
 added beside a running command: the next command waits for the others to end
 and is then refused, and RAPTOR has to be started again. If RAPTOR has not used
-any key yet and no config exists, there is nothing to protect. A command
-started then can read a config that is created during its run, if it was given
-the folder that contains it.
+any key yet and no config exists, there is nothing to protect. Every command
+already running then can read a config that is created during its run, if it
+was given the folder that contains it.
+
+Some work holds the launch lock for a command's whole run: the journal route
+with a selected original store, for example. If another thread of the same
+process forks meanwhile without starting a sandboxed command, the fork waits up
+to 30 seconds for the lock, and if it does not get it the forked child ends at
+once with exit code 126. It could otherwise carry a copy of a key.
 
 **Limits.** If you bind-mount the config folder somewhere below an output
 folder, RAPTOR does not notice, and the child can write to it there. If your
