@@ -1,5 +1,7 @@
 """The closing summary of /agentic states only what was really done."""
 
+import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -59,6 +61,71 @@ def test_sca_without_a_result_is_not_completed(ran):
     ({"processed": 3, "analyzed": 0},
      {"orchestration": {"findings_analysed": 0}}, "\u26a0 Vulnerabilities were not analysed"),
     ({}, None, "\u26a0 Vulnerabilities were not analysed"),
+    # The agent counts what a mechanical check settled as analysed, too.
+    ({"processed": 3, "analyzed": 2, "reachability_suppression": {"skipped_llm_calls": 1},
+      "fail_open_channel": {"skipped_llm_calls": 1}}, None, "\u26a0 Vulnerabilities were not analysed"),
+    ({"processed": 2, "analyzed": 2, "guard_dominance": {"skipped_llm_calls": 2}}, None,
+     "\u2713 Settled all findings by mechanical checks"),
+    ({"processed": 2, "analyzed": 2, "guard_dominance": {"skipped_llm_calls": 1}}, None,
+     "\u2713 Analysed vulnerabilities"),
 ])
 def test_tick_needs_an_analysed_finding(analysis, orchestration, line):
     assert _import_agentic()._analysis_tick(analysis, orchestration).strip().startswith(line)
+
+
+def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
+    """--out may be reused, and a failed phase may leave its report behind."""
+    report = _import_agentic()._sca_report
+    for name in ("sca", "sca_deep"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "report.md").write_text("old")
+    assert report(tmp_path, {}, None) is None
+    assert report(tmp_path, _COUNTS, None) == str(tmp_path / "sca" / "report.md")
+    assert report(tmp_path, {}, object()) == str(tmp_path / "sca_deep" / "report.md")
+    (tmp_path / "sca" / "report.md").unlink()
+    assert report(tmp_path, _COUNTS, None) is None
+
+
+@pytest.mark.parametrize("analysed", [0, 1])
+def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
+    """Through the real main(), with imported findings and a stand-in for the models."""
+    module = _import_agentic()
+    target, out = tmp_path / "target", tmp_path / "run"
+    (target / ".git").mkdir(parents=True)
+    (target / "app.py").write_text("print(1)\n")
+    (out / "sca").mkdir(parents=True)
+    (out / "sca" / "report.md").write_text("left by an earlier run")
+    sarif = tmp_path / "found.sarif"
+    sarif.write_text(json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "t", "rules": [{"id": "r"}]}},
+        "results": [{"ruleId": "r", "message": {"text": "m"}, "locations": [{"physicalLocation": {
+            "artifactLocation": {"uri": "app.py"}, "region": {"startLine": 1}}}]}]}]}))
+
+    def agent(*_args, **_options):
+        (out / "autonomous" / "autonomous_analysis_report.json").write_text(json.dumps(
+            {"mode": "prep_only", "processed": 1, "analyzed": 0, "results": []}))
+        return 0, "", ""
+
+    row = {"finding_id": "SARIF-0000", "file_path": "app.py"}
+    row.update({"is_true_positive": True, "is_exploitable": False} if analysed
+               else {"error": "no answer", "error_type": "blocked"})
+    monkeypatch.setattr("packages.llm_analysis.detect_llm_availability", lambda: SimpleNamespace(
+        external_llm=True, claude_code=False, llm_available=True))
+    monkeypatch.setattr("packages.llm_analysis.orchestrator.orchestrate", lambda **_: {
+        "results": [row],
+        "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
+                          "findings_analysed": analysed, "findings_failed": 1 - analysed}})
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
+    monkeypatch.setattr(module, "run_command_streaming", agent)
+    monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
+                                      "--sarif", str(sarif), "--no-joern-scan"])
+    module.main()
+
+    closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1].split("Review the")[0]
+    assert ("\u2713 Analysed vulnerabilities" in closing) == bool(analysed), closing
+    assert ("finding via stand-in" in closing) == bool(analysed), closing
+    assert "findings via" not in closing
+    report = json.loads((out / "raptor_agentic_report.json").read_text())
+    assert (report["tools_used"]["sca"], report["phases"]["sca"]["completed"],
+            report["outputs"]["sca_report"]) == (False, False, None)

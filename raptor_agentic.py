@@ -392,13 +392,25 @@ def _sca_phase(ran: bool, metrics: dict, result) -> dict:
 
 def _analysis_tick(analysis: dict, orchestration: dict | None) -> str:
     """The closing line about the analysis; a tick only if something was analysed."""
-    done = max(analysis.get("analyzed") or 0,
+    settled = sum(block.get("skipped_llm_calls") or 0
+                  for block in analysis.values() if isinstance(block, dict))
+    # The agent also counts the findings that a mechanical check settled.
+    done = max((analysis.get("analyzed") or 0) - settled,
                (orchestration or {}).get("orchestration", {}).get("findings_analysed") or 0)
     if done:
         return "   ✓ Analysed vulnerabilities"
     if analysis.get("processed") == 0:
         return "   ✓ No findings to analyse"
+    if settled and settled >= (analysis.get("processed") or 0):
+        return "   ✓ Settled all findings by mechanical checks, without a model"
     return "   ⚠ Vulnerabilities were not analysed; see the messages above"
+
+
+def _sca_report(out_dir: Path, metrics: dict, result) -> str | None:
+    """The report of the SCA phase that completed in THIS run, or None."""
+    folder = "sca_deep" if result else "sca" if metrics else None
+    path = out_dir / folder / "report.md" if folder else None
+    return str(path) if path and path.is_file() else None
 
 
 def _codeql_phase(enabled: bool, metrics: dict | None, *, ran: bool) -> dict:
@@ -5854,6 +5866,7 @@ def main() -> int:
                 "to review the residual."
             )
 
+    sca_phase = _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result)
     final_report = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "repository": str(original_repo_path),
@@ -5861,7 +5874,7 @@ def main() -> int:
         "tools_used": {
             "semgrep": not args.codeql_only,
             "codeql": args.codeql or args.codeql_only,
-            "sca": bool(sca_agent and sca_metrics),
+            "sca": sca_phase["completed"],
         },
         "phases": {
             "scanning": {
@@ -5877,7 +5890,7 @@ def main() -> int:
                 "joern": _joern_phase(joern_scan_metrics),
             },
             "threat_model": threat_model_phase,
-            "sca": _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result),
+            "sca": sca_phase,
             "exploitability_validation": {
                 "completed": bool(validation_result),
                 "skipped": args.skip_dedup,
@@ -5910,9 +5923,7 @@ def main() -> int:
             "threat_model_summary": str(out_dir / "threat-model-summary.json") if threat_model_phase.get("completed") else None,
             "threat_model_candidates": threat_model_phase.get("candidate_sarif"),
             "sca_findings": str(sca_findings_path) if sca_findings_path and sca_findings_path.exists() else None,
-            "sca_report": next((str(path) for path in (
-                out_dir / "sca_deep" / "report.md", out_dir / "sca" / "report.md")
-                if path.is_file()), None),
+            "sca_report": _sca_report(out_dir, sca_metrics, sca_result),
             "validation_report": str(out_dir / "validation" / "findings.json") if validation_result else None,
             "autonomous_report": str(analysis_report) if analysis_report and analysis_report.exists() else None,
             "orchestrated_report": str(out_dir / "orchestrated_report.json") if orchestration_result else None,
@@ -6389,8 +6400,8 @@ def main() -> int:
     _print_joern_tick(joern_scan_metrics)
     if codeql_metrics.get('total_findings', 0) > 0:
         print("   ✓ Validated dataflow paths")
-    if sca_metrics:
-        print(f"   ✓ Analysed {sca_metrics.get('deps_analysed', 0)} dependencies (SCA)")
+    if sca_phase["completed"]:
+        print(f"   ✓ Analysed {sca_phase['deps_analysed']} dependencies (SCA)")
     if validation_result:
         print("   ✓ Deduplicated findings")
     print(_analysis_tick(analysis, orchestration_result))
@@ -6410,7 +6421,8 @@ def main() -> int:
         else:
             via = mode
         n = orch.get('findings_analysed', 0)
-        print(f"   ✓ Analysed {n} finding{'s' if n != 1 else ''} via {via}")
+        if n:
+            print(f"   ✓ Analysed {n} finding{'s' if n != 1 else ''} via {via}")
         if orch.get("aggregated"):
             print("   ✓ Aggregated multi-model findings")
     print("\nReview the outputs and apply patches as needed.")
@@ -6436,7 +6448,7 @@ def main() -> int:
 
     pipeline_parts = ["Threat Model"] if threat_model_phase.get("completed") else []
     pipeline_parts.append("Scan")
-    if sca_metrics:
+    if sca_phase["completed"]:
         pipeline_parts.append("SCA")
     if validation.get("completed"):
         pipeline_parts.append("Dedup")
