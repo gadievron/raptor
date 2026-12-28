@@ -1,7 +1,9 @@
 """Run RAPTOR code where RAPTOR's own folder cannot be listed.
 
-usage: code_root.py <script.py> [arguments...]
-       code_root.py -m <module> [arguments...]
+usage: code_root.py [--parent-proxy] <script.py> [arguments...]
+       code_root.py [--parent-proxy] -m <module> [arguments...]
+
+--parent-proxy: the launcher put this process behind its own egress proxy; use it.
 
 Python finds a package by listing the folder that contains it. A sandboxed
 RAPTOR child may read ``core/`` and ``packages/`` but not the folder above them,
@@ -36,6 +38,10 @@ def main() -> None:
     for name in ("core", "packages"):
         _load_package(name, os.path.join(root, name))
     del sys.argv[0]
+    if sys.argv[0] == "--parent-proxy":
+        del sys.argv[0]
+        from core.http.egress_backend import use_parent_proxy
+        use_parent_proxy()
     if sys.argv[0] == "-m":
         del sys.argv[0]
         runpy.run_module(sys.argv[0], run_name="__main__", alter_sys=True)

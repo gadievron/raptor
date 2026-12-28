@@ -149,11 +149,11 @@ def run_sca_subprocess(
     cmd: list = [
         # The child cannot list RAPTOR's folder, only read the code in it.
         sys.executable, str(Path(__file__).resolve().parents[2] / "core" / "code_root.py"),
-        str(agent_path),
+        # Its only way out is the proxy started here; use that one directly. The
+        # loader is told, not the agent: an override agent knows no such option.
+        "--parent-proxy", str(agent_path),
         "--repo", str(target),
         "--out", str(output_dir),
-        # Its only way out is the proxy started here; use that one directly.
-        "--parent-proxy",
         *sandbox_args,
     ]
 
@@ -268,7 +268,6 @@ def main(argv=None) -> int:
                     help="Sandbox profile (default: use egress proxy only)")
     ap.add_argument("--no-sandbox", action="store_true",
                     help="Disable all sandbox isolation")
-    ap.add_argument("--parent-proxy", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--audit", action="store_true")
     ap.add_argument("--audit-verbose", action="store_true")
     # ``parse_known_args`` rather than ``parse_args``: SCA is invoked
@@ -280,10 +279,6 @@ def main(argv=None) -> int:
     # before forwarding; SCA only needs to silently ignore any that
     # leak through.
     args, _unknown = ap.parse_known_args(argv)
-
-    if args.parent_proxy:
-        from core.http.egress_backend import use_parent_proxy
-        use_parent_proxy()
 
     sarif_dirs = [Path(p) for p in args.sarif_dirs] if args.sarif_dirs else None
     target = Path(args.repo).resolve()

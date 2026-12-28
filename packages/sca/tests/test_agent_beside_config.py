@@ -37,7 +37,7 @@ _PROBE = r'''
 import json, os
 from pathlib import Path
 from core.http import HttpError
-from core.http.egress_backend import EgressClient, use_parent_proxy
+from core.http.egress_backend import EgressClient
 from core.config import RaptorConfig
 home, root = Path.home(), Path(os.environ["RAPTOR_DIR"])
 def readable(path):
@@ -46,7 +46,6 @@ def readable(path):
     except OSError:
         return False
     return True
-use_parent_proxy()
 try:
     EgressClient(["api.osv.dev"]).get_json("https://api.osv.dev/x", retries=0)
     answer = "reached"
@@ -127,7 +126,8 @@ def test_launch_names_every_read(tmp_path, monkeypatch):
     run_sca_subprocess(override, tmp_path / "app", tmp_path / "out")
     [(command, options)] = calls
     root = _read_scope._CODE_ROOT
-    assert command[1:3] == [str(root / "core/code_root.py"), str(override)]
+    assert command[1:4] == [
+        str(root / "core/code_root.py"), "--parent-proxy", str(override)]
     assert options["restrict_reads"] is True
     assert options["stdin"] is subprocess.DEVNULL
     assert options["readable_paths"] == [str(override), "/named/file"]
