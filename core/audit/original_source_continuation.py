@@ -939,12 +939,13 @@ def read_original_scalar_source_change(value, result, config, prior, error):
 
 
 def _reference_definition_current():
+    # Copies: another thread may import while a module dictionary is read.
     sealed = g._original_scalar_reference_endpoint('original_reference_seal')()
     if sealed is None:
         return False
     for namespace, name, function, code, original_globals, defaults, keywords, closure, cells, keyword_values in sealed['functions']:
         if (type(namespace) is not dict
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or any(type(key) is not str for key in dict.keys(dict.copy(namespace)))
                 or dict.get(namespace, name) is not function
                 or type(function) is not FunctionType
                 or function.__globals__ is not original_globals or function.__code__ is not code
@@ -966,17 +967,17 @@ def _reference_definition_current():
     if (type(sys_module) is not ModuleType
             or ModuleType.__getattribute__(sys_module,'__dict__') is not sys_namespace
             or type(sys_namespace) is not dict
-            or any(type(key) is not str for key in dict.keys(sys_namespace))
+            or any(type(key) is not str for key in dict.keys(dict.copy(sys_namespace)))
             or dict.get(sys_namespace,'modules') is not modules
             or type(modules) is not dict
-            or any(type(key) is not str for key in dict.keys(modules))
+            or any(type(key) is not str for key in dict.keys(dict.copy(modules)))
             or dict.get(modules,'sys') is not sys_module):
         return False
     for qualified,module,namespace,parent,parent_name in sealed['import_owners']:
         if (type(module) is not ModuleType or dict.get(modules,qualified) is not module
                 or ModuleType.__getattribute__(module,'__dict__') is not namespace
                 or type(namespace) is not dict
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or any(type(key) is not str for key in dict.keys(dict.copy(namespace)))
                 or parent is not None and dict.get(parent,parent_name) is not module):
             return False
     if _packet_pin(sealed['packs']) != sealed['packs_pin']:
