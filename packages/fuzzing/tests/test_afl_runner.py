@@ -1512,7 +1512,7 @@ class TestMemoryCap:
         cmd, kwargs = calls[0]
         assert cmd[cmd.index("-m") + 1] == "none"
         assert kwargs["env"]["ASAN_OPTIONS"] == (
-            "abort_on_error=1:symbolize=0:hard_rss_limit_mb=2048")
+            "abort_on_error=1:symbolize=0:detect_leaks=0:hard_rss_limit_mb=2048")
 
     def test_plain_campaign_gets_rlimit_cap_no_asan_options(
             self, tmp_path, monkeypatch):

@@ -1244,9 +1244,12 @@ class AFLRunner:
                     # setdefault: get_safe_env strips ASAN_OPTIONS from
                     # the inherited env, so an existing value can only
                     # come from RAPTOR code that set it deliberately.
+                    # detect_leaks=0 is afl-fuzz's own default, lost by
+                    # setting the variable: LeakSanitizer cannot run in
+                    # the sandbox and would fail every input at exit.
                     afl_env.setdefault(
                         "ASAN_OPTIONS",
-                        "abort_on_error=1:symbolize=0:"
+                        "abort_on_error=1:symbolize=0:detect_leaks=0:"
                         f"hard_rss_limit_mb={self.mem_limit_mb}",
                     )
                 if self._binary_only_support_dir:
