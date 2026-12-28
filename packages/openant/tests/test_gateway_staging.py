@@ -876,7 +876,9 @@ class TestLoopbackReachableFromSandboxLane(unittest.TestCase):
     @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
     @unittest.skipUnless(sys.platform == "linux", "linux sandbox lanes")
     def test_default_lane_reaches_host_loopback(self):
-        proc = self._probe()
+        # Read-restricted like the scanner's own launches, which also lets it
+        # run beside a models config.
+        proc = self._probe(restrict_reads=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ok", proc.stdout)
 
