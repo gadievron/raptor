@@ -148,7 +148,8 @@ def _fixture(tmp_path):
     shutil.copyfile(GUARD.with_name("_install_namespace.py"), script.with_name("_install_namespace.py"))
     (root / 'core/security').mkdir(parents=True)
     shutil.copyfile(GUARD.parents[1] / 'security/launch_scratch.py', root / 'core/security/launch_scratch.py')
-    for module in ('scratch_lifecycle', 'scratch_supervisor', 'cgroup_scope', 'log_sanitisation'):
+    for module in ('scratch_lifecycle', 'scratch_supervisor', 'cgroup_scope', 'log_sanitisation',
+                   'private_folder'):
         shutil.copyfile(GUARD.parents[1] / f'security/{module}.py', root / f'core/security/{module}.py')
     (root / 'source.py').write_text('VALUE = 1\n')
     home = tmp_path / 'home'
