@@ -254,7 +254,8 @@ def test_an_endpoint_elsewhere_applies_to_entries_without_their_own(section):
         {"litellm_params": {"model": "openai/b", "api_base": "https://b.example"}}]
     models, notes = migration.convert(json.dumps({"model_list": entries, **section}).encode())
     assert [model["model"] for model in models] == ["b"]
-    assert len(notes) == 1 and "Entry 1" in notes[0] and _KEY not in notes[0]
+    assert len(notes) == 2 and "Entry 1" in notes[0] and next(iter(section)) in notes[1]
+    assert _KEY not in "".join(notes)
 
 
 def test_an_endpoint_beside_the_parameters_leaves_the_entry_out():
@@ -274,7 +275,61 @@ litellm_settings: &loop {drop_params: true, callbacks: [langfuse], again: *loop}
 general_settings: {master_key: dummy, database_url: dummy}
 environment_variables: {LANGFUSE_HOST: dummy}
 """)
-    assert models == [{"provider": "openai", "model": "a"}] and notes == []
+    assert models == [{"provider": "openai", "model": "a"}]
+    assert notes[0] == "Entry 1: not copied: rpm, temperature, model_info."
+    assert len(notes) == 2
+    assert "litellm_settings, general_settings, environment_variables." in notes[1]
+
+
+def test_what_is_not_converted_is_named_without_text_from_the_file():
+    models, notes = migration.convert(json.dumps({
+        "model_list": [{"litellm_params": {"model": "openai/a", "timeout": 5}, _KEY: _KEY}],
+        "environment_variables": {_KEY: _KEY}, _KEY: _KEY, "router_settings": {},
+    }).encode())
+    assert models == [{"provider": "openai", "model": "a"}]
+    assert notes[0] == "Entry 1: not copied: timeout, settings outside litellm_params."
+    assert "environment_variables, sections that RAPTOR does not know." in notes[1]
+    assert "router_settings" not in notes[1]  # It is empty.
+    assert len(notes) == 2 and _KEY not in "".join(notes)
+
+
+def test_wildcard_entry_is_left_out():
+    models, notes = _convert({"model": "openai/*", "api_key": _KEY}, {"model": "openai/a"})
+    assert [model["model"] for model in models] == ["a"] and "Entry 1" in notes[0]
+
+
+def test_reasons_are_shown_when_no_entry_is_usable():
+    with pytest.raises(migration.OldConfigUnusable) as caught:
+        migration.convert(json.dumps({
+            "model_list": [{"litellm_params": {"model": f"azure/{_KEY}"}}] * 60,
+            "include": [_KEY]}).encode())
+    message = str(caught.value)
+    assert "Nothing was written" in message and "Entry 1 was left out" in message
+    assert "Entry 50 " in message and "Entry 51 " not in message and "10 more notes" in message
+    assert "Not copied: include." in message and _KEY not in message
+
+
+@pytest.mark.parametrize("provider", ["openai", "mistral", "ollama"])
+def test_a_converted_endpoint_is_the_one_the_client_uses(provider):
+    pytest.importorskip("openai")
+    from core.llm.config import _model_config_from_entry
+    from core.llm.providers import create_provider
+    models, _ = _convert({"model": f"{provider}/m", "api_key": _KEY,
+                          "api_base": "https://gateway.example/v1"})
+    client = create_provider(_model_config_from_entry(models[0])).client  # Sends nothing.
+    assert str(client.base_url).rstrip("/") == "https://gateway.example/v1"
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini", "bedrock", "claudecode"])
+def test_an_endpoint_that_raptor_would_ignore_leaves_the_entry_out(provider):
+    with pytest.raises(migration.OldConfigUnusable, match="Entry 1") as caught:
+        _convert({"model": f"{provider}/m", "api_key": _KEY, "api_base": f"https://{_KEY}"})
+    assert _KEY not in str(caught.value)
+
+
+def test_an_included_file_can_set_an_endpoint():
+    with pytest.raises(migration.OldConfigUnusable, match="Entry 1"):
+        migration.convert(f"include: [other.yaml]\n{_YAML}".encode())
 
 
 def test_usual_environment_variable_needs_no_key_or_note(monkeypatch):

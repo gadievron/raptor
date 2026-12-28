@@ -25,6 +25,10 @@ _SUPPORTED_PROVIDERS = frozenset({
     "anthropic", "openai", "gemini", "mistral", "ollama", "claudecode",
     "bedrock",
 })
+# Providers whose client always sends to the entry's api_base. The native
+# clients of the others ignore it and use the provider's own address (Gemini
+# honours it only while google-genai is not installed).
+_CUSTOM_ENDPOINT_PROVIDERS = frozenset({"openai", "mistral", "ollama"})
 # Settings that cannot change where a key is sent. LiteLLM has many more, and
 # new ones appear, so an entry with any other setting is not converted.
 _HARMLESS_SETTINGS = frozenset({
@@ -38,8 +42,15 @@ _HARMLESS_SETTINGS = frozenset({
 # LiteLLM's own server. These names, anywhere in it, can set an endpoint.
 _ENDPOINT_SETTING = re.compile(
     r"api_?base|(^|_)base_?url|api_?version|api_?type|(^|_)endpoint$|(^|_)proxy$"
-    r"|custom_llm_provider|default_litellm_params", re.IGNORECASE)
+    r"|custom_llm_provider|default_litellm_params|^include$", re.IGNORECASE)
+# Sections of LiteLLM's own that a note may name. Any other name is text from
+# the file.
+_KNOWN_SECTIONS = (
+    "litellm_settings", "router_settings", "general_settings",
+    "environment_variables", "include",
+)
 _MAX_OLD_CONFIG_BYTES = 1024 * 1024
+_MAX_ENTRY_NOTES = 50
 _TEMPORARY_NAME = ".models.json.migrating"
 
 
@@ -240,8 +251,9 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         raise OldConfigUnusable("The old config is not valid YAML.") from None
 
     entries = data.get("model_list") if isinstance(data, dict) else None
-    elsewhere = isinstance(data, dict) and _sets_endpoint(
-        {name: value for name, value in data.items() if name != "model_list"})
+    rest = {name: value for name, value in data.items() if name != "model_list"} if (
+        isinstance(data, dict)) else {}
+    elsewhere = _sets_endpoint(rest)
     models: list[dict] = []
     notes: list[str] = []
     for number, entry in enumerate(entries if isinstance(entries, list) else [], 1):
@@ -251,7 +263,7 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         model = params.get("model")
         provider, _, name = (
             model.partition("/") if isinstance(model, str) else ("", "", ""))
-        if not name or provider not in _SUPPORTED_PROVIDERS:
+        if not name or "*" in name or provider not in _SUPPORTED_PROVIDERS:
             notes.append(f"Entry {number} was left out: no supported provider/model.")
             continue
         converted = {"provider": provider, "model": name}
@@ -271,8 +283,13 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
         base = bases[0] if bases else None
         if elsewhere and not base:
             notes.append(
-                f"Entry {number} was left out: another part of the old config sets an "
-                "endpoint that can apply to it. Add it by hand.")
+                f"Entry {number} was left out: another part of the old config, or a "
+                "file it includes, can set an endpoint for it. Add it by hand.")
+            continue
+        if base and provider not in _CUSTOM_ENDPOINT_PROVIDERS:
+            notes.append(
+                f"Entry {number} was left out: RAPTOR cannot use another endpoint for "
+                "this provider and would send its key to the provider itself.")
             continue
         if base:
             if not isinstance(base, str) or not base.startswith(("http://", "https://")):
@@ -295,10 +312,32 @@ def convert(text: bytes) -> tuple[list[dict], list[str]]:
                     f"RAPTOR does not read. Set {usual or 'the one for its provider'} instead.")
         elif key:
             converted["api_key"] = key
+        # Only names from _HARMLESS_SETTINGS are left here, not text from the file.
+        dropped = sorted(name for name, value in params.items() if value is not None
+                         and name not in ("model", "api_key", "api_base", "base_url"))
+        if outside.pop("model_info", None):
+            dropped.append("model_info")
+        outside.pop("model_name", None)
+        if any(outside.values()):
+            dropped.append("settings outside litellm_params")
+        if dropped:
+            notes.append(f"Entry {number}: not copied: {', '.join(dropped)}.")
         models.append(converted)
+    if len(notes) > _MAX_ENTRY_NOTES:
+        more = len(notes) - _MAX_ENTRY_NOTES
+        notes[_MAX_ENTRY_NOTES:] = [f"{more} more notes about entries are not shown."]
+    sections = {name for name, value in rest.items() if value}
+    if sections:
+        named = [name for name in _KNOWN_SECTIONS if name in sections]
+        if len(named) < len(sections):
+            named.append("sections that RAPTOR does not know")
+        notes.append(
+            f"Only the model list was converted. Not copied: {', '.join(named)}. "
+            "Add by hand what you need from there, such as keys and fallbacks.")
     if not models:
         raise OldConfigUnusable(
-            "The old config has no model that RAPTOR can use. Nothing was written.")
+            "\n  ".join(["The old config has no model that RAPTOR can use. "
+                         "Nothing was written.", *notes]))
     return models, notes
 
 
