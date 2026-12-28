@@ -10,7 +10,7 @@ import pytest
 from core.sandbox import context
 from core.sandbox.errors import PathDivergenceRefused, SandboxSetupError
 from packages.sca import resolvers
-from packages.sca.resolvers import _cache, _safe_io, cargo, gomod
+from packages.sca.resolvers import _cache, _safe_io, gomod
 
 
 @pytest.fixture
@@ -94,3 +94,45 @@ def test_folder_name_that_is_not_utf8_is_hashed(tmp_path):
     os.mkdir(folder)
     Path(os.fsdecode(folder), "go.mod").write_text("module b\n")
     assert _cache.manifest_hash(gomod.GoResolver(), tmp_path)
+
+
+def test_a_cached_result_keeps_its_gaps():
+    result = resolvers.ResolverResult(
+        ecosystem="RubyGems", success=True, available=True,
+        proposed_lockfile=b"x", lockfile_name="go.mod", unresolved=("gemspec",))
+    again = _cache._deserialise(_cache._serialise(result))
+    assert again == result
+
+
+def test_go_never_starts_a_version_control_program(monkeypatch, tmp_path):
+    seen = {}
+
+    def run(_cmd, settings, **_kwargs):
+        seen.update(settings)
+        return resolvers.subprocess.CompletedProcess([], 1, "", "stop")
+    monkeypatch.setattr(gomod, "_check_tool", lambda _cmd: True)
+    monkeypatch.setattr(gomod, "_run", run)
+    monkeypatch.setattr(gomod.GoResolver, "proxy_hosts", ())
+    (tmp_path / "go.mod").write_text("module a\n")
+    gomod.GoResolver().dry_run(tmp_path)
+    assert seen == {"GOFLAGS": "-mod=mod", "GOTOOLCHAIN": "local",
+                    "GOWORK": "off", "GOVCS": "*:off"}
+
+
+def test_a_member_with_a_lookalike_name_stops_its_workspace(monkeypatch, tmp_path):
+    from packages.sca import transitive
+    from packages.sca.models import Manifest
+    from packages.sca.parsers import parse_manifest
+    (tmp_path / "m").mkdir()
+    (tmp_path / "Cargo.toml").write_text("[workspace]\nmembers = ['m']\n")
+    (tmp_path / "m" / "Cargo.toml").write_text(
+        "[package]\nname = 'm'\nversion = '1.0.0'\n[dependencies]\nserd = '1'\n")
+    manifests = [Manifest(path=path, ecosystem="Cargo", is_lockfile=False)
+                 for path in (tmp_path / "Cargo.toml", tmp_path / "m/Cargo.toml")]
+    monkeypatch.setattr(transitive, "_typosquat_dirs", lambda _deps: {
+        ("Cargo", tmp_path / "m"): ["serd"]})
+    monkeypatch.setattr(transitive, "_run_cascades_parallel", lambda *_a, **_k: (
+        pytest.fail("the resolver was asked")))
+    _found, statuses = transitive.expand_missing_transitives(
+        manifests, [d for m in manifests for d in parse_manifest(m)])
+    assert [s.method for s in statuses] == ["skipped_typosquat_refused"]
