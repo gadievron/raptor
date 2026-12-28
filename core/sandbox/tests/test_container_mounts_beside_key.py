@@ -271,12 +271,16 @@ def test_copy_beyond_a_limit_is_refused(source, monkeypatch, limit, value):
 
 def test_file_that_grows_beyond_the_limit_is_refused(source, monkeypatch):
     file = _write(source / "file", 0o644, "x")
-    monkeypatch.setattr(_public_copy_module, "_MAX_BYTES", 200_000)
+    limit = 200_000
+    monkeypatch.setattr(_public_copy_module, "_MAX_BYTES", limit)
     read = os.read
 
     def reading(descriptor, size):
+        # The file must not outgrow the disk if the limit is ever broken.
+        if file.stat().st_size > 4 * limit:
+            pytest.fail("the copy went on far beyond its size limit")
         with file.open("a") as stream:
-            stream.write("x" * size)
+            stream.write("x" * min(size, limit))
         return read(descriptor, size)
 
     patch_module_attribute(monkeypatch, _public_copy_module, "os", "read", reading)
