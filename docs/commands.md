@@ -342,7 +342,7 @@ Coverage-guided fuzzing with automatic harness generation.
 |------|-------------|
 | `--no-verify-exploits` | Skip exploit verification |
 | `--no-judge-intent` | Skip intent judgement |
-| `--no-record-witnesses` | Skip witness recording |
+| `--no-record-witnesses` | Skip witness recording, for crashes and exploits |
 | `--execute-exploits` | Execute generated exploits |
 | `--execute-timeout <secs>` | Execution timeout for exploits |
 | `--execute-sanitizers <list>` | Run exploits with sanitisers (e.g. `address`) |

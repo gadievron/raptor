@@ -3712,6 +3712,36 @@ def _run_witness_execution(workdir, target, data, dynamic=None,
     )
 
 
+def _prepare_witness_key(workdir, target, data, dynamic):
+    """Give the witness signing key its first use before this stage launches anything.
+
+    After a launch, a key not used before may be refused, and a result without
+    a signature is no proof. Only this one key is loaded, through its own
+    loader, and only if this stage will execute or check witness results.
+    """
+    if not target:
+        return
+    try:
+        from core.project.trust import resolve_dynamic_validation
+        from core.witness import provenance
+        from packages.exploitability_validation.witness_stage import eligible_findings
+    except ImportError:
+        return
+    # A result from an earlier run is checked with the same key.
+    if not eligible_findings([{**f, "witness_execution": None}
+                              for f in data.get("findings", []) if isinstance(f, dict)]):
+        return
+    if not resolve_dynamic_validation(dynamic, target_path=target, run_dir=Path(workdir)):
+        return
+    try:
+        provenance.require_key_for_run()
+    except Exception as e:  # noqa: BLE001 — any refusal stops the stage before a launch
+        print(f"✗ stage E not started: {_sft(str(e), max_len=600)}\n"
+              "  Repair the key file or its folder, or run without executing witnesses: "
+              "--no-dynamic", file=sys.stderr)
+        sys.exit(1)
+
+
 def prepare_E(workdir, target=None, dynamic=None, build=None,
               mitigation_matrix=False, build_command=None):
     _apply_stage_file(workdir, "D")
@@ -3800,6 +3830,8 @@ def prepare_E(workdir, target=None, dynamic=None, build=None,
             finding["stage_e_summary"] = {"status": "not_applicable"}
 
     _save_findings(workdir, data)
+
+    _prepare_witness_key(workdir, target, data, dynamic)
 
     # --- Discover binaries ---
     if target:

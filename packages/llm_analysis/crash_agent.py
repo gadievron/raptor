@@ -19,6 +19,7 @@ from core.llm.providers import ClaudeCodeProvider
 from core.llm.task_types import TaskType
 from core.logging import get_logger
 from core.run.finding_status import read_verdict
+from core.security.mac_key import KeyBusyRefused
 from core.security.prompt_defense_profiles import CONSERVATIVE
 from core.security.prompt_envelope import (
     PromptBundle,
@@ -1184,6 +1185,10 @@ FULL LLM RESPONSE:
             self._witness_store.put(witness, data)  # type: ignore[attr-defined]
             logger.debug(
                 "   · Recorded witness %s (%sB)", witness.bytes_hash[:12], witness.bytes_len
+            )
+        except KeyBusyRefused as e:
+            logger.warning(
+                "   · Exploit for %s NOT recorded as a Witness: %s", crash_context.crash_id, e
             )
         except Exception as e:  # noqa: BLE001 — best-effort
             logger.warning(

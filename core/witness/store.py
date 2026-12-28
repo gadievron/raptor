@@ -38,6 +38,7 @@ from core.witness.provenance import (
     PROVENANCE_KEY as _PROVENANCE_TOKEN_KEY,
 )
 from core.witness.provenance import (
+    require_recording_key,
     stamp_witness_manifest,
     verify_witness_manifest,
 )
@@ -211,8 +212,11 @@ class WitnessStore:
         # projections feed threat-status flips via collect_outcomes.
         # Consumers that grant mechanical weight verify this content
         # MAC on read; no usable key → unstamped (records demote to
-        # evidence-only weight downstream, never an error here).
-        stamp_witness_manifest(manifest_dict)
+        # evidence-only weight downstream, never an error here). A key
+        # first needed beside a live launch raises KeyBusyRefused, and
+        # nothing is written.
+        with require_recording_key():
+            stamp_witness_manifest(manifest_dict)
         try:
             manifest_text = (
                 json.dumps(manifest_dict, indent=2, allow_nan=False) + "\n"

@@ -173,6 +173,8 @@ class CampaignPlan:
 class FuzzingOrchestrator:
     """Top-level entry point for any fuzzing target."""
 
+    _record_witnesses = True
+
     def __init__(self, llm=None) -> None:
         self.llm = llm
         self.capabilities = probe_capabilities()
@@ -830,8 +832,12 @@ class FuzzingOrchestrator:
         env_sanitizer: str = "",
         env_cmplog: bool = False,
         afl_binary_mode: str = "auto",
+        record_witnesses: bool = True,
     ) -> dict[str, Any]:
         """Execute a planned campaign. Raises if plan.can_run is False.
+
+        record_witnesses: when False no crash is recorded as a Witness, so
+        the witness signing key is not used.
 
         binary_understand: when True (default) and the target is a binary
         and radare2 is available, run a pre-fuzz binary analysis pass and
@@ -842,6 +848,7 @@ class FuzzingOrchestrator:
             msg = f"Cannot run plan: {'; '.join(plan.blockers) or 'no blockers reported'}"
             raise RuntimeError(msg)
 
+        self._record_witnesses = record_witnesses
         out_dir = Path(out_dir).resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1440,7 +1447,8 @@ class FuzzingOrchestrator:
         finally:
             telemetry.stop()
 
-        recorded = self._record_atheris_witnesses(out_dir, harness, result)  # type: ignore[arg-type]
+        recorded = (self._record_atheris_witnesses(out_dir, harness, result)  # type: ignore[arg-type]
+                    if self._record_witnesses else 0)
 
         return {
             "fuzzer": "atheris",
@@ -1551,7 +1559,8 @@ class FuzzingOrchestrator:
         finally:
             telemetry.stop()
 
-        recorded = self._record_cargofuzz_witnesses(out_dir, result)
+        recorded = (self._record_cargofuzz_witnesses(out_dir, result)
+                    if self._record_witnesses else 0)
 
         return {
             "fuzzer": "cargo-fuzz",
@@ -1666,8 +1675,9 @@ class FuzzingOrchestrator:
         finally:
             telemetry.stop()
 
-        recorded = self._record_jazzer_witnesses(
+        recorded = (self._record_jazzer_witnesses(
             out_dir, result, plan.jazzer_target_source)
+            if self._record_witnesses else 0)
 
         return {
             "fuzzer": "jazzer",

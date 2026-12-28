@@ -261,6 +261,9 @@ request may succeed after the launch has ended. An override counts as not set
 for that step, the scorecard grants no trust, and cached CodeQL databases are not
 reused, but also not deleted. Every other refusal is final for the process.
 
+The witness signing key follows the same rule: beside a live launch a record is
+refused as not recorded. `/fuzz` loads this key before it starts the campaign.
+
 ## Isolation layers
 
 The sandbox composes up to six layers. Backend selection and the requested

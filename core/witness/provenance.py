@@ -73,12 +73,15 @@ import hmac
 import os
 import secrets
 from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
 from core.logging import get_logger
 from core.run.finding_status import read_verdict
 from core.security import mac_key
+from core.security._journal_refusal import JournalProtectionRefused
+from core.security._late_key import refuse_if_busy
 from core.source.streams import owned_fd, preserving_stream_error
 from core.status import normalize_status
 
@@ -1352,6 +1355,28 @@ def witness_manifest_fields(manifest_sha256: str) -> dict:
     return {"kind": _MANIFEST_KIND, "manifest_sha256": manifest_sha256}
 
 
+def require_key_for_run() -> None:
+    """Load the key before a run launches anything, or raise with the reason.
+
+    A key file with a second name, or in a folder others can open, is read by
+    the loader but cannot be kept from a child, so every launch would refuse."""
+    if key_usable() and not mac_key._NORMAL_DENIAL_FAILURE:
+        return
+    raise RuntimeError(
+        f"the witness signing key cannot be used: {_key_path()}: " + (
+            mac_key.launch_refusal_remedy()
+            or "it must be a file with one name and mode 600 in a private folder (mode 700)"))
+
+
+def require_recording_key() -> AbstractContextManager[None]:
+    """Refuse a witness record beside a live launch, if its key is not in use yet.
+
+    Sign or verify inside the block, so that no launch comes between.
+    :func:`core.security._late_key.refuse_if_busy` states the one refusal. A
+    record with an unusable key file is kept without a signature, as before."""
+    return refuse_if_busy(_key_path())
+
+
 def stamp_witness_manifest(manifest: dict) -> None:
     """Stamp a manifest dict the store is about to persist. No usable
     key → the manifest stays unstamped and consumers demote it to
@@ -1371,10 +1396,18 @@ def verify_witness_manifest(manifest: Mapping[str, Any]) -> bool:
     token = manifest.get(PROVENANCE_KEY)
     if not token:
         return False
-    return verify(
-        witness_manifest_fields(manifest_content_sha256(manifest)),
-        str(token),
-    )
+    try:
+        with require_recording_key():
+            return verify(
+                witness_manifest_fields(manifest_content_sha256(manifest)),
+                str(token),
+            )
+    except mac_key.KeyBusyRefused as busy:
+        logger.warning("witness record not checked, so treated as not verified: %s", busy)
+        return False
+    except (mac_key.ExistingKeyRefused, JournalProtectionRefused) as refused:
+        logger.warning("witness record not verified, the key state is uncertain: %s", refused)
+        return False
 
 
 __all__ = [
@@ -1389,6 +1422,8 @@ __all__ = [
     "key_usable",
     "manifest_content_sha256",
     "mint",
+    "require_key_for_run",
+    "require_recording_key",
     "ruling_confirmation_fields",
     "run_binding",
     "run_binding_nonced",

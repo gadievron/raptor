@@ -42,6 +42,8 @@ from core.sage.hooks import (
     store_fuzzing_strategy_outcome,
 )
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
+from core.security._journal_refusal import JournalProtectionRefused
+from core.security.mac_key import ExistingKeyRefused, KeyBusyRefused
 if TYPE_CHECKING:
     from packages.fuzzing import AFLRunner
 
@@ -281,6 +283,49 @@ def _surface_env_advisory(out_dir: Path) -> None:
               f"{label}` provisions it as a reproduction substrate")
 
 
+def _record_crash_witnesses(
+    store, crashes: list, binary_path: Path, attributed: dict, report: dict,
+) -> None:
+    """Record *crashes* as Witnesses and count them in *report*.
+
+    A crash is reported as not recorded only if the signing key is busy: nothing
+    was written then. Every other key refusal is no missing record but a fault
+    of this process. It propagates, so that the run ends with that reason and
+    not with the next sandboxed command's refusal.
+    """
+    from packages.fuzzing.witness_adapter import witness_from_crash
+    for crash in crashes:
+        try:
+            witness, data = witness_from_crash(
+                crash, target_binary_path=binary_path,
+                smt_attribution=attributed.get(crash.crash_id),
+            )
+            store.put(witness, data)
+            report["recorded"] += 1
+            if not store.get_witness(witness.bytes_hash).provenance_verified:
+                report["unsigned"] += 1
+        except KeyBusyRefused as e:
+            report["not_recorded_because"] = str(e)
+        except (ExistingKeyRefused, JournalProtectionRefused):
+            raise
+        except Exception as e:  # noqa: BLE001 — best-effort
+            logger.warning(
+                "failed to record witness for crash %s: %s: %s", crash.crash_id, type(e).__name__, e
+            )
+
+
+def _witness_line(report: dict) -> str:
+    """One line saying how many crashes became Witnesses, and why not all."""
+    if not report["requested"]:
+        return "not recorded (--no-record-witnesses)"
+    line = f"{report['recorded']} of {report['crashes']} recorded"
+    if report["unsigned"]:
+        line += f", {report['unsigned']} of them NOT signed (evidence only)"
+    if report["recorded"] < report["crashes"]:
+        line += f", the others NOT recorded: {report.get('not_recorded_because', 'see the warnings above')}"
+    return line
+
+
 def _campaign_execs(afl_runner: AFLRunner) -> int:
     """Executions-done from the campaign's AFL stats, 0 when absent.
 
@@ -510,12 +555,11 @@ Examples:
     ap.add_argument(
         "--no-record-witnesses",
         action="store_true",
-        help="Skip recording LLM-emitted exploits as canonical "
-             "Witnesses under <out>/analysis/witnesses/ (default "
-             "on). The fuzz crashes themselves are recorded as "
-             "Witnesses regardless under <out>/witnesses/ — this "
-             "flag only affects the secondary LLM-exploit "
-             "Witnesses produced by ``CrashAnalysisAgent``.",
+        help="Record no Witnesses: neither the crashes under "
+             "<out>/witnesses/ nor LLM-emitted exploits under "
+             "<out>/analysis/witnesses/ (default on). The witness "
+             "signing key is then not used at all. The crash inputs "
+             "stay in the fuzzer's own output.",
     )
     ap.add_argument(
         "--execute-exploits",
@@ -668,6 +712,21 @@ Examples:
     # resolution to the run's pin (no-op when --project set it).
     from core.run.pin import bootstrap_process_pin
     bootstrap_process_pin(out_dir)
+
+    # Every recorded crash is signed. The fuzzer launches its children from
+    # another thread, and after a launch a key not used before may be refused.
+    # So this one key gets its first use now, through its own loader, before
+    # any child can start, and only if this run records witnesses.
+    if not (args.no_record_witnesses or args.plan_only):
+        from core.security.log_sanitisation import sanitise_for_terminal
+        from core.witness import provenance
+        try:
+            provenance.require_key_for_run()
+        except Exception as exc:  # noqa: BLE001 — any refusal stops the run before the campaign
+            print(f"error: fuzzing not started: {sanitise_for_terminal(str(exc), max_len=600)}\n"
+                  "  Repair the key file or its folder, or run without signed records: "
+                  "--no-record-witnesses", file=sys.stderr)
+            sys.exit(1)
 
     # In-memory SMT seed manifest: set ONLY when THIS run synthesised
     # witness seeds. The post-campaign crash attribution keys off this
@@ -872,6 +931,7 @@ Examples:
                 env_sanitizer="asan" if args.env_asan else "",
                 env_cmplog=args.env_cmplog,
                 afl_binary_mode=args.afl_mode,
+                record_witnesses=not args.no_record_witnesses,
             )
         except KeyboardInterrupt:
             print("\nCampaign interrupted by user.")
@@ -1258,9 +1318,14 @@ Examples:
         # the framework has. Failures here are non-fatal: the
         # crashes themselves remain on disk in their AFL-native
         # form even if the canonical Witness write fails.
+        #
+        # Exception: uncertain signing-key state is a fault of this
+        # process, not a missing record. It ends the analysis with its
+        # own reason; the next sandboxed command would refuse anyway.
+        witness_report = {"crashes": len(crashes), "recorded": 0, "unsigned": 0,
+                          "requested": not args.no_record_witnesses}
         try:
             from core.witness import WitnessStore
-            from packages.fuzzing.witness_adapter import witness_from_crash
             witness_store = WitnessStore(out_dir / "witnesses")
 
             # When this run was seeded from SMT witnesses, attribute
@@ -1301,27 +1366,12 @@ Examples:
                     "SMT crash attribution failed: %s: %s", type(e).__name__, e
                 )
 
-            recorded = 0
-            for crash in crashes:
-                try:
-                    witness, data = witness_from_crash(
-                        crash, target_binary_path=binary_path,
-                        smt_attribution=(
-                            attribution.attributed.get(crash.crash_id)
-                            if attribution else None
-                        ),
-                    )
-                    witness_store.put(witness, data)
-                    recorded += 1
-                except Exception as e:  # noqa: BLE001 — best-effort
-                    logger.warning(
-                        "failed to record witness for crash %s: %s: %s", crash.crash_id, type(e).__name__, e
-                    )
-            if recorded:
-                print(
-                    f"   Recorded {recorded}/{len(crashes)} crashes "
-                    f"as Witnesses → {out_dir / 'witnesses'}"
-                )
+            attributed = attribution.attributed if attribution else {}
+            if args.no_record_witnesses:
+                print("   Crashes are NOT recorded as Witnesses (--no-record-witnesses)")
+            else:
+                _record_crash_witnesses(
+                    witness_store, crashes, binary_path, attributed, witness_report)
             if attribution is not None:
                 print(
                     f"   SMT-seed attribution: "
@@ -1333,6 +1383,8 @@ Examples:
                         f"     finding {origin_id}: crash(es) "
                         f"{', '.join(crash_ids)}"
                     )
+        except (ExistingKeyRefused, JournalProtectionRefused):
+            raise
         except Exception as e:  # noqa: BLE001 — best-effort
             logger.warning(
                 "Witness-store setup failed: %s: %s; continuing without canonical Witness records", type(e).__name__, e
@@ -1581,6 +1633,7 @@ Examples:
     print(f"   analysed: {analysed}")
     print(f"   Exploitable: {exploitable}")
     print(f"   Exploits generated: {exploits_generated}")
+    print(f"   Crash witnesses: {_witness_line(witness_report)}")
 
     print("\n Outputs:")
     print(f"   AFL output: {out_dir / 'afl_output'}")
@@ -1594,9 +1647,13 @@ Examples:
     # ``<out>/analysis/witnesses`` (source=llm_emit_run) by the
     # ``CrashAnalysisAgent`` wiring. Surface both — operators don't
     # care about the layout split, they care about the totals.
+    # Reading a record checks its signature, so without witnesses
+    # neither this nor the eligibility check below runs.
     from core.reporting import render_witness_summary
-    fuzz_summary = render_witness_summary(out_dir / "witnesses")
-    llm_summary = render_witness_summary(out_dir / "analysis" / "witnesses")
+    fuzz_summary = llm_summary = elig = ""
+    if not args.no_record_witnesses:
+        fuzz_summary = render_witness_summary(out_dir / "witnesses")
+        llm_summary = render_witness_summary(out_dir / "analysis" / "witnesses")
     if fuzz_summary or llm_summary:
         print()
         if fuzz_summary:
@@ -1614,8 +1671,9 @@ Examples:
     # proving stack would have anything to chew on. Discovery scans
     # both run-local stores (<out>/witnesses + <out>/analysis/
     # witnesses) in one pass.
-    from packages.zkpox import render_run_eligibility
-    elig = render_run_eligibility(out_dir)
+    if not args.no_record_witnesses:
+        from packages.zkpox import render_run_eligibility
+        elig = render_run_eligibility(out_dir) or ""
     if elig:
         print()
         print(elig)
@@ -1629,6 +1687,7 @@ Examples:
         "analysed": analysed,
         "exploitable": exploitable,
         "exploits_generated": exploits_generated,
+        "crash_witnesses": witness_report,
         "llm_stats": llm_agent.llm.get_stats(),
     }
 

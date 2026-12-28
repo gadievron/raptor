@@ -381,7 +381,7 @@ python3 raptor.py fuzz --binary <path> [flags]
 |------|-------------|
 | `--no-verify-exploits` | Skip compile-verify on LLM-emitted exploits |
 | `--no-judge-intent` | Skip intent-match judge on LLM-emitted exploits |
-| `--no-record-witnesses` | Skip recording LLM-emitted exploits as Witnesses |
+| `--no-record-witnesses` | Record no Witnesses, neither crashes nor LLM-emitted exploits; the witness signing key is then not used at all |
 | `--execute-exploits` | Execute each LLM-emitted exploit inside the [sandbox](sandbox.md) |
 | `--execute-timeout <secs>` | Per-exploit execution timeout (default 5s) |
 | `--execute-sanitizers <list>` | Comma-separated sanitisers to compile exploits with (e.g. `address,undefined`) |
@@ -485,7 +485,13 @@ Crash triage processes the `crashes/` directory from AFL++ output:
    stored under `<out>/witnesses/`, and can be consumed by
    [/validate](validation.md), [/crash-analysis](crash-analysis.md), and
    [ZKPoX proof-of-exploit bundling](zkpox.md) (the run summary reports
-   how many witnesses are ZKPoX-eligible).
+   how many witnesses are ZKPoX-eligible).  Each record is signed.  The
+   signing key is loaded, or created, before the campaign starts.  If it cannot
+   be used, the run stops there with exit code 1; repair the key, or pass
+   `--no-record-witnesses`.  A crash that could not be recorded is reported as
+   `NOT recorded`, with the reason, in the summary and in `fuzzing_report.json`
+   (`crash_witnesses`); its input stays in `crashes/`.  If the key guard refuses
+   the key later (see [sandbox](sandbox.md)), the run ends with that reason.
 
 After triage, the top N crashes (controlled by `--max-crashes`) are sent to the
 LLM for exploitability assessment and PoC generation.  The LLM analysis
@@ -694,7 +700,8 @@ out/fuzz_<binary>_<timestamp>_pid<N>_<seq>/
     witnesses/                -- LLM-exploit Witness objects
                                  (skipped with --no-record-witnesses)
   witnesses/                  -- Crash Witness objects for the fuzz
-                                 crashes themselves (always recorded;
+                                 crashes themselves (skipped with
+                                 --no-record-witnesses;
                                  atheris, cargo-fuzz, and jazzer
                                  campaigns write here too)
   atheris/                    -- atheris campaign results (python-pkg targets)

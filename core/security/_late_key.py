@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
@@ -21,6 +22,22 @@ def _is_registered(path: Path) -> bool:
     except OSError:
         return False
     return mac_key._retained_fd_identity(found) in mac_key._NORMAL_DENIAL_RECORDS
+
+
+@contextmanager
+def refuse_if_busy(path: Path) -> Iterator[None]:
+    """Refuse a first use of the key at *path* beside a live launch.
+
+    Raises :class:`core.security.mac_key.KeyBusyRefused` if a launch is live or
+    being prepared: no key file was touched. Load the key inside the block: no
+    launch can start or end there. Nothing else is decided here. The loader
+    judges the history and refuses as always, which bars every later launch.
+    """
+    if sys.platform != "linux" or _is_registered(path):
+        yield
+        return
+    with mac_key._original_late_key_custody():
+        yield
 
 
 def load_under_launch_custody(

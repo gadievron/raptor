@@ -346,6 +346,11 @@ grant as witness execution (`--dynamic` / `--no-dynamic` / project
 `dynamic` trust marker); skipped with an explanatory line when not
 granted.
 
+Each witness result is signed. If witnesses will be executed, the signing key
+is loaded, or created, before the stage starts any program. If it cannot be
+used, the stage stops there with exit code 1; repair the key, or pass
+`--no-dynamic`.
+
 **Mitigation matrix** (`--mitigation-matrix`, same build gate): the
 target is rebuilt as the two canonical posture variants (hardened /
 soft) and re-analysed alongside the as-built artifact, producing
