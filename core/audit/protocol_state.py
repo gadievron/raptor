@@ -338,6 +338,27 @@ def learned_state_fields(
     return out
 
 
+# A parenthesised remark naming where a statement comes from, as in
+# "Used <= Capacity (contract)" or "x <= 10 (from spec)". The spelling is
+# otherwise the same as a spaced call, "Capacity (index)", so only this closed
+# vocabulary is read as prose, only behind whitespace, and only where the
+# statement or clause ends. "RFC 793", "manual" and "man page" also need a
+# leading "from", "per", "in" or "see": alone they could name an operand,
+# and "in manual" without "the" can mean a mode rather than a source.
+# Everything else stays a call operand.
+_SOURCE_REMARK_RE = re.compile(
+    r"(?<=\s)\(\s*(?:"
+    r"(?:(?:from|per|in|see)\s+(?:the\s+)?)?"
+    r"(?:contract|spec|specification|documentation|docs)"
+    r"|(?:from|per|in|see)\s+(?:the\s+)?"
+    r"(?:rfc[ \t-]?[0-9]{1,5}|man[ \t]+page)"
+    r"|(?:(?:from|per|see)\s+(?:the\s+)?|in\s+the\s+)manual"
+    r")\s*\)"
+    r"(?=\s*(?:$|[;,]|\.(?:\s|$)))",
+    re.IGNORECASE,
+)
+
+
 def _invariant_receipt(
     domain_model: dict[str, Any] | None,
     invariant: str,
@@ -433,7 +454,14 @@ def _invariant_receipt(
         statement = entry.get("statement")
         if not isinstance(statement, str):
             continue
-        statement_text = compact(statement_view(statement))
+        visible_statement = statement_view(statement)
+        statement_text = compact(visible_statement)
+        # Compaction drops the space in front of a parenthesis, so note
+        # where each source remark opens in the compacted text.
+        remark_starts = {
+            len(compact(visible_statement[:remark.start()]))
+            for remark in _SOURCE_REMARK_RE.finditer(visible_statement)
+        }
         for match in bounded.finditer(statement_text):
             if match.start() > 0 and (
                 continues_word(statement_text[match.start() - 1]) or statement_text[match.start() - 1] == '\\'
@@ -459,7 +487,7 @@ def _invariant_receipt(
             ):
                 continue
             right = match.end()
-            if right < len(statement_text) and (
+            if right < len(statement_text) and right not in remark_starts and (
                 statement_text[right] in "+-*/%&|^<>=([{" or statement_text.startswith("!=", right)
             ):
                 continue
