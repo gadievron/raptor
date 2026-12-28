@@ -10,6 +10,7 @@ interrupt.
 from __future__ import annotations
 
 import importlib.util
+import json
 from contextlib import ExitStack
 import subprocess
 import sys
@@ -146,3 +147,23 @@ def test_a_limit_stop_is_resumable_while_reviews_are_open(
     assert f"{limit} limit reached with 1 of 2 functions reviewed" in shown
     assert f"libexec/raptor-audit resume {out_dir}" in shown
     assert ("--max-cost USD" in shown) is (limit == "Spending")
+
+
+@pytest.mark.parametrize("stop", ["max_cost_usd", "llm_budget_exceeded"])
+@pytest.mark.parametrize("held", [[], [{"attempt_id": "a", "estimated_usd": 0.2}]])
+def test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed(
+        finalize_env, monkeypatch, capsys, _private_finalize_run, stop, held):
+    import core.audit.report as report_mod
+    mod = _load_cli()
+    out_dir, result = finalize_env
+    monkeypatch.undo()  # The real report of this folder.
+    monkeypatch.setattr(report_mod, "run_scope_coverage", lambda out: (2, 2))
+    calls: list[list[str]] = []
+    _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
+    result.terminated_by = stop
+    result.cost_tracker = SimpleNamespace(interrupted_calls=held)
+    mod._finalize_run(out_dir, result, "")
+    written = json.loads((out_dir / "audit-report.json").read_text())
+    expected = "interrupted" if held else "completed"
+    assert written["completeness"]["run_status"] == expected
+    assert ("interrupt" if held else "complete") in calls[0]
