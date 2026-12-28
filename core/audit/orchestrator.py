@@ -17889,6 +17889,11 @@ _UNWRITTEN_SPENDING_RECORDS = frozenset({
     "attempt_recovery_write_failed", "unavailable_attempt_recovery_signature"})
 
 
+SIGNING_STOPPED = (
+    "this process can sign no further records, because its key protection refused a key "
+    "or a sandboxed command, for example after a tool that reached its time limit")
+
+
 def _checkpoint_stop_booked(
     config: OrchestratorConfig,
     result: OrchestratorResult,
@@ -17899,6 +17904,12 @@ def _checkpoint_stop_booked(
     be reviewed in this process. That is an interruption: ended as complete, the
     run could never be resumed. A resume counts a call without a record in full.
     """
+    from core.security import mac_key
+    if mac_key._NORMAL_DENIAL_FAILURE:  # Read only; nothing is cleared or allowed here.
+        result.terminated_by = "environment"
+        if not result.environment_fault:
+            result.environment_fault = SIGNING_STOPPED
+        return True
     gap = getattr(getattr(config, "llm_budget_client", None), "_attempt_recovery_gap", None)
     if type(gap) is str and gap in _UNWRITTEN_SPENDING_RECORDS:
         result.terminated_by = "environment"
@@ -17919,7 +17930,8 @@ def _checkpoint_stop_booked(
         return False
     result.terminated_by = "environment"
     if not result.environment_fault:
-        result.environment_fault = "the audit's checkpoint could not be written"
+        result.environment_fault = "the audit's checkpoint could not be written" + (
+            f": {controller.stop_cause}" if controller.stop_cause else "")
     return True
 
 

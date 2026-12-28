@@ -19,17 +19,34 @@ loader.exec_module(script)
 from core.audit import codeql_provision, pipeline
 from core.sandbox.errors import SandboxSetupError
 codeql_provision.provision_codeql_dbs = lambda *a, **k: codeql_provision.CodeqlProvision()
+def refuse_a_new_key():
+    import subprocess, tempfile
+    import core.sandbox
+    from core.run import verdict_mac
+    folder = tempfile.mkdtemp()
+    try:
+        core.sandbox.run(["/bin/sleep", "60"], timeout=1, target=folder, output=folder,
+                         block_network=True, restrict_reads=True, capture_output=True)
+    except subprocess.TimeoutExpired:
+        try:
+            verdict_mac.key_usable()
+        except Exception as error:
+            print("refused:", error, file=sys.stderr)
 def stop(opts):
+    if refuse.startswith("unsigned "):
+        refuse_a_new_key()
     raise (SandboxSetupError("no namespaces here", "enable them")
-           if refuse == "sandbox" else ValueError("ordinary failure"))
+           if refuse.endswith("sandbox") else ValueError("ordinary failure"))
 pipeline.run_audit_pipeline = stop
 sys.argv = ["raptor-audit", *arguments]
 sys.exit(script.main())
 '''
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
-def test_refusal_is_reported_and_fails_the_run(tmp_path):
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
+
+
+def _audit(tmp_path):
     target, out = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     (target / "a.c").write_text("int read_value(int *p) {\n    return *p;\n}\n")
@@ -46,7 +63,11 @@ def test_refusal_is_reported_and_fails_the_run(tmp_path):
                               env=env, stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, timeout=300)
 
-    run = ("run", str(target), "--out", str(out), "--max-cost", "1")
+    return command, ("run", str(target), "--out", str(out), "--max-cost", "1"), out
+
+
+def test_refusal_is_reported_and_fails_the_run(tmp_path):
+    command, run, out = _audit(tmp_path)
     for arguments in (run, ("resume", str(out))):
         refused = command("sandbox", *arguments)
         assert refused.returncode == 3, refused.stderr[-2000:]
@@ -54,3 +75,15 @@ def test_refusal_is_reported_and_fails_the_run(tmp_path):
         assert "Traceback" not in refused.stderr
         assert json.loads((out / ".raptor-run.json").read_text())["status"] == "failed"
     assert command("other", "resume", str(out)).returncode == 1
+
+
+@pytest.mark.parametrize("kind, code", [("sandbox", 3), ("other", 1)])
+def test_an_audit_that_can_sign_nothing_more_is_interrupted(tmp_path, kind, code):
+    command, run, out = _audit(tmp_path)
+    for arguments in (run, ("resume", str(out))):
+        ended = command("unsigned " + kind, *arguments)
+        text = " ".join(ended.stderr.split())
+        assert ended.returncode == code and "refused: new key identity" in text, ended.stderr[-2000:]
+        assert "Interrupted: this process can sign no further records" in text
+        assert f"Resume with: libexec/raptor-audit resume {out}" in text
+        assert json.loads((out / ".raptor-run.json").read_text())["status"] == "interrupted"

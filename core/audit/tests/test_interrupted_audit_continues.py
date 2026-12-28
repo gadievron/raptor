@@ -275,6 +275,27 @@ if {kind!r} == "checkpoint":
             raise storage.ResumeStorageUncertain("resume_event_short_write")
         return real(*args, **kwargs)
     storage.append_authenticated_data_event = append
+elif {kind!r} == "key":
+    import subprocess, tempfile
+    import core.sandbox
+    from core.audit.attempt_reservations import AttemptReservations
+    from core.run import verdict_mac
+    real, seen, folder = AttemptReservations.finish, [], tempfile.mkdtemp(dir={scratch!r})
+
+    def finish(*args, **kwargs):
+        answer = real(*args, **kwargs)
+        seen.append(1)
+        if len(seen) == 2:  # A tool reaches its limit; then a key is used for the first time.
+            try:
+                core.sandbox.run(["/bin/sleep", "60"], timeout=1, target=folder, output=folder,
+                                 block_network=True, restrict_reads=True, capture_output=True)
+            except subprocess.TimeoutExpired:
+                try:
+                    verdict_mac.key_usable()
+                except Exception:
+                    pass
+        return answer
+    AttemptReservations.finish = finish
 else:
     from core.audit import attempt_reservations as reservations
     from core.security.mac_key import ParentDataExclusionRefused
@@ -293,7 +314,8 @@ runpy.run_path({command!r}, run_name="__main__")
 
 @pytest.mark.fresh_process
 @pytest.mark.parametrize("kind, cause", [
-    ("checkpoint", "checkpoint could not be written"),
+    ("checkpoint", "checkpoint could not be written: resume_event_short_write"),
+    ("key", "this process can sign no further records, because its key protection refused"),
     ("costs", "record of model costs could not be saved or signed")])
 def test_an_audit_whose_record_failed_can_be_resumed(audit, tmp_path, monkeypatch, kind, cause):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -301,7 +323,7 @@ def test_an_audit_whose_record_failed_can_be_resumed(audit, tmp_path, monkeypatc
     model.hold = False
     script = tmp_path / "failing.py"
     script.write_text(FAILING_WRITE.format(
-        kind=kind, repo=str(REPO), command=str(REPO / "libexec" / "raptor-audit")))
+        kind=kind, repo=str(REPO), scratch=str(tmp_path), command=str(REPO / "libexec" / "raptor-audit")))
     child, log = start(*_start_command(target, out), script=script)
     code, text = child.wait(500), " ".join(log.read_text().split())
     assert code == 1 and cause in text, log.read_text()[-4000:]

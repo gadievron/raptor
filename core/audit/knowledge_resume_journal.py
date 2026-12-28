@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from threading import RLock, local
 from weakref import WeakKeyDictionary, ref
@@ -744,6 +745,16 @@ class _PendingUnitDebit:
     cycle_limits: tuple | None
 
 
+def _describe(error):
+    """A short cause for the operator: no paths and no record contents."""
+    if re.fullmatch(r"resume_[a-z0-9_]{1,100}", str(error)):
+        unsigned = " (a record could not be signed or checked)" if "_mac_unavailable" in str(error) else ""
+        return str(error) + unsigned
+    if isinstance(error, OSError) and error.strerror:
+        return str(error.strerror)
+    return "" if error is None else type(error).__name__
+
+
 class OriginalJournal:
     """One fresh original runtime's event writer, never deserialized from history."""
     def __init__(self, seal, runtime, config, identity, loaded, owner):
@@ -764,10 +775,21 @@ class OriginalJournal:
         self._unit_locks = {}
         self._pending_unit_debits = {}
         self._committed_unit_debits = {}
-        self._poisoned = False
+        self._stopped, self.stop_cause = False, ""
         self._events_since_root = 0
         self._bytes_at_root = loaded.bytes_read
         self.snapshots = PartitionSnapshots(config.out_dir, identity)
+
+    @property
+    def _poisoned(self):
+        """No further model call is admitted, because a record could not be written."""
+        return self._stopped
+
+    @_poisoned.setter
+    def _poisoned(self, value):
+        if value and not self._stopped:  # Later failures only follow from the first.
+            self.stop_cause = _describe(sys.exc_info()[1])
+        self._stopped = value
 
     def _current(self):
         runtime = self.runtime()

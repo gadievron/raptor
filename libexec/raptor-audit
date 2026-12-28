@@ -1949,6 +1949,34 @@ def _is_binary_audit_target(target: Path) -> bool:
     ) or magic[:2] == b"MZ"
 
 
+def _interrupted_without_signing(out_dir: Path) -> bool:
+    """End the run as interrupted if its last records could not be signed.
+
+    Only the status and the message differ from a failure. The state that
+    refuses the signatures is read here and stays as it is.
+    """
+    import subprocess
+
+    from core.audit.orchestrator import SIGNING_STOPPED
+    from core.security import mac_key
+    if not mac_key._NORMAL_DENIAL_FAILURE:
+        return False
+    try:
+        done = subprocess.run(
+            [str(_RAPTOR_DIR / "libexec" / "raptor-run-lifecycle"), "interrupt",
+             str(out_dir), f"environment fault — {SIGNING_STOPPED}", "--command", "audit"],
+            capture_output=True, check=False, timeout=_LIFECYCLE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return False
+    if done.returncode != 0:
+        return False
+    print(f"Interrupted: {SIGNING_STOPPED}. No further model call was started; reviews that "
+          "were running may not be recorded, and there is no final report yet. "
+          f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}",
+          file=sys.stderr, flush=True)
+    return True
+
+
 def _not_resumable(out_dir: Path, exc: Exception) -> int:
     """Stop before any work: an audit that cannot be resumed does not start."""
     print("error: audit not started, because it could not be resumed after an interruption: "
@@ -2616,8 +2644,9 @@ def _pipeline_failed(out_dir: Path, exc: BaseException, what: str) -> None:
         cause = f"{type(exc).__name__}: {cause}" if cause else type(exc).__name__
     print(f"error: audit pipeline failed: {sanitise_for_terminal(cause, max_len=300)}", file=sys.stderr)
     logging.getLogger(__name__).debug("audit pipeline failed", exc_info=exc)
-    _lifecycle_fail(out_dir, f"{what}: {cause}")
-    _print_resume_command(out_dir)
+    if not _interrupted_without_signing(out_dir):
+        _lifecycle_fail(out_dir, f"{what}: {cause}")
+        _print_resume_command(out_dir)
 
 
 def _sandbox_refused(out_dir: Path, exc: BaseException) -> int:
@@ -2626,8 +2655,9 @@ def _sandbox_refused(out_dir: Path, exc: BaseException) -> int:
     reason = str(exc).replace("\n  → ", ". ")  # The remedy, on the same line.
     print("error: audit stopped, sandbox isolation could not engage: "
           f"{sanitise_for_terminal(reason, max_len=600)}", file=sys.stderr)
-    _lifecycle_fail(out_dir, f"sandbox isolation could not engage: {exc}")
-    _print_resume_command(out_dir)
+    if not _interrupted_without_signing(out_dir):
+        _lifecycle_fail(out_dir, f"sandbox isolation could not engage: {exc}")
+        _print_resume_command(out_dir)
     return SANDBOX_ENGAGE_EXIT_CODE
 
 

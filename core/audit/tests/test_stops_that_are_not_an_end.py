@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.audit import binary_context, orchestrator
+from core.audit.knowledge_resume_event_storage import ResumeStorageUncertain
+from core.audit import binary_context, knowledge_resume_journal, orchestrator
 
 
 @pytest.mark.parametrize("gap, cause", [
@@ -44,3 +45,26 @@ def test_a_decompiler_that_cannot_open_the_project_is_stopped(tmp_path, monkeypa
     assert binary_context._lazy_decompile(str(project), "main", None) is None
     assert binary_context._lazy_decompile(str(project), "main", None) is None
     assert seen == ["start", "stop"]  # Not left running, and not started again.
+
+
+def test_the_first_cause_of_a_stopped_checkpoint_is_kept():
+    journal = object.__new__(knowledge_resume_journal.OriginalJournal)
+    journal._stopped, journal.stop_cause = False, ""
+    for error in (OSError(28, "No space left on device", "/some/private/folder"),
+                  ValueError("resume_new_admission_storage_uncertain")):
+        assert journal._poisoned is (type(error) is ValueError)
+        try:
+            raise error
+        except (OSError, ValueError):
+            journal._poisoned = True
+    assert journal._poisoned and journal.stop_cause == "No space left on device"
+
+
+@pytest.mark.parametrize("error, shown", [
+    (ValueError("resume_event_deadline"), "resume_event_deadline"),
+    (ResumeStorageUncertain("resume_existing_mac_unavailable"),
+     "resume_existing_mac_unavailable (a record could not be signed or checked)"),
+    (RuntimeError("text of a record"), "RuntimeError"), (ValueError("text of a record"), "ValueError"),
+    (None, "")])
+def test_a_cause_shows_no_record_contents(error, shown):
+    assert knowledge_resume_journal._describe(error) == shown
