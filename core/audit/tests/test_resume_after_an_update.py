@@ -80,6 +80,22 @@ def test_the_target_folder(audit, tmp_path, monkeypatch, replaced, changed):  # 
 
 
 @pytest.mark.fresh_process
+def test_a_limit_given_on_a_resume_is_for_that_resume_only(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, _, out = audit
+    _interrupted(audit)
+    settings = (out / "audit-run-config.json").read_bytes()
+    model.hold = True
+    child, log = start("resume", out, "--max-cost", "0", "--no-supervisor-bound")
+    _stop_during_a_call(model, child, log, signal.SIGKILL)
+    assert "cap removed for this segment" in log.read_text()
+    assert (out / "audit-run-config.json").read_bytes() == settings
+    model.hold = False
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert "original cap $5.00" in text
+
+
+@pytest.mark.fresh_process
 def test_a_saved_limit_that_is_no_number(audit, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     model, start, _, out = audit
@@ -94,7 +110,7 @@ def test_a_saved_limit_that_is_no_number(audit, tmp_path, monkeypatch):  # noqa:
     assert len(model.prompts) == asked
     settings.write_text(broken)
     text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
-    assert "not a valid amount (nan)" in text and "original cap $50.00" in text
+    assert "not a valid amount: nan" in text and "original cap $5.00" in text
     assert model.first not in model.prompts[asked:]
 
 

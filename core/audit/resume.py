@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import stat
@@ -164,6 +165,34 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
             raise RuntimeError(
                 f"cannot begin the accounting records in {out_dir}: {gap} "
                 "(run the audit again with a new output folder)")
+        # A second signed copy, for a settings file that is altered or damaged later.
+        from core.coverage import journal_mac
+
+        from .record import append_audit_log
+        append_audit_log(out_dir, {
+            "action": SPENDING_LIMIT_ACTION, "max_cost_usd": config.get("max_cost_usd"),
+            "run_binding": journal_mac.audit_log_run_binding(out_dir)})
+
+
+#: The signed row with the spending limit that the audit was started with.
+SPENDING_LIMIT_ACTION = "audit_spending_limit"
+
+
+def signed_original_limit(out_dir: Path) -> float | None:
+    """The limit the audit was started with, from the audit log; infinite for no limit.
+
+    ``None`` if there is no signed row, as in audits from before it existed. A
+    ``--max-cost`` on a resume is not in it. The lowest counts if there are two.
+    """
+    from core.coverage import journal_mac
+
+    from .record import load_verified_audit_log
+    here = journal_mac.audit_log_run_binding(Path(out_dir))
+    # 0 is the operator's "no limit", as on the command line.
+    return min((spend_value(row["max_cost_usd"]) or math.inf
+                for row in load_verified_audit_log(Path(out_dir))
+                if row.get("action") == SPENDING_LIMIT_ACTION and row.get("run_binding") == here
+                and "max_cost_usd" in row), default=None)
 
 
 def load_run_config(out_dir: Path) -> dict[str, Any] | None:

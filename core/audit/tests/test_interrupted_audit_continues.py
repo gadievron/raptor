@@ -258,7 +258,7 @@ def test_limits_and_altered_settings_after_a_stop(audit, tmp_path, monkeypatch):
     settings.update(max_cost_usd=1000.0, codeql_db_paths=[str(tmp_path / "planted")])
     (out / "audit-run-config.json").write_text(json.dumps(settings))
     text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
-    assert "Applying $50.00 for this segment" in text
+    assert "says $5.00" in text and "Applying $5.00 for this segment" in text
     assert "CodeQL database paths are not signed for this run folder" in " ".join(text.split())
 
 

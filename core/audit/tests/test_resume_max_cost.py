@@ -405,3 +405,67 @@ class TestSpendEvidenceClamp:
         assert audit_cli._spend_evidence_clamped_remaining(
             10.0, False, tmp_path) == 10.0
         assert capsys.readouterr().out == ""
+
+
+
+class TestSignedLimit:
+    """The signed copy in the audit log bounds an altered settings file."""
+
+    def _log(self, out, amount, **other):
+        from core.audit.record import append_audit_log
+        from core.audit.resume import SPENDING_LIMIT_ACTION
+        from core.coverage import journal_mac
+        append_audit_log(out, {"action": SPENDING_LIMIT_ACTION, "max_cost_usd": amount,
+                               "run_binding": journal_mac.audit_log_run_binding(out), **other})
+
+    @pytest.mark.parametrize("saved", [float("nan"), "abc", None, 0, -1, 49.0, 500.0])
+    def test_never_above_the_original(self, audit_cli, tmp_path, capsys, saved):
+        self._log(tmp_path, 5.0)
+        assert audit_cli._resume_cost_cap(None, {"max_cost_usd": saved}, tmp_path) == (5.0, False)
+        assert "says $5.00" in capsys.readouterr().out
+
+    def test_lower_is_kept_and_the_option_wins(self, audit_cli, tmp_path):
+        self._log(tmp_path, 5.0)
+        assert audit_cli._resume_cost_cap(None, {"max_cost_usd": 2.0}, tmp_path) == (2.0, False)
+        assert audit_cli._resume_cost_cap(80.0, {"max_cost_usd": 2.0}, tmp_path) == (80.0, True)
+
+    @pytest.mark.parametrize("original, said", [(300.0, "says $300.00"), (None, "had no limit")])
+    def test_the_default_stays_the_most_for_an_altered_file(self, audit_cli, tmp_path, capsys, original, said):
+        self._log(tmp_path, original)
+        assert audit_cli._resume_cost_cap(None, {"max_cost_usd": 400.0}, tmp_path) == (50.0, False)
+        assert said in capsys.readouterr().out
+
+    def test_unsigned_and_foreign_copies_do_not_count(self, audit_cli, tmp_path, capsys):
+        import json
+        self._log(tmp_path, 1.0, run_binding="/somewhere/else")
+        with (tmp_path / ".audit-log.jsonl").open("a") as stream:
+            stream.write(json.dumps({"action": "audit_spending_limit", "max_cost_usd": 1.0}) + "\n")
+        assert audit_cli._resume_cost_cap(None, {"max_cost_usd": 500.0}, tmp_path) == (50.0, False)
+        assert "could not be read" in capsys.readouterr().out
+
+    def test_an_audit_without_a_limit_stays_without_one(self, audit_cli, tmp_path):
+        self._log(tmp_path, None)
+        assert audit_cli._resume_cost_cap(None, _stamped({}, tmp_path), tmp_path) == (None, False)
+
+    def test_the_lowest_of_two_signed_limits(self, tmp_path):
+        from core.audit.resume import signed_original_limit
+        assert signed_original_limit(tmp_path) is None
+        self._log(tmp_path, None)
+        assert signed_original_limit(tmp_path) == float("inf")
+        for amount in (5.0, 9.0):
+            self._log(tmp_path, amount)
+        assert signed_original_limit(tmp_path) == 5.0
+
+    @pytest.mark.parametrize("limit, signed", [(5.0, 5.0), (None, float("inf"))])
+    def test_the_start_of_an_audit_signs_it(self, audit_cli, tmp_path, limit, signed):
+        from core.audit.resume import load_run_config, prepare_run_for_resume, signed_original_limit
+        from core.json.utils import save_json
+        from core.run.report_identity import fresh_identity
+        save_json(tmp_path / ".raptor-run.json", {
+            "command": "audit", "status": "running", "reporting_identity": fresh_identity()})
+        prepare_run_for_resume(tmp_path, {"version": 1, "max_cost_usd": limit})
+        assert signed_original_limit(tmp_path) == signed
+        config = load_run_config(tmp_path)
+        assert audit_cli._resume_cost_cap(None, config, tmp_path) == (limit, False)
+        config["max_cost_usd"] = 400.0
+        assert audit_cli._resume_cost_cap(None, config, tmp_path) == (min(signed, 50.0), False)

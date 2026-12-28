@@ -4392,41 +4392,43 @@ def _resume_cost_cap(
         except (TypeError, ValueError, OverflowError):
             cap = math.nan
         if not math.isfinite(cap) or cap < 0:
-            print(
-                "resume cost cap: the saved limit is not a valid amount "
-                f"({sanitise_for_terminal(repr(persisted), max_len=80)}). Applying "
-                f"${_UNVERIFIED_CAP_DEFAULT_USD:.2f} for this segment; pass "
-                "--max-cost to set the cap explicitly.", flush=True)
-            return _UNVERIFIED_CAP_DEFAULT_USD, False
+            cap = math.nan
     from core.run.resume_state_provenance import verify_cost_cap
-    if verify_cost_cap(run_cfg, out_dir):
-        if cap is None:
-            return None, False
+    if (cap is None or math.isfinite(cap)) and verify_cost_cap(run_cfg, out_dir):
         # A persisted 0 is a legacy "--max-cost 0" run recorded before
         # the run path normalised 0 to None: the original run was
         # uncapped, so its resume segments are too — a literal 0.0
         # would instead hit remaining_budget_usd's exhausted-budget
         # clamp.
         return (None if cap == 0 else cap), False
-    # Unverified: a tighter-than-default cap is honored (an attacker
-    # gains nothing by LOWERING a budget), everything else clamps.
-    if cap is not None and 0 < cap <= _UNVERIFIED_CAP_DEFAULT_USD:
+    # Not verified: the signed copy in the audit log says what the operator set.
+    # Without one the conservative default applies. Lowering is always allowed.
+    from core.audit.resume import signed_original_limit
+    signed = signed_original_limit(out_dir)
+    limit = min(_UNVERIFIED_CAP_DEFAULT_USD, _UNVERIFIED_CAP_DEFAULT_USD if signed is None else signed)
+    if cap is not None and 0 < cap <= limit:
         return cap, False
     shape = (
         "none (uncapped)" if cap is None
         else "0 (legacy uncapped)" if cap == 0
-        else f"${cap:.2f}"
+        else f"${cap:.2f}" if math.isfinite(cap)
+        else "not a valid amount: " + sanitise_for_terminal(repr(persisted), max_len=80)
     )
+    source = (
+        "The original limit could not be read: the audit log holds no signed copy of it."
+        if signed is None else
+        "The signed copy in the audit log says that the audit had no limit." if signed == math.inf else
+        f"The signed copy in the audit log says ${signed:.2f}.")
     print(
         f"resume cost cap: the persisted max_cost_usd ({shape}) carries "
         "no valid provenance stamp for this run dir (legacy run, moved "
-        "run dir, or a tampered run config) — an unverified cap is "
-        "never honored as uncapped or above the conservative default. "
-        f"Applying ${_UNVERIFIED_CAP_DEFAULT_USD:.2f} for this segment; "
+        "run dir, or an altered run config) — an unverified cap is "
+        f"never honored as uncapped or as a higher limit. {source} "
+        f"Applying ${limit:.2f} for this segment; "
         "pass --max-cost to set the cap explicitly.",
         flush=True,
     )
-    return _UNVERIFIED_CAP_DEFAULT_USD, False
+    return limit, False
 
 
 def _spend_evidence_clamped_remaining(
