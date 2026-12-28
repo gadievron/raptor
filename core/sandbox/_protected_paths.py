@@ -221,7 +221,9 @@ def _other_name_of_config(paths, descriptors, location) -> str | None:
                 opened.append(os.open(path, os.O_PATH | os.O_CLOEXEC))
         for descriptor in (*descriptors, *opened):
             with contextlib.suppress(OSError):
-                if shows(view.places(descriptor), places):
+                granted = view.places(descriptor)
+                granted |= view.places_mounted_below(name_of(descriptor))
+                if shows(granted, places):
                     return f"{name_of(descriptor)}, another name for the same storage"
     except OSError:
         pass  # No usable mount table.

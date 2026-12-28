@@ -35,7 +35,9 @@ def _layers(options: bytes) -> list[bytes]:
     for option in options.split(b","):
         name, _, value = option.partition(b"=")
         value = re.sub(rb"\\([0-7]{3})", lambda match: bytes([int(match[1], 8)]), value)
-        if name in (b"upperdir", b"lowerdir+", b"datadir+"):
+        if name == b"upperdir":  # The kernel removes its backslashes, as in lowerdir.
+            found.append(re.sub(rb"\\(.)", rb"\1", value))
+        elif name in (b"lowerdir+", b"datadir+"):
             found.append(value)
         elif name == b"lowerdir":
             found += [re.sub(rb"\\(.)", rb"\1", part)
@@ -63,7 +65,12 @@ class StorageView:
             raise OSError(errno.EACCES, "its place in the mount table is not certain",
                           os.fsdecode(path))
         self._used.add(number)
-        return mount.device, _joined(mount.origin, path[len(mount.point.rstrip(b"/")):])
+        device = mount.device
+        if mount.kind in (b"nfs", b"nfs4"):
+            # The table shows "/" as the root of every NFS mount, and mounts of
+            # one server share a device: compare inside a single mount only.
+            device += f" in mount {number}"
+        return device, _joined(mount.origin, path[len(mount.point.rstrip(b"/")):])
 
     def places(self, descriptor: int, missing: bytes = b"") -> set[tuple[str, bytes]]:
         """Where an object is stored; *missing* names what may appear below it."""
@@ -105,6 +112,17 @@ class StorageView:
             return self.places(descriptor, missing)
         finally:
             os.close(descriptor)
+
+    def places_mounted_below(self, path: str) -> set[tuple[str, bytes]]:
+        """What the mounts below a folder show there now."""
+        folder, found = os.fsencode(path), set()
+        for mount in self._table.values():
+            if mount.point != folder and _under(mount.point, folder):
+                try:
+                    found |= self.places_of_path(os.fsdecode(mount.point))
+                except OSError:
+                    continue  # Covered by another mount, or not certain.
+        return found
 
     def names(self, places: set[tuple[str, bytes]]) -> list[str]:
         """Every path at which a mount shows one of *places* now."""

@@ -199,7 +199,8 @@ filesystem, and the path inside it. While a models config or signing key is
 protected, no target, output, readable, writable, tool or system folder may be
 the place where such a file is stored, or lie above it. The error names both,
 with `both lead to the same storage`. Writable folders are compared with the
-config location in this way even if there is no config yet.
+config location in this way even if there is no config yet, and so is every
+folder that is mounted below them.
 An old LiteLLM config never stops a launch: it is hidden under each of its
 names that a mount on this computer shows.
 
@@ -213,17 +214,17 @@ Some layouts cannot be compared, and launches there go on as before:
   they store their files, and a network share that this computer also exports.
   A target on one of these is refused beside a config, but a local folder in
   which they store the config is not recognised.
+- NFS, whose mounts do not say which folder of the server they show. An output
+  folder is compared with the config inside the same NFS mount only. Beside a
+  config, a target or output on NFS is refused.
 - Mounts changed by a program outside the sandbox between the check and the
   launch; see the assumption above.
 
 Btrfs subvolumes are compared like folders. Beside a protected file, a place
 that cannot be determined, or that changes during the check, stops the launch.
 
-**Limits.** If you bind-mount the config folder somewhere below an output
-folder while there is no config yet, RAPTOR does not notice, and the child may
-be able to create one there. If your
-home folder is reached through a symbolic link and there is no models config,
-launches with a live signing key are refused; set `HOME` to the real path.
+**Limits.** If your home folder is reached through a symbolic link and there is
+no models config, launches with a live signing key are refused; set `HOME` to the real path.
 Hiding a config from reads covers the one in use. While `RAPTOR_CONFIG` points
 elsewhere, do not scan a target that contains `~/.config/raptor`.
 

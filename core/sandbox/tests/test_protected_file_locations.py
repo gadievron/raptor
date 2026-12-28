@@ -124,6 +124,10 @@ _FIND = "grep -rs " + _PLANTED + " {0}/store {0}/lower {0}/upper {0}/seen /etc; 
     pytest.param([["--bind", "{0}/store", "{0}/lower"], *_BIND],
                  {"readable_paths": ["{0}/lower"]}, "lower", id="both-bound"),
     pytest.param(_OVERLAY, {"readable_paths": ["{0}/upper"]}, "upper", id="overlay-layer"),
+    pytest.param([*_OVERLAY, ["-t", "overlay", "overlay", "-o",
+                              "lowerdir={0}/seen:{0}/lower,userxattr", "{0}/single"]],
+                 {"config": "single/config/models.json", "readable_paths": ["{0}/upper"]},
+                 "upper", id="overlay-on-overlay"),
     pytest.param([["-t", "overlay", "overlay", "-o",
                    "lowerdir={0}/store/config:/etc,userxattr", "/etc"]],
                  {"config": "store/config/models.json"}, "/etc", id="system-folder"),
@@ -361,6 +365,18 @@ def test_place_is_the_path_inside_the_filesystem(places, tmp_path):
         ("8:1", b"/new/file")}
 
 
+def test_nfs_mounts_are_not_taken_for_one_another(places, tmp_path):
+    """Two exports of one server have the same device and the root "/"."""
+    base, look = places
+    (tmp_path / "home/conf").mkdir(parents=True)
+    (tmp_path / "work").mkdir()
+    home = look("home/conf", (7, "0:50", b"/", base + b"/home", b"nfs4", b""))
+    grant = look("home", (7, "0:50", b"/", base + b"/home", b"nfs4", b""))
+    other = {(device.replace("7", "8"), path) for device, path in look(
+        "work", (7, "0:50", b"/", base + b"/work", b"nfs4", b""))}
+    assert shows(grant, home) and not shows(other, home)
+
+
 @pytest.mark.parametrize("mount", [
     (8, "8:1", b"/", b"/", b"ext4", b""),  # Not the mount of the object.
     (7, "8:1", b"/", b"/elsewhere", b"ext4", b""),
@@ -375,6 +391,8 @@ def test_place_that_does_not_fit_the_mount_table_is_an_error(places, tmp_path, m
     (b"rw,lowerdir=/a:/b\\134:c::/d,upperdir=/u\\040p,workdir=/w", [b"/a", b"/b:c", b"/d", b"/u p"]),
     (b"ro,lowerdir+=/a,lowerdir+=/b:c,datadir+=/d", [b"/a", b"/b:c", b"/d"]),
     (b"rw,lowerdir=l/AB:l/CD,upperdir=diff", []),  # Relative to an unknown folder.
+    (b"rw,lowerdir=/a,upperdir=/u\\134\\054p", [b"/a", b"/u,p"]),
+    (b"rw,lowerdir=/a,upperdir=/u\\134\\134p", [b"/a", b"/u\\p"]),
     (b"rw", []),
 ])
 def test_layers_are_read_from_the_options_of_an_overlay(options, expected):
@@ -442,3 +460,18 @@ def test_mounts_that_change_during_the_comparison_are_an_error(tmp_path, monkeyp
     with pytest.raises(OSError) as refused:
         view.require_unchanged()
     assert refused.value.errno == errno.EAGAIN
+
+
+@requires_mount
+@requires_landlock
+@pytest.mark.parametrize("lane", ["", "landlock"])
+def test_config_folder_mounted_below_an_output_is_refused_without_a_config(layout, lane):
+    stored = layout / "store/config/models.json"
+    stored.unlink()
+    (layout / "output/nested").mkdir()
+    report = _launch(
+        layout, [["--bind", "{0}/store/config", "{0}/output/nested"]],
+        "echo x > {0}/output/nested/models.json; true",
+        config="store/config/models.json", lane=lane)
+    assert not stored.exists()
+    assert "another name for the same storage" in report.get("refused", ""), report
