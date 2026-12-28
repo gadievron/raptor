@@ -2620,7 +2620,7 @@ class LLMClient:
     # resolution logic, evidence grading) so cached verdicts from the
     # prior interpretation are not replayed.  Same convention as
     # _STRUCTURED_CACHE_VERSION and the SCA/reach/binary-oracle caches.
-    _CACHE_VERSION = 2
+    _CACHE_VERSION = 3  # Earlier text entries could contain truncated output.
 
     @staticmethod
     def _cache_request_identity(model_config: ModelConfig | None):
@@ -2790,6 +2790,8 @@ class LLMClient:
         Same posture as `LLMConfig.to_file` and the migration helper.
         """
         if not self.config.enable_caching:
+            return
+        if response.finish_reason in {"length", "max_tokens", "content_filter"}:
             return
 
         from core.json import save_json
