@@ -284,7 +284,8 @@ def test_an_uncertain_location_stops_the_launch(old):
     old.unlink()
     old.symlink_to(old)
     with pytest.raises(SandboxSetupError, match="cannot check whether"):
-        run(["/bin/true"], profile="network-only")
+        # Without network namespaces the launch would be refused for that instead.
+        run(["/bin/true"], profile="network-only", degraded_net_deny=False)
 
 
 @pytest.mark.credential_free_process
@@ -292,6 +293,7 @@ def test_a_host_without_private_mounts_reports_the_exposure(old, monkeypatch, ca
     monkeypatch.setattr(probes, "check_mount_available", lambda: False)
     with caplog.at_level(logging.WARNING):
         result = run(["/bin/cat", str(old)], profile="network-only",
+                     degraded_net_deny=False,  # Only used without network namespaces.
                      capture_output=True, text=True)
     assert result.stdout == SECRET
     assert result.sandbox_info["legacy_config_exposed"] is True
