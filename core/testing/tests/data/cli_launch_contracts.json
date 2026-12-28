@@ -68,7 +68,7 @@
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
-    ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
+    ".github/tests/test_redos_idiom_census.py": "1f6f7ed3684def3c8086d873746c862288f5f65ff5879f5b0ddbd3e9c4391448",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
     ".github/tests/test_replay_workflow_inputs.py": "e4129d736997dbc065be818b98813ef4ca8b8b10abe350d4b1eb8b3a58d78a5c",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",

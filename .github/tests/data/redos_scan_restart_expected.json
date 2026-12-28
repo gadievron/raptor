@@ -43,6 +43,22 @@
    "exp": null,
    "verdict": "noattack"
   },
+  "core/analysis/taint_multi_lang.py\u001f(?<![\\w.$])[A-Za-z_][A-Za-z_0-9]*[ \\t]*\\": {
+   "digests": [
+    "20785dcafdb1"
+   ],
+   "exp": 1.0,
+   "note": "The lookbehind allows one start per identifier and the character classes are disjoint, so attempts do not overlap beyond one identifier and its blanks. The caller repeats the search per parameter occurrence, on argument text that the sink scan caps at 400 characters.",
+   "verdict": "linear"
+  },
+  "core/analysis/taint_multi_lang.py\u001f_GO_FUNC": {
+   "digests": [
+    "114b23766df9"
+   ],
+   "exp": 1.0,
+   "note": "A start needs whitespace after func, so one word run holds one start. An attempt crosses at most three words and the whitespace runs beside them, all outer runs possessive; the receiver type list and the parameter text are each capped at 400 characters. No character is read by more than a constant number of attempts.",
+   "verdict": "linear"
+  },
   "core/analysis/taint_multi_lang.py\u001f_JAVA_FUNC": {
    "digests": [
     "84f2036db20e"
@@ -64,6 +80,14 @@
    "exp": null,
    "verdict": "noattack"
   },
+  "core/analysis/taint_multi_lang.py\u001fgrouped_var": {
+   "digests": [
+    "87d8205fe07d"
+   ],
+   "exp": 1.0,
+   "note": "A start needs the text start or a preceding ; or newline, which the leading [ \\t]* cannot cross. The whitespace after var can hold later starts, but each of them stops at the next newline because it needs its own var.",
+   "verdict": "linear"
+  },
   "core/analysis/taint_multi_lang.py\u001fmethod_re": {
    "digests": [
     "afff5cd62a37"
@@ -76,6 +100,14 @@
     "1b3b354cc929"
    ],
    "exp": null,
+   "verdict": "noattack"
+  },
+  "core/analysis/test_discovery.py\u001f_GO_DISCOVERY_TOKEN": {
+   "digests": [
+    "22f5264bc0e6"
+   ],
+   "exp": null,
+   "note": "DEGEN: every nonspace character matches, so no failing pump exists. Draining all matches of an unterminated /* flood would be quadratic, but the only caller returns at the first unterminated comment or quote, so at most one such read happens per file of under 500000 characters. This is a reviewed bound at the call site, not a measured linear claim.",
    "verdict": "noattack"
   },
   "core/analysis/test_discovery.py\u001f_PHP_TEST_FUNC_PATTERN": {
@@ -1894,13 +1926,6 @@
    "exp": 1.0,
    "verdict": "linear"
   },
-  "core/inventory/macro_resolve.py\u001f_ENUMERATOR_NAME_RE": {
-   "digests": [
-    "531fd6d6e49d"
-   ],
-   "exp": 1.0,
-   "verdict": "linear"
-  },
   "core/inventory/macro_resolve.py\u001f_RUST_MACRO_CALL_RE": {
    "digests": [
     "5511a17d55fb"
@@ -2270,6 +2295,14 @@
    ],
    "exp": 1.0,
    "note": "Alternative-token assignment detection gates the whitespace run with an operand lookbehind; only the run start is viable. Both consumers reject conditions above MAX_CONDITION_CHARS (2048) before masking and search. The complete non-starved scan lane is oracle-linear; assignment/mutation conservatism and operator coverage are unchanged.",
+   "verdict": "linear"
+  },
+  "core/smt_solver/rejection.py\u001f_CAUSE_SUFFIX_RE": {
+   "digests": [
+    "2b2a8f1beb5b"
+   ],
+   "exp": 1.0,
+   "note": "A later start has a space before its opening parenthesis and its quote directly after a space, so that quote is unescaped and ends any earlier attempt with the same quote. At most one attempt per quote kind reads a character, and the two body alternatives are disjoint.",
    "verdict": "linear"
   },
   "core/startup/init.py\u001f_TOOL_VERSION_RE": {

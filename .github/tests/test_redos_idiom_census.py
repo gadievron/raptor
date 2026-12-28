@@ -2110,6 +2110,10 @@ _SCAN_DEGENERATE_MEMBERS: frozenset[str] = frozenset({
     "core/analysis/reachability_gates.py :: _FENCED_CODE_RE",
     "core/analysis/taint_multi_lang.py :: assert_re",
     "core/analysis/taint_multi_lang.py :: named_re",
+    # Every nonspace character matches (DEGEN). Its unterminated-comment read
+    # is bounded by the caller, which returns at the first such token
+    # (test_go_entry_discovery_boundaries pins that), not by the pattern.
+    "core/analysis/test_discovery.py :: _GO_DISCOVERY_TOKEN",
     # The arithmetic tokenizer's symbol fallback accepts every nonspace
     # character when the quoted/identifier/number alternatives do not match.
     # Its proposed failing pump therefore matches (DEGEN), not a measured
