@@ -239,7 +239,7 @@ class TestRunLLMSummaryPassBudgetStop:
             "post-exhaustion candidates must not dispatch"
         )
         assert any(
-            "budget exhausted" in r.message for r in caplog.records
+            "the run may not spend more" in r.message for r in caplog.records
         )
 
 
