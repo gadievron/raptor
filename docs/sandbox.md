@@ -98,6 +98,10 @@ even for a fixed command. Use `core.sandbox.probe_run.run_probe()` for fixed
 tool probes, and `restrict_reads=True` elsewhere. Those children also lose
 environment variables outside a short allowlist, and `/proc`.
 
+A tool that needs another setting there gets it in its command: pass the name to
+`core.sandbox.settings.bind_settings()`. Other local users can see a command
+line, so only bind public values, never a secret.
+
 #### An open config folder
 
 RAPTOR also refuses these launches while the config's folder is open to other
