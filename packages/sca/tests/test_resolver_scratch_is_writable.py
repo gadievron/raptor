@@ -42,6 +42,8 @@ def temp_root(request, monkeypatch, tmp_path):
 
 def _with_stand_in(monkeypatch, module, script):
     """Keep the resolver and the sandbox real; replace only the tool."""
+    if module is poetry:
+        monkeypatch.setattr(poetry, "_poetry_python", lambda: [sys.executable])
     monkeypatch.setattr(module, "_check_tool", lambda _tool: True)
     monkeypatch.setattr(
         module, "_run",
@@ -55,10 +57,7 @@ def _with_stand_in(monkeypatch, module, script):
     (yarn, yarn.YarnResolver, "package.json", "yarn.lock"),
     (pnpm, pnpm.PnpmResolver, "package.json", "pnpm-lock.yaml"),
     (poetry, poetry.PoetryResolver, "pyproject.toml", "poetry.lock"),
-    (gomod, gomod.GoResolver, "go.mod", "go.sum"),
-    (bundler, bundler.BundlerResolver, "Gemfile", "Gemfile.lock"),
     (composer, composer.ComposerResolver, "composer.json", "composer.lock"),
-    (nuget, nuget.NugetResolver, "app.csproj", "packages.lock.json"),
 ])
 def test_lockfile_comes_back_and_project_stays_unchanged(
     temp_root, monkeypatch, tmp_path, module, resolver, manifest, lockfile,
@@ -73,6 +72,48 @@ def test_lockfile_comes_back_and_project_stays_unchanged(
     result = resolver().dry_run(project, timeout=60)
     assert result.success, result.error
     assert result.proposed_lockfile == b"{}written\n"
+    assert [p.name for p in project.iterdir()] == [manifest]
+
+
+def test_go_answer_comes_back_and_project_stays_unchanged(
+    temp_root, monkeypatch, tmp_path,
+):
+    """Go's answer is what it prints; it still needs a writable folder."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "go.mod").write_text("module a\n")
+    _with_stand_in(
+        monkeypatch, gomod,
+        "cat go.mod > go.sum && echo example.com/m v1.0.0 && cat go.sum >&2; "
+        f"touch {project}/planted 2>/dev/null; exit 0")
+    result = gomod.GoResolver().dry_run(project, timeout=60)
+    assert result.success, result.error
+    assert b"\texample.com/m v1.0.0 // indirect\n" in result.proposed_lockfile
+    assert result.raw_output.endswith("module a")
+    assert [p.name for p in project.iterdir()] == ["go.mod"]
+
+
+@pytest.mark.parametrize(("module", "resolver", "manifest", "text", "given", "lockfile"), [
+    (bundler, bundler.BundlerResolver, "Gemfile", "gem 'rack'\n", "Gemfile",
+     "Gemfile.lock"),
+    (nuget, nuget.NugetResolver, "app.csproj",
+     "<Project><TargetFramework>net8.0</TargetFramework></Project>",
+     "raptor.csproj", "packages.lock.json"),
+])
+def test_lockfile_of_a_rewritten_manifest_comes_back(
+    temp_root, monkeypatch, tmp_path, module, resolver, manifest, text, given,
+    lockfile,
+):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / manifest).write_text(text)
+    _with_stand_in(
+        monkeypatch, module,
+        f"test -s {given} && echo written > {lockfile}; "
+        f"touch {project}/planted 2>/dev/null; exit 0")
+    result = resolver().dry_run(project, timeout=60)
+    assert result.success, result.error
+    assert result.proposed_lockfile == b"written\n"
     assert [p.name for p in project.iterdir()] == [manifest]
 
 
