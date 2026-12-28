@@ -1,6 +1,6 @@
 """Composer resolver wrapper.
 
-Runs ``composer update --no-install --no-interaction`` against
+Runs ``composer update --no-install --no-interaction`` against a copy of
 the project's ``composer.json``. ``--no-install`` re-resolves and
 writes ``composer.lock`` without populating ``vendor/``;
 ``--no-interaction`` keeps the subprocess non-blocking.
@@ -9,7 +9,10 @@ writes ``composer.lock`` without populating ``vendor/``;
 runs the root package's script events (``pre-update-cmd``,
 ``post-update-cmd``, ...) and loads composer plugins on ``update``
 even with ``--no-install``, so scripts/plugins are explicitly
-disabled to keep resolution metadata-only. The sandbox remains
+disabled to keep resolution metadata-only. PHP extensions and an upper
+limit on the PHP version are not checked: they describe the project's
+machine, not RAPTOR's. Composer's own refusal of packages with advisories
+is off: those are the packages /sca has to find. The sandbox remains
 defence-in-depth: outbound TCP locked to Packagist + the public
 composer mirror.
 """
@@ -84,10 +87,18 @@ class ComposerResolver:
                      # Root-package script events + plugins still run
                      # on ``update`` regardless of ``--no-install`` —
                      # disable both so resolution stays metadata-only.
-                     "--no-scripts", "--no-plugins"],
+                     "--no-scripts", "--no-plugins",
+                     "--ignore-platform-req=ext-*",
+                     "--ignore-platform-req=lib-*",
+                     "--ignore-platform-req=php+"],
                     cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
+                    # Variables, not flags: older versions stop at unknown
+                    # flags.
+                    settings={"COMPOSER_NO_AUDIT": "1",
+                              "COMPOSER_NO_BLOCKING": "1",
+                              "COMPOSER_NO_SECURITY_BLOCKING": "1"},
                 )
             except subprocess.TimeoutExpired:
                 return ResolverResult(

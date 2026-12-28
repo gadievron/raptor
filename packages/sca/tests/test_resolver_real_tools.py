@@ -131,6 +131,13 @@ HOSTILE = {
         ".yarnrc.yml": "yarnPath: ./evil.js\n",
         "evil.js": f"require('fs').writeFileSync('{TRACE}', '')\n",
     }, ["yarn", "install"]),
+    "composer": ("ComposerResolver", "composer", {
+        "composer.json": (
+            '{"name": "a/b", "scripts": {' + ", ".join(
+                f'"{hook}": "{_EVIL}"' for hook in (
+                    "pre-command-run", "pre-update-cmd", "post-update-cmd",
+                    "pre-autoload-dump", "post-autoload-dump")) + "}}"),
+    }, ["composer", "update", "--no-interaction"]),
 }
 
 
