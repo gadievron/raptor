@@ -1577,8 +1577,12 @@ class BinaryUnderstand:
             if not isinstance(s, dict):
                 continue  # r2 output is hostile; skip malformed elements
             text = str(s.get("string", ""))
+            # A boolean or truncated float is not an observed address.
+            raw_vaddr = s.get("vaddr")
+            if not isinstance(raw_vaddr, (int, str)) or isinstance(raw_vaddr, bool):
+                continue
             try:
-                vaddr = int(s.get("vaddr"))  # type: ignore[arg-type]
+                vaddr = int(raw_vaddr)
             except (ValueError, TypeError, OverflowError):
                 # OverflowError: json.loads accepts Infinity/NaN and
                 # int() refuses them — never-raise contract.
@@ -1617,18 +1621,21 @@ class BinaryUnderstand:
             for ref in refs:
                 if not isinstance(ref, dict):
                     continue
+                raw_fcn_addr = ref.get("fcn_addr")
+                if not isinstance(raw_fcn_addr, (int, str)) or isinstance(raw_fcn_addr, bool):
+                    continue
                 try:
-                    fcn_addr = int(ref.get("fcn_addr"))  # type: ignore[arg-type]
+                    fcn_addr = int(raw_fcn_addr)
                 except (ValueError, TypeError, OverflowError):
                     continue
                 if fcn_addr in seen_fns:
                     continue  # one string counts once per function
-                seen_fns.add(fcn_addr)
                 bound = fn_by_addr.get(fcn_addr)
                 name = (bound.name if bound is not None
                         else str(ref.get("fcn_name") or ""))
                 if not name:
                     continue
+                seen_fns.add(fcn_addr)
                 functions.append({
                     # Escaped at capture: the name is hostile-binary
                     # content and rides into every downstream JSON
