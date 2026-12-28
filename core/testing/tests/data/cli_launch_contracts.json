@@ -1424,7 +1424,7 @@
     "core/testing/tests/test_sdk_stub_state.py": "4128cccd48c2c8dda5ad1bd962853f75df649553f8a49250695cff05cef8cf01",
     "packages/coccinelle/tests/test_socket_input_beside_config.py": "2c7f523b7771ee6cdd3f67fc5d6cbf905f6bd3b0d3bf80d9d4b1bd8e84671875",
     "packages/fuzzing/tests/test_crash_inputs.py": "fc2fa64cbe36ce6a7eb32c5e7dd49e3940288b8cc4f15425fe245938718ff613",
-    "packages/sca/tests/test_agent_beside_config.py": "6a7d3b6192d9f8f2e696bed3f481b4489c051da980ddc306057d849c86976f99",
+    "packages/sca/tests/test_agent_beside_config.py": "ce84c7d460d4f8dafd78674dc9241a58929de50f299cafafe4a48917d5802c87",
     "packages/sca/tests/test_go_build_list_format.py": "fe20cbbaec0ae276e2d98bfdf7b6d656b8d0ff41efe7d4d7d208525e40163a57",
     "packages/sca/tests/test_resolver_real_tools.py": "2a2dea58c610fdf79239c02a139a84b4c270591d7bbdfad19f360c8a42623506",
     "packages/sca/tests/test_yarn_starts_no_program.py": "a14b39157309fd8cf7310322d93101ffba2d1ccd1efcbc5c5e04f232e6729971",

@@ -67,7 +67,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypedDict
+from typing import NotRequired, Protocol, TypedDict
 from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
@@ -255,12 +255,63 @@ class _ResolverRunOptions(TypedDict):
     output: str
     restrict_reads: bool
     fake_home: bool
+    tool_paths: NotRequired[list]
 
 
 def _below_a_home(path: str) -> bool:
     home = os.path.expanduser("~").rstrip("/")
     return path.startswith("/home/") or (
         bool(home) and path.startswith(home + os.sep))
+
+
+def _holds_private_files(folder: Path) -> bool:
+    """Whether *folder* is, holds or lies below a home, or holds RAPTOR's files.
+
+    Both spellings count: ``/home`` or ``$HOME`` may be a link. Unsure is yes.
+    """
+    from core.sandbox._protected_paths import models_config_read_paths
+    from core.sandbox.python_paths import _home_roots
+
+    root = Path(os.sep)
+    try:
+        homes = {*_home_roots(), Path(os.path.abspath(os.path.expanduser("~")))}
+        shared = {place for name in ("/home", "/Users")
+                  for place in (Path(name), Path(os.path.realpath(name)))}
+        data = os.environ.get("XDG_DATA_HOME")
+        config = models_config_read_paths()
+        if not config:
+            return True
+        kept = homes | {Path(place) for place in config}
+        if data:
+            kept |= {Path(os.path.abspath(data)), Path(os.path.realpath(data))}
+        spellings = {folder, Path(os.path.realpath(folder))}
+    except (OSError, RuntimeError, ValueError):
+        return True
+    return any(
+        any(place.is_relative_to(spelling) for place in kept | shared)
+        or any(spelling.is_relative_to(home) for home in homes | shared if home != root)
+        for spelling in spellings)
+
+
+def _install_folders(path: str) -> list[str]:
+    """The folders a tool outside the system folders is installed in.
+
+    ``/usr/bin/go`` may be a link to ``/opt/go/1.24/bin/go``: the sandbox shows
+    the link and not what it names. A tool below a home folder stays hidden, the
+    user names that one. A folder that is directly below the root, such as
+    ``/opt``, holds more than one tool and is not opened for one of them.
+    A folder that holds private files is never shown: the tool does not start.
+    """
+    folders: list[str] = []
+    for place in (path, os.path.realpath(path)):
+        if (not os.path.isabs(place) or not os.path.isfile(place) or _below_a_home(place)
+                or place.startswith(("/usr/", "/lib/", "/lib64/", "/etc/", "/bin/", "/sbin/"))):
+            continue
+        folder = Path(place).parent
+        folder = Path(os.path.realpath(folder.parent if folder.name == "bin" else folder))
+        if len(folder.parts) > 2 and str(folder) not in folders and not _holds_private_files(folder):
+            folders.append(str(folder))
+    return folders
 
 
 def _hidden_tool(path: str) -> str:
@@ -279,6 +330,7 @@ def _run(
     settings: dict[str, str] | None = None,
     block_network: bool = False,
     output: Path | None = None,
+    tool_paths: list | None = None,
 ) -> subprocess.CompletedProcess:
     """Run a resolver subprocess sandboxed.
 
@@ -318,6 +370,9 @@ def _run(
     command, through ``env(1)``: beside a live key the sandbox passes only
     the names on RAPTOR's list, and drops others from ``env=`` silently.
 
+    *tool_paths* are folders of the tool itself that it may read, for a
+    program that is installed outside the system folders.
+
     Never raises on non-zero exit — the caller decides what's a
     failure. Does propagate :class:`subprocess.TimeoutExpired` from
     the sandbox when ``timeout`` elapses; each per-resolver
@@ -328,11 +383,17 @@ def _run(
 
     tool = str(cmd[0])
     found = shutil.which(tool) or tool
+    # A wrapper that the project brings itself, such as ./gradlew, or a tool in the
+    # project must not choose which folders are shown. A relative PATH entry names
+    # a folder of whatever project RAPTOR was started in.
+    from_project = os.sep in tool or not os.path.isabs(found) or Path(os.path.abspath(found)).is_relative_to(
+        os.path.abspath(cwd)) or Path(os.path.realpath(found)).is_relative_to(os.path.realpath(cwd))
+    folders = [] if from_project else _install_folders(found)
     if settings:
         # The sandbox compares only the first word with the caller's PATH,
-        # and that is ``env`` here. Name a tool below a home folder in full,
+        # and that is ``env`` here. Name a tool outside the system folders in full,
         # or another program of the same name would run in its place.
-        if _below_a_home(found):
+        if folders or _below_a_home(found):
             cmd = [found, *cmd[1:]]
         cmd = ["env", *(f"{k}={v}" for k, v in settings.items()), *cmd]
     from core.run.scratch import scratch_dir
@@ -357,6 +418,9 @@ def _run(
             "fake_home": True,
             "caller_label": "sca-resolver",
         }
+        tool_paths = [*(tool_paths or ()), *folders]
+        if tool_paths:
+            sandbox_kwargs["tool_paths"] = tool_paths
         try:
             if block_network or not proxy_hosts:
                 done = run_untrusted(cmd, **sandbox_kwargs)

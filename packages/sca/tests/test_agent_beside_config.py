@@ -52,8 +52,9 @@ try:
 except HttpError as error:
     answer = "launcher's proxy" if "CONNECT-level 5xx" in str(error) else str(error)
 print(json.dumps({"network": answer, "ollama": os.environ.get("OLLAMA_HOST"),
+    "home": sorted(os.listdir(home)) if readable(home) else None,
     "readable": [str(path) for path in (
-    home, home / ".ssh/id", home / ".gnupg/private-keys-v1.d/key", home / ".gnupg/pubring.kbx",
+    home / ".ssh/id", home / ".gnupg/private-keys-v1.d/key", home / ".gnupg/pubring.kbx",
     home / ".config/raptor/models.json", home / ".config/raptor/sca-proxy-hosts.json",
     home / ".docker/config.json", root, root / "raptor.py", root / "core") if readable(path)]}))
 '''
@@ -109,6 +110,9 @@ def test_agent_results_and_reads_beside_config(tmp_path, worktree):
     assert beside == without
     # Found only by reading the history in the main repository.
     assert any("commit_provenance_drift" in name for name in beside["findings"])
+    # Below /tmp the sandbox makes the folder above the granted files itself, with
+    # only their folders in it; elsewhere the real one is there and closed.
+    assert set(beside["seen"].pop("home") or ()) <= {".config", ".gnupg", ".raptor"}
     assert beside["seen"] == {"network": "launcher's proxy", "ollama": None, "readable": [
         str(home / ".gnupg/pubring.kbx"), str(home / ".config/raptor/sca-proxy-hosts.json"),
         str(_read_scope._CODE_ROOT / "core")]}

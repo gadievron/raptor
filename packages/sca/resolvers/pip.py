@@ -94,6 +94,14 @@ def _real_python() -> str:
     return os.path.realpath(sys.executable)
 
 
+def _python_folders() -> list:
+    """What the sandbox must show for an interpreter outside the system folders."""
+    if _real_python().startswith(("/usr/", "/bin/")):
+        return []
+    from core.sandbox.python_paths import python_runtime_tool_paths
+    return python_runtime_tool_paths()
+
+
 class PipResolver:
     """``pip-compile`` (preferred) with ephemeral-venv fallback.
 
@@ -407,6 +415,7 @@ class PipResolver:
                 proc = _run(
                     ["sh", "-c", script],
                     cwd=common_root, timeout=timeout, output=venv_dir,
+                    tool_paths=_python_folders(),
                     proxy_hosts=self.proxy_hosts,
                 )
             except subprocess.TimeoutExpired:
@@ -608,6 +617,7 @@ class PipResolver:
                 proc = _run(
                     ["sh", "-c", script],
                     cwd=project_dir, timeout=timeout, output=venv_dir,
+                    tool_paths=_python_folders(),
                     proxy_hosts=self.proxy_hosts,
                 )
             except subprocess.TimeoutExpired:

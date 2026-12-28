@@ -343,6 +343,8 @@ def test_batch_timeout_falls_back_to_sequential(
     assert seq_calls == [(project, 1) for project in projects]
     assert len(batch_calls) == 1
     command, options = batch_calls[0]
+    # Only the folders of RAPTOR's own Python; none when it is a system Python.
+    assert options.pop("tool_paths") == pip_mod._python_folders()
     assert command[:2] == ["sh", "-c"]
     assert "pip-compile" in command[2]
     # The venv is built in the resolver's own scratch folder, the only
