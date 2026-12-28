@@ -566,6 +566,13 @@ def check_llm() -> tuple[list, list]:
             )
             if data is not None:
                 models = data.get("models", []) if isinstance(data, dict) else data
+            from core.llm.entry_endpoint import (
+                UnsupportedEndpointError, require_usable_endpoints,
+            )
+            try:
+                require_usable_endpoints(models)
+            except UnsupportedEndpointError as unsupported:
+                return ["   llm: models.json has to be changed"], [str(unsupported)]
 
         # Also check env vars for providers not in models.json
         env_keys = _PROVIDER_ENV_KEYS

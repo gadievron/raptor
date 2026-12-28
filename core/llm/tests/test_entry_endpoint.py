@@ -10,6 +10,9 @@ import threading
 import pytest
 
 from core.llm import config, detection
+from core.llm.entry_endpoint import (
+    UnsupportedEndpointError, require_usable_endpoints,
+)
 
 _GATEWAY_KEY = "dummy-gateway-key"
 _PUBLIC_KEY = "dummy-public-key"
@@ -238,3 +241,51 @@ def test_startup_checks_a_key_at_its_own_endpoint(models, servers, monkeypatch, 
     models(_entry("m", provider=provider, api_key=_GATEWAY_KEY, api_base=servers[0] + "/v1"))
     _, warnings = init.check_llm()
     assert servers[2]["gateway"] == [_GATEWAY_KEY] and warnings == []
+
+
+# Providers that do not use an endpoint --------------------------------------
+
+@pytest.mark.parametrize("entry, remedy", [
+    (_entry("claude-opus-4-6", "anthropic"), '"provider": "openai"'),
+    ({"model": "claude-opus-4-6"}, '"provider": "openai"'),
+    (_entry("gemini-2.5-pro", "gemini"), '"provider": "openai"'),
+    (_entry("anthropic.claude-opus-4-6", "bedrock"), "AWS_ENDPOINT_URL_BEDROCK"),
+])
+@pytest.mark.parametrize("use", ["read", "select", "startup"])
+def test_unused_endpoint_stops_before_any_request(models, monkeypatch, entry, remedy, use):
+    from core.startup import init
+    from core.llm import model_resolution
+    monkeypatch.setitem(detection._SDK_AVAILABILITY, "GENAI_SDK_AVAILABLE", True)
+    monkeypatch.setattr(model_resolution, "_fetch_inventory", lambda *_: pytest.fail("request"))
+    monkeypatch.setattr(init, "_test_key", lambda *_: pytest.fail("request"))
+    models(_entry("gpt-5.4", api_key=_PUBLIC_KEY),
+           {**entry, "api_key": _GATEWAY_KEY, "api_base": f"https://{_GATEWAY_KEY}.example"})
+    if use == "startup":
+        lines, (message,) = init.check_llm()
+        assert "models.json" in lines[0]
+    else:
+        with pytest.raises(UnsupportedEndpointError) as caught:
+            detection._read_config_models() if use == "read" else _flags(models=["gpt-5.4"])
+        message = str(caught.value)
+    provider = entry.get("provider", "anthropic")
+    assert "entry 2" in message and provider in message and remedy in message
+    assert _GATEWAY_KEY not in message
+
+
+def test_usable_endpoints_are_accepted(monkeypatch):
+    monkeypatch.setitem(detection._SDK_AVAILABILITY, "GENAI_SDK_AVAILABLE", False)
+    require_usable_endpoints([
+        "not an entry", _entry("m", api_base=_GATEWAY), _entry("m", "mistral", api_base=_GATEWAY),
+        _entry("m", "anthropic", api_base="https://api.anthropic.com/v1"),
+        _entry("m", "gemini", api_base=_GATEWAY),  # Used, as google-genai is missing.
+        {"api_base": _GATEWAY, "provider": 3}])
+
+
+def test_sca_says_why_it_has_no_model(models, caplog):
+    from packages.sca.llm import get_llm_client
+    models(_entry("claude-opus-4-6", "anthropic", api_key=_GATEWAY_KEY, api_base=_GATEWAY))
+    with caplog.at_level("DEBUG"):
+        assert get_llm_client() is None
+    (record,) = [item for item in caplog.records if item.name == "packages.sca.llm"]
+    assert record.levelname == "WARNING" and not record.exc_info
+    assert "entry 1" in record.getMessage() and _GATEWAY_KEY not in caplog.text

@@ -431,6 +431,7 @@ Entry fields:
 | `provider` | No | Inferred from model name if unambiguous (`claude-*` = anthropic, `gpt-*` = openai, `us.anthropic.*` / `anthropic.*` = bedrock) |
 | `model` | Mostly | Model identifier. Anthropic aliases auto-resolve to dated snapshots. Optional for `bedrock` (backfilled — see Minimal Configuration) and `claudecode` (session default). |
 | `api_key` | No | Falls back to provider env var. Not needed for Bedrock SigV4 (the dispatcher signs) or claudecode (the CLI authenticates itself). |
+| `api_base` | No | Endpoint for this entry, for example a gateway. It is used wherever the entry's key is used. OpenAI, Mistral and Ollama entries support it; other gateways with an OpenAI-compatible interface can use `"provider": "openai"`. For Anthropic, Gemini and Bedrock only the provider's own address is accepted, and RAPTOR stops with a message otherwise (Gemini without `google-genai` does use it). For another Bedrock endpoint set `AWS_ENDPOINT_URL_BEDROCK`. Without `api_key`, the provider's environment variable is used at this endpoint. |
 | `role` | No | `analysis`, `code`, `exploit`, `consensus`, `fallback`, `judge`, `aggregate` |
 | `max_context` | No | Context window size (tokens) |
 | `max_output` | No | Maximum output tokens |

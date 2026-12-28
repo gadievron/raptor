@@ -15,6 +15,7 @@ from pathlib import Path
 from time import monotonic
 
 from core.config import RaptorConfig
+from core.llm.entry_endpoint import UnsupportedEndpointError, require_usable_endpoints
 from core.llm.litellm_migration import require_migrated
 from core.llm.models_config_perm import (
     WorldReadableModelsConfigError,
@@ -662,6 +663,8 @@ def _read_config_models() -> list:
             NOT folded into the return-[] error posture below — a
             silent zero-model result would hide the refusal (and its
             remedy) behind whatever downstream fallback runs next.
+        UnsupportedEndpointError: an entry sets an ``api_base`` that its
+            provider's client does not use. Raised for the same reason.
     """
     from core.llm.budget_errors import LLMBudgetExceededError
     from core.security._journal_refusal import JournalProtectionRefused
@@ -696,11 +699,12 @@ def _read_config_models() -> list:
         if loose_mode is not None:
             refuse_exposed_inline_keys(config_path, loose_mode, model_list)
 
+        require_usable_endpoints(model_list)  # Also before the inventory fetch.
         _warn_unknown_roles(model_list, config_path)
         return _apply_anthropic_resolution(model_list)
     except (LLMBudgetExceededError, JournalProtectionRefused):
         raise  # A protected consumption refusal must not become parse fallback.
-    except WorldReadableModelsConfigError:
+    except (WorldReadableModelsConfigError, UnsupportedEndpointError):
         # The refusal must surface — swallowing it into the return-[]
         # posture turns a named, remediable exposure into a silent
         # zero-model brick.
