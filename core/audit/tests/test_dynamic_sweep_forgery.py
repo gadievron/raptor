@@ -424,6 +424,7 @@ def _sandbox_delivers_signals() -> bool:
     return isinstance(r, _sp.CompletedProcess) and r.returncode < 0
 
 
+@pytest.mark.fresh_process
 @pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
 class TestGenuineUbsanStillSanitizerGrade:
@@ -501,6 +502,45 @@ def test_harness_without_a_defect_is_not_a_crash(tmp_path, monkeypatch, body):
         pytest.skip(f"sanitizer toolchain missing: {dyn.sanitizer_output}")
     assert dyn.ran
     assert not dyn.crashed, (dyn.exit_code, dyn.sanitizer_output)
+
+
+@pytest.mark.slow
+@pytest.mark.fresh_process
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
+@pytest.mark.parametrize("startable", [False, True])
+def test_only_a_harness_that_started_is_evidence(tmp_path, monkeypatch, startable):
+    """The shell that sets the sanitizer options also starts the harness. Its
+    own failure to do so is no crash, and ``=`` in the path is no setting."""
+    import shutil as _shutil
+
+    import core.sandbox as sandbox_mod
+    from core.audit import dynamic_sweep as ds
+
+    if _shutil.which("gcc") is None:
+        pytest.skip("gcc not available")
+    work = tmp_path / "work=1"
+    work.mkdir()
+    monkeypatch.setattr(ds, "exec_workdir", lambda: work)
+    real_run, returned = sandbox_mod.run_untrusted, []
+
+    def run(command, **options):
+        if returned and not startable:
+            Path(options["output"], "harness").chmod(0o644)
+        returned.append(real_run(command, **options))
+        return returned[-1]
+
+    monkeypatch.setattr(sandbox_mod, "run_untrusted", run)
+    source = "int main(void) { return 126; }\n"
+    monkeypatch.setattr(ds, "generate_c_harness", lambda _o, _c: (
+        '#include <stdio.h>\nint main(void) { fputs("ran", stderr); return 126; }\n'))
+    dyn = ds.run_dynamic_sweep(
+        _outcome("ok.c", "main", "buffer overflow"), {"source": source},
+        types.SimpleNamespace(target_path=str(tmp_path), dynamic_validation=True))
+    if not dyn.compiled:
+        pytest.skip(f"sanitizer toolchain missing: {dyn.sanitizer_output}")
+    assert returned[1].returncode == 126, returned[1]
+    assert (dyn.ran, dyn.evidence_strength) == (
+        (True, "exception") if startable else (False, "inconclusive")), returned[1]
 
 
 @pytest.mark.slow

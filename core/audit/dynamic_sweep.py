@@ -343,6 +343,7 @@ def _run_c_harness(
     # exception to its except-Exception-proof design) rather than
     # executing LLM-generated code on the bare host.
     from core.sandbox import SandboxSetupError, run_untrusted
+    from core.sandbox.settings import bind_settings
 
     with tempfile.TemporaryDirectory(
             prefix="raptor_dyn_", dir=exec_workdir()) as tmpdir:
@@ -390,16 +391,15 @@ def _run_c_harness(
                 duration_s=time.monotonic() - start,
             )
 
+        # In argv too: beside a live key the child keeps only allowlisted
+        # environment names, and without these a real sanitizer hit is not
+        # classified as one.
+        run_cmd = bind_settings(
+            [str(binary_path)], safe_env, ("ASAN_OPTIONS", "UBSAN_OPTIONS"))
         try:
             try:
                 run_result = run_untrusted(
-                    # In argv too: beside a live key the child keeps only
-                    # allowlisted environment names, and without these a
-                    # real sanitizer hit is not classified as one.
-                    ["/usr/bin/env",
-                     *(f"{name}={safe_env[name]}"
-                       for name in ("ASAN_OPTIONS", "UBSAN_OPTIONS")),
-                     str(binary_path)],
+                    run_cmd,
                     target=str(target_path),
                     output=tmpdir,
                     cwd=tmpdir,
@@ -421,7 +421,7 @@ def _run_c_harness(
                 duration_s=time.monotonic() - start,
             )
 
-        spawn_failure = _spawn_failure_reason(run_result)
+        spawn_failure = _spawn_failure_reason(run_result, run_cmd)
         if spawn_failure is not None:
             return _spawn_failure_result(spawn_failure, run_result, start)
 
@@ -588,7 +588,8 @@ def _stderr_is_sandbox_diagnostic_only(stderr: object) -> bool:
     return all(line.startswith("sandbox:") for line in lines)
 
 
-def _spawn_failure_reason(run_result: Any) -> str | None:
+def _spawn_failure_reason(
+        run_result: Any, command: list[str] | None = None) -> str | None:
     """Classify a harness run as a spawn failure — the child never
     successfully exec'd the harness — or ``None`` (genuine outcome).
 
@@ -608,7 +609,10 @@ def _spawn_failure_reason(run_result: Any) -> str | None:
     ``_setup_status is None`` (pipe EOF) does not veto the heuristic:
     the pipe reports failure best-effort only. Residual: a hostile
     target exiting 125-127 with no output reads inconclusive — no new
-    forgery power (it can already exit 0) and no demotion power.
+    forgery power (it can already exit 0) and no demotion power. The same
+    holds for one that prints the shell's start message: when settings are
+    bound to *command*, a shell starts the harness and reports a failed
+    start as 126/127 with a message of its own, which counts as no output.
     """
     status = getattr(run_result, "_setup_status", None)
     if status is not None:
@@ -625,8 +629,11 @@ def _spawn_failure_reason(run_result: Any) -> str | None:
         return None  # it demonstrably ran/died — a genuine outcome
     if getattr(run_result, "stdout", None):
         return None  # produced output — it ran
-    if not _stderr_is_sandbox_diagnostic_only(
-            getattr(run_result, "stderr", None)):
+    stderr = getattr(run_result, "stderr", None)
+    if command and isinstance(stderr, str):
+        from core.sandbox.settings import without_start_error
+        stderr = without_start_error(command, stderr)
+    if not _stderr_is_sandbox_diagnostic_only(stderr):
         return None
     return (
         f"exit code {rc} with no output and no signal — exec-failure "
