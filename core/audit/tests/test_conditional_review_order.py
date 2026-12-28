@@ -400,3 +400,24 @@ def test_actual_signed_ack_cannot_rebaseline_material_mutated_during_physical_ca
     helper.acknowledge(live.ctx, outcome, **acknowledgement)
     assert not value.acknowledged()
     helper.close()
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_runtime_that_would_refuse_the_section_is_not_offered_it(live, monkeypatch, strict):  # noqa: F811 -- shared fixture
+    from core.audit import conditional_review_deferral as deferral, knowledge_resume_normal
+    from core.audit.tests.test_conditional_claim_pipeline import review, intake, declaration
+    review(live, [declaration()])
+    intake(live)
+    helper = deferral.ConditionalReviewDeferral(live.config, live.runtime)
+    ctx = dict(live.ctx)
+    assert helper.prepare(ctx, live.last)
+    acknowledgement = _actual_initial_ack(live, live.last)
+    if strict:
+        monkeypatch.setattr(knowledge_resume_normal, "original_normal_runtime",
+                            lambda config: live.runtime)
+    helper.acknowledge(ctx, live.last, **acknowledgement)
+    offered = any(event.get("event") == "context_delta_offered" for event in live.runtime.events())
+    assert offered is not strict
+    log = (live.out / ".audit-log.jsonl").read_text()
+    assert ("conditional_context_unsupported_by_runtime" in log) is strict
+    helper.close()

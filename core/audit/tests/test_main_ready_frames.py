@@ -60,9 +60,9 @@ def owned(tmp_path):
 
     cache = {}
 
-    def collect(builder=assemble):
+    def collect(builder=assemble, classifications=None):
         return collect_ready_review_frames(runtime, result, config, checklist, {}, {},
-            ready_joern_gaps=(), call_edges=(), classifications=None, disagreements=(),
+            ready_joern_gaps=(), call_edges=(), classifications=classifications, disagreements=(),
             cache=cache, assemble=builder)
 
     yield tmp_path, caller, callee, result, assemblies, collect, checklist
@@ -140,7 +140,8 @@ def test_binary_geometry_never_enters_source_context_preparation(owned):
     assert collect() == {} and not assemblies
 
 
-def test_original_runtime_is_offered_no_section_that_it_would_refuse(owned, monkeypatch):
+@pytest.mark.parametrize("section", ["callee_contract", "live_sinks", "disagreement", "joern"])
+def test_original_runtime_is_offered_no_section_that_it_would_refuse(owned, monkeypatch, section):
     from core.audit import knowledge_resume_normal
 
     _, caller, _, _, _, collect, _ = owned
@@ -148,12 +149,22 @@ def test_original_runtime_is_offered_no_section_that_it_would_refuse(owned, monk
     monkeypatch.setattr(AuditKnowledgeRuntime, "offer_context_delta",
                         lambda self, ctx, *, kind, version: offered.append((self, kind)) or True)
     key = ("caller.c", "caller", 1)
-    assert "callee_contract_violation" in collect()[key].context()
-    [(runtime, kind)] = offered
-    assert kind == "callee_contract"
+    monkeypatch.setattr(ready_review_context, "prepare_ready_live_sinks",
+                        lambda *a, **k: {key: ("memcpy",)} if section == "live_sinks" else {})
+    monkeypatch.setattr(ready_review_context, "prepare_ready_disagreement_contexts", lambda *a, **k: (
+        {key: {"resolution": "The layers disagree."}} if section == "disagreement" else {}))
+    if section == "joern":
+        monkeypatch.setattr(ready_review_context, "offer_ready_joern_context",
+                            lambda runtime, ctx, *a: runtime.offer_context_delta(
+                                ctx, kind="joern", version="v"))
+    collect(classifications=object())
+    runtime = offered[0][0]
+    assert section in [kind for _, kind in offered]
 
     offered.clear()
     monkeypatch.setattr(knowledge_resume_normal, "original_normal_runtime", lambda config: runtime)
-    frame = collect()[key]
+    frame = collect(classifications=object())[key]
     assert frame.prior is caller and offered == []
-    assert "callee_contract_violation" not in frame.context()
+    context = frame.context()
+    for name in ("callee_contract_violation", "live_sinks", "disagreement_override"):
+        assert name not in context

@@ -11029,6 +11029,11 @@ def _define_original_audit_body():
                                     prepared_synthesis, "reason", "synthesis_canonical_occurrence_ambiguous")
                                 _record_synthesis_deferred(occurrence, reason)
                                 continue
+                            if _synthesis_follow_up_unsupported(config, knowledge_runtime):
+                                # The runtime refuses such a re-review, together with a study
+                                # answer that is ready for the same function.
+                                _record_synthesis_deferred(occurrence, "synthesis_followup_unsupported")
+                                continue
                             context = prepared_synthesis.frame.context()
                             if knowledge_runtime.offer_context_delta(context, kind="synthesis_match",
                                                                       version=prepared_synthesis.payload.version):
@@ -17989,6 +17994,12 @@ _BUDGET_STOP_REASONS = {
     "max_seconds": "time budget exhausted",
     "environment": "environment fault",
 }
+
+
+def _synthesis_follow_up_unsupported(config, runtime) -> bool:
+    """The original runtime refuses a re-review with a synthesis match."""
+    from .knowledge_resume_normal import original_normal_runtime
+    return original_normal_runtime(config) is runtime
 
 
 def _announce_budget_stop(

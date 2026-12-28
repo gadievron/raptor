@@ -440,3 +440,16 @@ def test_synthesis_first_synthesis_bind_refusal_keeps_one_mechanical_prior(tmp_p
     assert rows[0].review_input_scope is None
     assert result.processing_limitations
     assert not any(event.get("event") == "client_call_attempt" for event in recorded["events"])
+
+
+@pytest.mark.slow
+def test_synthesis_is_deferred_where_the_runtime_would_refuse_the_follow_up(tmp_path, monkeypatch):
+    from core.audit.review_availability import SYNTHESIS_DEFERRED
+    result, _guard, assessments, prompts, recorded = _run_case(
+        tmp_path, monkeypatch, supported=True,
+        setup_extra=lambda: monkeypatch.setattr(
+            orch, "_synthesis_follow_up_unsupported", lambda config, runtime: True))
+    assert len(assessments) == len(prompts) == 2 and len(result.outcomes) == 2
+    assert not any(event.get("event") == "continuation_completed" for event in recorded["events"])
+    assert SYNTHESIS_DEFERRED in result.processing_limitations
+    assert "synthesis_followup_unsupported" in (tmp_path / "out" / ".audit-log.jsonl").read_text()

@@ -151,7 +151,7 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     if checklist.get("target_kind") == "binary":
         return {}
     # The original runtime refuses a whole continuation that carries a late
-    # Joern, live-sink, disagreement or callee section. Offering one here would
+    # Joern, live-sink, disagreement, callee or conditional section. Offering one here would
     # lose the study or caller answer reserved with it, and also the callee
     # review that offers its own section later.
     from .knowledge_resume_normal import original_normal_runtime
@@ -169,7 +169,8 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
         owners.intersection_update(source_caller_keys)
     from .prepared_claim_pipeline import PreparedClaimPipeline
     pipeline = getattr(config, "prepared_claim_pipeline", None)
-    conditional = (pipeline.conditional_review_contexts() if source_caller_keys is None and type(pipeline) is PreparedClaimPipeline else ())
+    conditional = (pipeline.conditional_review_contexts() if source_caller_keys is None and not refused_sections
+                   and type(pipeline) is PreparedClaimPipeline else ())
     conditional_by_site = {value.occurrence: value for value in conditional}
     existing_request_owners = set(owners)
     owners.update(conditional_by_site)

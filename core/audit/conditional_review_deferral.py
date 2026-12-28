@@ -261,7 +261,7 @@ class ConditionalReviewDeferral:
         value = _conditional_field(self, 'context')
         if value is None or _conditional_field(self, 'pipeline') is None or _conditional_field(self, 'runtime') is None:
             return
-        offered = False
+        offered = refused = False
         from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
         try:
             current = _conditional_field(self, 'pipeline').conditional_review_context_for_outcome(outcome)
@@ -271,7 +271,12 @@ class ConditionalReviewDeferral:
                     and value.bind_runtime(_conditional_field(self, 'runtime'))):
                 ready = dict(ctx)
                 ready["conditional_result_context"] = value
-                offered = _conditional_field(self, 'runtime').offer_context_delta(ready, kind="conditional_source_model", version=value.version)
+                from .knowledge_resume_normal import original_normal_runtime
+                # The original runtime would refuse the re-review that carries it,
+                # and with it a study answer for the same function.
+                refused = (original_normal_runtime(_conditional_field(self, 'config'))
+                           is _conditional_field(self, 'runtime'))
+                offered = not refused and _conditional_field(self, 'runtime').offer_context_delta(ready, kind="conditional_source_model", version=value.version)
         except (LLMBudgetExceededError, LLMCallAdmissionRefused):
             raise
         except Exception:
@@ -280,7 +285,9 @@ class ConditionalReviewDeferral:
         try:
             append_audit_log(_conditional_field(_conditional_field(self, 'config'), 'out_dir'), {"action": "conditional_refinement_deferred",
                 "file": _conditional_field(outcome, 'file'), "function": _conditional_field(outcome, 'function'), "line_start": _conditional_field(outcome, 'line'),
-                "reason": "owned_conditional_context_offered" if offered else "conditional_context_offer_unavailable",
+                "reason": "owned_conditional_context_offered" if offered
+                          else "conditional_context_unsupported_by_runtime" if refused
+                          else "conditional_context_offer_unavailable",
                 "authoritative": False})
         except (OSError, ValueError, TypeError):
             pass
