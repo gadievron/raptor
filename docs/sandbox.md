@@ -105,11 +105,17 @@ sets an existing `~/.config/raptor` to mode 700 when it starts and prints one
 line on stderr. If others could write to the folder, the line asks you to check
 the files in it. The files' own modes are not changed by this step.
 
+The same happens to `~/.local/share/raptor`, which holds RAPTOR's signing keys
+and which older versions created open to other users. `~/.local/share` itself and
+the folders and files below `raptor` keep their modes.
+
 RAPTOR leaves the folder alone, and the refusal names the command to run, when:
 
-- `RAPTOR_CONFIG` is set, wherever it points;
-- the folder or a folder above it (`~/.config`, your home) is a symbolic link.
-  The launch is refused then whatever the mode is: use the real path;
+- `RAPTOR_CONFIG` (for the config folder) or `XDG_DATA_HOME` (for the data
+  folder) is set, wherever it points;
+- the folder or a folder above it (such as `~/.config` or your home) is a
+  symbolic link. The launch is refused then whatever the mode is: use the real
+  path;
 - it belongs to another user;
 - it is set up for sharing: a set-group-ID, set-user-ID or sticky bit, an ACL,
   or access for a group that is not your own. NFSv4 always reports an ACL;

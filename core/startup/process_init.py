@@ -7,8 +7,8 @@ Importing this module enables:
   ``sys.stderr`` has a real file descriptor — under a captured /
   in-memory stderr (e.g. some test harnesses), ``init()`` silently
   does nothing.
-- ``~/.config/raptor`` is made private when RAPTOR itself is the running
-  program (``core.startup.config_folder``).
+- ``~/.config/raptor`` and ``~/.local/share/raptor`` are made private when
+  RAPTOR itself is the running program (``core.startup.config_folder``).
 - Future: structured logging setup, locale normalisation, etc.
 
 Usage in libexec scripts (one import, no function call needed)::

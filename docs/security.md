@@ -238,8 +238,9 @@ whatever your umask is: the `raptor` folder in `$XDG_DATA_HOME` (default
 created with the same mode. RAPTOR does not change the mode of an existing
 `~/.config` or `~/.local/share`. If a config or key folder is open to other
 users, launches that depend on it refuse, and the message contains the command
-to run, for example `chmod 700 ~/.local/share/raptor`. One folder is repaired
-instead: at startup RAPTOR sets your own `~/.config/raptor` to mode 0700, with
+to run, for example `chmod 700 "$XDG_DATA_HOME/raptor"`. The default folders are
+repaired instead: at startup RAPTOR sets your own `~/.config/raptor` and
+`~/.local/share/raptor` to mode 0700, with
 [some exceptions](sandbox.md#an-open-config-folder).
 
 Reports and other output are ordinary files that follow your umask. Colleagues can

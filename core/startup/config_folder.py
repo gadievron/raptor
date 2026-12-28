@@ -1,14 +1,16 @@
-"""Make the user's own ``~/.config/raptor`` private when RAPTOR starts.
+"""Make the user's own ``raptor`` config and data folders private at startup.
 
-A plain ``mkdir`` leaves the folder at 755 or 775, and the key guard refuses
-every launch beside a models config in such a folder. This runs once, before
-the process registers a key or starts a child. The guard is not involved: it
-still checks the folder itself, and whatever is left alone here gets its
+A plain ``mkdir`` leaves ``~/.config/raptor`` at 755 or 775, and older RAPTOR
+versions created ``~/.local/share/raptor`` that way. The key guard refuses every
+launch beside a models config or a signing key in such a folder. This runs once,
+before the process registers a key or starts a child. The guard is not involved:
+it still checks the folder itself, and whatever is left alone here gets its
 refusal and its hint.
 
 Left alone, without a word:
 
-* a folder whose variable (``RAPTOR_CONFIG``) is set: the user chose a location;
+* a folder whose variable (``RAPTOR_CONFIG``, ``XDG_DATA_HOME``) is set: the user
+  chose a location;
 * a path with a symbolic link in it, ``~/.config`` or the home included. The
   guard refuses such a path whatever its mode, so a change would not help;
 * a folder of another owner, or a process whose real and effective user differ;
@@ -35,8 +37,9 @@ class Folder(NamedTuple):
 
 
 CONFIG = Folder(".config/raptor", "RAPTOR_CONFIG")
+DATA = Folder(".local/share/raptor", "XDG_DATA_HOME")
 # Only what the owner of the project agreed to change without asking the user.
-_ENABLED = (CONFIG,)
+_ENABLED = (CONFIG, DATA)
 
 _SHARING_BITS = stat.S_ISGID | stat.S_ISUID | stat.S_ISVTX
 _OPEN_BITS = 0o077
@@ -198,4 +201,4 @@ def make_private(folder: Folder) -> str | None:
     return text
 
 
-__all__ = ["CONFIG", "Folder", "at_process_start", "make_private", "notices", "started_as_program"]
+__all__ = ["CONFIG", "DATA", "Folder", "at_process_start", "make_private", "notices", "started_as_program"]
