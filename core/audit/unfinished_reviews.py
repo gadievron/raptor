@@ -32,6 +32,10 @@ class UnfinishedReviewRefused(RuntimeError):
     """The unconfirmed rows are not what an interruption leaves; nothing was changed."""
 
 
+class UnfinishedReviewOutOfPlace(UnfinishedReviewRefused):
+    """Only number or position are wrong: the explicit command accepts this state."""
+
+
 @dataclass(frozen=True)
 class SetAside:
     """The reviews that will be repeated, and the unchanged copies of the journal."""
@@ -140,11 +144,11 @@ def _require_cost_recorded(root: Path, pending_cost: float) -> None:
 def _require_order_of_an_interruption(rows: list[_Row], pending: list[_Row], workers: int) -> None:
     """Each worker records one review at a time, so a stop leaves few rows, all at the end."""
     if len(pending) > workers:
-        raise UnfinishedReviewRefused(
+        raise UnfinishedReviewOutOfPlace(
             f"{len(pending)} reviews are not confirmed, but only {workers} could be in progress at once")
     later = len(rows) - 1 - rows.index(pending[0])
     if later > workers - 1:
-        raise UnfinishedReviewRefused(
+        raise UnfinishedReviewOutOfPlace(
             "an unconfirmed review is followed by later reviews, so it was not in progress when the audit stopped")
 
 
@@ -188,9 +192,9 @@ def set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> SetAs
         if not pending:
             return SetAside()
         cost = sum(_require_own_unconfirmed(root, row.entry) for row in pending)
-        if workers is not None:
-            _require_order_of_an_interruption(rows, pending, workers)
         _require_cost_recorded(root, cost)
+        if workers is not None:  # Last: this refusal names the command that helps.
+            _require_order_of_an_interruption(rows, pending, workers)
         archives = [
             _rewrite(root, path, versions[number], lines)
             for number, path in enumerate(shards)

@@ -3417,6 +3417,10 @@ def cmd_journal(args: argparse.Namespace) -> int:
         print(f"  backup: {stats.backup_path}")
     else:
         print("  journal unchanged; no backup created")
+    from core.coverage.journal import load_entries_checked, set_aside_command
+    if load_entries_checked(out_dir, fresh=True).reason == "ordinary_commit_pending":
+        print("  some reviews are recorded but not confirmed, so a resume may still refuse. "
+              f"To review them again, run:\n  {set_aside_command(out_dir)}")
     return 0
 
 
@@ -4519,9 +4523,11 @@ def _reviews_at_once(run_cfg: dict) -> int:
 def _set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> bool:
     """Prepare reviews whose recording was interrupted for a new review."""
     from core.audit.unfinished_reviews import (
+        UnfinishedReviewOutOfPlace,
         UnfinishedReviewRefused,
         set_aside_unfinished_reviews,
     )
+    from core.coverage.journal import set_aside_command
     from core.coverage.journal_compact import CompactRefused
     try:
         done = set_aside_unfinished_reviews(out_dir, workers=workers)
@@ -4529,11 +4535,14 @@ def _set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> bool
         print("error: some reviews of this audit are recorded but not confirmed: "
               f"{sanitise_for_terminal(str(exc), max_len=300)}. Nothing was changed.",
               file=sys.stderr)
-        if workers is not None:
-            print("To review these functions again and keep all confirmed reviews, run: "
-                  "libexec/raptor-audit journal compact --set-aside-unconfirmed "
-                  f"{shlex.quote(str(out_dir))}; then resume. It refuses altered or "
-                  "foreign records too.", file=sys.stderr)
+        if isinstance(exc, UnfinishedReviewOutOfPlace):
+            print("To review these functions again and keep all confirmed reviews, run "
+                  f"these two commands:\n  {set_aside_command(out_dir)}\n"
+                  f"  libexec/raptor-audit resume {shlex.quote(str(out_dir))}", file=sys.stderr)
+        elif isinstance(exc, UnfinishedReviewRefused):
+            print("No command changes this: altered, foreign and unreadable records stay "
+                  "refused. If a file only lost its access rights, restore them and resume.",
+                  file=sys.stderr)
         return False
     if done.reviews:
         names = ", ".join(sanitise_for_terminal(name, max_len=200) for name in done.reviews[:10])
@@ -4541,6 +4550,10 @@ def _set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> bool
         print("The audit stopped while it was recording a review. Reviewed again: "
               f"{names}{more}. The cost of the first attempt still counts; the earlier "
               f"record is kept in {', '.join(done.archives)}.", flush=True)
+    if workers is None:  # The explicit command: say how to go on.
+        if not done.reviews:
+            print("No unconfirmed review found; nothing was changed.")
+        print(f"Resume with:\n  libexec/raptor-audit resume {shlex.quote(str(out_dir))}", flush=True)
     return True
 
 

@@ -5,6 +5,7 @@ are copies for other functions, signed again with the dummy key of the test.
 """
 import json
 import os
+import shlex
 import shutil
 
 import pytest
@@ -287,3 +288,60 @@ def test_a_live_run_is_left_alone(run, monkeypatch):
     with pytest.raises(CompactRefused):
         set_aside_unfinished_reviews(run.out, workers=1)
     assert run.state() == before
+
+
+def _main(monkeypatch, command):
+    """Run one printed command line, copied as it is."""
+    from core.audit.tests.test_finalize_interrupt_lifecycle import _load_cli
+    words = shlex.split(command)
+    assert words[0] == "libexec/raptor-audit"
+    monkeypatch.setattr("sys.argv", words)
+    return _load_cli().main()
+
+
+def _commands(text):
+    return [line.strip() for line in text.splitlines() if line.startswith("  libexec/raptor-audit")]
+
+
+def test_the_printed_commands_help_when_they_are_copied(run, monkeypatch, capsys):
+    from core.audit.tests.test_finalize_interrupt_lifecycle import _load_cli
+    run.file(run.first).unlink()
+    run.add(1)
+    resume = f"libexec/raptor-audit resume {shlex.quote(str(run.out))}"
+    cli = _load_cli()
+    assert cli._set_aside_unfinished_reviews(run.out, workers=1) is False
+    first, second = _commands(capsys.readouterr().err)
+    assert second == resume and "--set-aside-unconfirmed" in first
+    with pytest.raises(journal.JournalIncomplete) as caught:
+        journal.require_complete_entries(run.out)
+    assert _commands(str(caught.value)) == [first] and "--slim-clean" not in str(caught.value)
+    # Plain compaction does not help, and says what does.
+    assert _main(monkeypatch, f"libexec/raptor-audit journal compact {run.out}") == 0
+    assert _commands(capsys.readouterr().out) == [first]
+    assert _main(monkeypatch, first) == 0
+    assert _commands(capsys.readouterr().out) == [resume]
+    assert functions(run) == ["other_1"]
+    assert cli._set_aside_unfinished_reviews(run.out, workers=1) is True
+
+
+@pytest.mark.parametrize("later", [0, 1])
+def test_no_command_is_offered_when_none_helps(run, capsys, later):
+    from core.audit.tests.test_finalize_interrupt_lifecycle import _load_cli
+    run.add(1, confirmed=False, cost=0.5)  # No record of a model call holds this cost.
+    if later:
+        run.add(2)
+    assert _load_cli()._set_aside_unfinished_reviews(run.out, workers=1) is False
+    said = capsys.readouterr().err
+    assert "do not cover the cost" in said and "No command changes this" in said and not _commands(said)
+
+
+def test_a_folder_name_with_a_space_stays_one_argument():
+    assert shlex.split(journal.set_aside_command("/runs/my audit"))[-1] == "/runs/my audit"
+
+
+@pytest.mark.parametrize("reason, compaction", [
+    ("ordinary_accounting_incomplete", False), ("ordinary_commit_pending;ordinary_accounting_incomplete", False),
+    ("retained-entry budget", True), (None, True)])
+def test_compaction_is_only_named_where_it_can_help(reason, compaction):
+    remedy = journal._incomplete_remedy("/run", reason)
+    assert ("--slim-clean" in remedy) is compaction and "--set-aside-unconfirmed" not in remedy

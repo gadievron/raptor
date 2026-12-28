@@ -1340,6 +1340,24 @@ def compact_hint(out_dir: Path | str) -> str:
     )
 
 
+def set_aside_command(out_dir: Path | str) -> str:
+    """The command that lets a resume review unconfirmed reviews again."""
+    import shlex
+    return ("libexec/raptor-audit journal compact --set-aside-unconfirmed "
+            + shlex.quote(str(out_dir)))
+
+
+def _incomplete_remedy(out_dir: Path, reason: str | None) -> str:
+    """What helps against *reason*. Compaction makes room, it confirms nothing."""
+    reasons = set((reason or "").split(";"))
+    if reasons == {"ordinary_commit_pending"}:
+        return ("some reviews are recorded but not confirmed. To review them again "
+                f"and keep the confirmed ones, run this command, then resume:\n  {set_aside_command(out_dir)}")
+    if reasons & {"ordinary_commit_pending", "ordinary_accounting_incomplete"}:
+        return "the cost of a recorded review is not settled; compacting the journal does not change that"
+    return compact_hint(out_dir)
+
+
 def require_complete_entries(out_dir: Path) -> list[ReviewJournalEntry]:
     """Load journal entries, REFUSING a partial load.
 
@@ -1362,7 +1380,7 @@ def require_complete_entries(out_dir: Path) -> list[ReviewJournalEntry]:
             f"review journal in {out_dir} could not be loaded "
             f"completely ({loaded.reason}) — refusing to treat a "
             f"partial verdict set as the run's prior state; "
-            + compact_hint(out_dir)
+            + _incomplete_remedy(out_dir, loaded.reason)
         )
     return loaded.entries
 
