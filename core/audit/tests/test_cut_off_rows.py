@@ -16,8 +16,10 @@ DELTA = ".knowledge-resume-0a1b.delta.{:06}.jsonl"
 
 
 @pytest.mark.parametrize("tail", [b'{"action":"x","a', b'{"action":"x"}', b"\0\0\0"])
-@pytest.mark.parametrize("name", [LOG, DELTA.format(1)])
+@pytest.mark.parametrize("name", [LOG, DELTA.format(1), "review-journal.jsonl", "review-journal.002.jsonl"])
 def test_a_row_without_its_line_end_is_moved(tmp_path, name, tail):
+    if name == "review-journal.002.jsonl":
+        (tmp_path / "review-journal.jsonl").write_bytes(b"{}\n")
     path = tmp_path / name
     path.write_bytes(b'{"n":1}\n{"n":2}\n' + tail)
     assert set_aside_cut_off_rows(tmp_path) == [name]

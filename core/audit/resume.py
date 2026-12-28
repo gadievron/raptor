@@ -238,7 +238,10 @@ def set_aside_cut_off_rows(out_dir: Path) -> list[str]:
     be such a row; everything else is left for the strict readers to refuse.
     Returns the names of the files that lost a row.
     """
+    from core.coverage.journal import _MAX_JOURNAL_LINE_BYTES, journal_shard_paths
+
     from .record import _AUDIT_LOG_MAX_LINE_BYTES, audit_log_paths
+    longest = max(_AUDIT_LOG_MAX_LINE_BYTES, _MAX_JOURNAL_LINE_BYTES)
     out_dir = Path(out_dir)
     newest: dict[str, str] = {}
     for name in sorted(os.listdir(out_dir)):
@@ -246,7 +249,9 @@ def set_aside_cut_off_rows(out_dir: Path) -> list[str]:
         if match:
             newest[match[1]] = name
     changed = []
-    for path in [audit_log_paths(out_dir)[-1], *(out_dir / name for name in newest.values())]:
+    # A review row too: the next one would be glued to it, and a finished review lost.
+    for path in [audit_log_paths(out_dir)[-1], journal_shard_paths(out_dir)[-1],
+                 *(out_dir / name for name in newest.values())]:
         try:
             fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
         except OSError:
@@ -255,7 +260,7 @@ def set_aside_cut_off_rows(out_dir: Path) -> list[str]:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 continue
-            start = max(0, info.st_size - _AUDIT_LOG_MAX_LINE_BYTES)
+            start = max(0, info.st_size - longest)
             tail = os.pread(fd, info.st_size - start, start)
             cut_off = tail[tail.rfind(b"\n") + 1:]
             if not cut_off or start and len(cut_off) == len(tail):
