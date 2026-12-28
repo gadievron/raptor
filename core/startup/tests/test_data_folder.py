@@ -17,6 +17,7 @@ from core.startup.tests.test_config_folder import (
     _START,
     _home,
     _real_run,
+    assert_ran,
 )
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux key guard")
@@ -37,8 +38,8 @@ def _mode(path):
     return stat.S_IMODE(path.lstat().st_mode)
 
 
-def _assert_fixed(home, done):
-    assert done.returncode == 0, done.stderr
+def _assert_fixed(home, done, command=None):
+    assert_ran(done, command)
     assert _mode(home.data) == 0o700
     assert done.stderr.count(_LINE) == 1 and _LINE not in done.stdout
 
@@ -168,7 +169,7 @@ def test_a_real_run_with_both_folders_open_starts(
         (home.folder / "models.json").unlink()
     home.data.chmod(mode)
     done = _real_run(home, command)
-    _assert_fixed(home, done)
+    _assert_fixed(home, done, command)
     assert home.mode() == 0o700 and done.stderr.count(_CONFIG_LINE) == 1
     assert "Run: chmod" not in done.stderr
 

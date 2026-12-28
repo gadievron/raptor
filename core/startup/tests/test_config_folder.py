@@ -78,11 +78,20 @@ class _Home:
         assert self.mode() == mode
         assert "RAPTOR: " not in done.stderr
 
-    def assert_fixed(self, done):
-        assert done.returncode == 0, done.stderr
+    def assert_fixed(self, done, command=None):
+        assert_ran(done, command)
         assert self.mode() == 0o700
         assert done.stderr.count(_LINE) == 1
         assert _LINE not in done.stdout
+
+
+def assert_ran(done, command=None):
+    """An audit gets as far as its model, which does not answer: exit code 1."""
+    if command == "audit":
+        assert done.returncode == 1, done.stderr
+        assert "Interrupted by environment fault (model attempt" in done.stderr
+    else:
+        assert done.returncode == 0, done.stderr
 
 
 @contextmanager
@@ -387,7 +396,7 @@ def test_a_real_run_with_a_shared_folder_is_still_refused(home, command):
 @pytest.mark.parametrize("command", ["scan", "audit"])
 def test_a_real_run_with_an_open_folder_starts(home, command):
     done = _real_run(home.make(0o755), command)
-    home.assert_fixed(done)
+    home.assert_fixed(done, command)
     assert "chmod 700" not in done.stderr
 
 
