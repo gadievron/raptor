@@ -393,6 +393,18 @@ _AUTHORITY_READERS = {
         "decides which corrective final-status rows reach the log",
     ("core/audit/orchestrator.py", "_g3_prior_review_rows"):
         "feeds _check_finding_gates G3 (prior rows demote findings)",
+    ("core/audit/knowledge_resume_normal.py", "_record_raptor_version"):
+        "compares the RAPTOR files and workers of the last verified segment;"
+        " a missing row only makes it write a new one",
+    ("core/audit/resume.py", "progress_not_checkable"):
+        "refuses a resume whose progress this version cannot check; only a"
+        " verified row lets it go on",
+    ("core/audit/resume.py", "reviews_at_once"):
+        "bounds how many unconfirmed reviews a resume may set aside; without"
+        " a verified number the bound is one",
+    ("core/audit/resume.py", "signed_original_limit"):
+        "restores the spending limit the audit was started with; the lowest"
+        " verified row counts",
     ("core/audit/resume.py", "moved_run_origin"):
         "refuses to resume a copy; believes a row about its folder only if the"
         " row verifies for that folder",
