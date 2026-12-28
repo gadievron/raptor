@@ -329,7 +329,7 @@ def _run_autobuild_sandboxed(cmd, *, work_root: Path, codeql_bin: str,
     env.update(settings)
     try:
         proc = run_untrusted_networked(
-            bind_settings(cmd, env, settings), target=str(work_root), output=str(work_root),
+            bind_settings(cmd, env, settings, follow_links=True), target=str(work_root), output=str(work_root),
             proxy_hosts=proxy_hosts,
             readable_paths=_toolchain_readable_paths(codeql_bin),
             env=env, timeout=timeout,
