@@ -1454,6 +1454,31 @@ def _load_or_create_key_body(*, expected_data_home: Path | None = None) -> bytes
     return key
 
 
+# Shorter than the 30 s deadline of a resume-journal write, which may contain it.
+_BUSY_LOCK_WAIT_SECONDS = 5.0
+
+
+def _when_lock_is_free(work):
+    """Run *work* with the ambient key material, after another process that uses it.
+
+    One acquisition gives up after a quarter of a second. On a busy machine or
+    beside a second run, giving up there lost the row that was being signed, or
+    called a genuine row unverified. Each attempt is a new acquisition with all
+    its checks. Every other refusal ends the wait at once.
+    """
+    from core.security._journal_material_lock import JournalMaterialLockBusy
+    from time import monotonic, sleep
+    deadline = monotonic() + _BUSY_LOCK_WAIT_SECONDS
+    while True:
+        try:
+            with _journal_material_use(_material_data_home(None), writer=True):
+                return work()
+        except JournalMaterialLockBusy:
+            if monotonic() >= deadline:
+                raise
+        sleep(0.02)
+
+
 def _load_or_create_key(*, expected_data_home: Path | None = None) -> bytes | None:
     if expected_data_home is None:
         mac_key._require_explicit_original_descriptor_scope(None)
@@ -1472,8 +1497,7 @@ def _load_or_create_key(*, expected_data_home: Path | None = None) -> bytes | No
         )
         from core.security.file_policy import FilePermissionRefused
         try:
-            with _journal_material_use(_material_data_home(None), writer=True):
-                return _legacy_load_or_create_key()
+            return _when_lock_is_free(_legacy_load_or_create_key)
         except (OSError, JournalMaterialLockRefused, FilePermissionRefused) as error:
             warn_refused_folder(error)
             return None
@@ -1502,8 +1526,7 @@ def _mint(row: dict, domain: bytes, generation: int | None = None,
         from core.security._journal_material_lock import JournalMaterialLockRefused
         from core.security.file_policy import FilePermissionRefused
         try:
-            with _journal_material_use(_material_data_home(None), writer=True):
-                return _legacy_mint(row, domain, generation)
+            return _when_lock_is_free(lambda: _legacy_mint(row, domain, generation))
         except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
             return None
     from core.security._journal_refusal import original_journal_protection_check

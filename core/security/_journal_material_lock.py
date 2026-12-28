@@ -48,6 +48,17 @@ def warn_refused_folder(error: BaseException) -> None:
         sanitise_for_terminal(remedy, max_len=600))
 
 
+class JournalMaterialLockBusy(JournalMaterialLockRefused):
+    """The lock was not obtained in time. Only the time was short: a caller may
+    close this owner and start a new acquisition, which repeats every check."""
+
+
+def _late(elapsed):
+    if elapsed < 0:  # The clock is not usable, so waiting cannot help.
+        return JournalMaterialLockRefused("material lock acquisition deadline")
+    return JournalMaterialLockBusy("material lock acquisition deadline")
+
+
 def _identity(info):
     return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
 
@@ -271,7 +282,7 @@ class JournalMaterialLock:
             for _attempt in range(_TRY_LIMIT):
                 elapsed = time.monotonic() - started
                 if elapsed < 0 or elapsed >= _WAIT_SECONDS:
-                    raise JournalMaterialLockRefused("material lock acquisition deadline")
+                    raise _late(elapsed)
                 try:
                     if _try_lock(self._lock_fd) is not None:
                         raise JournalMaterialLockRefused("original lock acknowledgement refused")
@@ -280,7 +291,7 @@ class JournalMaterialLock:
                         raise
                     elapsed = time.monotonic() - started
                     if elapsed < 0 or elapsed >= _WAIT_SECONDS:
-                        raise JournalMaterialLockRefused("material lock acquisition deadline") from error
+                        raise _late(elapsed) from error
                     time.sleep(min(0.005, _WAIT_SECONDS - elapsed))
                 else:
                     # Record the acquired effect BEFORE any later clock or
@@ -288,14 +299,14 @@ class JournalMaterialLock:
                     self._locked = True
                     elapsed = time.monotonic() - started
                     if elapsed < 0 or elapsed >= _WAIT_SECONDS:
-                        raise JournalMaterialLockRefused("material lock acquisition deadline")
+                        raise _late(elapsed)
                     self._state = "active"
                     self.require_current()
                     elapsed = time.monotonic() - started
                     if elapsed < 0 or elapsed >= _WAIT_SECONDS:
-                        raise JournalMaterialLockRefused("material lock acquisition deadline")
+                        raise _late(elapsed)
                     return
-            raise JournalMaterialLockRefused("material lock acquisition attempt bound")
+            raise JournalMaterialLockBusy("material lock acquisition attempt bound")
         except BaseException as error:
             self._fail(error)
 
