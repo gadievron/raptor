@@ -158,6 +158,7 @@ def model_server():
         server.shutdown()
 
 
+@pytest.mark.wall_budget(90)  # Real commands, start to end.
 @pytest.mark.parametrize("mode", [0o755, 0o775])
 @pytest.mark.parametrize("config", [True, False], ids=["config", "no-config"])
 @pytest.mark.parametrize("command", ["scan", "audit"])

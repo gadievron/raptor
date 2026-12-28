@@ -1417,7 +1417,7 @@
     "core/security/tests/test_overlapping_launch_secrets.py": "7f94b750c41e035bfbf4c2e40d2f4eb13b747788a04f661a600811fd0bace22e",
     "core/security/tests/test_overlapping_launches.py": "03113ea3ed58a27a5786137446913680cf1366356ffdab3a4f3d0bada0f7b419",
     "core/startup/tests/test_config_folder.py": "560ad70e09f43c6d84f4db3d0b63b5968bc9ce22ddd2d129fbb9c2f70dff7935",
-    "core/startup/tests/test_data_folder.py": "9256ed6cb3052ff1827fe80a28eac4b6da105a4f975d9b5cb5a6d9799e3ee2ac",
+    "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
     "core/testing/stand_in_model.py": "08c12f3f08cc8984d9ffc781473645dd84c28d73e8c4f2092fb90afd70e0a202",
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
