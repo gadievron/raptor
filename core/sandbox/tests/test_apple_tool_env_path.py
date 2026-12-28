@@ -6,6 +6,7 @@ import shutil
 import pytest
 
 from core.sandbox import _macos_spawn as spawn
+from core.sandbox.settings import bind_settings
 from core.testing.module_views import module_function_view
 
 pytestmark = pytest.mark.skipif(os.name != 'posix', reason='POSIX executable path semantics')
@@ -14,6 +15,10 @@ SYSTEM = '/usr/bin:/bin'
 CUSTOM = '/owned/toolchain/bin'
 COMPILER = '/Library/Developer/CommandLineTools/usr/bin/clang'
 SDK = '/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk'
+
+
+# What stands in front of a command with bound settings.
+BOUND = bind_settings(['cc'], {'OTHER': 'retained'}, ['OTHER'])[:-2]
 
 
 @pytest.fixture
@@ -48,6 +53,7 @@ def preparation():
     pytest.param(['/bin/env', 'PATH=' + CUSTOM], id='bin-env-custom'),
     pytest.param(['/usr/bin/env', 'PATH=' + SYSTEM, 'PATH=' + CUSTOM], id='last-custom'),
     pytest.param(['/usr/bin/env', 'OTHER=retained', 'PATH=' + CUSTOM], id='other-assignment'),
+    pytest.param(BOUND + ['PATH=' + CUSTOM, '--'], id='bound-custom'),
 ])
 def test_inline_custom_path_does_not_select_system_compiler(preparation, prefix):
     prepare, lookups, queries = preparation
@@ -70,6 +76,16 @@ def test_selected_system_path_keeps_system_preparation(preparation, wrapped):
     environment = {'PATH': CUSTOM if wrapped else SYSTEM}
     assert prepare(command, environment) == prefix + [COMPILER, 'owned.c']
     assert command == original
+    assert lookups == [('cc', SYSTEM)]
+    assert queries == [('--find', 'cc'), ('--show-sdk-path',)]
+    assert environment['SDKROOT'] == SDK
+
+
+def test_tool_behind_bound_settings_gets_its_compiler_and_sdk(preparation):
+    prepare, lookups, queries = preparation
+    environment = {'PATH': SYSTEM}
+    assert prepare(BOUND + ['--', 'cc', 'owned.c'], environment) == (
+        BOUND + ['--', COMPILER, 'owned.c'])
     assert lookups == [('cc', SYSTEM)]
     assert queries == [('--find', 'cc'), ('--show-sdk-path',)]
     assert environment['SDKROOT'] == SDK

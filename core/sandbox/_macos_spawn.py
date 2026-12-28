@@ -261,13 +261,18 @@ def _xcrun_path(*args: str) -> str | None:
 
 
 def _prepare_apple_tool(cmd: list[str], child_env: dict[str, str]) -> list[str]:
-    """Replace a system developer shim, including an inspection env prefix."""
+    """Replace a system developer shim, also behind an inspection env prefix
+    or the settings that ``core.sandbox.settings.bind_settings`` puts in front."""
     import shutil
+    from core.sandbox.settings import program_index
     command = list(cmd)
     if not command:
         return command
-    index = 0
+    index = program_index(command)
     search_path = child_env.get("PATH", "/usr/bin:/bin")
+    for word in command[4:index]:
+        if word.startswith("PATH="):
+            search_path = word[len("PATH="):]
     if command[0] in ("/usr/bin/env", "/bin/env"):
         index = 1
         while index < len(command) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", command[index]):
