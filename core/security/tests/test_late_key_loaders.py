@@ -295,7 +295,7 @@ def test_registered_key_stays_usable_beside_a_live_child(fresh):
         outcome, waited = while_live(load)
         report(outcome=outcome, waited=waited, later=launch("/bin/true").returncode)
     ''')
-    assert (seen["outcome"], seen["waited"], seen["later"]) == (True, True, 0)
+    assert (seen["outcome"], seen["waited"], seen["later"]) == (True, False, 0)
 
 
 def test_unregistered_key_refuses_while_the_first_launch_prepares(fresh):
@@ -327,7 +327,7 @@ def test_a_launch_that_is_just_starting_is_busy(fresh, line, earlier):
         calls, box = count_loads(), []
         thread = threading.Thread(target=lambda: box.append(attempt(load)))
         def trace(frame, event, value):
-            if frame.f_code.co_name != "_normal_key_launch_epoch_context":
+            if frame.f_code.co_name != "_admit_normal_launch":
                 return None
             text = linecache.getline(frame.f_code.co_filename, frame.f_lineno).strip()
             if event == "line" and text == LINE and thread.ident is None:

@@ -2432,11 +2432,13 @@ def _refuse_beside_tracked_launch():
 def _original_late_key_custody():
     """Custody for a key that is not registered yet, or a refusal before any I/O.
 
-    A launch holds the NORMAL mutex for its children's whole lifetime. Waiting
-    for it could not admit a new key, so the mutex is polled and a launch that
-    took it first is reported as busy. Once the mutex is held no launch can
-    start until this ends. After a guarded launch the complete original
-    custody is required as well; all its refusals propagate unchanged.
+    A launch holds the NORMAL mutex only while it is admitted and while it is
+    completed; in between, its record says that it is live. Either way a new
+    key cannot be admitted, so the mutex is polled, never waited for, and a
+    launch found before or after taking it is reported as busy. Once the mutex
+    is held no launch can start until this ends. After a guarded launch the
+    complete original custody is required as well; all its refusals propagate
+    unchanged.
     """
     _normal_denial_process()  # Never touch an inherited mutex first.
     _refuse_beside_tracked_launch()
