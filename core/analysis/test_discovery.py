@@ -683,10 +683,12 @@ def _extract_test_functions(source: str, suffix: str = "", *, file_name: str = "
 
     results = []
 
-    pattern = (
-        _PHP_TEST_FUNC_PATTERN if suffix == ".php" else _TEST_FUNC_PATTERN
+    # Scan by the pattern's own name: the ReDoS census reads call modes per
+    # name, and through an alias it saw only the anchored Python use above.
+    func_starts = list(
+        _PHP_TEST_FUNC_PATTERN.finditer(source) if suffix == ".php"
+        else _TEST_FUNC_PATTERN.finditer(source)
     )
-    func_starts = list(pattern.finditer(source))
     for i, match in enumerate(func_starts):
         # Group 1: keyword-introduced definitions; group 2: C-family.
         name = match.group(1) or match.group(2)
