@@ -1569,9 +1569,19 @@ class TestFunctionInventoryCap(unittest.TestCase):
             ' {"name": "other", "addr": 12288, "size": 32}]'
         )
         understand._extract_functions(r2, ctx, max_functions=3)  # must not raise
-        self.assertEqual(len(ctx.interesting_functions), 3)
-        self.assertIn(
-            "sane", [fn.name for fn in ctx.interesting_functions])
+        # The row without a usable address ranks last and loses its slot; the
+        # one without a usable size is below the size floor.
+        self.assertEqual(
+            [(fn.name, fn.address) for fn in ctx.interesting_functions],
+            [("sane", 8192), ("other", 12288)])
+        self.assertTrue(any("capped at 3 of 4" in note for note in ctx.notes))
+
+        uncapped = BinaryContextMap(binary_path=understand.binary)
+        understand._extract_functions(r2, uncapped, max_functions=4)
+        self.assertEqual(
+            [fn.name for fn in uncapped.interesting_functions], ["sane", "other"])
+        self.assertTrue(any(
+            "Skipped 1 function inventory rows" in note for note in uncapped.notes))
 
     def test_duplicate_key_records_still_deterministic(self):
         """Hostile duplicate addr+size records used to fall back to
