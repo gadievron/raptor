@@ -1040,6 +1040,18 @@ def journal_acknowledges_outcome(acknowledgement, outcome, gap) -> bool:
             and acknowledgement.source_hash == (measured_anchor if measured_anchor is not None else scope.anchor()))
 
 
+class _LogDrainGuard:
+    """Shallow copies share both the pending rows and their writer lock."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+
+    def __reduce__(self) -> tuple[type[_LogDrainGuard], tuple[()]]:
+        # A deep copy has its own rows. Rebuild an unlocked guard instead
+        # of trying to copy the active writer's process-local lock.
+        return type(self), ()
+
+
 @dataclass
 class Collector:
     """Buffers review outcomes and batches disk writes."""
@@ -1051,6 +1063,10 @@ class Collector:
     _log_entries: list[dict[str, Any]] = field(default_factory=list)
     _domain_model_hash: str | None = field(default=None, repr=False)
     source_roots: dict[str, Path] | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        # Runtime coordination stays out of the collector's dataclass fields.
+        self._log_drain = _LogDrainGuard()
 
     def submit(
         self,
@@ -1247,13 +1263,22 @@ class Collector:
         from .record import append_audit_log
 
         written = 0
+        # A shutdown hook can interrupt this very append. Never wait for
+        # the interrupted writer or let a second drain replay its prefix.
+        # Leave the buffer visible to pending_count() until the writer exits.
+        lock = self._log_drain.lock
+        if not lock.acquire(blocking=False):
+            return
         try:
             while written < len(self._log_entries):
                 append_audit_log(
                     self.out_dir, self._log_entries[written])
                 written += 1
         finally:
-            del self._log_entries[:written]
+            try:
+                del self._log_entries[:written]
+            finally:
+                lock.release()
 
 
 from .ordinary_primary_publication import original_acknowledged_display as _bind_G_collector_display
