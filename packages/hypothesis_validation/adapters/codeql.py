@@ -286,6 +286,7 @@ class CodeQLAdapter(ToolAdapter):
                 output=self._database_path,
                 fake_home=False,
                 readable_paths=_codeql_user_state_paths(),
+                cpu_time_follows_timeout=True,
             )
             if self._sandbox else subprocess.run
         )
@@ -431,6 +432,7 @@ class CodeQLAdapter(ToolAdapter):
                 output=self._database_path,
                 fake_home=False,
                 readable_paths=_codeql_user_state_paths(),
+                cpu_time_follows_timeout=True,
             )
             if self._sandbox else subprocess.run
         )
@@ -697,6 +699,7 @@ class CodeQLAdapter(ToolAdapter):
                         output=self._database_path,
                         fake_home=False,
                         readable_paths=_codeql_user_state_paths(),
+                        cpu_time_follows_timeout=True,
                     )
                     if self._sandbox else subprocess.run
                 )

@@ -52,6 +52,7 @@ from typing import Any, Dict, Optional
 
 from core.atomic_fs import open_exclusive_artifact, rmtree_hardened
 from core.sandbox import check_child_unix_sockets_available
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.source import open_regular
 
 from .detect import pyghidra_available
@@ -356,6 +357,8 @@ class GhidraServer:
                         capture_output=True,
                         text=True,
                         timeout=self.lifetime_s + _SHUTDOWN_GRACE_S,
+                        limits=cpu_limits_for_wall_time(
+                            self.lifetime_s + _SHUTDOWN_GRACE_S),
                         env=env,
                         env_caller_filtered=True,
                         **extra,

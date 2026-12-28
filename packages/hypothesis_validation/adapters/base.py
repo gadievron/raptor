@@ -254,6 +254,7 @@ def make_sandbox_runner(
     fake_home: bool = True,
     readable_paths: list[str] | None = None,
     caller_label: str = "hypothesis-validation",
+    cpu_time_follows_timeout: bool = False,
 ) -> Callable:
     """Build a subprocess-runner-shaped callable that wraps core.sandbox.run.
 
@@ -299,6 +300,9 @@ def make_sandbox_runner(
             state the sandbox must keep visible (e.g. codeql's pack
             cache). Only meaningful with restrict_reads.
         caller_label: Tag for sandbox event logs.
+        cpu_time_follows_timeout: For a multi-threaded tool: raise the CPU
+            budget to what each call's ``timeout`` allows. Other limits,
+            and any ``limits`` of the call itself, stay as they are.
 
     Returns:
         Callable usable as subprocess_runner.
@@ -388,6 +392,12 @@ def make_sandbox_runner(
             if tool_dirs:
                 sandbox_kwargs["tool_paths"] = tool_dirs
             sandbox_kwargs.update({k: v for k, v in kwargs.items() if k != "shell"})
+            if cpu_time_follows_timeout and kwargs.get("timeout"):
+                from core.sandbox.preexec import cpu_limits_for_wall_time
+                sandbox_kwargs["limits"] = {
+                    **cpu_limits_for_wall_time(kwargs["timeout"]),
+                    **(kwargs.get("limits") or {}),
+                }
             return sandbox_run(cmd, **sandbox_kwargs)
 
         setattr(_runner, "with_semgrep_runtime", _bind_runtime)

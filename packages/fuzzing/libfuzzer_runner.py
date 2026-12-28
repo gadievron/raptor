@@ -36,6 +36,7 @@ from core.paths import confine
 from core.logging import get_logger
 from core.sandbox import run as _sandbox_run
 from core.sandbox.context import untrusted_fresh_procfs_required
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import open_regular
 from packages.fuzzing.output_hygiene import strip_terminal_controls
@@ -273,6 +274,7 @@ class LibFuzzerRunner:
         logger.info("%s command: %s", self._ENGINE_NAME, ' '.join(cmd))
 
         env = self._campaign_env()
+        wall_time = self.max_total_time + max(30, self.timeout_seconds + 5)
 
         start = time.time()
         # The harness's streams go straight to disk (same shape as the
@@ -308,7 +310,10 @@ class LibFuzzerRunner:
                     tool_paths=list(self._sandbox_tool_paths()) or None,
                     stdout=stdout_fp,
                     stderr=stderr_fp,
-                    timeout=self.max_total_time + max(30, self.timeout_seconds + 5),
+                    timeout=wall_time,
+                    # One process fuzzes for the whole campaign; the standing
+                    # hour of CPU time would end it before its duration.
+                    limits=cpu_limits_for_wall_time(wall_time),
                     cwd=str(self.output_dir),
                     env=env,
                     # env is get_safe_env() + identity scrub from

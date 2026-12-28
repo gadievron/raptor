@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from packages.fuzzing.jazzer_runner import (
     JAVA_INSTALL_HINT,
     JAZZER_INSTALL_HINT,
@@ -232,6 +233,8 @@ class TestJazzerRunnerContract(_RunnerCase):
         self.assertIn("-max_total_time=1", run_cmd)
         rk = captured["run_kwargs"]
         self.assertTrue(rk["block_network"])
+        self.assertEqual(rk["limits"], cpu_limits_for_wall_time(rk["timeout"]))
+        self.assertNotIn("limits", bk)
         renv = rk["env"]
         self.assertEqual(renv["JAVA_HOME"], str(runner._java_home))
         self.assertNotIn("LD_PRELOAD", renv)

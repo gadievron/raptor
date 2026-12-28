@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.security.config_location import refuse_config_overlap
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.run.scratch import scratch_dir
@@ -580,6 +581,7 @@ def create_project_from_binary(
                     capture_output=True,
                     text=True,
                     timeout=timeout,
+                    limits=cpu_limits_for_wall_time(timeout),
                     env=env,
                     # env comes from safe_subprocess_env() above —
                     # already allowlist-filtered upstream.
@@ -735,6 +737,7 @@ def export_project(
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                limits=cpu_limits_for_wall_time(timeout),
                 env=env,
                 # env comes from RaptorConfig.get_safe_env() above —
                 # already allowlist-filtered upstream.
@@ -904,6 +907,7 @@ def import_enrichments(
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                limits=cpu_limits_for_wall_time(timeout),
                 env=env,
                 # env comes from RaptorConfig.get_safe_env() above —
                 # already allowlist-filtered upstream.

@@ -163,7 +163,7 @@ autonomous analysis pipeline.
 | `--no-visualizations` | off | Disable HTML/Mermaid/ASCII/DOT dataflow visualisations |
 | `--trust-repo` | off | Trust the target repo's config files and skip safety checks |
 | `--no-trust-repo` | off | Keep the strict trust checks for this run, overriding both `--trust-repo` and the project's `config` trust marker |
-| `--phase-timeout <sec>` | config | Wall-clock timeout for the database creation phase (0 = unlimited) |
+| `--phase-timeout <sec>` | config | Wall-clock timeout for the database creation phase (0 = no time limit; the sandbox's `cpu_seconds` limit still applies) |
 | `--binary <path>` | none | Explicit debug binary for reachability oracle (repeatable) |
 | `--binary-auto` | off | Auto-detect locally-built debug binaries |
 | `--binary-edges` | off | Extract direct call edges and vtable resolution via r2 |

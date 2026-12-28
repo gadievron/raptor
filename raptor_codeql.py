@@ -539,7 +539,10 @@ Examples:
             "creation phase. Default: %(default)s (sourced from "
             "RaptorConfig.CODEQL_TIMEOUT). Set to 0 to disable the "
             "timeout entirely — useful for kernel-scale targets where "
-            "DB extraction can take hours. The query-execution phase "
+            "DB extraction can take hours; the sandbox's CPU limit (about "
+            "an hour per process) then still applies, unless cpu_seconds in "
+            "~/.config/raptor/sandbox.json is raised or 0. "
+            "The query-execution phase "
             "uses RaptorConfig.CODEQL_ANALYZE_TIMEOUT separately."
         ),
     )

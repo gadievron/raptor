@@ -41,6 +41,7 @@ from core.sandbox import SandboxLaunchCancelledError, SandboxSetupError
 from core.sandbox import run as _sandbox_run
 from core.sandbox import run_trusted as _run_trusted
 from core.sandbox.context import untrusted_fresh_procfs_required
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.probe_run import run_probe as _run_probe
 from core.sandbox.python_paths import python_tool_paths
 from core.security._launch_turn import launch_turn_policy
@@ -261,6 +262,11 @@ class _SandboxedAFLInstance:
                         stdout=stdout_fp,
                         stderr=stderr_fp,
                         timeout=self.timeout_s,
+                        # afl-fuzz and its fork server each live for the whole
+                        # campaign. The target inherits the budget too, but the
+                        # CPU limit is not what stops a hanging input: each
+                        # forked run starts at zero, and afl-fuzz kills it.
+                        limits=cpu_limits_for_wall_time(self.timeout_s),
                         caller_label=f"afl-fuzz-{self.name}",
                         # The target can read /proc/cpuinfo, /etc/os-release
                         # etc. — overlay the generic persona so the real

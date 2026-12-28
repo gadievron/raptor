@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import pytest
 
+from core.sandbox.preexec import cpu_limits_for_wall_time
 from packages.fuzzing.atheris_runner import (
     ATHERIS_INSTALL_HINT,
     AtherisResult,
@@ -124,6 +125,8 @@ class TestAtherisRunnerContract(unittest.TestCase):
         self.assertTrue(kwargs["block_network"])
         self.assertTrue(kwargs["restrict_reads"])
         self.assertIn(str(runner.target_dir), kwargs["readable_paths"])
+        self.assertEqual(
+            kwargs["limits"], cpu_limits_for_wall_time(kwargs["timeout"]))
 
         env = kwargs["env"]
         self.assertNotIn("LD_PRELOAD", env)
