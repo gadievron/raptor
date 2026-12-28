@@ -1,15 +1,17 @@
 """Execute owned workflow shell with fake pytest DATA, never product cases."""
 
 import ast
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
+
+from core.testing.module_registry import fresh_module_tree
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,12 +24,17 @@ PRIOR_SAGE_NODES = ['core/sage/tests/test_rowmac.py::TestKeyLifecycle::test_key_
 FLOOR = 'packages/codeql/tests/test_traced_build_floor.py::test_real_denied_kernel_refuses_before_buildless_retry'
 WITNESS = 'packages/llm_analysis/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
 FUZZ_WITNESS = 'packages/fuzzing/tests/test_witness_adapter.py::test_round_trip_through_witness_store'
-SPEC = importlib.util.spec_from_file_location(
-    'owned_orchestration_route_yaml', ROOT / '.github/scripts/ci_workflow_yaml.py',
-)
+SCRIPTS = ROOT / ".github/scripts"
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import ci_workflow_yaml as YAML_SOURCE
+
+SPEC = YAML_SOURCE.__spec__
 assert SPEC is not None and SPEC.loader is not None
-YAML_SOURCE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(YAML_SOURCE)
+EXPECTED_READER = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+if YAML_SOURCE.__file__ is None or Path(YAML_SOURCE.__file__).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader belongs to a different checkout")
+if SPEC.origin is None or Path(SPEC.origin).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader has a foreign import origin")
 
 FAKE_PYTHON = r'''import json, os, sys
 from pathlib import Path

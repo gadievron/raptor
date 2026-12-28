@@ -1,20 +1,30 @@
 """Owned fake-child controls for the single-worker original-route module workflow partition."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('owned_original_route_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+SCRIPTS = ROOT / ".github/scripts"
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import ci_workflow_yaml as SOURCE
+
+SPEC = SOURCE.__spec__
 assert SPEC is not None and SPEC.loader is not None
-SOURCE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SOURCE)
+EXPECTED_READER = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+if SOURCE.__file__ is None or Path(SOURCE.__file__).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader belongs to a different checkout")
+if SPEC.origin is None or Path(SPEC.origin).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader has a foreign import origin")
+
 MODULE = 'core/security/tests/test_original_native_route_controls.py'
 NODES = ['core/security/tests/test_original_native_route_controls.py::test_alias_globals_do_not_consume_binding_and_incomplete_selection_refuses', 'core/security/tests/test_original_native_route_controls.py::test_unowned_captured_native_reference_keeps_original_input_path', 'core/security/tests/test_original_native_route_controls.py::test_original_origin_predicate_fault_is_terminal_before_inputs[ordinary]', 'core/security/tests/test_original_native_route_controls.py::test_original_origin_predicate_fault_is_terminal_before_inputs[budget]', 'core/security/tests/test_original_native_route_controls.py::test_original_origin_predicate_fault_is_terminal_before_inputs[interrupt]', 'core/security/tests/test_original_native_route_controls.py::test_error_selection_never_truth_tests_original_exception[none]', 'core/security/tests/test_original_native_route_controls.py::test_error_selection_never_truth_tests_original_exception[ordinary]', 'core/security/tests/test_original_native_route_controls.py::test_error_selection_never_truth_tests_original_exception[budget]', 'core/security/tests/test_original_native_route_controls.py::test_error_selection_never_truth_tests_original_exception[interrupt]', 'core/security/tests/test_original_native_route_controls.py::test_error_selection_preserves_protected_primary_and_first_cleanup']
 WORKFLOWS = [('tests.yml', 'python-unit-tests-fast'), ('nightly_shuffled.yml', 'shuffled-fast')]

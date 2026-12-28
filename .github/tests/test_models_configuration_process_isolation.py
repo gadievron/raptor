@@ -1,20 +1,30 @@
 """Owned fake-child controls for the two-case models configuration workflow partition."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('owned_models_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+SCRIPTS = ROOT / ".github/scripts"
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import ci_workflow_yaml as SOURCE
+
+SPEC = SOURCE.__spec__
 assert SPEC is not None and SPEC.loader is not None
-SOURCE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SOURCE)
+EXPECTED_READER = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+if SOURCE.__file__ is None or Path(SOURCE.__file__).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader belongs to a different checkout")
+if SPEC.origin is None or Path(SPEC.origin).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader has a foreign import origin")
+
 MODULE = 'core/security/tests/test_normal_models_configuration_input.py'
 NODES = ['core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[missing]', 'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[present]']
 WORKFLOWS = [('tests.yml', 'python-unit-tests-fast'), ('nightly_shuffled.yml', 'shuffled-fast')]

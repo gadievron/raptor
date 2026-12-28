@@ -1,20 +1,30 @@
 """Owned fake-child controls for the four-case workflow custody partition."""
 
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 import pytest
 
+from core.testing.module_registry import fresh_module_tree
+
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('owned_writer_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+SCRIPTS = ROOT / ".github/scripts"
+with fresh_module_tree("ci_workflow_yaml"), patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import ci_workflow_yaml as SOURCE
+
+SPEC = SOURCE.__spec__
 assert SPEC is not None and SPEC.loader is not None
-SOURCE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SOURCE)
+EXPECTED_READER = (SCRIPTS / "ci_workflow_yaml.py").resolve()
+if SOURCE.__file__ is None or Path(SOURCE.__file__).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader belongs to a different checkout")
+if SPEC.origin is None or Path(SPEC.origin).resolve() != EXPECTED_READER:
+    raise ImportError("Workflow reader has a foreign import origin")
+
 MODULE = 'core/witness/tests/test_provenance_writer_custody.py'
 NODES = [MODULE + '::' + name for name in (
     'test_original_creator_runs_with_genuine_writer_custody',

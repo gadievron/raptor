@@ -1313,15 +1313,15 @@
     ".github/scripts/check_console_chokepoint.py": "cf71364657b31e0de0bdd1777e8767ae67671d550e84278f2420560a1cbc9c49",
     "core/audit/tests/test_binary_callers_orchestrator.py": "411b6aade1e49903a12756fcbb9cff5d0b88098b2653900458b897b4ff574719",
     ".github/tests/test_witness_process_isolation.py": "5a3d3fc4c0d7560c478a0e81e115dbf05cb0f6492106084e495fc866b089b422",
-    ".github/tests/test_witness_writer_process_isolation.py": "addc210667f3d6139ed6d94880afd6ea86e03745191a45e327e0cdfa54b010e8",
+    ".github/tests/test_witness_writer_process_isolation.py": "b6c9214a873c577650fc06a6609867a05e117e1a5077dce732f168314f925343",
     "core/testing/key_metadata.py": "28bcf05f22b944ec0eb4594bac7c24c78f9079338e5f87a2db506a80c3e80789",
     "core/testing/tests/test_key_metadata_lifetime.py": "be1472f050bc28053c71420cd7313b4cc50a99aa0c4668a153b05def857e8c16",
     ".github/tests/test_audit_verification_process_isolation.py": "654e85da10ba1852adbb32fb024e44371b84972815e0c8e191f459db8c816af5",
-    ".github/tests/test_models_configuration_process_isolation.py": "25b285ab33132f17b3a762b412c3f2bc2afa38836087afdd8538ce7e40102c14",
-    ".github/tests/test_orchestration_owner_process_isolation.py": "a0cdacb08e159c6a3a9d8ddc5aef55f7d53e0af37a7864b6c451b9ca6751ab5c",
-    ".github/tests/test_original_route_process_isolation.py": "deb7e975210bd5326166c90c46d1bb277e873565925aa2d636e26cd4b7449664",
+    ".github/tests/test_models_configuration_process_isolation.py": "73d242f338d1164aba4b09f800fee36a19aedc09c058c2082c9c37836bde4b47",
+    ".github/tests/test_orchestration_owner_process_isolation.py": "4c332a712ae32af7b9e9add14f351fff478fea67fedb1d90c16662bd8a4134e2",
+    ".github/tests/test_original_route_process_isolation.py": "1a17940c2728e18492510530ce4fd974e51093dd831a590f7c5134606be911e7",
     "core/sandbox/tests/test_known_key_context_mount_plan.py": "e9a8b5da3fe03d62339d7b438dd25d293ee6336ba0c52bb5c05ca201b549ccca",
-    ".github/tests/test_orchestration_tier_process_isolation.py": "3a495f539678bd0134610b673f0614c483eef49769372916f1abab5058dc6bbd",
+    ".github/tests/test_orchestration_tier_process_isolation.py": "3a358196f76058bc603e10e5076ac4e7bac41a58c7fd366b4614a4b3560f33e8",
     ".github/tests/test_sandbox_disabled_process_isolation.py": "9012948c560fe2c0a7d2451d660045ae02c17000e405247054fdda8bc4ff59bd",
     ".github/tests/test_metadata_capacity_process_isolation.py": "fedaa5fd16009d8d2ea22f1240e135e78c9c7ad2518e1d5bedcd4070e2cfab88",
     ".github/tests/test_frame_preparation_process_isolation.py": "61403e9906f02ccecdb534930414eb6ec02e4b05216f427de9142adb0753e67b",
@@ -52947,14 +52947,6 @@
     },
     {
       "path": ".github/tests/test_witness_writer_process_isolation.py",
-      "scope": "",
-      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_witness_writer_process_isolation.py:: bounded fake pytest child/report fixture exercises original inline workflow process/PID/JUnit controls; exact source and fixture command are pinned. No real KEY/native body or hosted admission claim."
-    },
-    {
-      "path": ".github/tests/test_witness_writer_process_isolation.py",
       "scope": "_run",
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
@@ -53011,14 +53003,6 @@
     },
     {
       "path": ".github/tests/test_models_configuration_process_isolation.py",
-      "scope": "",
-      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_models_configuration_process_isolation.py:: scoped fake-child/report fixture and original inline workflow loader; exact command/source and original limits are pinned. No real KEY/native body or hosted admission claim."
-    },
-    {
-      "path": ".github/tests/test_models_configuration_process_isolation.py",
       "scope": "_run",
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
@@ -53043,14 +53027,6 @@
     },
     {
       "path": ".github/tests/test_orchestration_owner_process_isolation.py",
-      "scope": "",
-      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_orchestration_owner_process_isolation.py:: owned fake interpreter/report fixtures and original inline workflow loader; exact source and limits are pinned. No real orchestration KEY/native body or hosted admission claim."
-    },
-    {
-      "path": ".github/tests/test_orchestration_owner_process_isolation.py",
       "scope": "_run",
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
@@ -53072,14 +53048,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_orchestration_owner_process_isolation.py:test_unaffected_fast_batch_does_not_launch_orchestration: owned fake interpreter/report fixtures and original inline workflow loader; exact source and limits are pinned. No real orchestration KEY/native body or hosted admission claim."
-    },
-    {
-      "path": ".github/tests/test_original_route_process_isolation.py",
-      "scope": "",
-      "signature": "add58a342555a1b1c9374efc94a369948b2c365719ea33cb45d8ae8aeee90efd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_original_route_process_isolation.py:: owned fake interpreter/report fixtures and original inline workflow loader; exact command/source and original limits pinned. No actual KEY/native control body or hosted admission."
     },
     {
       "path": ".github/tests/test_original_route_process_isolation.py",
@@ -53120,14 +53088,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Own the standalone environment lease around the same fixed synthetic-metadata planning worker. standalone_cli_env creates and retires a private home and scratch directory, removes inherited session authorization, and yields only the child environment without changing the parent environment. The enclosing run_in_process_group call retains its exact timeout, process-group cleanup and status/JSON/refusal assertions; this helper call executes no command and grants no native or launch authority."
-    },
-    {
-      "path": ".github/tests/test_orchestration_tier_process_isolation.py",
-      "scope": "",
-      "signature": "7d7dbc7348eb8fb25f0b6e0ceb9e368ebae007d68b7ba8b8fc9ac0d57ba733fe",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_orchestration_tier_process_isolation.py:: owned fake pytest interpreter, literal report fixtures and original inline stdlib validators only; no real product/KEY/native operation or hosted admission."
     },
     {
       "path": ".github/tests/test_orchestration_tier_process_isolation.py",
