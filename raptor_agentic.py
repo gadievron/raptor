@@ -356,6 +356,34 @@ def _print_codeql_tick(ran: bool, metrics: dict | None) -> None:
         print(f"   ⚠ {problem}" if problem else "   ✓ Scanned with CodeQL")
 
 
+def _sca_phase(ran: bool, metrics: dict, result) -> dict:
+    """The SCA part of the final report: the deep phase, or the default agent.
+
+    *metrics* is the summary the agent printed; *result* is the deep phase's own.
+    """
+    counts = {name: getattr(result, name) if result else metrics.get(name, 0)
+              for name in ("deps_analysed", "vuln_findings", "hygiene_findings",
+                           "supply_chain_findings")}
+    return {
+        "enabled": ran,
+        "completed": bool(result or metrics),
+        **counts,
+        "llm_reviews": result.llm_reviews_run if result else 0,
+        "triage_run": result.triage_run if result else False,
+    }
+
+
+def _analysis_tick(analysis: dict, orchestration: dict | None) -> str:
+    """The closing line about the analysis; a tick only if something was analysed."""
+    done = max(analysis.get("analyzed") or 0,
+               (orchestration or {}).get("orchestration", {}).get("findings_analysed") or 0)
+    if done:
+        return "   ✓ Analysed vulnerabilities"
+    if analysis.get("processed") == 0:
+        return "   ✓ No findings to analyse"
+    return "   ⚠ Vulnerabilities were not analysed; see the messages above"
+
+
 def _codeql_phase(enabled: bool, metrics: dict | None, *, ran: bool) -> dict:
     """The CodeQL part of the scanning phase in the final report.
 
@@ -5826,16 +5854,7 @@ def main() -> int:
                 **_codeql_phase(args.codeql or args.codeql_only, codeql_metrics, ran=run_codeql),
             },
             "threat_model": threat_model_phase,
-            "sca": {
-                "enabled": args.sca,
-                "completed": sca_result is not None,
-                "deps_analysed": sca_result.deps_analysed if sca_result else 0,
-                "vuln_findings": sca_result.vuln_findings if sca_result else 0,
-                "hygiene_findings": sca_result.hygiene_findings if sca_result else 0,
-                "supply_chain_findings": sca_result.supply_chain_findings if sca_result else 0,
-                "llm_reviews": sca_result.llm_reviews_run if sca_result else 0,
-                "triage_run": sca_result.triage_run if sca_result else False,
-            },
+            "sca": _sca_phase(args.sca or run_mechanical_sca, sca_metrics, sca_result),
             "exploitability_validation": {
                 "completed": bool(validation_result),
                 "skipped": args.skip_dedup,
@@ -5868,7 +5887,9 @@ def main() -> int:
             "threat_model_summary": str(out_dir / "threat-model-summary.json") if threat_model_phase.get("completed") else None,
             "threat_model_candidates": threat_model_phase.get("candidate_sarif"),
             "sca_findings": str(sca_findings_path) if sca_findings_path and sca_findings_path.exists() else None,
-            "sca_report": str(out_dir / "sca" / "report.md") if sca_result else None,
+            "sca_report": next((str(path) for path in (
+                out_dir / "sca_deep" / "report.md", out_dir / "sca" / "report.md")
+                if path.is_file()), None),
             "validation_report": str(out_dir / "validation" / "findings.json") if validation_result else None,
             "autonomous_report": str(analysis_report) if analysis_report and analysis_report.exists() else None,
             "orchestrated_report": str(out_dir / "orchestrated_report.json") if orchestration_result else None,
@@ -6348,7 +6369,7 @@ def main() -> int:
         print(f"   ✓ Analysed {sca_metrics.get('deps_analysed', 0)} dependencies (SCA)")
     if validation_result:
         print("   ✓ Deduplicated findings")
-    print("   ✓ Analysed vulnerabilities")
+    print(_analysis_tick(analysis, orchestration_result))
     if exploits_count > 0:
         print(f"   ✓ Generated {exploits_count} exploit{'s' if exploits_count != 1 else ''}")
     if patches_count > 0:
