@@ -20,11 +20,11 @@ class _Owner(SimpleNamespace):
 
 
 def _superseded(monkeypatch, *, stage="acknowledged", same_material=True, published=False,
-                newer=True, own_runtime=True):
+                newer=True, own_runtime=True, own_registry=True, kind=_Owner):
     owners = SimpleNamespace(lock=threading.Lock(), current={}, primary_publications={})
     runtime = SimpleNamespace(_assessment_owners=owners)
-    owner = _Owner(registry=owners, occurrence="a.c:f:1", generation=1)
-    owners.current["a.c:f:1"] = _Owner(
+    owner = _Owner(registry=owners if own_registry else object(), occurrence="a.c:f:1", generation=1)
+    owners.current["a.c:f:1"] = kind(
         registry=owners, occurrence="a.c:f:1", generation=2 if newer else 1)
     if published:
         owners.primary_publications["a.c:f:1"] = object()
@@ -42,7 +42,7 @@ def test_a_later_review_without_a_record_supersedes_the_earlier_one(monkeypatch)
 
 @pytest.mark.parametrize("difference", [
     {"stage": "prepared"}, {"same_material": False}, {"published": True}, {"newer": False},
-    {"own_runtime": False}], ids=lambda value: next(iter(value)))
+    {"own_runtime": False}, {"own_registry": False}, {"kind": SimpleNamespace}], ids=lambda value: next(iter(value)))
 def test_any_other_state_does_not_count_as_superseded(monkeypatch, difference):
     assert _superseded(monkeypatch, **difference) is False
 
