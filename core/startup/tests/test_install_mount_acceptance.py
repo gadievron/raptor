@@ -107,7 +107,8 @@ if shutil.which('awk'):
     command = ['/bin/sh', '-c', "awk 'BEGIN { print 42 }'"]
 r = run_sandboxed(command, target=os.environ['RAPTOR_OUT_DIR'], output=os.environ['RAPTOR_OUT_DIR'],
                   block_network=True, nproc_limit=1024, limits={}, writable_paths=[os.environ['TMPDIR']],
-                  readable_paths=None, allowed_tcp_ports=None, seccomp_profile=None, seccomp_block_udp=False,
+                  readable_paths=[p for p in ('/usr', '/lib', '/lib64', '/bin', '/etc') if os.path.exists(p)],
+                  restrict_reads=True, allowed_tcp_ports=None, seccomp_profile='full', seccomp_block_udp=False,
                   env=None, cwd=None, timeout=5)
 assert r.returncode == 0, r.stderr
 if len(command) > 1:
@@ -116,6 +117,107 @@ if len(command) > 1:
     result = subprocess.run([sys.executable, '-I', '-S', '-B', str(root / 'core/startup/install_guard.py'),
                              '--', sys.executable, '-I', '-c', code],
                             env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
+_CONFIG_USERS = r'''
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, os.environ['RAPTOR_DIR'])
+root, config, case = os.environ['RAPTOR_DIR'], os.environ['RAPTOR_CONFIG'], sys.argv[1]
+work = Path(os.environ['RAPTOR_OUT_DIR'], 'work')
+work.mkdir()
+from core.sandbox import run
+from core.sandbox.python_paths import python_runtime_tool_paths
+# What the launched program must find: no config, and sealed installed files.
+check = """
+import os, sys
+try: os.stat(sys.argv[1])
+except OSError: pass
+else: raise SystemExit('the models config is visible')
+for path in (os.path.dirname(os.__file__), sys.argv[2]):
+    if path and not os.statvfs(path).f_flag & os.ST_RDONLY:
+        raise SystemExit('writable: ' + path)
+"""
+python = sys.executable
+options = dict(capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+if case == 'ordinary':
+    done = run(['/bin/sh', '-c', 'cat "$0" 2>/dev/null; echo ok > proof; cat proof', config],
+               target=str(work), output=str(work), cwd=str(work), restrict_reads=True,
+               block_network=True, **options)
+    expected = 'ok'
+elif case == 'python-tool':  # As Semgrep is run for an offline rule.
+    from packages.semgrep.runner import _default_sandbox_runner
+    rule = work.parent / 'rule.yml'
+    rule.write_text('rules: []')
+    (work / 'input.py').write_text('fixture')
+    tool = check + "print(open(sys.argv[3]).read(), open(sys.argv[4]).read())"
+    done = _default_sandbox_runner(work, str(rule))(
+        [python, '-I', '-c', tool, config, '', str(work / 'input.py'), str(rule)],
+        capture_output=True, text=True, timeout=60)
+    expected = 'fixture rules: []'
+elif case == 'frida':  # The checkout is readable and holds its own .venv and out/.
+    from packages.frida.sandboxed import _launch
+    tool = check + "import packages.frida; print('imported')"
+    done = _launch(lambda command, **chosen: run(command, **chosen, **options),
+                   ['/usr/bin/env', 'PYTHONPATH=' + root, python, '-c', tool, config, root],
+                   {'require_fresh_procfs': True}, True, str(work),
+                   {'PATH': '/usr/bin:/bin', 'RAPTOR_DIR': root},
+                   [root, *python_runtime_tool_paths()], {})
+    expected = 'imported'
+else:
+    # Tracing a child is what GDB and rr need from the kernel.
+    tool = check + """
+import ctypes, signal
+libc = ctypes.CDLL(None, use_errno=True)
+child = os.fork()
+if child == 0:
+    if libc.ptrace(0, 0, None, None) == 0: os.kill(os.getpid(), signal.SIGSTOP)
+    os._exit(9)
+status = os.waitpid(child, 0)[1]
+assert os.WIFSTOPPED(status), status
+os.kill(child, signal.SIGKILL)
+os.waitpid(child, 0)
+print('traced')
+"""
+    command, expected = [python, '-I', '-c', tool, config, ''], 'traced'
+    if case == 'crash-analysis':
+        from packages.binary_analysis._execution_policy import crash_execution_policy, gdb_command
+        policy = dict(profile='debug', **crash_execution_policy(work),
+                      sanitise_host_fingerprint=True)
+        if shutil.which('gdb'):
+            shutil.copy('/bin/sh', work / 'program')
+            (work / 'crash').write_text('kill -SEGV $$')
+            (work / 'script').write_text('run crash\ninfo registers\n')
+            command = ['/bin/sh', '-c', '"$@" | grep -o "received signal SIGSEGV"', 'sh',
+                       *gdb_command(work / 'script', work / 'program')]
+            expected = 'received signal SIGSEGV'
+    else:
+        policy = dict(profile='rr')
+    done = run(command, target=str(work), output=str(work), cwd=str(work),
+               tool_paths=python_runtime_tool_paths(), **policy, **options)
+assert done.returncode == 0, done.stderr
+assert done.stdout.strip() == expected, (done.stdout, done.stderr)
+assert done.sandbox_info['containment_tier'] == 'mount-ns', done.sandbox_info
+'''
+
+
+@pytest.mark.parametrize('case', ['ordinary', 'python-tool', 'frida', 'crash-analysis', 'rr'])
+def test_tools_run_beside_a_models_config(tmp_path, require_install_mounts, case):
+    root = Path(__file__).resolve().parents[3]
+    for name in ('home', 'output', 'conf'):
+        (tmp_path / name).mkdir(mode=0o700)
+    config = tmp_path / 'conf/models.json'
+    config.write_text('{"models": [{"api_key": "planted-acceptance-key"}]}')
+    config.chmod(0o600)
+    env = dict(os.environ, HOME=str(tmp_path / 'home'), TMPDIR=str(tmp_path / 'output'),
+               RAPTOR_OUT_DIR=str(tmp_path / 'output'), RAPTOR_DIR=str(root),
+               RAPTOR_CONFIG=str(config))
+    for name in ('RAPTOR_REGISTRY_HOME', '_RAPTOR_LAUNCH_METADATA', '_RAPTOR_SCRATCH_AUTH'):
+        env.pop(name, None)
+    result = subprocess.run([sys.executable, '-I', '-S', '-B', str(root / 'core/startup/install_guard.py'),
+                             '--', sys.executable, '-I', '-c', _CONFIG_USERS, case],
+                            env=env, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
 
 
