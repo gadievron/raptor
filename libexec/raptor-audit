@@ -2621,6 +2621,10 @@ def _print_resume_command(out_dir: Path) -> None:
 def _pipeline_failed(out_dir: Path, exc: BaseException, what: str) -> None:
     """End a run that an unexpected error stopped: cause, failed run, resume command."""
     cause = str(exc)
+    if cause == "resume_current_config_segment_or_accounting_mismatch":
+        cause = ("the saved settings, the target path or the cost records do not match the "
+                 "progress record of this audit. Finished reviews stay in the folder. Restore "
+                 "the original settings file (audit-run-config.json) and target path")
     if type(exc).__name__ not in cause:
         cause = f"{type(exc).__name__}: {cause}" if cause else type(exc).__name__
     print(f"error: audit pipeline failed: {sanitise_for_terminal(cause, max_len=300)}", file=sys.stderr)
@@ -3801,7 +3805,21 @@ def cmd_resume(args: argparse.Namespace) -> int:
         print(f"error: {err}", file=sys.stderr)
         return 1
 
-    from core.audit.resume import set_aside_cut_off_rows
+    from core.audit.resume import bound_to_an_older_raptor, set_aside_cut_off_rows
+    if bound_to_an_older_raptor(out_dir):
+        from core.coverage.journal import load_entries_checked, set_aside_command
+        first = ""
+        if load_entries_checked(out_dir, fresh=True).reason == "ordinary_commit_pending":
+            first = ("It also stopped while it was recording a review. First set that review "
+                     f"aside, with this version:\n  {set_aside_command(out_dir)}\n")
+        print("error: this audit was started with an older RAPTOR version. Its progress record "
+              "is bound to exactly that version, and this one cannot check it. Nothing was "
+              "changed: the finished reviews and their cost records stay in the folder.\n"
+              f"{first}To go on, run this command with the RAPTOR version that started the audit:\n"
+              f"  libexec/raptor-audit resume {shlex.quote(str(out_dir))}\n"
+              "Or start a new audit with this version; it reviews the functions again.",
+              file=sys.stderr)
+        return 1
     cut_off_files = set_aside_cut_off_rows(out_dir)
     if cut_off_files:
         print("note: the last write of the interrupted audit was cut off. The incomplete "

@@ -248,6 +248,29 @@ def set_aside_cut_off_rows(out_dir: Path) -> list[str]:
     return changed
 
 
+#: The signed row that names the RAPTOR files a segment uses.
+RAPTOR_VERSION_ACTION = "audit_raptor_version"
+
+
+def bound_to_an_older_raptor(out_dir: Path) -> bool:
+    """Whether the progress journal belongs to a RAPTOR that did not name its files.
+
+    Such a journal is bound to one digest of settings, target and RAPTOR's own
+    files. It does not tell which of them changed, so it cannot be continued by
+    another version. Reads only.
+    """
+    from core.coverage import journal_mac
+
+    from .record import load_verified_audit_log
+    out_dir = Path(out_dir)
+    if not any(_DELTA_NAME.fullmatch(name) and (out_dir / name).stat().st_size
+               for name in os.listdir(out_dir)):
+        return False
+    here = journal_mac.audit_log_run_binding(out_dir)
+    return not any(row.get("action") == RAPTOR_VERSION_ACTION and row.get("run_binding") == here
+                   for row in load_verified_audit_log(out_dir))
+
+
 def moved_run_origin(out_dir: Path) -> Path | None:
     """The folder this run was made in, if its signed records name another one.
 

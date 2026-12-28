@@ -6,12 +6,13 @@ file is still found by the hashes of the reviewed functions.
 import re
 import shutil
 import signal
+import threading
 
 import pytest
 
 from core.audit.record import load_verified_audit_log
 from core.audit.tests.test_interrupted_audit_continues import (  # noqa: F401 -- fixture
-    REPO, _ended, _json, _start_command, _stop_during_a_call, audit, pytestmark as _real_audit)
+    REPO, _ended, _Model, _json, _start_command, _stop_during_a_call, audit, pytestmark as _real_audit)
 
 pytestmark = _real_audit
 
@@ -95,3 +96,40 @@ def test_a_saved_limit_that_is_no_number(audit, tmp_path, monkeypatch):  # noqa:
     text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
     assert "not a valid amount (nan)" in text and "original cap $50.00" in text
     assert model.first not in model.prompts[asked:]
+
+
+@pytest.mark.fresh_process
+def test_an_audit_of_an_older_raptor_is_refused_before_any_change(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, _, out = audit
+    asked = _interrupted(audit)
+    log = out / ".audit-log.jsonl"
+    complete = log.read_text()
+    assert complete.count('"audit_raptor_version"') == 1
+    log.write_text("".join(line for line in complete.splitlines(keepends=True)
+                           if '"audit_raptor_version"' not in line) + '{"cut')
+    before = {path: path.read_bytes() for path in out.iterdir()
+              if path.is_file() and path.suffix == ".jsonl"}
+    text = _ended(start, 1, "started with an older RAPTOR version", out, "--no-supervisor-bound")
+    assert "resume_current_config" not in text and f"  libexec/raptor-audit resume {out}" in text
+    assert {path: path.read_bytes() for path in before} == before and len(model.prompts) == asked
+    log.write_text(complete)  # The record of the version makes the difference.
+    _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+
+
+@pytest.mark.fresh_process
+def test_another_address_of_the_same_model(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, _, out = audit
+    asked = _interrupted(audit)
+    other = _Model()
+    other.hold = False
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        settings = tmp_path / "config" / "models.json"
+        settings.write_text(settings.read_text().replace(f":{model.server_port}/", f":{other.server_port}/"))
+        _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    finally:
+        other.shutdown()
+        other.server_close()
+    assert len(model.prompts) == asked and other.prompts and model.first not in other.prompts
