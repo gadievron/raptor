@@ -6,6 +6,8 @@ import time
 import types
 from pathlib import Path
 
+import pytest
+
 from core.run.digest import (
     _last_activity_age_s,
     read_run_digest,
@@ -305,6 +307,14 @@ class TestReader:
             {"finding_id": "S-1", "file_path": "b.c", "exploitable": False,
              "analysis": {"is_exploitable": True}}])
         assert [r["finding_id"] for r in d.exploitable_unverified] == ["S-0"]
+
+    @pytest.mark.parametrize("status", ["ruled_out", "disproven"])
+    def test_later_validate_status_still_rules_a_finding_out(self, tmp_path, status):
+        self._agentic_run(tmp_path, [], [
+            {"finding_id": "S-0", "file_path": "a.c", "is_exploitable": True}])
+        (tmp_path / "validation/findings.json").write_text(json.dumps(
+            {"findings": [{"id": "S-0", "file": "a.c", "status": status}]}))
+        assert read_run_digest(tmp_path).exploitable_unverified == []
 
     def test_prepared_but_unanalysed_rows_carry_no_verdict(self, tmp_path):
         d = self._agentic_run(tmp_path, [

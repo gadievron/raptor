@@ -117,7 +117,7 @@ def _host_is_local(raw: str) -> bool:
     disclose a remote OLLAMA host in logs).
 
     Covers the full 127.0.0.0/8 loopback range, IPv6 ``::1``, and
-    ``0.0.0.0`` (INADDR_ANY — Ollama's default bind on some installs).
+    ``0.0.0.0`` or ``::`` (any address — Ollama's bind on some installs).
     """
     from urllib.parse import urlparse
 
@@ -131,7 +131,7 @@ def _host_is_local(raw: str) -> bool:
         # value gets redacted rather than disclosed. The raw-value
         # fallback below still recognises a plainly-loopback literal.
         host = ""
-    if host in ("localhost", "0.0.0.0"):
+    if host in ("localhost", "0.0.0.0", "::"):
         return True
     # Try the parsed hostname first, then fall back to the raw value
     # stripped of brackets (handles bare "::1" which urlparse can't parse).

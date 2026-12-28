@@ -113,7 +113,7 @@ _KNOWN_DEFAULTS = {
 
 # Local-loop hosts that must NOT route through the chokepoint — Ollama
 # / vLLM / LiteLLM-on-localhost loop back through the proxy and break
-# its allowlist semantics for non-loopback callers. ::1 and 0.0.0.0
+# its allowlist semantics for non-loopback callers. ::1, 0.0.0.0 and ::
 # included: operators point clients at "0.0.0.0:11434" surprisingly
 # often (copy-pasted from the server's bind address), and it
 # genuinely resolves to loopback on connect (kernel routes 0.0.0.0 to
@@ -131,7 +131,7 @@ _KNOWN_DEFAULTS = {
 # there — that operational plane is served by _NO_PROXY_ONLY below,
 # which never feeds the chokepoint bypass check.
 _LOCAL_BYPASS = (
-    "localhost", "127.0.0.1", "::1", "0.0.0.0",
+    "localhost", "127.0.0.1", "::1", "0.0.0.0", "::",
 )
 
 # Operational NO_PROXY additions that are NOT chokepoint bypasses —

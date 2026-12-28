@@ -4,6 +4,7 @@ import pytest
 
 from core.config import RaptorConfig
 from core.llm.detection import _host_is_local, _validate_ollama_url
+from core.llm.egress import url_is_loopback
 
 
 @pytest.mark.parametrize(("value", "url"), [
@@ -34,9 +35,10 @@ def test_empty_value_is_refused(value):
         _validate_ollama_url(value)
 
 
-@pytest.mark.parametrize("value", ["localhost", "0.0.0.0", "::1", "[::1]"])
+@pytest.mark.parametrize("value", ["localhost", "0.0.0.0", "::1", "[::1]", "::", "[::]:11434"])
 def test_value_without_a_port_stays_local_and_reaches_a_child(monkeypatch, value):
     monkeypatch.setenv("OLLAMA_HOST", value)
     child = RaptorConfig.get_llm_env()["OLLAMA_HOST"]
     assert child == value
     assert _host_is_local(_validate_ollama_url(child))
+    assert url_is_loopback(_validate_ollama_url(child))  # Not through the model proxy.
