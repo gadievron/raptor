@@ -86,6 +86,17 @@ def test_original_crossfile_callee_scalar_and_bounded_rounds(
     class MixedScalarBoundaryObserved(BaseException):
         pass
     mixed_stop=MixedScalarBoundaryObserved('observed actual unsupported mixed scalar packet')
+    if mixed_boundary:
+        # The audit no longer offers a disagreement section with this re-review,
+        # because the original runtime declines such a packet. Offer it here, so
+        # that the decline itself stays tested.
+        from core.audit import knowledge_resume_normal,ready_review_context
+        collect_frames=ready_review_context.collect_ready_review_frames
+        def collect_with_every_section(*args,**kwargs):
+            with monkeypatch.context() as patched:
+                patched.setattr(knowledge_resume_normal,'original_normal_runtime',lambda config:None)
+                return collect_frames(*args,**kwargs)
+        monkeypatch.setattr(ready_review_context,'collect_ready_review_frames',collect_with_every_section)
     if withdrawal and not mixed_boundary:
         # Original a5 publication-unit profile: retain actual IHV intake and
         # aggregation while optional static/tool/synthesis workers are absent.
@@ -398,7 +409,9 @@ def test_original_crossfile_callee_scalar_and_bounded_rounds(
                 # DEFAULT-engine boundary qualification only. Observe the
                 # genuine decline, then halt this test before legacy fallback;
                 # this sentinel is not an application admission/refusal result.
-                assert value is None and len(receipts)==2
+                # Compare no object: pytest needs gigabytes to print this one.
+                declined=value is None
+                assert declined and len(receipts)==2
                 actual_context=frame.f_locals['ctx']
                 actual_claim=actual_context['_mechanical_layer_claim']
                 assert type(actual_claim) is tuple and actual_claim==(True,True)
