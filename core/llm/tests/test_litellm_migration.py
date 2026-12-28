@@ -405,6 +405,13 @@ def test_old_file_that_others_can_read_gives_a_warning(home, mode, warned):
     assert stat.S_IMODE(_old(home).stat().st_mode) == mode  # Only the owner changes it.
 
 
+def test_unusable_old_file_that_others_can_read_gives_the_warning_too(home):
+    _old(home).write_text("model_list: []\n")
+    _old(home).chmod(0o644)
+    with pytest.raises(migration.OldConfigUnusable, match="chmod 600"):
+        migration.migrate()
+
+
 def test_file_of_another_user_is_refused(home, monkeypatch):
     real = os.fstat
     inode = _old(home).stat().st_ino

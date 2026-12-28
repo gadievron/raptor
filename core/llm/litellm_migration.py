@@ -461,7 +461,10 @@ def migrate() -> tuple[Path, int, list[str]]:
             data, warnings = _read_old_config(old)
         except FileNotFoundError:
             raise MigrationRefused(f"There is no old LiteLLM config at {_shown(old)}.") from None
-        models, notes = convert(data)
+        try:
+            models, notes = convert(data)
+        except OldConfigUnusable as unusable:
+            raise OldConfigUnusable("\n  ".join([str(unusable), *warnings])) from None
         from core.json import dumps_display
         try:
             content = (dumps_display({"models": models}) + "\n").encode("utf-8")
