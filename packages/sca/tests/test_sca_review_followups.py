@@ -43,12 +43,16 @@ def test_resolver_readback_refuses_links_and_oversize(tmp_path, name):
     assert reader(link) == b"valid"
 
 
-def test_bundler_cache_tracks_consumed_gemspec(tmp_path):
-    (tmp_path / "Gemfile").write_text("gemspec\n")
+def test_bundler_cache_tracks_consumed_gemfile(tmp_path):
+    """A gemspec is Ruby code: it is never read, so it is no input."""
+    gemfile = tmp_path / "Gemfile"
+    gemfile.write_text("gemspec\n")
     spec = tmp_path / "example.gemspec"
     spec.write_text("first")
     before = manifest_hash(bundler.BundlerResolver(), tmp_path)
     spec.write_text("second")
+    assert manifest_hash(bundler.BundlerResolver(), tmp_path) == before
+    gemfile.write_text("gemspec\ngem 'rack'\n")
     assert manifest_hash(bundler.BundlerResolver(), tmp_path) != before
 
 

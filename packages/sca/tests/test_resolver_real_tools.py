@@ -131,6 +131,14 @@ HOSTILE = {
         ".yarnrc.yml": "yarnPath: ./evil.js\n",
         "evil.js": f"require('fs').writeFileSync('{TRACE}', '')\n",
     }, ["yarn", "install"]),
+    "bundler": ("BundlerResolver", "bundle", {
+        "Gemfile": (
+            f'File.write("{TRACE}", "")\n'
+            f'ruby `{_EVIL}; echo 3`\nplugin "x", path: "."\n'
+            f'eval_gemfile "more"\ngemspec\ngem "a" if system("{_EVIL}")\n'),
+        "more": f'system("{_EVIL}")\n',
+        "a.gemspec": f'system("{_EVIL}")\n',
+    }, ["bundle", "lock"]),
     "composer": ("ComposerResolver", "composer", {
         "composer.json": (
             '{"name": "a/b", "scripts": {' + ", ".join(
@@ -170,7 +178,10 @@ def test_nothing_from_the_project_is_executed(monkeypatch, tmp_path, name):
     assert _traces(tmp_path) == []
     assert {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode))
             for p in project.rglob("*") if p.is_file()} == before
-    assert result.success, result.error
+    if name == "bundler":     # wants the index even for no gems at all
+        assert "Could not reach host index.rubygems.org" in result.error
+    else:
+        assert result.success, result.error
 
 
 @pytest.mark.wall_budget(90)

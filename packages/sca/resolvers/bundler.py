@@ -1,36 +1,99 @@
 """Bundler resolver wrapper.
 
-Runs ``bundle lock`` against a temp copy of ``Gemfile`` /
-``Gemfile.lock`` so the user's checkout is untouched, then reads back
-the resulting ``Gemfile.lock`` as the proposed lockfile. The
-temp-copy pattern matches Cargo and Go: ``bundle lock`` writes the
-lockfile in-place, so we run it against a sacrificial copy.
+Runs ``bundle lock`` in a temp folder and reads back the resulting
+``Gemfile.lock`` as the proposed lockfile. ``bundle lock`` only resolves;
+``bundle update`` would also fetch gems and *could* trigger native gem
+builds.
 
-We deliberately use ``bundle lock`` (resolver-only) rather than
-``bundle update`` (which would also fetch gems and *could* trigger
-native gem builds for source-only deps even in dry-run modes). The
-sandbox blocks the network on top of that — the resolver hits only
-``rubygems.org`` via the proxy.
+A ``Gemfile`` is a Ruby program that Bundler executes, and so is a
+``.gemspec``. Neither is given to Bundler: we write a new ``Gemfile`` from
+the ``source`` and ``gem`` lines that consist of literals only. ``gem``
+lines that need Ruby to be understood, gems from git, a path or another
+source (also in a block), ``gemspec`` and
+``eval_gemfile`` are reported as unresolved. ``ruby`` and ``plugin`` lines
+are dropped, as is the lockfile's ``BUNDLED WITH``, for which Bundler would
+download and start the version it names.
 
-Sandbox is critical: native gem builds are RCE-by-design under any
-of the install paths; ``bundle lock`` doesn't install but past
-Bundler bugs have run gem-supplied code during resolution. With the
-sandbox: outbound TCP locked to rubygems.org, $HOME hidden, FS
+The sandbox stays: outbound TCP locked to rubygems.org, $HOME hidden, FS
 confined to the temp dir.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
 from ._proxy_hosts import _BUNDLER_ENV_KEYS
-from ._safe_io import copy_regular_file, read_regular_bytes
+from ._safe_io import copy_regular_file, read_regular_bytes, read_regular_text
 
 logger = logging.getLogger(__name__)
+
+_LITERAL = r"""(?:'[^'"\\#\n]*'|"[^'"\\#\n]*")"""
+_SOURCE_RE = re.compile(rf"source[ (]\s*({_LITERAL})\s*(?:\)\s*)?$")
+# gem 'name', '~> 1.0', '< 2', require: false, group: [:a, :b]
+_GEM_RE = re.compile(
+    rf"gem[ (]\s*(?P<args>{_LITERAL}(?:\s*,\s*{_LITERAL})*)"
+    rf"(?P<options>(?:\s*,\s*(?::?\w+\s*(?:=>|:)\s*)"
+    rf"(?:{_LITERAL}|:?\w+|\[[^\]\n]*\]))*)"
+    r"(?:\s*|(?:\s*\))?\s+(?:if|unless)\s.*|\s*\))$")
+_ELSEWHERE_RE = re.compile(
+    r"\b(?:git|github|gitlab|gist|bitbucket|path|source)\s*(?::|=>)")
+_CODE_RE = re.compile(r"(?:gem|gemspec|eval_gemfile|instance_eval)\b")
+# A block whose gems come from somewhere else than the public index.
+_BLOCK_RE = re.compile(
+    r"(?:git|github|gitlab|gist|bitbucket|path|source)\b.*(?:\bdo|\{)$")
+_PUBLIC_BLOCK_RE = re.compile(
+    r"""source[ (]\s*(['"])https?://(?:index\.)?rubygems\.org/?\1\s*(?:\)\s*)?do$""")
+_OPENS_RE = re.compile(
+    r"(?:if|unless|case|begin|while|until|for|def)\b|.*(?:\bdo(?:\s*\|[^|]*\|)?|\{)$")
+_MAX_LINE = 1000
+
+
+def literal_gemfile(text: str) -> tuple[str, tuple[str, ...]]:
+    """The part of a Gemfile that can be read without running Ruby, as a
+    new Gemfile, and the lines that cannot."""
+    sources: list[str] = []
+    gems: dict[str, None] = {}
+    skipped: list[str] = []
+    depth = 0         # inside a git, path or other-source block
+    for raw in text.splitlines():
+        line = re.sub(r"\s#.*$", "", raw).strip()
+        if not line or line.startswith("#"):
+            continue
+        too_long = len(line) > _MAX_LINE
+        if depth:
+            # Asking rubygems.org for these would give another package.
+            if _CODE_RE.search(line):
+                skipped.append(line[:80])
+            if too_long:
+                continue
+            if re.match(r"(?:end\b|\})", line):
+                depth -= 1
+            elif _OPENS_RE.match(line):
+                depth += 1
+            continue
+        if not too_long and _PUBLIC_BLOCK_RE.match(line):
+            continue
+        if not too_long and _BLOCK_RE.match(line):
+            skipped.append(line[:80])
+            depth = 1
+            continue
+        if not too_long and (m := _SOURCE_RE.match(line)):
+            sources.append(m[1][1:-1])
+        elif (not too_long and (m := _GEM_RE.match(line))
+                and not _ELSEWHERE_RE.search(m["options"])):
+            args = [a[1:-1] for a in re.findall(_LITERAL, m["args"])]
+            gems["gem " + ", ".join(f"'{a}'" for a in args)] = None
+        elif _CODE_RE.search(line) or (
+                line.startswith("source") and line[6:7] in " ("):
+            skipped.append(line[:80])
+    if not sources:
+        sources = ["https://rubygems.org"]
+    return "\n".join([*(f"source '{url}'" for url in sources), *gems, ""]), tuple(skipped)
 
 
 class BundlerResolver:
@@ -40,9 +103,6 @@ class BundlerResolver:
     CACHE_ENV_KEYS = _BUNDLER_ENV_KEYS
     CACHE_TOOLS = ("bundle",)
     MANIFEST_FILES = ("Gemfile", "Gemfile.lock")
-
-    def input_files(self, project_dir: Path) -> tuple[str, ...]:
-        return (*self.MANIFEST_FILES, *(p.name for p in sorted(project_dir.glob("*.gemspec"))))
 
     @property
     def proxy_hosts(self) -> list:
@@ -76,18 +136,20 @@ class BundlerResolver:
                 error="no Gemfile in project",
             )
 
-        # Copy Gemfile + Gemfile.lock to a temp dir so the operator's
-        # checkout is untouched. ``bundle lock`` writes the lockfile
-        # in-place which is why the temp-copy pattern is needed.
         with scratch_dir("raptor-sca-bundler-") as tmp:
             tmp_path = Path(tmp)
-            # lstat-gated, size-bounded copies — these paths live in
-            # the SCANNED (hostile) directory; a plain ``copy2``
-            # follows symlinks (``Gemfile.lock -> ~/.aws/credentials``
+            # lstat-gated, size-bounded reads — these paths live in
+            # the SCANNED (hostile) directory; a plain read follows
+            # symlinks (``Gemfile.lock -> ~/.aws/credentials``
             # exfiltrates operator files into the resolve, and into
             # cached / reported tool output) and opens special files.
-            for fname in self.input_files(project_dir):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
+            gemfile, skipped = literal_gemfile(
+                read_regular_text(project_dir / "Gemfile") or "")
+            (tmp_path / "Gemfile").write_text(gemfile, encoding="utf-8")
+            lock = tmp_path / "Gemfile.lock"
+            if copy_regular_file(project_dir / "Gemfile.lock", lock):
+                lock.write_bytes(re.sub(
+                    rb"(?m)^BUNDLED WITH\r?\n.*\n?", b"", lock.read_bytes()))
 
             try:
                 proc = _run(
@@ -118,6 +180,7 @@ class BundlerResolver:
                 success=lockfile is not None, available=True,
                 error=None if lockfile is not None else "resolver produced no readable regular lockfile within the byte budget",
                 proposed_lockfile=lockfile,
+                unresolved=skipped,
                 raw_output=raw,
             )
 

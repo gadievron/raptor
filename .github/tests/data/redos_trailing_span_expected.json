@@ -1784,6 +1784,16 @@
    ],
    "verdict": "linear"
   },
+  "packages/sca/resolvers/bundler.py\u001f_GEM_RE": {
+   "digests": [
+    "1e27ad2b781e"
+   ],
+   "exp": 1.02,
+   "rules": [
+    "C"
+   ],
+   "verdict": "linear"
+  },
   "packages/sca/rewriters/csproj.py\u001f(?P<open><PackageReference\\b)(?P<prefix>": {
    "digests": [
     "b6c2de5d95b1"
