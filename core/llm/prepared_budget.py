@@ -294,6 +294,32 @@ def _payload(request, provider) -> tuple[dict[str, Any], int, int]:
     return payload, len(body), output
 
 
+def _is_free_ollama(config) -> bool:
+    """Whether *config* is an Ollama server of the operator's own, which never bills.
+
+    Ollama's hosted models and any other address behind this provider name
+    can bill. Without a listed price they stay refused.
+    """
+    from urllib.parse import urlsplit
+
+    from core.config import RaptorConfig
+
+    from .detection import _host_is_local
+    if (config.provider.lower() != "ollama" or type(config.cost_per_1k_tokens) is bool
+            or config.cost_per_1k_tokens != 0
+            or config.model_name.lower().endswith(("-cloud", ":cloud"))):
+        return False
+    own = RaptorConfig.OLLAMA_HOST
+
+    def host(url):
+        return (urlsplit(url if "://" in url else f"//{url}").hostname or "").lower().rstrip(".")
+
+    base = config.api_base or own
+    if host(base) == "ollama.com" or host(base).endswith(".ollama.com"):
+        return False
+    return _host_is_local(base) or host(base) == host(own)
+
+
 def quote_prepared_request(request, provider, *, track_cost: bool = True) -> PreparedQuote:
     """Quote existing price arithmetic for a supported actual wire envelope."""
     _, body_len, output = _payload(request, provider)
@@ -303,9 +329,9 @@ def quote_prepared_request(request, provider, *, track_cost: bool = True) -> Pre
     rates = resolve_model_costs(provider.config.model_name)
     fallback = provider.config.cost_per_1k_tokens
     try:
-        # Ollama never bills per token, so its zero is a price and not a gap.
-        # The token reservation still bounds it.
-        free = provider.config.provider.lower() == "ollama" and fallback == 0 and type(fallback) is not bool
+        # For the operator's own Ollama server zero is a price and not a gap.
+        # A token limit, if one is set, still bounds it.
+        free = _is_free_ollama(provider.config)
         if rates is None and not free and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))
                               or not math.isfinite(fallback) or fallback <= 0):
             _unavailable("model pricing missing")

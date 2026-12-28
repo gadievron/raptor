@@ -197,3 +197,33 @@ def test_an_ollama_model_with_an_invalid_price_is_refused(rate):
     config.cost_per_1k_tokens = rate
     with pytest.raises(LLMCallAdmissionRefused):
         quote_prepared_request(_request(_body(config.model_name)), _QuotedProvider(config))
+
+
+@pytest.mark.parametrize("model, base, host, free", [
+    ("stand-in:7b", None, None, True),
+    ("stand-in:7b", "http://127.0.0.1:11434/v1", None, True),
+    ("stand-in:7b", None, "http://gpu.lan:11434", True),
+    ("stand-in:7b", "http://gpu.lan:11434/v1", "http://gpu.lan:11434", True),
+    # Another address can bill, whatever the provider is called.
+    ("stand-in:7b", "http://gpu.lan:11434/v1", None, False),
+    ("openai/gpt-4.1-mini", "https://gateway.example/v1", None, False),
+    # Hosted models bill, also when a local server passes them on.
+    ("gpt-oss:120b-cloud", None, None, False),
+    ("some-model:cloud", None, None, False),
+    ("kimi-k2:1t-cloud", "https://ollama.com/v1", None, False),
+    ("stand-in:7b", "https://ollama.com/v1", None, False),
+    ("stand-in:7b", None, "https://ollama.com", False),
+    ("stand-in:7b", "https://api.ollama.com/v1", "https://api.ollama.com", False),
+])
+def test_only_an_own_ollama_server_is_free(monkeypatch, model, base, host, free):
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    if host is not None:
+        monkeypatch.setenv("OLLAMA_HOST", host)
+    config = ModelConfig(provider="ollama", model_name=model, api_key="inert",
+                         max_tokens=32000, cost_per_1k_tokens=0.0, api_base=base)
+    request = _request(_body(model))
+    if free:
+        assert quote_prepared_request(request, _QuotedProvider(config)).reservation_usd == 0
+    else:
+        with pytest.raises(LLMCallAdmissionRefused, match="pricing missing"):
+            quote_prepared_request(request, _QuotedProvider(config))
