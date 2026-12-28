@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from core.llm import config, detection, litellm_migration as migration
+from core.llm import config, detection, litellm_migration as migration, model_resolution
 from core.testing.module_registry import mock_module_registry
 
 _KEY = "dummy-secret-value"
@@ -36,6 +36,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("RAPTOR_CONFIG", raising=False)
     monkeypatch.setattr(detection, "_cached_llm_availability", None)
+    # Reading a converted entry looks its model name up at the provider.
+    monkeypatch.setattr(model_resolution, "_fetch_inventory", lambda _key: [])
     return home
 
 
