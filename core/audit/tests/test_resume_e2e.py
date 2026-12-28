@@ -245,7 +245,10 @@ def _env(home: Path):
         # real install's row-provenance key — segment 2 must verify
         # the child's journal tokens against the SAME key.
         "XDG_DATA_HOME": str(home / ".local" / "share"),
-        "PYTHONPATH": str(_RAPTOR_DIR),
+        # The child gets the libraries of this process. Without its C parser
+        # it would record less reading than the resumed segment demands.
+        "PYTHONPATH": os.pathsep.join(filter(None, [
+            str(_RAPTOR_DIR), os.environ.get("PYTHONPATH")])),
         "CLAUDECODE": "1",
         "_RAPTOR_TRUSTED": "1",
         # Spawn-time kill switch: even with the live CLI on PATH and
@@ -784,10 +787,16 @@ class TestResumeCliGates:
         assert r.returncode == 1
         assert "not a run directory" in r.stderr
 
-    def test_refuses_run_without_persisted_config(self, tmp_path):
+    @pytest.mark.parametrize("reviewed", [False, True])
+    def test_refuses_run_without_persisted_config(self, tmp_path, reviewed):
+        from core.coverage.journal import ReviewJournalEntry, append_entry, now_iso
         from core.run import interrupt_run, start_run
         out = tmp_path / "run"
         start_run(out, "audit", target=str(tmp_path))
+        if reviewed:
+            append_entry(out, ReviewJournalEntry(
+                ts=now_iso(), run_id="run", file="a.c", function="f",
+                verdict="clean", source_hash="0" * 12))
         interrupt_run(out, "test")
         r = _run_cli(
             [sys.executable, _AUDIT_CLI, "resume", str(out)],
@@ -795,7 +804,13 @@ class TestResumeCliGates:
             check=False,
         )
         assert r.returncode == 1
-        assert "audit-run-config.json" in r.stderr
+        if reviewed:
+            assert "no audit-run-config.json in" in r.stderr
+            assert "cross-run verdict reuse imports its journal verdicts at $0" in r.stderr
+        else:
+            assert (f"the audit in {out} was stopped while it was being prepared: "
+                    "no model was called and nothing was reviewed. Start it with "
+                    "the same command again") in r.stderr
 
     def test_refuses_drift_without_allow_drift(self, tmp_path):
         """A drifted tree is named function-by-function and refused."""
