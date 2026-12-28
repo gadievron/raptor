@@ -629,8 +629,15 @@ def _audit_cmd(ctx: ChainContext, out_dir: Path,
     if ((out_dir / "audit-run-config.json").is_file()
             and (not (out_dir / "audit-report.json").is_file()
                  or (load_run_metadata(out_dir) or {}).get("status") == "interrupted")):
-        return [sys.executable, str(ctx.libexec / "raptor-audit"),
-                "resume", str(out_dir)]
+        cmd = [sys.executable, str(ctx.libexec / "raptor-audit"),
+               "resume", str(out_dir)]
+        # Only a changed limit is an override: the resume then trusts it and
+        # skips its caution about spending that it cannot verify.
+        saved = load_json(out_dir / "audit-run-config.json")
+        if ctx.max_cost is not None and (
+                not isinstance(saved, dict) or saved.get("max_cost_usd") != ctx.max_cost):
+            cmd.extend(["--max-cost", str(ctx.max_cost)])
+        return cmd
     cmd = [sys.executable, str(ctx.libexec / "raptor-audit"), "run",
            str(ctx.binary), "--out", str(out_dir), "--no-validate"]
     cmd.extend(extra)

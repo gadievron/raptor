@@ -19,6 +19,8 @@ from .review_availability import REVIEW_NOT_RECORDED
 FILENAME = "review-failures.json"
 #: ``terminated_by`` when reviews were due and none succeeded.
 NO_REVIEW_SUCCEEDED = "no_review_succeeded"
+#: A budget or time stop hides no failure: what was tried failed, the rest is not done.
+_RENAMED_STOPS = frozenset({"complete", "max_cost_usd", "llm_budget_exceeded", "max_seconds"})
 _MAX_BYTES = 64 * 1024 * 1024
 _REASON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}\Z")
 _SUCCESS = READY_STATUSES | {"dormant", "dark"}
@@ -81,8 +83,8 @@ def conclude_reviews(out_dir: Path, result: Any, *, resumed: bool) -> None:
     """Record this run's failed reviews and name a run without any success.
 
     Earlier segments of a resumed run count too. A function that was reviewed
-    after all is dropped. Only a run that otherwise finished is renamed: a
-    budget or time stop means "not done", and keeps its own outcome.
+    after all is dropped. A budget or time stop with failures and no success is
+    renamed too. Without a failure it means "not done" and keeps its outcome.
     """
     failed = {}
     if resumed:
@@ -104,5 +106,5 @@ def conclude_reviews(out_dir: Path, result: Any, *, resumed: bool) -> None:
                  for (file, function, line), reason in sorted(failed.items())
                  if (file, function, line) not in reviewed]
     save_json(Path(out_dir) / FILENAME, {"succeeded": len(reviewed), "failed": remaining})
-    if remaining and not reviewed and result.terminated_by == "complete":
+    if remaining and not reviewed and result.terminated_by in _RENAMED_STOPS:
         result.terminated_by = NO_REVIEW_SUCCEEDED

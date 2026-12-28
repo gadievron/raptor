@@ -93,14 +93,23 @@ def test_a_review_that_could_not_be_recorded_counts_as_failed(tmp_path):
     assert result.terminated_by == "no_review_succeeded"
 
 
-@pytest.mark.parametrize("stop", ["max_cost_usd", "max_seconds", "llm_budget_exceeded",
-                                  "sigterm", "environment"])
+@pytest.mark.parametrize("stop", ["sigterm", "environment"])
 def test_a_stopped_run_keeps_its_own_outcome(tmp_path, stop):
     result = _result(stop)
     _review(result, "f", "error", "api_error")
     conclude_reviews(tmp_path, result, resumed=False)
     assert result.terminated_by == stop
     assert len(load_review_failures(tmp_path)["failed"]) == 1
+
+
+@pytest.mark.parametrize("stop", ["max_cost_usd", "max_seconds", "llm_budget_exceeded"])
+def test_failures_and_a_spent_limit_without_success_are_an_error(tmp_path, stop):
+    result = _result(stop)
+    conclude_reviews(tmp_path, result, resumed=False)
+    assert result.terminated_by == stop  # Nothing failed: not done.
+    _review(result, "f", "error", "api_error")
+    conclude_reviews(tmp_path, result, resumed=False)
+    assert result.terminated_by == "no_review_succeeded"
 
 
 def test_no_reviews_due_completes(tmp_path):

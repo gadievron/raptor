@@ -1029,6 +1029,17 @@ class TestAuditCmd:
         cmd = chain_elf._audit_cmd(self._ctx(tmp_path), run, [])
         assert cmd[2:] == ["resume", str(run)]
 
+    @pytest.mark.parametrize("saved, limit, passed", [
+        (10.0, 12.5, ["--max-cost", "12.5"]), (12.5, 12.5, []), (10.0, None, []),
+        (None, 12.5, ["--max-cost", "12.5"])])
+    def test_resume_passes_a_changed_limit(
+            self, tmp_path: Path, saved: Any, limit: Any, passed: list[str]) -> None:
+        run = tmp_path / "audit"
+        run.mkdir()
+        save_json(run / "audit-run-config.json", {"max_cost_usd": saved})
+        cmd = chain_elf._audit_cmd(self._ctx(tmp_path, max_cost=limit), run, [])
+        assert cmd[2:] == ["resume", str(run), *passed]
+
     def test_model_and_budget_forwarded(self, tmp_path: Path) -> None:
         ctx = self._ctx(tmp_path, model="m-test", max_cost=12.5)
         cmd = chain_elf._audit_cmd(ctx, tmp_path / "audit", [])
