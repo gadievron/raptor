@@ -25,6 +25,8 @@ from core.audit import (
 from core.audit import ready_review_context as _bound_before_any_patch  # noqa: F401
 from core.audit.llm_review import make_review_fn
 from core.audit.primary_review_input import SourceFoundationUnavailable
+from core.audit.review_availability import (
+    CALLEE_FOLLOW_UP_OMITTED)
 from core.audit.run_lock import acquire_run_lock
 from core.json import save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
@@ -145,6 +147,7 @@ def test_a_caller_without_a_review_does_not_end_the_audit(
     assert {item.function: item.status for item in result.outcomes} == {
         "callee_a": "suspicious", "callee_b": "suspicious", "caller": "clean"}
     assert "unit.py:caller (triage:classifier)" in caplog.text
+    assert CALLEE_FOLLOW_UP_OMITTED in result.processing_limitations
 
 
 @pytest.mark.slow
@@ -224,6 +227,24 @@ def test_a_deepen_review_that_only_says_clean_keeps_the_claim(tmp_path, monkeypa
     assert records[-1] == ["actual-original-scalar-continuation"]
     events = (tmp_path / "out" / "audit-log.jsonl").read_text()
     assert "deepen_prior_retained" in events
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("marker", ["journal:recall:run-1", "llm-claimed:journal:recall:run-1"])
+def test_an_imported_suspicious_callee_does_not_end_the_audit(
+        tmp_path, monkeypatch, sdk_clients, marker):
+    """Import re-validation rewrites the recall marker; ``reused`` remains."""
+    seen = []
+
+    def import_the_callee(result):
+        outcome, = [item for item in result.outcomes if item.function == "callee_b"]
+        outcome.evidence_tool, outcome.reused = marker, True
+        outcome.status = "suspicious"
+        seen.append(outcome)
+
+    result, _prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, {"callee_b"}, import_the_callee)
+    assert seen and CALLEE_FOLLOW_UP_OMITTED in result.processing_limitations
 
 
 def _stand_in(schema, name="", root=None):

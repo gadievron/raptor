@@ -788,9 +788,11 @@ def recorded_without_review(outcome, runtime):
     if type(outcome) is not _OUTCOME_TYPE or _ticket(outcome) is not None:
         return False
     evidence = _g_read(outcome, "evidence_tool")
-    if (_g_read(outcome, "review_input_scope") is not None or type(evidence) is not str
-            or not any(evidence == name or evidence.startswith(name + ":")
-                       for name in _WITHOUT_REVIEW_PRODUCERS)):
+    # An import's re-validation replaces its recall marker; the flag remains.
+    if (_g_read(outcome, "review_input_scope") is not None
+            or _g_read(outcome, "reused") is not True and (type(evidence) is not str
+                or not any(evidence == name or evidence.startswith(name + ":")
+                           for name in _WITHOUT_REVIEW_PRODUCERS))):
         return False
     key = _g_read(outcome, "file"),_g_read(outcome, "function"),_g_read(outcome, "line")
     owners = runtime._assessment_owners

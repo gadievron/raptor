@@ -37980,6 +37980,12 @@ def _requeue_ready_callee_assessments(
             "run and keep their status: %s", len(never_reviewed), ", ".join(
                 sanitise_for_terminal(f"{item.file}:{item.function} ({item.evidence_tool})", max_len=200)
                 for item in never_reviewed[:10]))
+    if never_reviewed or without_review is not None and any(
+            item.status in POSITIVE_STATUSES and without_review(item) for item in outcomes):
+        from .review_availability import CALLEE_FOLLOW_UP_OMITTED
+        with result._lock:
+            if CALLEE_FOLLOW_UP_OMITTED not in result.processing_limitations:
+                result.processing_limitations.append(CALLEE_FOLLOW_UP_OMITTED)
     return _run_callee_continuations(
         result, config, review_fn, prepared, runtime,
         env_gate=_make_dispatch_gate(config), start_time=start_time,
