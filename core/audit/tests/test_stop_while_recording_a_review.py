@@ -145,3 +145,23 @@ def test_a_stop_while_progress_is_recorded(audit, tmp_path, monkeypatch, step, n
     total = _json(out / "cost-breakdown.json")["totals"]["total_spend_usd"]
     assert total == pytest.approx(sum(row["cost_usd"] for row in reported), abs=1e-4)
     assert len(_calls(out, "admitted")) >= len(reported) and len(model.prompts) > asked and len(done) < 3
+
+
+@pytest.mark.fresh_process
+def test_an_edited_number_of_workers_does_not_widen_the_rule(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    model.hold = False
+    child, log = start(*_start_command(target, out), script=_script(tmp_path, "file written", 2, signal.SIGKILL))
+    assert child.wait(500) == -signal.SIGKILL, log.read_text()[-4000:]
+    assert len(_recorded(out)) == 2
+    asked, journal = len(model.prompts), (out / "review-journal.jsonl").read_bytes()
+    settings = _json(out / "audit-run-config.json")
+    assert settings["max_workers"] == 1
+    settings["max_workers"] = 8
+    (out / "audit-run-config.json").write_text(json.dumps(settings))
+    for path in (out / "ordinary-commits").iterdir():
+        path.unlink()
+    text = _ended(start, 1, "only 1 could be in progress at once", out, "--no-supervisor-bound")
+    assert "journal compact --set-aside-unconfirmed" in text
+    assert (out / "review-journal.jsonl").read_bytes() == journal and len(model.prompts) == asked
