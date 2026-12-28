@@ -267,6 +267,51 @@ class TestReader:
         d = read_run_digest(tmp_path)
         assert d.exploitable_unverified == []
 
+    @staticmethod
+    def _agentic_run(run, agent_rows, orchestrated=None):
+        """The files of a real /agentic run: the findings before the
+        analysis, the agent's report and, unless --sequential, the
+        orchestrated one."""
+        _meta(run)
+        files = {
+            "validation/findings.json": {"findings": [
+                {"id": "S-0", "file": "a.c", "line": 3,
+                 "status": "pending", "vuln_type": "overflow"}]},
+            "autonomous/autonomous_analysis_report.json": {
+                "results": agent_rows},
+        }
+        if orchestrated is not None:
+            files["orchestrated_report.json"] = {"results": orchestrated}
+        for name, data in files.items():
+            (run / name).parent.mkdir(exist_ok=True)
+            (run / name).write_text(json.dumps(data), encoding="utf-8")
+        return read_run_digest(run)
+
+    def test_rows_from_before_the_analysis_do_not_hide_its_verdict(
+            self, tmp_path):
+        prepared = [{"finding_id": "S-0", "file_path": "a.c",
+                     "exploitable": False, "analysis": None}]
+        d = self._agentic_run(tmp_path, prepared, [
+            {"finding_id": "S-0", "status": "analysed", "file_path": "a.c",
+             "is_exploitable": True}])
+        assert [r["finding_id"] for r in d.exploitable_unverified] == ["S-0"]
+        assert "No verified" not in render_run_digest(d)
+
+    def test_sequential_verdicts_feed_the_digest(self, tmp_path):
+        d = self._agentic_run(tmp_path, [
+            {"finding_id": "S-0", "file_path": "a.c", "exploitable": True,
+             "analysis": {"is_exploitable": True}},
+            # A later validation refuted the first answer.
+            {"finding_id": "S-1", "file_path": "b.c", "exploitable": False,
+             "analysis": {"is_exploitable": True}}])
+        assert [r["finding_id"] for r in d.exploitable_unverified] == ["S-0"]
+
+    def test_prepared_but_unanalysed_rows_carry_no_verdict(self, tmp_path):
+        d = self._agentic_run(tmp_path, [
+            {"finding_id": "S-0", "file_path": "a.c", "exploitable": True,
+             "analysis": None}])
+        assert d.exploitable_unverified == []
+
     def test_idless_verified_outcome_dedupes_by_file(self, tmp_path,
                                                      monkeypatch):
         _meta(tmp_path)

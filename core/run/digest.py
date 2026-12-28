@@ -64,6 +64,7 @@ _HEARTBEAT_SCAN_CAP = 4096
 _MAX_LISTED = 10
 
 _TERMINAL_NONE = "unknown"
+_AGENT_REPORT = "autonomous/autonomous_analysis_report.json"
 
 
 @dataclass
@@ -352,17 +353,48 @@ def _is_exploitable(finding: dict[str, Any]) -> bool:
     return isinstance(status, str) and status in POSITIVE_VERDICTS
 
 
+def _agent_verdict(row: Any) -> Any:
+    """The analysis agent's record with its FINAL verdict in the common field.
+
+    ``exploitable`` already holds what a later validation decided;
+    ``analysis`` keeps the first answer. Without an analysis (prep-only)
+    ``exploitable`` is only a default, not a verdict.
+    """
+    if not isinstance(row, dict) or not isinstance(row.get("analysis"), dict) \
+            or not isinstance(row.get("exploitable"), bool):
+        return row
+    return {**row, "is_exploitable": row["exploitable"], "analysis": None}
+
+
+def _has_verdict(finding: dict[str, Any]) -> bool:
+    """Whether the record says anything about the finding's outcome."""
+    from core.project.correlate import NEGATIVE_VERDICTS, POSITIVE_VERDICTS
+    from core.run.finding_status import read_verdict
+
+    ruling = finding.get("ruling")
+    analysis = finding.get("analysis")
+    return bool(
+        finding.get("final_status")
+        or (isinstance(ruling, dict) and ruling.get("status"))
+        or finding.get("status") in (*POSITIVE_VERDICTS, *NEGATIVE_VERDICTS)
+        or any(read_verdict(record, key) is not None
+               for record in (finding, analysis)
+               for key in ("is_exploitable", "is_true_positive")))
+
+
 def _collect_findings(run_dir: Path) -> list[dict[str, Any]]:
     """Per-finding records across the run-type shapes, merged by id.
 
     Source order builds precedence: raw findings files first, then
-    the orchestrated per-finding results (an /agentic run has NO
-    top-level findings.json — its verdicts live in
-    orchestrated_report.json), then the /validate outcome records
-    (post-validation status overrides an earlier exploitable claim —
-    a ruled-out finding must not resurface in the digest). Later
-    sources REPLACE earlier records with the same id; id-less records
-    ride along unmerged.
+    the per-finding results of an /agentic run (it has NO top-level
+    findings.json — its verdicts live in orchestrated_report.json, or
+    with --sequential in the analysis agent's own report), then the
+    /validate outcome records (post-validation status overrides an
+    earlier exploitable claim — a ruled-out finding must not resurface
+    in the digest). Later sources REPLACE earlier records with the same
+    id, except that a record without a verdict never replaces one that
+    has a verdict: /agentic itself writes validation/findings.json
+    before the analysis. Id-less records ride along unmerged.
     """
     from core.project.findings_utils import (
         MAX_FINDINGS_JSON_BYTES,
@@ -378,7 +410,9 @@ def _collect_findings(run_dir: Path) -> list[dict[str, Any]]:
                 continue
             fid = get_finding_id(f)
             if isinstance(fid, str) and fid:
-                by_id[fid] = f
+                known = by_id.get(fid)
+                if known is None or _has_verdict(f) or not _has_verdict(known):
+                    by_id[fid] = f
             else:
                 idless.append(f)
 
@@ -387,7 +421,8 @@ def _collect_findings(run_dir: Path) -> list[dict[str, Any]]:
     except Exception:  # noqa: BLE001 — layer readers degrade to absent
         logger.debug("digest: findings files unreadable", exc_info=True)
     from core.json import load_json
-    for rel in ("orchestrated_report.json", "validation/findings.json"):
+    for rel in (_AGENT_REPORT, "orchestrated_report.json",
+                "validation/findings.json"):
         path = run_dir / rel
         if not path.is_file():
             continue
@@ -398,7 +433,8 @@ def _collect_findings(run_dir: Path) -> list[dict[str, Any]]:
             for key in ("findings", "results"):
                 rows = data.get(key)
                 if isinstance(rows, list):
-                    _fold(rows)
+                    _fold([_agent_verdict(row) for row in rows]
+                          if rel == _AGENT_REPORT else rows)
                     break
     return list(by_id.values()) + idless
 
