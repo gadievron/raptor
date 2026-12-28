@@ -527,8 +527,11 @@ def _format_transitive_line(result) -> str | None:
         # Highlight the win — operator can see we expanded coverage.
         n_eco = len({s.ecosystem for s in statuses
                      if s.method in ("cascade_resolver", "metadata_walk")})
+        missing = sorted({s.ecosystem for s in statuses
+                          if s.method == "skipped_no_method_succeeded"})
         return (f"raptor-sca: transitive        +{result.transitive_added} dep(s) "
-                f"across {n_eco} ecosystem(s)")
+                f"across {n_eco} ecosystem(s)"
+                + (f"; not resolved: {', '.join(missing)}" if missing else ""))
     # Nothing was added — surface the most-informative skip reason so
     # operators see why coverage is incomplete. Prefer "toolchain
     # missing" over generic skip messages.

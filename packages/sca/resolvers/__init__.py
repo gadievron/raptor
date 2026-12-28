@@ -181,7 +181,7 @@ def dry_run_batch(
 _CHECK_TOOL_CACHE: dict[tuple, bool] = {}
 
 
-def _check_tool(cmd: list, *, timeout: int = 5) -> bool:
+def _check_tool(cmd: list, *, timeout: int = 60) -> bool:
     """Return True if running ``cmd`` exits 0 and writes something to
     stdout/stderr (used as ``<tool> --version`` availability probe).
 
@@ -194,6 +194,9 @@ def _check_tool(cmd: list, *, timeout: int = 5) -> bool:
     Probes run from the filesystem root, never the scanned project: Maven,
     Yarn and Bundler discover executable project configuration even for
     version queries. Root also stops upward config walks through /tmp.
+
+    The limit only ends a tool that hangs. A slow first start is common
+    (npm on a busy disk took 40 s) and would be reported as "not installed".
 
     Result is cached per-process. Tool installation/removal during a
     single scan is not a use case we support.

@@ -102,8 +102,12 @@ def scan(
     cache: Any | None = None,
     cve_dep_keys: set[str] | None = None,
     osv_results: list[Any] | None = None,
+    inventory: Any | None = None,
 ) -> dict[str, Reachability]:
     """Build per-dep ``Reachability`` for every dep we can analyse.
+
+    *inventory* is one the caller has already built with
+    :func:`build_shared_inventory`; without it, it is built when a tier needs it.
 
     When ``http`` and ``cve_dep_keys`` are both provided, PyPI deps
     in ``cve_dep_keys`` that come up ``not_reachable`` from the first
@@ -243,21 +247,21 @@ def scan(
     # tier has work to do; subsequent tiers reuse it via the
     # ``inventory`` kwarg.
     if osv_results:
-        # ``_shared_inventory`` returns None ONLY when the build
+        # ``build_shared_inventory`` returns None ONLY when the build
         # failed (failure is memoised within this scan). Each tier is
         # gated on a non-None inventory: passing None through would
         # trigger every tier's own tempdir rebuild fallback — up to
         # 8 redundant ~21s builds (istio-scale) of a builder that
         # just failed, with 8 warning stacks. The per-tier fallback
         # stays for direct callers.
-        shared_inventory = None
-        inventory_attempted = False
+        shared_inventory = inventory
+        inventory_attempted = inventory is not None
 
         def get_inventory():
             nonlocal shared_inventory, inventory_attempted
             if not inventory_attempted:
                 inventory_attempted = True
-                shared_inventory = _shared_inventory(target)
+                shared_inventory = build_shared_inventory(target)
             return shared_inventory
 
         from .python_function_level import (
@@ -367,7 +371,7 @@ def scan(
     return out
 
 
-def _shared_inventory(target: Path) -> Any:
+def build_shared_inventory(target: Path) -> Any:
     """Build the inventory once and share across function-level
     tiers. The caller owns per-scan success/failure memoisation, so
     concurrent scans and later retries never share failed-build state.
@@ -555,4 +559,4 @@ def _not_evaluated_after_tier3(d: Dependency) -> Reachability:
 
 from .guard_quality import analyze_call_site_guards  # noqa: E402
 
-__all__ = ["analyze_call_site_guards", "scan"]
+__all__ = ["analyze_call_site_guards", "build_shared_inventory", "scan"]

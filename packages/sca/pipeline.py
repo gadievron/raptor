@@ -498,6 +498,7 @@ def _run_sca(
     #     into raw_deps before join so they get OSV-queried alongside
     #     direct deps.
     transitive_statuses: list = []
+    inventory = None
     if (options.enable_transitive_expansion
             or options.fallback_registry_metadata) and not options.offline:
         # Cascade expansion spawns sandbox subprocesses running
@@ -510,6 +511,13 @@ def _run_sca(
         # (Surfaced by Tier-6 E2E: ``socket.connect`` interceptor
         # caught registry.npmjs.org / pypi.org despite ``--offline``;
         # this stage was the source.)
+        if (options.enable_reachability and options.enable_transitive_expansion
+                and any(not m.is_lockfile for m in manifests)):
+            # The function-level check needs the signed function list. Its key
+            # must be loaded before the first sandboxed tool, so build the
+            # list before a package manager runs; afterwards it is refused.
+            from .reachability import build_shared_inventory
+            inventory = build_shared_inventory(options.sbom_source_root or target)
         progress.stage("cascade")
         from .transitive import expand_missing_transitives
         new_transitives, transitive_statuses = expand_missing_transitives(
@@ -935,7 +943,7 @@ def _run_sca(
         reachability_map = scan_reachability(
             options.sbom_source_root or target, canonical,
             http=http, cache=cache, cve_dep_keys=cve_dep_keys,
-            osv_results=osv_results,
+            osv_results=osv_results, inventory=inventory,
         )
         # Augment with /understand context-map when present — promotes
         # ``imported`` to ``likely_called`` for deps imported at sink
