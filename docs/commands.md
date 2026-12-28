@@ -136,7 +136,7 @@ patches.
 | `--openant` | Run the [OpenAnt](#openant) LLM semantic scan in addition to Semgrep/CodeQL |
 | `--openant-only` | Replace Semgrep/CodeQL entirely: only the OpenAnt semantic scan runs (combining with `--codeql`/`--codeql-only` is refused at parse time) |
 | `--openant-core <path>` | Path to the `openant-core` directory (default `$OPENANT_CORE`). The flag surface is consent-gated: a core that is not a clean checkout of the pinned commit (wrong commit, modified/untracked files at the pin, unverifiable provenance) refuses at startup |
-| `--openant-core-unpinned` | Consent to run a `--openant-core` checkout that is not a clean pinned checkout this run (the project `config` trust marker grants the same, standing) |
+| `--openant-core-unpinned` | Consent to run a `--openant-core` checkout that is not a clean pinned checkout this run (the project `config` trust marker grants the same, standing). A core inside the scanned project is always refused |
 | `--openant-model <name>` | OpenAnt LLM model: `sonnet` (default) or `opus` |
 | `--openant-level <depth>` | OpenAnt analysis depth: `all`, `reachable` (default), `codeql`, `exploitable` |
 | `--openant-gateway-budget <usd>` | Per-run raise of the OpenAnt dispatcher-gateway spend cap on gateway-minted runs (default $25; any positive finite USD, no uncapped spelling; the anti-runaway request cap scales with it). No effect on direct-credential runs (noted loudly) |

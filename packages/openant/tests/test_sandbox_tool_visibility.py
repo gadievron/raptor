@@ -150,7 +150,7 @@ class TestSymlinkedCoreResolved(unittest.TestCase):
             out.mkdir()
             config = OpenAntConfig(core_path=linked)
             with patch("core.sandbox.context.run", fake_sandbox_run):
-                result = scanner.run_openant_scan(base, out, config)
+                result = scanner.run_openant_scan(base / "repo", out, config)
             self.assertTrue(result["skipped"])
             resolved = str(real.resolve())
             self.assertEqual(captured["cmd0"],

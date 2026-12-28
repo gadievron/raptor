@@ -58,13 +58,10 @@ def _make_fake_core(src_dir: Path, main_body: str) -> Path:
     """Build a fake openant-core whose ``openant`` module runs
     ``main_body`` when the scanner launches ``python -m openant``.
 
-    Nested INSIDE the scanned repo dir: the scanner subprocess runs
-    sandboxed with only the target and output paths mounted, so a fake
-    core elsewhere under the host tmp dir would be invisible as the
-    subprocess cwd. Invocations pass --openant-core-unpinned alongside
-    the stub path — the flag surface is consent-gated against
-    non-pinned checkouts."""
-    core = src_dir / "openant-core"
+    Beside the scanned repo dir: a core inside it is refused.
+    Invocations pass --openant-core-unpinned alongside the stub path —
+    the flag surface is consent-gated against non-pinned checkouts."""
+    core = src_dir.parent / "openant-core"
     (core / "core").mkdir(parents=True)
     (core / "core" / "scanner.py").touch()
     pkg = core / "openant"

@@ -416,16 +416,15 @@ class TestOpenantOnlyReachesPhase1b(unittest.TestCase):
         deterministic hard scanner failure, so these tests exercise
         the guard and phase banners without any LLM analysis ever
         starting (the empty findings set ends the run at the
-        no-findings gates). The stub is nested INSIDE the scanned repo
-        because the scanner subprocess runs sandboxed with only the
-        target and output paths mounted. The stub is not the pinned
+        no-findings gates). The stub lies beside the scanned repo: a
+        core inside it is refused. The stub is not the pinned
         checkout, so the flag surface needs the explicit
         --openant-core-unpinned consent."""
         repo_root = Path(__file__).parents[3]
         src_dir = Path(td) / "src"
         src_dir.mkdir(exist_ok=True)
         (src_dir / "app.py").write_text("import os\n")
-        fake_core = src_dir / "openant-core"
+        fake_core = Path(td) / "openant-core"
         (fake_core / "core").mkdir(parents=True, exist_ok=True)
         (fake_core / "core" / "scanner.py").touch()
         pkg = fake_core / "openant"
@@ -590,10 +589,10 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
             with self.assertRaises(scanner.OpenAntCoreConsentError):
                 with self.assertLogs("raptor", level="WARNING"):
                     scanner.enforce_core_consent(
-                        core, consented=False, target_path=td)
+                        core, consented=False, target_path=f"{td}/target")
             with self.assertLogs("raptor", level="WARNING"):
                 prov = scanner.enforce_core_consent(
-                    core, consented=True, target_path=td)
+                    core, consented=True, target_path=f"{td}/target")
             self.assertIsNone(prov["matches"])
 
     def test_config_trust_marker_grants_standing_consent(self):
@@ -605,7 +604,7 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
                             return_value=True):
                 with self.assertLogs("raptor", level="WARNING"):
                     prov = scanner.enforce_core_consent(
-                        core, consented=False, target_path=td)
+                        core, consented=False, target_path=f"{td}/target")
             self.assertIsNone(prov["matches"])
 
     # -- content truth: HEAD == pin alone is not consent -------------
@@ -646,10 +645,10 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
                 with self.assertLogs("raptor", level="WARNING") as cm:
                     prov = scanner.enforce_core_consent(
-                        core, consented=True, target_path=td)
+                        core, consented=True, target_path=f"{td}/target")
             self.assertIs(prov["matches"], True)
             self.assertEqual(prov["worktree_deviations"],
                              {"modified": 1, "untracked": 0})
@@ -669,10 +668,10 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
                 with self.assertLogs("raptor", level="WARNING") as cm:
                     prov = scanner.enforce_core_consent(
-                        core, consented=True, target_path=td)
+                        core, consented=True, target_path=f"{td}/target")
             self.assertIs(prov["matches"], True)
             self.assertEqual(prov["worktree_deviations"],
                              {"modified": 0, "untracked": 2})
@@ -698,10 +697,10 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
                 with self.assertLogs("raptor", level="WARNING") as cm:
                     prov = scanner.enforce_core_consent(
-                        core, consented=True, target_path=td)
+                        core, consented=True, target_path=f"{td}/target")
             self.assertIs(prov["matches"], True)
             self.assertEqual(prov["worktree_deviations"],
                              {"modified": 0, "untracked": 1})
@@ -715,7 +714,7 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
             with mock.patch.object(scanner, "OPENANT_PINNED_COMMIT", head):
                 with self.assertNoLogs("raptor", level="WARNING"):
                     prov = scanner.enforce_core_consent(
-                        core, consented=False, target_path=td)
+                        core, consented=False, target_path=f"{td}/target")
             self.assertIs(prov["matches"], True)
             self.assertIs(prov["worktree_clean"], True)
 
@@ -746,10 +745,10 @@ class TestOpenantCoreConsentGate(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
                 with self.assertLogs("raptor", level="WARNING"):
                     scanner.enforce_core_consent(
-                        core, consented=True, target_path=td)
+                        core, consented=True, target_path=f"{td}/target")
             self.assertFalse(probe.exists(),
                              "the gate executed a config-named command "
                              "from the hostile clone")
@@ -821,7 +820,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_forged_root_tree_object_refuses(self):
         """Same mechanism one level up: the commit's ROOT tree object
@@ -841,7 +840,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_forged_commit_object_refuses(self):
         """Negative control (fail-closed at BASE too): a substituted
@@ -867,7 +866,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_replace_ref_cannot_redirect_survey(self):
         """``git replace`` ships in the core: a hostile
@@ -894,7 +893,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_alternates_supplied_forged_object_refuses(self):
         """``.git/objects/info/alternates`` ships in the core too: an
@@ -926,7 +925,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_forged_loose_beside_pack_is_inert_or_caught(self):
         """Pin of an observed git behavior: with the genuine object
@@ -953,7 +952,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_clean_pinned_clone_with_structure_passes(self):
         """Regression direction: the verified walk accepts a genuine
@@ -982,7 +981,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 self.assertEqual(scanner._pinned_tree_deviations(core),
                                  {"modified": 0, "untracked": 0})
                 prov = scanner.enforce_core_consent(
-                    core, consented=False, target_path=td)
+                    core, consented=False, target_path=f"{td}/target")
             self.assertIs(prov["worktree_clean"], True)
 
     def test_forged_object_survives_repack_and_is_refused(self):
@@ -1008,7 +1007,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
     def test_oversized_object_fails_closed_unread(self):
         """A fake object claiming a huge size under a genuine name
@@ -1025,7 +1024,7 @@ class TestConsentGateObjectStoreForgery(unittest.TestCase):
                 with self.assertRaises(scanner.OpenAntCoreConsentError):
                     with self.assertLogs("raptor", level="WARNING"):
                         scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
 
 
 class TestAgenticOpenantFailureRecordPersisted(unittest.TestCase):

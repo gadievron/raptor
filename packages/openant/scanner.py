@@ -606,6 +606,16 @@ def _pinned_tree_deviations(core_path: Path) -> dict[str, int] | None:
     return {"modified": modified, "untracked": untracked}
 
 
+def _refuse_core_of_the_project(core_path: Path, target_path: str | Path | None) -> None:
+    """A core inside the scanned project is input; no consent makes it a tool."""
+    from core.startup.project_path import from_project
+    if target_path and from_project(core_path, target_path):
+        from core.security.log_sanitisation import sanitise_for_terminal
+        raise OpenAntCoreConsentError(
+            f"The OpenAnt core lies in the scanned project and is not used: "
+            f"{sanitise_for_terminal(str(core_path), max_len=200)}")
+
+
 def enforce_core_consent(
     core_path: Path,
     *,
@@ -654,6 +664,7 @@ def enforce_core_consent(
     :class:`OpenAntCoreConsentError` naming the risk and the escape
     hatches otherwise.
     """
+    _refuse_core_of_the_project(core_path, target_path)
     provenance = checkout_provenance(core_path)
     dirty: dict[str, int] | None = None
     if provenance["matches"] is True:
@@ -865,6 +876,7 @@ def run_openant_parse(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     config.core_path = Path(config.core_path).resolve()
+    _refuse_core_of_the_project(config.core_path, repo_path)
     if config.expect_clean_pinned:
         drift = _spawn_recheck_failure(config.core_path)
         if drift is not None:
@@ -1710,6 +1722,7 @@ def _build_command(
     out_dir: Path,
     config: OpenAntConfig,
 ) -> list[str]:
+    _refuse_core_of_the_project(config.core_path, repo_path)
     python_exe = _find_venv_python(config.core_path)
     # BUG-R-018: not all language names are valid --language CLI choices.
     # Languages like 'zig' are auto-detected but not exposed as CLI values.

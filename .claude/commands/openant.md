@@ -54,6 +54,7 @@ modified/missing, or untracked files present — ignored files
 included, since a matching HEAD is content-blind to on-disk edits).
 Consent deliberately with `--openant-core-unpinned` (this run) or the
 project `config` trust marker (`/project trust config`, standing).
+A core inside the scanned project is refused in every case.
 The clean pinned checkout passes the gate without either. Note: a
 checkout you have RUN OpenAnt from carries untracked files — the
 `.venv/` its tree-sitter grammars live in, `__pycache__/` — and is

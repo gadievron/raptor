@@ -124,7 +124,7 @@ class TestStdoutErrorSurfaced(unittest.TestCase):
 
         with _patch("core.sandbox.context.run", fake_run):
             result = scanner.run_openant_scan(
-                tmp, out, OpenAntConfig(core_path=core))
+                tmp / "repo", out, OpenAntConfig(core_path=core))
         return result, out
 
     def test_stdout_persisted_and_in_snippet_when_stderr_thin(self):
@@ -184,7 +184,7 @@ class TestStdoutErrorSurfaced(unittest.TestCase):
 
             with _patch("core.sandbox.context.run", fake_run):
                 scanner.run_openant_scan(
-                    base, out_pre, OpenAntConfig(core_path=core))
+                    base / "repo", out_pre, OpenAntConfig(core_path=core))
             self.assertEqual(victim.read_text(), "untouched")
             for name in ("openant.stdout.log", "openant.stderr.log"):
                 self.assertFalse((out_pre / name).is_symlink(),
@@ -347,19 +347,19 @@ class TestProvenanceRecordThreading(unittest.TestCase):
             repo, core, head = pinned_repo(Path(td))
             with mock.patch.object(scanner, "OPENANT_PINNED_COMMIT", head):
                 prov = scanner.enforce_core_consent(
-                    core, consented=False, target_path=td)
+                    core, consented=False, target_path=f"{td}/target")
                 self.assertEqual(prov["consent"], "clean-pinned")
                 (core / "core" / "scanner.py").write_text("tampered\n")
                 with self.assertLogs("raptor", level="WARNING"):
                     prov = scanner.enforce_core_consent(
-                        core, consented=True, target_path=td)
+                        core, consented=True, target_path=f"{td}/target")
                 self.assertEqual(prov["consent"], "operator-flag")
                 self.assertIs(prov["worktree_clean"], False)
                 with mock.patch("core.project.trust.resolve_repo_trust",
                                 return_value=True):
                     with self.assertLogs("raptor", level="WARNING"):
                         prov = scanner.enforce_core_consent(
-                            core, consented=False, target_path=td)
+                            core, consented=False, target_path=f"{td}/target")
                 self.assertEqual(prov["consent"], "trust-marker")
 
 
@@ -402,7 +402,7 @@ class TestSpawnRecheckClosesConsentToctou(unittest.TestCase):
             repo, core, head = self._pinned(td)
             with mock.patch.object(scanner, "OPENANT_PINNED_COMMIT", head):
                 prov = scanner.enforce_core_consent(
-                    core, consented=False, target_path=td_s)
+                    core, consented=False, target_path=f"{td_s}/target")
                 self.assertEqual(prov["consent"], "clean-pinned")
                 # The swap: hostile content lands AFTER the gate.
                 (core / "core" / "scanner.py").write_text(
@@ -424,7 +424,7 @@ class TestSpawnRecheckClosesConsentToctou(unittest.TestCase):
             repo, core, head = self._pinned(td)
             with mock.patch.object(scanner, "OPENANT_PINNED_COMMIT", head):
                 prov = scanner.enforce_core_consent(
-                    core, consented=False, target_path=td_s)
+                    core, consented=False, target_path=f"{td_s}/target")
                 cfg = OpenAntConfig(core_path=core, gate_provenance=prov,
                                     expect_clean_pinned=True)
                 res, spawned = self._scan(cfg, td)
@@ -442,7 +442,7 @@ class TestSpawnRecheckClosesConsentToctou(unittest.TestCase):
             with mock.patch.object(scanner, "OPENANT_PINNED_COMMIT", head):
                 with self.assertLogs("raptor", level="WARNING"):
                     prov = scanner.enforce_core_consent(
-                        core, consented=True, target_path=td_s)
+                        core, consented=True, target_path=f"{td_s}/target")
                 cfg = OpenAntConfig(core_path=core, gate_provenance=prov,
                                     expect_clean_pinned=False)
                 res, spawned = self._scan(cfg, td)

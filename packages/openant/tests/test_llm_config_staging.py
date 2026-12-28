@@ -55,7 +55,7 @@ class TestModelSelectionReachesEveryPhase(unittest.TestCase):
             core = _make_fake_core(Path(td))
             for model in ("sonnet", "opus"):
                 config = OpenAntConfig(core_path=core, model=model)
-                cmd = _build_command(Path(td), Path(td) / "out", config)
+                cmd = _build_command(Path(td) / "repo", Path(td) / "out", config)
                 self.assertNotIn("--model", cmd)
                 idx = cmd.index("--llm-config")
                 self.assertEqual(cmd[idx + 1], f"raptor-{model}")
@@ -317,7 +317,7 @@ class TestSubprocessEnvPointsAtStagedConfig(unittest.TestCase):
             with patch.dict(os.environ,
                             {"XDG_CONFIG_HOME": str(base / "xdg")}), \
                  patch("core.sandbox.context.run", fake_sandbox_run):
-                result = scanner._run_subprocess(base, out_dir, config)
+                result = scanner._run_subprocess(base / "repo", out_dir, config)
             self.assertTrue(result["skipped"])
             self.assertEqual(captured["env"]["XDG_CONFIG_HOME"],
                              str(out_dir / _XDG_STAGE_DIRNAME))
