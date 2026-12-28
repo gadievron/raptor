@@ -89,7 +89,8 @@ Read-restricted sandboxes also protect the active models configuration path
 its contents even through a broader directory grant. Linux mount namespaces
 mask an existing visible file with an empty private file. The path is resolved
 in the parent before the child's home or environment changes; the host file
-is untouched.
+is untouched. A launch whose target, output or readable paths lead to the
+file is refused instead.
 
 On Linux, while that file exists (or a signing key is live), RAPTOR refuses to
 launch any child whose reads are not restricted. That includes `run_trusted()`,
