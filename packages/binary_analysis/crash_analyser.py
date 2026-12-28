@@ -177,12 +177,15 @@ class CrashAnalyser:
             logger.warning("LLDB not available for macOS binary, this may not work well")
 
         # Default to gdb for Linux/Windows or if LLDB fails
-        info = probe("gdb", timeout=2)
+        # A missing gdb is known at once; only a busy machine needs the time.
+        info = probe("gdb", timeout=30)
         if info is not None and info.returncode == 0:
             logger.info("Using GDB debugger")
             return "gdb"
 
         msg = "No suitable debugger found (gdb or lldb)"
+        if info is not None:
+            msg = f"gdb is installed ({info.path}) but its version check did not succeed"
         raise RuntimeError(msg)
 
     def _check_tool_availability(self) -> dict[str, bool]:
