@@ -2060,6 +2060,17 @@ class OpenAICompatibleProvider(LLMProvider):
                 tokens_used, cost, input_tokens, output_tokens, duration,
                 cache_read_tokens=cache_read_tokens,
             )
+            if self.config.provider == "openai" and finish_reason == "length":
+                error = _llm_truncation_error(
+                    "Response truncated (output token limit reached, finish_reason=length)"
+                )
+                _attach_billed_usage(
+                    error, cost_usd=cost, tokens_in=input_tokens,
+                    tokens_out=output_tokens + thinking_tokens, tokens_total=tokens_used,
+                    usage_reported=_sdk_usage_reported(
+                        response.usage, "prompt_tokens", "completion_tokens"),
+                )
+                raise error
             logger.debug("[OpenAI] model=%s, tokens=%s, cost=$%.4f, duration=%.2fs%s",
                          self.config.model_name, tokens_used, cost, duration,
                          f", thinking={thinking_tokens}" if thinking_tokens else "")

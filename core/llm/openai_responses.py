@@ -33,6 +33,12 @@ class ResponsesOutputError(RuntimeError):
     """A received response cannot supply a completed supported text result."""
 
 
+class _ResponsesTruncationError(ResponsesOutputError):
+    """Known output-limit termination, retaining the existing error family."""
+
+    llm_truncation = True
+
+
 class ResponsesRefusalError(ResponsesOutputError):
     """A received model refusal must not select another helper route."""
 
@@ -68,6 +74,12 @@ def _response_usage(response: Response) -> _Usage:
 
 
 def _response_text(response: Response) -> str:
+    if (response.status == "incomplete" and response.error is None
+            and response.incomplete_details is not None
+            and response.incomplete_details.reason == "max_output_tokens"):
+        raise _ResponsesTruncationError(
+            "Response truncated (output token limit reached, Responses max_output_tokens)"
+        )
     if (response.status == "incomplete" and response.error is None
             and response.incomplete_details is not None
             and response.incomplete_details.reason == "content_filter"):
