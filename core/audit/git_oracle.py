@@ -210,7 +210,7 @@ def _run_git(
         return None
 
     try:
-        from core.git.worktree_metadata import borrows_objects, git_metadata_paths
+        from core.git.worktree_metadata import git_read_paths
         from core.sandbox.context import run as sandbox_run
     except ImportError:
         # git parses hostile repo state — never run it unsandboxed.
@@ -219,12 +219,6 @@ def _run_git(
             "on an untrusted repo without isolation",
         )
         return None
-
-    if borrows_objects(repo):
-        logger.warning(
-            "git_oracle: this clone borrows objects from another repository, which "
-            "the restricted git cannot read; security-fix history may be missing. Run "
-            "`git repack -a -d` and remove .git/objects/info/alternates to include it")
 
     # Shared strict read-only posture; argv[0] swapped for the resolved
     # absolute git path (the helper emits a bare "git").
@@ -242,7 +236,7 @@ def _run_git(
                 restrict_reads=True,
                 fake_home=True,
                 stdin=subprocess.DEVNULL,
-                readable_paths=git_metadata_paths(repo),
+                readable_paths=git_read_paths(repo),
                 # env comes from get_safe_git_env() — already the
                 # sanitised allowlist env, so assert that to the
                 # sandbox instead of drawing the custom-env warning.

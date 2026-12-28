@@ -11,7 +11,7 @@ import pytest
 
 from core.sandbox import SandboxSetupError
 from core.testing.config_pair import reports_with_and_without_config
-from core.git.worktree_metadata import git_metadata_paths
+from core.git.worktree_metadata import _linked_git_folder, git_metadata_paths, git_read_paths
 from packages.sca import _read_scope
 from packages.sca.agent import run_sca_subprocess
 
@@ -175,9 +175,47 @@ def test_submodule_git_folder_is_granted(worktree, tmp_path):
     assert git_metadata_paths(outer / "sub") == [str(outer / ".git/modules/sub")]
 
 
-def test_lost_docker_login_and_borrowed_objects_are_reported(tmp_path, caplog):
+def test_git_folder_that_is_home_is_never_granted(tmp_path, monkeypatch):
+    """A bare repository in HOME can own a worktree; HOME still stays hidden."""
+    home = tmp_path / "bare-home"
+    home.mkdir()
+    _git(home, "init", "--bare", ".")
+    monkeypatch.setenv("HOME", str(home))
+    linked = tmp_path / "linked"
+    entry = home / "worktrees/linked"
+    entry.mkdir(parents=True)
+    linked.mkdir()
+    (linked / ".git").write_text(f"gitdir: {entry}\n")
+    (entry / "gitdir").write_text(f"{linked}/.git\n")
+    assert git_metadata_paths(linked) == []
+
+
+def test_git_folder_inside_the_target_is_not_granted_again(tmp_path):
+    _git(tmp_path, "init", "--separate-git-dir", str(tmp_path / "app/meta"), "app")
+    (tmp_path / "app/meta/config").write_text("[core]\n\tworktree = ..\n")
+    assert _linked_git_folder(tmp_path / "app") == tmp_path / "app/meta"
+    assert git_metadata_paths(tmp_path / "app") == []
+
+
+def test_linked_git_folder_and_key_daemon_are_reported(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    keys = Path.home() / ".gnupg/public-keys.d/pubring.db"
+    keys.parent.mkdir(parents=True)
+    keys.write_text("")
+    (tmp_path / "app").mkdir()
+    _git(tmp_path, "init", "real")
+    (tmp_path / "app/.git").symlink_to(tmp_path / "real/.git")
+    with caplog.at_level(logging.WARNING):
+        assert git_read_paths(tmp_path / "app") == git_read_paths(tmp_path / "app") == []
+        _read_scope.warn_unavailable(tmp_path / "app")
+    assert caplog.text.count("app/.git is a link") == 1
+    assert "use-keyboxd" in caplog.text
+
+
+def test_lost_docker_login_and_borrowed_objects_are_reported(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     config = Path.home() / ".docker/config.json"
-    config.parent.mkdir()
+    config.parent.mkdir(parents=True)
     config.write_text(json.dumps({"auths": {"registry.example.invalid": {"auth": "YTpzZWNyZXQ="}}}))
     (tmp_path / "Dockerfile").write_text("FROM registry.example.invalid/base:1\n")
     alternates = tmp_path / ".git/objects/info/alternates"
@@ -185,6 +223,7 @@ def test_lost_docker_login_and_borrowed_objects_are_reported(tmp_path, caplog):
     alternates.write_text("/elsewhere/objects\n")
     with caplog.at_level(logging.WARNING):
         _read_scope.warn_unavailable(tmp_path)
+        assert git_read_paths(tmp_path) == []
     assert "images on registry.example.invalid are read anonymously" in caplog.text
-    assert "borrows objects" in caplog.text
+    assert "borrows git objects" in caplog.text
     assert "secret" not in caplog.text and "YTpz" not in caplog.text

@@ -13,7 +13,6 @@ import os
 import site
 from pathlib import Path
 
-from core.git.worktree_metadata import borrows_objects
 from core.sandbox import SandboxSetupError
 from core.sandbox.python_paths import _home_roots, python_runtime_tool_paths
 from core.security.log_sanitisation import escape_nonprintable
@@ -65,11 +64,11 @@ def home_paths() -> list[str]:
 
 def warn_unavailable(target: Path) -> None:
     """Say what the restricted agent cannot use, instead of dropping it silently."""
-    if borrows_objects(target):
+    if (target / ".git").exists() and (
+            Path.home() / ".gnupg/public-keys.d/pubring.db").is_file():
         logger.warning(
-            "sca: this clone borrows objects from another repository, which the SCA "
-            "agent cannot read; commit history and signature checks may be skipped. "
-            "Run `git repack -a -d` and remove .git/objects/info/alternates to include them")
+            "sca: GnuPG keeps its public keys in its key daemon (use-keyboxd), which "
+            "the SCA agent cannot reach; signed commits may count as unverified")
     config = Path(os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker") / "config.json"
     if not config.is_file():
         return

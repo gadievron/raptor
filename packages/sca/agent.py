@@ -168,7 +168,7 @@ def run_sca_subprocess(
     cache_dir = _sca_cache_root()
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    from core.git.worktree_metadata import git_metadata_paths
+    from core.git.worktree_metadata import git_read_paths
     from packages.sca import _read_scope
     _read_scope.warn_unavailable(target)
     # An override agent is one file outside the granted code folders.
@@ -182,7 +182,7 @@ def run_sca_subprocess(
             restrict_reads=True,
             tool_paths=_read_scope.runtime_paths(),
             readable_paths=[*override, *_read_scope.home_paths(),
-                            *git_metadata_paths(target)],
+                            *git_read_paths(target)],
             # The agent reads no input; an inherited socket is refused too.
             stdin=subprocess.DEVNULL,
             use_egress_proxy=True,
