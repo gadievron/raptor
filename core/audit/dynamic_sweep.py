@@ -393,7 +393,13 @@ def _run_c_harness(
         try:
             try:
                 run_result = run_untrusted(
-                    [str(binary_path)],
+                    # In argv too: beside a live key the child keeps only
+                    # allowlisted environment names, and without these a
+                    # real sanitizer hit is not classified as one.
+                    ["/usr/bin/env",
+                     *(f"{name}={safe_env[name]}"
+                       for name in ("ASAN_OPTIONS", "UBSAN_OPTIONS")),
+                     str(binary_path)],
                     target=str(target_path),
                     output=tmpdir,
                     cwd=tmpdir,
@@ -896,7 +902,10 @@ def _get_safe_env() -> dict[str, str]:
             if key in _FALLBACK_ENV_ALLOWLIST
             or key in _FALLBACK_LOCALE_ENV
         }
-    env["ASAN_OPTIONS"] = "detect_leaks=1:abort_on_error=1:handle_segv=0"
+    # detect_leaks=0: LeakSanitizer attaches with ptrace, which the sandbox
+    # blocks. It then fails at exit, and abort_on_error turns that failure
+    # into a signal, so a harness that did nothing wrong counted as a crash.
+    env["ASAN_OPTIONS"] = "detect_leaks=0:abort_on_error=1:handle_segv=0"
     # abort_on_error=1 is load-bearing for the signal-grade sanitizer
     # classification: halt_on_error alone makes UBSan STOP (exit 1,
     # unsignaled) — abort_on_error makes a genuine report die trying

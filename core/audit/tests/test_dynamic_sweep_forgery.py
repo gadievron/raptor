@@ -478,6 +478,33 @@ class TestGenuineUbsanStillSanitizerGrade:
 
 @pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
+@pytest.mark.parametrize("body", [
+    "return 0;",
+    "char *volatile p = malloc(9); p[0] = 1; p = 0; return 0;",
+], ids=["clean", "leak-only"])
+def test_harness_without_a_defect_is_not_a_crash(tmp_path, monkeypatch, body):
+    """LeakSanitizer cannot attach in the sandbox; its failure at exit must
+    not be taken for a crash of the target."""
+    import shutil as _shutil
+
+    from core.audit import dynamic_sweep as ds
+
+    if _shutil.which("gcc") is None:
+        pytest.skip("gcc not available")
+    source = f"#include <stdlib.h>\nint main(void) {{ {body} }}\n"
+    monkeypatch.setattr(ds, "generate_c_harness", lambda _o, _c: source)
+    dyn = ds.run_dynamic_sweep(
+        _outcome("ok.c", "main", "buffer overflow"), {"source": source},
+        types.SimpleNamespace(target_path=str(tmp_path), dynamic_validation=True))
+    assert dyn is not None
+    if not dyn.compiled:
+        pytest.skip(f"sanitizer toolchain missing: {dyn.sanitizer_output}")
+    assert dyn.ran
+    assert not dyn.crashed, (dyn.exit_code, dyn.sanitizer_output)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox")
 class TestExceptionOnlyTargetLive:
     """Live end-to-end: a hostile repo module whose function raises a
     plain RuntimeError, through the REAL sandboxed harness."""
