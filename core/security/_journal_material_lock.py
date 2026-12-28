@@ -29,6 +29,25 @@ class JournalMaterialLockRefused(JournalProtectionRefused):
     """The stable cooperating material-lock namespace is unavailable."""
 
 
+_warned_folders: set[str] = set()
+
+
+def warn_refused_folder(error: BaseException) -> None:
+    """Say once why no signing key is used, where a caller goes on without one.
+
+    Only for a folder the user can repair; the refusal itself is unchanged.
+    """
+    remedy = getattr(error, "folder_remedy", None)
+    if not remedy or remedy in _warned_folders:
+        return
+    _warned_folders.add(remedy)
+    from core.logging import get_logger
+    from core.security.log_sanitisation import sanitise_for_terminal
+    get_logger(__name__).warning(
+        "RAPTOR cannot use its signing keys, so records of this run stay unsigned: %s",
+        sanitise_for_terminal(remedy, max_len=600))
+
+
 def _identity(info):
     return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
 
@@ -188,7 +207,9 @@ class JournalMaterialLock:
         except FilePermissionRefused as error:
             if path is not None:
                 shared = path != self._root + "/raptor"
-                error.args = (f"{error}: {open_folder_remedy(path, info, shared=shared)}",)
+                remedy = open_folder_remedy(path, info, shared=shared)
+                error.args = (f"{error}: {remedy}",)
+                error.folder_remedy = remedy  # For warn_refused_folder.
             raise
 
     def _lock_file(self):

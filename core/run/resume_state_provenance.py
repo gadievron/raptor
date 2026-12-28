@@ -183,7 +183,9 @@ def _load_or_create_key() -> bytes | None:
     if sys.platform != "linux":
         return _legacy_load_or_create_key()
     from core.coverage import journal_mac
-    from core.security._journal_material_lock import JournalMaterialLockRefused
+    from core.security._journal_material_lock import (
+        JournalMaterialLockRefused, warn_refused_folder,
+    )
     from core.security.file_policy import FilePermissionRefused
     scope = journal_mac._verification_context_if_present()
     if scope is not None:
@@ -201,7 +203,8 @@ def _load_or_create_key() -> bytes | None:
             if _key_path() != key_path:
                 raise mac_key.ExistingKeyRefused("purpose key path changed during writer use")
             return key
-    except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+    except (OSError, JournalMaterialLockRefused, FilePermissionRefused) as error:
+        warn_refused_folder(error)
         return None
 
 

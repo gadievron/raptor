@@ -313,6 +313,8 @@ def _real_run(home, command):
         # Packs scanned side by side can refuse each other beside any key.
         words = ["raptor.py", "scan", "--repo", str(target), "--policy-groups", "secrets",
                  "--sequential"]
+    elif command == "codeql":
+        words = ["raptor.py", "codeql", "--repo", str(target), "--languages", "python"]
     else:
         words = ["libexec/raptor-audit", "run", str(target), "--out", str(home.path / "audit"),
                  "--budget", "1", "--no-validate", "--max-time", "600"]
@@ -333,6 +335,18 @@ def test_a_real_run_with_an_open_folder_starts(home, command):
     done = _real_run(home.make(0o755), command)
     home.assert_fixed(done)
     assert "chmod 700" not in done.stderr
+
+
+@pytest.mark.parametrize("command", ["scan", "audit"])
+@pytest.mark.parametrize("mode", [0o644, 0o664])
+def test_a_real_run_names_an_open_config_file(home, command, mode):
+    """The file is the user's to change: RAPTOR says how, and leaves it."""
+    config = home.make(0o700).folder / "models.json"
+    config.chmod(mode)
+    done = _real_run(home, command)
+    assert done.returncode != 0
+    assert f"open to other users (mode {mode:04o}). Run: chmod 600 {config}" in done.stderr
+    assert config.stat().st_mode & 0o777 == mode
 
 
 def test_children_use_the_stand_in_account(home):

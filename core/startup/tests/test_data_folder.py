@@ -184,3 +184,16 @@ def test_a_real_run_with_a_shared_folder_is_still_refused(home, command, config)
     assert "Run: chmod" in done.stderr and _LINE not in done.stderr
     home.data.chmod(0o755)
     _assert_fixed(home, home.run(_START))
+
+
+@pytest.mark.parametrize("name", [".local", ".local/share"])
+@pytest.mark.parametrize("command", ["scan", "codeql", "audit"])
+def test_a_parent_that_others_can_write_is_named_and_left_alone(home, command, name):
+    """Not RAPTOR's own folder: the user has to change it."""
+    home.data.chmod(0o700)
+    parent = home.path / name
+    parent.chmod(0o775)
+    done = _real_run(home, command)
+    assert (f"{parent} is open to other users (mode 0775). "
+            f"Run: chmod go-w {parent}") in done.stderr
+    assert _mode(parent) == 0o775

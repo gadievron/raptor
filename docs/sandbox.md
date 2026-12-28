@@ -122,6 +122,14 @@ RAPTOR leaves the folder alone, and the refusal names the command to run, when:
 - RAPTOR itself was started with `no_new_privs`, as in some containers and in
   the sandboxes of other tools. `--protect-install` is not affected.
 
+RAPTOR never changes these itself, but names them with the command to run:
+
+- a `models.json` that others can open (mode 644 or 664) refuses the launch:
+  `chmod 600 ~/.config/raptor/models.json`;
+- a `~/.local` or `~/.local/share` that others can write to (mode 775) stops an
+  audit: `chmod go-w ~/.local`. A scan or a CodeQL run prints the same command as
+  a warning and goes on, but its records are not signed.
+
 RAPTOR does this only at startup, never after a refusal. A session that was
 refused stays refused until you start RAPTOR again.
 

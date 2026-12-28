@@ -1467,12 +1467,15 @@ def _load_or_create_key(*, expected_data_home: Path | None = None) -> bytes | No
     if expected_data_home is None:
         if _existing_sys.platform != "linux":
             return _legacy_load_or_create_key()
-        from core.security._journal_material_lock import JournalMaterialLockRefused
+        from core.security._journal_material_lock import (
+            JournalMaterialLockRefused, warn_refused_folder,
+        )
         from core.security.file_policy import FilePermissionRefused
         try:
             with _journal_material_use(_material_data_home(None), writer=True):
                 return _legacy_load_or_create_key()
-        except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+        except (OSError, JournalMaterialLockRefused, FilePermissionRefused) as error:
+            warn_refused_folder(error)
             return None
     from core.security._journal_refusal import original_journal_protection_check
     with original_journal_protection_check():

@@ -1385,6 +1385,22 @@ def _live_launch_refusal():
     return ParentDataExclusionRefused(f"{text}: {remedy}" if remedy else text)
 
 
+def _note_open_file(path, info):
+    """Keep the operator's action for a protected file that others can open.
+
+    Only the text: the caller refuses it with or without this.
+    """
+    global _NORMAL_DENIAL_REMEDY
+    import shlex
+    if (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+            and stat.S_IMODE(info.st_mode) & 0o077):
+        name = os.path.abspath(os.fspath(path))
+        _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+            f"{name} holds a protected credential but is open to other users "
+            f"(mode {stat.S_IMODE(info.st_mode):04o}). "
+            f"Run: chmod 600 {shlex.quote(name)}, then start RAPTOR again")
+
+
 def _normal_key_metadata(info):
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
             or stat.S_IMODE(info.st_mode) & 0o077 or info.st_nlink != 1):
@@ -1650,7 +1666,9 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
         primary = None
         faults = []
         try:
-            identity = _normal_key_metadata(os.fstat(source_fd))
+            info = os.fstat(source_fd)
+            _note_open_file(path, info)
+            identity = _normal_key_metadata(info)
             if identity in _NORMAL_DENIAL_RECORDS:
                 _NORMAL_DENIAL_RECORDS[identity].require_current()
                 return
