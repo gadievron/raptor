@@ -107,7 +107,8 @@ def source_claim_presentation(value):
 def build_audit_document(report, out_dir: Path, *, target_path=None, model="", duration_minutes=0.0,
                          cost_usd=0.0, capabilities=None, suppressions_count=0):
     from .report import (_completeness_lines, _evidence_distribution, _group_findings_by_tree,
-                         _tier_title, _TREE_CLASS_GROUP_LABELS, format_residue_lines)
+                         _tier_title, _TREE_CLASS_GROUP_LABELS, format_joern_channel_lines,
+                         format_residue_lines)
     report = json_value(report)
     findings = report.get("findings", [])
     stats = report.get("stats", {})
@@ -155,6 +156,9 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
             title="Advisory flow observations (not function verdicts, current-source proof or member publication ACKs)"))
     if has_completeness_diagnostics:
         blocks.append(Block("section", title="Run completeness", children=[Block("paragraph", text=line) for line in _completeness_lines(report)]))
+    joern = [line.removeprefix("### ") for line in format_joern_channel_lines(report) if line]
+    if joern:
+        blocks.append(Block("section", title="Joern channel", children=[Block("paragraph", text=line) for line in joern]))
     not_attempted = report.get("not_attempted")
     if not_attempted:
         blocks.append(Block("paragraph", text=f"Not attempted ({not_attempted.get('reason', 'budget')}): {int(not_attempted.get('count', 0) or 0):,} functions (see not-attempted.json; gap-eligible next run)"))

@@ -159,7 +159,11 @@ class TestPreSweepWhenJoernCannotStart:
         return out_dir, builds, server_step, drain, SandboxSetupError
 
     def test_only_the_channel_is_lost(self, tmp_path, monkeypatch, caplog):
-        from core.audit.report import format_summary, generate_report
+        from core.audit.report import (
+            format_summary,
+            generate_report,
+            write_markdown_report,
+        )
 
         out_dir, builds, server_step, drain, _ = self._run(
             tmp_path, monkeypatch, "X")
@@ -176,6 +180,18 @@ class TestPreSweepWhenJoernCannotStart:
         text = format_summary(generate_report(out_dir))
         assert "Joern pre-sweep errored" in text
         assert "so no taint flow was looked for" in text
+        written = write_markdown_report(generate_report(out_dir), out_dir).read_text(
+            encoding="utf-8")
+        assert "Joern pre-sweep errored" in written
+        assert "so no taint flow was looked for" in written
+        assert "Joern channel lost" in written
+
+    def test_a_healthy_channel_adds_nothing_to_the_written_report(self, tmp_path):
+        from core.audit.report import generate_report, write_markdown_report
+
+        written = write_markdown_report(generate_report(tmp_path), tmp_path).read_text(
+            encoding="utf-8")
+        assert "Joern channel" not in written
 
     @pytest.mark.parametrize("category", ["X", "M"])
     def test_refused_local_query_follows_the_same_split(

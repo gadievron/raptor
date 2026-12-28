@@ -2121,140 +2121,13 @@ def _summary_finding_line(f: dict[str, Any]) -> str:
     )
 
 
-def _format_summary(report: dict[str, Any]) -> str:
-    """Format a human-readable summary."""
-    stats = report.get("stats", {})
-    mech = stats.get("mechanical", 0)
-    mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
-    lines = ["## Audit Summary", ""]
-    from .report_document import source_claim_presentation
-    _claim_blocks, claim_notes = source_claim_presentation(report.get("source_claim_decisions"))
-    lines.extend(claim_notes)
-    state_lines = _completeness_lines(report)
-    if state_lines:
-        lines.extend(state_lines)
-        lines.append("")
-    lines += [
-        f"Functions LLM-reviewed: {stats.get('reviewed', 0)}{mech_s}",
-        f"  Clean: {stats.get('clean', 0)}",
-        f"  Dormant: {stats.get('dormant', 0)}",
-        f"  Dark: {stats.get('dark', 0)}",
-        f"  Suspicious: {stats.get('suspicious', 0)}",
-        f"  Finding: {stats.get('finding', 0)}",
-        f"  Error: {stats.get('error', 0)}",
-        "",
-        f"Tool-confirmed findings: {report.get('findings_count', 0)}",
-        f"Gaps remaining: {report.get('gaps_remaining', 0)}",
-    ]
+def format_joern_channel_lines(report: dict[str, Any]) -> list[str]:
+    """Name a lost, incomplete or rescued Joern channel; empty when healthy.
 
-    # Unverified residue — right under the headline counts, before
-    # any per-class detail section: a zero-findings run with residue
-    # must never read as all-clear. Single render seam shared with
-    # the end-of-run console (format_residue_lines).
-    residue_lines = format_residue_lines(report)
-    if residue_lines:
-        lines.append("")
-        lines.extend(residue_lines)
-
-    errored = report.get("errored_functions", [])
-    if errored:
-        lines.append("")
-        lines.append(
-            f"### Errored reviews ({len(errored)}) — failed, not clean"
-        )
-        lines.append(
-            "These reviews never completed — the absence of a finding "
-            "here is not a clean verdict; they stay gap-eligible."
-        )
-        for rec in errored[:_MAX_ERRORED_LISTED]:
-            # file / function come from the scanned repo's checklist
-            # and error_class from the journal — target-derived, so
-            # each renders through the one-line sanitise seam.
-            lines.append(
-                f"  - {_line(rec.get('file', '?'))}:"
-                f"{_line(rec.get('function', '?'), max_chars=80)} "
-                f"({_line(rec.get('error_class') or 'unclassified', max_chars=40)})"
-            )
-        if len(errored) > _MAX_ERRORED_LISTED:
-            lines.append(
-                f"  ... and {len(errored) - _MAX_ERRORED_LISTED} more "
-                "(full list: errored_functions in audit-report.json)"
-            )
-
-    dark_findings = report.get("dark_findings", [])
-    if dark_findings:
-        lines.append("")
-        lines.append(
-            f"### Dark findings ({len(dark_findings)}) — "
-            f"need concrete verification"
-        )
-        lines.append(
-            "Tool-blind classes (auth bypass, logic, IDOR, ...) no "
-            "mechanical channel can decide. Exported with "
-            "needs_validation: true — run /validate on them."
-        )
-        for f in dark_findings[:10]:
-            lines.append(
-                f"- {_line(f.get('title', 'Untitled'))} "
-                f"({_line(f.get('file', '?'))}:"
-                f"{_line(f.get('line', '?'), max_chars=20)})"
-            )
-        if len(dark_findings) > 10:
-            lines.append(f"  ... and {len(dark_findings) - 10} more")
-    not_attempted = report.get("not_attempted")
-    if not_attempted:
-        lines.append(
-            f"Not attempted ({not_attempted.get('reason', 'budget')}): "
-            f"{not_attempted.get('count', 0)} functions — see "
-            "not-attempted.json; they stay gap-eligible next run"
-        )
-    vendored = report.get("vendored_triage")
-    if vendored:
-        lines.append(
-            f"Vendored/generated triage: {vendored.get('skipped', 0)} "
-            f"functions skipped, {vendored.get('glanced', 0)} routed to "
-            "glance — per-function records in suppressions.jsonl"
-        )
-    glance_capped = report.get("glance_escalation_capped")
-    if glance_capped:
-        lines.append(
-            f"Glance-escalation cap: {glance_capped} glance-suspicious "
-            "function(s) kept their glance verdict without a full "
-            "review (escalation budget exhausted) — per-function "
-            "records in suppressions.jsonl"
-        )
-    toolchain_screened = report.get("toolchain_glance_screened")
-    if toolchain_screened:
-        lines.append(
-            f"Toolchain screen: {toolchain_screened} binary toolchain "
-            "function(s) kept their glance verdict without a full "
-            "review (by-design name-evidence screen, not budget) — "
-            "per-function records in suppressions.jsonl"
-        )
-
-    findings = report.get("findings", [])
-    if findings:
-        lines.append("")
-        lines.append("### Findings")
-        # Production tree first; non-production trees grouped after,
-        # labeled with counts (see _group_findings_by_tree).
-        production, grouped = _group_findings_by_tree(findings)
-        lines.extend(_summary_finding_line(f) for f in production)
-        for tree_class, group in grouped:
-            lines.append(
-                f"{_TREE_CLASS_GROUP_LABELS[tree_class]} ({len(group)}):"
-            )
-            lines.extend(
-                "  " + _summary_finding_line(f) for f in group
-            )
-
-    survival = report.get("survival")
-    if survival:
-        from .survival import format_survival
-        lines.append("")
-        lines.append("### Finding survival (/validate feedback)")
-        lines.extend(format_survival(survival)[1:])
-
+    Shared by the summary and audit-report.md: zero Joern evidence must
+    read as "not looked at" in both.
+    """
+    lines: list[str] = []
     presweep = report.get("joern_presweep")
     if presweep:
         lines.append("")
@@ -2432,6 +2305,144 @@ def _format_summary(report: dict[str, Any]) -> str:
                     f"a restarted server (import timeout "
                     f"{imp_wall}s)."
                 )
+    return lines
+
+
+def _format_summary(report: dict[str, Any]) -> str:
+    """Format a human-readable summary."""
+    stats = report.get("stats", {})
+    mech = stats.get("mechanical", 0)
+    mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
+    lines = ["## Audit Summary", ""]
+    from .report_document import source_claim_presentation
+    _claim_blocks, claim_notes = source_claim_presentation(report.get("source_claim_decisions"))
+    lines.extend(claim_notes)
+    state_lines = _completeness_lines(report)
+    if state_lines:
+        lines.extend(state_lines)
+        lines.append("")
+    lines += [
+        f"Functions LLM-reviewed: {stats.get('reviewed', 0)}{mech_s}",
+        f"  Clean: {stats.get('clean', 0)}",
+        f"  Dormant: {stats.get('dormant', 0)}",
+        f"  Dark: {stats.get('dark', 0)}",
+        f"  Suspicious: {stats.get('suspicious', 0)}",
+        f"  Finding: {stats.get('finding', 0)}",
+        f"  Error: {stats.get('error', 0)}",
+        "",
+        f"Tool-confirmed findings: {report.get('findings_count', 0)}",
+        f"Gaps remaining: {report.get('gaps_remaining', 0)}",
+    ]
+
+    # Unverified residue — right under the headline counts, before
+    # any per-class detail section: a zero-findings run with residue
+    # must never read as all-clear. Single render seam shared with
+    # the end-of-run console (format_residue_lines).
+    residue_lines = format_residue_lines(report)
+    if residue_lines:
+        lines.append("")
+        lines.extend(residue_lines)
+
+    errored = report.get("errored_functions", [])
+    if errored:
+        lines.append("")
+        lines.append(
+            f"### Errored reviews ({len(errored)}) — failed, not clean"
+        )
+        lines.append(
+            "These reviews never completed — the absence of a finding "
+            "here is not a clean verdict; they stay gap-eligible."
+        )
+        for rec in errored[:_MAX_ERRORED_LISTED]:
+            # file / function come from the scanned repo's checklist
+            # and error_class from the journal — target-derived, so
+            # each renders through the one-line sanitise seam.
+            lines.append(
+                f"  - {_line(rec.get('file', '?'))}:"
+                f"{_line(rec.get('function', '?'), max_chars=80)} "
+                f"({_line(rec.get('error_class') or 'unclassified', max_chars=40)})"
+            )
+        if len(errored) > _MAX_ERRORED_LISTED:
+            lines.append(
+                f"  ... and {len(errored) - _MAX_ERRORED_LISTED} more "
+                "(full list: errored_functions in audit-report.json)"
+            )
+
+    dark_findings = report.get("dark_findings", [])
+    if dark_findings:
+        lines.append("")
+        lines.append(
+            f"### Dark findings ({len(dark_findings)}) — "
+            f"need concrete verification"
+        )
+        lines.append(
+            "Tool-blind classes (auth bypass, logic, IDOR, ...) no "
+            "mechanical channel can decide. Exported with "
+            "needs_validation: true — run /validate on them."
+        )
+        for f in dark_findings[:10]:
+            lines.append(
+                f"- {_line(f.get('title', 'Untitled'))} "
+                f"({_line(f.get('file', '?'))}:"
+                f"{_line(f.get('line', '?'), max_chars=20)})"
+            )
+        if len(dark_findings) > 10:
+            lines.append(f"  ... and {len(dark_findings) - 10} more")
+    not_attempted = report.get("not_attempted")
+    if not_attempted:
+        lines.append(
+            f"Not attempted ({not_attempted.get('reason', 'budget')}): "
+            f"{not_attempted.get('count', 0)} functions — see "
+            "not-attempted.json; they stay gap-eligible next run"
+        )
+    vendored = report.get("vendored_triage")
+    if vendored:
+        lines.append(
+            f"Vendored/generated triage: {vendored.get('skipped', 0)} "
+            f"functions skipped, {vendored.get('glanced', 0)} routed to "
+            "glance — per-function records in suppressions.jsonl"
+        )
+    glance_capped = report.get("glance_escalation_capped")
+    if glance_capped:
+        lines.append(
+            f"Glance-escalation cap: {glance_capped} glance-suspicious "
+            "function(s) kept their glance verdict without a full "
+            "review (escalation budget exhausted) — per-function "
+            "records in suppressions.jsonl"
+        )
+    toolchain_screened = report.get("toolchain_glance_screened")
+    if toolchain_screened:
+        lines.append(
+            f"Toolchain screen: {toolchain_screened} binary toolchain "
+            "function(s) kept their glance verdict without a full "
+            "review (by-design name-evidence screen, not budget) — "
+            "per-function records in suppressions.jsonl"
+        )
+
+    findings = report.get("findings", [])
+    if findings:
+        lines.append("")
+        lines.append("### Findings")
+        # Production tree first; non-production trees grouped after,
+        # labeled with counts (see _group_findings_by_tree).
+        production, grouped = _group_findings_by_tree(findings)
+        lines.extend(_summary_finding_line(f) for f in production)
+        for tree_class, group in grouped:
+            lines.append(
+                f"{_TREE_CLASS_GROUP_LABELS[tree_class]} ({len(group)}):"
+            )
+            lines.extend(
+                "  " + _summary_finding_line(f) for f in group
+            )
+
+    survival = report.get("survival")
+    if survival:
+        from .survival import format_survival
+        lines.append("")
+        lines.append("### Finding survival (/validate feedback)")
+        lines.extend(format_survival(survival)[1:])
+
+    lines.extend(format_joern_channel_lines(report))
 
     channel_health = report.get("channel_health")
     if channel_health:
