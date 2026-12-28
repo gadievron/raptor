@@ -1569,6 +1569,7 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     substitute a different provider for the one the caller pinned.
 
     Provider inference: explicit ``provider/model`` syntax beats inference;
+    then the provider that ``models.json`` lists for exactly this name;
     otherwise infer from the model-name prefix (``claude*`` -> anthropic,
     ``gpt*`` -> openai, anything containing ``gemini`` -> gemini; default
     anthropic).  When the inferred provider has no credentials configured,
@@ -1627,7 +1628,20 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
         resolved = _resolve_shorthand(model_name, configured)
         if resolved is not None:
             model_name = resolved
-        provider = _provider_of(model_name) or "anthropic"
+        inferred = _provider_of(model_name)
+        # A name that models.json lists belongs to the provider listed there.
+        listed = {e["provider"] for e in _get_configured_models()
+                  if isinstance(e, dict) and e.get("model") == model_name
+                  and isinstance(e.get("provider"), str) and e["provider"]}
+        if inferred in listed or not listed:
+            provider = inferred or "anthropic"
+        elif len(listed) == 1:
+            provider, = listed
+        else:
+            raise ValueError(
+                f"model '{model_name}' is configured for several providers "
+                f"({', '.join(sorted(listed))}); name one, as in "
+                f"{sorted(listed)[0]}/{model_name}")
 
     # Credential discovery, in this order:
     #   1. env-var-based provider builder (covers the common case)

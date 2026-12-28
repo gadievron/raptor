@@ -273,3 +273,32 @@ def test_pinned_llm_config_tolerates_non_dict_config_entries(monkeypatch):
     assert cfg.primary_model is not None
     assert cfg.primary_model.provider == "anthropic"
     assert cfg.primary_model.api_key == "test-fake-key"
+
+
+def _configured(monkeypatch, *rows):
+    import core.llm.config as owner
+    monkeypatch.setattr(owner, "_get_configured_models", lambda: [
+        {"provider": provider, "model": model, "api_base": base, "api_key": "inert"}
+        for provider, model, base in rows])
+
+
+def test_an_unprefixed_name_uses_its_models_json_entry(monkeypatch):
+    _configured(monkeypatch, ("openai", "gpt-4.1-mini", "http://127.0.0.1:1/v1"),
+                ("ollama", "stand-in:7b", "http://127.0.0.1:2/v1"))
+    model = _pinned_llm_config("stand-in:7b").primary_model
+    assert (model.provider, model.model_name, model.api_base) == (
+        "ollama", "stand-in:7b", "http://127.0.0.1:2/v1")
+
+
+def test_the_listed_provider_beats_the_one_guessed_from_the_name(monkeypatch):
+    _configured(monkeypatch, ("openai", "gemini-local", "http://127.0.0.1:1/v1"))
+    assert _pinned_llm_config("gemini-local").primary_model.provider == "openai"
+    _configured(monkeypatch, ("openai", "gemini-local", None), ("gemini", "gemini-local", None))
+    assert _pinned_llm_config("gemini-local").primary_model.provider == "gemini"
+
+
+def test_a_name_listed_for_several_providers_must_name_one(monkeypatch):
+    _configured(monkeypatch, ("openai", "stand-in:7b", None), ("ollama", "stand-in:7b", None))
+    with pytest.raises(ValueError, match="ollama/stand-in:7b"):
+        _pinned_llm_config("stand-in:7b")
+    assert _pinned_llm_config("openai/stand-in:7b").primary_model.provider == "openai"
