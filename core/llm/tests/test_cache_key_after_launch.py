@@ -182,3 +182,55 @@ def test_hits_and_tamper_detection_work_after_a_launch(tmp_path):
                tampered=client.cache_tamper_events, kept=path.exists())
     ''', tmp_path)
     assert (seen["good"], seen["bad"], seen["tampered"], seen["kept"]) == ("good", None, 1, False)
+
+
+@KEYS
+def test_a_key_prepared_for_the_run_works_after_a_launch(tmp_path, key):
+    seen = _fresh('''
+        ready = cache.prepare_for_run()
+        first = launch("/bin/true").returncode
+        report(ready=ready, first=first, signed=attempt(sign), later=launch("/bin/true").returncode)
+    ''', tmp_path, key=key)
+    assert seen == {"ready": True, "first": 0, "signed": True, "later": 0,
+                    "failed": False, "size": 32}
+
+
+def test_a_late_preparation_is_refused_and_harms_nothing(tmp_path):
+    seen = _fresh('''
+        first = launch("/bin/true").returncode
+        report(ready=cache.prepare_for_run(), first=first, later=launch("/bin/true").returncode)
+    ''', tmp_path)
+    assert seen == {"ready": False, "first": 0, "later": 0, "failed": False, "size": None}
+
+
+def test_no_key_is_loaded_when_the_cache_is_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAPTOR_LLM_CACHE", "off")
+    seen = _fresh("report(ready=cache.prepare_for_run())", tmp_path)
+    assert seen == {"ready": False, "failed": False, "size": None}
+
+
+@pytest.mark.parametrize("state, usable", [
+    ("folder.chmod(0o700)", True),
+    ("KEY.unlink()", True),
+    ("KEY.unlink(); folder.rmdir()", True),
+    ("folder.chmod(0o750)", False),
+    ("folder.chmod(0o755)", False),
+    ("folder.chmod(0o775)", False),
+    ("KEY.unlink(); folder.chmod(0o755)", False),
+    ("KEY.unlink(); folder.chmod(0o775)", False),
+    ("os.link(KEY, ROOT / 'second')", False),
+    ("KEY.rename(ROOT / 'moved'); KEY.symlink_to(ROOT / 'moved')", False),
+    ("folder.rename(ROOT / 'moved'); folder.symlink_to(ROOT / 'moved')", False),
+    ("KEY.chmod(0o640)", False),
+    ("KEY.write_bytes(b'short')", False),
+])
+def test_no_state_of_the_key_stops_a_later_launch(tmp_path, state, usable):
+    seen = _fresh(f"""
+        folder = KEY.parent
+        {state}
+        ready = cache.prepare_for_run()
+        first = attempt(lambda: launch("/bin/true").returncode)
+        attempt(sign)
+        report(ready=ready, first=first, later=attempt(lambda: launch("/bin/true").returncode))
+    """, tmp_path, key=b"K" * 32)
+    assert (seen["ready"], seen["first"], seen["later"]) == (usable, 0, 0), seen

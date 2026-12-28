@@ -81,7 +81,7 @@ from core.logging import get_logger
 from core.run.finding_status import read_verdict
 from core.security import mac_key
 from core.security._journal_refusal import JournalProtectionRefused
-from core.security._late_key import refuse_if_busy
+from core.security._late_key import is_switched_off, prepare_optional_key, refuse_if_busy
 from core.source.streams import owned_fd, preserving_stream_error
 from core.status import normalize_status
 
@@ -154,6 +154,8 @@ def _load_or_create_key() -> bytes | None:
     Other platforms retain the original reader/creator route.
     """
     mac_key._require_explicit_original_descriptor_scope(None)
+    if is_switched_off(_key_path()):
+        return None
     import sys
     if sys.platform != "linux":
         return _load_key_at_original_path(_key_path())
@@ -199,6 +201,13 @@ def _canonical(fields: Mapping[str, object]) -> bytes:
             out += len(part).to_bytes(4, "big")
             out += part
     return bytes(out)
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed child. With a key
+    the launch guard cannot protect, the run goes on and evidence is unsigned."""
+    return prepare_optional_key(
+        _key_path(), _load_or_create_key, _warn_once_suspect_key)
 
 
 def key_usable() -> bool:

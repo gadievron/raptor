@@ -144,7 +144,7 @@ if TYPE_CHECKING is True:
 from core.hash.text import try_sha256_ascii
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
-from core.security import mac_key
+from core.security import _late_key, mac_key
 
 logger = get_logger(__name__)
 
@@ -379,10 +379,32 @@ def _legacy_load_or_create_key() -> bytes | None:
     scope = _verification_context_if_present()
     if scope is not None:
         scope._fail(mac_key.ExistingKeyRefused("verification scope cannot load or create keys"))
+    if _late_key.is_switched_off(_key_path()):
+        return None
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
                        else _read_existing_key))
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed child. With a key
+    the launch guard cannot protect, or that cannot be loaded now, the run goes
+    on and its rows are unsigned."""
+    def load():
+        key = _load_or_create_key()
+        if key is None and _existing_sys.platform == "linux":
+            # The loader gives no reason if a folder above the key is refused.
+            from core.security.file_policy import FilePermissionRefused
+            try:
+                with _journal_material_use(_material_data_home(None), writer=True):
+                    pass
+            except FilePermissionRefused as refused:
+                _warn_once_suspect_key(
+                    _key_path(), "a folder above it is not private enough", str(refused))
+        return key
+
+    return _late_key.prepare_optional_key(_key_path(), load, _warn_once_suspect_key)
 
 
 def key_usable() -> bool:

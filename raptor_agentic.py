@@ -3457,6 +3457,16 @@ def main() -> int:
     from core.run.tmp_reaper import reap_stale_tmp
     reap_stale_tmp()
 
+    # From here on a stage may launch a sandboxed command, the first of them
+    # for a target without .git. (The detection is cached for the process.)
+    from core.run import agentic_keys
+    from packages.llm_analysis import detect_llm_availability
+    _available = detect_llm_availability()
+    agentic_keys.prepare_main(
+        analysis=_available.llm_available, models=_available.external_llm,
+        sequential=args.sequential, sca_review=args.sca,
+        exploits=not args.no_exploits, journal=not args.no_journal)
+
     # Check for .git directory (required for semgrep)
     git_dir = repo_path / ".git"
     if not git_dir.exists():
@@ -3661,7 +3671,6 @@ def main() -> int:
     workflow_start = time.time()
 
     # Detect LLM availability once — single source of truth for all phases
-    from packages.llm_analysis import detect_llm_availability
     llm_env = detect_llm_availability()
 
     # ========================================================================

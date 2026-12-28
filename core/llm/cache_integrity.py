@@ -61,7 +61,11 @@ from pathlib import Path
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
 from core.security import mac_key
-from core.security._late_key import _is_registered
+from core.security._late_key import (
+    _is_registered,
+    is_switched_off,
+    prepare_optional_key,
+)
 
 logger = get_logger(__name__)
 
@@ -125,6 +129,8 @@ def _load_or_create_key() -> bytes | None:
     Any other key keeps the own reader: its first use after a launch is refused
     without marking the process, which would stop later launches."""
     path = _key_path()
+    if is_switched_off(path):
+        return None
     shared = (_read_existing_key is _DEFAULT_READ_EXISTING_KEY
               and _is_registered(path))
     return mac_key.load_or_create_key(
@@ -141,6 +147,18 @@ def key_usable() -> bool:
         return bool(_load_or_create_key())
     except OSError:
         return False
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed child.
+
+    A key that is first needed after a launch is refused, so a command that
+    launches before its first cached call could never use the cache. The cache
+    is optional: without a usable key the run goes on and responses are fetched
+    again. Returns whether the cache can be used."""
+    from core.llm.config import _default_enable_caching
+    return _default_enable_caching() and prepare_optional_key(
+        _key_path(), _load_or_create_key, _warn_once_suspect_key)
 
 
 def key_refused() -> bool:
@@ -252,6 +270,7 @@ __all__ = [
     "key_usable",
     "mint",
     "payload_sha256",
+    "prepare_for_run",
     "stamp",
     "verify",
     "verify_entry",

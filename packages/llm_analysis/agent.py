@@ -4920,6 +4920,10 @@ def main() -> None:
 
     # When role flags are present, force prep-only then hand off to orchestrator
     prep_only = args.prep_only or _has_role_flags
+    if not prep_only:
+        from core.run import agentic_keys
+        agentic_keys.prepare_agent(
+            exploits=not args.no_exploits, journal=not args.no_journal)
     agent = AutonomousSecurityAgentV2(
         repo_path, out_dir,
         prep_only=prep_only,

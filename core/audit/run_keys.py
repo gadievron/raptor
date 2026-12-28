@@ -1,0 +1,50 @@
+"""Load the keys an audit is going to use before it runs its first tool.
+
+After a tool, a new key is accepted only from the thread that ran the last one,
+and only if every tool ended cleanly. With several review threads, or after a
+tool that was stopped at its time limit, a key used for the first time is
+refused, and from then on this process signs nothing: model calls are paid, but
+their reviews cannot be recorded. A key that was loaded before the first tool is
+kept from every tool and stays usable in every thread.
+
+Only keys that this audit will use are loaded, each under its own condition. A
+key file that is unusable turns off only the feature it belongs to, with a
+warning. A refusal by the key protection itself is passed on unchanged.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+
+def _sweeps_c_files(checklist: Any) -> bool:
+    """Whether a Coccinelle sweep can run: the tool is there, and C or C++ is."""
+    from core.inventory.languages import detect_language
+    from packages.coccinelle.runner import is_available
+
+    files = checklist.get("files") if isinstance(checklist, dict) else None
+    return is_available() and any(
+        (entry.get("language") or detect_language(str(entry.get("path") or ""))) in ("c", "cpp")
+        for entry in files or () if isinstance(entry, dict))
+
+
+def load_run_keys(out_dir: Path, checklist: Any) -> None:
+    """Call in `run` and in `resume`, on the main thread, before the first tool."""
+    if _sweeps_c_files(checklist):
+        # Sweep results are kept for a resume and signed with this key. Opening
+        # the run's checkpoint here also warns when the key is unusable, and
+        # remembers that, so that no sweep asks again.
+        from core.audit import sweep_checkpoint
+        sweep_checkpoint.prepare_for_run()
+        sweep_checkpoint.checkpoint_for_run(out_dir)
+
+    # Every audit records how reliable its models were, and signs that file with
+    # this key; no option of an audit turns that off.
+    from core.llm.scorecard import integrity
+    if not integrity.prepare_for_run():
+        logger.warning("no usable scorecard key: this audit does not record how "
+                       "reliable its models were in a form that is trusted later")

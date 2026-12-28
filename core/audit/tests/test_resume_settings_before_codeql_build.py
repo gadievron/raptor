@@ -33,8 +33,7 @@ loader.exec_module(script)
 
 import core.sandbox
 from core.audit import codeql_provision, pipeline, resume
-from core.llm.scorecard import integrity as other
-from core.run import resume_state_provenance as provenance
+from core.run import resume_state_provenance as provenance, verdict_mac as other
 from core.security import mac_key
 
 KEY = provenance._key_path()

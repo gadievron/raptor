@@ -1,0 +1,74 @@
+"""The signing keys an /agentic process loads before its first sandboxed launch.
+
+A launch hides every key loaded so far from its child. A key first needed after
+a launch may be refused, and that refusal marks the whole process as failed. So
+each /agentic process loads, before it launches anything, the keys it will need
+later, and only those: a key that is not used is not brought into memory.
+
+Left out, because no launch comes before their first use or they are not used:
+
+* resume state and checklist frame: loaded at the start of every run anyway;
+* verdict: read only for a finding that carries ``manual_override``. /agentic
+  builds its findings from scanner output, which never carries it.
+"""
+
+from __future__ import annotations
+
+
+def prepare_main(*, analysis: bool, models: bool, sequential: bool, sca_review: bool,
+                 exploits: bool, journal: bool) -> None:
+    """For ``raptor_agentic.py``, whose first launch is the scan stage.
+
+    *analysis*: something analyses the findings, a model called through its API
+    (*models*) or Claude Code. With *sequential* that happens in the agent's
+    own process, which prepares its own keys; the deep dependency stage
+    (*sca_review*) still calls the model here.
+    """
+    if analysis and journal:
+        # Signs the entry of each analysed finding; with *sequential* it checks
+        # the agent's entries for the coverage in the closing summary.
+        _journal_key()
+    if not models:
+        return
+    if not sequential or sca_review:
+        _model_keys()
+    if sequential and exploits:
+        # The closing summary verifies the evidence the agent's exploits left.
+        _witness_key()
+
+
+def prepare_agent(*, exploits: bool, journal: bool) -> None:
+    """For ``packages/llm_analysis/agent.py`` when it calls models itself.
+
+    It runs Coccinelle in the sandbox before its first model call.
+    """
+    _model_keys()
+    if journal:
+        # Signs the entry of each analysed finding.
+        _journal_key()
+    if exploits:
+        # Signs the evidence of each exploit, and checks that of earlier ones
+        # before it is shown to the model as an example.
+        _witness_key()
+
+
+def _model_keys() -> None:
+    from core.llm import cache_integrity
+    from core.llm.scorecard import integrity as scorecard
+
+    # Every model answer is counted in the scorecard, which is signed.
+    scorecard.prepare_for_run()
+    # Every cached answer is signed, and checked before reuse (if caching is on).
+    cache_integrity.prepare_for_run()
+
+
+def _journal_key() -> None:
+    from core.coverage import journal_mac
+
+    journal_mac.prepare_for_run()
+
+
+def _witness_key() -> None:
+    from core.witness import provenance
+
+    provenance.prepare_for_run()

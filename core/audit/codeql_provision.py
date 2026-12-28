@@ -210,6 +210,49 @@ def stamp_run_config_dbs(out_dir: Path, paths: list[str]) -> None:
         logger.debug("codeql run-config stamp failed", exc_info=True)
 
 
+def load_key_for_builds(target_path: Path, *, out_dir: Path | None = None) -> None:
+    """Load the key that signs new databases, if this audit is going to build any.
+
+    Call before the first tool of the audit. Every finished database is signed
+    with this one key. Its first use would otherwise come after such a tool or
+    beside a second build, where a new key can be refused. Runs no sandboxed
+    tool, so the version of CodeQL is not asked here: with one that is too old
+    for a build, the key is loaded and not used. Best-effort like the build; only a
+    refusal by the key protection is passed on.
+    """
+    from core.config import RaptorConfig
+    if not RaptorConfig.CODEQL_ENABLED or not Path(target_path).is_dir():
+        return
+    try:
+        from core.project.trust import resolve_build_execution
+        from core.security._late_key import registration_problem
+        from packages.codeql import cache_integrity
+        from packages.codeql.database_manager import (
+            AUTOBUILD_LANGUAGES,
+            BUILDLESS_MIN_VERSIONS,
+            DatabaseManager,
+        )
+        from packages.codeql.language_detector import LanguageDetector
+        manager = DatabaseManager()
+        if registration_problem(cache_integrity._key_path()) is not None:
+            # Off before the check of a cached database below asks for the key.
+            cache_integrity.prepare_for_run()
+        detected = LanguageDetector(target_path).detect_languages_tiered(codeql_filter=True)
+        trusted = resolve_build_execution(None, target_path=target_path, run_dir=out_dir)
+        needed = any(
+            (trusted or language not in AUTOBUILD_LANGUAGES or language in BUILDLESS_MIN_VERSIONS)
+            and manager.get_cached_database(target_path, language) is None
+            for language in sorted(detected))
+    except Exception:  # noqa: BLE001 — the provisioning reports the same problem
+        logger.debug("codeql provisioning: build not foreseen", exc_info=True)
+        return
+    if not needed:
+        return
+    if not cache_integrity.prepare_for_run():
+        logger.warning("codeql provisioning: no usable cache key — "
+                       "the databases will not be reused by later runs")
+
+
 def provision_codeql_dbs(
     target_path: Path,
     *,

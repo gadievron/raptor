@@ -32,8 +32,8 @@ loader.exec_module(script)
 import core.sandbox
 from core.audit import attempt_reservations, codeql_provision, pipeline
 from core.coverage import journal_mac
-from core.llm.scorecard import integrity as other
 from core.security import mac_key
+from core.witness import provenance as other  # A key no audit loads early.
 
 KEY = journal_mac._key_path()
 steps = []
@@ -83,7 +83,7 @@ def build(target_path, *, out_dir=None, traced_build=None):
 def first_row(opts):
     if mode in ("during", "after"):
         note("live", mac_key._NORMAL_DENIAL_ACTIVE is not None)
-        note("other", attempt(other._load_or_create_key))
+        note("other", str(attempt(other._load_or_create_key)))
         raise RuntimeError("stop")
     store = attempt_reservations.AttemptReservations(opts.out_dir, resume=False)
     note("row", store.gap)

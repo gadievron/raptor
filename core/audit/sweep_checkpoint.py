@@ -79,7 +79,7 @@ from typing import Any
 
 from core.json.utils import dumps_canonical
 from core.security import mac_key
-from core.security._late_key import load_under_launch_custody
+from core.security._late_key import load_under_launch_custody, prepare_optional_key
 
 from .sweep import SweepResult
 from .sweep_memo import SweepMemo
@@ -191,6 +191,13 @@ def _usable_mac_key() -> bytes | None:
         )
     except OSError:
         return None
+
+
+def prepare_for_run() -> bool:
+    """Load the key before a run starts its first sandboxed child. With a key
+    the launch guard cannot protect, the run goes on and keeps no sweep results."""
+    return prepare_optional_key(
+        _mac_key_path(), _usable_mac_key, _warn_once_suspect_key)
 
 
 def _run_binding(run_dir: Path) -> str:
