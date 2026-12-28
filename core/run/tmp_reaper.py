@@ -105,6 +105,9 @@ _DIR_PREFIXES = (
     # runs; TemporaryDirectory cleans them, a killed run leaves one behind.
     "raptor-probe-",
     "raptor-corpus-tool-",
+    # One debugger run on a crash input, and one replay of it: minutes each.
+    "raptor-crash-",
+    "raptor-replay-",
     "raptor-semgrep-version-",
     "raptor-codeql-resolve-",
     "raptor-llm-",
