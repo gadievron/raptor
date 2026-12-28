@@ -8,6 +8,10 @@ script execution at the syscall layer too); ``--no-frozen-lockfile``
 lets the resolver actually update the lockfile (which is the point of
 cascade validation).
 
+pnpm's own hook file (``.pnpmfile.cjs``) and ``pnpm-workspace.yaml`` are
+not copied, and pnpm is told not to fetch and start the pnpm version that a
+``packageManager`` field names.
+
 Selection: matches any project with ``pnpm-lock.yaml``.
 """
 
@@ -19,6 +23,7 @@ from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
+from ._package_json import copy_package_json
 from ._proxy_hosts import _PNPM_ENV_KEYS
 from ._safe_io import copy_regular_file, read_regular_bytes
 
@@ -70,16 +75,22 @@ class PnpmResolver:
             # lstat-gated, size-bounded copies — a symlinked or
             # special-file manifest in the scanned (hostile) tree is
             # refused instead of followed / opened.
-            for fname in ("package.json", "pnpm-lock.yaml"):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
+            copy_package_json(project_dir / "package.json",
+                              tmp_path / "package.json")
+            copy_regular_file(project_dir / "pnpm-lock.yaml",
+                              tmp_path / "pnpm-lock.yaml")
 
             try:
                 proc = _run(
                     ["pnpm", "install", "--lockfile-only",
-                     "--ignore-scripts", "--no-frozen-lockfile"],
+                     "--ignore-scripts", "--ignore-pnpmfile",
+                     "--no-frozen-lockfile"],
                     cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
+                    settings={     # pnpm 9/10 and 11
+                        prefix + "manage_package_manager_versions": "false"
+                        for prefix in ("npm_config_", "pnpm_config_")},
                 )
             except subprocess.TimeoutExpired:
                 return ResolverResult(
@@ -93,7 +104,7 @@ class PnpmResolver:
                 return ResolverResult(
                     ecosystem=self.ecosystem,
                     success=False, available=True,
-                    error=(proc.stderr.strip()
+                    error=(proc.stderr.strip() or proc.stdout.strip()
                            or "pnpm install exited non-zero"),
                     raw_output=raw,
                 )
@@ -103,6 +114,7 @@ class PnpmResolver:
                 success=lockfile is not None, available=True,
                 error=None if lockfile is not None else "resolver produced no readable regular lockfile within the byte budget",
                 proposed_lockfile=lockfile,
+                lockfile_name="pnpm-lock.yaml",
                 raw_output=raw,
             )
 

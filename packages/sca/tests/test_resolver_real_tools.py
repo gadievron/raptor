@@ -118,6 +118,12 @@ HOSTILE = {
         "b/b.go": "package b\n",
         "go.work": "go 1.21\nuse .\n",
     }, ["go", "generate", "./..."]),
+    "pnpm": ("PnpmResolver", "pnpm", {
+        "package.json": _JS % "pnpm",
+        "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+        ".pnpmfile.cjs": f"require('fs').writeFileSync('{TRACE}', '')\n",
+    }, ["pnpm", "install", "--no-frozen-lockfile",
+        "--config.manage-package-manager-versions=false"]),
 }
 
 
