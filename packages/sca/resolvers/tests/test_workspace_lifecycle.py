@@ -58,6 +58,8 @@ def native_owner(monkeypatch, name, cls):
     owner = getattr(module, cls)()
     monkeypatch.setattr(type(owner), "is_available", lambda self: True)
     monkeypatch.setattr(type(owner), "proxy_hosts", property(lambda self: []))
+    if name == "poetry":
+        monkeypatch.setattr(module, "_poetry_python", lambda: ["python3"])
     return module, owner
 
 

@@ -1059,11 +1059,13 @@ def test_poetry_lock_routes_through_sandbox(monkeypatch, tmp_path):
     _patch_run(monkeypatch, [
         (lambda c: c == ["poetry", "--version"], _ok_proc("1.6.0")),
     ])
+    from packages.sca.resolvers import poetry
+    monkeypatch.setattr(poetry, "_poetry_python", lambda: ["/opt/py/python"])
     captured = _capture_sandbox_call(monkeypatch)
     PoetryResolver().dry_run(tmp_path)
     cmd, kwargs = next(
-        (c, k) for c, k in captured if c[:2] == ["poetry", "lock"])
-    assert "--no-update" in cmd
+        (c, k) for c, k in captured if c[:3] == ["/opt/py/python", "-I", "-c"])
+    assert "--no-update" in cmd[3] and "refuse" in cmd[3]
     assert kwargs["proxy_hosts"] == ["pypi.org", "files.pythonhosted.org"]
 
 

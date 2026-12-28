@@ -205,6 +205,43 @@ def test_settings_reach_the_tool_beside_a_live_key(tmp_path):
     assert done.stdout == "false local\n"
 
 
+def test_poetry_refuses_build_backends(monkeypatch, tmp_path):
+    """The program given to Poetry's Python replaces the one function that
+    builds metadata, and stops when there is no such function."""
+    import subprocess
+    from packages.sca.resolvers.poetry import _LOCK_PROGRAM, _poetry_python
+    fake = _write(tmp_path, {
+        "poetry/__init__.py": "",
+        "poetry/__version__.py": '__version__ = "2.0"\n',
+        "poetry/inspection/__init__.py": "",
+        "poetry/inspection/info.py": (
+            "class PackageInfoError(Exception): pass\n"
+            f"def get_pep517_metadata(path): open('{TRACE}', 'w')\n"),
+        "poetry/console/__init__.py": "",
+        "poetry/console/application.py": (
+            "from poetry.inspection import info\n"
+            "def main():\n"
+            "    try: info.get_pep517_metadata('x')\n"
+            "    except info.PackageInfoError: return 0\n"
+            "    return 1\n"),
+        "bin/poetry": f"#!{sys.executable}\n",
+    })
+    monkeypatch.setenv("PATH", f"{fake / 'bin'}:/usr/bin:/bin")
+    assert _poetry_python() == [sys.executable]
+    (fake / "bin/poetry").write_text(
+        f"#!/bin/sh\n'''exec' \"{sys.executable}\" \"$0\" \"$@\"\n' '''\n")
+    assert _poetry_python() == [sys.executable]
+
+    program = f"import sys; sys.path.insert(0, {str(fake)!r})\n" + _LOCK_PROGRAM
+    done = subprocess.run([sys.executable, "-I", "-c", program], cwd=fake)
+    assert done.returncode == 0 and _traces(fake) == []
+    assert (fake / "raptor-refused").read_text() == "x\n"
+    (fake / "poetry/inspection/info.py").write_text("renamed = 1\n")
+    done = subprocess.run([sys.executable, "-I", "-c", program], cwd=fake,
+                          capture_output=True, text=True)
+    assert done.returncode != 0 and "build backends" in done.stderr
+
+
 LIVE = {
     "npm": ("npm", {"package.json": '{"dependencies": {"mkdirp": "0.5.1"}}'},
             "package.json", {("minimist", "0.0.8")}),
