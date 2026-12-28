@@ -316,20 +316,25 @@ def test_gomod_go_file_copy_refuses_symlink_target(
     secret = tmp_path / "operator-secret"
     secret.write_bytes(b"hunter2")
     hostile = tmp_path / "hostile"
-    hostile.mkdir()
+    for folder in ("good", "leak"):
+        (hostile / folder).mkdir(parents=True)
     (hostile / "go.mod").write_text("module example.com/x\n",
                                     encoding="utf-8")
-    (hostile / "main.go").write_text("package main\n", encoding="utf-8")
-    (hostile / "leak.go").symlink_to(secret)
+    (hostile / "good" / "go.mod").write_text("module good\n", encoding="utf-8")
+    (hostile / "leak" / "go.mod").symlink_to(secret)
+    seen: dict = {}
 
-    record: dict = {}
-    monkeypatch.setattr(gomod, "_run", _stub_run_recording(record))
+    def run(cmd, cwd, **kwargs):
+        seen.update({str(p.relative_to(cwd)): p.read_bytes()
+                     for p in Path(cwd).rglob("*") if p.is_file()})
+        raise _StopAfterCopy
+
+    monkeypatch.setattr(gomod, "_run", run)
     monkeypatch.setattr(gomod, "_check_tool", lambda *a, **k: True)
     with pytest.raises(_StopAfterCopy):
         _copy_only_resolver(gomod.GoResolver).dry_run(hostile)
 
-    assert "main.go" in record["files"]
-    assert "leak.go" not in record["files"]
+    assert set(seen) == {"go.mod", "good/go.mod"}
 
 
 if __name__ == "__main__":

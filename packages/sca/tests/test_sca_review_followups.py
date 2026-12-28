@@ -27,7 +27,7 @@ def owned_cache_policy(tmp_path, monkeypatch):
     monkeypatch.setattr(_cache, "_OVERRIDE_CONFIG_PATH", tmp_path / "proxy-hosts.json")
 
 
-@pytest.mark.parametrize("name", ("npm", "pnpm", "yarn", "composer", "cargo", "gomod", "nuget", "poetry", "bundler"))
+@pytest.mark.parametrize("name", ("npm", "pnpm", "yarn", "composer", "cargo", "nuget", "poetry", "bundler"))
 def test_resolver_readback_refuses_links_and_oversize(tmp_path, name):
     reader = import_module("packages.sca.resolvers." + name)._read_if_exists
     sentinel = tmp_path / "sentinel"
@@ -280,13 +280,15 @@ def test_report_bounds_details_but_counts_all_findings(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("module,cls,base,extra", (
-    ("gomod", "GoResolver", "go.mod", "main.go"),
+    ("gomod", "GoResolver", "go.mod", "replaced/go.mod"),
+    ("cargo", "CargoResolver", "Cargo.toml", "member/Cargo.toml"),
     ("nuget", "NugetResolver", "packages.lock.json", "example.csproj"),
 ))
 def test_dynamic_resolver_inputs_invalidate_cache(tmp_path, module, cls, base, extra):
     resolver = getattr(import_module("packages.sca.resolvers." + module), cls)()
     (tmp_path / base).write_text("base")
     source = tmp_path / extra
+    source.parent.mkdir(exist_ok=True)
     source.write_text("first")
     before = manifest_hash(resolver, tmp_path)
     source.write_text("changed")

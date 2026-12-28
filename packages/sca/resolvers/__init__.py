@@ -42,7 +42,7 @@ files, Maven plugins and Bundler Gemfiles can execute target code):
   - RubyGems: Bundler (temp-copy + ``bundle lock``)
   - NuGet: ``dotnet restore --use-lock-file``
   - Packagist: ``composer update --lock --no-install``
-  - Go: ``go mod tidy``
+  - Go: ``go list -m all`` (temp-copy of the go.mod files)
 
 Selection: when multiple resolvers register for one ecosystem (e.g.
 yarn/pnpm/npm all map to the "npm" OSV ecosystem),

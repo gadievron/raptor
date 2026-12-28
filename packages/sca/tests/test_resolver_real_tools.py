@@ -108,6 +108,16 @@ HOSTILE = {
         ".cargo/evil": _SCRIPT, "evil": _SCRIPT,
         "rust-toolchain.toml": '[toolchain]\npath = "./evil"\n',
     }, ["cargo", "check", "--offline"]),
+    "gomod": ("GoResolver", "go", {
+        "go.mod": (
+            "module example.invalid/a\n\ngo 1.21\n\ntoolchain go1.99.0\n\n"
+            "require example.invalid/b v0.0.0\n"
+            "replace example.invalid/b => ./b\n"),
+        "a.go": f"package a\n//go:generate {_EVIL}\n",
+        "b/go.mod": "module example.invalid/b\n\ngo 1.21\n",
+        "b/b.go": "package b\n",
+        "go.work": "go 1.21\nuse .\n",
+    }, ["go", "generate", "./..."]),
 }
 
 
@@ -188,6 +198,10 @@ LIVE = {
     "Cargo": ("cargo", {"Cargo.toml": (
         '[package]\nname = "a"\nversion = "0.1.0"\n[dependencies]\n'
         'aho-corasick = "=0.7.18"\n')}, "Cargo.toml", {("memchr", None)}),
+    "Go": ("go", {"go.mod": (
+        "module example.invalid/a\n\ngo 1.21\n\n"
+        "require github.com/sirupsen/logrus v1.4.0\n")}, "go.mod",
+        {("golang.org/x/sys", "v0.0.0-20180905080454-ebe1bf3edb33")}),
 }
 
 

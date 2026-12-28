@@ -1,82 +1,55 @@
 """Go module resolver wrapper.
 
-Runs ``go mod tidy -v -e`` in dry-run-equivalent mode (``-e`` continues
-past errors) against a temporary copy of go.mod / go.sum so the user's
-files aren't modified, then reads back the resulting go.sum as the
-lockfile.
+Runs ``go list -m all`` against a temporary copy of the project's go.mod /
+go.sum files and returns the build list: the one version of every module
+that Go selects. It is written as a go.mod with one ``require`` per module,
+replacements applied, so the ordinary go.mod parser reads it.
 
-Go's resolver fetches metadata via the module proxy
-(``proxy.golang.org`` by default) — no install hooks, no script
-execution. Sandbox-not-needed.
+Not ``go mod tidy`` + go.sum: tidy drops every requirement it finds no
+import for (all of them when there are no Go files), exits 0 for modules it
+could not load when told to go on, and go.sum also lists the versions Go
+looked at and did not select.
 
-Note: ``go mod tidy`` MUTATES the directory it runs in. We use
-``shutil.copytree`` to a temp dir and run there. We bound the temp
-copy by skipping known-large vendored / build-output paths.
+Go fetches metadata via the module proxy (``proxy.golang.org`` by default)
+— no install hooks, no script execution. ``GOTOOLCHAIN=local`` keeps a
+``toolchain`` line in the project from making Go download and start another
+Go version.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import subprocess
 from core.run.scratch import scratch_dir
 from pathlib import Path
 
 from . import ResolverResult, _check_tool, _run
 from ._proxy_hosts import _GOMOD_ENV_KEYS
-from ._safe_io import copy_regular_file, read_regular_bytes
+from ._safe_io import copy_manifests, copy_regular_file, find_manifests
 
 logger = logging.getLogger(__name__)
 
-_SKIP_DIRS = {"vendor", "node_modules", ".git", "testdata"}
-_MAX_FILES = 10_000
+# Path, version and what replaces them, one module per line.
+_LIST_FORMAT = (
+    "{{if not .Main}}{{with .Replace}}{{if .Version}}{{.Path}} {{.Version}}{{end}}"
+    "{{else}}{{.Path}} {{.Version}}{{end}}{{end}}"
+)
 
 
-def _copy_go_sources(project_dir: Path, tmp_path: Path | None) -> tuple[str, ...]:
-    """Copy the target's ``.go`` files into the temp resolve dir.
-
-    With tmp_path=None, enumerate the same bounded input set without copying.
-
-    Walks with ``os.walk(..., followlinks=False)`` — NOT ``rglob``:
-    before Python 3.13 ``Path.rglob`` recurses THROUGH directory
-    symlinks, so a hostile ``dir -> /`` link walked the whole host
-    filesystem (regular .go files reached via the link pass the
-    per-file gate and get copied into the resolve input), and a
-    symlink cycle recursed unboundedly. The in-place prune also makes
-    ``_SKIP_DIRS`` apply to TRAVERSAL, not just to copied paths. Same
-    shape as ``verify._copy_target``.
-    """
-    selected: list[str] = []
-    copied = 0
-    walk_root = project_dir.resolve()
-    for dirpath, dirnames, filenames in os.walk(
-        walk_root, followlinks=False,
-    ):
-        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
-        cur = Path(dirpath)
-        for fname in sorted(filenames):
-            if not fname.endswith(".go"):
-                continue
-            go_file = cur / fname
-            # Cheap pre-filter keeps hostile symlink farms from
-            # producing one refusal warning per entry; the copy
-            # itself re-checks under O_NOFOLLOW (no TOCTOU).
-            if go_file.is_symlink():
-                continue
-            copied += 1
-            if copied > _MAX_FILES:
-                return tuple(selected)
-            rel = go_file.relative_to(walk_root)
-            selected.append(str(rel))
-            if tmp_path is not None:
-                dest = tmp_path / rel
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                copy_regular_file(go_file, dest)
-    return tuple(selected)
+def _build_list(output: str) -> bytes:
+    """The ``go list`` output as a go.mod. A local replacement has no
+    version and gives an empty line: the project's own code, not a package
+    (its path is free text, so it must not get here)."""
+    rows = [fields for fields in map(str.split, output.splitlines())
+            if len(fields) == 2]
+    return "".join(
+        ["module raptor.invalid/build-list\n", "require (\n",
+         *(f"\t{path} {version} // indirect\n" for path, version in rows),
+         ")\n"]).encode()
 
 
 class GoResolver:
-    """``go mod tidy`` (in a temp copy) wrapper."""
+    """``go list -m all`` (in a temp copy) wrapper."""
 
     ecosystem = "Go"
     CACHE_ENV_KEYS = _GOMOD_ENV_KEYS
@@ -84,7 +57,7 @@ class GoResolver:
     MANIFEST_FILES = ("go.mod", "go.sum")
 
     def input_files(self, project_dir: Path) -> tuple[str, ...]:
-        return (*self.MANIFEST_FILES, *_copy_go_sources(project_dir, None))
+        return (*self.MANIFEST_FILES, *find_manifests(project_dir, "go.mod"))
 
     @property
     def proxy_hosts(self) -> list:
@@ -124,29 +97,33 @@ class GoResolver:
                 error="no go.mod in project",
             )
 
-        # Copy minimum needed files (go.mod, go.sum, vendor/) to a temp
-        # dir so the user's checkout is untouched.
+        # Local ``replace`` targets inside the project need their go.mod.
         with scratch_dir("raptor-sca-go-") as tmp:
             tmp_path = Path(tmp)
             # lstat-gated, size-bounded copies — a symlinked or
             # special-file manifest in the scanned (hostile) tree is
             # refused instead of followed / opened.
-            for fname in ("go.mod", "go.sum"):
-                copy_regular_file(project_dir / fname, tmp_path / fname)
-            _copy_go_sources(project_dir, tmp_path)
+            copy_manifests(project_dir, tmp_path, "go.mod")
+            copy_regular_file(project_dir / "go.sum", tmp_path / "go.sum")
 
             try:
                 proc = _run(
-                    ["go", "mod", "tidy", "-v", "-e"],
+                    ["go", "list", "-m", "-f", _LIST_FORMAT, "all"],
                     cwd=tmp_path, output=tmp_path,
                     timeout=timeout,
                     proxy_hosts=self.proxy_hosts,
+                    settings={
+                        "GOFLAGS": "-mod=mod", "GOTOOLCHAIN": "local",
+                        "GOWORK": "off",
+                        # Modules come from the module proxy, never through
+                        # a VCS program.
+                        "GOVCS": "*:off"},
                 )
             except subprocess.TimeoutExpired:
                 return ResolverResult(
                     ecosystem=self.ecosystem,
                     success=False, available=True,
-                    error=f"go mod tidy timed out after {timeout}s",
+                    error=f"go list timed out after {timeout}s",
                 )
 
             raw = (proc.stdout + "\n" + proc.stderr).strip()
@@ -155,30 +132,16 @@ class GoResolver:
                     ecosystem=self.ecosystem,
                     success=False, available=True,
                     error=(proc.stderr.strip()
-                            or "go mod tidy exited non-zero"),
+                            or "go list exited non-zero"),
                     raw_output=raw,
                 )
-            lockfile = _read_if_exists(tmp_path / "go.sum")
-            if lockfile is None:
-                try:
-                    (tmp_path / "go.sum").lstat()
-                except FileNotFoundError:
-                    # A successful empty/local-only module graph needs no go.sum.
-                    # Only absence is allowed; refused symlinks/devices stay failures.
-                    lockfile = b""
-                except OSError:
-                    pass
             return ResolverResult(
                 ecosystem=self.ecosystem,
-                success=lockfile is not None, available=True,
-                error=None if lockfile is not None else "resolver produced no readable regular lockfile within the byte budget",
-                proposed_lockfile=lockfile,
+                success=True, available=True,
+                proposed_lockfile=_build_list(proc.stdout),
                 raw_output=raw,
+                lockfile_name="go.mod",
             )
-
-
-def _read_if_exists(p: Path) -> bytes | None:
-    return read_regular_bytes(p)
 
 
 __all__ = ["GoResolver"]

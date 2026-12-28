@@ -646,47 +646,39 @@ def test_go_no_gomod(monkeypatch, tmp_path: Path) -> None:
     assert "no go.mod" in (res.error or "")
 
 
-def test_go_tidy_success(monkeypatch, tmp_path: Path) -> None:
+def test_go_returns_the_build_list(monkeypatch, tmp_path: Path) -> None:
     (tmp_path / "go.mod").write_text(
         "module example\n\nrequire github.com/foo/bar v1.0.0\n",
         encoding="utf-8")
-
-    fake_sum = b"github.com/foo/bar v1.0.0 h1:abc\n"
-
-    # We install a bespoke fake via ``_patch_exec`` (rather than the
-    # shared ``_patch_run`` helper) because the simulated
-    # ``go mod tidy`` needs to write ``go.sum`` into the resolver's
-    # cwd, and that path needs access to the ``cwd=`` kwarg —
-    # which the simpler matcher-only helper doesn't expose.
-    def smart_run(cmd, **kwargs):
-        cwd = kwargs.get("cwd")
-        for matcher, result in [
-            (lambda c: c == ["go", "version"],
-             _FakeProc(returncode=0, stdout="go version go1.22")),
-            (lambda c: c[:3] == ["go", "mod", "tidy"],
-             _FakeProc(returncode=0, stdout="ok")),
-        ]:
-            if matcher(cmd):
-                if cmd[:3] == ["go", "mod", "tidy"] and cwd:
-                    (Path(cwd) / "go.sum").write_bytes(fake_sum)
-                return result
-        return _FakeProc(returncode=1)
-
-    _patch_exec(monkeypatch, smart_run)
-
+    _patch_run(monkeypatch, [
+        (lambda c: c == ["go", "version"],
+         _FakeProc(returncode=0, stdout="go version go1.22")),
+        # The main module gives an empty line, a local replacement no version.
+        (lambda c: c[:3] == ["go", "list", "-m"],
+         _FakeProc(returncode=0, stdout=(
+             "\ngithub.com/foo/bar v1.0.0\ngithub.com/baz/qux v0.2.0\n./local \n"))),
+    ])
     res = GoResolver().dry_run(tmp_path)
     assert res.success is True
-    assert res.proposed_lockfile == fake_sum
+    assert res.lockfile_name == "go.mod"
+    lock = tmp_path / "result" / "go.mod"
+    lock.parent.mkdir()
+    lock.write_bytes(res.proposed_lockfile)
+    from packages.sca.parsers.gomod import parse_manifest
+    assert [(d.name, d.version, d.direct) for d in parse_manifest(lock)] == [
+        ("github.com/foo/bar", "v1.0.0", False),
+        ("github.com/baz/qux", "v0.2.0", False),
+    ]
 
 
-def test_go_tidy_failure(monkeypatch, tmp_path: Path) -> None:
+def test_go_list_failure(monkeypatch, tmp_path: Path) -> None:
     (tmp_path / "go.mod").write_text(
         "module example\nrequire github.com/foo/bar v1.0.0\n",
         encoding="utf-8")
     _patch_run(monkeypatch, [
         (lambda c: c == ["go", "version"],
          _FakeProc(returncode=0, stdout="go version go1.22")),
-        (lambda c: c[:3] == ["go", "mod", "tidy"],
+        (lambda c: c[:3] == ["go", "list", "-m"],
          _FakeProc(returncode=1,
                     stderr="github.com/foo/bar: unknown revision")),
     ])
@@ -908,9 +900,10 @@ def test_go_routes_through_sandbox_with_proxy(monkeypatch, tmp_path):
 
     GoResolver().dry_run(tmp_path)
 
-    tidy_calls = [(c, k) for c, k in captured if c[:3] == ["go", "mod", "tidy"]]
-    assert len(tidy_calls) == 1
-    _, kwargs = tidy_calls[0]
+    list_calls = [(c, k) for c, k in captured if c[:3] == ["go", "list", "-m"]]
+    assert len(list_calls) == 1
+    _, kwargs = list_calls[0]
+    assert kwargs["settings"]["GOTOOLCHAIN"] == "local"
     assert kwargs["proxy_hosts"] == ["proxy.golang.org", "sum.golang.org"]
     # Go runs in a temp copy of go.mod, not the project dir itself —
     # but target/output should still be set so Landlock engages.
@@ -1501,26 +1494,27 @@ def test_pip_batch_markers_unforgeable_from_manifest_output(
 def test_gomod_copy_does_not_follow_directory_symlinks(tmp_path):
     """A directory symlink in the scanned (hostile) tree must not be
     traversed — pre-3.13 ``rglob`` recursed through it, pulling
-    regular ``.go`` files from OUTSIDE the project into the resolve
+    regular ``go.mod`` files from OUTSIDE the project into the resolve
     input (host-filesystem walk / go.sum encoding host-module facts)."""
     import os
 
-    from packages.sca.resolvers.gomod import _copy_go_sources
+    from packages.sca.resolvers._safe_io import copy_manifests
 
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "secret.go").write_text("package secret\n")
+    (outside / "go.mod").write_text("module secret\n")
     project = tmp_path / "project"
     project.mkdir()
-    (project / "main.go").write_text("package main\n")
+    (project / "go.mod").write_text("module main\n")
     os.symlink(outside, project / "linked")
 
     dest = tmp_path / "dest"
     dest.mkdir()
-    _copy_go_sources(project, dest)
-    assert (dest / "main.go").exists()
+    copy_manifests(project, dest, "go.mod")
+    assert (dest / "go.mod").exists()
     assert not (dest / "linked").exists()
-    assert "secret.go" not in [p.name for p in dest.rglob("*")]
+    assert b"secret" not in b"".join(
+        p.read_bytes() for p in dest.rglob("*") if p.is_file())
 
 
 def test_gomod_copy_terminates_on_symlink_cycle(tmp_path):
@@ -1528,33 +1522,33 @@ def test_gomod_copy_terminates_on_symlink_cycle(tmp_path):
     worker — the walk terminates and the regular files still copy."""
     import os
 
-    from packages.sca.resolvers.gomod import _copy_go_sources
+    from packages.sca.resolvers._safe_io import copy_manifests
 
     project = tmp_path / "project"
     project.mkdir()
-    (project / "main.go").write_text("package main\n")
+    (project / "go.mod").write_text("module main\n")
     os.symlink(project, project / "loop")
 
     dest = tmp_path / "dest"
     dest.mkdir()
-    _copy_go_sources(project, dest)
-    assert (dest / "main.go").exists()
+    copy_manifests(project, dest, "go.mod")
+    assert (dest / "go.mod").exists()
     assert not (dest / "loop").exists()
 
 
 def test_gomod_copy_prunes_skip_dirs_from_traversal(tmp_path):
     """vendor/ and friends are pruned from TRAVERSAL, not just from
     the copied paths."""
-    from packages.sca.resolvers.gomod import _copy_go_sources
+    from packages.sca.resolvers._safe_io import copy_manifests
 
     project = tmp_path / "project"
     (project / "vendor" / "dep").mkdir(parents=True)
-    (project / "vendor" / "dep" / "dep.go").write_text("package dep\n")
+    (project / "vendor" / "dep" / "go.mod").write_text("module dep\n")
     (project / "pkg").mkdir()
-    (project / "pkg" / "ok.go").write_text("package pkg\n")
+    (project / "pkg" / "go.mod").write_text("module pkg\n")
 
     dest = tmp_path / "dest"
     dest.mkdir()
-    _copy_go_sources(project, dest)
-    assert (dest / "pkg" / "ok.go").exists()
+    copy_manifests(project, dest, "go.mod")
+    assert (dest / "pkg" / "go.mod").exists()
     assert not (dest / "vendor").exists()
