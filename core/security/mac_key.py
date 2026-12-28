@@ -1680,9 +1680,9 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
                 if not _normal_key_publication_available():
                     if selected_key:  # The models config names its own remedy.
                         _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
-                            f"RAPTOR first needed the key {path} after a sandboxed tool whose end it "
-                            "could not confirm, usually because the tool reached its time limit. No "
-                            "further sandboxed tool can start in this process. Start RAPTOR again "
+                            f"RAPTOR first needed the key {path} after a sandboxed tool that another "
+                            "thread ran, or whose end it could not confirm (for instance after a "
+                            "time limit). No further sandboxed tool can start in this process. Start RAPTOR again "
                             "while the machine is less busy, or with fewer workers")
                     raise ExistingKeyRefused("new key identity requires verified child retirement")
                 retired_publication = True

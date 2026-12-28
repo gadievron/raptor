@@ -2623,8 +2623,9 @@ def _pipeline_failed(out_dir: Path, exc: BaseException, what: str) -> None:
 def _sandbox_refused(out_dir: Path, exc: BaseException) -> int:
     """End a run whose isolation could not engage: message, failed run, exit 3."""
     from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE
+    reason = str(exc).replace("\n  → ", ". ")  # The remedy, on the same line.
     print("error: audit stopped, sandbox isolation could not engage: "
-          f"{sanitise_for_terminal(str(exc), max_len=600)}", file=sys.stderr)
+          f"{sanitise_for_terminal(reason, max_len=600)}", file=sys.stderr)
     _lifecycle_fail(out_dir, f"sandbox isolation could not engage: {exc}")
     _print_resume_command(out_dir)
     return SANDBOX_ENGAGE_EXIT_CODE
