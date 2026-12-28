@@ -222,7 +222,7 @@ def test_cli_help_launch_helpers_carry_launch_owning_contracts():
         (Path(__file__).parent / "data/cli_launch_contracts.json").read_text())
     helpers = {
         (".github/tests/test_libexec_help_contract.py", "_run_help"),
-        (".github/tests/test_mode_help_prog_names.py", "_help_output"),
+        (".github/tests/test_libexec_help_contract.py", "_help_output"),
     }
     seen = set()
     for record in catalogue["sites"]:

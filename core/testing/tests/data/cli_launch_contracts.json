@@ -60,10 +60,9 @@
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_scratch_sweep.py": "cc3dff57c8fb4c996aa9569c89114c217631d0e7e2d672a3bafb6ee1e6d32909",
     ".github/tests/test_launcher_target_resolution.py": "d039c6362fe99de6d5f952450ad9faeefb1e903a0de39e1749d84ebf02f208c2",
-    ".github/tests/test_libexec_help_contract.py": "c736f81a84fee982e0b250b2b362be48e3f646dcda59653717e83bea2dca9076",
+    ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "2e286cf1e2c9b756298e2ffcdb6332b4bbcc4eb7729f66b6e37e1e6b918dd668",
     ".github/tests/test_macos_workflow_scope.py": "7ebbf4d91ef2734b9272ad08a6a7a4a33b72548838737ebd700fe720806936d4",
-    ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
     ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_red_green_glyph_census.py": "6614527b80d73ae659cd920d2cd892e05a31b23757c09c5bf7dc9d40ecdaab8a",
@@ -727,7 +726,7 @@
     "core/testing/tests/test_cli_handler_attachment_ownership.py": "a16d9ccc08d0d8f1651a3adf03d8000c6acc2c9ab92febf50ad5899ec9e268cb",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
-    "core/testing/tests/test_cli_launch_inventory.py": "4eea23097acacca86471c5e4f0df0fa691e228c59267f672fd63d6edba369d85",
+    "core/testing/tests/test_cli_launch_inventory.py": "4e3c7cdd879038e9d969f3aa58084a1ed988a33e7496dd7de40ef021f0e89256",
     "core/testing/tests/test_cli_launch_ownership.py": "e5c4b59a1039babc637ea84f1da548eb30baae6fdc2a3fb924d53dcf84d57ada",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
@@ -5892,28 +5891,28 @@
       "purpose": ".github/tests/test_macos_workflow_scope.py:test_real_shell_retains_failure_status_and_diagnostics: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_mode_help_prog_names.py",
+      "path": ".github/tests/test_libexec_help_contract.py",
       "scope": "_help_output",
       "signature": "714258be671fc55b6b6464a6c2870adb5528482048b04e6e19b097ed13f66871",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_mode_help_prog_names.py:_help_output: launches raptor.py mode parsers with --help under a test-owned minimal environment (PATH/HOME/TMPDIR, dep preflight opted out) to pin usage prog names; a first-party CLI launch with a reviewed custom environment, not an external-tool probe."
+      "purpose": ".github/tests/test_libexec_help_contract.py:_help_output: launches raptor.py mode parsers with --help under a test-owned minimal environment (PATH/HOME/TMPDIR, dep preflight opted out) to pin usage prog names; a first-party CLI launch with a reviewed custom environment, not an external-tool probe."
     },
     {
-      "path": ".github/tests/test_mode_help_prog_names.py",
+      "path": ".github/tests/test_libexec_help_contract.py",
       "scope": "test_mode_help_names_the_mode",
       "signature": "b8f5febe71a12b7bcbb9c1dfaacb08b9302a25e76cc594603d4bdc3be0709ef1",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_mode_help_prog_names.py:test_mode_help_names_the_mode: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_libexec_help_contract.py:test_mode_help_names_the_mode: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {
-      "path": ".github/tests/test_mode_help_prog_names.py",
+      "path": ".github/tests/test_libexec_help_contract.py",
       "scope": "test_top_level_help_names_the_mode_argument",
       "signature": "98b490c9b12d09e4a7884385b942376b58e728a69bb80c20ef48d61b0fe78748",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_mode_help_prog_names.py:test_top_level_help_names_the_mode_argument: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
+      "purpose": ".github/tests/test_libexec_help_contract.py:test_top_level_help_names_the_mode_argument: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_nightly_apt_window.py",
