@@ -882,7 +882,16 @@ class TestLoopbackReachableFromSandboxLane(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ok", proc.stdout)
 
-    @pytest.mark.fresh_process  # Launches a guarded child, which seals this process.
+    @pytest.mark.fresh_process  # The refused launch still seals this process.
+    @unittest.skipUnless(sys.platform == "linux", "linux sandbox lanes")
+    def test_mount_unavailable_fallback_is_refused_beside_a_config(self):
+        from core.sandbox.errors import LiveKeyModeRefused
+
+        with patch("core.sandbox.context.check_mount_available",
+                   return_value=False), self.assertRaises(LiveKeyModeRefused):
+            self._probe()
+
+    @pytest.mark.credential_free_process  # The fallback lane; see the refusal above.
     @unittest.skipUnless(sys.platform == "linux", "linux sandbox lanes")
     def test_mount_unavailable_fallback_reaches_host_loopback(self):
         with patch("core.sandbox.context.check_mount_available",
