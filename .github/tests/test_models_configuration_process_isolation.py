@@ -16,7 +16,7 @@ assert SPEC is not None and SPEC.loader is not None
 SOURCE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SOURCE)
 MODULE = 'core/security/tests/test_normal_models_configuration_input.py'
-NODES = ['core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]', 'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]']
+NODES = ['core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[missing]', 'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[present]']
 WORKFLOWS = [('tests.yml', 'python-unit-tests-fast'), ('nightly_shuffled.yml', 'shuffled-fast')]
 FAKE = r'''import json, os, sys
 from pathlib import Path

@@ -90,8 +90,8 @@ models_config_deselect=()
 for file in $TEST_FILES; do
   if [ "$file" = core/security/tests/test_normal_models_configuration_input.py ]; then
     models_config_deselect=(
-      "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]"
-      "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]"
+      "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[missing]"
+      "--deselect=core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[present]"
     )
     break
   fi

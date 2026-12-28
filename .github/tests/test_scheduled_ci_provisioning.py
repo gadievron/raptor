@@ -53,8 +53,8 @@ AUDIT_VERIFICATION_SELECTORS = (
     'core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt',
 )
 MODELS_CONFIGURATION_SELECTORS = (
-    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[missing]',
-    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_requires_real_models_resource[present]',
+    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[missing]',
+    'core/security/tests/test_normal_models_configuration_input.py::test_registered_key_protects_present_or_absent_models_config[present]',
 )
 
 METADATA_CAPACITY_SELECTORS = (
