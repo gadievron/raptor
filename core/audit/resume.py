@@ -144,6 +144,18 @@ def prepare_run_for_resume(out_dir: Path, config: dict[str, Any]) -> None:
     if not spend_floor_trusted(out_dir):
         raise RuntimeError(unsigned)
 
+    # A resume refuses a run without accounting records, because they may have
+    # been destroyed. So they begin here, and not only with the first model call.
+    from core.run.metadata import RUN_METADATA_FILE
+
+    from .attempt_reservations import AttemptReservations
+    if (Path(out_dir) / RUN_METADATA_FILE).is_file():
+        gap = AttemptReservations(out_dir, resume=False).gap
+        if gap:
+            raise RuntimeError(
+                f"cannot begin the accounting records in {out_dir}: {gap} "
+                "(run the audit again with a new output folder)")
+
 
 def load_run_config(out_dir: Path) -> dict[str, Any] | None:
     """Load ``audit-run-config.json``, or ``None`` when absent/corrupt.

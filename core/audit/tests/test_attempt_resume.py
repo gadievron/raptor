@@ -422,3 +422,16 @@ def test_a_moved_run_names_the_folder_of_its_signed_records(setup_run):
     log = moved / ".audit-log.jsonl"
     log.write_text(log.read_text().replace(str(setup_run), "/elsewhere"))
     assert moved_run_origin(moved) is None  # An unsigned claim is not repeated.
+
+
+def test_a_run_stopped_before_its_first_model_call_can_be_resumed(setup_run, run_lock):
+    """The accounting records begin with the settings, not with the first call."""
+    from core.audit.attempt_reservations import AttemptReservations
+    from core.audit.resume import prepare_run_for_resume
+    assert AttemptReservations(setup_run, resume=True).gap  # No records: still refused.
+    prepare_run_for_resume(setup_run, {"version": 1, "max_cost_usd": 1.0})
+    store = AttemptReservations(setup_run, resume=True)
+    assert store.gap is None and store.open_calls() == []
+    log = setup_run / ".audit-log.jsonl"
+    log.unlink()  # Destroyed records are not begun again by a resume.
+    assert AttemptReservations(setup_run, resume=True).gap
