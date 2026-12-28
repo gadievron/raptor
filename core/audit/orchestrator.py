@@ -11589,6 +11589,7 @@ def _define_original_audit_body():
                                         target_gap["name"],
                                         exc,
                                     )
+                                    _note_re_review_incomplete(result)
                                     continue
                                 outcome.line = target_gap.get("line_start", 0)
                                 result.cost_tracker.record_call(
@@ -18045,6 +18046,14 @@ def _synthesis_follow_up_unsupported(config, runtime) -> bool:
     """The original runtime refuses a re-review with a synthesis match."""
     from .knowledge_resume_normal import original_normal_runtime
     return original_normal_runtime(config) is runtime
+
+
+def _note_re_review_incomplete(result) -> None:
+    """Let the report say that a follow-up review was refused or failed."""
+    from .review_availability import RE_REVIEW_INCOMPLETE
+    with result._lock:
+        if RE_REVIEW_INCOMPLETE not in result.processing_limitations:
+            result.processing_limitations.append(RE_REVIEW_INCOMPLETE)
 
 
 def _conclude_executor_budget_stop(config, result, executor_stats, graph, on_progress) -> None:
@@ -30393,6 +30402,7 @@ def _run_disagreement_continuations(result, config, review_fn, prepared, runtime
         except Exception:
             logger.warning("disagreement continuation failed for %s:%s", gap.get("file"),
                            gap.get("name"), exc_info=True)
+            _note_re_review_incomplete(result)
         finally:
             if reservation is not None and not settled:
                 runtime.fail(reservation, "disagreement_continuation_failed", ctx=ctx)
@@ -30509,6 +30519,7 @@ def _re_review_disagreements(
             logger.debug(
                 "disagreement re-review failed for %s", key, exc_info=True,  # noqa: LOG014
             )
+            _note_re_review_incomplete(result)
             continue
 
         re_reviewed += 1
@@ -37660,6 +37671,7 @@ def _re_review_joern_enriched(
                     gap["name"],
                     exc,
                 )
+                _note_re_review_incomplete(result)
                 continue
 
             outcome.line = gap.get("line_start", 0)

@@ -41,6 +41,8 @@ SIGNING_KEY_KEPT_BUSY = (
 DEEPEN_INCOMPLETE = "Some second reviews of suspicious functions did not complete; their first verdicts stand"
 DEEPEN_UNSUPPORTED = (
     "Suspicious functions got no second review: it is not available with several models or review passes")
+RE_REVIEW_INCOMPLETE = (
+    "Some re-reviews with additional evidence did not complete; the earlier verdicts stand")
 SYNTHESIS_DEFERRED = (
     "Synthesis follow-up deferred; its source, context or run admission limits require attention.")
 PROMOTION_UNAVAILABLE = "Native precondition promotion is unavailable; original assessment retained."
@@ -52,7 +54,7 @@ CONTINUATION_UNSUPPORTED = (
 REVIEW_DEFERRAL_LIMITATIONS = (
     *_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED, CALLEE_FOLLOW_UP_OMITTED,
     CALLEE_FOLLOW_UP_INTERRUPTED, AUDIT_HISTORY_INCOMPLETE, SIGNING_KEY_KEPT_BUSY, DEEPEN_INCOMPLETE,
-    DEEPEN_UNSUPPORTED, SYNTHESIS_DEFERRED,
+    DEEPEN_UNSUPPORTED, RE_REVIEW_INCOMPLETE, SYNTHESIS_DEFERRED,
     PROMOTION_UNAVAILABLE, REFERENCE_PACKET_UNAVAILABLE, CONTINUATION_UNSUPPORTED)
 
 
