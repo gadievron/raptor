@@ -300,6 +300,25 @@ def bound_to_an_older_raptor(out_dir: Path) -> bool:
                    for row in load_verified_audit_log(out_dir))
 
 
+def reviews_at_once(out_dir: Path) -> int:
+    """How many reviews the last segment could be recording at once.
+
+    From the signed row of the newest segment, not from the settings file. A
+    segment that stopped before its row recorded no review. Without a signed
+    number the answer is 1; the explicit command still helps then.
+    """
+    from core.coverage import journal_mac
+
+    from .record import load_verified_audit_log
+    here, newest, workers = journal_mac.audit_log_run_binding(Path(out_dir)), 0, 1
+    for row in load_verified_audit_log(Path(out_dir)):
+        if row.get("action") == RAPTOR_VERSION_ACTION and row.get("run_binding") == here:
+            segment, value = row.get("segment"), row.get("workers")
+            if type(segment) is int and segment >= newest:  # Not a repeated older row.
+                newest, workers = segment, value if type(value) is int and value > 0 else 1
+    return workers
+
+
 def moved_run_origin(out_dir: Path) -> Path | None:
     """The folder this run was made in, if its signed records name another one.
 

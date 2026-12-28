@@ -3942,8 +3942,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         JournalIncomplete,
         require_complete_entries,
     )
-    if not _set_aside_unfinished_reviews(
-            out_dir, workers=_reviews_at_once(run_cfg)):
+    from core.audit.resume import reviews_at_once
+    if not _set_aside_unfinished_reviews(out_dir, workers=reviews_at_once(out_dir)):
         return 1
     try:
         require_complete_entries(out_dir)
@@ -4528,16 +4528,6 @@ def _resume_max_workers(cli_value: int | None, run_cfg: dict) -> int:
         return int(run_cfg.get("max_workers") or 0)
     except (TypeError, ValueError):
         return 0
-
-
-def _reviews_at_once(run_cfg: dict) -> int:
-    """How many reviews the interrupted segment could be recording at once."""
-    recorded = _resume_max_workers(None, run_cfg)
-    if not recorded:
-        from core.llm.concurrency import derive_max_workers
-        models = run_cfg.get("models") or []
-        recorded = derive_max_workers(models[0] if models else "default")
-    return max(1, recorded)
 
 
 def _set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> bool:

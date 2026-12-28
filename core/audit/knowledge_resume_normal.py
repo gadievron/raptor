@@ -396,23 +396,28 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     _binary_call_kwargs: dict[str, object]
 
 
-def _record_raptor_version(out_dir, identity, dependencies):
-    """Sign which RAPTOR files this segment uses, and say so if they changed."""
+def _record_raptor_version(out_dir, identity, dependencies, workers):
+    """Sign which RAPTOR files and how many workers this segment uses.
+
+    Says so if the files changed. The number of workers is what a later resume
+    expects of unconfirmed reviews; the settings file is not signed.
+    """
     from .resume import RAPTOR_VERSION_ACTION
     from core.coverage import journal_mac
 
     from .record import append_audit_log, load_audit_log_disclosed
     binding = journal_mac.audit_log_run_binding(out_dir)
-    earlier = None
+    earlier = earlier_workers = None
     for row in load_audit_log_disclosed(out_dir)[0]:
         if (row.get("action") == RAPTOR_VERSION_ACTION and row.get("run_binding") == binding
                 and journal_mac.verify_audit_log_row(row, row.get(journal_mac.TOKEN_KEY), binding)):
-            earlier = row.get("dependencies")
-    if earlier == dependencies:
+            earlier, earlier_workers = row.get("dependencies"), row.get("workers")
+    if earlier == dependencies and earlier_workers == workers:
         return
     append_audit_log(out_dir, {"action": RAPTOR_VERSION_ACTION, "run_binding": binding,
-                               "segment": identity["segment"], "dependencies": dependencies})
-    if earlier is not None:
+                               "segment": identity["segment"], "dependencies": dependencies,
+                               "workers": workers})
+    if earlier not in (None, dependencies):
         print("note: RAPTOR itself changed since this audit was interrupted. The audit goes on "
               "with the new version; this is recorded in the audit log.", flush=True)
 
@@ -439,7 +444,7 @@ def initialize_original_normal_runtime(config, *, deadline_monotonic):
     identity=_identity(config)
     config.llm_budget_client._ensure_cost_ceiling()
     _frontier(config)
-    from .orchestrator import StudyQueue
+    from .orchestrator import StudyQueue, _resolve_max_workers
     from .knowledge_runtime import AuditKnowledgeRuntime
     from .knowledge_resume_journal import OriginalJournal
     from .knowledge_resume_runtime_hooks import original_controller
@@ -462,7 +467,8 @@ def initialize_original_normal_runtime(config, *, deadline_monotonic):
         # files may be updated between two segments: they are recorded instead.
         fingerprint=data._digest([context["configuration_fingerprint"],context["target_fingerprint"]])
         # Before the first progress event: a journal without this row is older.
-        _record_raptor_version(Path(config.out_dir), identity, context["dependency_fingerprints"])
+        _record_raptor_version(Path(config.out_dir), identity, context["dependency_fingerprints"],
+                               _resolve_max_workers(config))
         controller=OriginalJournal.from_original_runtime(runtime,config,
             configuration_fingerprint=fingerprint,deadline_monotonic=deadline_monotonic)
         if original_controller(runtime) is not controller:
