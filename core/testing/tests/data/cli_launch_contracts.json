@@ -1396,9 +1396,9 @@
     "core/security/tests/test_late_key_loaders.py": "9f1f3ed33ab16f71f10494d4d25b54978b217d91f2e53afaf5cdcf8a166c0a60",
     "core/security/tests/test_private_folder.py": "07455a0d6bef9381878fe102b4d5ad39936f270f9c5757a8c4451f0aafecaec9",
     "packages/joern/tests/test_cpg_sanity.py": "36631f45d46852e340fc296d595b6e6c7c26605661d2a74c2a246a9d03f053b7",
-    "core/sandbox/tests/test_container_mounts_beside_key.py": "648f1a050ab49c4351fac55011a5de136069d010a69fb0c0deb5785db9443889",
-    "core/sandbox/tests/test_carried_mounts.py": "868a621d1aad7de9f117d5da38e007f6856a1e3baa48bb7dd166eb199fb2afec",
-    "core/sandbox/tests/test_protected_file_locations.py": "adb1166433733ac691e32022e1daa193ff0a7a25decb81d8b058bc2149840c89",
+    "core/sandbox/tests/test_container_mounts_beside_key.py": "ef5a00bbbe2db96eb08d38aeda460d77d6976b085eaea94b50c6e16ab7a7ca6a",
+    "core/sandbox/tests/test_carried_mounts.py": "c1e92cf27f98e30be26d3e8c96db8bfea32af1af368a75aff66a9e29d3aa3cde",
+    "core/sandbox/tests/test_protected_file_locations.py": "b37050348e02df5e4057fccff3bcb7420d3cb820358004609dd29724b5144013",
     "core/audit/tests/test_callee_unreviewed_participants.py": "f95189d85baa5a27b26a594ad5e84e700abd77b71ac977209cfac080aa910e4b",
     "core/audit/tests/test_interrupted_audit_continues.py": "53acc06895682b727082cbe986634365fc5a1a4b10883274969ce2fc938aba4e",
     "core/audit/tests/test_no_review_succeeded.py": "99a476340fbdf05e5f6e4eb4aed267962b43095378299b6a7fefc9eca9d3a18d",
@@ -1433,7 +1433,8 @@
     "core/witness/tests/test_witness_key_after_launch.py": "690679edac718c4e17dc3aac05a4b1f57ee0aa40f911959cc349e0d8a22e4d0c",
     "packages/exploitability_validation/tests/test_witness_key_before_stage_e.py": "c9cab86deb4172aab111bff9616d901dc6ca747337f4a13f4c64238efa27a6c2",
     "packages/fuzzing/tests/test_fuzz_to_the_end.py": "4df2691e27ef479e337db2de363cfc345b1812e3b97f1925a0843deaa53ac463",
-    "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd"
+    "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd",
+    "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5"
   },
   "sites": [
     {
@@ -26527,10 +26528,10 @@
     {
       "path": "core/sandbox/tests/test_protected_file_locations.py",
       "scope": "_launch",
-      "signature": "9a35aa06de77dff232d78fc64d7e383c751884306af273f7116fabc2c5e4ae9d",
+      "signature": "2826617715785c4ecc7b20f5b7c709e35d30d0e4f8c58ed551804e89f98cec03",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the sandbox and reports the result, so sealed state and mounts never reach this process."
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the sandbox and reports the result, so sealed state and mounts never reach this process. Where the host is on overlayfs, the direct_storage wrapper runs the same command below a private tmpfs root."
     },
     {
       "path": "core/sandbox/tests/test_protected_file_locations.py",
@@ -26575,7 +26576,7 @@
     {
       "path": "core/sandbox/tests/test_protected_file_locations.py",
       "scope": "test_old_litellm_config_is_hidden_by_every_name_and_refuses_nothing",
-      "signature": "0db1a839b4f5ab29ded1baf7057329af771c319856ede13ad1b0f98d03edf535",
+      "signature": "2532b7f7016f8ccfb8bd8b8671a7b839b4701cd9d67350384de24adcae6d8980",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
@@ -57047,10 +57048,10 @@
     {
       "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
       "scope": "_launch",
-      "signature": "17432f3a09f931d48d6d33d5dfc331e1e0b8db51c2736745615d86763c1a5132",
+      "signature": "de1a5a9202e49b74bfcc7eb7dee262be58afa16fd297c4e628a3f83ee51c9aa6",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the protected sandbox and reports the result, so sealed state and mounts never reach this process."
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the protected sandbox and reports the result, so sealed state and mounts never reach this process. Where the host is on overlayfs, the direct_storage wrapper runs the same command below a private tmpfs root."
     },
     {
       "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
@@ -57087,10 +57088,10 @@
     {
       "path": "core/sandbox/tests/test_carried_mounts.py",
       "scope": "_run",
-      "signature": "78350d39f795d8d1472194b7ccc7fd1b752e26357920a83c6815752739e9fe3c",
+      "signature": "79a5c0ea43a0d2790f2cf765877bc70823f76d89d2c7d5a0757391aa184a8fd9",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Own a fresh standalone worker with a planted credential config or a private tmpfs; the bounded subprocess enters its own mount namespace and never resets sealed parent state."
+      "purpose": "Own a fresh standalone worker with a planted credential config or a private tmpfs; the bounded subprocess enters its own mount namespace and never resets sealed parent state. Where the host is on overlayfs, the direct_storage wrapper runs the same command below a private tmpfs root."
     },
     {
       "path": "core/sandbox/tests/test_carried_mounts.py",
@@ -59091,6 +59092,70 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate to the reviewed fuzz.run owner and assert the state of the witness key before the campaign. Case: only this key is registered before the first launch."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "",
+      "signature": "13c2a3d9cfc82aa3dad92421375349d520ee9690d122bf31a83d2055cb7c1b2e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Entry of the test wrapper: run its one command below a private tmpfs root and return its exit code."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_build_root",
+      "signature": "19ac2975edb30f3de38f07a00fd27d424a50cde08f0e8071e7acbf4e0e3d00f3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed copy of a system folder while the private tmpfs root is built."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_copy",
+      "signature": "a00bb1c70484a3f7f4f5aa5d7f26560b5f4054fc179a9403351e993778575f95",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Copy the caller's own test folder to or from the private tmpfs with a fixed cp command; one open folder is passed, and a failure stops the test."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_copy_system",
+      "signature": "e315425ed1a8092ea02304b99347b4ec363ce5c1a392f09f85d81b1241137bf0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Copy the public files of /etc to the private tmpfs with a fixed cp command; files that only root may read are left out."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_main",
+      "signature": "0459629bee3d7a6a4372df54bd39df330572f5196b1d84b847824f2473eeba67",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Enter an own user and mount namespace, copy the test folder in and back out, and run the caller's one command between, without stdin; the callers bound the time. No mount or key state reaches the test process."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_main",
+      "signature": "2d8733a007127b367c954f2cbb03a4583ec5ba4459b5fa100441eff2a786515f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Enter an own user and mount namespace, copy the test folder in and back out, and run the caller's one command between, without stdin; the callers bound the time. No mount or key state reaches the test process."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_main",
+      "signature": "36aca54ca57176e9bd83960ea804641678c96959c7d4e22843e6e58f8c858091",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Enter an own user and mount namespace, copy the test folder in and back out, and run the caller's one command between, without stdin; the callers bound the time. No mount or key state reaches the test process."
+    },
+    {
+      "path": "core/sandbox/tests/direct_storage.py",
+      "scope": "_main",
+      "signature": "4be6fda5fb1718e168ca8ebd9c050cccabd85c6e447e068d8a6f9be4af032dfb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Enter an own user and mount namespace, copy the test folder in and back out, and run the caller's one command between, without stdin; the callers bound the time. No mount or key state reaches the test process."
     }
   ],
   "shell_routers": {

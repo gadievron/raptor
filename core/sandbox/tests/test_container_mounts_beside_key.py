@@ -22,6 +22,7 @@ import pytest
 from core.sandbox import _carried_mounts
 from core.sandbox import _public_copy as _public_copy_module
 from core.sandbox.tests.capability import requires_landlock, requires_mount
+from core.sandbox.tests.direct_storage import on_direct_storage
 from core.testing.module_bindings import patch_module_attribute
 from core.testing.standalone_cli import standalone_cli_env
 
@@ -75,9 +76,10 @@ def _launch(layout, mounts, script, config=None):
         env.update(RAPTOR_CONFIG=str(config or layout / "private" / "models.json"),
                    PYTHONPATH=str(_REPO))
         done = subprocess.run(
-            ["unshare", "--user", "--map-root-user", "--mount",
-             sys.executable, "-c", _OUTER, json.dumps(mounts), _WORKER,
-             str(layout / "target"), str(layout / "output"), script],
+            on_direct_storage(layout, [
+                "unshare", "--user", "--map-root-user", "--mount",
+                sys.executable, "-c", _OUTER, json.dumps(mounts), _WORKER,
+                str(layout / "target"), str(layout / "output"), script]),
             cwd=_REPO, env=env, stdin=subprocess.DEVNULL, capture_output=True,
             text=True, timeout=120)
     assert done.returncode == 0, done.stderr

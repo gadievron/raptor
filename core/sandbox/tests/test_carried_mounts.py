@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from core.sandbox.tests.direct_storage import on_direct_storage
+
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux mount namespaces")
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -174,8 +176,11 @@ _REFUSAL = "key protection refuses a nested mount: "
 
 
 def _run(worker, *arguments, env=None):
+    command = [sys.executable, "-c", worker, *map(str, arguments)]
+    if worker is _LAUNCH_WORKER:
+        command = on_direct_storage(arguments[0], command, system=["/usr"])
     done = subprocess.run(
-        [sys.executable, "-c", worker, *map(str, arguments)], cwd=_ROOT,
+        command, cwd=_ROOT,
         env={**os.environ, "PYTHONPATH": str(_ROOT), **(env or {})},
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr[-4000:]

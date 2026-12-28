@@ -22,6 +22,7 @@ if sys.platform == "linux":
     from core.sandbox import _carried_mounts, _storage_location
     from core.sandbox._storage_location import StorageView, held_files, shows
 from core.sandbox.tests.capability import requires_landlock, requires_mount
+from core.sandbox.tests.direct_storage import on_direct_storage
 from core.testing.standalone_cli import standalone_cli_env
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -91,8 +92,10 @@ def _launch(layout, mounts, script, *, config="seen/config/models.json", key=Fal
         if home:
             env["HOME"] = str(layout / home)
         done = subprocess.run(
-            ["unshare", "--user", "--map-root-user", "--mount",
-             sys.executable, "-c", _OUTER, mounts, _WORKER, request],
+            on_direct_storage(layout, [
+                "unshare", "--user", "--map-root-user", "--mount",
+                sys.executable, "-c", _OUTER, mounts, _WORKER, request],
+                system=["/etc"] if ":/etc," in mounts else []),
             cwd=_REPO, env=env, stdin=subprocess.DEVNULL, capture_output=True,
             text=True, timeout=120)
     assert done.returncode == 0, done.stderr
@@ -248,9 +251,10 @@ def test_old_litellm_config_is_hidden_by_every_name_and_refuses_nothing(
             pytest.skip("such a target is refused beside a models config, with or without it")
     (layout / "target/nested").mkdir()
     (layout / "lower/nested").mkdir()
+    # CI images keep whole toolchains in /etc/skel; reading them took 40 seconds.
     report = _launch(
         layout, [*_OLD_BIND, *mounts],
-        f"echo ran; echo x > {old}; grep -rs {_OLD} {{0}}/store {{0}}/target {{0}}/lower {{0}}/home /etc; true",
+        f"echo ran; echo x > {old}; grep -rs --exclude-dir=skel {_OLD} {{0}}/store {{0}}/target {{0}}/lower {{0}}/home /etc; true",
         config=config, home="home", **options)
     assert report.get("out") == "ran\n", report
     assert old.read_text() == _OLD
