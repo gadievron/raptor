@@ -387,7 +387,8 @@ ctypes.CDLL = _patched
 
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
-def test_fresh_procfs_failure_aborts_untrusted_run(tmp_path):
+def test_fresh_procfs_failure_aborts_untrusted_run(
+        tmp_path, tmp_path_factory):
     """A forced fresh-proc mount failure ABORTS the untrusted run with
     the typed SandboxSetupError (status byte 'F') — and proceeds
     warn-only under the documented operator override. The failure is
@@ -410,9 +411,11 @@ def test_fresh_procfs_failure_aborts_untrusted_run(tmp_path):
         except SandboxSetupError as e:
             print("RAISED:", str(e)[:120].replace("\\n", " "))
     """) % (str(tmp_path), str(tmp_path), str(tmp_path))
+    # Without a models config, whatever the account running the tests has.
+    home = tmp_path_factory.mktemp("home")
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", "/tmp"),
+        "HOME": str(home),
         "RAPTOR_DIR": str(_REPO_ROOT),
     }
     r = subprocess.run([sys.executable, "-c", driver], env=env,
@@ -1027,7 +1030,7 @@ def test_spawn_exception_optin_keeps_degraded_lane_for_untrusted(
 
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
-def test_no_mount_ns_host_refuses_untrusted_run(tmp_path):
+def test_no_mount_ns_host_refuses_untrusted_run(tmp_path, tmp_path_factory):
     """On a host whose mount-ns backend cannot engage, untrusted runs
     fail closed up front (the fallback lanes leave the host-pid /proc
     visible); the override restores the old degrade. Simulated by
@@ -1046,9 +1049,11 @@ def test_no_mount_ns_host_refuses_untrusted_run(tmp_path):
         except SandboxSetupError as e:
             print("RAISED:", str(e)[:100].replace("\\n", " "))
     """) % (str(tmp_path), str(tmp_path), str(tmp_path))
+    # Without a models config, whatever the account running the tests has.
+    home = tmp_path_factory.mktemp("home")
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": os.environ.get("HOME", "/tmp"),
+        "HOME": str(home),
         "RAPTOR_DIR": str(_REPO_ROOT),
     }
     r = subprocess.run([sys.executable, "-c", driver], env=env,
