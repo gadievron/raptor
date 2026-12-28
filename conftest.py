@@ -240,6 +240,14 @@ _NATIVE_MARKERS = {"darwin_native": "darwin", "linux_native": "linux"}
 
 
 def _apply_platform_emulation(config):
+    # CPython's build/ABI metadata belongs to the real interpreter, not the
+    # emulated dispatch platform. Initialize it before sys.platform changes:
+    # lazy sysconfig would otherwise seek a nonexistent Darwin build module
+    # on Linux and can retain an empty partially initialized config cache.
+    # Also without emulation: single tests set sys.platform themselves, and
+    # whether one ran first on its worker must not decide its result.
+    import sysconfig
+    sysconfig.get_config_vars()
     if _EMULATED_PLATFORM is None:
         return
     if _EMULATED_PLATFORM != "darwin":
@@ -247,12 +255,6 @@ def _apply_platform_emulation(config):
             f"{_EMULATE_PLATFORM_ENV}={_EMULATED_PLATFORM!r} is not a "
             "supported emulation target (only 'darwin' is)"
         )
-    # CPython's build/ABI metadata belongs to the real interpreter, not the
-    # emulated dispatch platform. Initialize it before sys.platform changes:
-    # lazy sysconfig would otherwise seek a nonexistent Darwin build module
-    # on Linux and can retain an empty partially initialized config cache.
-    import sysconfig
-    sysconfig.get_config_vars()
     sys.platform = _EMULATED_PLATFORM
     if not config.option.basetemp:
         # xdist workers arrive here with basetemp already set (the
