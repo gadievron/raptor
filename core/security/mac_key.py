@@ -114,10 +114,11 @@ REFUSED: Final[Refused] = Refused()
 # Larger tolerates slower winners (loaded hosts, network filesystems)
 # but stalls longer on a genuinely torn key that reaches the race
 # branch; smaller returns faster there but mis-flags honest slow
-# winners as suspect keys. 20 x 10 ms shipped first on the race-fixed
-# sites and has held; both directions are pinned by tests
+# winners as suspect keys. 20 x 10 ms was too short: a cold winner imports
+# modules between creating the file and writing it, which took more than
+# 800 ms on a loaded host. Both directions are pinned by tests
 # (test_mac_key.py: loser tolerance and budget-exhaustion warning).
-_RACE_RETRIES = 20
+_RACE_RETRIES = 200
 _RACE_RETRY_S = 0.01
 
 # Freshness window for wrong-length content observed on the INITIAL
