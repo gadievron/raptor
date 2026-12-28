@@ -165,6 +165,58 @@ def test_a_target_run_cannot_change_what_is_opened_next(tmp_path, planted):
     assert log.read_text() == "OUTPUT\n" and not log.is_symlink()
 
 
+@pytest.fixture
+def replay(crashes, tmp_path, monkeypatch):
+    """Replay one input. The launch itself is replaced, to see its grants."""
+    import core.sandbox
+    import raptor_agentic
+
+    out = tmp_path / "replay"
+    out.mkdir()
+    binary = tmp_path / "campaign" / "t"
+    binary.write_bytes(b"not started")
+    monkeypatch.setattr(raptor_agentic, "_candidate_replay_binaries", lambda path: [path])
+
+    def run(finish):
+        granted = []
+
+        def launch(command, **options):
+            granted.append(Path(options["output"]))
+            assert granted[-1].is_dir()
+            return finish(command)
+        monkeypatch.setattr(core.sandbox, "run", launch)
+        raptor_agentic._replay_fuzz_crashes(
+            binary_path=binary, crash_files=[crashes / "id:000000,sig:11"], out_dir=out)
+        return out, granted
+    return run
+
+
+def _ended(command):
+    return subprocess.CompletedProcess(command, -11, b"OUTPUT", b"ERRORS")
+
+
+def _timed_out(command):
+    raise subprocess.TimeoutExpired(command, 1, b"OUTPUT", b"ERRORS")
+
+
+def test_a_replay_may_write_only_a_scratch_folder(replay, crashes):
+    out, [scratch] = replay(_ended)
+    for folder in (out, crashes):
+        assert scratch != folder and folder not in scratch.parents and scratch not in folder.parents
+    assert not scratch.exists()
+
+
+@pytest.mark.parametrize("finish", [_ended, _timed_out])
+def test_replay_logs_are_new_files(replay, tmp_path, finish):
+    names = [f"id:000000,sig:11__t.{stream}.log" for stream in ("stdout", "stderr")]
+    for name in names:
+        (tmp_path / "replay" / name).symlink_to(tmp_path / "other")
+    out, _ = replay(finish)
+    assert [(out / name).read_bytes() for name in names] == [b"OUTPUT", b"ERRORS"]
+    assert not any((out / name).is_symlink() for name in names)
+    assert (tmp_path / "other").read_bytes() == b"not an input"
+
+
 _COMMAND = """
 import json, os, runpy, sys
 from pathlib import Path
