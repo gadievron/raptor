@@ -132,8 +132,8 @@ def use_parent_proxy() -> None:
     _behind_parent_proxy = True
 
 
-def _only_loopback_network() -> bool:
-    """Kernel truth: does this network namespace offer nothing but loopback?"""
+def _ipv4_interfaces() -> set[bytes]:
+    """Names of the interfaces that have an IPv4 address."""
     import array
     import fcntl
     import socket
@@ -141,16 +141,32 @@ def _only_loopback_network() -> bool:
     siocgifconf, entry_size = 0x8912, 40
     buffer = array.array("B", bytes(entry_size * 64))
     address, length = buffer.buffer_info()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        reply = fcntl.ioctl(probe, siocgifconf, struct.pack("iL", length, address))
+    used = struct.unpack("iL", reply)[0]
+    return {bytes(buffer[at:at + 16]).split(b"\0", 1)[0]
+            for at in range(0, used, entry_size)}
+
+
+def _reaches_ipv6() -> bool:
+    """Whether a route to a global IPv6 address exists. Sends nothing."""
+    import socket
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            reply = fcntl.ioctl(probe, siocgifconf, struct.pack("iL", length, address))
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as probe:
+            probe.connect(("2001:db8::1", 9))
+    except OSError:
+        return False
+    return True
+
+
+def _only_loopback_network() -> bool:
+    """Kernel truth: does this network namespace offer nothing but loopback?"""
+    try:
+        names = _ipv4_interfaces()
     except OSError as exc:
         logger.debug("interface listing failed (%s); assuming a wider network", exc)
         return False
-    used = struct.unpack("iL", reply)[0]
-    names = {bytes(buffer[at:at + 16]).split(b"\0", 1)[0]
-             for at in range(0, used, entry_size)}
-    return names == {b"lo"}
+    return names == {b"lo"} and not _reaches_ipv6()
 
 
 def _netns_parent_proxy_url() -> str | None:

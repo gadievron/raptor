@@ -206,7 +206,16 @@ class TestNetnsParentProxy:
         if addressed is None:
             pytest.skip("ip not installed")
         names = {line.split()[1] for line in addressed if line}
-        assert egress_backend._only_loopback_network() == (names == {"lo"})
+        assert {name.decode() for name in egress_backend._ipv4_interfaces()} == names
+
+    @pytest.mark.parametrize(("names", "ipv6", "alone"), [
+        ({b"lo"}, False, True), ({b"lo"}, True, False), ({b"lo", b"eth0"}, False, False),
+        (set(), False, False)])
+    def test_only_loopback_means_no_other_way_out(self, monkeypatch, names, ipv6, alone):
+        from core.http import egress_backend
+        monkeypatch.setattr(egress_backend, "_ipv4_interfaces", lambda: names)
+        monkeypatch.setattr(egress_backend, "_reaches_ipv6", lambda: ipv6)
+        assert egress_backend._only_loopback_network() is alone
 
 
 class TestSeatbeltParentProxy:
