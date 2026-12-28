@@ -103,6 +103,10 @@ class StandInModel:
                     mode = "junk" if mode[5:] == function else "ok"
                 style = {"clean": function in owner.clean, "callee": owner.callee}
                 schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
+                # After an unusable answer the client asks in plain text, schema included.
+                asked = text.rpartition("Respond with JSON matching this schema:\n```json\n")
+                if schema is None and asked[1]:
+                    schema = json.loads(asked[2].partition("\n```")[0])
                 value = {"unusable": True} if mode == "junk" else answer(schema, **style) if schema else None
                 message = {"role": "assistant", "content": json.dumps(value) if value else "Suspicious."}
                 if request.get("tools"):
