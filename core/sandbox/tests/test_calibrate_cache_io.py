@@ -136,6 +136,8 @@ def test_fifo_does_not_block(cache, tmp_path, operation):
     script = """
 import importlib.util, signal, sys
 from pathlib import Path
+# The module imports core, wherever this child was started.
+sys.path.insert(0, str(Path(sys.argv[1]).parents[2]))
 spec = importlib.util.spec_from_file_location("cache_io_test", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
