@@ -17895,6 +17895,14 @@ SIGNING_STOPPED = (
     "or a sandboxed command, for example after a tool that reached its time limit")
 
 
+def _known_spend_over_cap(client) -> bool:
+    """True when the reported costs alone reach the client's cost limit."""
+    settings = getattr(client, "config", None)
+    cap = getattr(settings, "max_cost_per_scan", None)
+    return bool(cap and getattr(settings, "enable_cost_tracking", False)
+                and max(client.reported_spend_usd, client.provider_spend_usd) >= cap)
+
+
 def _checkpoint_stop_booked(
     config: OrchestratorConfig,
     result: OrchestratorResult,
@@ -17911,13 +17919,14 @@ def _checkpoint_stop_booked(
         if not result.environment_fault:
             result.environment_fault = SIGNING_STOPPED
         return True
-    gap = getattr(getattr(config, "llm_budget_client", None), "_attempt_recovery_gap", None)
+    client = getattr(config, "llm_budget_client", None)
+    gap = getattr(client, "_attempt_recovery_gap", None)
     if type(gap) is str and gap in _UNWRITTEN_SPENDING_RECORDS:
         result.terminated_by = "environment"
         if not result.environment_fault:
             result.environment_fault = "the record of model costs could not be saved or signed"
         return True
-    if gap == "prepared_usage_exceeded_reservation":
+    if gap == "prepared_usage_exceeded_reservation" and not _known_spend_over_cap(client):
         # Its cost is known and recorded. No budget was spent, so not an end.
         result.terminated_by = "environment"
         if not result.environment_fault:

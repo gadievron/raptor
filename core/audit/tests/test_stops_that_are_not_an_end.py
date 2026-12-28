@@ -25,6 +25,21 @@ def test_a_stopped_budget_client_is_named(gap, cause):
         assert result.terminated_by == "environment" and cause in result.environment_fault
 
 
+@pytest.mark.parametrize("spent, ended_by", [(.5, "environment"), (1.0, "llm_budget_exceeded")])
+def test_an_expensive_call_that_spends_the_budget_is_a_spent_budget(tmp_path, spent, ended_by):
+    from time import monotonic
+    client = SimpleNamespace(
+        _attempt_recovery_gap="prepared_usage_exceeded_reservation",
+        config=SimpleNamespace(max_cost_per_scan=1.0, enable_cost_tracking=True),
+        reported_spend_usd=spent, provider_spend_usd=0.0,
+        is_budget_exhausted=lambda **_: spent >= 1.0)
+    config = orchestrator.OrchestratorConfig(tmp_path, tmp_path / "report", max_cost_usd=1.0)
+    config.llm_budget_client = client
+    result = orchestrator.OrchestratorResult()
+    assert orchestrator._check_budget(config, monotonic(), result)
+    assert result.terminated_by == ended_by
+
+
 def test_a_decompiler_that_cannot_open_the_project_is_stopped(tmp_path, monkeypatch):
     from packages.ghidra import detect, server
     seen = []
