@@ -259,6 +259,7 @@ class TestKeyDirectoryPosture:
         assert "grants group/other write" in warn_calls[0][1]
         assert "chmod 700" in warn_calls[0][2]
 
+    @pytest.mark.fresh_process  # The open folder bars every later key of the process.
     def test_group_other_read_on_directory_is_tolerated(
             self, key_path: Path, warn_calls: list[tuple]) -> None:
         """Only WRITE bits are forbidden: listing the directory leaks
@@ -305,6 +306,7 @@ class TestKeyDirectoryPosture:
         assert not (real / "test-mac.key").exists()
         assert "not a directory" in warn_calls[0][1]
 
+    @pytest.mark.fresh_process  # As above.
     def test_existing_usable_key_reads_before_the_directory_gate(
             self, key_path: Path, warn_calls: list[tuple]) -> None:
         """The gate guards MINTING a key into a replaceable path. An
@@ -425,6 +427,7 @@ class TestFreshWrongLengthKey:
     winner mid-write) routes through the race-tolerant create path —
     the other direction of the freshness gate."""
 
+    @pytest.mark.fresh_process  # Its own reader bars every later key.
     def test_fresh_empty_key_converges_on_winner(
             self, key_path: Path, warn_calls: list[tuple],
             monkeypatch: pytest.MonkeyPatch) -> None:
@@ -442,6 +445,7 @@ class TestFreshWrongLengthKey:
         assert got == full_key
         assert warn_calls == []
 
+    @pytest.mark.fresh_process  # Its own reader bars every later key.
     def test_fresh_stable_short_key_warns_after_poll(
             self, key_path: Path, warn_calls: list[tuple],
             monkeypatch: pytest.MonkeyPatch) -> None:
@@ -556,6 +560,7 @@ class TestCreationRace:
         patch_module_attribute(monkeypatch, mac_key, "os", "open", fake_open)
         patch_module_attribute(monkeypatch, mac_key, "time", "sleep", lambda s: None)
 
+    @pytest.mark.fresh_process  # Its own reader bars every later key.
     def test_race_loser_retries_through_empty_read(
             self, key_path: Path, warn_calls: list[tuple],
             lose_creation_race: None) -> None:
@@ -570,6 +575,7 @@ class TestCreationRace:
         assert got == full_key
         assert warn_calls == []
 
+    @pytest.mark.fresh_process  # Its own reader bars every later key.
     def test_persistent_wrong_length_warns_after_retries(
             self, key_path: Path, warn_calls: list[tuple],
             lose_creation_race: None) -> None:
@@ -584,6 +590,7 @@ class TestCreationRace:
         assert len(warn_calls) == 1
         assert "wrong length" in warn_calls[0][1]
 
+    @pytest.mark.fresh_process  # Its own reader bars every later key.
     def test_refused_read_mid_race_refuses(
             self, key_path: Path, warn_calls: list[tuple],
             lose_creation_race: None) -> None:

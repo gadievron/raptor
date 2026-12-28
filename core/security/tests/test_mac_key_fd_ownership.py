@@ -10,6 +10,17 @@ import pytest
 from core.security import mac_key
 
 
+def held_by_records():
+    """Descriptors that a registered key record keeps open on purpose."""
+    return {record['fd'] for owner in mac_key._NORMAL_DENIAL_RECORDS.values()
+            for record in owner.records}
+
+
+def leaked(state):
+    """Open descriptors that nobody owns any more."""
+    return state['live'] - held_by_records()
+
+
 @pytest.fixture
 def key_io(tmp_path, monkeypatch):
     path = tmp_path / 'owned-private' / 'inert.key'
@@ -59,9 +70,7 @@ def key_io(tmp_path, monkeypatch):
     finally:
         # The process key records own theirs. The root fixture retires those
         # with their records; closing them here would fail every later key test.
-        held = {record['fd'] for owner in mac_key._NORMAL_DENIAL_RECORDS.values()
-                for record in owner.records}
-        for fd in tuple(state['live'] - held):
+        for fd in tuple(state['live'] - held_by_records()):
             os.close(fd)
             state['live'].remove(fd)
 
@@ -96,7 +105,7 @@ def test_native_key_write_primary_survives_close(key_io, primary_type, cleanup_t
     with pytest.raises(primary_type) as raised:
         create_key(key_io)
     assert raised.value is primary
-    assert key_io['closes'] == 1 and not key_io['live']
+    assert key_io['closes'] == 1 and not leaked(key_io)
     assert key_io['path'].read_bytes() == key_io['data']
 
 
@@ -111,7 +120,7 @@ def test_native_read_callback_primary_survives_close(key_io, primary_type, clean
         read_key(key_io)
     assert raised.value is primary
     assert len(key_io['warnings']) == 1
-    assert key_io['closes'] == 1 and not key_io['live']
+    assert key_io['closes'] == 1 and not leaked(key_io)
 
 
 @pytest.mark.parametrize('stage', ['read', 'create'])
@@ -124,7 +133,7 @@ def test_fresh_key_close_error_remains_observable(key_io, stage, cleanup_type):
     with pytest.raises(cleanup_type) as raised:
         (read_key if stage == 'read' else create_key)(key_io)
     assert raised.value is failure
-    assert key_io['closes'] == 1 and not key_io['live']
+    assert key_io['closes'] == 1 and not leaked(key_io)
 
 
 @pytest.mark.parametrize('cleanup_type', [None, OSError, KeyboardInterrupt])
@@ -139,7 +148,7 @@ def test_handled_read_oserror_keeps_fresh_close_policy(key_io, cleanup_type):
         with pytest.raises(cleanup_type) as raised:
             read_key(key_io)
         assert raised.value is cleanup
-    assert key_io['closes'] == 1 and not key_io['live']
+    assert key_io['closes'] == 1 and not leaked(key_io)
 
 
 def test_native_private_key_create_and_read_unchanged(key_io):
@@ -147,7 +156,7 @@ def test_native_private_key_create_and_read_unchanged(key_io):
     assert stat.S_IMODE(key_io['path'].stat().st_mode) == 0o600
     assert stat.S_IMODE(key_io['path'].parent.stat().st_mode) == 0o700
     assert read_key(key_io) == key_io['data']
-    assert key_io['closes'] == 2 and not key_io['live']
+    assert key_io['closes'] == 2 and not leaked(key_io)
     assert not key_io['warnings']
 
 
@@ -155,4 +164,4 @@ def test_native_metadata_refusal_remains_sentinel(key_io):
     existing(key_io, mode=0o640)
     assert read_key(key_io) is mac_key.REFUSED
     assert len(key_io['warnings']) == 1
-    assert key_io['closes'] == 1 and not key_io['live']
+    assert key_io['closes'] == 1 and not leaked(key_io)
