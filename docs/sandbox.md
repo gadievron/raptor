@@ -1649,6 +1649,28 @@ private mount namespace every sandboxed command is then refused, because it
 could otherwise reach the API keys. Stock docker denies these namespaces to
 unprivileged users, so a container needs a security policy that allows them.
 
+Container runtimes also mount files into `/etc` (`hosts`, `hostname`,
+`resolv.conf`). Beside a config a program then gets a read-only copy of `/etc`.
+The copy holds only files and folders that every user may read. The config and
+the signing keys are private, so they are never in it. These are left out:
+
+- files that only root or one group may read, without a message;
+- the templates in `/etc/skel`, without a message;
+- each folder that is mounted into `/etc` separately, and each mounted file that
+  is private, deleted, special, or not on a local filesystem. A line that starts
+  with `sandbox: mount_ns: beside a models config` names each of them in the
+  program's error output.
+
+If `/etc` holds more than 8192 entries or 64 MB, or copying takes longer than 60
+seconds, the command is refused and the message names the limits. There is no
+partial copy.
+
+Any other folder that a program needs, such as `/usr`, has no such copy. If it
+has mounts inside it that cannot be proven safe, the command is refused, and the
+message gives the reason. See
+[installation protection](installation-protection.md#beside-a-models-config)
+for the conditions.
+
 ### A target binary fails with EACCES reading `/home/<user>/...`
 
 Tools that hardcode absolute paths under `/home/<user>/` (not `$HOME`)

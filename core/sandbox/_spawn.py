@@ -78,7 +78,7 @@ import warnings
 from collections.abc import Callable, Iterable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from . import _pathpin, state
 from ._attestation import decode_attestation_bytes as _decode_attestation
@@ -4753,6 +4753,9 @@ def run_sandboxed(
             # the child can't reach (ENOENT before EACCES).
             if (target or output or rootfs) and not skip_mount_ns:
                 _status_step = b"M"
+                _key_view: dict[str, Any] = (
+                    {"protected_key_view": True, "key_exclusions": _key_launch_exclusions}
+                    if _key_launch_exclusions else {})
                 try:
                     setup_mount_ns(target, output,
                                    extra_ro_paths=readable_paths,
@@ -4771,8 +4774,7 @@ def run_sandboxed(
                                    hidden_config=_hidden_config,
                                    fresh_netns=bool(
                                        ns_flags & CLONE_NEWNET),
-                                   **({"protected_key_view": True}
-                                      if _key_launch_exclusions else {}))
+                                   **_key_view)
                     if _job_control_sealer is not None:
                         _status_step = b'C'
                         _job_control_sealer()

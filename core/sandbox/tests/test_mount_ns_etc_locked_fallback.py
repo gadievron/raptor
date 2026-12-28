@@ -8,11 +8,12 @@ carrying locked children (EINVAL) — so step 4 of setup_mount_ns died on
 mount-ns backend was unavailable there. /etc uses a private read-only
 snapshot instead. Other system directories, including /usr beneath an
 installation-protected launcher, retain locked children through a recursive
-bind with mandatory recursive read-only sealing.
+bind with mandatory recursive read-only sealing. Beside a protected key the
+snapshot of /etc holds public files only, and any other folder is carried only
+if its mounts are proven safe.
 
 Unit-level: _bind_system_ro_dir is exercised with the mount primitives
-mocked. The end-to-end proof needs a real container (locked submounts
-cannot be manufactured by an unprivileged test on a bare host).
+mocked. test_container_mounts_beside_key.py has the end-to-end cases.
 """
 
 import errno
@@ -47,7 +48,7 @@ class _MountRecorder:
 
 
 def _run(d: str, recorder: _MountRecorder, *, etc_overlay=None,
-         etc_missing=False, copy=None):
+         etc_missing=False, copy=None, **protection):
     copy = copy if copy is not None else mock.Mock()
     with mock.patch.object(mount_ns, "_mount", recorder), \
             mock.patch.object(mount_ns, "_copy_etc_tree", copy), \
@@ -57,7 +58,7 @@ def _run(d: str, recorder: _MountRecorder, *, etc_overlay=None,
                               return_value=0x21):
         mount_ns._bind_system_ro_dir(
             d, "/sbx-root", f"/{d}", f"/sbx-root/{d}",
-            etc_overlay, etc_missing)
+            etc_overlay, etc_missing, **protection)
     return copy, warn
 
 
@@ -82,6 +83,67 @@ def test_einval_on_non_etc_dir_requires_recursive_sealing():
     with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as seal:
         copy, _ = _run("usr", rec)
     seal.assert_called_once_with("/usr", "/sbx-root/usr")
+    copy.assert_not_called()
+
+
+def test_protected_view_carries_locked_mounts_only_after_the_check():
+    rec = _MountRecorder(OSError(errno.EINVAL, "Invalid argument"))
+    keys = frozenset({(1, 2, 3)})
+    carried = []
+
+    def carry(source, *arguments):
+        carried.append((os.path.samestat(os.fstat(source), os.stat("/usr")), *arguments))
+
+    # The unchecked recursive bind must never stand in for the checked one.
+    with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as unchecked, \
+            mock.patch.object(mount_ns, "carry_sealed_tree", carry):
+        copy, _ = _run("usr", rec, protected_key_view=True, key_exclusions=keys)
+    assert carried == [(True, "/sbx-root/usr", "/sbx-root", "/usr", keys)]
+    unchecked.assert_not_called()
+    copy.assert_not_called()
+
+
+def test_protected_view_refuses_by_name_when_the_check_fails():
+    rec, copy = _MountRecorder(OSError(errno.EINVAL, "Invalid argument")), mock.Mock()
+    failed = OSError(errno.EACCES, "not proven", "/usr/x")
+    with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as unchecked, \
+            mock.patch.object(mount_ns, "carry_sealed_tree", side_effect=failed):
+        with pytest.raises(mount_ns.ExposedKeyMountError, match="not proven: '/usr/x'"):
+            _run("usr", rec, copy=copy, protected_key_view=True,
+                 key_exclusions=frozenset({(1, 2, 3)}))
+    unchecked.assert_not_called()
+    copy.assert_not_called()
+
+
+@pytest.mark.parametrize("sealed", [True, False])
+def test_protected_view_copies_the_public_files_of_etc(sealed):
+    rec, copy = _MountRecorder(OSError(errno.EINVAL, "Invalid argument")), mock.Mock()
+    keys = frozenset({(1, 2, 3)})
+    with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as unchecked, \
+            mock.patch.object(mount_ns, "_copy_public_etc") as public, \
+            mock.patch.object(mount_ns.os, "statvfs") as state, \
+            mock.patch.object(mount_ns, "carry_sealed_tree") as carry:
+        state.return_value.f_flag = os.ST_RDONLY if sealed else 0
+        if sealed:
+            _run("etc", rec, copy=copy, protected_key_view=True, key_exclusions=keys)
+        else:
+            with pytest.raises(mount_ns.ExposedKeyMountError, match="still writable"):
+                _run("etc", rec, copy=copy, protected_key_view=True, key_exclusions=keys)
+    public.assert_called_once_with("/etc", "/sbx-root/etc", keys)
+    copy.assert_not_called()
+    unchecked.assert_not_called()
+    carry.assert_not_called()
+
+
+@pytest.mark.parametrize("d", ["etc", "usr"])
+def test_protected_view_without_key_identities_still_refuses(d):
+    rec, copy = _MountRecorder(OSError(errno.EINVAL, "Invalid argument")), mock.Mock()
+    with mock.patch.object(mount_ns, "_recursive_bind_system_ro") as seal, \
+            mock.patch.object(mount_ns, "carry_sealed_tree") as carry:
+        with pytest.raises(OSError, match="Invalid argument"):
+            _run(d, rec, copy=copy, protected_key_view=True)
+    seal.assert_not_called()
+    carry.assert_not_called()
     copy.assert_not_called()
 
 

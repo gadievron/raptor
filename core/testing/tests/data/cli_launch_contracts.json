@@ -1395,7 +1395,9 @@
     "core/run/tests/test_resume_state_signing_after_launch.py": "02961141ab789d57d660d2e87f828af2383e60bdaf92c36954c3c34779907531",
     "core/security/tests/test_late_key_loaders.py": "7fce023d4ef87d3dfd55070960d6ec2d293589c62ed08022e8cd3e9023e6d892",
     "core/security/tests/test_private_folder.py": "597d3f6002d3238d33ef9ba6d5bc96bbcfb84263eeecfddbf32d00a70166b5a7",
-    "packages/joern/tests/test_cpg_sanity.py": "36631f45d46852e340fc296d595b6e6c7c26605661d2a74c2a246a9d03f053b7"
+    "packages/joern/tests/test_cpg_sanity.py": "36631f45d46852e340fc296d595b6e6c7c26605661d2a74c2a246a9d03f053b7",
+    "core/sandbox/tests/test_container_mounts_beside_key.py": "ccf016d1824c76b7d3275b0f0fbd169f7a069b6d36c982bdbc4d7f6d2ad62b14",
+    "core/sandbox/tests/test_carried_mounts.py": "4220cb05f9a7a14bc54926d7b98de20dbff96a93f49ed9d7f7ab8e8404326e15"
   },
   "sites": [
     {
@@ -56981,6 +56983,110 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_event_diff_and_output_append: Existing injected changed-path callback preserves exact repository/base arguments and appends the original complete scope-output fields; no Git producer is executed by this fixture. Exact added call: scope.main(). Original assertions/default guards/status handling remain unchanged; classification is source review, not an author runtime result."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "_run",
+      "signature": "78350d39f795d8d1472194b7ccc7fd1b752e26357920a83c6815752739e9fe3c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a fresh standalone worker with a planted credential config or a private tmpfs; the bounded subprocess enters its own mount namespace and never resets sealed parent state."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_anything_unproven_is_refused",
+      "signature": "2e0f42fdb4290de42ae42e404ec16bcebfd751e8c38d46edeadf05454dacc153",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_kernel_without_the_calls_is_refused",
+      "signature": "c2a92e2d6ef3d9ee7e9af4b9f7c5da385a13db23cf57c6efa95a047b21f08cd4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_launch_is_refused_for_a_nested_mount_that_fails_a_check",
+      "signature": "adffd42586b0e6289af13add07931722e9575e1f7e31cdde497fadbc0025a7cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_launch_is_refused_when_a_nested_mount_would_show_the_config",
+      "signature": "adffd42586b0e6289af13add07931722e9575e1f7e31cdde497fadbc0025a7cf",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_launch_shows_locked_mounts_read_only_and_hides_the_config",
+      "signature": "db47a699150ac7f96bf3b632cf8b2dfe70a9cda5ac6c75fc7ed6f519af8fa1be",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_renames_during_the_check_never_lead_to_acceptance",
+      "signature": "af03221afe33641557703be1992b67e684a5c245c8348cfffb550ec3881c4fd8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_carried_mounts.py",
+      "scope": "test_verified_mounts_are_carried_read_only",
+      "signature": "2e0f42fdb4290de42ae42e404ec16bcebfd751e8c38d46edeadf05454dacc153",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed fresh-worker launch owner for mounts carried beside a credential."
+    },
+    {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "_launch",
+      "signature": "17432f3a09f931d48d6d33d5dfc331e1e0b8db51c2736745615d86763c1a5132",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the protected sandbox and reports the result, so sealed state and mounts never reach this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "_launch",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the protected sandbox and reports the result, so sealed state and mounts never reach this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "test_config_never_reaches_the_program_through_etc",
+      "signature": "cffa203f5128ce99a4f63a09c57d47670db880f0af423e9f52039b67910184cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch in which the config must not reach the program through /etc."
+    },
+    {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "test_launch_works_and_the_runtime_mount_is_read_only",
+      "signature": "9dbd397ba8c3ecba9ff08a75c8bf2b8a35fd4e51a5a60d3cbe42fd19474fc3a0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch in which the config must not reach the program through /etc."
+    },
+    {
+      "path": "core/sandbox/tests/test_container_mounts_beside_key.py",
+      "scope": "test_launch_works_where_the_visible_sysfs_is_read_only",
+      "signature": "671a0aa214c6a904a5f23ace67fd41f92890f0f6f118ef6dcb4439a34081df34",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch in which the config must not reach the program through /etc."
     }
   ],
   "shell_routers": {

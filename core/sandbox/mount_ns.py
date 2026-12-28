@@ -60,8 +60,10 @@ import time
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Optional
 
+from ._carried_mounts import carry_sealed_tree
 from ._fork_safe_warn import warn_post_fork
 from ._pathpin import canonical_bind_path, is_per_process_procfs
+from ._public_copy import copy_public_files
 from ._pathpin import PythonRuntimeAlias, python_runtime_aliases
 from .preexec import _install_jitter
 
@@ -167,6 +169,15 @@ class ExtraRoBindError(OSError):
     the underlying mount failure so the bind-source pin tamper check
     (ESTALE → category 'P') still outranks the fail-closed category.
     """
+
+
+class ExposedKeyMountError(ExtraRoBindError):
+    """A mount carried with a folder could show a protected key.
+
+    Fail-closed like its base class, so the launch is refused by this name
+    instead of being retried on a weaker lane.
+    """
+
 
 if TYPE_CHECKING:
     from ._protected_paths import HiddenConfig
@@ -370,7 +381,7 @@ def _mount(source: str | None, target: str,
 
 
 def _bind_pinned_source(source: str, inside: str, flags: int,
-                        pinned_fd: int | None = None) -> None:
+                        pinned_fd: int | None = None, carry=None) -> bool:
     """Bind-mount *source* onto *inside* with the SOURCE inode pinned.
 
     Generalises the ``.audit`` dirfd pin to the bind
@@ -415,6 +426,10 @@ def _bind_pinned_source(source: str, inside: str, flags: int,
 
     Either way the bind lands at the caller's original ``inside``
     path, so the child-visible layout is unchanged.
+
+    ``carry(descriptor, inside)`` takes over when the kernel refuses the
+    bind because of locked child mounts. It gets the same walked and
+    compared descriptor. Returns whether it was used.
     """
     from ._pathpin import open_pinned
 
@@ -453,7 +468,14 @@ def _bind_pinned_source(source: str, inside: str, flags: int,
                     f"refusing the bind (source swapped after "
                     f"validation)",
                 )
-        _mount(f"/proc/self/fd/{src_fd}", inside, None, flags)
+        try:
+            _mount(f"/proc/self/fd/{src_fd}", inside, None, flags)
+        except OSError as exc:
+            if carry is None or exc.errno != _EINVAL:
+                raise
+            carry(src_fd, inside)
+            return True
+        return False
     finally:
         os.close(src_fd)
 
@@ -881,8 +903,25 @@ def _copy_etc_tree(src: str, dst: str) -> None:
                 queue.append(item)
 
 
+def _copy_public_etc(host_dir: str, inside: str, key_exclusions) -> None:
+    from ._pathpin import open_pinned
+
+    try:
+        source = open_pinned(host_dir)
+        try:
+            left_out = copy_public_files(source, host_dir, inside, key_exclusions)
+        finally:
+            os.close(source)
+    except OSError as exc:
+        raise ExposedKeyMountError(
+            exc.errno or _EACCES, exc.strerror, exc.filename or host_dir) from exc
+    for name in left_out:
+        warn_post_fork(b"sandbox: mount_ns: beside a models config this mount is left "
+                       b"out of the program's /etc: " + ascii(name).encode() + b"\n")
+
+
 def _mount_etc_tmpfs_copy(root: str, host_dir: str, inside: str,
-                          etc_overlay) -> None:
+                          etc_overlay, key_exclusions=None) -> None:
     """Serve /etc from a private tmpfs populated by a budgeted copy of
     the host /etc, then remount it read-only.
 
@@ -911,7 +950,10 @@ def _mount_etc_tmpfs_copy(root: str, host_dir: str, inside: str,
     _phase_trace(b"etc tmpfs mount: start")
     _mount("tmpfs", inside, "tmpfs", 0, "mode=755")
     _phase_trace(b"etc tmpfs mount: done; etc copy: start")
-    _copy_etc_tree(host_dir, inside)
+    if key_exclusions is None:
+        _copy_etc_tree(host_dir, inside)
+    else:
+        _copy_public_etc(host_dir, inside, key_exclusions)
     _phase_trace(b"etc copy: done; stub pre-create: start")
     # Pre-create mount-point stubs for overlay targets that
     # don't exist on the host.
@@ -971,6 +1013,8 @@ def _mount_etc_tmpfs_copy(root: str, host_dir: str, inside: str,
     _phase_trace(b"stub pre-create: done; etc ro remount: start")
     _mount("tmpfs", inside, None,
            MS_REMOUNT | MS_BIND | MS_RDONLY)
+    if key_exclusions is not None and not os.statvfs(inside).f_flag & os.ST_RDONLY:
+        raise ExposedKeyMountError(_EACCES, "the copy of this folder is still writable", host_dir)
     _phase_trace(b"etc ro remount: done")
 
 
@@ -992,14 +1036,30 @@ def _recursive_bind_system_ro(source: str, inside: str) -> None:
         raise OSError(number, "recursive system-dir read-only sealing failed: " + os.strerror(number))
 
 
+def _carry_beside_key(source: int, inside: str, root: str, name: str,
+                      key_exclusions) -> None:
+    """Carry locked child mounts that are proven safe, or refuse the launch."""
+    try:
+        carry_sealed_tree(source, inside, root, name, key_exclusions)
+    except OSError as exc:
+        raise ExposedKeyMountError(
+            exc.errno or _EACCES, exc.strerror, exc.filename or name) from exc
+
+
 def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
                         etc_overlay,
                         etc_has_missing_targets: bool,
-                        protected_key_view: bool = False) -> None:
+                        protected_key_view: bool = False,
+                        key_exclusions=frozenset()) -> None:
     """Bind a system directory read-only, retaining locked child mounts.
 
     /etc keeps its bounded private-copy fallback. Other directories retry
     EINVAL with a recursive bind and mandatory recursive read-only sealing.
+
+    Beside a protected key, the copy of /etc holds public files only, which no
+    protected file ever is, so nothing has to be known about the mounts. Other
+    directories are carried only if each mount is proven safe
+    (``_carried_mounts``).
     """
     if d == "etc" and etc_has_missing_targets:
         if protected_key_view:
@@ -1009,8 +1069,21 @@ def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
     try:
         _mount(host_dir, inside, None, MS_BIND)
     except OSError as exc:
-        if exc.errno != _EINVAL or protected_key_view:
+        if exc.errno != _EINVAL:
             raise
+        if protected_key_view:
+            if not key_exclusions:
+                raise  # Nothing to judge the carried mounts against.
+            if d == "etc":
+                _mount_etc_tmpfs_copy(root, host_dir, inside, etc_overlay,
+                                      key_exclusions=key_exclusions)
+                return
+            source = os.open(host_dir, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                _carry_beside_key(source, inside, root, host_dir, key_exclusions)
+            finally:
+                os.close(source)
+            return
         if d != "etc":
             _recursive_bind_system_ro(host_dir, inside)
             return
@@ -1357,6 +1430,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                    protected_read_paths: Iterable[str] | None = None,
                    fresh_netns: bool = False,
                    protected_key_view: bool = False,
+                   key_exclusions: frozenset[tuple[int, int, int]] = frozenset(),
                    persona_source_stamps: dict[str, tuple[int, ...]] | None = None,
                    hidden_config: "HiddenConfig | None" = None) -> None:
     """Establish pivot_root'd tmpfs sandbox root.
@@ -1371,6 +1445,12 @@ def setup_mount_ns(target: str | None, output: str | None,
     its own fresh sysfs and still refuses if that mount cannot be made. Every
     read-only bind must also be read-only at the mount: Landlock does not
     mediate chmod, so it is no backstop for a failed remount here.
+
+    `key_exclusions`: identities of the protected key files and the folders
+    above them, as the parent pinned them. A protected installation mounts the
+    interpreter's folders separately. Such locked mounts are carried into a
+    protected view only if they are proven to show no such object
+    (``_carried_mounts``).
 
     `protected_read_paths`: parent-resolved config paths to mask after all
     binds/staging. This optional read hardening does not change host files.
@@ -1596,7 +1676,8 @@ def setup_mount_ns(target: str | None, output: str | None,
         inside = f"{root}/{d}"
         _bind_system_ro_dir(d, root, host_dir, inside, etc_overlay,
                             _etc_has_missing_targets,
-                            protected_key_view=protected_key_view)
+                            protected_key_view=protected_key_view,
+                            key_exclusions=key_exclusions)
 
     # 5. /dev: minimal per-sandbox device set (see _mount_minimal_dev
     # — the former recursive host bind carried EVERY host node,
@@ -1992,8 +2073,14 @@ def setup_mount_ns(target: str | None, output: str | None,
                 os.close(fd)
             _step = b"bind"
             try:
-                _bind_pinned_source(runtime_aliases.get(path, path), inside, MS_BIND,
-                                    pinned_fd=_extra_fd)
+                # Beside a credential, locked submounts are carried only when
+                # each one is sealed and proven safe; Landlock is no backstop.
+                if _bind_pinned_source(
+                        runtime_aliases.get(path, path), inside, MS_BIND, pinned_fd=_extra_fd,
+                        carry=(lambda source, place: _carry_beside_key(
+                            source, place, root, path, key_exclusions))
+                        if protected_key_view and key_exclusions and not _extra_rw else None):
+                    return
             except OSError as bind_exc:
                 # EINVAL: a NON-recursive bind of a tree containing
                 # locked submounts (mounts created by a more-
@@ -2064,6 +2151,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                     + b" (errno=%d); relying on Landlock\n"
                     % (exc.errno or 0)
                 )
+        except ExposedKeyMountError:
+            raise  # Already the fail-closed category, and it names the mount.
         except OSError as exc:
             # Caller explicitly named this path via readable_paths
             # in the public sandbox API — silently dropping it

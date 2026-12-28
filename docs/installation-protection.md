@@ -31,6 +31,7 @@ launch to edit or update RAPTOR normally.
 
 - [What stays writable](#what-stays-writable)
 - [Requirements and installation layout](#requirements-and-installation-layout)
+- [Beside a models config](#beside-a-models-config)
 - [Status and troubleshooting](#status-and-troubleshooting)
 
 ## What stays writable
@@ -84,6 +85,32 @@ are protected. Ordinary launches retain their existing import behavior.
 This is startup import hygiene, not a Python sandbox: it cannot undo hooks
 that ran before RAPTOR's bootstrap or stop running code from changing import
 machinery, calling `exec()`, or loading code explicitly.
+
+## Beside a models config
+
+With a `models.json`, RAPTOR hides that file from every program it launches.
+In a protected session the interpreter's and RAPTOR's own folders are separate
+mounts, and folders such as `/usr` can only be shown to a program together with
+them. RAPTOR does so only when it can prove, for every one of those mounts,
+that it is read-only, receives no mounts from elsewhere, and cannot show a
+protected file. Otherwise the launch stops with `key protection refuses a
+nested mount:` and the reason. (`/etc` needs no such proof: if it has mounts
+inside it, the program gets a copy of its public files.) The launch stops when:
+
+- the config, a signing key, or a folder above them is not on ext2/3/4, XFS,
+  F2FS or tmpfs, for example with a home directory on Btrfs, ZFS, OverlayFS or
+  a network share;
+- that filesystem is on a loop device, or on another virtual block device
+  without a disk beneath it that Linux reports;
+- the path to the config crosses a bind mount whose source is another folder;
+- a folder needed by the program holds a mount of any other filesystem type,
+  such as `/proc`, autofs or FUSE, or a mount hidden beneath another one.
+
+The first three are resolved by keeping the config and RAPTOR's data folder,
+usually `~/.config/raptor` and `~/.local/share/raptor`, on a plain local
+filesystem without such a bind mount. A folder with separate mounts inside it
+still cannot be the target or the writable output of a launch beside a models
+config.
 
 ## Status and troubleshooting
 
