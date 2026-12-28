@@ -181,26 +181,45 @@ A developer often has the project's own tool folder on `PATH`
 tools outside the sandbox, so a tool from the project that is scanned
 must not be used.
 
-**Defences:** Before a command does anything else, it takes the folders
-of its target, and relative entries, off its own `PATH`; the programs it
-starts inherit that (`core/startup/project_path.py`). The project is the
-target, the folder of a single file, and the folders above it with a
-project marker (`.git`, `package.json`, `pyproject.toml`, ...) up to the
-home folder; for a git worktree also the main checkout. Variables that
-name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`, ...) are ignored,
-and `--codeql-cli` is refused. One line on stderr names what was left
-out. There is no option to allow it. System folders and RAPTOR's own
-checkout stay. The shell launchers do the same for the folder they are
-started in, before they start `python3`.
+**Defences:** A program of RAPTOR first takes the tool folders of the
+project, and relative entries, off its own `PATH`; the programs it starts
+inherit that (`core/startup/project_path.py`). The shell launchers do the
+same before they start `python3`, and again before they start `claude`,
+when the project of the session is known. One line on stderr names what
+was left out.
 
-If RAPTOR runs with the project's virtual environment, that Python goes
-on running, but the environment's other programs are not used: install
-RAPTOR's tools outside the project. A scan of the home folder leaves out
-the tools in it, such as `~/.local/bin`.
+- The project is each existing path on the command line, the target of a
+  run folder named there, the active RAPTOR project, and the folder
+  RAPTOR is started in. The folder of a single file counts, and so do the
+  folders above a target with a project marker (`.git`, `package.json`,
+  `pyproject.toml`, ...) up to the home folder. For a git worktree, the
+  main checkout counts too.
+- A virtual environment or `node_modules` belongs to the project if the
+  folder it lies in holds the target, with or without a marker.
+- Variables that name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`,
+  `OPENANT_CORE`, ...) are ignored. `--codeql-cli` and `--openant-core`
+  are refused, also with `--openant-core-unpinned`.
+- System folders and RAPTOR's own checkout stay.
 
-**Not covered:** a folder outside the project whose entries are links to,
-or copies of, the project's programs, and a bind mount of only a part of
-the project.
+No option, variable or trust marker allows a tool from the project. The
+names both sides use are in `core/security/project_path.txt`.
+
+Install RAPTOR's tools, and its virtual environment if that is not in
+RAPTOR's checkout, outside the folder that holds your projects:
+`work/.venv` counts as a tool folder of `work/project`. A scan of the
+home folder leaves out the tools in it, such as `~/.local/bin`.
+
+**Not covered:**
+
+- RAPTOR itself, when you start it with the project's Python
+  (`python3 raptor.py` or a file in `libexec/` with the project's virtual
+  environment active). That Python, and the packages in it, run before
+  RAPTOR can check anything, and go on running; the environment's other
+  programs are not used, and the notice says so. Use `bin/raptor`, or
+  RAPTOR's own environment. In the same way the system looks up the
+  `bash` that starts `bin/raptor` before the launcher runs.
+- A folder outside the project whose entries are links to, or copies of,
+  the project's programs, and a bind mount of only a part of the project.
 
 ### Defence-in-Depth Summary
 
@@ -213,7 +232,7 @@ the project.
 | Autofetch exfiltration via input | Autofetch markup stripping | Null-byte pre-strip |
 | Write/Bash confused deputy | Rule of Two (human or sandbox) | Permission prompt (interactive) |
 | Direct libexec invocation | Trusted-caller marker | Exits before sys.path modified |
-| Tools from the scanned project | Taken off `PATH` at program start | Refused variables and options |
+| Tools from the scanned project | Taken off `PATH` by launchers and programs | Refused variables and options |
 | Network exfil from child process | Network namespace / SBPL | Egress proxy hostname allowlist |
 | Filesystem writes outside output | Landlock / SBPL file-write deny | seccomp closes AF_NETLINK (and AF_UNIX on lanes where namespaces don't already neutralise it) |
 | Long-game findings poisoning | Per-run output isolation | Output schema validation |
