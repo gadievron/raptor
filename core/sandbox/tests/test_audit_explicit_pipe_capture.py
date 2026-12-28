@@ -39,6 +39,7 @@ def audit_run(tmp_path):
         yield run, output
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('text', [False, True], ids=['bytes', 'text'])
 def test_audit_explicit_stdout_pipe_merges_stderr(audit_run, text):
     run, _ = audit_run
@@ -55,6 +56,7 @@ def test_audit_explicit_stdout_pipe_merges_stderr(audit_run, text):
     assert actual.sandbox_info['audit_engaged'] is True
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('mode', ['stdout', 'stderr', 'both'])
 @pytest.mark.parametrize('text', [False, True], ids=['bytes', 'text'])
 def test_audit_explicit_pipes_keep_uncaptured_streams(audit_run, capfd, mode, text):
@@ -72,6 +74,7 @@ def test_audit_explicit_pipes_keep_uncaptured_streams(audit_run, capfd, mode, te
             assert marker in (inherited.out if name == 'stdout' else inherited.err)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('redirect', ['stdout', 'stderr'])
 def test_audit_file_redirect_remains_borrowed(audit_run, redirect):
     run, output = audit_run
@@ -86,6 +89,7 @@ def test_audit_file_redirect_remains_borrowed(audit_run, redirect):
     assert path.read_bytes() == (b'audit-out' if redirect == 'stdout' else b'audit-err')
 
 
+@pytest.mark.credential_free_process
 def test_audit_explicit_pipe_timeout_keeps_uncaptured_none(audit_run):
     run, _ = audit_run
     positive = run(['/bin/sh', '-c', 'printf ready'], capture_output=True, timeout=15)
@@ -97,6 +101,7 @@ def test_audit_explicit_pipe_timeout_keeps_uncaptured_none(audit_run):
     assert caught.value.stderr is None
 
 
+@pytest.mark.credential_free_process
 def test_audit_explicit_stderr_pipe_keeps_selected_codec(audit_run):
     run, _ = audit_run
     actual = run(['/bin/sh', '-c', 'printf "caf\\351" >&2'],

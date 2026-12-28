@@ -98,6 +98,7 @@ class TestQuarantineLoaderEnv:
 # ─── pid1 shim restore semantics (direct, no namespaces needed) ─────
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 def test_caller_loader_var_reaches_target_not_lost(tmp_path):
     """Loader-variable handling must be transparent to the TARGET: a

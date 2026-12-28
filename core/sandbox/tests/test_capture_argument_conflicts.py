@@ -15,11 +15,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.linux_native, requires_landlock,
               pytest.mark.skipif(sys.platform != 'linux', reason='Linux native backends')]
 
 
-@pytest.mark.parametrize('lane', [
-    pytest.param('namespace', marks=[requires_mount, requires_userns]), 'audit',
-])
-@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
-def test_conflicting_capture_refuses_before_execution(tmp_path, lane, stream):
+def _check_conflicting_capture(tmp_path, lane, stream):
     target, output = tmp_path / 'target', tmp_path / 'output'
     target.mkdir()
     output.mkdir()
@@ -62,3 +58,16 @@ def test_conflicting_capture_refuses_before_execution(tmp_path, lane, stream):
         assert isinstance(caught, ValueError)
         assert not borrowed.closed, 'borrowed redirect ownership changed'
     assert (output / 'redirect').read_bytes() == b'admitted'
+
+
+@requires_mount
+@requires_userns
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_conflicting_capture_refuses_before_execution(tmp_path, stream):
+    _check_conflicting_capture(tmp_path, 'namespace', stream)
+
+
+@pytest.mark.credential_free_process
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_conflicting_audit_capture_refuses_before_execution(tmp_path, stream):
+    _check_conflicting_capture(tmp_path, 'audit', stream)

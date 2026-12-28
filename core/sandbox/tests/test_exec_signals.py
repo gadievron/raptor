@@ -26,12 +26,12 @@ def _target_stderr(result) -> bytes:
                     if not line.startswith(b'sandbox: '))
 
 
-@pytest.fixture(params=[pytest.param('namespace', marks=[requires_mount, requires_userns]), 'audit'])
+@pytest.fixture
 def execution(tmp_path, request):
     target, output = tmp_path / 'target', tmp_path / 'output'
     target.mkdir()
     output.mkdir()
-    backend = request.param
+    backend = request.cls.lane
     if backend == 'namespace':
         owner = context.sandbox(profile='strict', target=str(target), output=str(output))
     else:
@@ -52,26 +52,41 @@ def execution(tmp_path, request):
         yield run, backend
 
 
-@pytest.mark.parametrize('setting', ['default', True, False], ids=['default', 'restore', 'preserve'])
-def test_child_sigpipe_disposition_preserves_subprocess_contract(execution, setting):
-    run, backend = execution
-    before = signal.getsignal(signal.SIGPIPE)
-    assert before == signal.SIG_IGN, 'the owning Python process starts with SIGPIPE ignored'
-    # Empty SIG_BLOCK reads the current mask without changing any member.
-    assert signal.SIGPIPE not in signal.pthread_sigmask(signal.SIG_BLOCK, [])
-    positive = run(['/bin/sh', '-c', 'printf ready'], capture_output=True, timeout=15)
-    assert positive.returncode == 0 and positive.stdout == b'ready'
-    assert positive.sandbox_info['mount_ns_active' if backend == 'namespace' else 'audit_engaged'] is True
-    options = {} if setting == 'default' else {'restore_signals': setting}
-    try:
-        actual = run(COMMAND, capture_output=True, timeout=15, **options)
-    finally:
-        assert signal.getsignal(signal.SIGPIPE) == before
-    assert actual.returncode == (0 if setting is False else -signal.SIGPIPE), actual.stderr
-    assert actual.stdout == (b'beforeafter' if setting is False else b'before')
-    assert _target_stderr(actual) == b''
+class _LaneContract:
+    lane = ""
+
+    @pytest.mark.parametrize('setting', ['default', True, False], ids=['default', 'restore', 'preserve'])
+    def test_child_sigpipe_disposition_preserves_subprocess_contract(self, execution, setting):
+        run, backend = execution
+        before = signal.getsignal(signal.SIGPIPE)
+        assert before == signal.SIG_IGN, 'the owning Python process starts with SIGPIPE ignored'
+        # Empty SIG_BLOCK reads the current mask without changing any member.
+        assert signal.SIGPIPE not in signal.pthread_sigmask(signal.SIG_BLOCK, [])
+        positive = run(['/bin/sh', '-c', 'printf ready'], capture_output=True, timeout=15)
+        assert positive.returncode == 0 and positive.stdout == b'ready'
+        assert positive.sandbox_info['mount_ns_active' if backend == 'namespace' else 'audit_engaged'] is True
+        options = {} if setting == 'default' else {'restore_signals': setting}
+        try:
+            actual = run(COMMAND, capture_output=True, timeout=15, **options)
+        finally:
+            assert signal.getsignal(signal.SIGPIPE) == before
+        assert actual.returncode == (0 if setting is False else -signal.SIGPIPE), actual.stderr
+        assert actual.stdout == (b'beforeafter' if setting is False else b'before')
+        assert _target_stderr(actual) == b''
 
 
+@requires_mount
+@requires_userns
+class TestNamespaceLane(_LaneContract):
+    lane = 'namespace'
+
+
+@pytest.mark.credential_free_process
+class TestLandlockAuditLane(_LaneContract):
+    lane = 'audit'
+
+
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('restore', [True, False], ids=['restore', 'preserve'])
 def test_trusted_reference_signal_contract(restore):
     # The approved trusted runtime uses the ordinary subprocess path. This

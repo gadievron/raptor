@@ -10,6 +10,7 @@ from core.sandbox.tests.capability import requires_landlock
 from core.testing.module_views import module_function_view
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.slow
 @pytest.mark.linux_native
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux audit backend')

@@ -480,7 +480,7 @@
     "core/sandbox/tests/test_calibrate_binary_io.py": "58fac48ef0fa98883b9e0f607d91bfa2fe9f8a487409ae138776e061c6dd94a4",
     "core/sandbox/tests/test_calibrate_cache_io.py": "707fe3c22e592b546263cf6be2e9b2ebf882a40b25bb50836904dd4cf36a0be5",
     "core/sandbox/tests/test_calibrate_cli.py": "dadef31825471fcec523e212ba7e35eca8c74ac4d28b691d078660bf39868603",
-    "core/sandbox/tests/test_capture_argument_conflicts.py": "80e82dd1b8439301b88775c75902e59b360010e9f8f9ee02e9d1e1c4847194f1",
+    "core/sandbox/tests/test_capture_argument_conflicts.py": "3d722d16405d198f9ce6495be7f79e0140fb5645faf5f3b9f8875659945a046c",
     "core/sandbox/tests/test_child_isolation_matrix.py": "ee090d5ba48776388c2563871ab4982430143d623d9a1972369ac0f2dc72b50f",
     "core/sandbox/tests/test_cleanup_stub_boundary.py": "d172a7aa8b99ef297827987dda70152803b66ac1eaf8f42815191693d288df52",
     "core/sandbox/tests/test_coordinator_isolation.py": "012b6839f54ff9d2884c44d3bf4f7471c59ef410d1e989b698799d6ecda49d6e",
@@ -24546,11 +24546,27 @@
     },
     {
       "path": "core/sandbox/tests/test_capture_argument_conflicts.py",
-      "scope": "test_conflicting_capture_refuses_before_execution",
+      "scope": "_check_conflicting_capture",
       "signature": "f7a206d5e2a870eda9dae79bd8f5996095bdf5389b78ee21c1803f393c663e57",
       "count": 1,
       "contract": "owned-session-or-refusal",
       "purpose": "Assert conflicting capture arguments refuse before launch, alongside actual owned sandbox positive"
+    },
+    {
+      "path": "core/sandbox/tests/test_capture_argument_conflicts.py",
+      "scope": "test_conflicting_audit_capture_refuses_before_execution",
+      "signature": "906156d841583c3f11a141577a7b32219f8c901794f4e2a28098bcedba6141b3",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Delegate the audit lane to the shared conflicting-capture check, in a process without credentials"
+    },
+    {
+      "path": "core/sandbox/tests/test_capture_argument_conflicts.py",
+      "scope": "test_conflicting_capture_refuses_before_execution",
+      "signature": "4fb297047fcb62df07e552fa880546a3c203130e30041e74b63aaba3a9476bb9",
+      "count": 1,
+      "contract": "owned-session-or-refusal",
+      "purpose": "Delegate the namespace lane to the shared conflicting-capture check"
     },
     {
       "path": "core/sandbox/tests/test_child_isolation_matrix.py",

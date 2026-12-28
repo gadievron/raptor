@@ -36,6 +36,7 @@ def audit_run(tmp_path):
         yield run
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('errors,expected', [
     ('replace', '\ufffd\n'), ('ignore', '\n'), ('backslashreplace', '\\xff\n'),
 ], ids=['replace', 'ignore', 'backslashreplace'])
@@ -47,6 +48,7 @@ def test_explicit_output_codec_and_newlines(audit_run, errors, expected):
     assert result.stdout == expected
 
 
+@pytest.mark.credential_free_process
 def test_explicit_strict_output_refuses_invalid_bytes(audit_run):
     with pytest.raises(UnicodeDecodeError):
         audit_run(['/bin/cat'], input=b'\xff', capture_output=True,

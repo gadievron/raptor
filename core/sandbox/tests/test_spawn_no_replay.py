@@ -64,7 +64,7 @@ def test_completed_namespace_command_is_not_replayed(tmp_path, profile, error_ty
     caught = None
     with contextmanager(private.sandbox)(
         profile=profile, target=str(target), output=str(output),
-        block_network=False, audit=True,
+        block_network=False, audit=True, restrict_reads=True,
     ) as run:
         try:
             run(['/bin/sh', '-c', 'printf x >> "$1"', 'owned', str(marker)],
@@ -76,6 +76,7 @@ def test_completed_namespace_command_is_not_replayed(tmp_path, profile, error_ty
     assert caught is failure
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('category', ['M', 'X'])
 def test_reported_preexec_failure_keeps_namespace_retry(tmp_path, category):
     target, output = tmp_path / 'target', tmp_path / 'output'
@@ -106,6 +107,7 @@ def test_reported_preexec_failure_keeps_namespace_retry(tmp_path, category):
     assert marker.read_bytes() == b'x'
 
 
+@pytest.mark.credential_free_process
 def test_pre_release_exception_keeps_environmental_fallback(tmp_path):
     target, output = tmp_path / 'target', tmp_path / 'output'
     target.mkdir()

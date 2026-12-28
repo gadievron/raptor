@@ -17,6 +17,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.linux_native, requires_landlock,
               pytest.mark.skipif(sys.platform != 'linux', reason='Linux audit backend')]
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('required,error_type,stage', [
     pytest.param(required, error_type, 'after', id=f'{name}-{required}-after')
     for required in (False, True)

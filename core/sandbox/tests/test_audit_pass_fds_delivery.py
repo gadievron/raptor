@@ -17,6 +17,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.linux_native, requires_landlock,
               pytest.mark.skipif(sys.platform != 'linux', reason='Linux audit backend')]
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.parametrize('also_stdin', [False, True], ids=['extra-fd', 'stdin-and-extra'])
 def test_admitted_readonly_descriptor_reaches_audited_target(tmp_path, also_stdin):
     from core.sandbox.ptrace_probe import check_ptrace_available
