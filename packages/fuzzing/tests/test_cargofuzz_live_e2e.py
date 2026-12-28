@@ -171,6 +171,7 @@ class TestCargoFuzzLiveE2E(unittest.TestCase):
 
 
 @pytest.mark.linux_native
+@pytest.mark.fresh_process  # Launches a guarded sandbox child.
 class TestBuildSandboxCredentialBoundaryLive(unittest.TestCase):
     """Live probe of the build sandbox's host-cargo read boundary.
 
