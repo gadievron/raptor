@@ -320,6 +320,12 @@ def _is_free_ollama(config) -> bool:
     return _host_is_local(base) or host(base) == host(own)
 
 
+def bills_nothing(config) -> bool:
+    """Whether every request to *config* is quoted at zero."""
+    from .model_data import resolve_model_costs
+    return _is_free_ollama(config) and resolve_model_costs(config.model_name) is None
+
+
 def quote_prepared_request(request, provider, *, track_cost: bool = True) -> PreparedQuote:
     """Quote existing price arithmetic for a supported actual wire envelope."""
     _, body_len, output = _payload(request, provider)

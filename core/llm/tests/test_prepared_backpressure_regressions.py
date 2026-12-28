@@ -192,3 +192,19 @@ def test_permanent_governor_refuses_before_quote_preparation(sdk_clients, monkey
         bundle.client.generate("past the call cap")
     assert bundle.client._governed_calls == 1
     assert bundle.state["requests"] == []
+
+
+@pytest.mark.parametrize("fallbacks, stopped", [([], False), (["stand-in:3b"], False),
+                                                (["some-model:cloud"], True)])
+def test_a_small_cap_does_not_stop_a_run_that_costs_nothing(monkeypatch, fallbacks, stopped):
+    from core.llm.config import LLMConfig, ModelConfig
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    client = _client(spent=0.0, pending=0.0, active=0.0)
+    client._budget_reserve = 0.0
+    client.config = LLMConfig(
+        primary_model=ModelConfig(provider="ollama", model_name="stand-in:7b"),
+        fallback_models=[ModelConfig(provider="ollama", model_name=name) for name in fallbacks],
+        specialized_models={}, max_cost_per_scan=0.01, enable_cost_tracking=True)
+    assert client.is_budget_exhausted() is stopped
+    # Another request, with its own estimate, is still measured against the cap.
+    assert client.is_budget_exhausted(estimated_cost=0.02)

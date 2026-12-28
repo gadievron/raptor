@@ -3234,12 +3234,14 @@ class LLMClient:
         an explicit zero remains a settled-spend probe. Always False when
         cost tracking is disabled."""
         run_level = estimated_cost is None or estimated_cost == 0.0
-        if estimated_cost is None:
-            estimated_cost = 0.1
         if getattr(self, "_attempt_recovery_gap", None):
             return True
         if not self.config.enable_cost_tracking:
             return False
+        if estimated_cost is None:
+            # A cap below the probe must not stop a run that costs nothing.
+            # Each request still needs its own quote to fit.
+            estimated_cost = 0.0 if self._only_free_models() else 0.1
         with self._stats_lock:
             spent = (
                 self._prepared_settled_spend_locked()
@@ -3251,6 +3253,13 @@ class LLMClient:
                 spent + estimated_cost
                 > self._effective_cap_locked()
             )
+
+    def _only_free_models(self) -> bool:
+        from .prepared_budget import bills_nothing
+        # getattr: tests build clients with a plain namespace as config.
+        listed = getattr(self.config, "_configured_models", None)
+        models = listed() if listed is not None else []
+        return bool(models) and all(bills_nothing(model) for model in models)
 
     def _estimate_call_cost(self, call_class: str) -> float:
         """Reservation size for one call of ``call_class``.
