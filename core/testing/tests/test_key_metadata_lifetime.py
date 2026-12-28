@@ -142,6 +142,19 @@ if mode == "healthy":
     except RuntimeError as caught:
         assert caught is error
     assert not mac._NORMAL_DENIAL_RECORDS
+elif mode == "simulated-linux":
+    import core.coverage.journal_mac  # Some Linux Pythons lack modules it loads on macOS.
+    sys.platform = "darwin"
+    with _healthy_test_key_metadata(owned):
+        sys.platform = "linux"
+        key(owned / "0")
+        sys.platform = "darwin"
+        assert len(mac._NORMAL_DENIAL_RECORDS) == 1
+    assert mac._NORMAL_METADATA_SCOPE is None and not mac._NORMAL_DENIAL_RECORDS
+    with _healthy_test_key_metadata(owned):
+        key(owned / "1")  # The platform itself keeps no record of a key.
+        assert mac._NORMAL_METADATA_SCOPE is None and not mac._NORMAL_DENIAL_RECORDS
+    assert mac._NORMAL_DENIAL_FAILURE is False and mac._NORMAL_DENIAL_SEALED is False
 else:
     if mode == "incoming":
         key(owned / "incoming")
@@ -178,3 +191,11 @@ def test_healthy_metadata_cleanup_leaves_all_other_state_alone(tmp_path, mode):
                             cwd=ROOT, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout) == {"mode": mode, "pass": True}
+
+
+def test_key_recorded_under_a_simulated_linux_is_retired_on_macos(tmp_path):
+    """The platform patch of a test ends before the cleanup runs."""
+    result = subprocess.run([sys.executable, "-c", HEALTHY_SCRIPT, str(tmp_path), "simulated-linux"],
+                            cwd=ROOT, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout) == {"mode": "simulated-linux", "pass": True}

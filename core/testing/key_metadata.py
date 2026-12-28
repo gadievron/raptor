@@ -115,7 +115,9 @@ def _healthy_test_key_metadata(*roots: Path):
     except BaseException as error:
         primary = error
     mac = loaded()
-    if (sys.platform == "linux" and not sys.flags.optimize and not incoming
+    # No platform check: a test that simulates Linux on another system records
+    # keys too, and the real platform is back before this owner retires them.
+    if (not sys.flags.optimize and not incoming
             and mac is not None and mac._NORMAL_METADATA_SCOPE is not None):
         from core.coverage import journal_mac
         from core.security import _journal_child_descriptors as descriptors
