@@ -57,6 +57,8 @@ from .tool_use.types import (
 # is a frozen dataclass, so one instance is safe to share.
 _DEFAULT_CACHE_CONTROL = CacheControl()
 
+from .response_validation import _ModelRefusalError
+
 logger = get_logger()
 
 # Lock-guarded like the sibling warn-once latches in this module —
@@ -71,6 +73,19 @@ _ZERO_PRICE_WARNED_LOCK = threading.Lock()
 # won't kill Instructor for the rest of the session.
 _INSTRUCTOR_MAX_CONSEC_FAILURES = 3
 
+
+def _chat_refusal_error(completion: object) -> _ModelRefusalError | None:
+    """Classify received Chat metadata without inspecting generated prose."""
+    choices = getattr(completion, "choices", None)
+    if not isinstance(choices, (list, tuple)) or not choices:
+        return None
+    choice = choices[0]
+    message = getattr(choice, "message", None)
+    if getattr(message, "refusal", None):
+        return _ModelRefusalError("Model refused request", completion)
+    if getattr(choice, "finish_reason", None) == "content_filter":
+        return _ModelRefusalError("Response blocked by content filter", completion)
+    return None
 
 def _instructor_refusal_stop(exc: Exception) -> str | None:
     """Stop reason when an instructor failure is really a model refusal.
@@ -2018,19 +2033,10 @@ class OpenAICompatibleProvider(LLMProvider):
                 content = getattr(message, 'reasoning_content', '') or ""
             finish_reason = response.choices[0].finish_reason or "complete"
 
-            # Detect content filter blocks and model refusals
-            refusal = getattr(message, 'refusal', None)
-            if refusal:
-                msg = f"Model refused request: {refusal}"
-                raise RuntimeError(msg)
-            if finish_reason == "content_filter":
-                if not content:
-                    msg = (
-                        "Response blocked by content filter. "
-                        "This typically happens with exploit code or attack scenario prompts."
-                    )
-                    raise RuntimeError(msg)
-                logger.warning("Response truncated by content filter")
+            refusal_error = _chat_refusal_error(response)
+            if refusal_error is not None:
+                self._book_instructor_failure_usage(refusal_error, duration)
+                raise refusal_error
 
             input_tokens = 0
             output_tokens = 0
@@ -2131,14 +2137,26 @@ class OpenAICompatibleProvider(LLMProvider):
         is_anthropic_compat = self.config.provider.lower() == "anthropic"
         if self.instructor_client is not None and not is_anthropic_compat:
             t_start = time.monotonic()
+            received: list[object] = []
             try:
                 messages = []
                 if system_prompt:
                     messages.append({"role": "system", "content": system_prompt})
                 messages.append({"role": "user", "content": prompt})
 
+                # Instructor may discard a received completion when its own
+                # refusal assertion escapes parsing. Keep only this call's last
+                # response; per-call hooks compose with the existing hooks.
+                from instructor.core.hooks import Hooks
+
+                def remember_response(response: object) -> None:
+                    received[:] = [response]
+
+                response_hooks = Hooks()
+                response_hooks.on("completion:response", remember_response)
                 t_start = time.monotonic()
                 result, completion = self.instructor_client.chat.completions.create_with_completion(
+                    hooks=response_hooks,
                     **_prepared_wire_kwargs(kwargs),
                     # Instructor v2 counts retries AFTER the initial wire.
                     # The outer client owns each newly admitted generation.
@@ -2154,6 +2172,10 @@ class OpenAICompatibleProvider(LLMProvider):
                     ),
                 )
                 duration = time.monotonic() - t_start
+
+                refusal_error = _chat_refusal_error(completion)
+                if refusal_error is not None:
+                    raise refusal_error
 
                 result_dict = result.model_dump()
                 full_response = json.dumps(result_dict, indent=2)
@@ -2203,9 +2225,20 @@ class OpenAICompatibleProvider(LLMProvider):
 
             except Exception as e:
                 # A completed-but-invalid generation still spent money.
+                received_completion = getattr(e, "last_completion", None)
+                if received_completion is None and received:
+                    received_completion = received[-1]
+                received_refusal = _chat_refusal_error(received_completion)
+                usage_error = (e if isinstance(e, _ModelRefusalError)
+                               or received_refusal is None else received_refusal)
                 self._book_instructor_failure_usage(
-                    e, time.monotonic() - t_start)
+                    usage_error, time.monotonic() - t_start)
                 route = self._instructor_exception_route(e)
+                if route != "owner_stop":
+                    if isinstance(e, _ModelRefusalError):
+                        raise
+                    if received_refusal is not None:
+                        raise received_refusal from e
                 if route != "fallback":
                     # Boundary failure (blocked/auth/quota): re-sending
                     # the same payload via the JSON fallback is wasteful

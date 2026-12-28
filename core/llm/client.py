@@ -4678,10 +4678,10 @@ class LLMClient:
                         from .breaker import note_llm_outcome
                         note_llm_outcome(_disposition)
 
-                        if self._responses_route_constraint is not None:
-                            from .openai_responses import ResponsesRefusalError
-                            if isinstance(e, ResponsesRefusalError):
-                                raise
+                        from .openai_responses import ResponsesRefusalError
+                        from .response_validation import _ModelRefusalError
+                        if isinstance(e, (_ModelRefusalError, ResponsesRefusalError)):
+                            raise
                         if _veto is not None:
                             last_error = _veto
                             break
@@ -5508,10 +5508,10 @@ class LLMClient:
                         from .breaker import note_llm_outcome
                         note_llm_outcome(_disposition)
 
-                        if self._responses_route_constraint is not None:
-                            from .openai_responses import ResponsesRefusalError
-                            if isinstance(e, ResponsesRefusalError):
-                                raise
+                        from .openai_responses import ResponsesRefusalError
+                        from .response_validation import _ModelRefusalError
+                        if isinstance(e, (_ModelRefusalError, ResponsesRefusalError)):
+                            raise
                         if _veto is not None:
                             last_error = _veto
                             break

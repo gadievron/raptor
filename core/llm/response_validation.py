@@ -33,6 +33,14 @@ _CVSS_RE = re.compile(
 _CWE_RE = re.compile(r"^CWE-\d+$")
 
 
+class _ModelRefusalError(RuntimeError):
+    """A received model refusal, retaining its completion for usage accounting."""
+
+    def __init__(self, message: str, completion: object | None = None) -> None:
+        super().__init__(message)
+        self.last_completion = completion
+
+
 def _llm_truncation_error(msg: str) -> RuntimeError:
     """Output-truncation error with the typed classification marker.
 
