@@ -200,7 +200,7 @@ def test_real_audit_without_any_review_exits_1(tmp_path, mode):
 @pytest.mark.slow
 def test_real_audit_with_some_failed_reviews_exits_0_and_counts_them(tmp_path):
     tmp_path.chmod(0o700)
-    with StandInModel("junk:int store(char") as model:
+    with StandInModel("junk:store") as model:
         done, report = _run(tmp_path, model)
     assert done.returncode == 0, done.stderr[-3000:]
     assert _status(tmp_path) == "completed"

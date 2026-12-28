@@ -3,8 +3,9 @@
 It answers every request with the smallest JSON that fits the requested
 schema, reporting a NULL dereference. ``mode`` can be changed at any time:
 ``ok``, ``http`` (server error), ``key`` (rejected API key), ``junk``
-(answers that fit no schema), or ``junk:<text>`` for such answers only to
-requests that contain the text.
+(answers that fit no schema), or ``junk:<function>`` for such answers only to
+reviews of that function. ``clean`` names functions that it judges clean; they
+state that they rely on ``callee``. ``reviews`` lists the reviewed functions.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -20,30 +22,39 @@ import threading
 REPO = Path(__file__).resolve().parents[2]
 
 
-def answer(schema, name="", root=None):
+def answer(schema, name="", root=None, *, clean=False, callee=""):
     """A minimal value for *schema*."""
     root = root or schema
+
+    def part(value, key):
+        return answer(value, key, root, clean=clean, callee=callee)
+
     if "$ref" in schema:
         kind, key = schema["$ref"].split("/")[1:]
         schema = root[kind][key]
     if "anyOf" in schema:
-        return answer(next(item for item in schema["anyOf"] if item.get("type") != "null"),
-                      name, root)
+        return part(next(item for item in schema["anyOf"] if item.get("type") != "null"), name)
     if "enum" in schema:
-        return "suspicious" if "suspicious" in schema["enum"] else schema["enum"][0]
+        wanted = ("clean", "none", "low") if clean else ("suspicious",)
+        return next((word for word in wanted if word in schema["enum"]), schema["enum"][0])
     kind = schema.get("type")
     kind = kind[0] if isinstance(kind, list) else kind
     if "properties" in schema:
-        return {key: answer(value, key, root) for key, value in schema["properties"].items()}
+        return {key: part(value, key) for key, value in schema["properties"].items()}
     if kind == "array":
-        return [answer(schema["items"], name, root)] if schema.get("items") else []
+        if clean and name == "relies_on" and callee:
+            return [{**part(schema["items"], ""), "callee": callee,
+                     "assumption": "the callee checks its argument"}]
+        return [part(schema["items"], name)] if schema.get("items") and not clean else []
     if kind in ("integer", "number"):
         return 1
     if kind == "boolean":
-        return True
+        return not clean
     if "cwe" in name:
-        return "CWE-476"
-    return "suspicious" if name == "status" else (
+        return "" if clean else "CWE-476"
+    if name == "status":
+        return "clean" if clean else "suspicious"
+    return "Checked: no problem found." if clean else (
         "The pointer p is dereferenced after the null check failed in read_value, "
         "a NULL pointer dereference (CWE-476) at line 4.")
 
@@ -51,8 +62,10 @@ def answer(schema, name="", root=None):
 class StandInModel:
     """Serve on a loopback port for as long as the context is open."""
 
-    def __init__(self, mode="ok"):
+    def __init__(self, mode="ok", *, clean=(), callee=""):
         self.mode, self.requests = mode, 0
+        self.clean, self.callee, self.reviews = frozenset(clean), callee, []
+        self.on_request = lambda: None
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -73,6 +86,7 @@ class StandInModel:
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"])).decode()
                 owner.requests += 1
+                owner.on_request()
                 mode = owner.mode
                 if mode == "key":
                     return self.send({"error": {"message": "invalid key", "type":
@@ -80,17 +94,23 @@ class StandInModel:
                 if mode == "http":
                     return self.send({"error": {"message": "stand-in failure"}}, 400)
                 request = json.loads(raw)
+                # A review prompt names its function in its last such heading.
+                text = "\n".join(str(item["content"]) for item in request["messages"])
+                function = (re.findall(r"^## \S+:(\w+)$", text, re.M) or [""])[-1]
+                if function:
+                    owner.reviews.append(function)
                 if mode.startswith("junk:"):
-                    mode = "junk" if mode[5:] in raw else "ok"
+                    mode = "junk" if mode[5:] == function else "ok"
+                style = {"clean": function in owner.clean, "callee": owner.callee}
                 schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
-                value = {"unusable": True} if mode == "junk" else answer(schema) if schema else None
+                value = {"unusable": True} if mode == "junk" else answer(schema, **style) if schema else None
                 message = {"role": "assistant", "content": json.dumps(value) if value else "Suspicious."}
                 if request.get("tools"):
-                    function = request["tools"][0]["function"]
+                    tool = request["tools"][0]["function"]
                     message = {"role": "assistant", "content": None, "tool_calls": [{
                         "id": "c1", "type": "function", "function": {
-                            "name": function["name"], "arguments": json.dumps(
-                                value or answer(function["parameters"]))}}]}
+                            "name": tool["name"], "arguments": json.dumps(
+                                value or answer(tool["parameters"], **style))}}]}
                 return self.send({
                     "id": "x", "object": "chat.completion", "created": 1, "model": request["model"],
                     "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
@@ -108,8 +128,15 @@ class StandInModel:
         self._server.server_close()
 
 
-def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900):
-    """Run the real ``raptor-audit`` with private data, only this model, and no model CLI."""
+def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900, without=()):
+    """Run the real ``raptor-audit`` with private data, only this model, and no model CLI.
+
+    *without* names Python packages that the command finds not installed.
+    """
+    absent = root / "absent"
+    absent.mkdir(mode=0o700, exist_ok=True)
+    for name in without:
+        (absent / f"{name}.py").write_text(f"raise ModuleNotFoundError({name!r}, name={name!r})\n")
     for name in ("home", "data", "config", "bin"):
         (root / name).mkdir(mode=0o700, exist_ok=True)
     config = root / "config" / "models.json"
@@ -124,6 +151,6 @@ def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900)
         env={"PATH": f"{python.parent}:/usr/bin:/bin", "HOME": str(root / "home"),
              "XDG_DATA_HOME": str(root / "data"), "RAPTOR_DIR": str(REPO),
              "RAPTOR_CONFIG": str(config), "OLLAMA_HOST": "http://127.0.0.1:9",
-             "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "_RAPTOR_TRUSTED": "1"},
+             "PYTHONPATH": str(absent) if without else "", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "_RAPTOR_TRUSTED": "1"},
         cwd=os.fspath(REPO), stdin=subprocess.DEVNULL, capture_output=True, text=True,
         timeout=timeout)

@@ -7,13 +7,8 @@ function whose record is missing must still end it.
 from __future__ import annotations
 
 from contextlib import ExitStack
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
-import os
-from pathlib import Path
-import shlex
-import subprocess
 import sys
 import threading
 
@@ -28,12 +23,12 @@ from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.review_availability import (
     CALLEE_FOLLOW_UP_INTERRUPTED, CALLEE_FOLLOW_UP_OMITTED, DEEPEN_INCOMPLETE)
 from core.audit.run_lock import acquire_run_lock
-from core.json import save_json
+from core.json import load_json, save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.run.metadata import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
+from core.testing.stand_in_model import StandInModel, audit_command
 
-REPO = Path(__file__).resolve().parents[3]
 NAMES = ("callee_a", "callee_b", "caller")
 
 
@@ -225,7 +220,7 @@ def test_a_deepen_review_that_only_says_clean_keeps_the_claim(tmp_path, monkeypa
     assert outcome.status == "suspicious"
     assert "Unresolved concern in callee_a" in outcome.hypothesis
     assert records[-1] == ["actual-original-scalar-continuation"]
-    events = (tmp_path / "out" / "audit-log.jsonl").read_text()
+    events = (tmp_path / "out" / ".audit-log.jsonl").read_text()
     assert "deepen_prior_retained" in events
 
 
@@ -262,102 +257,65 @@ def test_an_imported_suspicious_callee_does_not_end_the_audit(
     assert seen and CALLEE_FOLLOW_UP_OMITTED in result.processing_limitations
 
 
-def _stand_in(schema, name="", root=None):
-    """A minimal answer that satisfies the requested JSON schema."""
-    root = root or schema
-    if "$ref" in schema:
-        schema = root[schema["$ref"].split("/")[1]][schema["$ref"].split("/")[-1]]
-    if "anyOf" in schema:
-        return _stand_in(next(item for item in schema["anyOf"] if item.get("type") != "null"),
-                         name, root)
-    if "enum" in schema:
-        return "suspicious" if "suspicious" in schema["enum"] else schema["enum"][0]
-    kind = schema.get("type")
-    kind = kind[0] if isinstance(kind, list) else kind
-    if "properties" in schema:
-        return {key: _stand_in(value, key, root) for key, value in schema["properties"].items()}
-    if kind == "array":
-        return [_stand_in(schema["items"], name, root)] if schema.get("items") else []
-    if kind in ("integer", "number"):
-        return 1
-    if kind == "boolean":
-        return True
-    if "cwe" in name:
-        return "CWE-476"
-    return "suspicious" if name == "status" else (
-        "The pointer p is dereferenced after the null check failed in read_value, "
-        "a NULL pointer dereference (CWE-476) at line 4.")
+C_SOURCE = """#include <stdlib.h>
+#include <string.h>
+
+int read_value(int *p) {
+    if (!p) return *p;
+    return p[0];
+}
+
+int use(void) {
+    int *q = malloc(4);
+    *q = 3;
+    return read_value(q);
+}
+
+int copy_name(char *d, const char *s, int *n) {
+    int size = read_value(n);
+    if (size < 0) return -1;
+    memcpy(d, s, size);
+    return size;
+}
+"""
+PYTHON_SOURCE = """import subprocess
 
 
-class _Model(BaseHTTPRequestHandler):
-    def log_message(self, *_args):
-        pass
+def run_command(name):
+    return subprocess.check_output("ls " + name, shell=True)
 
-    def _send(self, body):
-        data = json.dumps(body).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
 
-    def do_GET(self):
-        self._send({"object": "list", "data": []})
+def pick(kind):
+    if kind == "a":
+        return run_command("x")
+    return run_command("y")
 
-    def do_POST(self):
-        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        schema = ((request.get("response_format") or {}).get("json_schema") or {}).get("schema")
-        message = {"role": "assistant",
-                   "content": json.dumps(_stand_in(schema)) if schema else "Suspicious."}
-        if request.get("tools"):
-            function = request["tools"][0]["function"]
-            message = {"role": "assistant", "content": None, "tool_calls": [{
-                "id": "c1", "type": "function", "function": {
-                    "name": function["name"],
-                    "arguments": json.dumps(_stand_in(function["parameters"]))}}]}
-        self._send({"id": "x", "object": "chat.completion", "created": 1,
-                    "model": request["model"], "choices": [
-                        {"index": 0, "message": message, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}})
+
+def two():
+    return 2
+"""
 
 
 @pytest.mark.slow
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
-def test_the_real_command_reaches_its_report(tmp_path):
+@pytest.mark.parametrize("without", [(), ("tree_sitter",)], ids=["", "no-tree-sitter"])
+@pytest.mark.parametrize("name, source, callee, caller", [
+    ("a.c", C_SOURCE, "read_value", "copy_name"),
+    ("a.py", PYTHON_SOURCE, "run_command", "pick")], ids=["c", "python"])
+def test_the_real_command_reviews_a_clean_caller_again(
+        tmp_path, name, source, callee, caller, without):
+    """Default flags: triage, study, deepen and the callee follow-up all run."""
+    tmp_path.chmod(0o700)
     target = tmp_path / "target"
     target.mkdir()
-    (target / "a.c").write_text(
-        "#include <stdlib.h>\n\nint read_value(int *p) {\n    if (!p) return *p;\n"
-        "    return p[0];\n}\n\nint use(void) {\n    int *q = malloc(4);\n    *q = 3;\n"
-        "    return read_value(q);\n}\n")
-    for name in ("home", "data", "config", "bin"):
-        (tmp_path / name).mkdir(mode=0o700)
-    # Only this interpreter and the system's own tools: no model CLI, no Joern.
-    python = tmp_path / "bin" / "python3"
-    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
-    python.chmod(0o700)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Model)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        config = tmp_path / "config" / "models.json"
-        config.write_text(json.dumps({"models": [{
-            "provider": "openai", "model": "gpt-4.1-mini", "api_key": "dummy",
-            "api_base": f"http://127.0.0.1:{server.server_port}/v1"}]}))
-        config.chmod(0o600)
-        done = subprocess.run(
-            [sys.executable, str(REPO / "libexec" / "raptor-audit"), "run", str(target),
-             "--out", str(tmp_path / "out"), "--model", "gpt-4.1-mini", "--max-workers", "1",
-             "--max-cost", "5"],
-            env={"PATH": f"{python.parent}:/usr/bin:/bin", "HOME": str(tmp_path / "home"),
-                 "XDG_DATA_HOME": str(tmp_path / "data"), "RAPTOR_DIR": str(REPO),
-                 "RAPTOR_CONFIG": str(config), "OLLAMA_HOST": "http://127.0.0.1:9",
-                 "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "_RAPTOR_TRUSTED": "1"},
-            cwd=os.fspath(REPO), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            timeout=900)
-    finally:
-        server.shutdown()
-        server.server_close()
+    (target / name).write_text(source)
+    with StandInModel(clean={caller, "use"}, callee=callee) as model:
+        done = audit_command(tmp_path, model, "run", str(target), "--out", str(tmp_path / "out"),
+                             "--model", "gpt-4.1-mini", without=without)
     text = done.stdout + done.stderr
     assert done.returncode == 0, text[-4000:]
-    assert "a.c:use (triage:classifier)" in text, text[-9000:]
-    assert (tmp_path / "out" / "audit-report.json").is_file()
+    assert "re-review failed" not in text and "continuation failed" not in text, text[-9000:]
+    assert model.reviews.count(caller) >= 2, model.reviews
+    report = load_json(tmp_path / "out" / "audit-report.json")
+    assert report["stats"]["error"] == 0
+    assert report["stats"]["suspicious"] >= 1 and report["stats"]["clean"] >= 1
