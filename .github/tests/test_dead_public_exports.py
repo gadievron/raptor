@@ -771,6 +771,37 @@ class TestDocumentedPublicApiEvidenceForms:
         with pytest.raises(ValueError, match="not a public API declaration"):
             TestDocumentedPublicApiExceptions()._helper(root, manifest)
 
+    def test_call_excerpt_cannot_drop_the_surrounding_denial(self, tmp_path):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        document = root / "docs/public.md"
+        document.write_text("dead_public_function_name() is not a public API.\n")
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "dead_public_function_name()"
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="public API declaration is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    def test_separate_example_can_follow_a_denied_reference(self, tmp_path):
+        import hashlib
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        text = ("The old helper is not a public API.\n"
+                "Use dead_public_function_name() instead.\n")
+        document = root / "docs/public.md"
+        document.write_text(text)
+        entry = payload["approved"][0]
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = text.strip()
+        manifest.write_text(json.dumps(payload))
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
     @pytest.mark.parametrize("declaration", [
         "Public API: dead_public_function_name.",
         "The earlier helper is not a public API. Public API: dead_public_function_name.",
@@ -844,6 +875,14 @@ class TestDocumentedPublicApiEvidenceForms:
         "Do not call dead_public_function_name()",
         "Never use core.pkg.alpha.dead_public_function_name",
         "Not supported: dead_public_function_name()",
+        pytest.param("dead_public_function_name is not a `public API`.", id="negative-label"),
+        pytest.param("`dead_public_function_name()` is not a public API.", id="negative-call"),
+        pytest.param(
+            "core.pkg.alpha.dead_public_function_name is not part of the public interface.",
+            id="negative-qualified",
+        ),
+        pytest.param("Not a public API: dead_public_function_name()", id="negative-prefix"),
+        pytest.param("dead_public_function_name(value) is a non-public API.", id="nonpublic-call"),
     ])
     @pytest.mark.parametrize("python_document", [False, True])
     def test_direct_usage_prohibitions_are_not_supported_examples(

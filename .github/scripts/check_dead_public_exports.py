@@ -1061,14 +1061,18 @@ def _python_public_api_declaration_text(
     return "\n".join([*declarations, *section])
 
 
+_PUBLIC_API_LABEL = r"\bpublic\s+(?:api|interface|surface)\b"
+_PUBLIC_API_NEGATION = (
+    r"\b(?:(?:not|no|never)(?:\s+(?:a|an|the|part|of|intended|as|supported))*\s*"
+    r"""|non[-\s]*)["'`*]*"""
+)
+
+
 def _declares_public_api(text: str) -> bool:
     """Recognize public markers without treating direct negation as approval."""
-    for marker in re.finditer(r"\bpublic\s+(?:api|interface|surface)\b", text, re.I):
+    for marker in re.finditer(_PUBLIC_API_LABEL, text, re.I):
         prefix = text[:marker.start()]
-        if re.search(
-            r"\b(?:(?:not|no|never)(?:\s+(?:a|an|the|part|of|intended|as|supported))*\s*"
-            r"|non[-\s]*)$", prefix, re.I,
-        ):
+        if re.search(_PUBLIC_API_NEGATION + r"$", prefix, re.I):
             continue
         return True
     return False
@@ -1076,12 +1080,23 @@ def _declares_public_api(text: str) -> bool:
 
 def _has_supported_api_usage(text: str, name: str, import_name: str) -> bool:
     """Keep usage examples distinct from direct instructions not to use an API."""
-    pattern = (rf"(?<![\w.]){re.escape(name)}\s*\("
+    pattern = (rf"(?<![\w.]){re.escape(name)}(?=\s*\()"
                rf"|(?<![\w.]){re.escape(import_name)}(?!\w)")
+    denial = _PUBLIC_API_NEGATION + _PUBLIC_API_LABEL
     for usage in re.finditer(pattern, text):
+        prefix = text[:usage.start()]
         if re.search(
             r"\b(?:(?:do\s+not|don't|never)\s+(?:call|use|import)\s*"
-            r"""|not\s+supported\s*:\s*)["'`]*$""", text[:usage.start()], re.I,
+            r"""|not\s+supported\s*:\s*)["'`]*$""", prefix, re.I,
+        ):
+            continue
+        # A reference in "Not a public API: f()" or "f() is not a public
+        # API" documents the denial itself. Keep looking for a separate use.
+        if re.search(denial + r"""["'`*]*\s*:\s*["'`*]*$""", prefix, re.I):
+            continue
+        if re.match(
+            r"""(?:\s*\([^()\n]*\))?["'`*]*\s+is\s+(?:an?\s+)?["'`*]*""" + denial,
+            text[usage.end():], re.I,
         ):
             continue
         return True
