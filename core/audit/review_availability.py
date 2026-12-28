@@ -14,9 +14,10 @@ from .knowledge_calls import KnowledgeCallRefused
 _IMPLEMENTATION_VIEWS = frozenset(("decompilation", "disassembly"))
 
 
+#: A review ran but produced no assessment that could be recorded.
+REVIEW_NOT_RECORDED = "Original review completion unavailable; review deferred"
 _REVIEW_DEFERRAL_REASONS = {
-    "ordinary_G_required_processing_ticket_unavailable":
-        "Original review completion unavailable; review deferred",
+    "ordinary_G_required_processing_ticket_unavailable": REVIEW_NOT_RECORDED,
     "binary_implementation_unavailable":
         "No implementation view was available for this binary unit; review deferred",
     "binary_module_changed_or_unavailable":

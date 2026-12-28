@@ -1019,6 +1019,16 @@ class TestAuditCmd:
         cmd = chain_elf._audit_cmd(self._ctx(tmp_path), run, [])
         assert cmd[2] == "run"
 
+    def test_interrupted_run_with_report_is_resumed(
+            self, tmp_path: Path) -> None:
+        run = tmp_path / "audit"
+        run.mkdir()
+        save_json(run / "audit-run-config.json", {})
+        save_json(run / "audit-report.json", {})
+        save_json(run / ".raptor-run.json", {"status": "interrupted"})
+        cmd = chain_elf._audit_cmd(self._ctx(tmp_path), run, [])
+        assert cmd[2:] == ["resume", str(run)]
+
     def test_model_and_budget_forwarded(self, tmp_path: Path) -> None:
         ctx = self._ctx(tmp_path, model="m-test", max_cost=12.5)
         cmd = chain_elf._audit_cmd(ctx, tmp_path / "audit", [])

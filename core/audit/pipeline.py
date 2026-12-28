@@ -737,8 +737,11 @@ def _run_audit_pipeline_selected(opts, selected_binary_backend, native_operation
         result.processing_limitations.append(
             'native_binary_initial_only: initial assessment and guarded final report only; '
             'refinement, clean-check, deepen, auxiliary generations, Full and panel unsupported')
-        return result
-    return run_orchestrator(config, review_fn, on_progress=opts.on_progress)
+    else:
+        result = run_orchestrator(config, review_fn, on_progress=opts.on_progress)
+    from .review_failures import conclude_reviews
+    conclude_reviews(opts.out_dir, result, resumed=opts.same_run_reuse or opts.resume_segment > 1)
+    return result
 
 
 def _maybe_auto_siblings(opts: AuditPipelineOpts) -> None:

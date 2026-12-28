@@ -428,6 +428,24 @@ libexec/raptor-run-status <run-dir>
 The status view shows heartbeat age, spend, and recent activity. Use
 `--project [name]` to view a project's runs together.
 
+### When model reviews fail
+
+A function whose model review failed stays unreviewed. It gets no verdict, and
+the summary and the report give the number of failed reviews with their error
+classes. `review-failures.json` in the run directory lists the functions.
+
+| Outcome over the whole run | Exit code | Run status |
+|---|---|---|
+| At least one model review succeeded, others failed | 0 | Completed |
+| Model reviews were due and none succeeded | 1 | Interrupted |
+| Nothing to review, or everything skipped on purpose | 0 | Completed |
+| Stopped by a budget or time limit | Unchanged: such reviews are not done, not failed | Unchanged |
+
+Earlier segments of a resumed run count. A verdict reused from another run does
+not count as a review by this run. When no review succeeded, the report is still
+written and marked as not reviewed. Fix the cause, such as the API key or the
+model name, and resume the run.
+
 ### Resuming an interrupted run
 
 Resume an interrupted run from its output directory:

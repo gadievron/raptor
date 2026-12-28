@@ -623,9 +623,12 @@ def _stage_checklist(ctx: ChainContext) -> StageOutcome:
 def _audit_cmd(ctx: ChainContext, out_dir: Path,
                extra: list[str]) -> list[str]:
     """``raptor-audit resume`` when the run persisted its config and
-    has not completed; else a fresh ``raptor-audit run``."""
+    has not completed; else a fresh ``raptor-audit run``. An interrupted
+    run has a report as well, so its status decides."""
+    from core.run.metadata import load_run_metadata
     if ((out_dir / "audit-run-config.json").is_file()
-            and not (out_dir / "audit-report.json").is_file()):
+            and (not (out_dir / "audit-report.json").is_file()
+                 or (load_run_metadata(out_dir) or {}).get("status") == "interrupted")):
         return [sys.executable, str(ctx.libexec / "raptor-audit"),
                 "resume", str(out_dir)]
     cmd = [sys.executable, str(ctx.libexec / "raptor-audit"), "run",

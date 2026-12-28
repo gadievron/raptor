@@ -269,6 +269,29 @@ class TestRunAuditPostpass:
         assert phase["completed"] is False
         assert not fails
 
+    @pytest.mark.parametrize("stderr, expected", [
+        ("error: no model review succeeded (2 failed: api_error 2). Resume with: "
+         "libexec/raptor-audit resume /x\nscorecard: " + "x" * 400,
+         "raptor-audit exited 1: error: no model review succeeded"),
+        ("warnings only", "raptor-audit exited 1: interrupted"),
+    ])
+    def test_resumable_failure_names_cause_and_resume(
+        self, tmp_path, monkeypatch, _postpass_env, stderr, expected,
+    ):
+        import raptor_agentic
+        audit_dir, _calls, fails = _postpass_env
+        save_json(audit_dir / ".raptor-run.json", {"status": "interrupted"})
+        monkeypatch.setattr(raptor_agentic, "run_command_streaming",
+                            lambda *a, **k: (1, "", stderr))
+        out_dir = tmp_path / "agentic_out"
+        out_dir.mkdir()
+
+        phase = run_audit_postpass(_args(), tmp_path / "target", out_dir)
+
+        assert phase["completed"] is False and not fails
+        assert phase["skipped_reason"].startswith(expected)
+        assert "raptor-audit resume" in phase["skipped_reason"]
+
     def test_interrupt_reports_resume_hint(self, tmp_path, _postpass_env):
         audit_dir, calls, fails = _postpass_env
         calls["rc"] = 130

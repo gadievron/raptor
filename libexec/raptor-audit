@@ -2665,7 +2665,7 @@ def _finalize_run(
     held_budget_stop = bool(
         interrupted_calls and result.terminated_by in ("llm_budget_exceeded", "max_cost_usd"))
     _final_status = (
-        "interrupted" if held_budget_stop or result.terminated_by in ("sigterm", "environment")
+        "interrupted" if held_budget_stop or result.terminated_by in _INTERRUPTED_STOP_REASONS
         else "completed"
     )
     processing_limitations = getattr(result, "processing_limitations", None)
@@ -2764,10 +2764,18 @@ def _finalize_run(
     mech = getattr(result, "post_loop_mechanical", 0)
     mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
     segment_s = f" (segment {segment})" if segment else ""
-    print(f"Audit complete{segment_s} in {duration_str}: "
+    from core.audit.review_failures import describe_failures, load_review_failures
+    review_failures = load_review_failures(out_dir)
+    errors = max(result.errors, len(review_failures["failed"]) if review_failures else 0)
+    headline = ("Audit NOT complete" if result.terminated_by in _INTERRUPTED_STOP_REASONS
+                else "Audit complete")
+    print(f"{headline}{segment_s} in {duration_str}: "
           f"{result.reviewed} LLM-reviewed{mech_s}, "
           f"{result.findings} findings, {result.suspicious} suspicious, "
-          f"{result.clean} clean, {result.errors} errors", flush=True)
+          f"{result.clean} clean, {errors} errors", flush=True)
+    if review_failures:
+        print(f"Model reviews {describe_failures(review_failures)}. These "
+              f"functions are not reviewed and have no verdict.", flush=True)
     reused = getattr(result, "reused_from_prior", 0)
     if reused:
         origin = "this run's prior segments" if segment else "prior runs"
@@ -2877,7 +2885,7 @@ def _finalize_run(
             pass
 
     # --- lifecycle transition ---
-    if held_budget_stop or result.terminated_by in ("sigterm", "environment"):
+    if held_budget_stop or result.terminated_by in _INTERRUPTED_STOP_REASONS:
         # Interrupted conclusions (SIGTERM drain, environment-guard
         # fault): the report above covers whatever the journal holds;
         # the run stays re-enterable.
@@ -2897,6 +2905,16 @@ def _finalize_run(
                 f"Spending limit reached, with ${_held:.4f} reserved for "
                 f"{len(interrupted_calls)} interrupted model call(s). To continue, "
                 "resume with a higher limit (--max-cost)."
+            )
+            _int_exit = 1
+        elif result.terminated_by == "no_review_succeeded":
+            _failed = describe_failures(review_failures) if review_failures else "all failed"
+            _int_reason = f"no model review succeeded — {_failed}"
+            _int_line = (
+                f"error: no model review succeeded ({_failed}). The report is "
+                f"marked as not reviewed. Fix the cause named in the warnings "
+                f"above, then resume; if that says the limit is used up, add a "
+                f"higher --max-cost."
             )
             _int_exit = 1
         else:
@@ -2942,6 +2960,8 @@ def _finalize_run(
         print(
             f"{_int_line} "
             f"Resume with: libexec/raptor-audit resume {out_dir}",
+            # Callers such as /agentic show an error's stderr.
+            file=sys.stderr if _int_exit == 1 else None,
             flush=True,
         )
         return _int_exit
@@ -2990,6 +3010,9 @@ def _finalize_run(
 # errors (pipeline exceptions, missing checklist, legacy state). The
 # stop reason itself is on the console ("Terminated: <reason>") and in
 # the run summary.
+_INTERRUPTED_STOP_REASONS = frozenset({
+    "sigterm", "environment", "no_review_succeeded",
+})
 _COMPLETED_STOP_REASONS = frozenset({
     "complete",
     "llm_budget_exceeded",

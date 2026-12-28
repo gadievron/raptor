@@ -153,15 +153,19 @@ def test_corpus_config_persistence_failure_stops_before_sdk(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("terminal,status", [("empty_inventory", "failed"),
                                            ("sigterm", "interrupted"),
-                                           ("environment", "interrupted")])
+                                           ("environment", "interrupted"),
+                                           ("no_review_succeeded", "interrupted")])
 def test_corpus_result_terminal_is_not_unconditional_success(tmp_path, monkeypatch, terminal, status):
     import core.audit.pipeline as pipeline
 
     target, out, label = _case(tmp_path, monkeypatch)
     monkeypatch.setattr(pipeline, "run_audit_pipeline",
                         lambda opts: SimpleNamespace(terminated_by=terminal))
-    run_corpus._run_audit_on_target(target, [label], out_dir=out)
+    health = {}
+    run_corpus._run_audit_on_target(target, [label], out_dir=out, audit_health=health)
     assert load_run_metadata(out)["status"] == status
+    if terminal in ("empty_inventory", "no_review_succeeded"):
+        assert (health["returncode"], health["reason"]) == (1, terminal)
     assert original_process_run_lock(out / RUN_LOCK_NAME) is not None
 
 

@@ -258,6 +258,25 @@ def generate_report(
             *completeness.get("missing", []), *retained_limitations,
         ]))
         completeness["partial"] = True
+    from .review_failures import describe_failures, load_review_failures
+    review_failures = load_review_failures(out_dir)
+    if review_failures is not None:
+        completeness["model_reviews"] = {
+            "succeeded": review_failures["succeeded"],
+            "failed": len(review_failures["failed"]),
+            "failed_functions": review_failures["failed"][:200],
+        }
+        completeness["missing"] = [
+            *completeness.get("missing", []),
+            *([] if review_failures["succeeded"]
+              else ["not reviewed: no model review succeeded"]),
+            f"model reviews {describe_failures(review_failures)}",
+        ]
+        completeness["partial"] = True
+    elif final_status == "interrupted" and completeness.get("no_verdicts"):
+        completeness["missing"] = [
+            *completeness.get("missing", []),
+            "not reviewed: the run stopped before any model review"]
     segments = _load_segments(out_dir)
 
     audit_data = _load_review_state(out_dir)
@@ -280,6 +299,9 @@ def generate_report(
     gaps = _load_gaps(out_dir)
 
     stats = _compute_stats(audit_data)
+    if review_failures is not None:
+        # A failed review usually has no journal row to count.
+        stats["error"] = max(stats["error"], len(review_failures["failed"]))
     # Normalise first: _count_remaining_gaps trusts its input shape,
     # and gaps.json is a run artifact (see _normalised_gap_count_view).
     gaps_remaining = _count_remaining_gaps(

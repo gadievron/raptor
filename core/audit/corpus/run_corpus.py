@@ -1827,7 +1827,7 @@ def _run_audit_on_target(
         terminal = getattr(pipeline_result, "terminated_by", "complete")
         if terminal == "empty_inventory":
             fail_run(out_dir, "empty inventory — no reviewable items", expected_command="audit")
-        elif terminal in {"sigterm", "environment"}:
+        elif terminal in {"sigterm", "environment", "no_review_succeeded"}:
             interrupt_run(out_dir, str(terminal), expected_command="audit")
         else:
             complete_run(out_dir, expected_command="audit")
@@ -1845,9 +1845,9 @@ def _run_audit_on_target(
                     if terminated == "max_seconds" and group_time_limited
                     else str(terminated)
                 )
-        rc = 1 if terminal == "empty_inventory" else 0
+        rc = 1 if terminal in {"empty_inventory", "no_review_succeeded"} else 0
         if rc:
-            failure_reason = "empty_inventory"
+            failure_reason = str(terminal)
     except BaseException as primary:
         if lifecycle_started:
             try:
@@ -1894,7 +1894,8 @@ def _audit_failure_summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         reason, audit_dir, code = "invalid_audit_failure_metadata", "", 1
         if type(marker) is dict:
-            if marker.get("reason") in ("audit_pipeline_exception", "empty_inventory"):
+            if marker.get("reason") in (
+                    "audit_pipeline_exception", "empty_inventory", "no_review_succeeded"):
                 reason = marker["reason"]
             if type(marker.get("audit_dir")) is str:
                 audit_dir = marker["audit_dir"][:512]

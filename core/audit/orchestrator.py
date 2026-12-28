@@ -1746,6 +1746,9 @@ class OrchestratorResult:
     # guard's conclude reason — resource pressure or a systemic
     # dispatch fault). Empty otherwise.
     environment_fault: str = ""
+    # Functions whose model review failed, with the error class. See
+    # core.audit.review_failures.
+    failed_reviews: dict[tuple[str, str, int], str] = field(default_factory=dict)
     prefilter_skipped: int = 0
     prefilter_hits: int = 0
     # Vendored/generated triage decisions (run-summary counters;
@@ -4452,6 +4455,8 @@ def _review_one_function_impl(
                 outcome = _error_outcome(gap, exc, config)
 
     outcome.line = gap.get("line_start", 0)
+    from .review_failures import note_review_result
+    note_review_result(result, gap, outcome)
     result.cost_tracker.record_call(
         "review",
         cost_usd=outcome.cost_usd,
