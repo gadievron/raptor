@@ -133,7 +133,7 @@ class TestHostRPCTransport(unittest.TestCase):
                 fd_nums = host._daemon_fd_numbers
                 self.assertEqual(len(fd_nums), 2)
                 probe_script = textwrap.dedent(f"""
-                    import fcntl, json, os
+                    import fcntl, json, os, stat
                     fds = {list(fd_nums)!r}
                     report = {{"probes": {{}}, "fd_links": {{}}}}
                     for fd in fds:
@@ -155,17 +155,17 @@ class TestHostRPCTransport(unittest.TestCase):
                         except OSError as e:
                             p["read"] = e.errno
                         report["probes"][str(fd)] = p
-                    # Enumerate /proc/self/fd AFTER the probes so the
-                    # scandir fd can't occupy one of the probed
-                    # numbers. Any entry that does match must not be
-                    # a pipe (that would be the leaked RPC channel).
-                    for n in os.listdir("/proc/self/fd"):
-                        if int(n) in fds:
-                            try:
-                                report["fd_links"][n] = os.readlink(
-                                    "/proc/self/fd/" + n)
-                            except OSError as e:
-                                report["fd_links"][n] = f"errno:{{e.errno}}"
+                    # Look once more AFTER the probes, without /proc: a
+                    # child beside a models config cannot read it. Any
+                    # number that is open must not be a pipe (that would
+                    # be the leaked RPC channel).
+                    for fd in fds:
+                        try:
+                            mode = os.fstat(fd).st_mode
+                        except OSError:
+                            continue
+                        report["fd_links"][str(fd)] = (
+                            "pipe:" if stat.S_ISFIFO(mode) else oct(mode))
                     print(json.dumps(report))
                 """)
                 res = host.spawn(["python3", "-c", probe_script],
