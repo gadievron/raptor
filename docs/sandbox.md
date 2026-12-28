@@ -1661,6 +1661,13 @@ the signing keys are private, so they are never in it. These are left out:
   with `sandbox: mount_ns: beside a models config` names each of them in the
   program's error output.
 
+If `/etc/ssl` is mounted separately, the program finds no certificates there,
+and HTTPS inside it can fail.
+
+An older version of a config that every user could once read is still copied if
+it is mounted into `/etc` as a single file. Remove such a mount. The same holds
+for a folder with an old copy that is mounted into `/usr` or a readable path.
+
 If `/etc` holds more than 8192 entries or 64 MB, or copying takes longer than 60
 seconds, the command is refused and the message names the limits. There is no
 partial copy.

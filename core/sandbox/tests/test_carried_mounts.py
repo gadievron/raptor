@@ -74,6 +74,11 @@ if case == "replaced-file":
     bind("conf/keys/key", "source/file")
     open("conf/keys/new", "w").close()
     os.rename("conf/keys/new", "conf/keys/key")
+if case == "renamed-file":
+    os.chmod("conf/keys/key", 0o600)
+    bind("conf/keys/key", "source/file")
+    os.rename("conf/keys/key", "conf/keys/key~")
+    open("conf/keys/key", "w").close()
 if case == "covered-and-gone":
     os.makedirs("source/other/deep")
     m._mount("tmpfs", at("source/other/deep"), "tmpfs")
@@ -213,6 +218,8 @@ def test_verified_mounts_are_carried_read_only(tmp_path, case, expected):
     ("special-file", "it is neither a folder nor a regular file; remove the mount"),
     ("replaced-file", "its file was deleted or replaced and may be an older version of a "
      "protected one; remove the mount"),
+    ("renamed-file", "it is a private file and may be an older version of a protected "
+     "one; remove the mount"),
     ("covered", "its mount point leads to a different mount"),
     ("covered-and-gone", "a mount point could not be examined: No such file or directory"),
     ("procfs", "only mounts on ext4, XFS, F2FS or tmpfs can be shown beside a "

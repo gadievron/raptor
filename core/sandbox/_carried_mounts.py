@@ -247,6 +247,9 @@ def _require_verified(tree: int, root: str, name: str, identities) -> None:
         if _identity_of(info) in identities:
             _refuse("it would show the sandboxed program the models config, a signing "
                     "key or a folder above them; remove the mount", shown)
+        if stat.S_ISREG(info.st_mode) and not info.st_mode & stat.S_IROTH:
+            _refuse("it is a private file and may be an older version of a protected "
+                    "one; remove the mount", shown)
     _require_complete([mount for mount in table.values() if not _is_below(table, mount, view)],
                       identities)
 
