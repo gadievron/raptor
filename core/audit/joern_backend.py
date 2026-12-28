@@ -1341,6 +1341,16 @@ def _write_presweep_status(out_dir, status: dict) -> None:
         logger.debug("pre-sweep status write failed", exc_info=True)
 
 
+def _clear_presweep_status(out_dir) -> None:
+    """Drop the record of a loss that a later segment made good."""
+    if not out_dir:
+        return
+    try:
+        (Path(out_dir) / PRESWEEP_STATUS_FILENAME).unlink(missing_ok=True)
+    except OSError:
+        logger.debug("pre-sweep status removal failed", exc_info=True)
+
+
 def load_presweep_status(out_dir) -> dict | None:
     """Read the pre-sweep interruption record, or None when absent."""
     if not out_dir:
@@ -1616,27 +1626,42 @@ def build_joern_evidence(
     # key: its artifacts change every segment, flapping the key
     # and re-buying a full rebuild per resume.
     presweep_excludes = run_exclude_dirs(out_dir, target_path)
+    from core.sandbox.errors import SandboxSetupError
     from packages.joern.tunables import resolve_cpg_timeout_s
-    flows = run_joern_pre_sweep(
-        target_path, {},
-        cache_dir=cache_dir,
-        on_progress=on_progress,
-        # A derived ("auto") CPG timeout resolves against this
-        # sweep's own target/exclusion set (non-auto passes through).
-        stall_timeout=resolve_cpg_timeout_s(
-            tunables, target_path,
-            exclude_dirs=presweep_excludes + tuple(scope_exclude_dirs),
-        ),
-        query_timeout=tunables.query_timeout_s,
-        heap_mb=tunables.heap_mb,
-        heap_is_derived=getattr(tunables, "heap_is_derived", False),
-        server=joern_server,
-        status_out=status,
-        deadline_monotonic=deadline_monotonic,
-        exclude_dirs=presweep_excludes,
-        scope_exclude_dirs=scope_exclude_dirs,
-        abort_check=abort_check,
-    )
+    try:
+        flows = run_joern_pre_sweep(
+            target_path, {},
+            cache_dir=cache_dir,
+            on_progress=on_progress,
+            # A derived ("auto") CPG timeout resolves against this
+            # sweep's own target/exclusion set (non-auto passes through).
+            stall_timeout=resolve_cpg_timeout_s(
+                tunables, target_path,
+                exclude_dirs=presweep_excludes + tuple(scope_exclude_dirs),
+            ),
+            query_timeout=tunables.query_timeout_s,
+            heap_mb=tunables.heap_mb,
+            heap_is_derived=getattr(tunables, "heap_is_derived", False),
+            server=joern_server,
+            status_out=status,
+            deadline_monotonic=deadline_monotonic,
+            exclude_dirs=presweep_excludes,
+            scope_exclude_dirs=scope_exclude_dirs,
+            abort_check=abort_check,
+        )
+    except SandboxSetupError as exc:
+        # Same split as _ensure_cpg_loaded: "X" means only Joern itself
+        # could not be executed. Any other refusal keeps its flight path
+        # through the future to the command, which stops the run.
+        if exc.setup_category != "X":
+            raise
+        logger.warning(
+            "Joern pre-sweep skipped, Joern could not be started in the "
+            "sandbox: %s", exc)
+        flows = {}
+        status.update(
+            errors=["Joern could not be started inside the sandbox"],
+            errors_fatal=True, reason="launch_failed", completed=False)
     if abort_check is not None and abort_check():
         # Aborted mid-sweep: a partial result must not be cached or
         # write interruption status for a run that discarded it.
@@ -1657,6 +1682,9 @@ def build_joern_evidence(
             len(v) for v in (flows or {}).values()
         )
         _write_presweep_status(out_dir, status)
+    elif status.get("completed"):
+        # An earlier segment's loss is made good by this full sweep.
+        _clear_presweep_status(out_dir)
     if identity is not None:
         _save_presweep_flows_cache(out_dir, identity, flows, status)
     return flows or None

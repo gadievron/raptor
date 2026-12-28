@@ -2323,6 +2323,14 @@ def _format_summary(report: dict[str, Any]) -> str:
                     "swept', never as 'no flows'. The log names the "
                     "language and the error."
                 )
+            elif presweep.get("reason") == "launch_failed":
+                lines.append(
+                    "Joern could not be started inside the sandbox, so no "
+                    "taint flow was looked for: functions read as 'not "
+                    "swept', never as 'no flows'. Check the Joern "
+                    "installation; the run log has the sandbox's own "
+                    "message."
+                )
             else:
                 lines.append(
                     f"The taint query errored ({n_errors} error(s)) — "

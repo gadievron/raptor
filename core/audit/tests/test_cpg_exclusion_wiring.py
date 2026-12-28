@@ -123,6 +123,122 @@ class TestPreSweepWithoutAGraph:
         assert "no usable graph" in text
 
 
+class TestPreSweepWhenJoernCannotStart:
+    """The server step and the pre-sweep each build; both must agree."""
+
+    def _run(self, tmp_path, monkeypatch, category):
+        from concurrent.futures import ThreadPoolExecutor
+
+        import packages.joern.prereqs as prereqs
+        import packages.joern.runner as runner
+        from core.sandbox.errors import SandboxSetupError
+
+        target = tmp_path / "src"
+        target.mkdir()
+        (target / "a.c").write_text("int f(void) { return 0; }\n", encoding="utf-8")
+        out_dir = tmp_path / "out" / "audit_1"
+        out_dir.mkdir(parents=True)
+        builds = []
+
+        def refused(*args, **kwargs):
+            builds.append(args)
+            raise SandboxSetupError("refused here", setup_category=category)
+
+        monkeypatch.setattr(prereqs, "is_available", lambda: True)
+        monkeypatch.setattr(runner, "build_cpg_cached", refused)
+
+        def server_step():
+            return jb._ensure_cpg_loaded(
+                SimpleNamespace(_cpg_loaded=False), target, out_dir=out_dir)
+
+        def drain():
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(jb.build_joern_evidence, target, out_dir)
+            return jb.drain_joern_future(future, {"kept": 1}, {}, None)
+
+        return out_dir, builds, server_step, drain, SandboxSetupError
+
+    def test_only_the_channel_is_lost(self, tmp_path, monkeypatch, caplog):
+        from core.audit.report import format_summary, generate_report
+
+        out_dir, builds, server_step, drain, _ = self._run(
+            tmp_path, monkeypatch, "X")
+        assert server_step() is False
+        assert drain() == {"kept": 1}
+        assert len(builds) == 2
+        assert "pre-sweep skipped" in caplog.text
+        status = jb.load_presweep_status(out_dir)
+        assert status["reason"] == "launch_failed"
+        assert status["completed"] is False
+        # A resumed run must sweep again, not reload "no flows".
+        drain()
+        assert len(builds) == 3
+        text = format_summary(generate_report(out_dir))
+        assert "Joern pre-sweep errored" in text
+        assert "so no taint flow was looked for" in text
+
+    @pytest.mark.parametrize("category", ["X", "M"])
+    def test_refused_local_query_follows_the_same_split(
+        self, tmp_path, monkeypatch, category,
+    ):
+        import packages.joern.runner as runner
+        from packages.joern.models import JoernCPG
+
+        out_dir, _, _, drain, error = self._run(tmp_path, monkeypatch, category)
+        graph = tmp_path / "cpg.bin"
+        graph.write_bytes(b"graph")
+        monkeypatch.setattr(
+            runner, "build_cpg_cached",
+            lambda *a, **k: JoernCPG(path=graph, target=tmp_path))
+        queries = []
+
+        def refused(*args, **kwargs):
+            queries.append(args)
+            raise error("query refused", setup_category=category)
+
+        monkeypatch.setattr(runner, "run_query", refused)
+        if category == "X":
+            assert drain() == {"kept": 1}
+            assert jb.load_presweep_status(out_dir)["reason"] == "launch_failed"
+            assert not (out_dir / jb.PRESWEEP_FLOWS_CACHE_RELPATH).exists()
+        else:
+            with pytest.raises(error, match="query refused"):
+                drain()
+            assert jb.load_presweep_status(out_dir) is None
+        assert queries
+
+    @pytest.mark.parametrize("completed", [True, False])
+    def test_only_a_full_sweep_clears_an_earlier_loss(
+        self, tmp_path, monkeypatch, completed,
+    ):
+        import core.audit.sweep as sweep_mod
+
+        out_dir, _, _, drain, _ = self._run(tmp_path, monkeypatch, "X")
+        drain()
+        assert jb.load_presweep_status(out_dir) is not None
+
+        def later_segment(*args, status_out, **kwargs):
+            if completed:
+                status_out["completed"] = True
+            return {}
+
+        monkeypatch.setattr(sweep_mod, "run_joern_pre_sweep", later_segment)
+        drain()
+        assert (jb.load_presweep_status(out_dir) is None) is completed
+
+    @pytest.mark.parametrize("category", [None, "M", "!"])
+    def test_failed_isolation_still_stops_the_run(
+        self, tmp_path, monkeypatch, category,
+    ):
+        out_dir, _, server_step, drain, error = self._run(
+            tmp_path, monkeypatch, category)
+        with pytest.raises(error, match="refused here"):
+            server_step()
+        with pytest.raises(error, match="refused here"):
+            drain()
+        assert jb.load_presweep_status(out_dir) is None
+
+
 class TestServerCpgExclusionWiring:
     def test_ensure_cpg_loaded_forwards_exclusions(
         self, tmp_path, monkeypatch,
