@@ -40,7 +40,7 @@
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",
-    ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
+    ".github/tests/test_aggregate_gate_diagnostics.py": "757c6a37e15ccaf116638403e0f3c1704434c752f5665afe522ba6c7eca8ea7d",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
