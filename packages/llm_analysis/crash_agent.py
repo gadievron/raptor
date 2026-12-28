@@ -499,9 +499,12 @@ class CrashAnalysisAgent:
 
         # Detect LLM availability and choose provider
         availability = detect_llm_availability()
+        # The launcher's credential route counts as "external LLM" even when
+        # it leads to no model. Without a model this is the prep-only case.
+        config = (llm_config or LLMConfig()) if availability.external_llm else None
 
-        if availability.external_llm:
-            self.llm_config = llm_config or LLMConfig()
+        if config is not None and config.primary_model is not None:
+            self.llm_config = config
             self.llm = LLMClient(self.llm_config)
 
             logger.info("RAPTOR Crash Analysis Agent initialized")
