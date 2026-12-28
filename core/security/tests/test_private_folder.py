@@ -252,7 +252,7 @@ def test_setup_hint_creates_a_private_folder():
     # An old LiteLLM config is converted by RAPTOR itself, without such a hint.
     text = (_REPO / "docs/llm.md").read_text()
     assert "mkdir -p -m 700 ~/.config/raptor" in text
-    assert "chmod 700 ~/.config/raptor" in text
+    assert "sets an existing\n`~/.config/raptor` to mode 700 when it starts" in text
     for name in ("docs/llm.md", "README.md", "core/llm/detection.py", "core/llm/litellm_migration.py"):
         assert "mkdir -p ~/.config/raptor" not in (_REPO / name).read_text(), name
 
