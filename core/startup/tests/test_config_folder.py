@@ -330,7 +330,9 @@ _ENTRY_POINTS = [
 def test_every_kind_of_entry_point_fixes_the_folder(home, entry):
     home.make(0o755)
     shell = (_REPO / entry[0]).is_file() and b"bash" in (_REPO / entry[0]).read_bytes()[:30]
-    done = home.run([*(["bash"] if shell else [sys.executable]), *entry, "--help"])
+    # This one answers --help before it loads anything of RAPTOR.
+    argument = "--no-such-option" if entry[0] == "packages/llm_analysis/agent.py" else "--help"
+    done = home.run([*(["bash"] if shell else [sys.executable]), *entry, argument])
     assert home.mode() == 0o700, done.stderr
     assert done.stderr.count(_LINE) == 1
 
@@ -393,6 +395,7 @@ def test_a_real_run_with_a_shared_folder_is_still_refused(home, command):
     home.assert_fixed(home.run(_START))
 
 
+@pytest.mark.wall_budget(90)  # Real commands, start to end.
 @pytest.mark.parametrize("command", ["scan", "audit"])
 def test_a_real_run_with_an_open_folder_starts(home, command):
     done = _real_run(home.make(0o755), command)

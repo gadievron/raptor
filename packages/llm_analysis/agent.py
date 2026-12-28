@@ -28,13 +28,16 @@ if __name__ == "__main__":
     # Hard lookup by policy — KeyError if unset; never a guessed
     # fallback path (see CLAUDE.md: Python path safety).
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
-    from core.startup.config_folder import at_process_start
-    at_process_start()
 
 # Explicit help needs only argparse; analysis imports stay on the run path.
 if __name__ == "__main__" and any(arg in ("--help", "-h") for arg in sys.argv[1:]):
     from packages.llm_analysis.cli import build_parser as _build_cli_parser
     _build_cli_parser().parse_args()
+
+if __name__ == "__main__":
+    # Before the process loads a key or starts a child.
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.json import dumps_display
 from core.config import RaptorConfig
