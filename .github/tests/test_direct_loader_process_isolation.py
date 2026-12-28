@@ -142,9 +142,8 @@ def test_loader_selector_contract_matches_original_source():
             continue
         if node.name == 'test_direct_loader_private_file_loads_silently':
             continue
-        assert len(node.decorator_list) == 1
-        marker = node.decorator_list[0]
-        assert isinstance(marker, ast.Name) and marker.id == '_perm_bits'
+        assert sorted(ast.unparse(marker) for marker in node.decorator_list) == [
+            '_perm_bits', 'pytest.mark.fresh_process']
         cases.append(MODULE + '::' + node.name)
     marker_values = [node.value for node in tree.body if isinstance(node, ast.Assign)
                      and any(isinstance(target, ast.Name) and target.id == '_perm_bits'
