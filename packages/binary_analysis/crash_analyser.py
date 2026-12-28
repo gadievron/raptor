@@ -1672,16 +1672,12 @@ class CrashAnalyser:
     def _detect_asan_binary(self) -> bool:
         """Detect if binary was compiled with AddressSanitizer."""
         try:
-            # Check for ASan symbols
-            result = _nm(self.binary, timeout=10)
-            asan_symbols = [
-                "__asan_", "__sanitizer", "_ZN6__asan", 
-                "__asan_report", "__asan_handle"
-            ]
-            for symbol in asan_symbols:
-                if symbol in result.stdout:
-                    return True
-                    
+            # Every ASan build refers to the start-up function. Other
+            # __asan_ and __sanitizer names prove nothing: AFL++ links
+            # coverage helpers and a weak __asan_ symbol into plain targets.
+            if "__asan_init" in _nm(self.binary, timeout=10).stdout:
+                return True
+
             # Check for ASan runtime library dependencies. otool under
             # run_trusted: documented darwin-only sandbox seam — see
             # macho._run_readonly_tool.
