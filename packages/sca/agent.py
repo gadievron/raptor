@@ -129,12 +129,16 @@ def run_sca_subprocess(
     Uses :func:`core.sandbox.run` with ``use_egress_proxy=True`` so the
     child's outbound HTTPS is funnelled through the in-process proxy
     with :data:`packages.sca.SCA_ALLOWED_HOSTS` as the hostname
-    allowlist. Landlock confines writes to ``output_dir``.
+    allowlist. Landlock confines writes to ``output_dir``, and reads to
+    the target, the output and :mod:`packages.sca._read_scope`.
 
     Returns ``(returncode, stdout, stderr)``.
     """
     from core.config import RaptorConfig
     from core.sandbox import run as sandbox_run
+
+    # The child's view has no caller working directory to resolve against.
+    target, output_dir = target.resolve(), output_dir.resolve()
 
     # Ensure output_dir exists before Landlock setup — the sandbox
     # registers a writable rule by opening the path as a directory fd.
@@ -143,9 +147,13 @@ def run_sca_subprocess(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     cmd: list = [
-        sys.executable, str(agent_path),
+        # The child cannot list RAPTOR's folder, only read the code in it.
+        sys.executable, str(Path(__file__).resolve().parents[2] / "core" / "code_root.py"),
+        str(agent_path),
         "--repo", str(target),
         "--out", str(output_dir),
+        # Its only way out is the proxy started here; use that one directly.
+        "--parent-proxy",
         *sandbox_args,
     ]
 
@@ -160,9 +168,22 @@ def run_sca_subprocess(
     cache_dir = _sca_cache_root()
     cache_dir.mkdir(parents=True, exist_ok=True)
 
+    from packages.sca import _read_scope
+    _read_scope.warn_unavailable(target)
+    # An override agent is one file outside the granted code folders.
+    override = [] if agent_path == Path(__file__).resolve() else [str(agent_path)]
+
     try:
         result = sandbox_run(
             cmd,
+            # Reads beyond target and output are named one by one. Beside a
+            # models config any launch that can read more is refused.
+            restrict_reads=True,
+            tool_paths=_read_scope.runtime_paths(),
+            readable_paths=[*override, *_read_scope.home_paths(),
+                            *_read_scope.git_metadata_paths(target)],
+            # The agent reads no input; an inherited socket is refused too.
+            stdin=subprocess.DEVNULL,
             use_egress_proxy=True,
             require_proxy_netns=True,  # 00015
             proxy_hosts=_compose_proxy_hosts(target),
@@ -246,6 +267,7 @@ def main(argv=None) -> int:
                     help="Sandbox profile (default: use egress proxy only)")
     ap.add_argument("--no-sandbox", action="store_true",
                     help="Disable all sandbox isolation")
+    ap.add_argument("--parent-proxy", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--audit", action="store_true")
     ap.add_argument("--audit-verbose", action="store_true")
     # ``parse_known_args`` rather than ``parse_args``: SCA is invoked
@@ -257,6 +279,10 @@ def main(argv=None) -> int:
     # before forwarding; SCA only needs to silently ignore any that
     # leak through.
     args, _unknown = ap.parse_known_args(argv)
+
+    if args.parent_proxy:
+        from core.http.egress_backend import use_parent_proxy
+        use_parent_proxy()
 
     sarif_dirs = [Path(p) for p in args.sarif_dirs] if args.sarif_dirs else None
     target = Path(args.repo).resolve()

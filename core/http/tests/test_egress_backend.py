@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextlib import ExitStack, closing
 
 import os
+import shutil
 import ssl
 import subprocess
 import sys
@@ -163,6 +164,50 @@ class TestDefaultClientWithHosts:
 # ---------------------------------------------------------------------------
 # Seatbelt child behind the parent's egress proxy
 # ---------------------------------------------------------------------------
+
+class TestNetnsParentProxy:
+    """A launcher's own child in a loopback-only namespace uses its proxy."""
+
+    @pytest.fixture
+    def child(self, monkeypatch):
+        from core.http import egress_backend
+        patch_module_attribute(monkeypatch, egress_backend, 'sys', "platform", "linux")
+        monkeypatch.setattr(egress_backend, "_behind_parent_proxy", False)
+        monkeypatch.setattr(egress_backend, "_only_loopback_network", lambda: True)
+        monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:43210")
+        egress_backend.use_parent_proxy()
+        return monkeypatch
+
+    @patch("core.sandbox.proxy.get_proxy")
+    def test_uses_the_launchers_proxy(self, mock_get_proxy, child):
+        assert EgressClient(["api.osv.dev"])._http.proxy.port == 43210
+        mock_get_proxy.assert_not_called()
+
+    @pytest.mark.parametrize("mutate", ["not_told", "wider_network", "elsewhere", "bad_port"])
+    @patch("core.sandbox.proxy.get_proxy")
+    def test_any_failed_condition_keeps_in_process_proxy(self, mock_get_proxy, child, mutate):
+        from core.http import egress_backend
+        if mutate == "not_told":
+            child.setattr(egress_backend, "_behind_parent_proxy", False)
+        elif mutate == "wider_network":
+            child.setattr(egress_backend, "_only_loopback_network", lambda: False)
+        elif mutate == "elsewhere":
+            child.setenv("HTTPS_PROXY", "http://proxy.example.invalid:43210")
+        else:
+            child.setenv("HTTPS_PROXY", "http://127.0.0.1:99999")
+        mock_get_proxy.return_value = MagicMock(port=1234)
+        assert EgressClient(["api.osv.dev"])._http.proxy.port == 1234
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="Linux interface listing")
+    def test_interface_listing_reads_the_kernel(self):
+        from core.http import egress_backend
+        addressed = subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True,
+                                   text=True).stdout.split("\n") if shutil.which("ip") else None
+        if addressed is None:
+            pytest.skip("ip not installed")
+        names = {line.split()[1] for line in addressed if line}
+        assert egress_backend._only_loopback_network() == (names == {"lo"})
+
 
 class TestSeatbeltParentProxy:
     """A macOS seatbelt child under (deny network*) cannot bind an

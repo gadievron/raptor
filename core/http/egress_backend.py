@@ -60,6 +60,13 @@ spawn-layer marker (:data:`core.sandbox.seatbelt.PARENT_EGRESS_PROXY_ENV`)
 — only when the kernel reports this process as sandboxed and the
 marker matches ``HTTPS_PROXY``. The parent proxy enforces its own
 hostname allowlist and is the only egress the profile admits.
+
+A read-restricted RAPTOR child on Linux has the same need: its own proxy
+identifies each client from ``/proc/net/tcp``, which such a child cannot see
+beside a models config, so every request would be refused. A launcher that puts
+RAPTOR's code in a network namespace behind its proxy says so on the command
+line, and the child calls :func:`use_parent_proxy`. Clients then use that proxy,
+but only when the kernel shows no network interface besides loopback.
 """
 
 from __future__ import annotations
@@ -112,6 +119,50 @@ def _seatbelt_parent_proxy_url() -> str | None:
     return url
 
 
+_behind_parent_proxy = False
+
+
+def use_parent_proxy() -> None:
+    """Route this process's later clients through its launcher's proxy.
+
+    Has no effect outside a loopback-only network namespace, where the
+    launcher's proxy is not known to be the only way out.
+    """
+    global _behind_parent_proxy
+    _behind_parent_proxy = True
+
+
+def _only_loopback_network() -> bool:
+    """Kernel truth: does this network namespace offer nothing but loopback?"""
+    import array
+    import fcntl
+    import socket
+    import struct
+    siocgifconf, entry_size = 0x8912, 40
+    buffer = array.array("B", bytes(entry_size * 64))
+    address, length = buffer.buffer_info()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            reply = fcntl.ioctl(probe, siocgifconf, struct.pack("iL", length, address))
+    except OSError as exc:
+        logger.debug("interface listing failed (%s); assuming a wider network", exc)
+        return False
+    used = struct.unpack("iL", reply)[0]
+    names = {bytes(buffer[at:at + 16]).split(b"\0", 1)[0]
+             for at in range(0, used, entry_size)}
+    return names == {b"lo"}
+
+
+def _netns_parent_proxy_url() -> str | None:
+    """Parent egress-proxy URL for a child in a loopback-only namespace."""
+    if sys.platform != "linux" or not _behind_parent_proxy:
+        return None
+    url = os.environ.get("HTTPS_PROXY") or ""
+    if not _LOOPBACK_PROXY_RE.fullmatch(url) or int(url.rsplit(":", 1)[1]) > 65535:
+        return None
+    return url if _only_loopback_network() else None
+
+
 class EgressClient(UrllibClient):
     """HttpClient backend that routes via :mod:`core.sandbox.proxy`.
 
@@ -123,7 +174,7 @@ class EgressClient(UrllibClient):
         allowed_hosts: Iterable[str],
         user_agent: str = DEFAULT_USER_AGENT,
     ) -> None:
-        proxy_url = _seatbelt_parent_proxy_url()
+        proxy_url = _seatbelt_parent_proxy_url() or _netns_parent_proxy_url()
         if proxy_url is None:
             from core.sandbox.proxy import get_proxy
             proxy = get_proxy(list(allowed_hosts))
@@ -150,4 +201,4 @@ class EgressClient(UrllibClient):
         super().__init__(user_agent=user_agent, _http=proxy_pool)
 
 
-__all__ = ["EgressClient"]
+__all__ = ["EgressClient", "use_parent_proxy"]
