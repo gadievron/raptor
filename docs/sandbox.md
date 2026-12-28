@@ -133,6 +133,16 @@ the config's location, or puts a link there, that child can read a config
 written there. RAPTOR does not protect against arbitrary changes to the
 filesystem made from outside.
 
+**Several commands at once.** Sandboxed commands in one RAPTOR process may run
+side by side, also beside a models config or a signing key. Each is started
+with the full list of protected files, and that list does not change while any
+of them runs. A models config that is new, or was replaced, is therefore not
+added beside a running command: the next command waits for the others to end
+and is then refused, and RAPTOR has to be started again. If RAPTOR has not used
+any key yet and no config exists, there is nothing to protect. A command
+started then can read a config that is created during its run, if it was given
+the folder that contains it.
+
 **Limits.** If you bind-mount the config folder somewhere below an output
 folder, RAPTOR does not notice, and the child can write to it there. If your
 home folder is reached through a symbolic link and there is no models config,
