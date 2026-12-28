@@ -196,7 +196,7 @@ class DomainVocabulary:
             kind = pair.get("kind", "")
             if not isinstance(kind, str):
                 continue
-            kind = kind.lower()
+            kind = str.lower(kind)
             if not acquire or not release:
                 continue
 
