@@ -1879,8 +1879,11 @@ def _openai_sampling_kwargs(
 def _chat_native_tools_unavailable(config: ModelConfig) -> bool:
     # Exact documented model contracts only; do not infer capabilities for
     # arbitrary compatibility gateways or future model-name lookalikes.
-    return (config.provider == "openai" and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
+    return config.provider == "openai" and (
+        config.model_name == "gpt-6.1-sol"
+        or (config.model_name in {"gpt-6-sol", "gpt-6-luna"}
             and config.reasoning_effort != "none")
+    )
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -2267,7 +2270,7 @@ class OpenAICompatibleProvider(LLMProvider):
         """
         if tools and _chat_native_tools_unavailable(self.config):
             raise LLMCallAdmissionRefused(
-                "native tools with this reasoning effort require openai_api=responses or reasoning_effort=none")
+                "native tools with this model and reasoning effort require openai_api=responses")
         if _unused:
             logger.debug(
                 "OpenAICompatibleProvider.turn: ignoring unrecognised kwargs: %s", sorted(_unused)
@@ -2532,7 +2535,7 @@ class OpenAICompatibleProvider(LLMProvider):
         """Streaming turn via OpenAI ``stream=True``."""
         if tools and _chat_native_tools_unavailable(self.config):
             raise LLMCallAdmissionRefused(
-                "native tools with this reasoning effort require openai_api=responses or reasoning_effort=none")
+                "native tools with this model and reasoning effort require openai_api=responses")
         if _unused:
             logger.debug(
                 "OpenAICompatibleProvider.turn_stream: ignoring "
