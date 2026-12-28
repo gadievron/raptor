@@ -457,6 +457,7 @@ class TestRootfsPivotE2E(_RootfsE2EBase):
         r = self._run(["/bin/init", "exit7"])
         self.assertEqual(r.returncode, 7, f"stderr: {r.stderr!r}")
 
+    @_pytest.mark.credential_free_process
     @requires_landlock
     @requires_userns
     # Exercises mount-delivered capability; hosts with userns but no mount capability degrade by design -> named SKIP. Class siblings that validate arguments or parse files stay ungated: they run on any host.

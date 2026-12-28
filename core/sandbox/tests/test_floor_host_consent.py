@@ -320,6 +320,7 @@ class TestInertnessTransitions:
 
 @pytest.mark.skipif(sys.platform != "linux",
                     reason="Linux consent surfaces")
+@pytest.mark.credential_free_process
 class TestRunLevelVisibility:
     @pytest.fixture(autouse=True)
     def _stub_spawn(self, monkeypatch):
@@ -385,6 +386,7 @@ def _fresh_proc_ok() -> bool:
     return check_pidns_fresh_proc_available()
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux",
                     reason="Linux namespace lanes")

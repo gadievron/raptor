@@ -89,6 +89,7 @@ class TestObserveUnderLandlockOnly(unittest.TestCase):
         if not ok:
             self.skipTest(reason)
 
+    @pytest.mark.credential_free_process
     def test_observe_engages_via_landlock_only_when_mount_ns_unavailable(self):
         from unittest.mock import patch
 
@@ -158,6 +159,7 @@ class TestObserveUnderLandlockOnly(unittest.TestCase):
                 "should land",
             )
 
+    @pytest.mark.credential_free_process
     def test_landlock_only_audit_lane_bounds_nproc(self):
         """The audited payload on the Landlock-only lane runs with NO
         pid-ns, so RLIMIT_NPROC is the ONLY fork-bomb bound there —
@@ -263,6 +265,7 @@ class TestObserveUnderBlockNetwork(unittest.TestCase):
                 allow_path_divergence=True,
                 observe=True,
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
             # Returncode may be 0 (Python swallows the connect
             # failure inside the try) or non-zero — we don't pin it,
@@ -334,6 +337,7 @@ class TestObserveMultiProcess(unittest.TestCase):
                 target=str(run_dir), output=str(run_dir),
                 observe=True,
                 capture_output=True, text=True, timeout=10,
+                restrict_reads=True,
             )
             self.assertEqual(result.returncode, 0)
 

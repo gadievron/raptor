@@ -53,6 +53,7 @@ import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from core.sandbox.tests.capability import (  # noqa: E402
+    SYSTEM_READ_PATHS,
     requires_landlock,
     requires_mount,
     requires_userns,
@@ -312,9 +313,9 @@ def test_concurrent_intermediates_hold_no_death_w(
                 limits={"memory_mb": 0, "max_file_mb": 1024,
                         "cpu_seconds": 300},
                 writable_paths=[str(out), "/tmp"],
-                readable_paths=None,
+                readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
                 allowed_tcp_ports=None,
-                seccomp_profile=None, seccomp_block_udp=False,
+                seccomp_profile="full", seccomp_block_udp=False,
                 env=None, cwd=None, timeout=150,
                 capture_output=True, text=True,
                 exec_pid_callback=_register,
@@ -473,6 +474,7 @@ _SUPERVISOR = textwrap.dedent("""\
 
     import core.sandbox.landlock as _ll
     from core.sandbox import _spawn
+    from core.sandbox.tests.capability import SYSTEM_READ_PATHS
 
     _real = _ll.check_landlock_available
     _barrier = threading.Barrier(2)
@@ -506,8 +508,9 @@ _SUPERVISOR = textwrap.dedent("""\
                 block_network=True, nproc_limit=1024,
                 limits={"memory_mb": 0, "max_file_mb": 1024,
                         "cpu_seconds": 300},
-                writable_paths=[out, "/tmp"], readable_paths=None,
-                allowed_tcp_ports=None, seccomp_profile=None,
+                writable_paths=[out, "/tmp"],
+                readable_paths=SYSTEM_READ_PATHS, restrict_reads=True,
+                allowed_tcp_ports=None, seccomp_profile="full",
                 seccomp_block_udp=False, env=None, cwd=None,
                 timeout=55, capture_output=True, text=True,
                 exec_pid_callback=_report,

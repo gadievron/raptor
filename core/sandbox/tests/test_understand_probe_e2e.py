@@ -117,6 +117,7 @@ class TestUnderstandProbeFlowE2E(unittest.TestCase):
                     output=str(run_dir),
                     observe=True,
                     capture_output=True, text=True, timeout=10,
+                    restrict_reads=True,
                 )
                 self.assertEqual(
                     result.returncode, 0,

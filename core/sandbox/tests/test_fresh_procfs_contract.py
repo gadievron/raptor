@@ -505,6 +505,7 @@ def test_mount_ns_failure_refuses_mountless_untrusted_without_opt_in(
     assert "RAPTOR_ALLOW_DEGRADED_UNTRUSTED=1" in str(excinfo.value)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_mount_ns_failure_preserves_trusted_policy_and_tmp_baseline(
@@ -659,6 +660,7 @@ def test_read_restricted_direct_mountless_selection_uses_private_scratch(
     assert not Path(scratch).exists()
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 @pytest.mark.parametrize("restrict_reads", [True, False])
@@ -697,6 +699,7 @@ def test_mountless_unwaived_untrusted_refuses_on_abi_below_three(
     assert "RAPTOR_ALLOW_DEGRADED_UNTRUSTED" in str(excinfo.value)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_mountless_waived_untrusted_continues_down_ladder_on_low_abi(
@@ -745,6 +748,7 @@ def test_mountless_waived_untrusted_continues_down_ladder_on_low_abi(
                for rec in caplog.records), caplog.text
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_mountless_retry_blocks_home_credentials(tmp_path, monkeypatch):
@@ -785,6 +789,7 @@ def test_mountless_retry_blocks_home_credentials(tmp_path, monkeypatch):
         secret.unlink(missing_ok=True)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_secure_namespace_retry_fails_closed(tmp_path, monkeypatch):
@@ -886,6 +891,7 @@ def _untrusted_lane_or_skip(
         pytest.skip("untrusted lane pre-flight did not run cleanly")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 @pytest.mark.parametrize("shape", ["filenotfound", "oserror",
@@ -934,6 +940,7 @@ def test_spawn_exception_refuses_landlock_only_for_untrusted(
         "the refused call must never execute the target")
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_spawn_exception_still_demotes_trusted_runs(
@@ -974,6 +981,7 @@ def test_spawn_exception_still_demotes_trusted_runs(
                for rec in caplog.records), caplog.text
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 @requires_landlock

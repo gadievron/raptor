@@ -2556,7 +2556,8 @@ class TestSandboxObservability(unittest.TestCase):
             # timeout only bounds a genuine hang. Tightening it back
             # re-races the nightly tier's spawn latency.
             result = sandbox_run([str(binary)], block_network=True,
-                                 capture_output=True, text=True, timeout=60)
+                                 capture_output=True, text=True, timeout=60,
+                                 target=d, output=d, restrict_reads=True)
             self.assertTrue(hasattr(result, "sandbox_info"))
             self.assertTrue(result.sandbox_info.get("crashed"))
             self.assertIn("SIGSEGV", result.sandbox_info.get("signal", ""))

@@ -238,6 +238,7 @@ class TestEndToEndBudgetOverflow(unittest.TestCase):
                     target=str(run_dir), output=str(run_dir),
                     observe=True, capture_output=True, text=True,
                     timeout=30,
+                    restrict_reads=True,
                 )
                 nonce = result.sandbox_info.get("observe_nonce")
                 if nonce is None:

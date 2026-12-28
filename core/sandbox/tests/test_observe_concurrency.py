@@ -92,6 +92,7 @@ class TestConcurrentSandboxesNonceIsolation(unittest.TestCase):
                      "cat /etc/hostname > /dev/null"],
                     target=str(scratch_a), output=str(shared),
                     observe=True, capture_output=True, text=True, timeout=20,
+                    restrict_reads=True,
                 )
 
             def _run_b():
@@ -100,6 +101,7 @@ class TestConcurrentSandboxesNonceIsolation(unittest.TestCase):
                      "cat /etc/os-release > /dev/null"],
                     target=str(scratch_b), output=str(shared),
                     observe=True, capture_output=True, text=True, timeout=20,
+                    restrict_reads=True,
                 )
 
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -196,6 +198,7 @@ class TestObserveJsonlAtomicity(unittest.TestCase):
                 ["/bin/sh", "-c", workload],
                 target=str(run_dir), output=str(run_dir),
                 observe=True, capture_output=True, text=True, timeout=30,
+                restrict_reads=True,
             )
             nonce = result.sandbox_info.get("observe_nonce")
             if nonce is None:

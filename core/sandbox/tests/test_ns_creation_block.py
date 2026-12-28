@@ -292,6 +292,7 @@ def _host_grants_unprivileged_userns() -> bool:
     return os.waitstatus_to_exitcode(st) == 0
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_plain_lane_blocks_namespace_creation(
@@ -334,6 +335,7 @@ def test_plain_lane_blocks_namespace_creation(
         "plain lane did not engage\n" + out)
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 @pytest.mark.skipif(sys.platform != "linux", reason="namespace sandbox")
 def test_plain_lane_ns_denials_survive_audit_mode(

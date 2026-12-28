@@ -82,6 +82,7 @@ def _simulate_ns_capable(monkeypatch):
                         lambda flags: (True, ""))
 
 
+@pytest.mark.credential_free_process
 @requires_userns
 @pytest.mark.integration
 def test_waived_untrusted_runs_ported_lane_with_fresh_procfs(
@@ -134,6 +135,7 @@ def test_waived_untrusted_runs_ported_lane_with_fresh_procfs(
     assert not any("HOST process table" in m for m in waived), waived
 
 
+@pytest.mark.credential_free_process
 @requires_userns
 @pytest.mark.integration
 def test_ported_lane_fresh_procfs_is_fail_closed(
@@ -503,6 +505,7 @@ def test_trusted_tolerance_bite_warns_once(tmp_path, monkeypatch, caplog):
                for rec in caplog.records), caplog.text
 
 
+@pytest.mark.credential_free_process
 @pytest.mark.integration
 def test_demoted_block_network_deny_covers_audit_mode(
         tmp_path, monkeypatch):
