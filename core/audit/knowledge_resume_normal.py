@@ -312,8 +312,9 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
         target_fingerprint=data._digest(binary_material)
     elif stat.S_ISDIR(target_info.st_mode):
         binary_material=None
-        target_fingerprint = data._digest(["audit-target-location-v1", str(target),
-                                          target_info.st_dev, target_info.st_ino])
+        # The place, not the folder object: an identical copy may replace it.
+        # Changed files are found by the hash of each reviewed function.
+        target_fingerprint = data._digest(["audit-target-location-v2", str(target)])
     else:
         raise ValueError("resume_current_target_unavailable")
     raw_options = read_current(Path(config.out_dir), "audit-run-config.json", 1024 * 1024)
@@ -391,6 +392,28 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
         "source_fingerprint": data._digest(source_inputs),
         "dependency_fingerprints": dependency_fingerprints}
     _binary_call_kwargs: dict[str, object]
+
+
+def _record_raptor_version(out_dir, identity, dependencies):
+    """Sign which RAPTOR files this segment uses, and say so if they changed."""
+    from core.coverage import journal_mac
+
+    from .record import append_audit_log, load_audit_log_disclosed
+    binding = journal_mac.audit_log_run_binding(out_dir)
+    earlier = None
+    for row in load_audit_log_disclosed(out_dir)[0]:
+        if (row.get("action") == "audit_raptor_version" and row.get("run_binding") == binding
+                and journal_mac.verify_audit_log_row(row, row.get(journal_mac.TOKEN_KEY), binding)):
+            earlier = row.get("dependencies")
+    if earlier == dependencies:
+        return
+    append_audit_log(out_dir, {"action": "audit_raptor_version", "run_binding": binding,
+                               "segment": identity["segment"], "dependencies": dependencies})
+    if earlier is not None:
+        print("note: RAPTOR itself changed since this audit was interrupted. The audit goes on "
+              "with the new version; this is recorded in the audit log.", flush=True)
+
+
 def initialize_original_normal_runtime(config, *, deadline_monotonic):
     from .knowledge_checkpoint_mode import select_original_checkpoint_requirement
     disposition=select_original_checkpoint_requirement(config,deadline_monotonic=deadline_monotonic)
@@ -432,13 +455,14 @@ def initialize_original_normal_runtime(config, *, deadline_monotonic):
         accounting_config=config)
     try:
         context=current_normal_checkpoint_context(runtime,config,files=[],deadline_monotonic=deadline_monotonic)
-        # Current target/config/dependency identity, never old JSON authority.
-        fingerprint=data._digest([context["configuration_fingerprint"],context["target_fingerprint"],
-                                  context["dependency_fingerprints"]])
+        # Current target/config identity, never old JSON authority. RAPTOR's own
+        # files may be updated between two segments: they are recorded instead.
+        fingerprint=data._digest([context["configuration_fingerprint"],context["target_fingerprint"]])
         controller=OriginalJournal.from_original_runtime(runtime,config,
             configuration_fingerprint=fingerprint,deadline_monotonic=deadline_monotonic)
         if original_controller(runtime) is not controller:
             raise ValueError("resume_original_controller_not_registered")
+        _record_raptor_version(Path(config.out_dir), identity, context["dependency_fingerprints"])
         from .knowledge_resume_work_observations import unresolved_original_work
         recovery=unresolved_original_work(config,identity,deadline_monotonic=deadline_monotonic)
         with _LOCK:
