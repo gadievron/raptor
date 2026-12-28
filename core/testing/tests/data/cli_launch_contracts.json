@@ -1397,7 +1397,8 @@
     "core/security/tests/test_private_folder.py": "597d3f6002d3238d33ef9ba6d5bc96bbcfb84263eeecfddbf32d00a70166b5a7",
     "packages/joern/tests/test_cpg_sanity.py": "36631f45d46852e340fc296d595b6e6c7c26605661d2a74c2a246a9d03f053b7",
     "core/sandbox/tests/test_container_mounts_beside_key.py": "648f1a050ab49c4351fac55011a5de136069d010a69fb0c0deb5785db9443889",
-    "core/sandbox/tests/test_carried_mounts.py": "4220cb05f9a7a14bc54926d7b98de20dbff96a93f49ed9d7f7ab8e8404326e15"
+    "core/sandbox/tests/test_carried_mounts.py": "4220cb05f9a7a14bc54926d7b98de20dbff96a93f49ed9d7f7ab8e8404326e15",
+    "core/sandbox/tests/test_protected_file_locations.py": "e06289e2f17d9cd32bf08a998a44ce6e4f61be4db5d92d65f625d8ecfeb616db"
   },
   "sites": [
     {
@@ -26487,6 +26488,102 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/sandbox/tests/test_preexec_oom.py:test_set_pdeathsig_children_get_500: delegates through reviewed helper(s) _child_score; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "_launch",
+      "signature": "9a35aa06de77dff232d78fc64d7e383c751884306af273f7116fabc2c5e4ae9d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the sandbox and reports the result, so sealed state and mounts never reach this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "_launch",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own a user namespace that makes the listed mounts, and below it a fresh worker with its own config folder; bounded, no stdin. The worker runs one fixed shell command in the sandbox and reports the result, so sealed state and mounts never reach this process."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_config_reached_through_a_link_is_compared_where_it_is_stored",
+      "signature": "73063de149b4ffbf05a7d3ae2bdc661f6ac40ac175606c4c87940202af36f2f1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_copy_of_etc_leaves_out_the_old_litellm_config_under_a_hard_link",
+      "signature": "998555a3ae34c133b83b4b5d1b7c4cd23326f1a6ed08a9864d9cce7ce5b4fba7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_grant_that_shows_a_signing_key_under_another_name_is_refused",
+      "signature": "a52ca079b343e99b960d3b2acbd4c12d84bc586fc4563d43792281844b656d9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_grant_that_shows_the_config_under_another_name_is_refused",
+      "signature": "b375998a981b8fd423ff1ba3a27de97f7a6c9bd7a6ee11168d24bdf4578a4cc2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_old_litellm_config_is_hidden_by_every_name_and_refuses_nothing",
+      "signature": "0db1a839b4f5ab29ded1baf7057329af771c319856ede13ad1b0f98d03edf535",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_old_litellm_config_is_hidden_by_every_name_without_a_private_root",
+      "signature": "c29c81667bf6b07bbbd79082c8c939778116f41c26de7a469519e9e1198da2f7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_other_launches_beside_the_same_mounts_still_work",
+      "signature": "daa02b701fd76424f609280aecbad607a06ba6d6b82901ffb7e69b14516634fd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_place_of_a_missing_config_is_protected_beside_a_key",
+      "signature": "371172e0cd3af75ebe09d5fdbfdb0447ea2a4f02b546232d9bfe6985648416b2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_writable_grant_that_holds_a_link_to_the_config_is_refused",
+      "signature": "9221866311b786d1ba601809d52c10074c0e552114f27ef38401238f7ae56bd4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
+    },
+    {
+      "path": "core/sandbox/tests/test_protected_file_locations.py",
+      "scope": "test_writable_grant_that_leads_to_the_config_is_refused",
+      "signature": "892742efe6d994de1f4dca500eb9001bcce09a1c1a18b05b75984cab814e866c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Delegate to the reviewed _launch owner in this file for a launch beside a config or key whose storage has a second name."
     },
     {
       "path": "core/sandbox/tests/test_proxy_netns_enforcement.py",
