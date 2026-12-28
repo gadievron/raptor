@@ -460,6 +460,7 @@ def test_launch_waits_until_the_key_is_registered(tmp_path):
     assert (seen["outcome"], seen["order"], seen["ended"]) == (64, ["key"], True)
 
 
+@requires_mount
 def test_analysis_loads_the_key_before_overlapping_builds(tmp_path):
     """Builds run in threads, where no new key may be loaded after a launch."""
     seen = _fresh('''
@@ -477,3 +478,30 @@ def test_analysis_loads_the_key_before_overlapping_builds(tmp_path):
         report(good=good, failed=mac._NORMAL_DENIAL_FAILURE, later=launch("/bin/true").returncode)
     ''', tmp_path)
     assert (seen["good"], seen["failed"], seen["later"]) == ([True, True], False, 0), seen
+
+
+@pytest.mark.parametrize("state", ["closed folder", "folder without search", "no folder"])
+def test_a_place_that_cannot_be_examined_only_switches_the_key_off(tmp_path, monkeypatch, state):
+    """A run without this key goes on, it must not end in an OSError."""
+    if os.geteuid() == 0:
+        pytest.skip("root may search every folder")
+    from core.security import _late_key
+    data = tmp_path / "data"
+    folder = data / "raptor"
+    if state == "no folder":
+        data.write_text("x")
+    else:
+        folder.mkdir(parents=True, mode=0o700)
+        (data if state == "closed folder" else folder).chmod(0 if state == "closed folder" else 0o600)
+    monkeypatch.setattr(_late_key, "_SWITCHED_OFF", set())
+    warned = []
+    key = folder / "some.key"
+    try:
+        usable = _late_key.prepare_optional_key(
+            key, lambda: pytest.fail("loaded"), lambda *said: warned.append(said))
+        assert _late_key.is_switched_off(key)
+    finally:
+        if state != "no folder":
+            data.chmod(0o700)
+            folder.chmod(0o700)
+    assert not usable and "cannot be examined" in warned[0][1], warned

@@ -37,6 +37,11 @@ def is_switched_off(path: Path) -> bool:
     return str(path) in _SWITCHED_OFF
 
 
+def _unreadable(place: Path, error: OSError) -> tuple[str, str]:
+    return (f"{place} cannot be examined ({error.strerror})",
+            f"give your account access to the folders of {place}")
+
+
 def registration_problem(path: Path) -> tuple[str, str] | None:
     """(what is wrong, what to do) if loading the key now would stop later launches.
 
@@ -61,6 +66,8 @@ def registration_problem(path: Path) -> tuple[str, str] | None:
         found = os.lstat(folder)
     except FileNotFoundError:
         return None  # The loader creates it private.
+    except OSError as error:
+        return _unreadable(folder, error)
     if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
         return f"{folder} is not a folder of this user", f"move {folder} away"
     if found.st_mode & 0o077:
@@ -70,6 +77,8 @@ def registration_problem(path: Path) -> tuple[str, str] | None:
         key = os.lstat(path)
     except FileNotFoundError:
         return None
+    except OSError as error:
+        return _unreadable(path, error)
     if stat.S_ISREG(key.st_mode) and key.st_nlink > 1:
         return ("the file has a second name (hard link)",
                 "remove the other names; to look for them, run: "
