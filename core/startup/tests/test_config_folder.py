@@ -1,0 +1,326 @@
+"""``~/.config/raptor`` is made private when RAPTOR starts, and only then.
+
+Every case is a real process with a dummy home. Cases that leave the folder
+alone end with the same folder without the special sign, which must be fixed:
+so none of them can pass because nothing happens at all.
+"""
+
+import os
+import shutil
+import struct
+import subprocess
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from core.testing.standalone_cli import standalone_cli_env
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux key guard")
+
+_REPO = Path(__file__).resolve().parents[3]
+_LINE = "RAPTOR: set ~/.config/raptor to mode 0700"
+_START = [sys.executable, "raptor.py", "--version"]
+_CALL = "from core.startup import config_folder; config_folder.at_process_start()"
+# Launch one guarded child, and print the refusal or the return code.
+_LAUNCH = """
+from core.sandbox import run
+from core.sandbox.errors import SandboxSetupError
+def launch():
+    import os
+    work = os.environ["TMPDIR"]
+    try:
+        print(run(["/bin/true"], target=work, output=work, restrict_reads=True,
+                  block_network=True, capture_output=True).returncode, flush=True)
+    except SandboxSetupError as error:
+        print("refused", str(error).replace(chr(10), " "), flush=True)
+"""
+
+
+class _Home:
+    def __init__(self, env):
+        self.env = env
+        self.path = Path(env["HOME"])
+        self.folder = self.path / ".config/raptor"
+
+    def make(self, mode):
+        self.folder.mkdir(parents=True)
+        config = self.folder / "models.json"
+        config.write_text('{"models": [{"provider": "ollama", "model": "dummy", '
+                          '"api_base": "http://127.0.0.1:9/v1"}]}')
+        config.chmod(0o600)
+        self.folder.chmod(mode)
+        return self
+
+    def mode(self):
+        return self.folder.stat().st_mode & 0o7777
+
+    def run(self, command, **extra):
+        return subprocess.run(command, cwd=_REPO, env={**self.env, **extra},
+                              stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=300)
+
+    def python(self, code, **extra):
+        return self.run([sys.executable, "-c", code], **extra)
+
+    def assert_untouched(self, done, mode):
+        assert done.returncode == 0, done.stderr
+        assert self.mode() == mode
+        assert "RAPTOR: " not in done.stderr
+
+    def assert_fixed(self, done):
+        assert done.returncode == 0, done.stderr
+        assert self.mode() == 0o700
+        assert done.stderr.count(_LINE) == 1
+        assert _LINE not in done.stdout
+
+
+@contextmanager
+def _home():
+    with standalone_cli_env() as env:
+        env.pop("RAPTOR_CONFIG", None)
+        env.update(PYTHONPATH=str(_REPO), RAPTOR_DIR=str(_REPO), _RAPTOR_TRUSTED="1",
+                   RAPTOR_OUT_DIR=env["HOME"] + "/out", OLLAMA_HOST="http://127.0.0.1:9",
+                   PYTHONDONTWRITEBYTECODE="1",
+                   PATH=f"{Path(sys.executable).parent}:{env.get('PATH', '')}")
+        yield _Home(env)
+
+
+@pytest.fixture
+def home():
+    with _home() as value:
+        yield value
+
+
+@pytest.mark.parametrize("mode", [0o750, 0o755, 0o775])
+def test_an_open_folder_is_fixed_once_and_said_on_stderr(home, mode):
+    first = home.make(mode).run(_START)
+    home.assert_fixed(first)
+    assert f"it was {mode:04o}" in first.stderr
+    assert ("check them" in first.stderr) == bool(mode & 0o022)
+    home.assert_untouched(home.run(_START), 0o700)  # A private folder is silent.
+
+
+def test_files_in_the_folder_keep_their_mode(home):
+    config = home.make(0o755).folder / "models.json"
+    config.chmod(0o644)
+    home.assert_fixed(home.run(_START))
+    assert config.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_missing_folder_stays_missing(home):
+    done = home.run(_START)
+    assert done.returncode == 0 and "RAPTOR: " not in done.stderr
+    assert not home.folder.exists()
+    home.assert_fixed(home.make(0o755).run(_START))
+
+
+@pytest.mark.parametrize("linked", ["raptor", ".config", "home"])
+def test_a_symbolic_link_is_left_alone(home, linked):
+    home.make(0o755)
+    place = {"raptor": home.folder, ".config": home.folder.parent, "home": home.path}[linked]
+    real = place.with_name("real")
+    place.rename(real)
+    place.symlink_to(real)
+    home.assert_untouched(home.run(_START), 0o755)
+    place.unlink()
+    real.rename(place)
+    home.assert_fixed(home.run(_START))
+
+
+@pytest.mark.parametrize("bit", [0o2000, 0o4000, 0o1000])
+def test_a_special_bit_means_shared_on_purpose(home, bit):
+    home.make(0o775 | bit)
+    home.assert_untouched(home.run(_START), 0o775 | bit)
+    os.chmod(home.folder, 0o755)
+    home.assert_fixed(home.run(_START))
+
+
+
+
+@pytest.mark.parametrize("kind", ["access", "default"])
+def test_an_acl_means_shared_on_purpose(home, kind):
+    """The kernel's own ACL format, so setfacl is not needed."""
+    home.make(0o755)
+    none = 0xFFFFFFFF
+    entries = [(1, 7, none), (2, 7, os.getuid() + 1), (4, 5, none), (16, 7, none), (32, 5, none)]
+    acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
+    name = f"system.posix_acl_{kind}"
+    os.setxattr(home.folder, name, acl)
+    mode = home.mode()
+    home.assert_untouched(home.run(_START), mode)
+    assert name in os.listxattr(home.folder)
+    os.removexattr(home.folder, name)
+    home.assert_fixed(home.run(_START))
+
+
+def test_another_group_means_shared_on_purpose(home):
+    home.make(0o770)
+    foreign = ("from core.startup import config_folder; "
+               "config_folder._own_groups = lambda: {-1}; ")
+    home.assert_untouched(home.python(foreign + _CALL), 0o770)
+    home.assert_fixed(home.python(_CALL))
+
+
+def test_a_folder_of_another_owner_is_left_alone(home):
+    home.make(0o755)
+    other = "import os; uid = os.getuid() + 1; os.getuid = os.geteuid = lambda: uid; "
+    home.assert_untouched(home.python(other + _CALL), 0o755)
+    home.assert_fixed(home.python(_CALL))
+
+
+@pytest.mark.parametrize("place", ["default", "elsewhere"])
+def test_nothing_is_changed_while_raptor_config_is_set(home, place):
+    home.make(0o755)
+    chosen = home.folder
+    if place == "elsewhere":
+        chosen = home.path / "chosen"
+        shutil.copytree(home.folder, chosen)
+        chosen.chmod(0o755)
+    done = home.run(_START, RAPTOR_CONFIG=str(chosen / "models.json"))
+    home.assert_untouched(done, 0o755)
+    assert chosen.stat().st_mode & 0o777 == 0o755
+    home.assert_fixed(home.run(_START, RAPTOR_CONFIG=""))  # Empty counts as unset.
+
+
+def test_a_failing_change_is_not_fatal_and_the_guard_still_refuses(home):
+    home.make(0o755)
+    failing = ("import errno, os\ndef fail(*_): raise OSError(errno.EROFS, 'read-only')\n"
+               "original, os.fchmod = os.fchmod, fail\n" + _CALL
+               + "\nos.fchmod = original\n" + _LAUNCH + "launch()\n")
+    done = home.python(failing)
+    home.assert_untouched(done, 0o755)
+    assert done.stdout.startswith("refused") and "Run: chmod 700" in done.stdout
+
+
+def test_a_folder_swapped_during_the_change_is_reported(home):
+    home.make(0o755)
+    swap = ("import os\noriginal = os.fchmod\ndef swapped(*args):\n"
+            "    original(*args)\n"
+            f"    os.rename({str(home.folder)!r}, {str(home.folder) + '-old'!r})\n"
+            f"    os.mkdir({str(home.folder)!r}); os.chmod({str(home.folder)!r}, 0o755)\n"
+            "os.fchmod = swapped\n" + _CALL)
+    done = home.python(swap)
+    assert done.returncode == 0, done.stderr
+    assert "was replaced while its mode was changed" in done.stderr
+    assert _LINE not in done.stderr
+    assert home.mode() == 0o755  # Looked at again, not changed again.
+
+
+def test_a_child_without_new_privileges_changes_nothing(home):
+    """What every sandboxed child of RAPTOR has set."""
+    home.make(0o755)
+    child = ("import ctypes, os, sys; assert ctypes.CDLL(None).prctl(38, 1, 0, 0, 0) == 0; "
+             "os.execv(sys.executable, [sys.executable, 'raptor.py', '--version'])")
+    home.assert_untouched(home.python(child), 0o755)
+    home.assert_fixed(home.run(_START))
+
+
+def test_an_import_changes_nothing(home):
+    home.make(0o755)
+    home.assert_untouched(home.python(
+        "import core.startup.process_init, core.startup.config_folder, raptor"), 0o755)
+    home.assert_fixed(home.run(_START))
+
+
+def test_nothing_is_changed_or_reset_after_a_refusal(home):
+    """Neither in the refused process, nor for it by a RAPTOR started later."""
+    home.make(0o755)
+    code = _LAUNCH + "launch()\n" + _CALL + "\nlaunch()\ninput()\nlaunch()\n"
+    with subprocess.Popen(
+            [sys.executable, "-c", code], cwd=_REPO, env=home.env, text=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as refused:
+        try:
+            assert refused.stdout.readline().startswith("refused")
+            assert refused.stdout.readline().startswith("refused")
+            assert home.mode() == 0o755
+            home.assert_fixed(home.run(_START))
+            out, err = refused.communicate("\n", timeout=120)
+        finally:
+            refused.kill()
+    assert out.startswith("refused"), out
+    assert refused.returncode == 0 and _LINE not in err
+
+
+def test_the_session_banner_repeats_the_line(monkeypatch, tmp_path):
+    """Claude Code does not show the stderr of the hook that starts first."""
+    from core.startup import config_folder, init
+
+    monkeypatch.setenv("RAPTOR_CONFIG", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(init, "_resolve_primary_transport", lambda: None)
+    monkeypatch.setattr(init, "_PROVIDER_ENV_KEYS", {})
+    monkeypatch.setattr(config_folder, "_notices", ["folder line"])
+    assert "folder line" in init.check_llm()[1]
+
+
+_ENTRY_POINTS = [
+    ["raptor.py"], ["raptor_agentic.py"], ["raptor_codeql.py"], ["raptor_fuzzing.py"],
+    ["raptor_openant.py"], ["packages/codeql/agent.py"], ["packages/llm_analysis/agent.py"],
+    ["packages/static-analysis/scanner.py"], ["packages/web/scanner.py"],
+    ["-m", "core.startup.doctor"], ["-m", "core.llm.scorecard.cli"],
+    ["-m", "core.audit.corpus.run_corpus"], ["-m", "core.audit.corpus.rule_eval"],
+    ["libexec/raptor-audit"], ["libexec/raptor-run-sandboxed"], ["libexec/raptor-llm-ask"],
+    ["bin/cve-diff"], ["bin/cve-env"], ["bin/raptor-sca"], ["libexec/raptor-agentic"],
+]
+
+
+@pytest.mark.parametrize("entry", _ENTRY_POINTS, ids=lambda entry: entry[-1])
+def test_every_kind_of_entry_point_fixes_the_folder(home, entry):
+    home.make(0o755)
+    shell = (_REPO / entry[0]).is_file() and b"bash" in (_REPO / entry[0]).read_bytes()[:30]
+    done = home.run([*(["bash"] if shell else [sys.executable]), *entry, "--help"])
+    assert home.mode() == 0o700, done.stderr
+    assert done.stderr.count(_LINE) == 1
+
+
+def _semgrep(home):
+    """A semgrep that finds nothing and needs no network."""
+    folder = home.path / "tools"
+    folder.mkdir()
+    program = folder / "semgrep"
+    program.write_text("""#!/bin/sh
+empty='{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Semgrep","rules":[]}},"results":[]}]}'
+for word in "$@"; do
+  case "$word" in
+    --version) echo 1.99.0; exit 0;;
+    --help) echo "--x-ignore-semgrepignore-files"; exit 0;;
+    --sarif-output=*|--output=*) echo "$empty" > "${word#*=}";;
+  esac
+done
+echo "$empty"
+""")
+    program.chmod(0o755)
+    home.env["PATH"] = f"{folder}:{home.env['PATH']}"
+
+
+def _real_run(home, command):
+    """The real command on a small target; its model refuses connections."""
+    _semgrep(home)
+    target = home.path / "target"
+    target.mkdir()
+    (target / "a.py").write_text("import os\ndef f(x):\n    os.system(x)\n")
+    if command == "scan":
+        # Packs scanned side by side can refuse each other beside any key.
+        words = ["raptor.py", "scan", "--repo", str(target), "--policy-groups", "secrets",
+                 "--sequential"]
+    else:
+        words = ["libexec/raptor-audit", "run", str(target), "--out", str(home.path / "audit"),
+                 "--budget", "1", "--no-validate", "--max-time", "600"]
+    return home.run([sys.executable, *words])
+
+
+@pytest.mark.parametrize("command", ["scan", "audit"])
+def test_a_real_run_with_a_shared_folder_is_still_refused(home, command):
+    done = _real_run(home.make(0o2755), command)
+    assert done.returncode != 0 and home.mode() == 0o2755
+    assert "Run: chmod 700" in done.stderr and _LINE not in done.stderr
+    home.folder.chmod(0o755)
+    home.assert_fixed(home.run(_START))
+
+
+@pytest.mark.parametrize("command", ["scan", "audit"])
+def test_a_real_run_with_an_open_folder_starts(home, command):
+    done = _real_run(home.make(0o755), command)
+    home.assert_fixed(done)
+    assert "chmod 700" not in done.stderr

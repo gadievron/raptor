@@ -364,11 +364,13 @@ Location: `~/.config/raptor/models.json` (override with `RAPTOR_CONFIG`). Suppor
 `//` line comments.
 
 Keep the folder and the file closed to other users. RAPTOR refuses sandboxed
-launches while others can read the folder:
+launches while others can open the folder. On Linux it sets an existing
+`~/.config/raptor` to mode 700 when it starts and says so in one line; it never
+changes the mode of a folder you chose with `RAPTOR_CONFIG`.
+[When it leaves the folder alone](sandbox.md#an-open-config-folder).
 
 ```bash
 mkdir -p -m 700 ~/.config/raptor
-chmod 700 ~/.config/raptor                # if the folder existed already
 touch ~/.config/raptor/models.json
 chmod 600 ~/.config/raptor/models.json    # then add your models
 ```

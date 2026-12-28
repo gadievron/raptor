@@ -1956,6 +1956,26 @@ def _not_resumable(out_dir: Path, exc: Exception) -> int:
     return 1
 
 
+def _open_key_folder(key_path: Path) -> str:
+    """What to do about a folder that stops the key; empty if none is known.
+
+    The key folder must be private. The user's folders above it may be read by
+    others, but the journal lock refuses one that others can write to.
+    """
+    import stat
+    from core.security.private_folder import open_folder_remedy
+    for folder, refused in ((key_path.parent, 0o6077),
+                            *((parent, 0o6022) for parent in key_path.parent.parents)):
+        try:
+            info = folder.lstat()
+        except OSError:
+            continue
+        if (stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                and info.st_mode & refused):
+            return open_folder_remedy(folder, info, shared=folder != key_path.parent)
+    return ""
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run the full audit orchestrator with LLM review."""
     import subprocess
@@ -2082,8 +2102,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
         return 1
     if lifecycle.returncode != 0:
-        print("lifecycle start failed: "
-              f"{sanitise_for_terminal(lifecycle.stderr.strip(), max_len=500)}",
+        reason = lifecycle.stderr.strip()
+        if "Traceback (most recent call last)" in reason:
+            # The error and its remedy come last; the limit would cut them off.
+            reason = reason.splitlines()[-1]
+        print(f"lifecycle start failed: {sanitise_for_terminal(reason, max_len=700)}",
               file=sys.stderr)
         return 1
     out_dir = None
@@ -2411,11 +2434,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         from core.coverage import journal_mac
         if not journal_mac.key_usable():
-            raise RuntimeError(
-                f"the audit journal key cannot be used: {journal_mac._key_path()} "
-                "(if another RAPTOR process was using it, run the audit again)")
+            key_path = journal_mac._key_path()
+            folder = _open_key_folder(key_path)
+            raise RuntimeError("the audit journal key cannot be used: " + (
+                f"{folder}, then start RAPTOR again" if folder else
+                f"{key_path} (if another RAPTOR process was using it, run the audit again)"))
     except Exception as exc:  # noqa: BLE001 — same report as the pipeline below
-        print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
+        print(f"error: audit pipeline failed: {sanitise_for_terminal(str(exc), max_len=600)}", file=sys.stderr)
         _lifecycle_fail(out_dir, f"audit pipeline failed: {exc}")
         return 1
 

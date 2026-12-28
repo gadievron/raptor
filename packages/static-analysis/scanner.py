@@ -4875,6 +4875,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     try:
         main()
     except SandboxSetupError as e:

@@ -236,9 +236,11 @@ RAPTOR creates its own config, key and registry folders with mode 0700,
 whatever your umask is: the `raptor` folder in `$XDG_DATA_HOME` (default
 `~/.local/share`) and `~/.raptor/projects`. Missing folders above them are
 created with the same mode. RAPTOR does not change the mode of an existing
-`~/.config` or `~/.local/share`. If `~/.config/raptor` or a key folder is open to
-other users, launches that depend on it refuse, and the message contains the
-command to run, for example `chmod 700 ~/.local/share/raptor`.
+`~/.config` or `~/.local/share`. If a config or key folder is open to other
+users, launches that depend on it refuse, and the message contains the command
+to run, for example `chmod 700 ~/.local/share/raptor`. One folder is repaired
+instead: at startup RAPTOR sets your own `~/.config/raptor` to mode 0700, with
+[some exceptions](sandbox.md#an-open-config-folder).
 
 Reports and other output are ordinary files that follow your umask. Colleagues can
 read them if every folder above them allows it. `bin/raptor` removes write

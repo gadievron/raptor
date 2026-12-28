@@ -97,6 +97,30 @@ even for a fixed command. Use `core.sandbox.probe_run.run_probe()` for fixed
 tool probes, and `restrict_reads=True` elsewhere. Those children also lose
 environment variables outside a short allowlist, and `/proc`.
 
+#### An open config folder
+
+RAPTOR also refuses these launches while the config's folder is open to other
+users. A plain `mkdir` creates such a folder (mode 755 or 775), so on Linux RAPTOR
+sets an existing `~/.config/raptor` to mode 700 when it starts and prints one
+line on stderr. If others could write to the folder, the line asks you to check
+the files in it. The files' own modes are not changed by this step.
+
+RAPTOR leaves the folder alone, and the refusal names the command to run, when:
+
+- `RAPTOR_CONFIG` is set, wherever it points;
+- the folder or a folder above it (`~/.config`, your home) is a symbolic link.
+  The launch is refused then whatever the mode is: use the real path;
+- it belongs to another user;
+- it is set up for sharing: a set-group-ID, set-user-ID or sticky bit, an ACL,
+  or access for a group that is not your own. NFSv4 always reports an ACL;
+- RAPTOR itself was started with `no_new_privs`, as in some containers and in
+  the sandboxes of other tools. `--protect-install` is not affected.
+
+RAPTOR does this only at startup, never after a refusal. A session that was
+refused stays refused until you start RAPTOR again.
+
+#### A missing config
+
 No models config is needed for this. When a signing key is live and the file
 does not exist, RAPTOR checks that it is really missing and keeps the folders
 leading to it out of the child's reach while the child runs. Only "file not

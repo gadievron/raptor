@@ -187,6 +187,17 @@ def test_failed_preparation_stops_the_audit_before_the_build(tmp_path, mode):
     assert f"error: audit pipeline failed: {reason}" in stderr
 
 
+@pytest.mark.parametrize(("name", "change"), [("data/raptor", "700"), ("data", "go-w")])
+def test_a_key_folder_open_to_others_is_named_with_the_command(tmp_path, name, change):
+    env = _setup(tmp_path)
+    folder = tmp_path / name
+    folder.chmod(0o775)
+    _codes, _steps, stderr = _finish(_start(tmp_path, env, "row"))
+    assert (f"the audit journal key cannot be used: {folder} is open to other users "
+            f"(mode 0775). Run: chmod {change} {folder}, then start RAPTOR again") in stderr
+    assert folder.stat().st_mode & 0o777 == 0o775
+
+
 def _never_built_unprepared(steps, thread):
     names = [name for owner, name, _value in steps if owner == thread]
     assert "build" in names

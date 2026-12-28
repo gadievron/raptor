@@ -32,6 +32,8 @@ from typing import Generic, NoReturn, TypedDict, TypeVar, cast
 # core/packages imports resolve against it.
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.config import RaptorConfig
 from core.json import load_json, save_json

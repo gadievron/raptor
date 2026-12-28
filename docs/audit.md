@@ -84,7 +84,7 @@ not `HOME`. The registration stops a changed environment variable from pointing
   directory's `raptor` folder and `~/.config/raptor` must have mode 0700, and
   everything in the data folder must belong to you, with no group or other access
   and no second hard link. The command reports a problem but does not change
-  permissions. An ordinary RAPTOR session may already have created
+  permissions, except that RAPTOR makes `~/.config/raptor` private when it starts. An ordinary RAPTOR session may already have created
   `~/.local/share/raptor` with mode 0755; if so, run
   `chmod 700 ~/.local/share/raptor` first.
 - An existing registration is never replaced. To move the journal, copy the

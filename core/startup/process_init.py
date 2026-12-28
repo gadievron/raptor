@@ -7,6 +7,8 @@ Importing this module enables:
   ``sys.stderr`` has a real file descriptor — under a captured /
   in-memory stderr (e.g. some test harnesses), ``init()`` silently
   does nothing.
+- ``~/.config/raptor`` is made private when RAPTOR itself is the running
+  program (``core.startup.config_folder``).
 - Future: structured logging setup, locale normalisation, etc.
 
 Usage in libexec scripts (one import, no function call needed)::
@@ -102,3 +104,10 @@ def init() -> None:
 
 
 init()
+
+# Here, because every entry point imports this module before anything that can
+# register a key or start a child. Not for a test or library that imports it.
+from core.startup import config_folder  # noqa: E402
+
+if config_folder.started_as_program():
+    config_folder.at_process_start()

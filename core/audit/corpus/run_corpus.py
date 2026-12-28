@@ -3958,6 +3958,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     # Hard exit on the CLI path: results and summary are already on
     # disk/stdout by the time main() returns, but stray non-daemon
     # worker threads (executor workers or library threads wedged in

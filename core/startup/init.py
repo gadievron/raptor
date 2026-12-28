@@ -530,11 +530,15 @@ def check_llm() -> tuple[list, list]:
     lines = []
     warnings: list[str] = []
 
+    # A session start hook's stderr is not shown, so the banner repeats this.
+    from core.startup import config_folder
+    warnings.extend(config_folder.notices())
+
     from core.llm.litellm_migration import migration_required
     migration = migration_required()
     if migration is not None:
         return (["   llm: none until the old LiteLLM config is migrated"],
-                [migration])
+                [*warnings, migration])
 
     try:
         # Read config — same resolution as core.llm.detection's

@@ -35,6 +35,8 @@ if __name__ == "__main__":
     # addition, and a missing value must KeyError loudly rather than
     # fall back to a positional walk.
     sys.path.insert(0, os.environ["RAPTOR_DIR"])
+    from core.startup.config_folder import at_process_start
+    at_process_start()
 
 from core.artifacts.context_map_budget import save_context_map
 from core.context_guard import build_web_context_guard_report
