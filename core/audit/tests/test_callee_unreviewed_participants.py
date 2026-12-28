@@ -247,6 +247,20 @@ def test_a_failed_deepen_review_ends_only_its_follow_up(tmp_path, monkeypatch, s
 
 
 @pytest.mark.slow
+def test_a_failed_review_of_the_caller_is_named(tmp_path, monkeypatch, sdk_clients):
+    def fail_the_second(name, prompts):
+        if name == "caller" and [seen for seen, _ in prompts].count(name) > 1:
+            raise ConnectionError("stand-in connection lost")
+
+    result, prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, {"callee_b"}, on_prompt=fail_the_second)
+    assert [name for name, _ in prompts].count("caller") > 1
+    outcome, = [item for item in result.outcomes if item.function == "caller"]
+    assert (outcome.status, outcome.body) == ("clean", "Review of caller")
+    assert CALLEE_FOLLOW_UP_INTERRUPTED in result.processing_limitations
+
+
+@pytest.mark.slow
 def test_a_second_review_that_cannot_be_recorded_is_named(tmp_path, monkeypatch, sdk_clients):
     journal = tmp_path / "out" / "review-journal.jsonl"
 
