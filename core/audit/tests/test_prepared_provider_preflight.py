@@ -110,11 +110,12 @@ def _cli_guard(entry_index, names):
                 if isinstance(node, ast.FunctionDef) and guard in node.body)
     imported = body[body.index(guard) - 1]
     assert ast.unparse(imported) == "from core.sandbox.errors import SandboxSetupError"
-    ending = next(node for node in tree.body
-                  if isinstance(node, ast.FunctionDef) and node.name == "_pipeline_failed")
+    endings = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+               and node.name in {"_pipeline_failed", "_interrupted_without_signing"}]
+    assert len(endings) == 2
     wrapper = ast.parse("from pathlib import Path\ndef captured_cli_guard():\n    pass\n")
     wrapper.body[1].body = [imported, guard, ast.Return(ast.Constant(77))]
-    wrapper.body.append(ending)
+    wrapper.body.extend(endings)
     ast.fix_missing_locations(wrapper)
     namespace = dict(names)
     exec(compile(wrapper, str(script), "exec"), namespace)
