@@ -99,8 +99,11 @@ tool probes, and `restrict_reads=True` elsewhere. Those children also lose
 environment variables outside a short allowlist, and `/proc`.
 
 A tool that needs another setting there gets it in its command: pass the name to
-`core.sandbox.settings.bind_settings()`. Other local users can see a command
-line, so only bind public values, never a secret.
+`core.sandbox.settings.bind_settings()`. Settings bound this way arrive in every
+launch, also without a config. Other local users can see a command line, so only
+bind public values, never a secret; loader (`LD_*`, `DYLD_*`), proxy and
+credential names are refused. A shell starts such a tool, so a missing program
+gives exit code 127, or 126 if it cannot be executed, instead of an exception.
 
 #### An open config folder
 
@@ -1973,5 +1976,6 @@ installation does not establish the scanner's own isolation requirements.
 A requested `memory_max` also sets `memory.swap.max=0`: the job cannot exceed
 its resident-memory ceiling by consuming unbounded swap. Delegation must support
 both controls. ASAN virtual address reservations remain unrestricted.
-LeakSanitizer's exit-time tracing has separate compatibility constraints
-under confinement.
+LeakSanitizer's exit-time tracing does not work in the sandbox. Sandboxed
+libFuzzer campaigns and `/audit` harnesses therefore run without leak checks;
+libFuzzer keeps them when the sandbox is switched off with `--no-sandbox`.

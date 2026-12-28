@@ -361,6 +361,18 @@ class TestSeedWorkingCorpusSymlinks(unittest.TestCase):
             self.assertEqual((dest / "seed0").read_bytes(), b"A")
 
 
+@pytest.mark.parametrize("disabled, leaks", [(False, "0"), (True, "1")])
+def test_leak_checks_run_only_without_the_sandbox(tmp_path, monkeypatch, disabled, leaks):
+    """LeakSanitizer fails in the sandbox; with --no-sandbox its reports are real."""
+    from core.sandbox import state
+    monkeypatch.setattr(state, "_cli_sandbox_disabled", disabled)
+    harness = tmp_path / "harness"
+    harness.write_text("")
+    harness.chmod(0o755)
+    runner = LibFuzzerRunner(harness, output_dir=tmp_path / "out")
+    assert f":detect_leaks={leaks}:" in runner._campaign_env()["ASAN_OPTIONS"]
+
+
 if __name__ == "__main__":
     unittest.main()
 

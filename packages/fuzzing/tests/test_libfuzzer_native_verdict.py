@@ -9,6 +9,7 @@ import pytest
 from packages.fuzzing.libfuzzer_runner import LibFuzzerRunner
 
 pytestmark = [
+    pytest.mark.fresh_process,
     pytest.mark.slow,
     pytest.mark.skipif(sys.platform != "linux", reason="Linux sandbox lane"),
 ]

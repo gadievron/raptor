@@ -35,6 +35,7 @@ from core.config import RaptorConfig
 from core.paths import confine
 from core.logging import get_logger
 from core.sandbox import run as _run_in_sandbox
+from core.sandbox import state as sandbox_state
 from core.sandbox.context import untrusted_fresh_procfs_required
 from core.sandbox.preexec import cpu_limits_for_wall_time
 from core.sandbox.settings import bind_settings
@@ -403,11 +404,13 @@ class LibFuzzerRunner:
         """
         from packages.fuzzing.env_hygiene import scrub_identity_env
         env = scrub_identity_env(RaptorConfig.get_safe_env())
-        # No leak checks: LeakSanitizer cannot run in the sandbox. It ends every
-        # clean campaign with a fatal error, which libFuzzer saves as a crash.
+        # LeakSanitizer cannot run in the sandbox: it ends every clean campaign
+        # with a fatal error, which libFuzzer saves as a crash. With the sandbox
+        # switched off (--no-sandbox) its reports are real, so it stays on.
+        leaks = int(sandbox_state._cli_sandbox_disabled)
         env.setdefault(
             "ASAN_OPTIONS",
-            "abort_on_error=1:symbolize=1:detect_leaks=0:detect_stack_use_after_return=1",
+            f"abort_on_error=1:symbolize=1:detect_leaks={leaks}:detect_stack_use_after_return=1",
         )
         env.setdefault("UBSAN_OPTIONS", "abort_on_error=1:symbolize=1:print_stacktrace=1")
         return env
@@ -465,7 +468,7 @@ class LibFuzzerRunner:
                 elif "oom" in basename:
                     telemetry.record_oom(path)
                 elif "leak" in basename:
-                    # LSAN leak artifact of a harness that checks leaks itself — ends the
+                    # LSAN leak artifact (leak checks on without the sandbox) — ends the
                     # campaign like a crash does.
                     telemetry.record_crash(path, signal="lsan-leak")
                 elif "crash" in basename:
@@ -534,7 +537,7 @@ class LibFuzzerRunner:
                     result.stats.executions_per_second or value)
 
         # Crash detection. leak- artifacts are produced by LSAN
-        # (a harness may turn its own leak checks on) and end the
+        # (leak checks are on when the sandbox is off) and end the
         # campaign — dropping them reported a leak-terminated run as
         # zero findings.
         for prefix, target_list in (
