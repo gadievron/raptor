@@ -375,6 +375,8 @@ def test_process_forked_during_the_load_refuses(tmp_path):
 def test_interrupted_load_releases_the_custody(tmp_path):
     seen = _fresh('''
         import signal
+        # A background shell job starts with this signal ignored.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         assert launch("/bin/true").returncode == 0
         real = mac.load_or_create_key
         def load(*args, **options):
