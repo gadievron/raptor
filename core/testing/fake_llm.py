@@ -190,6 +190,14 @@ def ensure_anthropic_error_types(monkeypatch) -> None:
     import sys
     import types
 
+    from core.llm import client, detection, providers
+
+    # RAPTOR asks once per process whether the SDK is there. Let it ask before
+    # the stub exists, or later tests get "installed" and a stub without clients.
+    providers._canonical_sdk_available("ANTHROPIC_SDK_AVAILABLE")
+    detection._sdk_available("ANTHROPIC_SDK_AVAILABLE")
+    client._client_sdk_available("_ANTHROPIC_AVAILABLE")
+
     stub = types.ModuleType("anthropic")
 
     class APIError(Exception):
