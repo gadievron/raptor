@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from core.testing.stand_in_account import stand_in_interpreter
 from core.testing.standalone_cli import standalone_cli_env
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux key guard")
@@ -42,6 +43,12 @@ class _Home:
     def __init__(self, env):
         self.env = env
         self.path = Path(env["HOME"])
+        # Some keys follow the account, not HOME: never reach the real ones.
+        self.interpreter = stand_in_interpreter(
+            Path(env["TMPDIR"]).with_name("python"), self.path)
+        # System tools only: a CodeQL or Joern of the real user would work for
+        # minutes and leave its database in the checkout.
+        env["PATH"] = f"{self.interpreter.parent}:/usr/bin:/bin"
         self.folder = self.path / ".config/raptor"
 
     def make(self, mode):
@@ -57,9 +64,11 @@ class _Home:
         return self.folder.stat().st_mode & 0o7777
 
     def run(self, command, **extra):
+        if command[0] == sys.executable:
+            command = [str(self.interpreter), *command[1:]]
         return subprocess.run(command, cwd=_REPO, env={**self.env, **extra},
                               stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, timeout=300)
+                              text=True, timeout=900)
 
     def python(self, code, **extra):
         return self.run([sys.executable, "-c", code], **extra)
@@ -82,8 +91,7 @@ def _home():
         env.pop("RAPTOR_CONFIG", None)
         env.update(PYTHONPATH=str(_REPO), RAPTOR_DIR=str(_REPO), _RAPTOR_TRUSTED="1",
                    RAPTOR_OUT_DIR=env["HOME"] + "/out", OLLAMA_HOST="http://127.0.0.1:9",
-                   PYTHONDONTWRITEBYTECODE="1",
-                   PATH=f"{Path(sys.executable).parent}:{env.get('PATH', '')}")
+                   PYTHONDONTWRITEBYTECODE="1")
         yield _Home(env)
 
 
@@ -229,7 +237,7 @@ def test_nothing_is_changed_or_reset_after_a_refusal(home):
     home.make(0o755)
     code = _LAUNCH + "launch()\n" + _CALL + "\nlaunch()\ninput()\nlaunch()\n"
     with subprocess.Popen(
-            [sys.executable, "-c", code], cwd=_REPO, env=home.env, text=True,
+            [str(home.interpreter), "-c", code], cwd=_REPO, env=home.env, text=True,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as refused:
         try:
             assert refused.stdout.readline().startswith("refused")
@@ -261,7 +269,8 @@ _ENTRY_POINTS = [
     ["-m", "core.startup.doctor"], ["-m", "core.llm.scorecard.cli"],
     ["-m", "core.audit.corpus.run_corpus"], ["-m", "core.audit.corpus.rule_eval"],
     ["libexec/raptor-audit"], ["libexec/raptor-run-sandboxed"], ["libexec/raptor-llm-ask"],
-    ["bin/cve-diff"], ["bin/cve-env"], ["bin/raptor-sca"], ["libexec/raptor-agentic"],
+    ["libexec/raptor-frida"], ["libexec/raptor-frida-patch-verify"],
+    ["-m", "packages.frida.sandboxed"], ["bin/cve-diff"], ["bin/cve-env"], ["bin/raptor-sca"], ["libexec/raptor-agentic"],
 ]
 
 
@@ -324,3 +333,12 @@ def test_a_real_run_with_an_open_folder_starts(home, command):
     done = _real_run(home.make(0o755), command)
     home.assert_fixed(done)
     assert "chmod 700" not in done.stderr
+
+
+def test_children_use_the_stand_in_account(home):
+    """Also a grandchild that ignores its environment."""
+    code = "import subprocess, sys; subprocess.run([sys.executable, '-I', '-c', sys.argv[1]])"
+    where = ("import sys; sys.path.insert(0, %r); from core.sandbox import telemetry_mac; "
+             "print(telemetry_mac._key_path())" % str(_REPO))
+    done = home.run([sys.executable, "-c", code, where])
+    assert done.stdout.strip() == str(home.path / ".local/share/raptor/telemetry-mac.key"), done

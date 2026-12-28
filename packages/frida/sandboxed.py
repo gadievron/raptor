@@ -263,4 +263,6 @@ def _launch(sandbox_run, cmd, view, spawn_mode, out_dir, env, tool_paths, stream
 
 
 if __name__ == "__main__":
+    from core.startup.config_folder import at_process_start
+    at_process_start()
     sys.exit(main())
