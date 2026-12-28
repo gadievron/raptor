@@ -150,6 +150,12 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     # preparation requires its own module/range contract, not decompiler lines.
     if checklist.get("target_kind") == "binary":
         return {}
+    # The original runtime refuses a whole continuation that carries a late
+    # Joern, live-sink, disagreement or callee section. Offering one here would
+    # lose the study or caller answer reserved with it, and also the callee
+    # review that offers its own section later.
+    from .knowledge_resume_normal import original_normal_runtime
+    refused_sections = original_normal_runtime(config) is runtime
     original_declarations = (None if source_caller_keys is not None else snapshot_callee_declarations(checklist))
     owners = {(request.origin.file, request.origin.function, request.origin.line_start)
               for request in (*runtime.requests(), *runtime.caller_requests())
@@ -184,6 +190,8 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     live = (prepare_ready_live_sinks(result, eligible_gaps, call_edges, classifications)
             if source_caller_keys is None and classifications is not None else {})
     mechanical = (prepare_ready_disagreement_contexts(result, disagreements) if source_caller_keys is None else {})
+    if refused_sections:
+        live, mechanical = {}, {}
     frames = {}
     for key in sorted(owners):
         if len(grouped[key]) != 1 or len(gaps[key]) != 1:
@@ -203,6 +211,8 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
             context_map=context_map, include_graph=config.propagate_constraints,
             target_root=config.target_path, original_declarations=original_declarations,
             outcome_index=outcome_index))
+        if refused_sections:
+            bundle = None
         contributors = bundle.contributors if bundle is not None else ()
         scopes = tuple(item.review_input_scope for item in (prior, *contributors)
                        if item.review_input_scope is not None)
@@ -241,7 +251,7 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
         conditional_input = ctx.get("conditional_result_context")
         if conditional_input is not None and conditional_input.bind_runtime(runtime):
             runtime.offer_context_delta(ctx, kind="conditional_source_model", version=conditional_input.version)
-        if source_caller_keys is None:
+        if source_caller_keys is None and not refused_sections:
             offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index)
         offer_ready_live_sink_context(runtime, ctx)
         offer_ready_disagreement_context(runtime, ctx)

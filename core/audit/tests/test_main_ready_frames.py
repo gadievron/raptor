@@ -138,3 +138,22 @@ def test_binary_geometry_never_enters_source_context_preparation(owned):
     _, _, _, _, assemblies, collect, checklist = owned
     checklist["target_kind"] = "binary"
     assert collect() == {} and not assemblies
+
+
+def test_original_runtime_is_offered_no_section_that_it_would_refuse(owned, monkeypatch):
+    from core.audit import knowledge_resume_normal
+
+    _, caller, _, _, _, collect, _ = owned
+    offered = []
+    monkeypatch.setattr(AuditKnowledgeRuntime, "offer_context_delta",
+                        lambda self, ctx, *, kind, version: offered.append((self, kind)) or True)
+    key = ("caller.c", "caller", 1)
+    assert "callee_contract_violation" in collect()[key].context()
+    [(runtime, kind)] = offered
+    assert kind == "callee_contract"
+
+    offered.clear()
+    monkeypatch.setattr(knowledge_resume_normal, "original_normal_runtime", lambda config: runtime)
+    frame = collect()[key]
+    assert frame.prior is caller and offered == []
+    assert "callee_contract_violation" not in frame.context()
