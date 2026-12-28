@@ -90,44 +90,274 @@ for _raptor_strip_var in \
 done
 unset _raptor_strip_var
 
-# Take the folder RAPTOR was started from, or the repository it lies in, off
-# PATH: a python3 or git found there belongs to a project and is not RAPTOR's
-# tool. System folders and RAPTOR's own checkout stay, and so does everything
-# when RAPTOR is started from the home folder or above it. The Python side
-# (core/startup/project_path.py) does the same for the scanned project.
+# Take the tool folders of the project off PATH: a python3, git or claude found
+# there is input and not RAPTOR's tool. The project is what the arguments name,
+# else the active project, and the folder RAPTOR is started in. The Python side
+# (core/startup/project_path.py) does the same for every program; the rules are
+# described there, and project_path.txt holds the names for both.
+_raptor_markers=() _raptor_environments=() _raptor_roots=() _raptor_targets=() _raptor_own=()
+_raptor_system=' ' _raptor_shared=' ' _raptor_results=' ' _raptor_words=' '
+while read -r _raptor_kind _raptor_name; do
+    case "$_raptor_kind" in
+        marker) _raptor_markers+=("$_raptor_name") ;;
+        environment) _raptor_environments+=("$_raptor_name") ;;
+        system) _raptor_system="$_raptor_system$_raptor_name " ;;
+        shared) _raptor_shared="$_raptor_shared$_raptor_name " ;;
+        results) _raptor_results="$_raptor_results$_raptor_name " ;;
+        word) _raptor_words="$_raptor_words$_raptor_name " ;;
+    esac
+done < "${BASH_SOURCE[0]%/*}/project_path.txt"
+unset _raptor_kind _raptor_name
+if [ "${#_raptor_markers[@]}" = 0 ]; then
+    echo "raptor: core/security/project_path.txt is missing or damaged" >&2
+    exit 1
+fi
+
 # HOME can point into the project; without it, ~ is the account's home.
 _raptor_home="$(unset HOME; CDPATH= cd -- ~ 2>/dev/null && pwd -P)" || _raptor_home=
-_raptor_own="$(CDPATH= cd -- "${RAPTOR_DIR:-/}" 2>/dev/null && pwd -P)" || _raptor_own=/
-_raptor_at="$(pwd -P 2>/dev/null)" || _raptor_at=
-_raptor_project=
-while [ -n "$_raptor_at" ]; do
-    case "$_raptor_home/" in "$_raptor_at"/*) break ;; esac
-    # Everybody's folder, such as /tmp, is not a repository (sticky bit).
-    if [ -z "$_raptor_project" ] || { [ -e "$_raptor_at/.git" ] && [ ! -k "$_raptor_at" ]; }; then
-        _raptor_project="$_raptor_at"
-    fi
-    _raptor_at="${_raptor_at%/*}"
-done
-if [ -n "$_raptor_project" ]; then
-    _raptor_rest="${PATH:-}:"
-    _raptor_kept=
-    while [ -n "$_raptor_rest" ]; do
-        _raptor_entry="${_raptor_rest%%:*}"
-        _raptor_rest="${_raptor_rest#*:}"
-        _raptor_at="$(CDPATH= cd -- "${_raptor_entry:-.}" 2>/dev/null && pwd -P)" || _raptor_at=
-        case "$_raptor_at/" in
-            "$_raptor_own"/*|/bin/|/sbin/|/usr/bin/|/usr/sbin/|/usr/local/bin/|/usr/local/sbin/|/opt/homebrew/bin/) ;;
-            "$_raptor_project"/*)
-                printf 'raptor: not using programs from the project RAPTOR was started in; left out of PATH: %s\n' \
-                    "${_raptor_entry//[![:print:]]/}" >&2
-                continue ;;
-        esac
-        _raptor_kept="$_raptor_kept${_raptor_kept:+:}$_raptor_entry"
+case "$_raptor_home" in
+    ''|/) _raptor_home="$(CDPATH= cd -- "${HOME:-/}" 2>/dev/null && pwd -P)" || _raptor_home=/ ;;
+esac
+
+_raptor_holds_home() { _raptor_inside "$_raptor_home" "$1"; }
+_raptor_is_shared() { case "$_raptor_shared" in *" $1 "*) return 0 ;; esac; return 1; }
+_raptor_is_system() { case "$_raptor_system" in *" $1 "*) return 0 ;; esac; return 1; }
+
+# A system folder, or one like ~/.local/bin, ~/bin, ~/go/bin.
+_raptor_holds_shared_tools() {
+    _raptor_is_system "$1" && return 0
+    case "$1" in "$_raptor_home"/*/bin|"$_raptor_home"/*/shims|"$_raptor_home"/bin|"$_raptor_home"/shims) ;; *) return 1 ;; esac
+    case "${1#"$_raptor_home"/}" in bin|shims|.*|go/bin) return 0 ;; esac
+    return 1
+}
+
+# By name, and by identity for bind mounts and folders that ignore case.
+_raptor_inside() {
+    local at="$1"
+    [ "$2" = / ] && return 0
+    case "$1/" in "$2"/*) return 0 ;; esac
+    while [ -n "$at" ]; do
+        [ "$at" -ef "$2" ] && return 0
+        at="${at%/*}"
     done
-    PATH="${_raptor_kept:-/usr/bin:/bin}"
+    return 1
+}
+
+# REPLY is the main checkout, if $1 is a git worktree of it.
+_raptor_main_checkout() {
+    local link=
+    REPLY=
+    [ -f "$1/.git" ] && [ -r "$1/.git" ] || return 0
+    IFS= read -r link < "$1/.git" || :
+    case "$link" in gitdir:*/worktrees/*) ;; *) return 0 ;; esac
+    link="${link#gitdir:}"
+    link="${link#"${link%%[! ]*}"}"
+    case "$link" in /*) ;; *) link="$1/$link" ;; esac
+    link="${link%/worktrees/*}"
+    [ -f "$link/HEAD" ] || return 0
+    link="$(CDPATH= cd -- "$link" 2>/dev/null && pwd -P)" || return 0
+    REPLY="${link%/.git}"
+}
+
+# $1: "scanned", "start" (only the folder the user works in) or "file" (the
+# folder of a single file). $2: a folder, spelled in full.
+_raptor_add_projects() {
+    local kind="$1" at="$2" first=1 marker add
+    _raptor_targets+=("$at")
+    while [ -n "$at" ]; do
+        if _raptor_holds_home "$at"; then
+            if [ -n "$first" ] && [ "$kind" = scanned ]; then _raptor_roots+=("$at"); fi
+            return 0
+        fi
+        add=
+        if [ -n "$first" ] && [ "$kind" = scanned ]; then
+            add=1
+        elif ! _raptor_is_shared "$at"; then
+            if [ -n "$first" ]; then
+                [ "$kind" = file ] && _raptor_holds_shared_tools "$at" || add=1
+            fi
+            # Everybody's folder, such as /tmp, is not a project (sticky bit).
+            if [ -z "$add" ] && [ ! -k "$at" ]; then
+                for marker in "${_raptor_markers[@]}"; do
+                    if [ -e "$at/$marker" ] || [ -L "$at/$marker" ]; then add=1; break; fi
+                done
+            fi
+        fi
+        if [ -n "$add" ]; then _raptor_roots+=("$at"); fi
+        _raptor_main_checkout "$at"
+        if [ -n "$REPLY" ] && ! _raptor_holds_home "$REPLY"; then _raptor_roots+=("$REPLY"); fi
+        first=
+        at="${at%/*}"
+    done
+}
+
+# $1: "scanned" or "start". $2: an existing path. Both its spelling and the
+# place its links lead to count.
+_raptor_add_target() {
+    local kind="$1" path="$2" folder place hops=0
+    case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+    while [ -e "$path" ]; do
+        folder="$path"
+        if [ ! -d "$path" ]; then kind=file; folder="${path%/*}/"; fi
+        place="$(CDPATH= cd -- "$folder" 2>/dev/null && pwd)" || return 0
+        _raptor_add_projects "$kind" "$place"
+        folder="$(CDPATH= cd -- "$folder" 2>/dev/null && pwd -P)" || return 0
+        if [ "$folder" != "$place" ]; then _raptor_add_projects "$kind" "$folder"; fi
+        if [ "$kind" != file ] || [ ! -L "$path" ] || [ "$hops" -ge 32 ]; then return 0; fi
+        hops=$((hops + 1))
+        place="$(command -p readlink "$path")" || return 0
+        case "$place" in /*) path="$place" ;; *) path="${path%/*}/$place" ;; esac
+    done
+}
+
+# REPLY is the text of key $2 at the top level of RAPTOR's own JSON file $1. A
+# value with a backslash is left to the Python side.
+_raptor_recorded() {
+    local line
+    REPLY=
+    [ -f "$1" ] && [ -r "$1" ] || return 0
+    while IFS= read -r line; do
+        case "$line" in
+            '  "'"$2"'": "'*)
+                line="${line#*: \"}"
+                case "$line" in *\\*) return 0 ;; esac
+                REPLY="${line%\"*}"
+                return 0 ;;
+        esac
+    done < "$1"
+}
+
+# $1: the name of a RAPTOR project, or nothing for the active one.
+_raptor_add_named_project() {
+    local folder="${RAPTOR_REGISTRY_HOME:-${HOME:-}/.raptor}/projects" name="$1"
+    if [ -z "$name" ]; then
+        [ -L "$folder/.active" ] || return 0
+        name="$(command -p readlink "$folder/.active")" || return 0
+        name="${name##*/}"
+        name="${name%.json}"
+    fi
+    case "$name" in ''|-|.*|*/*) return 0 ;; esac
+    _raptor_recorded "$folder/$name.json" target
+    case "$REPLY" in /*) _raptor_add_target scanned "$REPLY" ;; esac
+}
+
+_raptor_add_arguments() {
+    local argument option= value rest part path at results named=
+    for argument in "$@"; do
+        value="$argument"
+        case "$argument" in
+            -*=*) option="${argument%%=*}"; value="${argument#*=}" ;;
+            -*) option="$argument"; continue ;;
+        esac
+        results=
+        case "$_raptor_results" in *" $option "*) results=1 ;; esac
+        case "$option" in -p|--project) _raptor_add_named_project "$value"; named=1 ;; esac
+        case "$_raptor_words" in
+            *" $option "*) case "$value" in */*|.*|'~'*) ;; *) option=; continue ;; esac ;;
+        esac
+        option=
+        value="${value#file://}"
+        # The whole value, then each part of a list with commas.
+        part="$value"
+        case "$value" in *,*) rest="$value," ;; *) rest= ;; esac
+        while :; do
+            case "$part" in '~/'*) part="${HOME:-}/${part#??}" ;; '~') part="${HOME:-}" ;; esac
+            for path in "$part" "${RAPTOR_CALLER_DIR:-.}/$part"; do
+                [ -n "$part" ] && [ -e "$path" ] || continue
+                if [ -z "$results" ]; then _raptor_add_target scanned "$path"; named=1; fi
+                # The target of the run that the path is or lies in.
+                case "$path" in /*) at="$path" ;; *) at="$PWD/$path" ;; esac
+                while [ -n "$at" ]; do
+                    if [ -f "$at/.raptor-run.json" ]; then
+                        _raptor_recorded "$at/.raptor-run.json" target_path
+                        case "$REPLY" in /*) _raptor_add_target scanned "$REPLY"; named=1 ;; esac
+                        break
+                    fi
+                    at="${at%/*}"
+                done
+                case "$part" in /*) break ;; esac
+            done
+            [ -n "$rest" ] || break
+            part="${rest%%,*}"
+            rest="${rest#*,}"
+        done
+    done
+    [ -n "$named" ] || _raptor_add_named_project ''
+}
+
+# Is $1 a project folder that $2 lies in? RAPTOR's own checkout runs here
+# already: only a folder below it counts, targets often lie in its out folder.
+_raptor_in_project() {
+    local own below=
+    _raptor_inside "$2" "$1" || return 1
+    for own in "${_raptor_own[@]}"; do
+        if _raptor_inside "$2" "$own"; then below=1; fi
+    done
+    [ -n "$below" ] || return 0
+    below=
+    for own in "${_raptor_own[@]}"; do
+        if _raptor_inside "$own" "$1"; then return 1; fi
+        if _raptor_inside "$1" "$own"; then below=1; fi
+    done
+    [ -n "$below" ]
+}
+
+# $1: a folder of PATH, spelled in full.
+_raptor_from_project() {
+    local root at="$1" holder name target
+    for root in ${_raptor_roots[@]+"${_raptor_roots[@]}"}; do
+        if _raptor_in_project "$root" "$1"; then return 0; fi
+    done
+    # A tool environment beside or above the target.
+    while [ -n "$at" ]; do
+        holder=
+        case "$at" in */node_modules) holder="${at%/*}" ;; esac
+        for name in "${_raptor_environments[@]}"; do
+            if [ -e "$at/$name" ]; then holder="${at%/*}"; fi
+        done
+        while [ -n "$holder" ]; do
+            if ! _raptor_holds_home "$holder" && ! _raptor_is_shared "$holder" && [ ! -k "$holder" ]; then
+                for target in ${_raptor_targets[@]+"${_raptor_targets[@]}"}; do
+                    if _raptor_inside "$target" "$holder" && _raptor_in_project "$holder" "$1"; then return 0; fi
+                done
+            fi
+            # Several environments can lie in a hidden folder, such as .tox.
+            case "${holder##*/}" in .*) holder="${holder%/*}" ;; *) break ;; esac
+        done
+        at="${at%/*}"
+    done
+    return 1
+}
+
+_raptor_leave_out() {
+    local rest="${PATH-/usr/bin:/bin}:" kept= left= entry place real
+    while [ -n "$rest" ]; do
+        entry="${rest%%:*}"
+        rest="${rest#*:}"
+        case "$entry" in
+            /*)
+                place="$(CDPATH= cd -- "$entry" 2>/dev/null && pwd)" || place="${entry%/}"
+                real="$(CDPATH= cd -- "$entry" 2>/dev/null && pwd -P)" || real="$place"
+                if _raptor_is_system "$real" ||
+                        { ! _raptor_from_project "$place" && { [ "$real" = "$place" ] || ! _raptor_from_project "$real"; }; }; then
+                    kept="$kept${kept:+:}$entry"
+                    continue
+                fi ;;
+        esac
+        left="$left${left:+, }${entry:-.}"
+    done
+    [ -n "$left" ] || return 0
+    PATH="${kept:-/bin:/usr/bin}"
     export PATH
-fi
-unset _raptor_home _raptor_own _raptor_at _raptor_project _raptor_rest _raptor_kept _raptor_entry
+    printf 'raptor: not using programs from the scanned project; left out: %s\n' "${left//[![:print:]]/}" >&2
+}
+
+_raptor_own=("$(CDPATH= cd -- "${BASH_SOURCE[0]%/*}/../.." 2>/dev/null && pwd -P)")
+_raptor_main_checkout "${_raptor_own[0]}"
+if [ -n "$REPLY" ]; then _raptor_own+=("$REPLY"); fi
+_raptor_add_target start .
+_raptor_add_arguments "$@"
+_raptor_leave_out
 
 # Leave POSIX mode only if this fragment enabled it.
 if [ "$_raptor_had_posix" != set ]; then

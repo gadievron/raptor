@@ -49,6 +49,8 @@ def _make_fake_tree(tmp_path: Path, wrapper: str) -> Path:
     shutil.copy2(REPO_ROOT / "core" / "security"
                  / "_dangerous_env_strip.sh",
                  root / "core" / "security" / "_dangerous_env_strip.sh")
+    shutil.copy2(REPO_ROOT / "core" / "security" / "project_path.txt",
+                 root / "core" / "security" / "project_path.txt")
     shutil.copy2(REPO_ROOT / "libexec" / wrapper,
                  root / "libexec" / wrapper)
     stub = root / "libexec" / "raptor-run-lifecycle"
@@ -352,7 +354,8 @@ class TestPatchVerifyDisposition:
         """patch-verify: verdict exits (0/1/3) after TERM complete
         exactly once — the old trap pre-wrote fail."""
         root = _make_fake_tree(tmp_path, "raptor-frida-patch-verify")
-        before = tmp_path / "before.bin"
+        before = tmp_path / "work/before.bin"
+        before.parent.mkdir()
         before.write_bytes(b"\x7fELF")
         marker = tmp_path / "child-running"
         # Trap armed before readiness — see

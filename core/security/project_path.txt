@@ -1,0 +1,96 @@
+# What makes a folder a project, and what never counts as one.
+# Read by core/startup/project_path.py and by _dangerous_env_strip.sh: one
+# definition for the programs and for the launchers. A kind and a name per line.
+
+# A folder with one of these is a project.
+marker .git
+marker .hg
+marker .svn
+marker .bzr
+marker .jj
+marker package.json
+marker node_modules
+marker pyproject.toml
+marker setup.py
+marker requirements.txt
+marker go.mod
+marker Cargo.toml
+marker pom.xml
+marker build.gradle
+marker build.gradle.kts
+marker composer.json
+marker Gemfile
+marker CMakeLists.txt
+
+# A folder with one of these is a tool environment, as is each node_modules. It
+# belongs to the scanned project if the folder it lies in holds the target.
+environment pyvenv.cfg
+environment conda-meta
+
+# Folders of the system's own programs always stay.
+system /bin
+system /sbin
+system /usr/bin
+system /usr/sbin
+system /usr/local/bin
+system /usr/local/sbin
+system /snap/bin
+system /opt/homebrew/bin
+system /opt/homebrew/sbin
+system /opt/local/bin
+system /opt/local/sbin
+
+# Folders that hold unrelated things: a project only when scanned themselves.
+shared /opt
+shared /usr
+shared /usr/lib
+shared /usr/local
+shared /usr/local/lib
+shared /home
+shared /Users
+
+# Options whose value is where results go, or the user's own choice of a tool.
+results -o
+results --out
+results --output
+results --out-dir
+results --output-dir
+results --out-md
+results --out-sarif
+results --sarif-out
+results --audit-out
+results --report-output
+results --json-output
+results --codeql-cli
+results --codeql-bin
+results --ffuf-bin
+results --sandbox-tool-path
+results --sandbox-readable-path
+
+# Options whose value is a word: "--languages go" does not mean the folder "go".
+word -m
+word -p
+word --ecosystem
+word --ecosystems
+word --family
+word --format
+word --function
+word --kind
+word --language
+word --languages
+word --mode
+word --model
+word --modes
+word --name
+word --package
+word --packs
+word --policy-groups
+word --policy_groups
+word --product
+word --profile
+word --project
+word --promote-languages
+word --runtime
+word --tags
+word --template
+word --type

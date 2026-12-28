@@ -88,7 +88,8 @@ def test_real_wrapper_owner_cleans_stub_tree(native, tmp_path, wrapper, stage, f
     if wrapper == "raptor-frida":
         args = ["--target", "someprocess", "--template", "syscalls"]
     else:
-        before = tmp_path / "before.bin"
+        before = tmp_path / "work/before.bin"
+        before.parent.mkdir()
         before.write_bytes(b"\x7fELF")
         args = ["--before", str(before)]
     owner = module._owned_wrapper(

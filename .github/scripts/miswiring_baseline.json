@@ -148,6 +148,9 @@
     "artifacts:orphan_reader::probe-dump.txt": {
       "note": "written by the embedded EbpfProbeDump Ghidra post-script (Java source lives as a string in packages/ghidra/ebpf_probe.py), not by repo Python; ghidra_decode builds the path, hands it to the sandboxed analyzeHeadless invocation, and reads the dump back for ground-truth comparison, so the indexer only ever sees the read"
     },
+    "artifacts:orphan_reader::project_path.txt": {
+      "note": "tracked source file, not a run artifact: the names that core/startup/project_path.py and core/security/_dangerous_env_strip.sh share"
+    },
     "artifacts:orphan_reader::raptor-audit-cfg-*.json": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },

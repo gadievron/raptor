@@ -872,7 +872,8 @@ class _LauncherMixin:
     def _launch(self, home: Path, tmpdir: Path):
         path_dirs = [str(Path(sys.executable).resolve().parent)]
         path_dirs += [d for d in ("/usr/bin", "/bin") if os.path.isdir(d)]
-        stub_dir = home / "stub-bin"
+        # Not in the folder the launcher starts in: that is the project.
+        stub_dir = home.parent / "stub-bin"
         stub_dir.mkdir(exist_ok=True)
         stub = stub_dir / "claude"
         stub.write_text("#!/usr/bin/env bash\necho STUB_CLAUDE_RAN\n",

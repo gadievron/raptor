@@ -7,7 +7,9 @@ program found in the project that is scanned is input and never a tool.
 
 ``at_program_start`` applies this to what the command line names, before the
 program does anything else. ``start_run`` and ``resolve_default_target`` apply
-it to a target that is only known later.
+it to a target that is only known later. The shell launchers do the same before
+they start ``python3`` (``core/security/_dangerous_env_strip.sh``); the names in
+``core/security/project_path.txt`` hold for both.
 """
 from __future__ import annotations
 
@@ -17,15 +19,25 @@ import stat
 import sys
 from pathlib import Path
 
-_MARKERS = (
-    ".git", ".hg", ".svn", ".bzr", ".jj", "package.json", "node_modules", "pyproject.toml",
-    "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts",
-    "composer.json", "Gemfile", "CMakeLists.txt",
-)
-_SYSTEM_FOLDERS = frozenset(map(Path, (
-    "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/snap/bin",
-    "/opt/homebrew/bin", "/opt/homebrew/sbin", "/opt/local/bin", "/opt/local/sbin",
-)))
+
+
+def _read_names() -> dict[str, tuple[str, ...]]:
+    names: dict[str, tuple[str, ...]] = {}
+    with open(Path(__file__).resolve().parents[1] / "security/project_path.txt", encoding="utf-8") as text:
+        for line in text:
+            if line.strip() and not line.startswith("#"):
+                kind, name = line.split()
+                names[kind] = (*names.get(kind, ()), name)
+    return names
+
+
+_NAMES = _read_names()
+_MARKERS = _NAMES["marker"]
+_ENVIRONMENTS = _NAMES["environment"]
+_SYSTEM_FOLDERS = frozenset(map(Path, _NAMES["system"]))
+_SHARED_FOLDERS = frozenset(map(Path, _NAMES["shared"]))
+_NOT_A_TARGET = frozenset(_NAMES["results"])
+_WORD_OPTIONS = frozenset(_NAMES["word"])
 # Variables that name a program, or a folder that programs are started from.
 _TOOL_VARIABLES = (
     "CODEQL_CLI", "CODEQL_HOME", "JAVA_HOME", "GHIDRA_INSTALL_DIR", "AFL_PATH", "CC", "CXX", "CPP", "LD", "AR",
@@ -35,13 +47,8 @@ _TOOL_VARIABLES = (
     "PLAYWRIGHT_NODEJS_PATH", "PLAYWRIGHT_BROWSERS_PATH", "RAPTOR_WEB_BROWSER_EXECUTABLE",
     "RAPTOR_EF_CONFIG", "RAPTOR_EF_CHECKSEC_PATH", "RAPTOR_EF_ROPGADGET_PATH", "RAPTOR_EF_ONE_GADGET_PATH",
     "SHELL", "EDITOR", "VISUAL", "PAGER", "GIT_EDITOR", "GIT_PAGER", "GIT_SSH", "GIT_SSH_COMMAND",
-    "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXEC_PATH",
+    "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EXEC_PATH", "OPENANT_CORE",
 )
-# Options whose value is where results go, or the user's own choice of a tool.
-_NOT_A_TARGET = frozenset({
-    "-o", "--out", "--output", "--out-dir", "--output-dir", "--report-output",
-    "--codeql-cli", "--codeql-bin", "--ffuf-bin",
-})
 
 
 def _spellings(path: str | Path) -> set[Path]:
@@ -76,6 +83,10 @@ def _home() -> Path | None:
 
 def _is_system(folder: str | Path) -> bool:
     return Path(os.path.realpath(folder)) in _SYSTEM_FOLDERS
+
+
+def _holds_home(folder: Path, home: Path | None) -> bool:
+    return folder == folder.parent or (home is not None and _inside(home, {folder}))
 
 
 def _is_everybodys(folder: Path) -> bool:
@@ -133,27 +144,49 @@ def _project_folders(target: str | Path, *, scanned: bool = True) -> set[Path]:
     if not os.path.exists(target):
         return folders  # An address, a process, or nothing yet.
 
-    def holds_home(folder: Path) -> bool:
-        return folder == folder.parent or (home is not None and _inside(home, {folder}))
-
     for start in _spellings(target):
         if os.path.isdir(start):
-            if scanned or not holds_home(start):
+            if scanned or not (_holds_home(start, home) or start in _SHARED_FOLDERS):
                 folders.add(start)
             above = (start, *start.parents)
         else:
-            if not holds_home(start.parent) and not _holds_shared_tools(start.parent, home):
+            if not (_holds_home(start.parent, home) or start.parent in _SHARED_FOLDERS
+                    or _holds_shared_tools(start.parent, home)):
                 folders.add(start.parent)
             above = tuple(start.parents)
         for folder in above:
-            if holds_home(folder):
+            if _holds_home(folder, home):
                 break
-            if not _is_everybodys(folder) and any(os.path.lexists(folder / marker) for marker in _MARKERS):
+            if folder not in _SHARED_FOLDERS and not _is_everybodys(folder) and any(
+                    os.path.lexists(folder / marker) for marker in _MARKERS):
                 folders.add(folder)
             main = _main_checkout(folder)
-            if main is not None and not holds_home(main):
+            if main is not None and not _holds_home(main, home):
                 folders.add(main)
     return folders
+
+
+def _environment_projects(path: str | Path, targets: set[Path]) -> set[Path]:
+    """The folders around the tool environment *path* lies in, if they hold a target.
+
+    A virtual environment or ``node_modules`` belongs to the project beside it.
+    That needs no marker: a scan of ``x/src`` does not use ``x/.venv/bin``.
+    """
+    home = _home()
+    found: set[Path] = set()
+    for place in _spellings(path):
+        for folder in (place, *place.parents):
+            if folder.name != "node_modules" and not any(os.path.lexists(folder / name) for name in _ENVIRONMENTS):
+                continue
+            # Several environments can lie in a hidden folder, such as .tox.
+            holders = [folder.parent]
+            while holders[-1].name.startswith("."):
+                holders.append(holders[-1].parent)
+            found.update(
+                holder for holder in holders
+                if not (_holds_home(holder, home) or holder in _SHARED_FOLDERS or _is_everybodys(holder))
+                and any(_inside(target, {holder}) for target in targets))
+    return found
 
 
 def from_project(path: str | Path, target: str | Path | None, *, scanned: bool = True) -> bool:
@@ -162,12 +195,25 @@ def from_project(path: str | Path, target: str | Path | None, *, scanned: bool =
     RAPTOR's own checkout runs here already and is not such a project, only a
     target below it: targets often lie in its ``out`` folder.
     """
-    folders = _project_folders(target, scanned=scanned) if target else set()
-    return _from(path, folders)
+    return _from(path, *_gather([(target, scanned)]))
 
 
-def _from(path: str | Path, folders: set[Path]) -> bool:
-    if not folders or _is_system(path) or _is_system(Path(os.path.realpath(path)).parent) or not _inside(path, folders):
+def _gather(targets: list[tuple[str | Path | None, bool]]) -> tuple[set[Path], set[Path]]:
+    """The project folders of all targets, and the targets that exist."""
+    folders: set[Path] = set()
+    known: set[Path] = set()
+    for target, scanned in targets:
+        if target and os.path.exists(target):
+            folders |= _project_folders(target, scanned=scanned)
+            known |= _spellings(target)
+    return folders, known
+
+
+def _from(path: str | Path, folders: set[Path], targets: set[Path]) -> bool:
+    if not targets or _is_system(path) or _is_system(Path(os.path.realpath(path)).parent):
+        return False
+    folders = folders | _environment_projects(path, targets)
+    if not _inside(path, folders):
         return False
     raptor = _raptor_folders()
     if not _inside(path, raptor):
@@ -176,7 +222,7 @@ def _from(path: str | Path, folders: set[Path]) -> bool:
                           and not any(_inside(own, {folder}) for own in raptor)})
 
 
-def _names_project_program(value: str, folders: set[Path]) -> bool:
+def _names_project_program(value: str, folders: set[Path], targets: set[Path]) -> bool:
     """*value* can be a path, a list of folders, or a command with arguments."""
     try:
         command = shlex.split(value)
@@ -185,7 +231,7 @@ def _names_project_program(value: str, folders: set[Path]) -> bool:
     program = command[0] if command else value
     if os.sep in program and not os.path.isabs(program):
         return True  # Relative to whatever folder it is used in.
-    return any(os.path.isabs(path) and _from(path, folders)
+    return any(os.path.isabs(path) and _from(path, folders, targets)
                for path in (value, *command, *value.split(os.pathsep)))
 
 
@@ -196,11 +242,15 @@ def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) 
     this process and what it starts. Returns what was left out, and says so.
     ``scanned=False``: *target* is only the folder the user works in.
     """
-    folders = _project_folders(target, scanned=scanned) if target else set()
+    return _leave_out([(target, scanned)])
+
+
+def _leave_out(named: list[tuple[str | Path | None, bool]]) -> list[str]:
+    folders, targets = _gather(named)
     kept, dropped = [], []
     current = os.environ.get("PATH")
     for entry in current.split(os.pathsep) if current is not None else ():
-        if os.path.isabs(entry) and not _from(entry, folders):
+        if os.path.isabs(entry) and not _from(entry, folders, targets):
             kept.append(entry)
         else:
             dropped.append(entry or ".")
@@ -208,7 +258,7 @@ def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) 
         os.environ["PATH"] = os.pathsep.join(kept) or os.defpath
     for name in _TOOL_VARIABLES:
         value = os.environ.get(name)
-        if value and _names_project_program(value, folders):
+        if value and _names_project_program(value, folders, targets):
             del os.environ[name]
             dropped.append(name)
     if dropped:
@@ -223,18 +273,32 @@ def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) 
 
 def _recorded_target(path: str) -> str | None:
     """The target of the run that *path* is or lies in, for a resume or a fix."""
-    folder = path if os.path.isdir(path) else os.path.dirname(path)
-    if not os.path.lexists(os.path.join(folder, ".raptor-run.json")):
+    place = Path(os.path.abspath(path))
+    run = next((folder for folder in (place, *place.parents) if os.path.isfile(folder / ".raptor-run.json")), None)
+    if run is None:
         return None
     from core.run.metadata import load_run_metadata
-    metadata = load_run_metadata(Path(folder))
+    metadata = load_run_metadata(run)
     target = metadata.get("target_path") if isinstance(metadata, dict) else None
     return target if isinstance(target, str) else None
 
 
+def _start_folder() -> str | None:
+    """The folder the user works in."""
+    try:
+        return os.environ.get("RAPTOR_CALLER_DIR") or os.getcwd()
+    except OSError:
+        return None
+
+
 def at_program_start(arguments: list[str]) -> None:
-    """Apply the rule to every existing path on the command line."""
-    targets: list[str | None] = []
+    """Apply the rule to every existing path on the command line.
+
+    The folder the user works in, and the target the session was started with,
+    count too: a session's own programs name no path.
+    """
+    named: list[tuple[str | Path | None, bool]] = [
+        (_start_folder(), False), (os.environ.get("RAPTOR_SESSION_TARGET"), False)]
     caller = os.environ.get("RAPTOR_CALLER_DIR", "")
     option = ""
     for argument in arguments:
@@ -243,13 +307,13 @@ def at_program_start(arguments: list[str]) -> None:
             option, _, value = argument.partition("=")
             if not value:
                 continue
-        for path in {os.path.expanduser(value), os.path.join(caller, value)}:
-            if os.path.exists(path):
-                recorded = _recorded_target(path)
-                if recorded:
-                    targets.append(recorded)
-                if option not in _NOT_A_TARGET:
-                    targets.append(path)
+        is_word = option in _WORD_OPTIONS and os.sep not in value and not value.startswith((".", "~"))
+        value = value.removeprefix("file://")
+        for part in () if is_word else {value, *value.split(",")}:
+            for path in {os.path.expanduser(part), os.path.join(caller, part)}:
+                if part and os.path.exists(path):
+                    named.append((_recorded_target(path), True))
+                    if option not in _NOT_A_TARGET:
+                        named.append((path, True))
         option = ""
-    for target in targets or [None]:
-        leave_out_project_tools(target)
+    _leave_out(named)

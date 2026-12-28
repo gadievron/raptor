@@ -75,7 +75,13 @@ def write_env_file():
 def generate_banner():
     """Generate the startup banner and persist the startup banner."""
     try:
+        from core.run.output import _resolve_active_project
         from core.startup.init import main as init_main
+        from core.startup.project_path import leave_out_project_tools
+        # The banner asks tools for their versions.
+        active = _resolve_active_project()
+        if active is not None:
+            leave_out_project_tools(active[2])
         init_main()
     except Exception as e:
         # Non-fatal — write a minimal banner

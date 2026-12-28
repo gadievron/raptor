@@ -15,7 +15,7 @@ def launcher(tmp_path):
     install = tmp_path / 'install'
     for folder in ('bin', 'core/security', 'libexec'):
         (install / folder).mkdir(parents=True)
-    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh',
+    for name in ('bin/raptor', 'core/security/_dangerous_env_strip.sh', 'core/security/project_path.txt',
                  'core/security/launch_scratch.py', 'core/security/scratch_lifecycle.py',
                  'core/security/scratch_supervisor.py'):
         shutil.copyfile(ROOT / name, install / name)

@@ -942,6 +942,15 @@ if [ "$_seed_proj" = "-" ] && [ -z "$_startup_out" ]; then
     _seed_by="bookmark"
 fi
 
+# The session's project can be another one than the arguments named: its own
+# programs, a claude among them, are not used either.
+_raptor_add_named_project "$_seed_proj"
+_raptor_leave_out
+if ! command -v claude >/dev/null 2>&1; then
+    echo "raptor: claude not found outside the project" >&2
+    exit 1
+fi
+
 # Session registry (AUTHORITATIVE v2): sessions.d/<pid>
 # carries this session's project binding, identity-stamped so a
 # recycled pid (even another claude) can never inherit it, and

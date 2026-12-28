@@ -305,6 +305,21 @@ def test_a_description_of_an_unpacked_archive(project, tmp_path, monkeypatch):
     assert seen == ["/usr/bin"]
 
 
+@pytest.mark.parametrize("known_by", ["RAPTOR_CALLER_DIR", "RAPTOR_SESSION_TARGET", "the current folder"])
+def test_the_folder_the_user_works_in_counts(project, tmp_path, monkeypatch, known_by):
+    monkeypatch.delenv("RAPTOR_CALLER_DIR", raising=False)
+    monkeypatch.delenv("RAPTOR_SESSION_TARGET", raising=False)
+    monkeypatch.chdir(tmp_path)
+    _path(monkeypatch, _tools(project), "/usr/bin")
+    project_path.at_program_start([])
+    assert len(os.environ["PATH"].split(os.pathsep)) == 2
+    if known_by.startswith("RAPTOR"):
+        monkeypatch.setenv(known_by, str(project))
+    else:
+        monkeypatch.chdir(project)
+    project_path.at_program_start([])
+    assert os.environ["PATH"] == "/usr/bin"
+
 def test_a_dependency_scan_does_not_start_the_projects_npm(project, monkeypatch):
     """The version check of a tool runs outside the sandbox."""
     from packages.sca import resolvers
@@ -391,27 +406,28 @@ def test_the_command_line(project, tmp_path, monkeypatch):
     run.mkdir()
     (run / "findings.json").touch()
 
-    def left(*arguments):
+    def applies(*arguments):
         _path(monkeypatch, _tools(project), "/usr/bin")
         project_path.at_program_start(list(arguments))
         return os.environ["PATH"] == "/usr/bin"
 
-    assert not left("resume", str(run)) and not left("--out", str(project)) and not left(f"--out={project}")
+    assert not applies("resume", str(run)) and not applies("--out", str(project)) and not applies(f"--out={project}")
     for record in ("[]", "{", '{"target_path": 1}'):
         (run / ".raptor-run.json").write_text(record)
-        assert not left(str(run))
+        assert not applies(str(run))
     (run / ".raptor-run.json").write_text(json.dumps({"target_path": str(project)}))
-    assert left("resume", str(run)) and left("--out", str(run)) and left("--findings", str(run / "findings.json"))
-    assert left("--verbose", str(project)) and left("--out", "x", str(project)) and left(f"--binary={project}/program")
+    assert applies("resume", str(run)) and applies("--out", str(run)) and applies("--findings", str(run / "findings.json"))
+    assert applies("--verbose", str(project)) and applies("--out", "x", str(project)) and applies(f"--binary={project}/program")
     monkeypatch.setenv("HOME", str(project.parent))
-    assert left("--repo=~/project")
+    assert applies("--repo=~/project")
     monkeypatch.setenv("RAPTOR_CALLER_DIR", str(project.parent))
-    assert left("--target", "project")
+    assert applies("--target", "project")
 
 
 _COMMANDS = {
     "describe": "raptor.py describe --target {p}",
     "doctor": "raptor.py doctor",
+    "session": "libexec/raptor-session-init",
     "scan": "raptor.py scan --repo {p} --policy_groups secrets",
     "codeql": "raptor.py codeql --repo {p}",
     "fuzz": "raptor.py fuzz --binary {p}/program --duration 1",
@@ -461,28 +477,241 @@ def test_a_launcher_does_not_start_python_from_the_folder_it_is_started_in(proje
     subprocess.run(["/usr/bin/git", "init", "-q", project], check=True)
     for start in (project, project / "sub"):
         done = _run(project, _REPO / launcher, *_LAUNCHERS[launcher], cwd=start)
-        assert "RAPTOR was started in" in done.stderr and _ran(project) == "", done.stderr[-2000:]
+        assert "left out: " in done.stderr and _ran(project) == "", done.stderr[-2000:]
 
 
-def _path_after_the_strip(raptor, start, *entries, home=None):
-    done = subprocess.run(
-        ["/bin/bash", "-euc", f'RAPTOR_DIR="{raptor}"; . "{_REPO}/core/security/_dangerous_env_strip.sh"; echo "$PATH"'],
-        cwd=start, env={"PATH": os.pathsep.join(map(str, entries)), "HOME": str(home or start)},
-        capture_output=True, text=True, timeout=30, check=True)
-    return done.stdout.strip().split(os.pathsep)
+def test_a_launcher_does_not_start_python_from_the_project_it_is_given(project, tmp_path):
+    """Started from an unrelated folder; the project has no marker the launcher needs."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    for name in ("sed", "env", "openssl", "date"):
+        shutil.copy(_tools(project) / "npm", _tools(project) / name)
+    for words in (["bin/raptor", "scan", "--repo", project, "--help"], ["bin/raptor-sca", project, "--help"],
+                  ["libexec/raptor-agentic", f"--repo={project}", "--help"]):
+        done = _run(project, "/bin/bash", _REPO / words[0], *words[1:], cwd=elsewhere, RAPTOR_NO_CLAUDE="1")
+        assert f"left out: {_tools(project)}" in done.stderr and _ran(project) == "", done.stderr[-2000:]
 
 
-def test_what_a_launcher_keeps_on_path(tmp_path):
-    raptor, own, other = tmp_path / "raptor", tmp_path / "raptor/.venv/bin", tmp_path / "work/bin"
-    for folder in (own, other, tmp_path / "work/sub", tmp_path / "work/.git"):
-        folder.mkdir(parents=True)
-    assert _path_after_the_strip(raptor, raptor, own, "/usr/bin") == [str(own), "/usr/bin"]
-    assert _path_after_the_strip(raptor, tmp_path, own, other, "/usr/bin") == [str(own), "/usr/bin"]
-    assert _path_after_the_strip(raptor, raptor, other, "/usr/bin") == [str(other), "/usr/bin"]
-    assert _path_after_the_strip(raptor, other.parent / "sub", other, "", "/usr/bin") == ["/usr/bin"]
-    assert _path_after_the_strip(raptor, other.parent, other) == ["/usr/bin", "/bin"]
-    assert _path_after_the_strip(raptor, "/usr", "/usr/bin", "/usr/local/bin") == ["/usr/bin", "/usr/local/bin"]
+@pytest.mark.wall_budget(60)
+@pytest.mark.parametrize("known_by", ["target", "option", "active", "menu"])
+def test_a_session_does_not_start_the_projects_claude(project, tmp_path, known_by):
+    """A real launch up to the start of ``claude``."""
+    elsewhere, own = tmp_path / "elsewhere", tmp_path / "own"
+    elsewhere.mkdir()
+    own.mkdir()
+    for name in ("claude", "openssl", "date", "mv", "rm", "flock"):
+        shutil.copy(_tools(project) / "npm", _tools(project) / name)
+    (own / "claude").write_text('#!/bin/sh\necho "the user\'s claude, PATH=$PATH"\n')
+    (own / "claude").chmod(0o755)
+    registry = tmp_path / "registry/projects"
+    registry.mkdir(parents=True)
+    from core.json import save_json
+    save_json(registry / "x.json", {"name": "x", "target": str(project), "output_dir": str(tmp_path / "out"),
+                                    "created": "2026-01-01T00:00:00+00:00", "version": 1})
+    words = {"target": [project], "option": ["-p", "x"], "active": [], "menu": []}[known_by]
+    if known_by == "active":
+        (registry / ".active").symlink_to("x.json")
+    raptor = _REPO
+    if known_by == "menu":  # Only the start-up program knows the project.
+        raptor = tmp_path / "raptor"
+        shutil.copytree(_REPO, raptor, symlinks=True, ignore=shutil.ignore_patterns(
+            ".git", "tests", "out", "docs", "packages", "engine", "__pycache__", ".venv", "test"))
+        check = raptor / "libexec/raptor-startup-check"
+        check.write_text("#!/bin/sh\necho RAPTOR_SEEDED_BY=use\necho RAPTOR_RESOLVED_PROJECT=x\n")
+        (_tools(project) / "python3").unlink()  # Started before the project is known.
+        for name in ("openssl", "date", "mv", "rm", "flock"):
+            (_tools(project) / name).unlink()
+    done = _run(project, "/bin/bash", raptor / "bin/raptor", *words, cwd=elsewhere, RAPTOR_DIR=str(raptor),
+                RAPTOR_REGISTRY_HOME=str(registry.parent), TERM="dumb",
+                PATH=f"{_tools(project)}:{own}:{Path(sys.executable).parent}:/usr/bin:/bin")
+    assert _ran(project) == "", done.stderr[-2000:]
+    assert "the user's claude" in done.stdout and str(project) not in done.stdout, done.stdout + done.stderr[-2000:]
+    assert done.stderr.count("left out: ") == 1
+
+
+@pytest.fixture
+def both(tmp_path, home, monkeypatch):
+    """The rule of the programs and of the launchers, in a copy of RAPTOR."""
+    raptor = tmp_path / "raptor"
+    folder = raptor / "core/security"
+    folder.mkdir(parents=True)
+    shutil.copy(_REPO / "core/security/project_path.txt", folder)
+    fragment = (_REPO / "core/security/_dangerous_env_strip.sh").read_text()
+    account = "$(unset HOME; "
+    assert fragment.count(account) == 1
+    (folder / "strip.sh").write_text(fragment.replace(account, "$("))  # The test's home.
+    monkeypatch.setattr(project_path, "__file__", str(raptor / "core/startup/project_path.py"))
+    monkeypatch.delenv("RAPTOR_SESSION_TARGET", raising=False)
+
+    elsewhere = _folder(tmp_path / "elsewhere")
+
+    def left(*arguments, path, start=elsewhere, caller=""):
+        words = list(map(str, arguments))
+        entries = os.pathsep.join(map(str, path))
+        done = subprocess.run(
+            ["/bin/bash", "-euo", "pipefail", "-c", f". '{folder}/strip.sh'; printf %s \"$PATH\"", "x", *words],
+            cwd=start, env={"PATH": entries, "HOME": str(home), "RAPTOR_CALLER_DIR": str(caller)},
+            capture_output=True, text=True, timeout=30, check=True)
+        monkeypatch.chdir(start)
+        monkeypatch.setenv("PATH", entries)
+        monkeypatch.setenv("RAPTOR_CALLER_DIR", str(caller))
+        project_path.at_program_start(words)
+        launcher, program = (value.split(os.pathsep) for value in (done.stdout, os.environ["PATH"]))
+        assert launcher == program, done.stderr
+        return program
+
+    left.raptor = raptor
+    return left
+
+
+def _folder(path):
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@pytest.mark.parametrize("environment", [".venv/bin", "env/bin", "conda/bin", "node_modules/.bin", ".tox/py/bin"])
+def test_a_tool_environment_belongs_to_the_folder_around_it(both, home, environment):
+    """No marker: only ``requirements.in`` or nothing at all."""
+    project = _folder(home / "code/project")
+    tools = _folder(project / environment)
+    if "node" not in environment:
+        (tools.parent / "conda-meta" if "conda" in environment else tools.parent / "pyvenv.cfg").touch()
+    for target in (project, _folder(project / "src"), _folder(project / "src/deep")):
+        assert both("--repo", target, path=[tools, "/usr/bin"]) == ["/usr/bin"]
+    assert both(path=[tools, "/usr/bin"], start=project / "src") == ["/usr/bin"]
+    other = _folder(home / "code/other")
+    assert both("--repo", other, path=[tools, "/usr/bin"]) == [str(tools), "/usr/bin"]
+
+
+def test_environments_for_everything_are_not_the_projects(both, home, tmp_path):
+    """In the home folder, or beside RAPTOR's own code."""
+    target = _folder(home / "code/x")
+    own = [_folder(home / name / "bin") for name in (".venv", "env", ".local/share/pipx/venvs/semgrep")]
+    for folder in own:
+        (folder.parent / "pyvenv.cfg").touch()
+    raptors = _folder(both.raptor / ".venv/bin")
+    (raptors.parent / "pyvenv.cfg").touch()
+    kept = [*map(str, own), str(raptors)]
+    assert both("--repo", target, path=kept) == kept
+    assert both("--repo", _folder(both.raptor / "out/run/source"), path=kept) == kept
+    inside = _folder(both.raptor / "out/run/source/node_modules/.bin")
+    assert both("--repo", both.raptor / "out/run/source", path=[inside, *kept]) == kept
+
+
+def test_the_launcher_and_the_programs_agree(both, home, tmp_path, monkeypatch):
+    project = _folder(home / "code/a b,c")
+    tools = _folder(project / "tools")
+    users = [str(_folder(home / name)) for name in ("go/bin", ".local/bin")]
+    path = [tools, "bin", *users, "", "/usr/bin"]
+    kept = [*users, "/usr/bin"]
+    everything = [str(tools), *kept]
+    (project / "main.c").touch()
+    (tmp_path / "link").symlink_to(project)
+    (tmp_path / "file").symlink_to(project / "main.c")
+    for words in (["--repo", project], [f"--repo={project}"], ["--verbose", project], [f"file://{project}"],
+                  ["--binary", project / "main.c"], [tmp_path / "link"], [tmp_path / "file"],
+                  ["--languages", "go", project], ["--repo", project / "tools/.."], ["--repo=~/code/a b,c"]):
+        assert both(*words, path=path, caller=home) == kept, words
+    assert both("a b,c", path=path, caller=home / "code") == kept
+    for words in ([], ["--out", project], [f"--out-sarif={project}"], ["--sandbox-tool-path", project],
+                  ["https://example.org/x"], ["--languages", "go"], ["--languages=go,rust"], [tmp_path / "missing"]):
+        assert both(*words, path=path, caller=home) == everything, words
+    assert both("go", path=path, caller=home) == [str(tools), users[1], "/usr/bin"]
+    assert both(home, path=path) == ["/usr/bin"]
+    assert both("/", path=path) == ["/usr/bin"]
+    assert both(path=[tools]) == [str(tools)] and both(project, path=[tools]) == os.defpath.split(os.pathsep)
+    # Several paths, two of them in one value.
+    plain = _folder(home / "code/plain/bin")
+    (plain / "x").touch()
+    (tools / "y").touch()
+    assert both("--binary", f"{plain}/x,{home}/go/x", path=[plain, *path]) == everything
+    # A run folder, and a file deep in it, name the target.
+    run = _folder(tmp_path / "out/run")
+    _folder(run / "sub/deep")
+    (run / "sub/deep/x.json").touch()
+    from core.json import save_json
+    save_json(run / ".raptor-run.json", {"version": 1, "command": "scan", "target_path": str(project)})
+    for words in ([run], ["--findings", run / "sub/deep/x.json"], ["--out", run]):
+        assert both(*words, path=path) == kept, words
+
+
+def test_a_file_in_a_shared_folder_does_not_make_it_a_project(both, home, tmp_path, monkeypatch):
+    shared = _folder(tmp_path / "opt")
+    tools = _folder(shared / "toolcache/bin")
+    (shared / "program").touch()
+    names = both.raptor / "core/security/project_path.txt"
+    assert both("--binary", shared / "program", path=[tools, "/usr/bin"]) == ["/usr/bin"]
+    names.write_text(names.read_text() + f"shared {shared}\n")
+    monkeypatch.setattr(project_path, "_SHARED_FOLDERS", frozenset({shared}))
+    assert both("--binary", shared / "program", path=[tools, "/usr/bin"]) == [str(tools), "/usr/bin"]
+    assert both(path=[tools, "/usr/bin"], start=shared) == [str(tools), "/usr/bin"]
+    assert both("--repo", shared, path=[tools, "/usr/bin"]) == ["/usr/bin"], "scanned itself, it counts"
+
+
+@pytest.mark.parametrize("marker", project_path._MARKERS)
+def test_a_launcher_knows_the_same_markers(both, home, marker):
+    project = home / "code/x"
+    tools = _folder(project / "tools")
+    _folder(project / "src")
+    assert len(both(path=[tools, "/usr/bin"], start=project / "src")) == 2
+    (project / marker).mkdir()
+    assert both(path=[tools, "/usr/bin"], start=project / "src") == ["/usr/bin"]
+    (project / marker).rmdir()
+    (home / "code" / marker).mkdir()
+    assert both("--repo", project / "src", path=[tools, "/usr/bin"]) == ["/usr/bin"]
+
+
+def test_a_launcher_knows_worktrees_and_everybodys_folder(both, home, tmp_path):
+    main = _folder(home / "code/main")
+    tools = _folder(main / "tools")
+    _folder(main / ".git/worktrees/tree")
+    (main / ".git/HEAD").touch()
+    tree = _folder(home / "code/tree/sub")
+    for link in (f"{main}/.git/worktrees/tree", "../main/.git/worktrees/tree"):
+        (tree.parent / ".git").write_text(f"gitdir: {link}\n")
+        assert both(tree, path=[tools, "/usr/bin"]) == ["/usr/bin"]
+    shared = _folder(tmp_path / "shared")
+    _folder(shared / "node_modules")
+    tools = _folder(shared / "tools")
+    shared.chmod(0o1777)
+    assert both(_folder(shared / "x"), path=[tools, "/usr/bin"]) == [str(tools), "/usr/bin"]
+
+
+def test_a_launcher_without_the_names_stops(both, tmp_path):
+    (both.raptor / "core/security/project_path.txt").write_text("")
+    done = subprocess.run(["/bin/bash", "-c", f". '{both.raptor}/core/security/strip.sh'; echo went on"],
+                          capture_output=True, text=True, timeout=30, check=False)
+    assert done.returncode == 1 and "went on" not in done.stdout
+
+
+@pytest.mark.wall_budget(60)
+def test_the_banner_does_not_ask_the_active_projects_tools(project, tmp_path):
+    from core.json import save_json
+    registry = _folder(tmp_path / "registry/projects")
+    save_json(registry / "x.json", {"name": "x", "target": str(project), "output_dir": str(tmp_path / "out"),
+                                    "created": "2026-01-01T00:00:00+00:00", "version": 1})
+    (registry / ".active").symlink_to("x.json")
+    done = _run(project, sys.executable, "libexec/raptor-session-init", RAPTOR_REGISTRY_HOME=str(registry.parent))
+    assert f"left out: {_tools(project)}" in done.stderr and _ran(project) == "", done.stderr[-2000:]
+
+
+def test_what_stays_for_the_folder_raptor_is_started_in(both, home, tmp_path):
+    own, other = _folder(both.raptor / ".venv/bin"), _folder(tmp_path / "work/bin")
+    assert both(path=[own, "/usr/bin"], start=both.raptor) == [str(own), "/usr/bin"]
+    assert both("--repo", tmp_path, path=[own, other, "/usr/bin"]) == [str(own), "/usr/bin"]
+    assert both(path=[own, other, "/usr/bin"], start=other.parent) == [str(own), "/usr/bin"]
+    assert both(path=["/usr/bin", "/usr/local/bin", "/usr/lib"], start="/usr") == ["/usr/bin", "/usr/local/bin", "/usr/lib"]
+    assert both(path=[_folder(home / "bin"), "/usr/bin"], start=home) == [str(home / "bin"), "/usr/bin"]
+
+
+def test_a_launcher_uses_the_accounts_home(tmp_path):
+    """HOME can point into the project."""
     import pwd
     account = pwd.getpwuid(os.getuid()).pw_dir
-    if os.path.isdir(account):
-        assert _path_after_the_strip(raptor, account, account, "/usr/bin") == [account, "/usr/bin"]
+    if not os.path.isdir(account) or account == "/":
+        pytest.skip("an account without a home folder")
+    done = subprocess.run(
+        ["/bin/bash", "-euc", f'. "{_REPO}/core/security/_dangerous_env_strip.sh"; echo "$PATH"'],
+        cwd=account, env={"PATH": f"{account}:/usr/bin", "HOME": str(tmp_path)},
+        capture_output=True, text=True, timeout=30, check=True)
+    assert done.stdout.strip() == f"{account}:/usr/bin"
