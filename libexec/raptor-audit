@@ -4358,8 +4358,8 @@ def _resume_cost_cap(
     # a non-finite value (a legacy run recorded before the parse-time
     # guard, or a hand-edited config) would silently pass every
     # remaining-budget comparison as an uncapped segment behind a
-    # "$nan" banner. A poisoned cap is refused loudly instead — an
-    # explicit --max-cost on the resume invocation overrides it.
+    # "$nan" banner. It is treated like every limit that cannot be
+    # verified: the conservative default applies, never more.
     import math
     cap: float | None
     if persisted is None:
@@ -4367,14 +4367,15 @@ def _resume_cost_cap(
     else:
         try:
             cap = float(persisted)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             cap = math.nan
         if not math.isfinite(cap) or cap < 0:
-            raise ValueError(
-                f"persisted max_cost_usd in the run config is not a finite "
-                f"value >= 0 ({persisted!r}) — pass --max-cost to set this "
-                f"segment's cap explicitly"
-            )
+            print(
+                "resume cost cap: the saved limit is not a valid amount "
+                f"({sanitise_for_terminal(repr(persisted), max_len=80)}). Applying "
+                f"${_UNVERIFIED_CAP_DEFAULT_USD:.2f} for this segment; pass "
+                "--max-cost to set the cap explicitly.", flush=True)
+            return _UNVERIFIED_CAP_DEFAULT_USD, False
     from core.run.resume_state_provenance import verify_cost_cap
     if verify_cost_cap(run_cfg, out_dir):
         if cap is None:

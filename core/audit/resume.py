@@ -32,6 +32,7 @@ module binds them to the audit's journal, ledger, and artifacts.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -173,10 +174,27 @@ def load_run_config(out_dir: Path) -> dict[str, Any] | None:
     one. ``_RUN_CONFIG_MAX_BYTES`` is read at call time so tests can
     tighten the budget.
     """
-    return _load_run_config(
+    config = _load_run_config(
         out_dir, filename=RUN_CONFIG_FILENAME,
         max_bytes=_RUN_CONFIG_MAX_BYTES,
     )
+    return config if config is not None else _load_run_config_without_limit(out_dir)
+
+
+def _load_run_config_without_limit(out_dir: Path) -> dict[str, Any] | None:
+    """Settings whose spending limit alone is no valid JSON number (``NaN``).
+
+    The limit stays unusable: the resume command replaces it by its own rule.
+    """
+    path = Path(out_dir) / RUN_CONFIG_FILENAME
+    try:
+        config = load_json(path, strict=True, max_bytes=_RUN_CONFIG_MAX_BYTES, allow_non_finite=True)
+        if config is None:
+            return None
+        json.dumps({**config, "max_cost_usd": None}, allow_nan=False)
+    except (OSError, ValueError, TypeError, RecursionError):
+        return None
+    return config
 
 
 _DELTA_NAME = re.compile(r"(\.knowledge-resume-[0-9a-f]+\.delta\.)([0-9]{6})\.jsonl")

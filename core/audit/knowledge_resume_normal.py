@@ -318,7 +318,9 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     else:
         raise ValueError("resume_current_target_unavailable")
     raw_options = read_current(Path(config.out_dir), "audit-run-config.json", 1024 * 1024)
-    options = data.loads(raw_options, max_bytes=1024 * 1024, object_pairs_hook=data._unique)
+    # NaN is refused below by the digest, except as a limit: that is not identity.
+    options = data.loads(raw_options, max_bytes=1024 * 1024, object_pairs_hook=data._unique,
+                         allow_non_finite=True)
     if (type(options) is not dict or type(options.get("target_path")) is not str
             or Path(options["target_path"]).resolve() != target):
         raise ValueError("resume_normal_pinned_options_mismatch")

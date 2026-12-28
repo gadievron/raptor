@@ -165,25 +165,31 @@ class TestPersistedCapReadBack:
     budget comparison against it is False.
     """
 
+    @pytest.mark.parametrize("stamped", [False, True])
     @pytest.mark.parametrize(
-        "poisoned", [float("nan"), float("inf"), float("-inf"), -5.0, "uncap"],
+        "poisoned", [float("nan"), float("inf"), float("-inf"), -5.0, "uncap", [], {}, 10 ** 400],
     )
-    def test_poisoned_persisted_cap_is_refused(self, audit_cli, poisoned,
-                                               tmp_path):
-        with pytest.raises(ValueError, match="persisted max_cost_usd"):
-            audit_cli._resume_cost_cap(
-                None, {"max_cost_usd": poisoned}, tmp_path)
+    def test_poisoned_persisted_cap_gets_the_default(
+            self, audit_cli, poisoned, stamped, tmp_path, capsys):
+        # A stamp proves WHO wrote the value, not that the value is sane:
+        # it does not lift the default either.
+        cfg = {"max_cost_usd": poisoned}
+        if stamped:
+            cfg = _stamped(cfg, tmp_path)
+        assert audit_cli._resume_cost_cap(None, cfg, tmp_path) == (50.0, False)
+        said = capsys.readouterr().out
+        assert "not a valid amount" in said and "$50.00" in said and "--max-cost" in said
 
-    @pytest.mark.parametrize(
-        "poisoned", [float("nan"), float("inf"), -5.0],
-    )
-    def test_poisoned_cap_is_refused_even_when_stamped(
-            self, audit_cli, poisoned, tmp_path):
-        # Validation precedes verification: a stamp proves WHO wrote
-        # the value, not that the value is sane.
-        cfg = _stamped({"max_cost_usd": poisoned}, tmp_path)
-        with pytest.raises(ValueError, match="persisted max_cost_usd"):
-            audit_cli._resume_cost_cap(None, cfg, tmp_path)
+    @pytest.mark.parametrize("text", ["NaN", "Infinity", "-Infinity", "1e999"])
+    def test_only_the_limit_may_be_no_number(self, tmp_path, text):
+        from core.audit.resume import RUN_CONFIG_FILENAME, load_run_config
+        path = tmp_path / RUN_CONFIG_FILENAME
+        path.write_text('{"mode": "x", "max_cost_usd": %s}' % text)
+        assert load_run_config(tmp_path)["mode"] == "x"
+        for other in ('{"mode": %s, "max_cost_usd": 5}', '{"max_cost_usd": NaN, "mode": [%s]}',
+                      '{"max_cost_usd": NaN, "mode": "x" %s', '[%s]'):
+            path.write_text(other % text)
+            assert load_run_config(tmp_path) is None
 
     def test_explicit_override_bypasses_a_poisoned_config(self, audit_cli,
                                                           tmp_path):

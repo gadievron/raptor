@@ -1,8 +1,9 @@
-"""An interrupted audit goes on after RAPTOR was updated or the target replaced.
+"""An interrupted audit goes on after RAPTOR, the target folder or the limit changed.
 
 The real command runs with a local stand-in for the model. A changed target
 file is still found by the hashes of the reviewed functions.
 """
+import re
 import shutil
 import signal
 
@@ -75,3 +76,22 @@ def test_the_target_folder(audit, tmp_path, monkeypatch, replaced, changed):  # 
         text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
         assert model.first not in model.prompts[asked:]
         assert "RAPTOR itself changed" not in text and len(_versions(out)) == 1
+
+
+@pytest.mark.fresh_process
+def test_a_saved_limit_that_is_no_number(audit, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, _, out = audit
+    asked = _interrupted(audit)
+    settings = out / "audit-run-config.json"
+    saved = settings.read_text()
+    assert _json(settings)["max_cost_usd"] == 5 and saved.count('"review_passes": 1') == 1
+    broken = re.sub(r'("max_cost_usd": )5(\.0)?', r"\1NaN", saved)
+    assert broken != saved
+    settings.write_text(broken.replace('"review_passes": 1', '"review_passes": NaN'))
+    _ended(start, 1, "error", out, "--no-supervisor-bound")
+    assert len(model.prompts) == asked
+    settings.write_text(broken)
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert "not a valid amount (nan)" in text and "original cap $50.00" in text
+    assert model.first not in model.prompts[asked:]
