@@ -19,6 +19,7 @@ import pytest
 
 import core.sandbox as sandbox_mod
 from core.inventory.binary_oracle_corpora import _sandbox_exec
+from core.testing.bound_settings import split_settings
 from core.testing.module_views import scoped_function_imports
 
 REPO = Path(__file__).resolve().parents[3]
@@ -63,7 +64,7 @@ class TestRunBuildStep:
             )
         assert len(rec.calls) == 1
         command, kwargs = rec.calls[0]
-        assert command == ["make", "all"]
+        assert split_settings(command) == ({"CFLAGS": "-O0"}, ["make", "all"])
         assert kwargs["restrict_reads"] is True
         assert kwargs["block_network"] is (not network)
         assert kwargs["target"] == kwargs["output"] == str(scope or work)
@@ -88,7 +89,8 @@ class TestRunBuildStep:
         )
 
         cmd, kwargs = rec.calls[0]
-        assert cmd == ["./configure", "--static"]
+        # Beside a models config the sandbox drops this name from env=.
+        assert split_settings(cmd) == ({"CFLAGS": "-O0"}, ["./configure", "--static"])
         assert kwargs["block_network"] is True
         assert kwargs["target"] == str(tmp_path)
         assert kwargs["output"] == str(tmp_path)

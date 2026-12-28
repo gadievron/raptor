@@ -92,6 +92,7 @@ def run_build_step(
     """
     from core.config import RaptorConfig
     from core.sandbox import run as sandbox_run
+    from core.sandbox.settings import bind_settings
 
     env = RaptorConfig.get_safe_env(preserve_proxy=network)
     if extra_env:
@@ -123,7 +124,8 @@ def run_build_step(
     if writable_paths:
         kwargs["writable_paths"] = [str(p) for p in writable_paths]
 
-    proc = sandbox_run([str(c) for c in cmd], **kwargs)
+    proc = sandbox_run(
+        bind_settings([str(c) for c in cmd], env, extra_env or ()), **kwargs)
     return _raise_if_failed(proc, cmd, check)
 
 
