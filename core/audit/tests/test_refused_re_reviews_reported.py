@@ -8,8 +8,9 @@ import pytest
 from core.audit import orchestrator as orch, review_availability as availability
 from core.audit.report import generate_report
 from core.audit.tests.test_disagreement_continuation import actual  # noqa: F401 (fixture)
-from core.audit.tests.test_live_sink_pipeline import execute, setup_pipeline
-from core.llm.providers import StructuredResponse
+from core.audit.tests.test_live_sink_pipeline import setup_pipeline
+from core.testing.audit_shutdown import isolated_audit_shutdown
+from core.testing.wallclock import wall_deadline
 
 
 def refuse(ctx, cfg):
@@ -75,32 +76,17 @@ def test_a_disagreement_re_review_without_a_runtime_is_reported_too(actual, monk
 @pytest.mark.fresh_process
 def test_a_refused_live_sink_re_review_is_reported(tmp_path, monkeypatch):
     config = setup_pipeline(tmp_path, monkeypatch)
-
-    class Client:
-        _attempt_admission_protocol = 1
-
-        def is_budget_exhausted(self):
-            return False
-
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            return StructuredResponse(result={"status": "clean", "body": "Initial assessment", "hypothesis": ""},
-                                      raw="", cost=.1, model="scripted")
-
-    client = Client()
-    from core.audit.llm_review import make_review_fn
-    initial = make_review_fn(client, escalate_clean=False)
     calls = []
 
     def review(ctx, cfg):
         calls.append(ctx["function"])
-        return initial(ctx, cfg) if len(calls) == 1 else refuse(ctx, cfg)
+        return orch.ReviewOutcome(file=ctx["file"], function=ctx["function"], line=ctx["line_start"],
+                                  status="clean", body="Initial assessment")
 
-    review._knowledge_observed_client_contract = True
-    result = execute(config, client, monkeypatch, review)
-    assert calls == ["caller", "caller"]
+    with isolated_audit_shutdown(orch), wall_deadline(60, code_bound_s=float("inf"), what="live-sink audit"):
+        result = orch.run_orchestrator(config, review)
+    # The runtime itself refuses the second dispatch to a plain callback.
+    assert calls == ["caller"]
     assert result.outcomes[0].body == "Initial assessment"
     assert_reported(result, config.out_dir)
 
