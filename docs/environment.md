@@ -785,6 +785,10 @@ calls natively.
 | `OPENAI_API_KEY` | OpenAI |
 | `COHERE_API_KEY` | Cohere |
 
+| Variable | Effect |
+|----------|--------|
+| `OPENAI_BASE_URL` | An address, not a secret. RAPTOR's commands do not pass it on: without a models.json, `OPENAI_API_KEY` goes to OpenAI's own address. Set another address as `api_base` in the model's models.json entry. Only the OpenAI SDK itself reads the variable, in a process that has it, for an entry without `api_base` that goes to OpenAI or to a provider RAPTOR has no address for. |
+
 **Model brokers** — credentials are derived from each broker's registry name
 as `<UPPERCASE_NAME>_<credential_suffix>`. The suffix defaults to `API_KEY`
 and can be `API_TOKEN` for provider naming compatibility. It is independent
