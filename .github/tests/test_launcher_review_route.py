@@ -14,7 +14,6 @@ the ceremony's all-fds TTY gate with zero mutation.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -27,7 +26,6 @@ _LAUNCHER = _REPO / "bin" / "raptor"
 
 def _run_launcher(args: list, stdin: str = ""):
     env = {
-        "HOME": os.environ.get("HOME", "/tmp"),
         "PATH": "/usr/bin:/bin",
         "_RAPTOR_DEP_CHECK": "0",
     }
@@ -38,6 +36,9 @@ def _run_launcher(args: list, stdin: str = ""):
         interpreter_bin.mkdir(mode=0o700)
         (interpreter_bin / "python3").symlink_to(sys.executable)
         env["PATH"] = f"{interpreter_bin}:/usr/bin:/bin"
+        # RAPTOR makes the default folders of its HOME private: not the real one.
+        env["HOME"] = str(Path(scratch) / "home")
+        Path(env["HOME"]).mkdir(mode=0o700)
         # Isolated session-scratch base (see test_launcher_path_scrub:
         # the shared per-uid /tmp base races concurrent launchers).
         env.setdefault("RAPTOR_WORK_DIR", scratch)

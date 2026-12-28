@@ -225,11 +225,54 @@ def test_a_child_without_new_privileges_changes_nothing(home):
     home.assert_fixed(home.run(_START))
 
 
+@pytest.mark.parametrize("sign", [
+    "sys.platform = 'darwin'",
+    "uid = os.getuid() + 1; os.getuid = lambda: uid",
+    "pathlib.Path.read_text = lambda *_: 'NoNewPrivs:\\t1\\nSeccomp:\\t2\\n'",
+], ids=["macos", "real-user-differs", "child-of-a-protected-session"])
+def test_other_processes_change_nothing(home, sign):
+    home.make(0o755)
+    home.env["RAPTOR_INSTALL_PROTECTED"] = "1"
+    home.assert_untouched(home.python(f"import os, pathlib, sys; {sign}; {_CALL}"), 0o755)
+    home.assert_fixed(home.python(_CALL))
+
+
 def test_an_import_changes_nothing(home):
     home.make(0o755)
     home.assert_untouched(home.python(
         "import core.startup.process_init, core.startup.config_folder, raptor"), 0o755)
     home.assert_fixed(home.run(_START))
+
+
+def test_pytest_inside_the_checkout_changes_nothing(home, tmp_path):
+    """The documented virtual environment is in the checkout."""
+    home.make(0o755)
+    root = tmp_path / "checkout"
+    for name in ("core/startup/config_folder.py", "core/__init__.py", "core/startup/__init__.py"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(_REPO / name, root / name)
+    code = ("from core.startup import config_folder as c\n"
+            "if c.started_as_program(): c.at_process_start()\n")
+    for name in (".venv/bin/pytest", "venv/lib/python3/site-packages/pytest/__main__.py",
+                 "test/run.py", "core/startup/tests/run.py", "libexec/raptor-session-title",
+                 "libexec/raptor-startup-check", "libexec/raptor-audit"):
+        program = root / name
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_text(code)
+        done = home.run([sys.executable, str(program)], PYTHONPATH=str(root))
+        if name != "libexec/raptor-audit":
+            home.assert_untouched(done, 0o755)
+    home.assert_fixed(done)
+
+
+def test_the_real_banner_says_it_whichever_hook_is_first(home):
+    home.make(0o775)
+    home.env.update(CLAUDECODE="1", CLAUDE_ENV_FILE=str(home.path / "env"))
+    for name in ("raptor-startup-check", "raptor-session-title", "raptor-lifecycle-hook"):
+        words = ["stop"] if name == "raptor-lifecycle-hook" else []
+        home.assert_untouched(home.run([sys.executable, f"libexec/{name}", *words]), 0o775)
+    done = home.run([sys.executable, "libexec/raptor-session-init"])
+    assert home.mode() == 0o700 and "set ~/.config/raptor to mode 0700" in done.stdout
 
 
 def test_nothing_is_changed_or_reset_after_a_refusal(home):
@@ -303,8 +346,12 @@ echo "$empty"
     home.env["PATH"] = f"{folder}:{home.env['PATH']}"
 
 
-def _real_run(home, command):
-    """The real command on a small target; its model refuses connections."""
+def _real_run(home, command, *, session=False):
+    """The real command on a small target; its model refuses connections.
+
+    ``session`` puts it below a process named claude, as in Claude Code. A run
+    uses its key more often there, and only then a scan refuses an open one.
+    """
     _semgrep(home)
     target = home.path / "target"
     target.mkdir()
@@ -318,7 +365,15 @@ def _real_run(home, command):
     else:
         words = ["libexec/raptor-audit", "run", str(target), "--out", str(home.path / "audit"),
                  "--budget", "1", "--no-validate", "--max-time", "600"]
-    return home.run([sys.executable, *words])
+    words = [sys.executable, *words]
+    if session:
+        words[0] = str(home.interpreter)
+        claude = home.path / "session/claude"  # Not on PATH.
+        claude.parent.mkdir()
+        claude.symlink_to(home.interpreter)
+        words = [str(claude), "-c", "import subprocess, sys; "
+                 "sys.exit(subprocess.call(sys.argv[1:]))", *words]
+    return home.run(words)
 
 
 @pytest.mark.parametrize("command", ["scan", "audit"])

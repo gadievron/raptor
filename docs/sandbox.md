@@ -102,8 +102,9 @@ environment variables outside a short allowlist, and `/proc`.
 RAPTOR also refuses these launches while the config's folder is open to other
 users. A plain `mkdir` creates such a folder (mode 755 or 775), so on Linux RAPTOR
 sets an existing `~/.config/raptor` to mode 700 when it starts and prints one
-line on stderr. If others could write to the folder, the line asks you to check
-the files in it. The files' own modes are not changed by this step.
+line on stderr, or in the banner of a Claude Code session. If others could write
+to the folder, the line asks you to check what is in it: a file or folder that
+they put there stays, and is used like your own. The files' own modes are not changed by this step.
 
 The same happens to `~/.local/share/raptor`, which holds RAPTOR's signing keys
 and which older versions created open to other users. `~/.local/share` itself and
@@ -122,10 +123,14 @@ RAPTOR leaves the folder alone, and the refusal names the command to run, when:
 - RAPTOR itself was started with `no_new_privs`, as in some containers and in
   the sandboxes of other tools. `--protect-install` is not affected.
 
-RAPTOR never changes these itself, but names them with the command to run:
+A command started in RAPTOR's own `network-only` or `none` sandbox profile runs
+with your full file rights, and counts as your session.
+
+This step does not change these. They are named with the command to run:
 
 - a `models.json` that others can open (mode 644 or 664) refuses the launch:
-  `chmod 600 ~/.config/raptor/models.json`;
+  `chmod 600 ~/.config/raptor/models.json`. The banner of a Claude Code session
+  does this for you;
 - a `~/.local` or `~/.local/share` that others can write to (mode 775) stops an
   audit: `chmod go-w ~/.local`. A scan or a CodeQL run prints the same command as
   a warning and goes on, but its records are not signed.

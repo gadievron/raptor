@@ -44,6 +44,11 @@ _ENABLED = (CONFIG, DATA)
 _SHARING_BITS = stat.S_ISGID | stat.S_ISUID | stat.S_ISVTX
 _OPEN_BITS = 0o077
 
+# Nobody reads the stderr of these: they run in hooks, for the MCP client, or
+# just before the session's screen. The session banner's program follows them.
+_UNSEEN = frozenset({"raptor-lifecycle-hook", "raptor-sage-mcp-guard",
+                     "raptor-session-title", "raptor-startup-check"})
+
 _started = False
 _notices: list[str] = []
 
@@ -62,7 +67,12 @@ def started_as_program() -> bool:
         inside = Path(name).resolve().relative_to(root).parts
     except (OSError, RuntimeError, ValueError):
         return False
-    return not {"test", "tests", ".github"}.intersection(inside)
+    # An allowlist: a virtual environment inside the checkout holds pytest and
+    # other people's programs.
+    ours = inside == ("raptor.py",) or (
+        inside[:1] and inside[0] in {".claude", "core", "libexec", "packages"})
+    return bool(ours and inside[-1] not in _UNSEEN
+            and not {"test", "tests"}.intersection(inside))
 
 
 def at_process_start() -> None:
@@ -142,13 +152,12 @@ def _open_folder(path: Path) -> int:
 
 
 def _own_groups() -> set[int]:
-    groups = {os.getegid()}
+    """The account's own group. Not the current one: ``newgrp`` changes that."""
     try:
         import pwd
-        groups.add(pwd.getpwuid(os.geteuid()).pw_gid)
+        return {pwd.getpwuid(os.geteuid()).pw_gid}
     except (ImportError, KeyError):
-        pass
-    return groups
+        return {os.getegid()}
 
 
 def _shared_on_purpose(descriptor: int, info: os.stat_result) -> bool:
@@ -197,7 +206,7 @@ def make_private(folder: Folder) -> str | None:
                 f"{was:04o} to 0700; check that folder")
     text = f"set {name} to mode 0700 (it was {was:04o}, open to other users)"
     if was & 0o022:
-        text += "; others could change its files until now, so check them"
+        text += "; others could change the files and folders in it, so check them"
     return text
 
 

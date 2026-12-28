@@ -258,7 +258,10 @@ def test_check_and_register_refuse_whatever_record_refuses(account, kind):
         (account.store / "projects").mkdir()
         (account.store / "projects").chmod(0o755)
     state = account.tree()
-    results = [account.record(), account.run("register", "--check"), account.run("register")]
+    # RAPTOR repairs its default folder at startup, but not a chosen one.
+    env = {"XDG_DATA_HOME": str(account.store.parent)} if kind == "readable store" else {}
+    results = [account.record(env=env), account.run("register", "--check", env=env),
+               account.run("register", env=env)]
     assert [result.returncode for result in results] == [1, 1, 1]
     assert all("ERROR" in result.stderr and not result.stdout for result in results)
     expected = {

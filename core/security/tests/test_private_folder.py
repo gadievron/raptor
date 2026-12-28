@@ -318,6 +318,7 @@ def test_run_start_accepts_an_existing_folder_on_macos(tmp_path):
         folder.chmod(0o755)
         env.update(_RAPTOR_TRUSTED="1")
         env.pop("RAPTOR_DIR", None)
+        env.pop("XDG_DATA_HOME", None)  # Else RAPTOR leaves the folder alone anyway.
         started = subprocess.run(
             [sys.executable, "-c", as_macos, str(_REPO / "libexec/raptor-run-lifecycle"),
              "start", "scan", "--target", str(tmp_path), "--out", str(home / "run")],

@@ -179,7 +179,7 @@ def test_a_real_run_with_a_shared_folder_is_still_refused(home, command, config)
     if config:
         home.make(0o700)
     home.data.chmod(0o1755)  # Refused like 0755, but looks shared on purpose.
-    done = _real_run(home, command)
+    done = _real_run(home, command, session=True)
     assert done.returncode != 0 and _mode(home.data) == 0o1755
     assert "Run: chmod" in done.stderr and _LINE not in done.stderr
     home.data.chmod(0o755)
