@@ -10571,7 +10571,8 @@ def _define_original_audit_body():
                     return review_one_function(gap, *args, knowledge_runtime=knowledge_runtime, **kwargs)
                 except KnowledgeCallRefused as refusal:
                     # Refusal is local to this unit. No completed verdict is
-                    # committed and the run/environment rails remain unchanged.
+                    # committed. Only a stopped checkpoint journal ends the run.
+                    _checkpoint_stop_booked(config, result)
                     from .review_availability import review_deferral_reason
                     reason = ("Synthesis review context unavailable"
                               if refusal.reason == "synthesis_match_context_unavailable"
@@ -17808,6 +17809,28 @@ def _environment_stop_booked(
     return True
 
 
+def _checkpoint_stop_booked(
+    config: OrchestratorConfig,
+    result: OrchestratorResult,
+) -> bool:
+    """True when this run's checkpoint journal stopped; books the stop.
+
+    After a failed write the journal admits no further model call, so nothing
+    more can be reviewed in this process. That is an interruption: ended as
+    complete, the run could never be resumed.
+    """
+    from .knowledge_resume_normal import original_normal_runtime
+    from .knowledge_resume_runtime_hooks import selected_original_controller
+    runtime = original_normal_runtime(config)
+    controller = selected_original_controller(runtime) if runtime is not None else None
+    if controller is None or not controller._poisoned:
+        return False
+    result.terminated_by = "environment"
+    if not result.environment_fault:
+        result.environment_fault = "the audit's checkpoint could not be written"
+    return True
+
+
 def _check_budget(
     config: OrchestratorConfig,
     start_time: float,
@@ -17848,7 +17871,7 @@ def _check_budget(
     # drain/report path with a resume hint.
     if _environment_stop_booked(config, result):
         return True
-    if result.terminated_by == "environment":
+    if result.terminated_by == "environment" or _checkpoint_stop_booked(config, result):
         return True
     # A completed attempt with unknown usage leaves a durable hold. The
     # knowledge journal refuses new continuation reservations while it

@@ -131,11 +131,11 @@ def audit(tmp_path):
     }
     children = []
 
-    def start(*args):
+    def start(*args, script=REPO / "libexec" / "raptor-audit"):
         log = tmp_path / f"log{len(children)}"
         with log.open("w") as stream:
             child = subprocess.Popen(
-                [sys.executable, str(REPO / "libexec" / "raptor-audit"), *map(str, args)],
+                [sys.executable, str(script), *map(str, args)],
                 env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=stream,
                 stderr=subprocess.STDOUT, start_new_session=True,
                 # A test run in the background ignores SIGINT and would pass that on.
@@ -162,64 +162,59 @@ def _calls(out, stage):
             if row.get("action") == "llm_attempt_accounting" and row.get("stage") == stage]
 
 
+def _start_command(target, out):
+    return ["run", target, "--out", out, "--max-cost", "5", "--max-workers", "1",
+            "--model", "gpt-4.1-mini", "--unit-model-call-limit", "12", "--no-supervisor-bound"]
+
+
+def _stop_during_a_call(model, child, log, stop, meanwhile=lambda: None):
+    until = time.monotonic() + 500
+    while not model.waiting.wait(0.2):
+        assert child.poll() is None and time.monotonic() < until, log.read_text()[-4000:]
+    meanwhile()
+    child.send_signal(stop)
+    if stop == signal.SIGKILL:
+        child.wait(60)
+    model.drop.set()
+    child.wait(300)
+    model.waiting, model.drop = threading.Event(), threading.Event()
+
+
+def _ended(start, code, message, *args):
+    child, log = start("resume", *args)
+    assert child.wait(500) == code and message in " ".join(log.read_text().split()), (
+        log.read_text()[-4000:])
+    return log.read_text()
+
+
 @pytest.mark.fresh_process
 def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     model, start, target, out = audit
-    command = ["run", target, "--out", out, "--max-cost", "5", "--max-workers", "1",
-               "--model", "gpt-4.1-mini", "--unit-model-call-limit", "12", "--no-supervisor-bound"]
+    command = _start_command(target, out)
     stops = (signal.SIGKILL, signal.SIGTERM, signal.SIGINT)
 
-    def ended(code, message, *args):
-        child, log = start("resume", *args)
-        assert child.wait(900) == code and message in " ".join(log.read_text().split()), (
-            log.read_text()[-4000:])
-        return log.read_text()
+    def refuse_a_second_process():
+        # It must not take over the live run and its open call.
+        other, other_log = start("resume", out, "--no-supervisor-bound")
+        assert other.wait(300) == 1 and "lock" in other_log.read_text().lower()
 
     for number, stop in enumerate(stops, 1):
         seen = len(model.prompts)
         child, log = start(*command)
-        until = time.monotonic() + 900
-        while not model.waiting.wait(0.2):
-            assert child.poll() is None and time.monotonic() < until, log.read_text()[-4000:]
+        _stop_during_a_call(model, child, log, stop,
+                            refuse_a_second_process if number > 1 else lambda: None)
         if number > 1:  # The finished review is kept; only the open one is asked again.
             assert model.first not in model.prompts[seen:]
-            # A second process must not take over the live run and its open call.
-            other, other_log = start("resume", out, "--no-supervisor-bound")
-            assert other.wait(300) == 1 and "lock" in other_log.read_text().lower()
-        child.send_signal(stop)
-        if stop == signal.SIGKILL:
-            child.wait(60)
-        model.drop.set()
-        child.wait(300)
-        model.waiting, model.drop = threading.Event(), threading.Event()
         assert _json(out / ".raptor-run.json")["status"] != "completed", log.read_text()[-4000:]
         command = ["resume", out, "--no-supervisor-bound"]
-        if number == 1:
-            # The held amount alone uses up this limit: refused, and still resumable.
-            before = (out / ".raptor-run.json").read_bytes()
-            ended(1, "error: not resumed", out, "--max-cost", "0.1")
-            moved = out.rename(tmp_path / "moved")
-            ended(1, f"Its signed records belong to {out}.", moved)
-            moved.rename(out)
-            assert (out / ".raptor-run.json").read_bytes() == before
-        elif number == 2:
+        if number == 2:
             command += ["--max-cost", "6"]  # The operator raises the limit.
     held = len(_calls(out, "admitted")) - len(_calls(out, "reported"))
     assert held >= len(stops)
 
-    # A lower limit, reached because of the held amounts, does not end the run.
     model.hold = False
-    ended(1, "Spending limit reached, with $", out, "--max-cost", "0.4", "--no-supervisor-bound")
-    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
-
-    # Altered settings cannot lift the limit or add a database; the run goes on.
-    settings = _json(out / "audit-run-config.json")
-    settings.update(max_cost_usd=1000.0, codeql_db_paths=[str(tmp_path / "planted")])
-    (out / "audit-run-config.json").write_text(json.dumps(settings))
-    text = ended(0, "Terminated: complete", out, "--no-supervisor-bound")
-    assert "Applying $50.00 for this segment" in text
-    assert "CodeQL database paths are not signed for this run folder" in " ".join(text.split())
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
     assert _json(out / ".raptor-run.json")["status"] == "completed"
     reviewed = {json.loads(line)["function"]: json.loads(line)["verdict"]
                 for line in (out / "review-journal.jsonl").read_text().splitlines()}
@@ -237,3 +232,69 @@ def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monke
                for row in admitted if row["attempt"]["attempt_id"] not in settled}
     assert {row["attempt_id"]: row["estimated_usd"] for row in open_calls} == amounts
     assert min(amounts.values()) > 0 and "(estimate, the full reservation)" in text
+
+
+@pytest.mark.fresh_process
+def test_limits_and_altered_settings_after_a_stop(audit, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    _stop_during_a_call(model, *start(*_start_command(target, out)), signal.SIGKILL)
+    model.hold = False
+
+    # The held amount alone uses up this limit: refused, and still resumable.
+    before = (out / ".raptor-run.json").read_bytes()
+    _ended(start, 1, "error: not resumed", out, "--max-cost", "0.1")
+    moved = out.rename(tmp_path / "moved")
+    _ended(start, 1, f"Its signed records belong to {out}.", moved)
+    moved.rename(out)
+    assert (out / ".raptor-run.json").read_bytes() == before
+
+    # A lower limit, reached because of the held amounts, does not end the run.
+    _ended(start, 1, "Spending limit reached, with $", out, "--max-cost", "0.2", "--no-supervisor-bound")
+    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
+
+    # Altered settings cannot lift the limit or add a database; the run goes on.
+    settings = _json(out / "audit-run-config.json")
+    settings.update(max_cost_usd=1000.0, codeql_db_paths=[str(tmp_path / "planted")])
+    (out / "audit-run-config.json").write_text(json.dumps(settings))
+    text = _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert "Applying $50.00 for this segment" in text
+    assert "CodeQL database paths are not signed for this run folder" in " ".join(text.split())
+
+
+FAILING_CHECKPOINT = """
+import runpy, sys
+sys.path.insert(0, {repo!r})
+from core.audit import knowledge_resume_event_storage as storage
+real, seen = storage.append_authenticated_data_event, []
+
+def append(*args, **kwargs):
+    seen.append(kwargs["kind"])
+    if seen.count("consumption_reserved") == 4 and kwargs["kind"] == "consumption_reserved":
+        raise storage.ResumeStorageUncertain("resume_event_short_write")
+    return real(*args, **kwargs)
+storage.append_authenticated_data_event = append
+sys.argv = [{command!r}, *sys.argv[1:]]
+runpy.run_path({command!r}, run_name="__main__")
+"""
+
+
+@pytest.mark.fresh_process
+def test_an_audit_whose_checkpoint_failed_can_be_resumed(audit, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    model.hold = False
+    script = tmp_path / "failing.py"
+    script.write_text(FAILING_CHECKPOINT.format(
+        repo=str(REPO), command=str(REPO / "libexec" / "raptor-audit")))
+    child, log = start(*_start_command(target, out), script=script)
+    code, text = child.wait(500), " ".join(log.read_text().split())
+    assert code == 1 and "checkpoint could not be written" in text, log.read_text()[-4000:]
+    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
+    before = model.answered
+    assert 0 < before == len(_calls(out, "reported"))
+    _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound")
+    assert model.answered > before and len(_calls(out, "reported")) == model.answered
+    reviewed = {json.loads(line)["function"] for line in
+                (out / "review-journal.jsonl").read_text().splitlines()}
+    assert reviewed == {"handle_0", "handle_1", "handle_2"}
