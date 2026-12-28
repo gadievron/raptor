@@ -11,6 +11,7 @@ instead of ad-hoc env var or PATH checks.
 import os
 import shutil
 from dataclasses import dataclass
+from ipaddress import ip_address
 from pathlib import Path
 from time import monotonic
 
@@ -85,13 +86,25 @@ def _validate_ollama_url(url: str) -> str:
     *valid* case rather than an error — we default it to ``http://``.
     An empty value is still rejected so a genuinely unset/blank config
     surfaces loudly instead of becoming ``http:///api/tags``.
+
+    Without a scheme and a port, Ollama itself means its own port 11434, not
+    port 80, and reads a value made of colons as an IPv6 address.
     """
     url = url.strip().rstrip('/')
     if not url:
         msg = "Ollama URL is empty (set OLLAMA_HOST)"
         raise ValueError(msg)
     if not url.startswith(('http://', 'https://')):
-        url = f"http://{url}"
+        host, slash, rest = url.partition("/")
+        try:
+            address = ip_address(host.strip("[]"))
+        except ValueError:
+            has_port = ":" in host
+        else:
+            has_port = False
+            if address.version == 6:
+                host = f"[{address}]"
+        url = f"http://{host}{'' if has_port else ':11434'}{slash}{rest}"
     return url
 
 
@@ -106,7 +119,6 @@ def _host_is_local(raw: str) -> bool:
     Covers the full 127.0.0.0/8 loopback range, IPv6 ``::1``, and
     ``0.0.0.0`` (INADDR_ANY — Ollama's default bind on some installs).
     """
-    from ipaddress import ip_address
     from urllib.parse import urlparse
 
     candidate = raw if "://" in raw else f"//{raw}"

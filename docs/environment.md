@@ -457,7 +457,11 @@ Ollama base URL, default `http://localhost:11434`. Re-read from the
 environment on every access (`RaptorConfig.OLLAMA_HOST` descriptor),
 so late changes are honoured. Consumers normalise (strip whitespace
 and trailing `/`, prefix `http://` when schemeless — `host:port` is
-valid). Logs substitute `[REMOTE-OLLAMA]` for non-loopback hosts; the
+valid). As in Ollama itself, a value without a scheme and a port means
+port 11434 (`0.0.0.0`, `localhost`, `::1`), but `http://localhost` means
+port 80. An Ollama on another machine cannot be reached over plain
+`http://`: model calls leave through a proxy that only accepts HTTPS
+tunnels (`CONNECT`). Logs substitute `[REMOTE-OLLAMA]` for non-loopback hosts; the
 loopback check parses the URL properly so `localhost.attacker.example`
 does not count as local.
 
