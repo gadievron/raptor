@@ -86,9 +86,9 @@ def test_only_the_report_of_the_completed_phase_is_named(tmp_path):
     assert report(tmp_path, _COUNTS, None) is None
 
 
-@pytest.mark.parametrize("analysed", [0, 1])
-def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
-    """Through the real main(), with imported findings and a stand-in for the models."""
+def _whole_run(tmp_path, monkeypatch, capsys, analysed, *options):
+    """(closing list, report, output folder) of the real main(), with imported
+    findings and a stand-in for the models."""
     module = _import_agentic()
     target, out = tmp_path / "target", tmp_path / "run"
     (target / ".git").mkdir(parents=True)
@@ -115,17 +115,52 @@ def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
         "results": [row],
         "orchestration": {"mode": "external_llm", "analysis_model": "stand-in",
                           "findings_analysed": analysed, "findings_failed": 1 - analysed}})
-    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
     monkeypatch.setattr("core.run.output._resolve_active_project", lambda: None)
     monkeypatch.setattr(module, "run_command_streaming", agent)
     monkeypatch.setattr(sys, "argv", ["raptor_agentic.py", "--repo", str(target), "--out", str(out),
-                                      "--sarif", str(sarif), "--no-joern-scan"])
+                                      "--sarif", str(sarif), *options])
     module.main()
-
     closing = capsys.readouterr().out.split("RAPTOR has autonomously:")[1].split("Review the")[0]
+    return closing, json.loads((out / "raptor_agentic_report.json").read_text()), out
+
+
+@pytest.mark.parametrize("analysed", [0, 1])
+def test_closing_list_of_a_whole_run(tmp_path, monkeypatch, capsys, analysed):
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None)
+    closing, report, _ = _whole_run(tmp_path, monkeypatch, capsys, analysed, "--no-joern-scan")
     assert ("\u2713 Analysed vulnerabilities" in closing) == bool(analysed), closing
     assert ("finding via stand-in" in closing) == bool(analysed), closing
     assert "findings via" not in closing
-    report = json.loads((out / "raptor_agentic_report.json").read_text())
     assert (report["tools_used"]["sca"], report["phases"]["sca"]["completed"],
             report["outputs"]["sca_report"]) == (False, False, None)
+
+
+@pytest.mark.parametrize("deep", [False, True], ids=["default agent", "deep phase"])
+def test_closing_list_names_the_sca_and_joern_phases(tmp_path, monkeypatch, capsys, deep):
+    from core.orchestration import joern_scan
+
+    counts = {**_COUNTS, "deps_analysed": 7}
+    agent = tmp_path / "agent.py"
+    agent.write_text("")
+    monkeypatch.setattr("packages.sca.agent._find_sca_agent", lambda: None if deep else agent)
+    monkeypatch.setattr("packages.sca.agent.run_sca_subprocess",
+                        lambda *_args, **_options: (0, json.dumps(counts), ""))
+
+    def run_sca(*, output_dir, **_options):
+        (output_dir / "report.md").write_text("deep")
+        return SimpleNamespace(**counts, llm_reviews_run=0, triage_run=False,
+                               findings_path=output_dir / "findings.json")
+
+    monkeypatch.setattr("packages.sca.pipeline.run_sca", run_sca)
+    monkeypatch.setattr(joern_scan, "joern_scan_decision",
+                        lambda **_: joern_scan.JoernScanDecision(run=True, reason="test"))
+    monkeypatch.setattr(joern_scan, "run_joern_scan_phase", lambda *_args, **_options: (
+        joern_scan.JoernScanOutcome(degraded=True, errors=["no start"])))
+    closing, report, out = _whole_run(
+        tmp_path, monkeypatch, capsys, 1, *(["--sca"] if deep else []))
+
+    assert "\u2713 Analysed 7 dependencies (SCA)" in closing
+    assert "\u26a0 Joern scan incomplete" in closing
+    assert report["tools_used"]["sca"] is True
+    assert (report["phases"]["sca"]["enabled"], report["phases"]["sca"]["completed"]) == (True, True)
+    assert report["outputs"]["sca_report"] == str(out / ("sca_deep" if deep else "sca") / "report.md")
