@@ -249,3 +249,34 @@ def test_same_row_horizontal_layout_keeps_original_api_positive(tmp_path, header
     assert found["Target"][0].test_function == "TestTarget"
     assert "TestTarget" not in found
 
+
+@pytest.mark.parametrize("unit", ["/* ", '\\" ', "\\' "])
+def test_unterminated_token_ends_the_lexical_scan(monkeypatch, unit):
+    """The scan-restart census pins ``_GO_DISCOVERY_TOKEN`` for this reason.
+
+    A failed ``/*`` or quote alternative has read up to the rest of the text,
+    and the pattern then accepts the opener as a one-character token. Going on
+    would repeat that read at every later opener, so the first one must end
+    the scan whatever number of openers follows.
+    """
+    pattern = discovery._GO_DISCOVERY_TOKEN
+    consumed = []
+
+    class Counting:
+        @staticmethod
+        def finditer(source):
+            for match in pattern.finditer(source):
+                consumed.append(match.group())
+                yield match
+
+    monkeypatch.setattr(discovery, "_GO_DISCOVERY_TOKEN", Counting)
+    opener = unit.strip().lstrip("\\")
+    counts = []
+    for repeats in (10, 1000):
+        consumed.clear()
+        # The first opener is bare; escaped quotes after it cannot close it.
+        source = "package sample " + opener + " " + unit * repeats
+        assert discovery._go_discovery_view(source) is None
+        assert consumed[-1] == opener[0]
+        counts.append(len(consumed))
+    assert counts == [3, 3]

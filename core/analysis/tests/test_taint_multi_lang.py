@@ -1015,3 +1015,31 @@ class TestPhpBodyBounds:
         summaries = extract_summaries_for_file(content, "x.php")
         rules = summaries["handler"].taint_rules
         assert any(r.sink_call == "system" for r in rules)
+
+
+class TestGoFormalSearchBound:
+    """``_go_formal_occurs`` repeats one linear search on the text before
+    every occurrence of the parameter, so its cost is quadratic in the
+    argument. The 400-character argument class of the sink scan is what
+    bounds it, and is part of the reason for its scan-restart pin."""
+
+    def test_argument_text_never_exceeds_the_sink_bound(self):
+        from core.analysis.taint_multi_lang import (
+            _GO_SINKS,
+            _find_flows_to_sinks,
+            _go_formal_occurs,
+        )
+        lengths = []
+
+        def record(param, arg):
+            lengths.append(len(arg))
+            return _go_formal_occurs(param, arg)
+
+        for repeats in (100, 101, 1000):
+            body = "exec.Command(" + "x.p " * repeats + ")"
+            # Selector members are not the formal: every occurrence is tried.
+            assert _find_flows_to_sinks(
+                ["p"], body, _GO_SINKS, _param_occurs=record,
+            ) == []
+        # Exactly 400 characters are admitted (then stripped), more are not.
+        assert lengths == [399]
