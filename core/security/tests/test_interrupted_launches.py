@@ -2,7 +2,7 @@
 
 It must not leave the launch lock held, a finished launch recorded as live, or
 a claim that everything is known to have ended. Each case runs in a fresh
-interpreter.
+interpreter. The last cases pin steps of the same bookkeeping without one.
 """
 
 import textwrap
@@ -197,3 +197,77 @@ def test_no_interrupt_point_leaves_anything_behind(tmp_path, config, work):
     '''.replace("WORK", work), tmp_path, config)
     faults, number = seen
     assert not faults and number > 3, seen
+
+
+def test_a_fork_that_cannot_wait_for_the_lock_ends_its_child(tmp_path, config):
+    # Beside a launch that keeps the lock for its child's whole life.
+    seen = _run('''
+        assert attempt("/bin/true") == 0
+        descriptors._FORK_TURN_LIMIT_S = 1.0
+        held, done = threading.Event(), threading.Event()
+        def exclusive():
+            with mac.normal_key_launch_epoch():
+                held.set()
+                done.wait(60)
+        started = in_thread(exclusive)
+        assert held.wait(30)
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        beside = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        done.set()
+        started[0].join(60)
+        print(json.dumps([beside, left_behind()]))
+    ''', tmp_path, config)
+    assert seen == [126, {}], seen
+
+
+def test_fork_hook_is_there_before_the_first_launch_is_live(tmp_path, config):
+    seen = _run('''
+        real, ready = mac._normal_register_models_configuration, []
+        def register(**options):
+            ready.append([len(mac._NORMAL_LIVE_LAUNCHES), descriptors._HOOK_READY])
+            return real(**options)
+        mac._normal_register_models_configuration = register
+        before = descriptors._HOOK_READY
+        print(json.dumps([before, attempt("/bin/true"), ready]))
+    ''', tmp_path, config)
+    assert seen == [False, 0, [[0, True]]], seen
+
+
+def test_a_launch_does_not_overtake_work_waiting_to_run_alone(tmp_path, config):
+    seen = _run('''
+        order = []
+        with beside():
+            def exclusive():
+                with mac.normal_key_launch_epoch():
+                    order.append("alone")
+            first = in_thread(exclusive)
+            deadline = time.monotonic() + 30
+            while not turns._ALONE_WAITING:
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            second = in_thread(lambda: (attempt("/bin/true"), order.append("launch"))[0])
+        finish([first, second])
+        print(json.dumps(order))
+    ''', tmp_path, config)
+    assert seen == ["alone", "launch"], seen
+
+
+def test_the_live_mark_passes_to_the_launch_that_remains(tmp_path, config):
+    seen = _run('''
+        def newer():
+            with beside("6"):
+                pass
+        first = in_thread(lambda: attempt("/bin/sleep", "4"))
+        wait_live(1)
+        second = in_thread(newer)
+        wait_live(2)
+        older = mac._NORMAL_DENIAL_ACTIVE
+        first[0].join(60)
+        live = list(mac._NORMAL_LIVE_LAUNCHES.values())
+        same = len(live) == 1 and mac._NORMAL_DENIAL_ACTIVE is live[0] and live[0] is not older
+        second[0].join(60)
+        print(json.dumps([same, left_behind()]))
+    ''', tmp_path, config)
+    assert seen == [True, {}], seen
