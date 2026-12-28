@@ -392,6 +392,7 @@ def test_children_cannot_signal_each_other_or_share_abstract_sockets(tmp_path, c
     assert reached == [0, "no-socket", *["unreachable"] * neighbours], seen
 
 
+@pytest.mark.wall_budget(60)  # Fifteen seconds of real, overlapping launches.
 def test_a_child_swapping_a_shared_folder_gains_nothing(tmp_path, present_config):
     # One child keeps exchanging a folder with a link to the config folder
     # while other launches use that folder in every role.
