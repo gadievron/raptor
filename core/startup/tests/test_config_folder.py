@@ -346,7 +346,7 @@ echo "$empty"
     home.env["PATH"] = f"{folder}:{home.env['PATH']}"
 
 
-def _real_run(home, command, *, session=False):
+def _real_run(home, command, *, session=False, scan_flags=("--sequential",)):
     """The real command on a small target; its model refuses connections.
 
     ``session`` puts it below a process named claude, as in Claude Code. A run
@@ -357,9 +357,8 @@ def _real_run(home, command, *, session=False):
     target.mkdir()
     (target / "a.py").write_text("import os\ndef f(x):\n    os.system(x)\n")
     if command == "scan":
-        # Packs scanned side by side can refuse each other beside any key.
         words = ["raptor.py", "scan", "--repo", str(target), "--policy-groups", "secrets",
-                 "--sequential"]
+                 *scan_flags]
     elif command == "codeql":
         words = ["raptor.py", "codeql", "--repo", str(target), "--languages", "python"]
     else:
@@ -402,6 +401,15 @@ def test_a_real_run_names_an_open_config_file(home, command, mode):
     assert done.returncode != 0
     assert f"open to other users (mode {mode:04o}). Run: chmod 600 {config}" in done.stderr
     assert config.stat().st_mode & 0o777 == mode
+
+
+@pytest.mark.parametrize("attempt", range(3))
+def test_a_default_scan_runs_its_packs_side_by_side(home, attempt):
+    """No --sequential: launches overlap beside the config and the signing keys."""
+    home.make(0o755)
+    done = _real_run(home, "scan", scan_flags=())
+    home.assert_fixed(done)
+    assert "launch protection" not in done.stdout + done.stderr
 
 
 def test_children_use_the_stand_in_account(home):
