@@ -1,10 +1,12 @@
 """Protected shared-network mount plans expose no host sysfs."""
 
 import errno
+import os
 
 import pytest
 
 from core.sandbox import mount_ns
+from core.testing.module_bindings import patch_module_attribute
 from core.testing.module_views import module_function_view
 
 
@@ -12,7 +14,7 @@ class _ReachedProc(Exception):
     """Stop the mechanical view before any later mount/setup component."""
 
 
-def _view(tmp_path, *, fresh, protected, error=None):
+def _view(tmp_path, *, fresh, protected, error=None, flags=0):
     root = tmp_path / 'owned-root'
     calls = []
     warnings = []
@@ -27,6 +29,7 @@ def _view(tmp_path, *, fresh, protected, error=None):
     view = module_function_view(mount_ns, bindings={
         '_mount': mount,
         '_mount_minimal_dev': lambda root: None,
+        '_fresh_sysfs_flags': lambda: flags,
         '_SYSTEM_RO_DIRS': (),
         'warn_post_fork': warnings.append,
     })
@@ -64,13 +67,30 @@ def test_private_sys_mount_failure_never_falls_back_to_host(tmp_path, error_type
     assert not any(call[0] in ('/sys', '/proc') for call in calls)
 
 
+@pytest.mark.parametrize('flags', [0, mount_ns.MS_RDONLY | mount_ns.MS_NOSUID])
 @pytest.mark.parametrize('protected', [False, True])
-def test_fresh_network_keeps_genuine_sysfs_plan(tmp_path, protected):
-    root, calls, _, invoke = _view(tmp_path, fresh=True, protected=protected)
+def test_fresh_network_keeps_genuine_sysfs_plan(tmp_path, protected, flags):
+    root, calls, _, invoke = _view(tmp_path, fresh=True, protected=protected, flags=flags)
     with pytest.raises(_ReachedProc):
         invoke()
     assert [call for call in calls if call[1] == str(root / 'sys')] == [
-        ('sysfs', str(root / 'sys'), 'sysfs', 0, None)]
+        ('sysfs', str(root / 'sys'), 'sysfs', flags, None)]
+
+
+@pytest.mark.parametrize('host, expected', [
+    pytest.param(0, 0, id='host-writable'),
+    pytest.param(os.ST_RDONLY | os.ST_NOSUID,
+                 mount_ns.MS_RDONLY | mount_ns.MS_NOSUID
+                 | mount_ns.MS_NODEV | mount_ns.MS_NOEXEC, id='container-read-only'),
+])
+def test_fresh_sysfs_is_read_only_where_the_visible_one_is(monkeypatch, host, expected):
+    """An unprivileged container shows /sys read-only; the kernel then refuses
+    a writable new one, and every launch beside a config with it."""
+    from types import SimpleNamespace
+
+    patch_module_attribute(monkeypatch, mount_ns, 'os', 'statvfs',
+                           lambda path: SimpleNamespace(f_flag=host))
+    assert mount_ns._fresh_sysfs_flags() == expected
 
 
 def test_fresh_network_protected_mount_failure_still_refuses(tmp_path):

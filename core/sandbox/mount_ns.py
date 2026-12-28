@@ -1072,6 +1072,19 @@ def _ro_remount_flags(path: str) -> int:
 _MINIMAL_DEV_NODES = ("null", "zero", "full", "random", "urandom", "tty")
 
 
+def _fresh_sysfs_flags() -> int:
+    """Mount flags the kernel accepts for a new sysfs in this namespace.
+
+    Where the visible /sys is read-only, as in an unprivileged container, a
+    user namespace may mount a new one only read-only too.
+    """
+    try:
+        read_only = os.statvfs("/sys").f_flag & os.ST_RDONLY
+    except OSError:
+        return 0
+    return MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC if read_only else 0
+
+
 def _mount_minimal_dev(root: str) -> None:
     """Build a minimal per-sandbox /dev instead of recursively binding
     the host's.
@@ -1536,7 +1549,7 @@ def setup_mount_ns(target: str | None, output: str | None,
     _fresh_sys = False
     if fresh_netns:
         try:
-            _mount("sysfs", f"{root}/sys", "sysfs")
+            _mount("sysfs", f"{root}/sys", "sysfs", _fresh_sysfs_flags())
             _fresh_sys = True
         except OSError:
             warn_post_fork(
