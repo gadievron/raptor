@@ -772,6 +772,33 @@ def _scope_requires_g(outcome):
         return scope is not None and _REQUIRED_SCOPES.get(id(scope), lambda: None)() is scope
 
 
+# Outcomes the pipeline itself records without opening a review in this run.
+# Model claims cannot spell these: they are namespaced under "llm-claimed:".
+_WITHOUT_REVIEW_PRODUCERS = ("triage:classifier","prefilter:skip","mechanical:guard_sufficiency",
+    "sage:recall","journal:recall")
+
+
+def recorded_without_review(outcome, runtime):
+    """Whether *outcome* never had a review in this run, so no record is owed.
+
+    A record that is merely missing does not qualify. The run's own registry
+    notes each review when it starts, so the outcome's word is not enough:
+    any trace of a review keeps the publication check mandatory.
+    """
+    if type(outcome) is not _OUTCOME_TYPE or _ticket(outcome) is not None:
+        return False
+    evidence = _g_read(outcome, "evidence_tool")
+    if (_g_read(outcome, "review_input_scope") is not None or type(evidence) is not str
+            or not any(evidence == name or evidence.startswith(name + ":")
+                       for name in _WITHOUT_REVIEW_PRODUCERS)):
+        return False
+    key = _g_read(outcome, "file"),_g_read(outcome, "function"),_g_read(outcome, "line")
+    owners = runtime._assessment_owners
+    with owners.lock:
+        return not any(key in records for records in (owners.current, owners.primary_completions,
+            owners.primary_processing, owners.primary_publications, owners.published, owners.applied))
+
+
 def _ticket(outcome):
     with _LOCK:
         returned = _DERIVED.get(id(outcome))

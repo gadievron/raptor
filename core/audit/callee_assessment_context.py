@@ -110,13 +110,16 @@ def index_callee_outcomes(outcomes: tuple[Any, ...]) -> CalleeOutcomeIndex:
 def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_map=None,
                                    include_graph=True, target_root=None,
                                    original_declarations: CalleeDeclarationIndex | None = None,
-                                   outcome_index: CalleeOutcomeIndex | None = None):
+                                   outcome_index: CalleeOutcomeIndex | None = None,
+                                   without_review=None):
     """Build the same currently-ready union regardless of the triggering stage.
 
     Namespace ambiguity is resolved against all canonical outcomes before
     freshness or readiness filtering. Pipeline callers also supply original
     declarations, including never-reviewed sites. Neither a stale nor an
     unreviewed declaration can make another same-name site appear unique.
+    ``without_review`` names outcomes that no review of this run produced; they
+    are reported as a limitation and never presented as an assessment.
     """
     if outcome_index is None:
         outcome_index = index_callee_outcomes(tuple(outcomes))
@@ -251,6 +254,9 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
             continue
         if key[2] <= 0 or getattr(outcome, "status", None) not in _READY_STATUSES:
             limits["assessment_unavailable"] += 1
+            continue
+        if without_review is not None and without_review(outcome):
+            limits["callee_not_reviewed_in_this_run"] += 1
             continue
         scope = getattr(outcome, "review_input_scope", None)
         if scope is not None:

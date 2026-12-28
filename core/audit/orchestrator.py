@@ -37756,6 +37756,13 @@ def _requeue_ready_callee_assessments(
     from collections import Counter
     from .callee_assessment_context import build_callee_assessment_bundle, snapshot_callee_declarations
 
+    from .knowledge_resume_normal import original_normal_runtime
+    from .ordinary_primary_publication import recorded_without_review
+
+    # Only this runtime demands a publication record from every participant.
+    without_review = ((lambda outcome: recorded_without_review(outcome, runtime))
+                      if original_normal_runtime(config) is runtime else None)
+    never_reviewed = []
     original_declarations = snapshot_callee_declarations(checklist)
     outcomes = tuple(result.outcomes)
     occurrences = Counter((item.file, item.function, item.line) for item in outcomes)
@@ -37790,8 +37797,12 @@ def _requeue_ready_callee_assessments(
         bundle = build_callee_assessment_bundle(
             caller, outcomes, inventory=config.inventory, context_map=context_map,
             include_graph=config.propagate_constraints, target_root=config.target_path,
-            original_declarations=original_declarations)
+            original_declarations=original_declarations, without_review=without_review)
         if bundle is None:
+            continue
+        if without_review is not None and without_review(caller):
+            # Nothing to re-review: a skipped or imported caller has no prior here.
+            never_reviewed.append(caller)
             continue
         from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
             _original_scalar_function_binding_current)
@@ -37839,6 +37850,13 @@ def _requeue_ready_callee_assessments(
             ctx["disagreement_override"] = disagreement
         ctx["callee_contract_violation"] = bundle.payload
         prepared.append((len(prepared), gap, caller, ctx, bundle.contributors,binding))
+    if never_reviewed:
+        from core.security.log_sanitisation import sanitise_for_terminal
+        logger.info(
+            "callee re-review: %d caller(s) of a suspicious function had no model review in this "
+            "run and keep their status: %s", len(never_reviewed), ", ".join(
+                sanitise_for_terminal(f"{item.file}:{item.function} ({item.evidence_tool})", max_len=200)
+                for item in never_reviewed[:10]))
     return _run_callee_continuations(
         result, config, review_fn, prepared, runtime,
         env_gate=_make_dispatch_gate(config), start_time=start_time,
