@@ -59,7 +59,7 @@ def test_final_cleanup_retires_evidence(tmp_path, monkeypatch, fault_site, failu
             caught = result = None
             try:
                 result = spawn.run_sandboxed(
-                    ['/bin/true'], target=None, output=None, block_network=False,
+                    ['/bin/true'], target=str(run), output=str(run), block_network=False,
                     nproc_limit=0, limits={}, writable_paths=[str(run)],
                     readable_paths=['/usr','/lib','/lib64','/bin','/sbin','/etc'],
                     restrict_reads=True, allowed_tcp_ports=None, seccomp_profile='full',
@@ -118,7 +118,7 @@ def test_startup_target_cleanup_preserves_error_and_evidence(tmp_path, monkeypat
             caught = None
             try:
                 spawn.run_sandboxed(
-                    ['/bin/true'], target=None, output=None, block_network=False,
+                    ['/bin/true'], target=str(run), output=str(run), block_network=False,
                     nproc_limit=0, limits={}, writable_paths=[str(run)],
                     readable_paths=['/usr','/lib','/lib64','/bin','/sbin','/etc'],
                     restrict_reads=True, allowed_tcp_ports=None, seccomp_profile='full',
@@ -298,12 +298,12 @@ def test_config_handoff_failure_retires_descriptor_evidence_and_root(
         monkeypatch.setattr(evidence, 'anonymous_fd', config_fd)
         monkeypatch.setattr(evidence, 'fd_path', fail_path)
         with scoped_function_imports(
-            spawn, ['run_sandboxed'], {'tempfile': tempfile},
+            spawn, ['_allocate_sandbox_root'], {'tempfile': tempfile},
         ) as imports:
             monkeypatch.setattr(imports.tempfile, 'mkdtemp', owned_root)
             with pytest.raises(KeyboardInterrupt) as caught:
                 spawn.run_sandboxed(
-                    ['/bin/true'], target=None, output=None, block_network=False,
+                    ['/bin/true'], target=str(run), output=str(run), block_network=False,
                     nproc_limit=0, limits={}, writable_paths=[str(tmp_path)],
                     readable_paths=['/usr', '/lib', '/lib64', '/bin', '/sbin', '/etc'],
                     restrict_reads=True, allowed_tcp_ports=None, seccomp_profile='full',

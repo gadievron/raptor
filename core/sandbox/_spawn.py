@@ -2819,6 +2819,11 @@ def _collect_parent_result(
     return cp
 
 
+def _allocate_sandbox_root() -> str:
+    import tempfile as _tempfile
+    return _tempfile.mkdtemp(prefix=".raptor-sbx-")
+
+
 @_guard_original_key_launch
 def run_sandboxed(
     cmd: Sequence[str],
@@ -3216,8 +3221,7 @@ def run_sandboxed(
     # sensitive location. The child mounts tmpfs on this path; parent
     # rmdir's it after waitpid. We lstat-check before cleanup to defeat
     # TOCTOU substitution.
-    import tempfile as _tempfile
-    _root_dir = _tempfile.mkdtemp(prefix=".raptor-sbx-")
+    _root_dir = _allocate_sandbox_root()
 
     # Audit-mode pre-flight: probe ptrace availability. If unavailable
     # (Yama scope 3, container cap-drop, etc.), degrade to non-audit:
