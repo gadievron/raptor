@@ -5,6 +5,11 @@ right after it. The key may load there only when the existing retirement
 check accepts the whole launch history. A launch seals its process, so every
 case runs in a fresh interpreter with real sandboxed children, and nothing
 here resets or bypasses that state.
+
+Cases marked ``requires_mount`` need a launch that succeeds beside a config, or
+one whose end its PID namespace proves. A host without namespaces refuses the
+launch or the key: core/sandbox/tests/test_key_refusal_without_mount_namespace.py
+checks the first, test_uncertain_history_still_refuses here the second.
 """
 
 import json
@@ -15,6 +20,8 @@ import sys
 import textwrap
 
 import pytest
+
+from core.sandbox.tests.capability import requires_mount
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux launch protection")
 
@@ -73,6 +80,7 @@ def _fresh(body, tmp_path, *, config=True, key=None):
     return json.loads(done.stdout.splitlines()[-1])
 
 
+@requires_mount
 @pytest.mark.parametrize("config", [True, False], ids=["config", "no-config"])
 @pytest.mark.parametrize("key", [None, b"K" * 32], ids=["new-key", "existing-key"])
 def test_key_loads_after_a_finished_launch(tmp_path, config, key):
@@ -89,6 +97,7 @@ def test_key_loads_after_a_finished_launch(tmp_path, config, key):
                     "key_files": {"codeql-cache-mac.key": 32}}
 
 
+@requires_mount
 def test_failed_child_does_not_block_the_key(tmp_path):
     seen = _fresh('''
         assert launch("/bin/false").returncode == 1
@@ -97,6 +106,7 @@ def test_failed_child_does_not_block_the_key(tmp_path):
     assert seen["token"] == 64
 
 
+@requires_mount
 def test_later_child_cannot_read_the_new_key(tmp_path):
     seen = _fresh('''
         assert launch("/bin/true").returncode == 0
@@ -113,6 +123,7 @@ def test_later_child_cannot_read_the_new_key(tmp_path):
     assert (seen["plain_ran"], seen["plain"], seen["granted"]) == (True, False, False)
 
 
+@requires_mount
 def test_detached_descendant_is_dead_before_the_key_loads(tmp_path):
     # The kernel kills the whole PID namespace before its first process is
     # reported finished; the check waits for that report, not for the child.
@@ -225,6 +236,7 @@ WHILE_LIVE = '''
 '''
 
 
+@requires_mount
 @pytest.mark.parametrize("key", [None, b"K" * 32], ids=["new-key", "existing-key"])
 def test_unregistered_key_refuses_beside_a_live_child(tmp_path, key):
     # The refusal must not stop later launches, or one language of a scan
@@ -242,6 +254,7 @@ def test_unregistered_key_refuses_beside_a_live_child(tmp_path, key):
     assert (seen["later"], seen["after"]) == (0, 64)
 
 
+@requires_mount
 def test_unregistered_key_refuses_while_the_first_launch_prepares(tmp_path):
     # Nothing is sealed or live yet, but the plain loader would still change
     # the registry under the launch that is taking its exclusions.
@@ -266,6 +279,7 @@ def test_unregistered_key_refuses_while_the_first_launch_prepares(tmp_path):
     assert seen["key_files"] == {}
 
 
+@requires_mount
 @pytest.mark.parametrize("work", ["verify", "stamp"])
 def test_registered_key_stays_usable_beside_a_live_child(tmp_path, work):
     seen = _fresh(textwrap.dedent(WHILE_LIVE) + textwrap.dedent(f'''
@@ -338,6 +352,7 @@ def test_run_outside_the_namespace_after_a_clean_launch_refuses(tmp_path):
     assert seen["key_files"] == {}
 
 
+@requires_mount
 def test_unguarded_run_recorded_after_a_clean_launch_refuses(tmp_path):
     # Recorded outside any guarded launch, so the earlier proof still exists.
     seen = _fresh('''
@@ -351,6 +366,7 @@ def test_unguarded_run_recorded_after_a_clean_launch_refuses(tmp_path):
     assert seen["key_files"] == {}
 
 
+@requires_mount
 def test_process_forked_during_the_load_refuses(tmp_path):
     # The fork copies the held lock and custody; the child must not use them.
     seen = _fresh('''
@@ -372,6 +388,7 @@ def test_process_forked_during_the_load_refuses(tmp_path):
     assert (seen["token"], seen["child"]) == (64, [7])
 
 
+@requires_mount
 def test_interrupted_load_releases_the_custody(tmp_path):
     seen = _fresh('''
         import signal
@@ -414,6 +431,7 @@ def test_two_processes_creating_the_key_agree(tmp_path):
     assert seen["tokens"] == [seen["mine"]] * 2 and len(seen["mine"]) == 64
 
 
+@requires_mount
 def test_launch_waits_until_the_key_is_registered(tmp_path):
     # The launch starts while the loader is between its check and the key
     # file. It may begin only once the key is registered and excluded.

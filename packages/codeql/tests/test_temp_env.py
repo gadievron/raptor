@@ -134,7 +134,9 @@ def test_child_without_tmpdir_uses_private_tmp_when_host_directory_is_unusable(m
         assert done.returncode == 0, done.stderr
         return dict(line.split('=', 1) for line in done.stdout.splitlines())['TMPDIR']
     assert child_tmpdir() == str(host)
-    host.chmod(0o500)  # present but not writable
-    assert child_tmpdir() == '/tmp'
+    host.chmod(0o500)  # present but not writable, except for root
+    assert child_tmpdir() == (str(host) if os.access(host, os.W_OK) else '/tmp')
     host.rmdir()
+    assert child_tmpdir() == '/tmp'
+    host.write_text('')  # present but not a directory, for every user
     assert child_tmpdir() == '/tmp'
