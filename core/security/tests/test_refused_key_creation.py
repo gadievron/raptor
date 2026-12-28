@@ -40,6 +40,9 @@ def test_refused_creation_leaves_no_file(load):
         load()
     assert os.listdir(load.path.parent) == []
     assert mac_key._NORMAL_DENIAL_FAILURE is True
+    remedy = mac_key.launch_refusal_remedy()
+    assert str(load.path) in remedy and "time limit" in remedy and "Start RAPTOR again" in remedy
+    assert remedy in str(mac_key._live_launch_refusal())
 
 
 def test_accepted_creation_is_kept(load):

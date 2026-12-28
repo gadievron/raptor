@@ -1621,7 +1621,7 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
     Protected terminals still propagate after all provisional retirement.
     """
     global _NORMAL_DENIAL_FAILURE, _NORMAL_DENIAL_GENERATION
-    global _NORMAL_DENIAL_IMPORT_PENDING
+    global _NORMAL_DENIAL_IMPORT_PENDING, _NORMAL_DENIAL_REMEDY
 
     if sys.platform != "linux":
         return  # No process-lifetime denial FDs in ordinary unowned mode.
@@ -1678,6 +1678,12 @@ def _normal_register_consumed_key(path, source_fd, *, selected_key=True):
             retired_publication = False
             if _NORMAL_DENIAL_SEALED:
                 if not _normal_key_publication_available():
+                    if selected_key:  # The models config names its own remedy.
+                        _NORMAL_DENIAL_REMEDY = _NORMAL_DENIAL_REMEDY or (
+                            f"RAPTOR first needed the key {path} after a sandboxed tool whose end it "
+                            "could not confirm, usually because the tool reached its time limit. No "
+                            "further sandboxed tool can start in this process. Start RAPTOR again "
+                            "while the machine is less busy, or with fewer workers")
                     raise ExistingKeyRefused("new key identity requires verified child retirement")
                 retired_publication = True
             if len(_NORMAL_DENIAL_RECORDS) >= _NORMAL_DENIAL_CAP:
