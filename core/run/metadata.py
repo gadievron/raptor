@@ -333,7 +333,8 @@ def _session_stamp(pid: int) -> dict[str, str]:
     return stamp
 
 
-def _worker_stamp(session_bound: bool, out_dir: Path) -> dict[str, Any]:
+def _worker_stamp(
+        session_bound: bool, out_dir: Path, *, resuming: bool = False) -> dict[str, Any]:
     """Identity of the worker process recorded as ``tool_pid`` —
     ``{}`` when nothing with a run-tracking lifetime is recordable.
     *out_dir* is the run dir the stamp will be persisted under; the
@@ -346,6 +347,10 @@ def _worker_stamp(session_bound: bool, out_dir: Path) -> dict[str, Any]:
       transient tool shell — dead seconds later, the safe direction:
       the session identity carries ownership and the worker's death
       never blocks anything).
+      A resume is different: it runs inside the orchestrator itself, not in
+      a lifecycle helper that the orchestrator started. There the parent is
+      whatever called the resume, and a caller that outlives an interrupted
+      segment would block the next resume. So the calling process is recorded.
     * Sessionless runs record a worker ONLY when detached (parent is
       init): the calling process itself is then the long-lived
       orchestrator, and its lifetime IS the run's. A sessionless run
@@ -371,7 +376,7 @@ def _worker_stamp(session_bound: bool, out_dir: Path) -> dict[str, Any]:
     legacy bare-pid semantics (see :func:`_tool_pid_alive`).
     """
     pid: int | None = os.getppid()
-    if pid is not None and pid <= 1:
+    if pid is not None and (pid <= 1 or (resuming and session_bound)):
         pid = os.getpid()
         if pid <= 1:
             pid = None  # container-init orchestrator: nothing recordable
@@ -2950,7 +2955,7 @@ def resume_run(output_dir: Path, note: str | None = None) -> int:
         metadata.pop("tool_pid_start", None)
         metadata.pop("tool_pid_provenance", None)
         metadata.update(_worker_stamp(
-            session_bound=session_pid is not None, out_dir=output_dir))
+            session_bound=session_pid is not None, out_dir=output_dir, resuming=True))
         if session_pid is not None:
             metadata["session_pid"] = session_pid
             # Refresh the FULL identity stamp with the pid — a resumed
