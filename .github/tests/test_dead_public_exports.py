@@ -575,6 +575,78 @@ class TestDocumentedPublicApiEvidenceForms:
             "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
         }
 
+    @pytest.mark.parametrize("heading", [
+        None, "# Private API", "# Internal helpers",
+        pytest.param("# Internal helpers: shared state", id="description"),
+        pytest.param('# Private API\n__all__ = ["other_function"]', id="before-exports"),
+    ])
+    def test_public_section_cannot_cover_a_different_section(self, tmp_path, heading):
+        target = "def dead_public_function_name():\n    pass\n"
+        public = "# Public API\ndef other_function():\n    pass\n"
+        source = target + public if heading is None else public + heading + "\n" + target
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        with pytest.raises(ValueError, match="public API declaration is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("before", [False, True])
+    @pytest.mark.parametrize("included", [False, True])
+    def test_labeled_export_table_applies_only_to_named_members(self, tmp_path, before, included):
+        target = "def dead_public_function_name():\n    pass\n"
+        member = "dead_public_function_name" if included else "dead_public_function_name_extra"
+        table = f'# Public API\n# ----------\n\n__all__ = ["{member}"]\n'
+        source = table + target if before else target + table
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        if included:
+            assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
+    @pytest.mark.parametrize("table,expected", [
+        ('__all__ = [\n    "other",  # Public API\n    "dead_public_function_name",\n]', False),
+        ('__all__ = [\n    "dead_public_function_name",  # Public API\n    "other",\n]', True),
+        ('__all__ = [\n    "dead_public_function_name",\n    # Public API\n    "other",\n]', False),
+        ('__all__ = [\n    # Public API\n    "other",\n    "dead_public_function_name",\n]', True),
+        ('__all__ = [\n    # Public API\n    "other",\n    # Private API\n'
+         '    "dead_public_function_name",\n]', False),
+        ('__all__ = [\n    "dead_public_function_name",\n    "other",\n]  # Public API', True),
+    ])
+    def test_export_table_label_scope(self, tmp_path, table, expected):
+        source = "def dead_public_function_name():\n    pass\n" + table + "\n"
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        validate = TestDocumentedPublicApiExceptions()._helper
+        if expected:
+            assert validate(root, manifest) == {
+                "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+            }
+        else:
+            with pytest.raises(ValueError, match="public API declaration is absent"):
+                validate(root, manifest)
+
+    def test_public_section_can_reopen_after_internal_helpers(self, tmp_path):
+        source = (
+            "# Public API\ndef first_public():\n    pass\n"
+            "# Internal helpers\ndef helper():\n    pass\n"
+            "# Public API\nasync def dead_public_function_name():\n    pass\n"
+        )
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
+    @pytest.mark.parametrize("documentation", [
+        '# Public API\n__all__: tuple[str, ...] = ("dead_public_function_name",)\n',
+        "# Public API: dead_public_function_name\n",
+    ])
+    def test_explicit_member_can_be_documented_after_definition(self, tmp_path, documentation):
+        source = "def dead_public_function_name():\n    pass\n" + documentation
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
+            "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
+        }
+
 
     @pytest.mark.parametrize("usage", [
         "dead_public_function_name(never_documented=True)",

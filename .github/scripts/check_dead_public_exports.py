@@ -951,6 +951,45 @@ def _read_exception_evidence(path: Path) -> bytes:
         raise ValueError(f"cannot read public API evidence: {path}: {err}") from err
 
 
+def _export_table_membership(
+    tree: ast.Module, name: str, private_headings: set[int],
+) -> dict[int, bool]:
+    """Map table comment lines to whether they can document this member."""
+    membership: dict[int, bool] = {}
+    previous_end = 0
+    for node in tree.body:
+        start = previous_end + 1
+        previous_end = node.end_lineno or node.lineno
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+            continue
+        # A table can qualify a public label, but never supplies one by itself.
+        value = node.value
+        items = value.elts if isinstance(value, (ast.List, ast.Tuple)) else []
+        item_lines = {item.end_lineno or item.lineno for item in items}
+        named_lines = {
+            item.end_lineno or item.lineno for item in items
+            if isinstance(item, ast.Constant) and item.value == name
+        }
+        # Walk back from the member to the headings that introduce it.
+        # Inline labels on sibling rows belong to those rows alone.
+        member_follows = False
+        for line in range(previous_end, start - 1, -1):
+            if line in private_headings:
+                member_follows = False
+            if line in item_lines:
+                membership[line] = line in named_lines
+                member_follows = member_follows or membership[line]
+            else:
+                membership[line] = member_follows or (line == previous_end and bool(named_lines))
+    return membership
+
+
 def _python_public_api_declaration_text(
     tree: ast.Module, text: str, name: str,
 ) -> str:
@@ -961,6 +1000,7 @@ def _python_public_api_declaration_text(
     declarations = [ast.get_docstring(tree, clean=False) or ""]
     if target is not None:
         declarations.append(ast.get_docstring(target, clean=False) or "")
+    module_comments: dict[int, str] = {}
     ranges: list[tuple[int, int, ast.AST]] = []
     starts: dict[int, ast.AST] = {}
     for node in ast.walk(tree):
@@ -991,9 +1031,34 @@ def _python_public_api_declaration_text(
                 indent = len(token.line[:token.start[1]].expandtabs(8))
                 enclosing = next((frame for depth, frame in reversed(frames)
                                   if depth <= indent and frame is not None), None)
-            if enclosing is None or enclosing is target:
-                declarations.append(token.string)
-    return "\n".join(declarations)
+            if enclosing is not None:
+                if enclosing is target:
+                    declarations.append(token.string)
+                continue
+            module_comments[token.start[0]] = token.string
+    private_headings = {
+        line for line, comment in module_comments.items()
+        if re.fullmatch(
+            r"#\s*(?:private|internal)(?:\s+(?:api|interface|surface|helpers?|functions?))?"
+            r"\s*(?::.*)?",
+            comment, re.I,
+        )
+    }
+    export_table = _export_table_membership(tree, name, private_headings)
+    section: list[str] = []
+    for line, comment in module_comments.items():
+        precedes_target = target is not None and line < target.lineno
+        if precedes_target and line in private_headings:
+            section.clear()
+        elif line in export_table:
+            if export_table[line]:
+                declarations.append(comment)
+        elif precedes_target:
+            section.append(comment)
+        elif re.search(rf"\b{re.escape(name)}\b", comment):
+            # A later comment can still document this function by name.
+            declarations.append(comment)
+    return "\n".join([*declarations, *section])
 
 
 def _declares_public_api(text: str) -> bool:
