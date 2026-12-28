@@ -1404,7 +1404,7 @@
     "core/coverage/tests/test_verification_waits.py": "405db52a18dd0bd2cf9e3c5e46512be9a754cc41e15c1636d2f0eeda2e13b0d0",
     "core/llm/tests/test_litellm_migration.py": "cff0726a41034b81ac11235528d5b6a8cc15a9533ed5dd2c57cf2e37efa986f9",
     "core/run/tests/test_resume_records_its_own_process.py": "92736133a114f8e8cc32d67a9fade605c1cc612102256c460ea269791c366087",
-    "core/sandbox/tests/test_legacy_config_hidden.py": "02402c456cba380d207ed038cb352bb10b154c4c6088393d71fb2197b9206a89",
+    "core/sandbox/tests/test_legacy_config_hidden.py": "094da4739a0a774a89a61c8d6a3766873412bccd8ffbb25e8d10f0cf8443693c",
     "core/security/tests/test_interrupted_launches.py": "f484c605cc6ed4265a7da3991135eaa47f90142cec1cf0dac5402e87f42b11da",
     "core/security/tests/test_key_custody_on_macos.py": "fde6db38a5397563d899f514eba8b314b44307025965ddde0f98805fe7db03bc",
     "core/security/tests/test_launch_turns.py": "73278b38657d0bea18f2e68f579415a89c637cef2d4b4a6bf3d2d91bd957bc49",

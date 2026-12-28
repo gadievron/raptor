@@ -34,6 +34,8 @@ def test_legacy_text_alias_preserves_native_result_type(tmp_path, alias, explici
     assert actual.sandbox_info["mount_ns_active"] is True
 
 
+@pytest.mark.linux_native
+@pytest.mark.darwin_native  # Both real systems; no backend exists when macOS is only imitated.
 @pytest.mark.parametrize("alias,explicit", [(True, False), (False, True)],
                          ids=["alias-text-conflict", "alias-bytes-conflict"])
 def test_conflicting_aliases_fail_before_dispatch(tmp_path, alias, explicit):

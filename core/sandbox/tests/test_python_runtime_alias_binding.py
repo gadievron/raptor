@@ -203,6 +203,7 @@ def test_canonical_grants_remain_available_without_alias_mount_support(tmp_path,
 from core.sandbox.tests.capability import requires_landlock, requires_mount, requires_userns
 
 
+@pytest.mark.linux_native
 @requires_landlock
 @requires_mount
 @requires_userns

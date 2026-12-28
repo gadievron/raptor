@@ -64,6 +64,7 @@ NAMES = ("bare", "network-only", "cwd in home", "cwd in the directory", "folders
          "rr", "debug")
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 @pytest.mark.parametrize("name", NAMES)
@@ -80,6 +81,7 @@ for process in /proc/[0-9]*; do cat "$process/root{old}"; done'''
     assert old.read_text() == SECRET
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_a_file_reached_through_a_link_is_hidden_at_its_real_place(tmp_path, old):
@@ -97,6 +99,7 @@ def test_a_file_reached_through_a_link_is_hidden_at_its_real_place(tmp_path, old
     assert "ran" in result.stdout and SECRET not in result.stdout
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_a_view_of_the_file_alone_is_hidden(tmp_path, old):
@@ -109,6 +112,7 @@ def test_a_view_of_the_file_alone_is_hidden(tmp_path, old):
     assert "ran" in result.stdout and SECRET not in result.stdout
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_saving_the_file_during_a_run_does_not_uncover_it(tmp_path, old):
@@ -134,6 +138,7 @@ def test_saving_the_file_during_a_run_does_not_uncover_it(tmp_path, old):
     assert "ran" in result.stdout and SECRET not in result.stdout
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_the_target_cannot_mount_but_can_trace(old):
@@ -172,6 +177,7 @@ os.kill(sibling, 9)
 """
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 @pytest.mark.parametrize("options", [
@@ -224,6 +230,7 @@ def test_a_mount_that_does_not_cover_is_noticed(old, monkeypatch, part):
         mount_ns.cover_config(str(place), (info.st_dev, info.st_ino))
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_nothing_changes_without_the_file(old):
@@ -233,6 +240,7 @@ def test_nothing_changes_without_the_file(old):
     assert int(result.stdout.split()[1], 16) & 1 << 21
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 @pytest.mark.parametrize("which", ["file", "directory", "home"])
@@ -248,6 +256,7 @@ def test_open_files_that_lead_around_the_cover_are_refused(old, which, how):
         os.close(descriptor)
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 @pytest.mark.parametrize("private_root", [False, True])
@@ -266,6 +275,7 @@ def test_a_failed_cover_stops_the_launch(tmp_path, old, monkeypatch, private_roo
     assert not ran.exists()
 
 
+@pytest.mark.linux_native
 @pytest.mark.credential_free_process
 @requires_mount
 def test_a_run_started_inside_the_directory_does_not_read_the_file(old, monkeypatch):
