@@ -20,6 +20,7 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import asdict
@@ -1220,8 +1221,12 @@ def _prepare_fuzz_crashes_for_validate(
     crash_analysis_dir = fuzz_out / "crash_analysis"
     crash_analysis_dir.mkdir(parents=True, exist_ok=True)
 
+    from packages.fuzzing.crash_inputs import private_crash_inputs
     crashes_dir = fuzzing_result.get("crashes_dir")
-    crash_files = _collect_crash_files(Path(crashes_dir)) if crashes_dir else []
+    crash_files = []
+    # A folder that is a link, "" and "." mean "no crashes" to the collector.
+    if crashes_dir and _collect_crash_files(Path(crashes_dir)):
+        crash_files = _collect_crash_files(private_crash_inputs(Path(crashes_dir), fuzz_out))
     if limit > 0:
         crash_files = crash_files[:limit]
 
@@ -1351,7 +1356,12 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
     the operator's credentials, network, or filesystem outside the replay
     workspace. Mirrors the pattern used by ``packages/fuzzing/libfuzzer_runner.py``.
     """
+    from core.atomic_fs import open_exclusive_artifact
     from core.sandbox import run as _sandbox_run
+
+    def write_log(path: Path, data: bytes | None) -> None:
+        with os.fdopen(open_exclusive_artifact(path, replace=True), "wb") as log:
+            log.write(data or b"")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     candidates = [Path(p) for p in _candidate_replay_binaries(binary_path)]
@@ -1393,22 +1403,25 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
                 # The sandbox audits that FD against its read allowlist,
                 # so grant exactly this file, as CrashAnalyser does.
                 input_path = Path(crash_file).resolve()
-                with input_path.open("rb") as crash_fh:
+                # The target may write only its scratch folder, never the logs
+                # that are written here by name after it ran.
+                with input_path.open("rb") as crash_fh, tempfile.TemporaryDirectory(
+                        prefix="raptor-replay-", ignore_cleanup_errors=True) as scratch:
                     proc = _sandbox_run(
                         [str(candidate)],
                         stdin=crash_fh,
                         readable_paths=[str(input_path)],
                         block_network=True,
                         target=str(candidate.parent),
-                        output=str(out_dir),
+                        output=scratch,
                         restrict_reads=True,
                         fake_home=True,
                         capture_output=True,
                         timeout=15,
                         env=env,
                     )
-                stdout_path.write_bytes(proc.stdout or b"")
-                stderr_path.write_bytes(proc.stderr or b"")
+                write_log(stdout_path, proc.stdout)
+                write_log(stderr_path, proc.stderr)
                 entries.append({
                     "binary": str(candidate),
                     "returncode": proc.returncode,
@@ -1419,8 +1432,8 @@ def _replay_fuzz_crashes(*, binary_path: Path, crash_files: list[Path], out_dir:
                     ),
                 })
             except subprocess.TimeoutExpired as e:
-                stdout_path.write_bytes(e.stdout or b"")
-                stderr_path.write_bytes(e.stderr or b"")
+                write_log(stdout_path, e.stdout)
+                write_log(stderr_path, e.stderr)
                 entries.append({
                     "binary": str(candidate),
                     "returncode": "timeout",

@@ -6,6 +6,7 @@ This is so much of a WIP, it's not even funny. However, you can see what we are 
 """
 
 import contextlib
+import functools
 import os
 import platform
 import re
@@ -135,6 +136,20 @@ class CrashContext:
     # wasn't attempted.
     execute_outcome: str | None = None
     execute_detail: dict = field(default_factory=dict)
+
+
+def _with_scratch(run):
+    """Give each run of the target a folder of its own as the only one it may write.
+
+    The binary's folder may hold the campaign, its reports or the binary that the
+    next run starts, so it is granted for reading only.
+    """
+    @functools.wraps(run)
+    def with_scratch(self, input_file: Path) -> str:
+        with tempfile.TemporaryDirectory(
+                prefix="raptor-crash-", ignore_cleanup_errors=True) as folder:
+            return run(self, input_file, Path(folder).resolve())
+    return with_scratch
 
 
 class CrashAnalyser:
@@ -553,28 +568,21 @@ class CrashAnalyser:
             return self._run_lldb_analysis(input_file)
         return self._run_gdb_analysis_internal(input_file)
 
-    def _write_debugger_script(self, commands: list[str], prefix: str) -> Path:
-        """Write a debugger command script NEXT TO the binary, not /tmp.
+    def _write_debugger_script(self, commands: list[str], prefix: str, folder: Path) -> Path:
+        """Write a debugger command script into *folder*, the run's scratch folder.
 
-        The debugger runs under the mount-namespace sandbox, which
-        gives the child a FRESH tmpfs at /tmp — a script written to the
-        host /tmp is invisible inside the sandbox, and gdb -batch exits
-        0 after silently failing to read it, so the analysis returned
-        empty output with no error signal. The binary's parent dir is
-        bind-mounted into the sandbox at its original path (it is the
-        Landlock target/output), so a script placed there is visible.
-        Mirrors debugger.py's mkstemp(dir=binary_dir) convention,
-        including the random name (defeats symlink pre-plant on shared
-        systems) and the explicit 0o600.
+        The mount-namespace sandbox gives the child a FRESH tmpfs at /tmp, so a
+        script elsewhere in the host /tmp is invisible to it, and gdb -batch
+        exits 0 after silently failing to read it: empty output, no error. The
+        scratch folder is the sandbox ``output``, bind-mounted at its original
+        path. The random name and the explicit 0o600 are kept on top.
         """
-        # binary_dir placement is a sandbox-visibility constraint (see
-        # docstring) — the dir is target-writable by design, so the
-        # write goes through the fd mkstemp returned (O_EXCL-created,
-        # race-free): a close-then-reopen-by-path write_text would
-        # follow a symlink swapped in at the tempfile name.
-        binary_dir = self.binary.parent
+        # The folder is target-writable by design, so the write goes
+        # through the fd mkstemp returned (O_EXCL-created, race-free): a
+        # close-then-reopen-by-path write_text would follow a symlink
+        # swapped in at the tempfile name.
         fd, script_name = tempfile.mkstemp(
-            prefix=prefix, suffix=".txt", dir=str(binary_dir),
+            prefix=prefix, suffix=".txt", dir=str(folder),
         )
         script_file = Path(script_name)
         try:
@@ -603,7 +611,8 @@ class CrashAnalyser:
             raise
         return script_file
 
-    def _run_gdb_analysis_internal(self, input_file: Path) -> str:
+    @_with_scratch
+    def _run_gdb_analysis_internal(self, input_file: Path, scratch: Path) -> str:
         """Run GDB to analyze crash."""
         # GDB commands to extract crash information
         gdb_commands = [
@@ -624,13 +633,13 @@ class CrashAnalyser:
             "quit",
         ]
 
-        # Write commands next to the binary so the mount-ns sandbox can
+        # Write commands to the scratch folder so the mount-ns sandbox can
         # see them (see _write_debugger_script — host /tmp is invisible
         # inside the sandbox's fresh tmpfs). Cleanup in finally.
         cmd_file = None
         try:
             cmd_file = self._write_debugger_script(
-                gdb_commands, prefix=".raptor_gdb_crash_",
+                gdb_commands, prefix=".raptor_gdb_crash_", folder=scratch,
             )
 
             # Run GDB with input file via stdin (not in GDB script — avoids path injection)
@@ -646,7 +655,7 @@ class CrashAnalyser:
                 result = _sandbox_run(
                     cmd, profile="debug",
                     **crash_execution_policy(self.binary.parent),
-                    target=binary_dir, output=binary_dir,
+                    target=binary_dir, output=str(scratch),
                     readable_paths=[str(input_path)],
                     stdin=f,
                     capture_output=True,
@@ -759,7 +768,8 @@ class CrashAnalyser:
                 sections.append(f"=== inferior {label} ===\n{text}")
         return "\n".join(sections)
 
-    def _run_lldb_analysis(self, input_file: Path) -> str:
+    @_with_scratch
+    def _run_lldb_analysis(self, input_file: Path, scratch: Path) -> str:
         """Run LLDB to analyze crash (macOS)."""
         # Initialise to None so the outer finally can safely reference
         # these even when an exception fires between mkstemp and the
@@ -774,7 +784,6 @@ class CrashAnalyser:
         out_fd = None
         err_fd = None
         cmd_file = None
-        binary_dir_path = self.binary.parent
         try:
             # The stub fds stay OPEN for the whole session: the
             # attacker binary runs (with write on this dir) between
@@ -784,12 +793,12 @@ class CrashAnalyser:
             # _read_inferior_capped).
             out_fd, out_name = tempfile.mkstemp(
                 prefix=".raptor_lldb_out_", suffix=".txt",
-                dir=str(binary_dir_path),
+                dir=str(scratch),
             )
             lldb_out = Path(out_name)
             err_fd, err_name = tempfile.mkstemp(
                 prefix=".raptor_lldb_err_", suffix=".txt",
-                dir=str(binary_dir_path),
+                dir=str(scratch),
             )
             lldb_err = Path(err_name)
 
@@ -816,10 +825,10 @@ class CrashAnalyser:
                 "quit",
             ]
 
-            # Script next to the binary — see _write_debugger_script
+            # Script in the scratch folder — see _write_debugger_script
             # (host /tmp is invisible inside the mount-ns sandbox).
             cmd_file = self._write_debugger_script(
-                lldb_commands, prefix=".raptor_lldb_crash_",
+                lldb_commands, prefix=".raptor_lldb_crash_", folder=scratch,
             )
 
             # Run LLDB with longer timeout — debugger needs ptrace.
@@ -833,7 +842,7 @@ class CrashAnalyser:
                         lldb_command(cmd_file, self.binary),
                         profile="debug",
                         **crash_execution_policy(self.binary.parent),
-                        target=binary_dir, output=binary_dir,
+                        target=binary_dir, output=str(scratch),
                         readable_paths=[str(input_path)],
                         stdin=stdin_f,
                         capture_output=True,
@@ -909,7 +918,8 @@ class CrashAnalyser:
                 except OSError:
                     pass
 
-    def _run_lldb_fallback(self, input_file: Path) -> str:
+    @_with_scratch
+    def _run_lldb_fallback(self, input_file: Path, scratch: Path) -> str:
         """Fallback LLDB analysis with simpler commands."""
         logger.info("Using simplified LLDB analysis")
 
@@ -933,13 +943,13 @@ class CrashAnalyser:
             "quit",
         ]
 
-        # Script next to the binary — see _write_debugger_script (host
+        # Script in the scratch folder — see _write_debugger_script (host
         # /tmp is invisible inside the mount-ns sandbox). Cleanup in
         # finally; cmd_file stays None if the write itself raised.
         cmd_file = None
         try:
             cmd_file = self._write_debugger_script(
-                lldb_commands, prefix=".raptor_lldb_fallback_",
+                lldb_commands, prefix=".raptor_lldb_fallback_", folder=scratch,
             )
 
             # LLDB fallback — also a debugger, needs ptrace (profile='debug').
@@ -953,7 +963,7 @@ class CrashAnalyser:
                     stdin=fh_in,
                     profile="debug",
                     **crash_execution_policy(self.binary.parent),
-                    target=binary_dir, output=binary_dir,
+                    target=binary_dir, output=str(scratch),
                     readable_paths=[str(input_path)],
                     capture_output=True,
                     text=True,
@@ -1697,7 +1707,8 @@ class CrashAnalyser:
             
         return False
 
-    def _run_asan_analysis(self, input_file: Path) -> str:
+    @_with_scratch
+    def _run_asan_analysis(self, input_file: Path, scratch: Path) -> str:
         """Run ASan-instrumented binary to get detailed crash diagnostics.
 
         Input is fed via STDIN, not as an argv path. Pre-fix the
@@ -1737,7 +1748,7 @@ class CrashAnalyser:
                     [str(self.binary)],
                     stdin=fh_in,
                     **crash_execution_policy(self.binary.parent),
-                    target=binary_dir, output=binary_dir,
+                    target=binary_dir, output=str(scratch),
                     readable_paths=[str(input_path)],
                     capture_output=True,
                     text=True,

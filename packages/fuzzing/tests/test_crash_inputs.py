@@ -1,0 +1,197 @@
+"""After a campaign, only private copies of the crash inputs are opened."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from packages.fuzzing import crash_inputs
+from packages.fuzzing.crash_inputs import private_crash_inputs
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def crashes(tmp_path):
+    folder = tmp_path / "campaign" / "crashes"
+    folder.mkdir(parents=True)
+    (folder / "id:000000,sig:11").write_bytes(b"one")
+    os.utime(folder / "id:000000,sig:11", (1000, 2000))
+    (tmp_path / "run").mkdir()
+    (tmp_path / "other").write_bytes(b"not an input")
+    return folder
+
+
+def _content(folder):
+    return {path.name: path.read_bytes() for path in folder.iterdir()}
+
+
+def test_regular_inputs_are_copied_with_name_and_time(crashes, tmp_path):
+    (crashes / "README.txt").write_text("AFL++ note")
+    copies = private_crash_inputs(crashes, tmp_path / "run")
+    assert copies == (tmp_path / "run" / "crash_inputs").resolve()
+    assert _content(copies) == {"id:000000,sig:11": b"one"}
+    info = (copies / "id:000000,sig:11").stat()
+    assert (info.st_mtime, info.st_mode & 0o777, info.st_nlink) == (2000, 0o600, 1)
+    assert copies.stat().st_mode & 0o777 == 0o700
+    (crashes / "id:000000,sig:11").write_bytes(b"changed later")
+    assert private_crash_inputs(copies, tmp_path / "run") == copies
+    assert _content(copies) == {"id:000000,sig:11": b"one"}
+
+
+def test_everything_that_is_not_a_plain_file_is_left_out(crashes, tmp_path, caplog):
+    (crashes / "id:000001,sig:11").symlink_to(tmp_path / "other")
+    os.mkfifo(crashes / "id:000002,sig:11")
+    (crashes / "id:000003,sig:11").mkdir()
+    copies = private_crash_inputs(crashes, tmp_path / "run")
+    assert _content(copies) == {"id:000000,sig:11": b"one"}
+    assert "3 crash input(s) left out" in caplog.text
+
+
+def test_a_linked_campaign_folder_is_not_followed(crashes, tmp_path):
+    link = tmp_path / "link"
+    link.symlink_to(crashes)
+    assert _content(private_crash_inputs(link, tmp_path / "run")) == {}
+
+
+@pytest.mark.parametrize("name, limit", [("MAX_INPUT_BYTES", 4), ("MAX_TOTAL_BYTES", 6)])
+def test_size_limits(crashes, tmp_path, monkeypatch, caplog, name, limit):
+    monkeypatch.setattr(crash_inputs, name, limit)
+    (crashes / "id:000001,sig:11").write_bytes(b"12345")
+    (crashes / "id:000002,sig:11").write_bytes(b"two")
+    copies = private_crash_inputs(crashes, tmp_path / "run")
+    assert _content(copies) == {"id:000000,sig:11": b"one", "id:000002,sig:11": b"two"}
+    assert "1 crash input(s) left out" in caplog.text and "id:000001" in caplog.text
+
+
+@pytest.mark.parametrize("earlier", ["folder", "link", "file"])
+def test_nothing_from_before_stays_or_is_followed(crashes, tmp_path, earlier):
+    place, outside = tmp_path / "run" / "crash_inputs", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "id:000009,sig:11").write_bytes(b"old")
+    if earlier == "folder":
+        shutil.copytree(outside, place)
+    elif earlier == "link":
+        place.symlink_to(outside)
+    else:
+        place.write_bytes(b"old")
+    copies = private_crash_inputs(crashes, tmp_path / "run")
+    assert not copies.is_symlink() and _content(copies) == {"id:000000,sig:11": b"one"}
+    assert _content(outside) == {"id:000009,sig:11": b"old"}
+    assert [path.name for path in (tmp_path / "run").iterdir()] == ["crash_inputs"]
+
+
+_ENV = {"PYTHONPATH": str(REPO), "PYTHONDONTWRITEBYTECODE": "1", "RAPTOR_DIR": str(REPO),
+        "OLLAMA_HOST": "http://127.0.0.1:9", "SAGE_OLLAMA_URL": "http://127.0.0.1:9"}
+
+
+def _python(tmp_path, code, *args):
+    for name in ("home", "data"):
+        (tmp_path / name).mkdir(mode=0o700, exist_ok=True)
+    done = subprocess.run(
+        [sys.executable, "-c", code, *map(str, args)], cwd=tmp_path,
+        env={**os.environ, **_ENV, "HOME": str(tmp_path / "home"),
+             "XDG_DATA_HOME": str(tmp_path / "data"),
+             "RAPTOR_CONFIG": str(tmp_path / "none.json")},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+    return json.loads(done.stdout.splitlines()[-1])
+
+
+# The input "R <name> <destination>" makes the target put a link at <name>.
+_TARGET = r"""
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int main(void) {
+    char text[1000] = {0};
+    if (read(0, text, sizeof text - 1) < 1) return 1;
+    if (text[0] == 'R') {
+        char *name = strtok(text + 2, " "), *destination = strtok(0, " ");
+        unlink(name);
+        fprintf(stderr, "planted %d\n", symlink(destination, name));
+    } else printf("OUTPUT\n");
+    fflush(0);
+    *(volatile int *)8 = 7;
+    return 0;
+}
+"""
+
+_HANDOFF = """
+import json, sys
+from pathlib import Path
+import raptor_agentic
+binary, crashes, out = map(Path, sys.argv[1:])
+made = raptor_agentic._prepare_fuzz_crashes_for_validate(
+    binary_path=binary, fuzzing_result={"crashes_dir": str(crashes)}, fuzz_out=out, limit=0)
+found = json.loads(made["contexts"].read_text())["contexts"]
+print(json.dumps([[c["input_file"], c["signal"], bool(c["registers"]),
+                   [r.get("reproduced") for r in c["replay"]]] for c in found]))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not (shutil.which("gcc") and shutil.which("gdb")),
+                    reason="needs Linux, gcc and gdb")
+@pytest.mark.parametrize("planted", ["next-input", "next-log"])
+def test_a_target_run_cannot_change_what_is_opened_next(tmp_path, planted):
+    binary = tmp_path / "bin" / "t"
+    binary.parent.mkdir()
+    subprocess.run(["gcc", "-x", "c", "-g", "-o", binary, "-"], input=_TARGET, text=True, check=True)
+    shutil.copy(binary, tmp_path / "bin" / "t_debug")
+    outside = tmp_path / "outside"
+    outside.write_text("unchanged")
+    # The run folder lies in the binary's folder: the widest case.
+    out = tmp_path / "bin" / "out"
+    crashes = out / "afl_output" / "main" / "crashes"
+    crashes.mkdir(parents=True)
+    second = crashes / "id:000001,sig:11"
+    second.write_text("second")
+    name = (second if planted == "next-input" else
+            out / "crash_analysis" / "replay" / f"{second.name}__t_debug.stdout.log")
+    (crashes / "id:000000,sig:11").write_text(f"R {name} {outside}")
+
+    rows = _python(tmp_path, _HANDOFF, binary, crashes, out)
+
+    copies = (out / "crash_inputs").resolve()
+    assert rows == [[str(copies / f"id:00000{number},sig:11"), "11", True, [True]]
+                    for number in range(2)]
+    assert outside.read_text() == "unchanged"
+    assert second.read_text() == "second" and not second.is_symlink()
+    log = out / "crash_analysis" / "replay" / f"{second.name}__t_debug.stdout.log"
+    assert log.read_text() == "OUTPUT\n" and not log.is_symlink()
+
+
+_COMMAND = """
+import json, os, runpy, sys
+from pathlib import Path
+import packages.binary_analysis, packages.fuzzing
+crashes = Path(sys.argv[1])
+
+class Campaign:
+    campaign_failed = False
+    def __init__(self, *args, **kwargs): pass
+    def run_fuzzing(self, *args, **kwargs): return 1, crashes
+
+class Analyser:
+    def __init__(self, binary): pass
+    def analyse_crash(self, crash_id, input_file, signal):
+        print(json.dumps([str(input_file), input_file.read_text()]), flush=True)
+        os._exit(0)
+
+packages.fuzzing.AFLRunner = Campaign
+packages.binary_analysis.CrashAnalyser = Analyser
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def test_the_fuzz_command_analyses_the_copy(crashes, tmp_path):
+    shutil.copy("/bin/true", tmp_path / "campaign" / "t")
+    opened = _python(tmp_path, _COMMAND, crashes, REPO / "raptor_fuzzing.py", "--binary",
+                     tmp_path / "campaign" / "t", "--corpus", tmp_path / "campaign", "--out",
+                     tmp_path / "run", "--project", "-", "--legacy")
+    assert opened == [str(tmp_path / "run" / "crash_inputs" / "id:000000,sig:11"), "one"]

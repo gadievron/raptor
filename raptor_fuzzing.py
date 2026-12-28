@@ -16,6 +16,7 @@ This is very much a work-in-progress!
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import sys
 import time
 from pathlib import Path
@@ -1217,7 +1218,11 @@ Examples:
     print("=" * 70)
 
     try:
-        # Collect crashes
+        # Collect crashes. From here on only private copies are opened: the
+        # target can write the campaign folder. The names stay the same.
+        from packages.fuzzing.crash_inputs import private_crash_inputs
+        campaign_crashes_dir = Path(crashes_dir)
+        crashes_dir = private_crash_inputs(campaign_crashes_dir, out_dir)
         collector = CrashCollector(crashes_dir)
         # With --rank-crashes, collect the 3x-cap pool the campaign
         # was asked to produce — ranking sees no stack identity, so
@@ -1277,8 +1282,10 @@ Examples:
                     and smt_seed_manifest is not None
                     and not smt_seed_manifest.get("seed_dir_refused")
                 ):
+                    # This reads names only, and finds the queue by the path.
                     attribution = attribute_crashes_from_seeds(
-                        crashes, smt_seed_manifest.get("seeds"))
+                        [replace(crash, input_file=campaign_crashes_dir / crash.input_file.name)
+                         for crash in crashes], smt_seed_manifest.get("seeds"))
             except Exception as e:  # noqa: BLE001 — best-effort
                 logger.warning(
                     "SMT crash attribution failed: %s: %s", type(e).__name__, e

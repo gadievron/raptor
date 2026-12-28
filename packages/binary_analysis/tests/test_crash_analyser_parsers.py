@@ -155,7 +155,7 @@ class TestLldbLaunchQuoting(unittest.TestCase):
 
             captured: dict = {}
 
-            def fake_write_script(commands: list, prefix: str = "") -> Path:
+            def fake_write_script(commands: list, prefix: str = "", folder=None) -> Path:
                 captured["commands"] = list(commands)
                 script = Path(td) / "script"
                 script.write_text("\n".join(commands))
@@ -168,7 +168,7 @@ class TestLldbLaunchQuoting(unittest.TestCase):
             ), patch(
                 "packages.binary_analysis.crash_analyser._sandbox_run",
                 return_value=fake_result,
-            ):
+            ), patch.object(tempfile, "tempdir", td):  # Holds the scratch folder.
                 analyser._run_lldb_analysis(input_file)
 
             launch = next(
@@ -178,7 +178,7 @@ class TestLldbLaunchQuoting(unittest.TestCase):
             self.assertIn('-o "', launch)
             self.assertIn('-e "', launch)
             # The space-bearing directory sits inside a quoted region.
-            self.assertIn(f'"{td}', launch)
+            self.assertIn(f'"{Path(td).resolve()}', launch)
 
 
 class TestAslrEnabledStringConvention(unittest.TestCase):
@@ -261,7 +261,7 @@ class TestInferiorAsanCapture(unittest.TestCase):
 
             captured: dict = {}
 
-            def fake_write_script(commands: list, prefix: str = "") -> Path:
+            def fake_write_script(commands: list, prefix: str = "", folder=None) -> Path:
                 captured["commands"] = list(commands)
                 script = Path(td) / "script"
                 script.write_text("\n".join(commands))

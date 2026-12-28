@@ -669,7 +669,13 @@ out/fuzz_<binary>_<timestamp>_pid<N>_<seq>/
       fuzzer_stats            -- AFL++ statistics
     secondaryNN/              -- Parallel instance results
     merged_crashes/           -- All instances' crashes (hardlinked) when a
-                                 secondary found any; analysis reads this dir
+                                 secondary found any
+  crash_inputs/               -- Private copies of the crash inputs, same
+                                 names. Triage, replay, debugger, reports and
+                                 the /validate handoff read only these: the
+                                 target can write the campaign folders. Links
+                                 and inputs over 64 MiB (1 GiB in all) are left
+                                 out with a warning
   analysis/                   -- LLM crash-analysis output
     analysis/
       <safe_id>.json          -- Per-crash LLM analysis (<safe_id> is the

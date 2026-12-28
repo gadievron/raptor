@@ -479,14 +479,14 @@ class TestPathTraversal:
 
 
 class TestCrashAnalyserScriptSandboxVisibility:
-    """Debugger command scripts must live NEXT TO the binary, not /tmp.
+    """Debugger command scripts live in the run's scratch folder.
 
-    The debugger runs under the mount-namespace sandbox which gives the
-    child a fresh tmpfs at /tmp — a script written to the host /tmp is
-    invisible there, and gdb -batch exits 0 after silently failing to
-    read it (empty analysis, no error signal). The binary's parent dir
-    is bind-mounted into the sandbox at its original path, so scripts
-    placed there stay visible. Same convention debugger.py already uses.
+    The mount-namespace sandbox gives the child a fresh tmpfs at /tmp: a
+    script in a folder that was not granted is invisible there, and gdb -batch
+    exits 0 after silently failing to read it (empty analysis, no error
+    signal). The scratch folder is the sandbox output, so it is visible, and it
+    is the only folder that the target may write: never the binary's folder,
+    which can hold the campaign and its reports.
     """
 
     @staticmethod
@@ -502,7 +502,7 @@ class TestCrashAnalyserScriptSandboxVisibility:
 
     @staticmethod
     def _capture_script_paths(monkeypatch, flag):
-        captured = {"paths": [], "existed": []}
+        captured = {"paths": [], "existed": [], "granted": []}
 
         def fake_run(cmd, **kw):
             for i, arg in enumerate(cmd):
@@ -510,6 +510,7 @@ class TestCrashAnalyserScriptSandboxVisibility:
                     p = Path(cmd[i + 1])
                     captured["paths"].append(p)
                     captured["existed"].append(p.exists())
+                    captured["granted"].append((Path(kw["target"]), Path(kw["output"])))
             r = MagicMock()
             r.stdout = "Program received signal SIGSEGV"
             r.stderr = ""
@@ -521,7 +522,18 @@ class TestCrashAnalyserScriptSandboxVisibility:
         )
         return captured
 
-    def test_gdb_script_written_in_binary_dir(self, tmp_path, monkeypatch):
+    @staticmethod
+    def _check(analyser, captured):
+        folder = analyser.binary.parent.resolve()
+        for path, existed, (target, output) in zip(
+                captured["paths"], captured["existed"], captured["granted"], strict=True):
+            assert existed, "the script must exist while the debugger runs"
+            assert (path.parent, target) == (output, folder)
+            assert output != folder and folder not in output.parents
+            assert not output.exists()  # Cleaned up afterwards.
+        assert [entry.name for entry in folder.iterdir()] == ["target"]
+
+    def test_gdb_script_written_in_scratch_folder(self, tmp_path, monkeypatch):
         analyser = self._make_analyser(tmp_path)
         input_file = tmp_path / "crash.bin"
         input_file.write_bytes(b"A")
@@ -530,16 +542,9 @@ class TestCrashAnalyserScriptSandboxVisibility:
         analyser._run_gdb_analysis_internal(input_file)
 
         assert captured["paths"], "GDB was never invoked with -x <script>"
-        for p, existed in zip(captured["paths"], captured["existed"]):
-            assert p.parent == analyser.binary.parent, (
-                f"GDB script written outside the sandbox-visible binary "
-                f"dir: {p}"
-            )
-            assert existed, "script must exist while GDB runs"
-        # Cleaned up afterwards.
-        assert list(analyser.binary.parent.glob(".raptor_gdb_*")) == []
+        self._check(analyser, captured)
 
-    def test_lldb_scripts_written_in_binary_dir(self, tmp_path, monkeypatch):
+    def test_lldb_scripts_written_in_scratch_folder(self, tmp_path, monkeypatch):
         analyser = self._make_analyser(tmp_path)
         input_file = tmp_path / "crash.bin"
         input_file.write_bytes(b"A")
@@ -549,7 +554,4 @@ class TestCrashAnalyserScriptSandboxVisibility:
         analyser._run_lldb_fallback(input_file)
 
         assert len(captured["paths"]) == 2
-        for p, existed in zip(captured["paths"], captured["existed"]):
-            assert p.parent == analyser.binary.parent
-            assert existed
-        assert list(analyser.binary.parent.glob(".raptor_lldb_*")) == []
+        self._check(analyser, captured)
