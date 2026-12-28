@@ -1430,10 +1430,10 @@
     "packages/fuzzing/tests/test_fuzz_to_the_end.py": "4df2691e27ef479e337db2de363cfc345b1812e3b97f1925a0843deaa53ac463",
     "packages/fuzzing/tests/test_witness_key_before_campaign.py": "c86a935fcf99db0a4f44f29c3e18fdac0509087fb4d4ccf23466dea1ee109fdd",
     "core/sandbox/tests/direct_storage.py": "37b1fd16cd4f5e0b763661e7af285ee30d455123d0979b8bedfd967a3b07cbd5",
-    "core/sandbox/tests/test_settings.py": "aeedbd6dd67c457907a58badd97d8239cb8db7c65be53d663cd4a6ef75b3fb6f",
+    "core/sandbox/tests/test_settings.py": "f75360d9190bd8e3dc033a5f0b0c2a39beb9c5032ad826665c0a92bc3b88e2ae",
     "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
     "packages/fuzzing/tests/test_engine_settings_reach_child.py": "fb4ce25703ac75dc7d04da80fac0a0e5f0936a84ebd8c9ef6b2bedc120210a76",
-    "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "2bbfb532bc6be88ba28641a4807643836c55cb0427cb42e8f4bc183797b3cef1"
+    "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd"
   },
   "sites": [
     {
@@ -59115,6 +59115,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Compile a fixed test-owned harness with the host clang; bounded, no stdin. The campaign itself runs through the sandboxed libFuzzer runner."
+    },
+    {
+      "path": "core/sandbox/tests/test_settings.py",
+      "scope": "test_only_the_start_message_of_the_shell_is_removed",
+      "signature": "c9ff65b07dbccad576560cfd22819d296ca0170cd3d036dc2f3ba38b961e4b23",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Run the system shell on a missing and a non-executable test-owned file to read its own start message; bounded, no stdin, nothing else is started."
     }
   ],
   "shell_routers": {
