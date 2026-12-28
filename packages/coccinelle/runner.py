@@ -426,6 +426,9 @@ def _sandboxed_run(cmd, **kwargs):
     return sandbox_run(
         cmd,
         block_network=True,
+        # spatch reads files only. A socket inherited from the caller's shell
+        # would also be refused beside a models config.
+        stdin=subprocess.DEVNULL,
         tool_paths=tool_paths or None,
         caller_label="coccinelle-runner",
         **kwargs,

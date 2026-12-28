@@ -999,6 +999,9 @@ def run_command_streaming(
     try:
         process = subprocess.Popen(
             cmd,
+            # Never interactive. An inherited terminal or socket would reach
+            # the sandboxed launches below, which refuse one beside a key.
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -4018,7 +4021,8 @@ def main() -> int:
         # accepted-disable state (it can never create a grant).
         _export_disable_consent(scanner_env)
         semgrep_proc = subprocess.Popen(
-            semgrep_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            semgrep_cmd, stdin=subprocess.DEVNULL,  # See main-Popen comment.
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             bufsize=1,  # Line-buffered, see main-Popen comment.
             env=scanner_env,
             start_new_session=True,  # See main-Popen comment.
@@ -4099,7 +4103,8 @@ def main() -> int:
         # spawn above.
         _export_disable_consent(codeql_env)
         codeql_proc = subprocess.Popen(
-            codeql_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            codeql_cmd, stdin=subprocess.DEVNULL,  # See main-Popen comment.
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             bufsize=1,  # Line-buffered, see main-Popen comment.
             env=codeql_env,
             start_new_session=True,  # See main-Popen comment.

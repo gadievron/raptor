@@ -741,3 +741,20 @@ class TestSysPathBootstrap:
                     "str(Path(__file__).resolve().parent))") in src, name
             assert ("sys.path.insert(0, "
                     "str(Path(__file__).parent))") not in src, name
+
+
+# ---------------------------------------------------------------------------
+# children never inherit the caller's input
+# ---------------------------------------------------------------------------
+
+def test_every_child_process_starts_without_the_callers_input():
+    """A terminal or socket inherited here reaches the children's sandboxed
+    launches, and beside a models config those refuse a socket."""
+    import ast
+    tree = ast.parse(Path(_import_agentic().__file__).read_text(encoding="utf-8"))
+    spawns = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+              and ast.unparse(node.func) == "subprocess.Popen"]
+    assert len(spawns) == 3
+    for node in spawns:
+        given = {word.arg: ast.unparse(word.value) for word in node.keywords}
+        assert given.get("stdin") == "subprocess.DEVNULL", f"line {node.lineno}"
