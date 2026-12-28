@@ -649,6 +649,7 @@ class TestGetLlmEnvRoutingFamily:
     """
 
     _FAMILY = {
+        "OLLAMA_HOST": "http://gpu.example.invalid:11434",
         "CLAUDE_CODE_USE_BEDROCK": "1",
         "CLAUDE_CODE_USE_MANTLE": "1",
         "ANTHROPIC_MODEL": "us.anthropic.claude-opus-4-8-v1:0",

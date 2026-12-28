@@ -1449,6 +1449,10 @@ class RaptorConfig:
         # the child matches the parent's.
         "AWS_SHARED_CREDENTIALS_FILE",
         "AWS_CONFIG_FILE",
+        # Address of the Ollama server. A child without it silently
+        # used the one on this machine. Every reader still checks it
+        # (core.llm.detection._validate_ollama_url, core.llm.egress).
+        "OLLAMA_HOST",
     )
 
     # RAPTOR's own LLM operator knobs, carried as prefix families
