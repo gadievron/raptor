@@ -1495,6 +1495,11 @@ class BinaryUnderstand:
                 ctx.entry_points.append(fn)
 
     def _extract_strings(self, r2, ctx: BinaryContextMap, limit: int) -> None:
+        # A disabled sample needs no query. Negative slice semantics must
+        # not select data when the caller requested no sample entries.
+        if limit <= 0:
+            ctx.strings_sample = []
+            return
         try:
             strings_raw = json.loads(
                 self._cmd_deg(r2, ctx, "izj", self._T_QUERY,
@@ -2387,6 +2392,10 @@ def analyse_binary_context(
     default when None); over-cap inventories are truncated to the
     most interesting entries deterministically, with a ctx.notes
     record of the drop.
+
+    ``max_strings <= 0`` disables string sampling and its query. The
+    independent diagnostic-string anchor pass still follows
+    ``string_anchors``.
 
     ``string_anchors=False`` skips the bounded diagnostic-string
     anchor pass (default on; ignored under ``quick``).
