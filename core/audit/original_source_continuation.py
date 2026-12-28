@@ -274,10 +274,12 @@ def prepare_original_scalar(runtime, config, result, prior, gap, ctx, reservatio
         raise ValueError('original_scalar_packet_family_shape')
     reference_cap = (_reference_prepare(runtime,g._g_read(prior_ticket,'receipt'),reservation,packet)
                      if packet['references'] else None)
-    external = packet['external_context_ids']
-    if external and not (sys._getframe(1).f_code is _DEEPEN[2] and _deepen_selection_only(external, ctx)):
+    if sys._getframe(1).f_code is _DEEPEN[2] and _deepen_selection_only(packet['external_context_ids'], ctx):
+        packet = {**packet, 'external_context_ids': (), 'deepen_selection': True}
+    if packet['external_context_ids']:
         raise ValueError('original_scalar_external_continuation_unavailable')
-    if not (packet['references'] or packet['explanations'] or packet['caller_contexts'] or external):
+    if not (packet['references'] or packet['explanations'] or packet['caller_contexts']
+            or packet.get('deepen_selection')):
         raise ValueError('original_scalar_empty_continuation_unavailable')
     occurrence = runtime._gap_key(gap)
     if (type(occurrence) is not tuple or len(occurrence)!=3
