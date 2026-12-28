@@ -44,7 +44,7 @@
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "a0adebe4a8deaf973bc033b72bfbcefcc3f314a451e1df17e21e3ac7a7889c84",
-    ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
+    ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
     ".github/tests/test_codeql_source_scope.py": "87c641f2c73bbb9fce6414ff6a1ea8ad8df5e1565005025cd6c481d80e2a94fb",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
