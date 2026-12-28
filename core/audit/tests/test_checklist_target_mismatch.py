@@ -206,7 +206,7 @@ def _run_cmd_run(tmp_path, monkeypatch, out_dir, target, _private_cli_runtime):
 
     monkeypatch.setattr(bo_cli, "apply_to_config", _stop)
 
-    args = SimpleNamespace(target=str(target), out=str(out_dir))
+    args = SimpleNamespace(target=str(target), out=str(out_dir), codeql_db=["prebuilt"])
     return mod, calls, args
 
 
