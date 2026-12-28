@@ -101,7 +101,9 @@ def fresh(request, tmp_path):
         env = {**os.environ, "PYTHONPATH": str(REPO), "PYTHONDONTWRITEBYTECODE": "1",
                "RAPTOR_CONFIG": str(settings / "models.json"), "RAPTOR_DIR": str(REPO),
                "XDG_DATA_HOME": str(data), "CASE_ROOT": str(root),
-               "CASE_LOADER": json.dumps(LOADERS[request.param])}
+               "CASE_LOADER": json.dumps(LOADERS[request.param]),
+               # The database manager needs a CLI path; nothing here runs it.
+               "CODEQL_CLI": sys.executable}
         setup = "" if key is None else f"KEY.write_bytes({key!r}); KEY.chmod(0o600)\n"
         done = subprocess.run(
             [sys.executable, "-c", _COMMON + setup + textwrap.dedent(body)], env=env,

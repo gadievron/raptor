@@ -282,7 +282,13 @@ def test_run_start_names_an_existing_open_folder(tmp_path):
         folder.chmod(0o755)
         env.update(_RAPTOR_TRUSTED="1")
         env.pop("RAPTOR_DIR", None)
-        command = [sys.executable, str(_REPO / "libexec/raptor-run-lifecycle"), "start", "scan",
+        # A run inside a session signs its worker record and its target. The
+        # second signature is refused, so give the run a session wherever this
+        # test runs: a parent whose process name is that of the harness.
+        session = tmp_path / "claude"
+        session.symlink_to("/bin/sh")
+        command = [str(session), "-c", '"$@"; exit $?', "session",
+                   sys.executable, str(_REPO / "libexec/raptor-run-lifecycle"), "start", "scan",
                    "--target", str(tmp_path)]
 
         def start(name):
