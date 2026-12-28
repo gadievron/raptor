@@ -126,7 +126,7 @@ class TestCampaignVerdictAndArtifacts(unittest.TestCase):
 
     A harness dying at startup (missing shared lib, rc=127) must not
     surface as a clean zero-findings campaign, and LSAN leak-<hash>
-    artifacts (detect_leaks=1 is set on the campaign env) count as
+    artifacts (a harness may turn its own leak checks on) count as
     findings."""
 
     def _run(self, tmp: Path, returncode: int, artifacts: list[str]):

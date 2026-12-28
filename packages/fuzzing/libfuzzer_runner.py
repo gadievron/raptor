@@ -403,9 +403,11 @@ class LibFuzzerRunner:
         """
         from packages.fuzzing.env_hygiene import scrub_identity_env
         env = scrub_identity_env(RaptorConfig.get_safe_env())
+        # No leak checks: LeakSanitizer cannot run in the sandbox. It ends every
+        # clean campaign with a fatal error, which libFuzzer saves as a crash.
         env.setdefault(
             "ASAN_OPTIONS",
-            "abort_on_error=1:symbolize=1:detect_leaks=1:detect_stack_use_after_return=1",
+            "abort_on_error=1:symbolize=1:detect_leaks=0:detect_stack_use_after_return=1",
         )
         env.setdefault("UBSAN_OPTIONS", "abort_on_error=1:symbolize=1:print_stacktrace=1")
         return env
@@ -463,7 +465,7 @@ class LibFuzzerRunner:
                 elif "oom" in basename:
                     telemetry.record_oom(path)
                 elif "leak" in basename:
-                    # LSAN leak artifact (detect_leaks=1) — ends the
+                    # LSAN leak artifact of a harness that checks leaks itself — ends the
                     # campaign like a crash does.
                     telemetry.record_crash(path, signal="lsan-leak")
                 elif "crash" in basename:
@@ -532,7 +534,7 @@ class LibFuzzerRunner:
                     result.stats.executions_per_second or value)
 
         # Crash detection. leak- artifacts are produced by LSAN
-        # (detect_leaks=1 is set on the campaign env) and end the
+        # (a harness may turn its own leak checks on) and end the
         # campaign — dropping them reported a leak-terminated run as
         # zero findings.
         for prefix, target_list in (

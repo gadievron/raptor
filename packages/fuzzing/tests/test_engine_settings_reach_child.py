@@ -119,7 +119,7 @@ def _backend():
         pytest.skip("requires mount namespaces and Landlock")
 
 
-_SANITIZER = "abort_on_error=1:symbolize=1:detect_leaks=1:detect_stack_use_after_return=1"
+_SANITIZER = "abort_on_error=1:symbolize=1:detect_leaks=0:detect_stack_use_after_return=1"
 
 
 @pytest.mark.parametrize("engine, expected", [
