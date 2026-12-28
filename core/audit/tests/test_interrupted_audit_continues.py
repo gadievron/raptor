@@ -262,34 +262,49 @@ def test_limits_and_altered_settings_after_a_stop(audit, tmp_path, monkeypatch):
     assert "CodeQL database paths are not signed for this run folder" in " ".join(text.split())
 
 
-FAILING_CHECKPOINT = """
+FAILING_WRITE = """
 import runpy, sys
 sys.path.insert(0, {repo!r})
-from core.audit import knowledge_resume_event_storage as storage
-real, seen = storage.append_authenticated_data_event, []
+if {kind!r} == "checkpoint":
+    from core.audit import knowledge_resume_event_storage as storage
+    real, seen = storage.append_authenticated_data_event, []
 
-def append(*args, **kwargs):
-    seen.append(kwargs["kind"])
-    if seen.count("consumption_reserved") == 4 and kwargs["kind"] == "consumption_reserved":
-        raise storage.ResumeStorageUncertain("resume_event_short_write")
-    return real(*args, **kwargs)
-storage.append_authenticated_data_event = append
+    def append(*args, **kwargs):
+        seen.append(kwargs["kind"])
+        if seen.count("consumption_reserved") == 4 and kwargs["kind"] == "consumption_reserved":
+            raise storage.ResumeStorageUncertain("resume_event_short_write")
+        return real(*args, **kwargs)
+    storage.append_authenticated_data_event = append
+else:
+    from core.audit import attempt_reservations as reservations
+    from core.security.mac_key import ParentDataExclusionRefused
+    real, seen = reservations.persist_spend_floor, []
+
+    def persist(*args, **kwargs):
+        seen.append(1)
+        if len(seen) == 2:
+            raise ParentDataExclusionRefused("live or uncertain launch")
+        return real(*args, **kwargs)
+    reservations.persist_spend_floor = persist
 sys.argv = [{command!r}, *sys.argv[1:]]
 runpy.run_path({command!r}, run_name="__main__")
 """
 
 
 @pytest.mark.fresh_process
-def test_an_audit_whose_checkpoint_failed_can_be_resumed(audit, tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind, cause", [
+    ("checkpoint", "checkpoint could not be written"),
+    ("costs", "record of model costs could not be saved or signed")])
+def test_an_audit_whose_record_failed_can_be_resumed(audit, tmp_path, monkeypatch, kind, cause):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     model, start, target, out = audit
     model.hold = False
     script = tmp_path / "failing.py"
-    script.write_text(FAILING_CHECKPOINT.format(
-        repo=str(REPO), command=str(REPO / "libexec" / "raptor-audit")))
+    script.write_text(FAILING_WRITE.format(
+        kind=kind, repo=str(REPO), command=str(REPO / "libexec" / "raptor-audit")))
     child, log = start(*_start_command(target, out), script=script)
     code, text = child.wait(500), " ".join(log.read_text().split())
-    assert code == 1 and "checkpoint could not be written" in text, log.read_text()[-4000:]
+    assert code == 1 and cause in text, log.read_text()[-4000:]
     assert _json(out / ".raptor-run.json")["status"] == "interrupted"
     before = model.answered
     assert 0 < before == len(_calls(out, "reported"))

@@ -17809,16 +17809,29 @@ def _environment_stop_booked(
     return True
 
 
+#: Reasons of the budget client that name a failed write, not a spent budget.
+_UNWRITTEN_SPENDING_RECORDS = frozenset({
+    "attempt_admission_not_committed", "attempt_usage_not_committed",
+    "attempt_failure_not_committed", "prepared_admission_not_committed",
+    "attempt_recovery_write_failed", "unavailable_attempt_recovery_signature"})
+
+
 def _checkpoint_stop_booked(
     config: OrchestratorConfig,
     result: OrchestratorResult,
 ) -> bool:
-    """True when this run's checkpoint journal stopped; books the stop.
+    """True when this run's checkpoint or spending record stopped; books the stop.
 
-    After a failed write the journal admits no further model call, so nothing
-    more can be reviewed in this process. That is an interruption: ended as
-    complete, the run could never be resumed.
+    After a failed write no further model call is admitted, so nothing more can
+    be reviewed in this process. That is an interruption: ended as complete, the
+    run could never be resumed. A resume counts a call without a record in full.
     """
+    gap = getattr(getattr(config, "llm_budget_client", None), "_attempt_recovery_gap", None)
+    if type(gap) is str and gap in _UNWRITTEN_SPENDING_RECORDS:
+        result.terminated_by = "environment"
+        if not result.environment_fault:
+            result.environment_fault = "the record of model costs could not be saved or signed"
+        return True
     from .knowledge_resume_normal import original_normal_runtime
     from .knowledge_resume_runtime_hooks import selected_original_controller
     runtime = original_normal_runtime(config)
