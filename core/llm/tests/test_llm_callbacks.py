@@ -28,6 +28,7 @@ from core.llm.client import (
     _sanitize_log_message,
 )
 from core.llm.config import LLMConfig, ModelConfig
+from core.llm.providers import LLMResponse
 
 
 @pytest.fixture(autouse=True)
@@ -652,8 +653,11 @@ class TestBudgetReservationConcurrency:
         # short-circuit — but cache hits don't even reach the loop
         # body's acquire, so we patch _check_budget too to isolate
         # the cache-path behaviour we're asserting.
+        cached = LLMResponse(
+            content="cached content", model="gpt-5.2", provider="openai",
+            tokens_used=0, cost=0.0, finish_reason="cached")
         with patch.object(client, "_get_cached_response",
-                          return_value="cached content"), \
+                          return_value=cached), \
              patch.object(client, "_check_budget", return_value=True):
             response = client.generate(prompt="anything")
         # Cache hit returned the cached content with cost=0.
