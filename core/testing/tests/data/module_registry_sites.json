@@ -98,6 +98,10 @@
         [
           "dockerhub_scope",
           "image"
+        ],
+        [
+          "sandbox_wrapper_scope",
+          "scope"
         ]
       ]
     },

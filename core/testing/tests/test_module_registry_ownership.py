@@ -185,6 +185,7 @@ def _collection_files(root, hook, outcome):
         '.github/scripts/dockerhub_scope.py', '.github/scripts/repo_invariant_scope.py',
         '.github/scripts/update_published_image_docs.py',
         '.github/scripts/ci_workflow_yaml.py',
+        '.github/scripts/sandbox_wrapper_tests.py', '.github/scripts/sandbox_wrapper_scope.py',
     ]
     for file in paths:
         path = root / file
@@ -194,6 +195,10 @@ def _collection_files(root, hook, outcome):
             source += 'import debian_cargo_notices; RELATED = debian_cargo_notices.Record\n'
         if file.endswith('dockerhub_scope.py'):
             source += 'import ci_change_scope; RELATED = ci_change_scope.Record\n'
+        if file.endswith('sandbox_wrapper_scope.py'):
+            source += 'import ci_change_scope; RELATED = ci_change_scope.Record\n'
+        if file.endswith('sandbox_wrapper_tests.py'):
+            source += 'def registry_errors(root, registry): return []\n'
         path.write_text(source)
 
 
@@ -247,6 +252,8 @@ def test_native_collection_preserves_aliases_and_other_imports(case, state, outc
             assert namespace['tool'].RELATED is namespace['debian'].Record
         if 'changes' in namespace:
             assert namespace['image'].RELATED is namespace['changes'].Record
+        if 'sandbox_wrapper_scope' in _alias_names(case):
+            assert namespace['scope'].RELATED is namespace['changes'].Record
     else:
         with pytest.raises(type(hook.failure)) as caught:
             exec(_prefix(file), namespace)

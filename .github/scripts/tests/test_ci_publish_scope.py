@@ -26,17 +26,23 @@ with patch.object(sys, "path", sys.path.copy()), module_registry_scope('ci_chang
 import json
 from copy import deepcopy
 
-with patch.object(sys, "path", sys.path.copy()):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+with patch.object(sys, "path", sys.path.copy()), module_registry_scope(
+        'ci_change_scope', 'codeql_scope', 'runtime_universe',
+        'sandbox_wrapper_scope', 'sandbox_wrapper_tests') as modules:
+    for name in ('codeql_scope', 'runtime_universe', 'sandbox_wrapper_scope', 'sandbox_wrapper_tests'):
+        modules.pop(name, None)
+    modules['ci_change_scope'] = changes
+    sys.path.insert(0, str(SCRIPTS))
     import sandbox_wrapper_scope as scope
     from sandbox_wrapper_tests import registry_errors
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _registered_helpers():
-    with module_registry_scope('ci_change_scope', 'dockerhub_scope') as modules:
+    with module_registry_scope('ci_change_scope', 'dockerhub_scope', 'sandbox_wrapper_scope') as modules:
         modules['ci_change_scope'] = changes
         modules['dockerhub_scope'] = image
+        modules['sandbox_wrapper_scope'] = scope
         yield
 
 
