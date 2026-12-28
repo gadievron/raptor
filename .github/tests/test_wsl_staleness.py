@@ -7,10 +7,7 @@ classifier, the end-to-end gh-backed walk, and the workflow wiring.
 """
 from pathlib import Path
 import importlib
-import json
-import os
 import re
-import subprocess
 import sys
 
 import pytest
@@ -63,81 +60,18 @@ def test_streak_counts_leading_trues_only():
 
 # ── End-to-end against a stub gh ────────────────────────────────────────
 
-def write_stub_gh(tmp_path: Path, runs: list[dict], jobs_by_run: dict[str, list[dict]]) -> dict:
-    stub_dir = tmp_path / "stub"
-    stub_dir.mkdir()
-    (stub_dir / "runs.json").write_text(json.dumps({"workflow_runs": runs}))
-    for run_id, jobs in jobs_by_run.items():
-        (stub_dir / f"jobs-{run_id}.json").write_text(json.dumps({"jobs": jobs}))
-    gh = stub_dir / "gh"
-    gh.write_text(
-        "#!/bin/sh\nset -eu\ntest \"$1\" = api\ncase \"$2\" in\n"
-        "  repos/o/r/actions/workflows/wsl.yml/runs*) cat \"$STUB_DIR/runs.json\" ;;\n"
-        "  repos/o/r/actions/runs/*/jobs*)\n"
-        "    id=${2#repos/o/r/actions/runs/}; id=${id%%/*}\n"
-        "    cat \"$STUB_DIR/jobs-$id.json\" ;;\n"
-        "  *) echo \"unexpected path: $2\" >&2; exit 42 ;;\n"
-        "esac\n"
-    )
-    gh.chmod(0o755)
-    return dict(
-        os.environ,
-        PATH=str(stub_dir) + os.pathsep + os.environ["PATH"],
-        STUB_DIR=str(stub_dir),
-        GITHUB_REPOSITORY="o/r",
-        GITHUB_RUN_ID="999",
-    )
 
 
-def run_script(env: dict, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["python3", str(SCRIPT), "--marker-job", "report-unavailable", *args],
-        env=env, capture_output=True, text=True,
-    )
 
 
-def marker(conclusion: str) -> list[dict]:
-    return [{"name": "report-unavailable", "conclusion": conclusion}]
 
 
-def test_below_threshold_is_green(tmp_path):
-    runs = [{"id": 999}, {"id": 3}, {"id": 2}, {"id": 1}]
-    env = write_stub_gh(tmp_path, runs, {
-        "3": marker("success"), "2": marker("skipped"), "1": marker("success"),
-    })
-    result = run_script(env, "--threshold", "3")
-    assert result.returncode == 0, result.stderr
-    assert "2 consecutive" in result.stdout
 
 
-def test_streak_at_threshold_alarms(tmp_path):
-    runs = [{"id": 999}, {"id": 3}, {"id": 2}, {"id": 1}]
-    env = write_stub_gh(tmp_path, runs, {
-        "3": marker("success"), "2": marker("failure"), "1": marker("skipped"),
-    })
-    result = run_script(env, "--threshold", "3")
-    assert result.returncode == 1
-    assert "::error::" in result.stdout
-    assert "3 consecutive" in result.stdout
 
 
-def test_current_run_alone_meets_threshold_one(tmp_path):
-    env = write_stub_gh(tmp_path, [{"id": 999}], {})
-    result = run_script(env, "--threshold", "1")
-    assert result.returncode == 1
 
 
-def test_broken_history_lookup_fails_closed(tmp_path):
-    stub_dir = tmp_path / "stub"
-    stub_dir.mkdir()
-    gh = stub_dir / "gh"
-    gh.write_text("#!/bin/sh\nexit 7\n")
-    gh.chmod(0o755)
-    env = dict(os.environ, PATH=str(stub_dir) + os.pathsep + os.environ["PATH"],
-               GITHUB_REPOSITORY="o/r", GITHUB_RUN_ID="999")
-    result = run_script(env, "--threshold", "3")
-    assert result.returncode == 2
-    assert "could not inspect run history" in result.stdout
 
 
 def test_threshold_default_documented_both_directions():

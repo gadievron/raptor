@@ -85,8 +85,7 @@
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
     ".github/tests/test_wrapper_runner_fresh_process.py": "45ce211beb30f8e6d0fd57a4171d29b1dfdee92d44ea75eaf4b96b4c9c19f76a",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
-    ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
-    ".github/tests/test_wsl_staleness.py": "fa465059e7605e3875f91add744e967b78f18ec324382e47c58c871a8ea35fb4",
+    ".github/tests/test_wsl_setup.py": "0b40e5184fd6713fb9a521995f9d207c71aeeeba0f426b86199b3f036afabc29",
     "conftest.py": "132dd15bc1aff23707d0190b134ac75c58e4bf789b926bc6bfcaa1180ad8b346",
     "core/analysis/tests/test_binary_oracle.py": "e2cf8514daf423690f3089dea43321617402f6e295d427cb675b5e2786398cee",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "19512b591628b2001bb6b41b89b16c9fd2272b04000d1fa4248ffdd2f9738f84",
@@ -7993,7 +7992,7 @@
       "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
     },
     {
-      "path": ".github/tests/test_wsl_staleness.py",
+      "path": ".github/tests/test_wsl_setup.py",
       "scope": "run_script",
       "signature": "bfd3afdc3c3d9a06254d40a6479440047285bb70a061bebe2457641a81a42b53",
       "count": 1,
@@ -8001,7 +8000,7 @@
       "purpose": ".github/tests/test_wsl_staleness.py:run_script: launches the staleness gate script with sys.executable and a stubbed gh on PATH; callers assert alarm/fail-closed semantics."
     },
     {
-      "path": ".github/tests/test_wsl_staleness.py",
+      "path": ".github/tests/test_wsl_setup.py",
       "scope": "test_below_threshold_is_green",
       "signature": "5b1db3f9abcec96ee4911ff5ebdcb73dc054d93546839ad9e268264dbdbc78dc",
       "count": 1,
@@ -8009,7 +8008,7 @@
       "purpose": ".github/tests/test_wsl_staleness.py:test_below_threshold_is_green: launches the staleness gate script with a stubbed gh; asserts below-threshold stays green."
     },
     {
-      "path": ".github/tests/test_wsl_staleness.py",
+      "path": ".github/tests/test_wsl_setup.py",
       "scope": "test_broken_history_lookup_fails_closed",
       "signature": "5b1db3f9abcec96ee4911ff5ebdcb73dc054d93546839ad9e268264dbdbc78dc",
       "count": 1,
@@ -8017,7 +8016,7 @@
       "purpose": ".github/tests/test_wsl_staleness.py:test_broken_history_lookup_fails_closed: launches the staleness gate script with a broken gh stub; asserts the fail-closed exit."
     },
     {
-      "path": ".github/tests/test_wsl_staleness.py",
+      "path": ".github/tests/test_wsl_setup.py",
       "scope": "test_current_run_alone_meets_threshold_one",
       "signature": "f28b8a16113278a23da6aa9307eeb30cd98c657a6a98b66c261a2e687338814c",
       "count": 1,
@@ -8025,7 +8024,7 @@
       "purpose": ".github/tests/test_wsl_staleness.py:test_current_run_alone_meets_threshold_one: launches the staleness gate script with a stubbed gh; asserts threshold-one semantics."
     },
     {
-      "path": ".github/tests/test_wsl_staleness.py",
+      "path": ".github/tests/test_wsl_setup.py",
       "scope": "test_streak_at_threshold_alarms",
       "signature": "5b1db3f9abcec96ee4911ff5ebdcb73dc054d93546839ad9e268264dbdbc78dc",
       "count": 1,
