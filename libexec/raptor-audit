@@ -3354,6 +3354,8 @@ def cmd_journal(args: argparse.Namespace) -> int:
     if not out_dir.is_dir():
         print(f"error: {out_dir} is not a directory", file=sys.stderr)
         return 1
+    if getattr(args, "set_aside_unconfirmed", False):
+        return 0 if _set_aside_unfinished_reviews(out_dir, workers=None) else 1
     supersede = bool(getattr(args, "supersede", False))
     slim_clean = bool(getattr(args, "slim_clean", False))
     if slim_clean:
@@ -3911,6 +3913,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
         JournalIncomplete,
         require_complete_entries,
     )
+    if not _set_aside_unfinished_reviews(
+            out_dir, workers=_reviews_at_once(run_cfg)):
+        return 1
     try:
         require_complete_entries(out_dir)
     except JournalIncomplete as exc:
@@ -4491,6 +4496,44 @@ def _resume_max_workers(cli_value: int | None, run_cfg: dict) -> int:
         return int(run_cfg.get("max_workers") or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _reviews_at_once(run_cfg: dict) -> int:
+    """How many reviews the interrupted segment could be recording at once."""
+    recorded = _resume_max_workers(None, run_cfg)
+    if not recorded:
+        from core.llm.concurrency import derive_max_workers
+        models = run_cfg.get("models") or []
+        recorded = derive_max_workers(models[0] if models else "default")
+    return max(1, recorded)
+
+
+def _set_aside_unfinished_reviews(out_dir: Path, *, workers: int | None) -> bool:
+    """Prepare reviews whose recording was interrupted for a new review."""
+    from core.audit.unfinished_reviews import (
+        UnfinishedReviewRefused,
+        set_aside_unfinished_reviews,
+    )
+    from core.coverage.journal_compact import CompactRefused
+    try:
+        done = set_aside_unfinished_reviews(out_dir, workers=workers)
+    except (UnfinishedReviewRefused, CompactRefused, OSError) as exc:
+        print("error: some reviews of this audit are recorded but not confirmed: "
+              f"{sanitise_for_terminal(str(exc), max_len=300)}. Nothing was changed.",
+              file=sys.stderr)
+        if workers is not None:
+            print("To review these functions again and keep all confirmed reviews, run: "
+                  "libexec/raptor-audit journal compact --set-aside-unconfirmed "
+                  f"{shlex.quote(str(out_dir))}; then resume. It refuses altered or "
+                  "foreign records too.", file=sys.stderr)
+        return False
+    if done.reviews:
+        names = ", ".join(sanitise_for_terminal(name, max_len=200) for name in done.reviews[:10])
+        more = f" and {len(done.reviews) - 10} more" if len(done.reviews) > 10 else ""
+        print("The audit stopped while it was recording a review. Reviewed again: "
+              f"{names}{more}. The cost of the first attempt still counts; the earlier "
+              f"record is kept in {', '.join(done.archives)}.", flush=True)
+    return True
 
 
 def _resume_auto_siblings(args: argparse.Namespace,
@@ -5851,6 +5894,13 @@ def main() -> int:
              "their bodies inline; verdicts, coverage, and the spend "
              "floor are unchanged; the full original is archived as "
              "review-journal.jsonl.pre-slim",
+    )
+    p_jcompact.add_argument(
+        "--set-aside-unconfirmed",
+        action="store_true",
+        help="Only set aside reviews that were recorded but never confirmed, "
+             "so that a resume reviews them again. Their cost still counts, "
+             "and the original is archived as review-journal.jsonl.pre-resume",
     )
     p_jreindex = journal_sub.add_parser(
         "reindex",
