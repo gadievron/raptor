@@ -729,6 +729,7 @@ def test_rule_tempfile_written_utf8_regardless_of_locale(tmp_path):
     not __import__("shutil").which("spatch"),
     reason="spatch not installed — skip real-spatch E2E",
 )
+@pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
 def test_e2e_real_spatch_finds_strcpy_with_canonical_rule(tmp_path):
     """End-to-end: real spatch executes a hand-written rule against
     a real C file, the dispatch parses real COCCIRESULT lines, and
@@ -799,6 +800,7 @@ def test_e2e_real_spatch_finds_strcpy_with_canonical_rule(tmp_path):
     not __import__("shutil").which("spatch"),
     reason="spatch not installed — skip real-spatch E2E",
 )
+@pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
 def test_e2e_real_spatch_empty_repo_returns_empty(tmp_path):
     """Real spatch against a C source with no matching pattern
     returns an empty variant list — NOT an error variant."""
@@ -836,6 +838,7 @@ def test_e2e_real_spatch_empty_repo_returns_empty(tmp_path):
     not __import__("shutil").which("spatch"),
     reason="spatch not installed — skip real-spatch E2E",
 )
+@pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
 def test_e2e_real_spatch_malformed_rule_surfaces_error(tmp_path):
     """A garbage rule causes spatch to emit errors. Dispatch must
     surface that as an error variant with the spatch error in the

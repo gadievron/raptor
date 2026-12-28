@@ -999,6 +999,7 @@ class TestRunRulesTreeWalkOnce:
 class TestRunRuleIntegration:
     """Integration tests that actually run spatch."""
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_basic_match(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1038,6 +1039,7 @@ class TestRunRuleIntegration:
         assert result.ok or result.returncode == 0
         assert result.match_count == 2
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_no_match(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text("int main(void) { return 0; }\n")
@@ -1062,6 +1064,7 @@ class TestRunRuleIntegration:
         result = run_rule(target, rule, allow_scripting=True)
         assert result.match_count == 0
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_files_examined_includes_clean_file(self, tmp_path):
         target = tmp_path / "clean.c"
         target.write_text("int main(void) { return 0; }\n")
@@ -1101,6 +1104,7 @@ class TestShippedRulesIntegration:
     # parents[1] = packages/coccinelle, parents[3] = repo root
     RULES_DIR = Path(__file__).resolve().parents[3] / "engine" / "coccinelle" / "rules"
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_missing_null_check_catches_deref(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1115,6 +1119,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count >= 1
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_missing_null_check_clean(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1130,6 +1135,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count == 0
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_lock_imbalance_catches_missing_unlock(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1151,6 +1157,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count >= 1
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_lock_imbalance_clean(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1174,6 +1181,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count == 0
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_lock_imbalance_irqsave(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1196,6 +1204,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count >= 1
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_unchecked_return_finds_unchecked_call(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1221,6 +1230,7 @@ class TestShippedRulesIntegration:
         assert result.match_count >= 1
         assert any(m.line >= 10 for m in result.matches)
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_unchecked_return_clean(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1241,6 +1251,7 @@ class TestShippedRulesIntegration:
         assert result.returncode == 0
         assert result.match_count == 0
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_atomic_check_then_act_catches_race(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1270,6 +1281,7 @@ class TestShippedRulesIntegration:
         # put and must not be counted.
         assert result.match_count == 2
 
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_atomic_check_then_act_clean(self, tmp_path):
         target = tmp_path / "test.c"
         target.write_text(textwrap.dedent("""\
@@ -1529,6 +1541,7 @@ class TestEvidenceNonce:
     @pytest.mark.skipif(
         not is_available(), reason="coccinelle not installed",
     )
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_live_if0_planted_marker_rejected(self, tmp_path):
         """U14-F2 PoC regression against real spatch: a COCCIRESULT
         line planted in an #if 0 block adjacent to matchable code is
@@ -2194,6 +2207,7 @@ class TestUndecodableRuleFiles:
         assert any("unreadable" in e for e in result.errors)
 
     @pytest.mark.skipif(not is_available(), reason="spatch not installed")
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_run_rules_keeps_good_rules_results(self, tmp_path):
         """The good rule's result survives a sweep containing an
         undecodable sibling."""
@@ -2214,6 +2228,7 @@ class TestUndecodableRuleFiles:
         assert by_rule["aa_good"].returncode == 0
 
     @pytest.mark.skipif(not is_available(), reason="spatch not installed")
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_run_rules_batched_isolates_bad_rule(self, tmp_path):
         target = tmp_path / "a.c"
         target.write_text("int f(void) { return 0; }\n")
@@ -2259,6 +2274,7 @@ class TestBatchedRuleCap:
         return good, big
 
     @pytest.mark.skipif(not is_available(), reason="spatch not installed")
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_batched_refuses_oversized_rule_others_run(self, tmp_path):
         target = tmp_path / "a.c"
         target.write_text("int f(void) { return 0; }\n")
@@ -2438,6 +2454,7 @@ class TestFilesExaminedNoIncludes:
         assert "evidence.h" in result
 
     @pytest.mark.skipif(not is_available(), reason="spatch not installed")
+    @pytest.mark.fresh_process  # Launches the real spatch in the sandbox.
     def test_run_rule_no_includes_omits_header(self, tmp_path):
         target = tmp_path / "src"
         target.mkdir()
