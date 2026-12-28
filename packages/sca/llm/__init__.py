@@ -48,6 +48,7 @@ def get_llm_client():
     fast-tier routing included) and its ``enabled`` gate; the client
     construction itself delegates to the soft-fail factory in
     :mod:`core.llm.factory`."""
+    from core.llm.litellm_migration import ModelsConfigMigrationRequired
     try:
         from core.llm.config import LLMConfig
         from core.llm.factory import get_client
@@ -61,6 +62,9 @@ def get_llm_client():
                 "sca.llm: LLM client unavailable — LLM stages disabled",
             )
         return client
+    except ModelsConfigMigrationRequired as pending:
+        logger.warning("sca.llm: LLM stages disabled. %s", pending)
+        return None
     except Exception:
         logger.info("sca.llm: LLM client unavailable — LLM stages disabled",
                      exc_info=True)

@@ -89,6 +89,15 @@ def test_soft_client_factory_gives_no_client(home, monkeypatch):
     assert get_client() is None
 
 
+def test_sca_goes_on_without_a_model_and_says_why(home, caplog):
+    from packages.sca.llm import get_llm_client
+    with caplog.at_level("DEBUG"):
+        assert get_llm_client() is None
+    (record,) = [item for item in caplog.records if item.name == "packages.sca.llm"]
+    assert record.levelname == "WARNING" and not record.exc_info
+    assert migration.COMMAND in record.getMessage()
+
+
 @pytest.mark.parametrize("key", [None, "ANTHROPIC_API_KEY"])
 @pytest.mark.parametrize("package, module, function", [
     ("cve_diff", "cve_diff.llm.auth", "resolve_auth"),
