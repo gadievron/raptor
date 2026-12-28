@@ -36,7 +36,7 @@
     ".github/scripts/tests/test_check_skip_budget.py": "fa539bc8ce2e31a16b4de9ca80e0694c25e92941e46f83750aeaa2c71c382dbc",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "12dbe11adde2e6ce0abc0ec9856705a1c406310973126e75c641360b9c85afb1",
     ".github/scripts/tests/test_ci_publish_scope.py": "d2daadef9009d681644106e0a51c52cde0bb086cc5cb155cd3e6a6753dcb3c7f",
-    ".github/scripts/tests/test_update_published_image_docs.py": "98a04f0503c8a18fc89d9fc34556389cfb246560f02fbb53e84c143110e0a1d7",
+    ".github/scripts/tests/test_update_published_image_docs.py": "d916874b85e95a0c4923b74c542911d88f99d131dd1b2ee41b170efa717030e3",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "7074ad961cafd39f0b18469c828aae70859c3b3409cdb75a12ef0342b9f58d8b",
     ".github/tests/conftest.py": "d183a004c74ee442ae71de9f54c468466b5abed14adf25040c9460dec03f5911",

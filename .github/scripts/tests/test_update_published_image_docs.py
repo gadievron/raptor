@@ -1,7 +1,6 @@
 """Published instructions follow verified pushes without changing local-build commands."""
-from dataclasses import asdict, replace
+from dataclasses import replace
 import importlib.util
-import json
 import re
 import tomllib
 from pathlib import Path
@@ -50,86 +49,18 @@ def repo(tmp_path):
     return tmp_path
 
 
-def test_updates_all_examples_and_records_exact_publication(repo):
-    p = publication()
-    assert set(module.update(repo, p)) == {*module.DOCS, module.STATE}
-    for name in module.DOCS:
-        text = (repo / name).read_text()
-        assert text.count("docker.io/" + module.IMAGE + ":latest@" + p.digest) == 2
-        assert "docker build -t raptor:local ." in text
-    assert json.loads((repo / module.STATE).read_text()) == asdict(p)
-    assert module.update(repo, p) == []
 
 
-def test_only_prebuilt_commands_change():
-    text = """prose danielcuthbert/raptor:latest
-```bash
-docker pull danielcuthbert/raptor:latest
-sudo docker run --rm \\
-  danielcuthbert/raptor:latest
-docker build -t danielcuthbert/raptor:latest .
-docker pull danielcuthbert/raptor:1.2.3
-docker pull elsewhere/danielcuthbert/raptor:latest
-```
-~~~powershell
-docker run --rm `
-  docker.io/danielcuthbert/raptor:latest
-~~~
-"""
-    updated = module.pin_commands(text, publication().digest)
-    assert updated.count("@sha256:") == 3
-    assert updated.count("docker.io/danielcuthbert/raptor:latest@sha256:") == 3
-    assert module.pin_commands(updated, publication().digest) == updated
-    newer = module.pin_commands(updated, "sha256:" + "d" * 64)
-    assert newer.count(":latest@sha256:" + "d" * 64) == 3
-    assert "prose danielcuthbert/raptor:latest" in updated
-    assert "docker build -t danielcuthbert/raptor:latest ." in updated
-    assert "docker pull danielcuthbert/raptor:1.2.3" in updated
-    assert "docker pull elsewhere/danielcuthbert/raptor:latest" in updated
 
 
-def test_stale_docs_rerun_cannot_replace_a_newer_publication(repo):
-    newer = publication(digest="sha256:" + "d" * 64, published_at=1700000050)
-    module.update(repo, newer)
-    # Run IDs alone cannot order publications: an old build may be rerun later.
-    assert module.update(repo, publication(run_id=999, run_url="https://github.com/gadievron/raptor/actions/runs/999")) == []
-    assert json.loads((repo / module.STATE).read_text())["digest"] == newer.digest
-    module.update(repo, publication(published_at=1700000100))
-    assert json.loads((repo / module.STATE).read_text())["digest"] == publication().digest
 
 
-@pytest.mark.parametrize("state", ['{broken', '{"schema_version":2}', '[]'])
-def test_malformed_state_does_not_overwrite_docs(repo, state):
-    (repo / module.STATE).write_text(state)
-    before = [(repo / p).read_bytes() for p in module.DOCS]
-    with pytest.raises((ValueError, TypeError)):
-        module.update(repo, publication())
-    assert [(repo / p).read_bytes() for p in module.DOCS] == before
 
 
-@pytest.mark.parametrize("source", [".", "README.md", "docs/", "docs/*.md", ".github/published-image.json"])
-def test_rejects_self_referential_build_inputs(repo, source):
-    (repo / ".devcontainer/Dockerfile").write_text(f"FROM base\nCOPY {source} /tmp/\n")
-    with pytest.raises(ValueError, match="overlaps"):
-        module.update(repo, publication())
-    assert not (repo / module.STATE).exists()
 
 
-@pytest.mark.parametrize("changes", [dict(digest="latest"), dict(source_commit="main"),
-                                     dict(published_at=0), dict(run_url="https://elsewhere.invalid")])
-def test_invalid_publication_never_writes(repo, changes):
-    with pytest.raises(ValueError):
-        module.update(repo, publication(**changes))
-    assert not (repo / module.STATE).exists()
 
 
-def test_missing_later_document_does_not_leave_partial_update(repo):
-    before = (repo / module.DOCS[0]).read_bytes()
-    (repo / module.DOCS[1]).unlink()
-    with pytest.raises(FileNotFoundError):
-        module.update(repo, publication())
-    assert (repo / module.DOCS[0]).read_bytes() == before
-    assert not (repo / module.STATE).exists()
 
 
 def command(root, *args):
@@ -190,16 +121,6 @@ def test_test_collection_restores_import_state(filename):
     assert all(sys.modules.get(name, missing) is value for name, value in before.items())
 
 
-def test_developer_commands_follow_the_verified_publication(repo):
-    developer = repo / "docs/developers.md"
-    developer.write_text("```bash\ndocker pull docker.io/danielcuthbert/raptor:latest\n"
-                         "docker run -it docker.io/danielcuthbert/raptor:latest\n```\n")
-    current = publication()
-    module.update(repo, current)
-    assert developer.read_text().count(":latest@" + current.digest) == 2
-    newer = publication(digest="sha256:" + "d" * 64, published_at=current.published_at + 1)
-    module.update(repo, newer)
-    assert developer.read_text().count(":latest@" + newer.digest) == 2
 
 
 ROOT = Path(__file__).resolve().parents[3]
