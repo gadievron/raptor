@@ -1,6 +1,7 @@
 """Native thread stacks fit bounded tool processes without changing the parent."""
 
 import json
+from pathlib import Path
 import resource
 import subprocess
 import sys
@@ -9,6 +10,8 @@ import pytest
 
 from core.sandbox import preexec
 from core.testing.module_bindings import patch_module_attribute
+
+_REPO = Path(__file__).resolve().parents[3]  # Children import core from here.
 
 
 @pytest.mark.parametrize('platform', ['linux', 'darwin'])
@@ -221,7 +224,7 @@ save()
 print('STACK_TARGET_REACHED')
 """.replace('INHERITED', str(inherited_mb)).replace('BACKEND', repr(backend)).replace(
         'OBSERVATION', repr(str(observation_path))).replace('STATUS', repr(str(status_path)))
-    result = subprocess.run([sys.executable, '-B', '-c', code],
+    result = subprocess.run([sys.executable, '-B', '-c', code], cwd=_REPO,
                             capture_output=True, text=True, timeout=30)
     assert observation_path.is_file(), (probe, result.stdout, result.stderr)
     observed = json.loads(observation_path.read_text())
@@ -243,7 +246,7 @@ fd=os.open(STATUS,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
 _set_rlimits(dict(stack_mb=64),status_fd=fd)
 print('TARGET_MUST_NOT_RUN')
 """.replace('STATUS', repr(str(status)))
-    result = subprocess.run([sys.executable, '-B', '-c', code],
+    result = subprocess.run([sys.executable, '-B', '-c', code], cwd=_REPO,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 99
     assert 'TARGET_MUST_NOT_RUN' not in result.stdout

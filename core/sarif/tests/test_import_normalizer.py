@@ -1274,6 +1274,7 @@ class TestUntrustedTreeHardening:
             "assert 'leaf.c' in _build_file_index(Path(sys.argv[1]))"
         )
         result = subprocess.run([sys.executable, "-c", source, str(tmp_path)],
+                                cwd=Path(__file__).resolve().parents[3],
                                 capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, result.stderr
 

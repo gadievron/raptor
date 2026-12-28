@@ -778,6 +778,7 @@ from core.taint.tests.test_engine_hostile import (
 )
 _assert_wall_stall_immunity(load_packs(HAND_COMPUTED_PACKS))
 """],
+        cwd=Path(__file__).resolve().parents[3],
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr

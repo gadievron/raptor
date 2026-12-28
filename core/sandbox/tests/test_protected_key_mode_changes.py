@@ -190,6 +190,7 @@ def test_failed_readonly_remount_is_fatal_only_under_protection(
     """Landlock does not mediate chmod, so it is no backstop for these binds."""
     if not hasattr(os, "O_PATH"):  # The simulated mounts also run on macOS.
         monkeypatch.setattr(os, "O_PATH", 0, raising=False)
+    monkeypatch.chdir(tmp_path)  # The simulated setup changes this process's folder.
     source = tmp_path / "source"
     source.mkdir()
     failed = []
