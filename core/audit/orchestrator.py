@@ -29948,6 +29948,7 @@ def _deepen_suspicious(
             # True while the prior is still the only recorded review. Such an
             # exit must keep it as history: its successor already started.
             prior_only = scalar_handoff is not None
+            adopted = False
             with original_scalar_processing(scalar_handoff, outcome):
                 try:
                     outcome.line = gap.get("line_start", 0)
@@ -30099,6 +30100,7 @@ def _deepen_suspicious(
                                     continuation_owner.fail(idx, "deepen_advisory_publication_cancelled")
                                 raise
                             if disposition == "published":
+                                adopted = True
                                 continuation_owner.complete(idx, prior_outcome.status)
                             else:
                                 continuation_owner.fail(idx, "deepen_claim_withdrawal_not_admitted")
@@ -30204,6 +30206,7 @@ def _deepen_suspicious(
                             if disposition != "published":
                                 continuation_owner.fail(idx, disposition)
                                 continue
+                            adopted = True
                         else:
                             _untally_outcome(result, prior_outcome)
                             _outcomes_to_remove.add(id(prior_outcome))
@@ -30247,6 +30250,9 @@ def _deepen_suspicious(
                     prior_only = False
                     raise
                 finally:
+                    if native and not adopted:
+                        # The second review was not kept: name it in the report.
+                        _unadjudicated.append((prior_outcome, gap, _DEEPEN_DISPATCH_ERROR))
                     if prior_only:
                         assert _SCALAR_REFUSAL_BINDING is not None
                         _SCALAR_REFUSAL_BINDING[2](

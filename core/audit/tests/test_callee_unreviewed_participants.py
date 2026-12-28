@@ -246,6 +246,24 @@ def test_a_failed_deepen_review_ends_only_its_follow_up(tmp_path, monkeypatch, s
     assert CALLEE_FOLLOW_UP_INTERRUPTED in named
 
 
+@pytest.mark.slow
+def test_a_second_review_that_cannot_be_recorded_is_named(tmp_path, monkeypatch, sdk_clients):
+    journal = tmp_path / "out" / "review-journal.jsonl"
+
+    def lock_the_journal(name, prompts):
+        if name == "callee_a" and [seen for seen, _ in prompts].count(name) == 2:
+            journal.chmod(0o400)
+
+    result, prompts = _audit(
+        tmp_path, monkeypatch, sdk_clients, {"callee_b"}, body_lines=30, deepen_suspicious=True,
+        on_prompt=lock_the_journal)
+    assert [name for name, _ in prompts].count("callee_a") == 2
+    outcome, = [item for item in result.outcomes if item.function == "callee_a"]
+    assert outcome.status == "suspicious"
+    report = generate_report(tmp_path / "out", processing_limitations=result.processing_limitations)
+    assert DEEPEN_INCOMPLETE in str(report["completeness"]["missing"])
+
+
 def test_several_review_passes_name_the_missing_second_review(tmp_path, monkeypatch):
     runtime = object()
     monkeypatch.setattr("core.audit.knowledge_resume_normal.original_normal_runtime", lambda _config: runtime)
