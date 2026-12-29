@@ -450,6 +450,47 @@ class TestDocumentedPublicApiExceptions:
         with pytest.raises(ValueError):
             self._helper(root, manifest)
 
+    @pytest.mark.parametrize("path", [
+        pytest.param("core/./pkg/alpha.py", id="dot"),
+        pytest.param("core/pkg//alpha.py", id="double-separator"),
+    ])
+    def test_duplicate_approval_uses_resolved_module_and_name(self, tmp_path, path):
+        import json
+
+        root, manifest, payload = self._fixture(tmp_path)
+        duplicate = dict(payload["approved"][0])
+        duplicate["qualified_name"] = path + ":dead_public_function_name"
+        payload["approved"].append(duplicate)
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="duplicate public API exception"):
+            self._helper(root, manifest)
+
+    def test_approvals_can_share_a_module_or_name_but_not_both(self, tmp_path):
+        import hashlib
+        import json
+
+        root, manifest, payload = self._fixture(tmp_path)
+        template = payload["approved"].pop()
+        expected = {}
+        for module, names in [
+            ("core/pkg/alpha.py", ["first_function", "second_function"]),
+            ("core/pkg/beta.py", ["first_function"]),
+        ]:
+            path = root / module
+            path.write_text("# Public API\n" + "".join(f"def {name}(): pass\n" for name in names))
+            for name in names:
+                qualified = f"{module}:{name}"
+                expected[qualified] = path
+                payload["approved"].append({
+                    **template,
+                    "qualified_name": qualified,
+                    "documentation_path": module,
+                    "documentation_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "evidence_quote": "Public API",
+                })
+        manifest.write_text(json.dumps(payload))
+        assert self._helper(root, manifest) == expected
+
     @pytest.mark.parametrize("fault", [
         "stale_sha", "missing_doc", "duplicate", "doc_escape", "source_escape",
         "missing_symbol", "empty_basis", "absent_quote", "ordinary_doc", "all_only",

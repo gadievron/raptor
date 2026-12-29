@@ -1404,6 +1404,7 @@ def _documented_public_api_exceptions(
     if not isinstance(entries, list):
         raise ValueError("public API exceptions require an approved entry list")
     approved: dict[str, Path] = {}
+    identities: set[tuple[Path, str]] = set()
     parsed: dict[Path, ast.Module] = {}
     documents: dict[Path, bytes] = {}
     for entry in entries:
@@ -1416,9 +1417,11 @@ def _documented_public_api_exceptions(
         if (not relative.startswith("core/") or not relative.endswith(".py")
                 or not name.isidentifier() or name.startswith("_")):
             raise ValueError(f"invalid public API identity: {qualified}")
-        if qualified in approved:
-            raise ValueError(f"duplicate public API exception: {qualified}")
         module = _exception_evidence_path(root, relative)
+        # Match the resolved module and name used to apply the approval.
+        identity = (module, name)
+        if qualified in approved or identity in identities:
+            raise ValueError(f"duplicate public API exception: {qualified}")
         tree = parsed.get(module)
         if tree is None:
             tree = ast.parse(_read_exception_evidence(module), filename=str(module))
@@ -1507,6 +1510,7 @@ def _documented_public_api_exceptions(
         )
         if not (actual_public_section or actual_usage):
             raise ValueError(f"public API declaration is absent from documentation: {qualified}")
+        identities.add(identity)
         approved[qualified] = module
     return approved
 
