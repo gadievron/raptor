@@ -20,7 +20,7 @@ from core.audit.resource_bounds import (
     _SEED_INSERT_NAMES,
     is_detection_rule_id,
     is_resource_bounds_hypothesis,
-    learned_collection_pairs,
+    _learned_collection_pairs,
     resource_bounds_applicable,
     run_resource_bounds_check,
     run_resource_bounds_prepass,
@@ -203,7 +203,7 @@ class TestVocabPolicy:
              "provenance": "llm_prior"},
             {"acquire": "c_get", "release": "c_put", "kind": "refcount"},
         ]}
-        pairs = learned_collection_pairs(dm)
+        pairs = _learned_collection_pairs(dm)
         assert [p["insert"] for p in pairs] == ["a_add"]
 
     def test_project_verb_without_vocab_is_vocab_unbound(self, tmp_path):

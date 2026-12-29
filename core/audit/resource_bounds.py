@@ -305,7 +305,7 @@ def _pack_collection_verbs(
     return result
 
 
-def learned_collection_pairs(
+def _learned_collection_pairs(
     domain_model: dict[str, Any] | None,
 ) -> list[dict[str, str]]:
     """Insert/remove pairs from study-learned ``paired_operations``
@@ -334,7 +334,7 @@ def learned_collection_pairs(
     return pairs
 
 
-def learned_resource_limits(
+def _learned_resource_limits(
     domain_model: dict[str, Any] | None,
 ) -> frozenset[str]:
     """Names from the optional ``resource_limits`` domain-model key
@@ -362,7 +362,7 @@ def _insert_vocabulary(
     pack_inserts, _ = _pack_collection_verbs(target_path)
     for name in pack_inserts:
         vocab[name] = ("pack", "linux_kernel")
-    for pair in learned_collection_pairs(domain_model):
+    for pair in _learned_collection_pairs(domain_model):
         vocab[pair["insert"]] = ("learned", pair["provenance"])
     return vocab
 
@@ -1395,8 +1395,8 @@ def run_resource_bounds_check(
     except Exception:
         logger.debug("resource_bounds: constant table failed",
                      exc_info=True)
-    limit_names = learned_resource_limits(domain_model)
-    collection_pairs = learned_collection_pairs(domain_model)
+    limit_names = _learned_resource_limits(domain_model)
+    collection_pairs = _learned_collection_pairs(domain_model)
 
     best: BoundEvidence | None = None
     site_results: list[dict[str, Any]] = []
@@ -1487,8 +1487,8 @@ def run_resource_bounds_prepass(
     except Exception:
         logger.debug("resource_bounds prepass: constant table failed",
                      exc_info=True)
-    limit_names = learned_resource_limits(domain_model)
-    collection_pairs = learned_collection_pairs(domain_model)
+    limit_names = _learned_resource_limits(domain_model)
+    collection_pairs = _learned_collection_pairs(domain_model)
     insert_re = _call_re(tuple(insert_vocab)) if insert_vocab else None
 
     def _has_insert(text: str) -> bool:
