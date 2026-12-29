@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.audit import discovery
 from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.listed_source import (
     SOURCE_CHANGED, listed_source_current, name_changed_source, require_listed_source)
@@ -18,6 +19,7 @@ from core.audit.review_availability import review_deferral_reason
 from core.audit.review_failures import (
     MAX_NAMED, conclude_reviews, load_review_failures, name_failures, note_refused_review)
 from core.audit.source_anchor import hash_source_spans, parse_source_anchor
+from core.audit.triage import TriageBucket, classify_all
 from core.coverage.journal import ReviewJournalEntry, append_entry
 from core.inventory import save_checklist
 from core.inventory.builder import build_inventory
@@ -95,6 +97,58 @@ def test_a_function_of_a_compiled_program_is_checked_elsewhere(tmp_path):
     gap = {"file": "binary:/tool", "name": "main", "line_start": 0}
     assert listed_source_current(
         {"files": [{"path": "binary:/tool", "language": "binary", "sha256": "0" * 64, "items": []}]}, tmp_path, gap)
+
+
+SHIFTED = "import os\nimport re\nimport sys\n"
+
+
+def test_questions_about_several_functions_never_hold_lines_of_other_code(tmp_path):
+    source = "".join(
+        f"def {name}(value):\n    save(value)\n    total = 1\n    total += 2\n    return {called}(value)\n\n\n"
+        for name, called in (("caller", "callee"), ("callee", "print"), ("other", "callee")))
+    unit = tmp_path / "unit.py"
+    unit.write_text(source)
+    checklist = build_inventory(str(tmp_path), str(tmp_path.parent / "list"))
+    index = discovery._build_func_index(checklist)
+    sites = [{"file": "unit.py", "line": line, "function": "f", "code": "total"} for line in (3, 10, 17)]
+    census = {"fields": {"total": {"writes": sites, "reads": sites}}}
+
+    def questions():
+        return (
+            [name for name in index if discovery._read_function_source(tmp_path, index[name], 1000)],
+            [name for name in index if discovery._detect_side_effects(name, index[name], tmp_path)],
+            discovery._collect_caller_signatures("unit.py:callee", checklist, tmp_path),
+            discovery.build_state_machine_bundles(
+                census, target_path=tmp_path, min_files=1, checklist=checklist))
+
+    texts, effects, callers, states = questions()
+    assert len(texts) == len(effects) == 3 and callers.count("Caller:") == 2
+    assert len(states[0].handler_sites) == 6
+    unit.write_text(SHIFTED + source)
+    assert questions() == ([], [], "", [])
+    # Only the function that is still in its lines is asked about.
+    unit.write_text(source.replace("def other", SHIFTED + "def other"))
+    texts, effects, callers, states = questions()
+    assert texts == effects == ["unit.py:caller", "unit.py:callee"] and callers.count("Caller:") == 1
+    assert len(states[0].handler_sites) == 4
+
+
+def test_a_function_is_not_skipped_for_what_other_lines_hold(tmp_path):
+    source = "int small(int a) {\n    return a + 1;\n}\n"
+    unit = tmp_path / "unit.c"
+    unit.write_text(source)
+    checklist = build_inventory(str(tmp_path), str(tmp_path.parent / "list"))
+    item = next(item for item in checklist["files"][0]["items"] if item["name"] == "small")
+    gap = {**item, "file": "unit.c", "sloc": 3}
+
+    def decision():
+        found, = classify_all([gap], sink_unreachable_keys=frozenset({"unit.c:small"}),
+                              target_path=tmp_path, checklist=checklist).values()
+        return found.bucket
+
+    assert decision() == TriageBucket.SKIP
+    unit.write_text("char buf[8];\nvoid f(void) {}\n\n" + source)
+    assert decision() != TriageBucket.SKIP
 
 
 @pytest.mark.parametrize("count", [1, MAX_NAMED + 3])

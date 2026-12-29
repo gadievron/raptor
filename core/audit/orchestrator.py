@@ -7514,6 +7514,7 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
         priority_scores=priority_scores,
         target_path=Path(config.target_path),
         vendor_verdicts=vendor_verdicts or None,
+        checklist=checklist,
     )
     logger.info(format_triage_summary(triage_results))
     try:
@@ -12559,6 +12560,7 @@ def _define_original_audit_body():
                     _sm_bundles = build_state_machine_bundles(
                         _fc,
                         target_path=config.target_path,
+                        checklist=checklist,
                     )
                     if _sm_bundles:
                         _sm_budget = (

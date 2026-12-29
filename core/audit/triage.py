@@ -17,6 +17,7 @@ from core.inventory.perlasm import source_path
 from core.source import read_text_capped, split_lines
 from core.source.lines import slice_text
 
+from .listed_source import listed_source_current
 from .vendored_detector import (
     KIND_GENERATED,
     VendorVerdict,
@@ -422,6 +423,7 @@ def classify_all(
     prefilter_results: dict[str, PrefilterResult] | None = None,
     target_path: Path | None = None,
     vendor_verdicts: dict[str, VendorVerdict] | None = None,
+    checklist: dict[str, Any] | None = None,
 ) -> dict[str, TriageResult]:
     """Classify all gap functions. Returns {file:function: TriageResult}.
 
@@ -462,6 +464,7 @@ def classify_all(
         caller_count = len(gap.get("callers", []))
 
         source = gap.get("source", "") or ""
+        lines_changed = False
         if (
             not source
             and target_path is not None
@@ -474,6 +477,7 @@ def classify_all(
             and gap["name"] not in callback_target_names
         ):
             source = _read_function_source(gap, target_path)
+            lines_changed = not listed_source_current(checklist, target_path, gap)
 
         vendor_verdict = None
         if (
@@ -530,7 +534,8 @@ def classify_all(
             has_dangerous_callees=bare_key in dangerous_callee_keys,
             is_callback_target=gap["name"] in callback_target_names,
             binary_absent=bare_key in binary_absent_keys,
-            sink_unreachable=bare_key in sink_unreachable_keys,
+            # What was found out about other lines is no reason to skip these.
+            sink_unreachable=bare_key in sink_unreachable_keys and not lines_changed,
             validate_confirmed=bare_key in validate_confirmed_keys,
             prefilter=prefilters.get(bare_key),
             branch_count=gap.get("branch_count", 0),

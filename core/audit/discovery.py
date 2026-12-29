@@ -234,6 +234,7 @@ def _build_func_index(
                     "line_start": item.get("line_start", 0),
                     "line_end": item.get("line_end", 0),
                     "signature": item.get("signature", ""),
+                    "listed": f_entry,
                 }
     return idx
 
@@ -500,12 +501,24 @@ def _try_build_bundle(
 
 # ── source reading ──────────────────────────────────────────────────
 
+def _lines_are_listed(target_path: Path, func_info: dict[str, Any]) -> bool:
+    from .listed_source import listed_source_current
+
+    return "listed" not in func_info or listed_source_current(
+        {"files": [func_info["listed"]]}, target_path, func_info)
+
+
 def _read_function_source(
     target_path: Path,
     func_info: dict[str, Any],
     max_tokens: int,
 ) -> str | None:
-    """Read a function's source, truncating to fit the token budget."""
+    """Read a function's source, truncating to fit the token budget.
+
+    ``None`` as well when its lines hold something else since it was listed.
+    """
+    if not _lines_are_listed(target_path, func_info):
+        return None
     full_path = target_path / func_info["file"]
     from core.audit.context import _read_target_text
     text = _read_target_text(full_path, target_root=target_path)
@@ -847,6 +860,7 @@ def build_state_machine_bundles(
     min_handlers: int = DEFAULT_SM_MIN_HANDLERS,
     max_bundles: int = DEFAULT_SM_MAX_BUNDLES,
     token_budget: int = DEFAULT_TOKEN_BUDGET,
+    checklist: dict[str, Any] | None = None,
 ) -> list[StateMachineBundle]:
     """Select cross-file state fields, read handler sites, budget-fit."""
     fields = field_census.get("fields", {})
@@ -874,7 +888,7 @@ def build_state_machine_bundles(
     for neg_score, name, data in candidates[:max_bundles]:
         bundle = _try_build_sm_bundle(
             name, data, target_path, token_budget,
-            -neg_score,
+            -neg_score, checklist,
         )
         if bundle is not None:
             bundles.append(bundle)
@@ -919,6 +933,7 @@ def _try_build_sm_bundle(
     target_path: Path,
     token_budget: int,
     score: float,
+    checklist: dict[str, Any] | None = None,
 ) -> StateMachineBundle | None:
     """Build a StateMachineBundle from field census data."""
     writes = field_data.get("writes", [])
@@ -933,7 +948,7 @@ def _try_build_sm_bundle(
             line = site.get("line", 0)
             function = site.get("function", "")
             code = site.get("code", "")
-            if not file_path or not line:
+            if not file_path or not line or not _site_is_listed(checklist, target_path, file_path, line):
                 continue
 
             context = _read_handler_context(
@@ -971,6 +986,15 @@ def _try_build_sm_bundle(
         priority_score=score,
         priority_reason=reason,
     )
+
+
+def _site_is_listed(checklist: Any, target_path: Path, file: str, line: int) -> bool:
+    """Whether the functions around *line* are where the list has them."""
+    record = next((row for row in (checklist or {}).get("files") or () if row.get("path") == file), None)
+    around = [item for item in (record or {}).get("items") or ()
+              if (item.get("line_start") or 0) <= line <= (item.get("line_end") or 0)] or [{}]
+    return record is None or all(
+        _lines_are_listed(target_path, {**item, "file": file, "listed": record}) for item in around)
 
 
 def _read_handler_context(
@@ -1355,6 +1379,8 @@ def _collect_caller_signatures(
                 caller_fid = f"{fname}:{caller}"
                 for item in f_entry.get("items", []):
                     if item.get("name") == caller:
+                        if not _lines_are_listed(target_path, {**item, "file": fname, "listed": f_entry}):
+                            break
                         sig = item.get("signature", caller)
                         snippet = _extract_call_site_snippet(
                             target_path / fname,
@@ -1814,6 +1840,8 @@ def _detect_side_effects(
     target_path: Path,
 ) -> list[SideEffectSite]:
     """Scan a function's source for side-effect call sites."""
+    if not _lines_are_listed(target_path, func_info):
+        return []
     full_path = target_path / func_info["file"]
     from core.audit.context import _read_target_text
     text = _read_target_text(full_path, target_root=target_path)
