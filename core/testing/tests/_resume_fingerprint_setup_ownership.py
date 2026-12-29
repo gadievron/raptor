@@ -1,17 +1,20 @@
 """Private source setup projection; no product module imports."""
-import argparse, ast, hashlib, json, sys, tempfile, unittest
+import argparse, ast, json, sys, tempfile, unittest
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
 HERE = Path(__file__).resolve().parent
-CFG = {'setup_sha256': 'a97c8a823648059d9cdd44ec2a67b10e56693782e5cf2f34ec3aec905718fc3e'}
+_EXPECTED_SETUP = '''def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        self.scan = Path(self._td.name)'''
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
 parser.add_argument('mode',choices=('error','healthy'))
 parser.add_argument('output',type=Path)
 a=parser.parse_args()
-attempts=[]
+attempts: list[str] = []
 def audit(event,args):
     if event.startswith(('subprocess.','socket.','ctypes.dlopen','ctypes.dlsym')) or event in {'os.system','os.fork','os.forkpty','os.posix_spawn','os.exec','_posixsubprocess.fork_exec'} or (event=='import' and args and str(args[0]).split('.')[0] in {'core','packages'}):
         attempts.append(event)
@@ -22,10 +25,13 @@ text=raw.decode();cl=next(n for n in ast.parse(text).body if isinstance(n,ast.Cl
 assert [ast.unparse(n) for n in cl.bases]==['unittest.TestCase'] and not cl.decorator_list
 assert not any(isinstance(n,ast.FunctionDef) and n.name=='tearDown' for n in cl.body)
 setup=next(n for n in cl.body if isinstance(n,ast.FunctionDef) and n.name=='setUp')
-assert hashlib.sha256(ast.get_source_segment(text,setup).encode()).hexdigest()==CFG['setup_sha256']
+assert ast.get_source_segment(text, setup) == _EXPECTED_SETUP
 assert not setup.decorator_list and not setup.args.defaults
 work=a.output.parent/'owned-work';work.mkdir(mode=0o700)
-owned=[];path_calls=[];body_calls=[];teardown_calls=[]
+owned: list[tempfile.TemporaryDirectory[str]] = []
+path_calls: list[str] = []
+body_calls: list[bool] = []
+teardown_calls: list[bool] = []
 primary=OSError('controlled ordinary setup failure after real Path construction')
 record=None
 with ExitStack() as rescue:

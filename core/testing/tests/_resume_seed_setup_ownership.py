@@ -5,13 +5,20 @@ from pathlib import Path
 from types import SimpleNamespace
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
 HERE = Path(__file__).resolve().parent
-CFG = {'setup_sha256': '0dccb660ccc577d5fea80747eba50917c77616b559e65122dd947b12d24e6c34', 'helper_sha256': {'_write': '09a1720d01ac9e58c0fee7e5091e358a743a13fa54ceb3bb4faac69e34bf88c8', '_analyze_row': '90625539bb288f31cd1c50b3a0d9f3808d21f2f1d4fa2f221d76be3fae5f8444'}}
+_SETUP_SHA256 = '0dccb660ccc577d5fea80747eba50917c77616b559e65122dd947b12d24e6c34'
+_EXPECTED_HELPERS = {
+    '_write': '''def _write(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")''',
+    '_analyze_row': '''def _analyze_row(uid: str, verdict: str, finding: str) -> dict:
+    return {"id": uid, "result": {"verdict": verdict, "finding": finding}}''',
+}
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
 parser.add_argument('mode',choices=('error','healthy'))
 parser.add_argument('output',type=Path)
 a=parser.parse_args()
-attempts=[]
+attempts: list[str] = []
 def audit(event,args):
     if event.startswith(('subprocess.','socket.','ctypes.dlopen','ctypes.dlsym')) or event in {'os.system','os.fork','os.forkpty','os.posix_spawn','os.exec','_posixsubprocess.fork_exec'} or (event=='import' and args and str(args[0]).split('.')[0] in {'core','packages'}):
         attempts.append(event)
@@ -22,10 +29,15 @@ text=raw.decode();cl=next(n for n in ast.parse(text).body if isinstance(n,ast.Cl
 assert [ast.unparse(n) for n in cl.bases]==['unittest.TestCase'] and not cl.decorator_list
 assert not any(isinstance(n,ast.FunctionDef) and n.name=='tearDown' for n in cl.body)
 setup=next(n for n in cl.body if isinstance(n,ast.FunctionDef) and n.name=='setUp')
-assert hashlib.sha256(ast.get_source_segment(text,setup).encode()).hexdigest()==CFG['setup_sha256']
+setup_source = ast.get_source_segment(text, setup)
+assert setup_source is not None
+assert hashlib.sha256(setup_source.encode()).hexdigest() == _SETUP_SHA256
 assert not setup.decorator_list and not setup.args.defaults
 work=a.output.parent/'owned-work';work.mkdir(mode=0o700)
-owned=[];path_calls=[];body_calls=[];teardown_calls=[]
+owned: list[tempfile.TemporaryDirectory[str]] = []
+path_calls: list[str] = []
+body_calls: list[bool] = []
+teardown_calls: list[bool] = []
 primary=OSError('controlled ordinary setup failure after real Path construction')
 record=None
 with ExitStack() as rescue:
@@ -39,11 +51,12 @@ with ExitStack() as rescue:
         actual=Path(value);assert actual.is_dir();path_calls.append(str(actual))
         if a.mode=='error': raise primary
         return actual
-    helpers=[n for n in ast.parse(text).body if isinstance(n,ast.FunctionDef) and n.name in {'_write','_analyze_row'}]
+    helpers: list[ast.stmt] = [n for n in ast.parse(text).body if isinstance(n,ast.FunctionDef) and n.name in {'_write','_analyze_row'}]
     assert len(helpers)==2
     for helper in helpers:
+        assert isinstance(helper, ast.FunctionDef)
         assert not helper.decorator_list and not helper.args.defaults
-        assert hashlib.sha256(ast.get_source_segment(text,helper).encode()).hexdigest()==CFG['helper_sha256'][helper.name]
+        assert ast.get_source_segment(text, helper) == _EXPECTED_HELPERS[helper.name]
     namespace={'Path':Path,'json':json}
     exec(compile(ast.Module(body=helpers,type_ignores=[]),str(source),'exec'),namespace)
     namespace.update(Path=path_after_effect,tempfile=SimpleNamespace(TemporaryDirectory=allocate))
