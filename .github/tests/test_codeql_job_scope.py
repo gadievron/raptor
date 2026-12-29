@@ -8,34 +8,36 @@ import sys
 
 import pytest
 
+from core.testing.module_registry import module_registry_scope
 
 
 WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml'
 
 
-_original_sys_path = sys.path
-try:
-    sys.path = [str(WORKFLOW.parents[2] / ".github/scripts"), *_original_sys_path]
-    import ci_workflow_yaml as workflow_source
+with module_registry_scope("ci_workflow_yaml", "compute_filters"):
+    _original_sys_path = sys.path
+    try:
+        sys.path = [str(WORKFLOW.parents[2] / ".github/scripts"), *_original_sys_path]
+        import ci_workflow_yaml as workflow_source
 
-    _expected_reader = (WORKFLOW.parents[2] / ".github/scripts/ci_workflow_yaml.py").resolve()
-    if (workflow_source.__file__ is None
-            or Path(workflow_source.__file__).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml resolved outside the repository")
-    if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
-            or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
-        raise ImportError("ci_workflow_yaml has a foreign import origin")
+        _expected_reader = (WORKFLOW.parents[2] / ".github/scripts/ci_workflow_yaml.py").resolve()
+        if (workflow_source.__file__ is None
+                or Path(workflow_source.__file__).resolve() != _expected_reader):
+            raise ImportError("ci_workflow_yaml resolved outside the repository")
+        if (workflow_source.__spec__ is None or workflow_source.__spec__.origin is None
+                or Path(workflow_source.__spec__.origin).resolve() != _expected_reader):
+            raise ImportError("ci_workflow_yaml has a foreign import origin")
 
-    import compute_filters as filters
+        import compute_filters as filters
 
-    _expected_filters = (WORKFLOW.parents[2] / ".github/scripts/compute_filters.py").resolve()
-    if filters.__file__ is None or Path(filters.__file__).resolve() != _expected_filters:
-        raise ImportError("compute_filters resolved outside the repository")
-    if (filters.__spec__ is None or filters.__spec__.origin is None
-            or Path(filters.__spec__.origin).resolve() != _expected_filters):
-        raise ImportError("compute_filters has a foreign import origin")
-finally:
-    sys.path = _original_sys_path
+        _expected_filters = (WORKFLOW.parents[2] / ".github/scripts/compute_filters.py").resolve()
+        if filters.__file__ is None or Path(filters.__file__).resolve() != _expected_filters:
+            raise ImportError("compute_filters resolved outside the repository")
+        if (filters.__spec__ is None or filters.__spec__.origin is None
+                or Path(filters.__spec__.origin).resolve() != _expected_filters):
+            raise ImportError("compute_filters has a foreign import origin")
+    finally:
+        sys.path = _original_sys_path
 
 
 def _job(name):
