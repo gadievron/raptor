@@ -96,6 +96,7 @@ def _config(home: Path) -> None:
 IMPORT = ("-c", "import json, sample; sample.main()")
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_without_a_config_nothing_is_limited(lab):
     """What the command did before it had read limits, case by case."""
     for active, command, code in (
@@ -115,6 +116,7 @@ def test_without_a_config_nothing_is_limited(lab):
     assert "reads were limited" not in result.stdout
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("script", ["raptor-run-sandboxed", "raptor-sandbox-observe"])
 def test_an_environment_beside_a_config(lab, script):
     _config(lab.home)
@@ -137,6 +139,7 @@ def test_an_environment_beside_a_config(lab, script):
     assert result.returncode != 0
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_the_path_of_the_command_permits_nothing(lab):
     """Only the PATH that RAPTOR was started with leads to tools below home."""
     _config(lab.home)
@@ -150,6 +153,7 @@ def test_the_path_of_the_command_permits_nothing(lab):
         assert message in result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("layout", ["linked environment", "linked version"])
 def test_an_environment_reached_through_a_link(lab, layout):
     """~/venv on another disk, or a base installation with a version link."""

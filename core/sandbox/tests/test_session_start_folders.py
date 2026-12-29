@@ -68,6 +68,7 @@ START = (f"start=$(sed 's/.*) //' /proc/$$/stat | cut -d' ' -f20)\n"
          f"export {rules._START_VARIABLES[0]}=$$:$start:$(stat -Lc %d:%i $0):$0\n")
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("name", ["claude", "codex"])
 def test_only_the_start_folder_is_permitted(session, name):
     project, other = session.folder / "project", session.folder / "other"
@@ -78,6 +79,7 @@ def test_only_the_start_folder_is_permitted(session, name):
     assert f"starting RAPTOR with it: bin/raptor {other}" in result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_changed_files_permit_nothing(session):
     """A session record, a project link and an approval file that name other/."""
     other, home = session.folder / "other", session.home
@@ -124,6 +126,7 @@ def test_variables_of_the_command_permit_nothing(session):
         assert "not a folder this session may use" in result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("name", ["claude", "codex"])
 def test_a_front_end_started_inside_the_session(session, name):
     project, other = session.folder / "project", session.folder / "other"
@@ -177,6 +180,7 @@ def test_a_replaced_start_folder_permits_nothing(session):
     assert "was replaced after RAPTOR was started" in result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("config", [True, False], ids=["config", "no-config"])
 @pytest.mark.parametrize("name", ["claude", "codex", "terminal"])
 def test_which_folders_a_command_may_name(session, name, config):
@@ -217,6 +221,7 @@ def test_the_rules_apply_beside_a_config_on_macos(tmp_path, monkeypatch, config)
         rules.authorize(home / ".ssh", "output folder")
 
 
+@pytest.mark.usefixtures("mount_view")
 @pytest.mark.parametrize("hide", [
     "unset RAPTOR_CONFIG", "export RAPTOR_CONFIG=/nonexistent/models.json",
     "export RAPTOR_CONFIG= HOME=/nonexistent"])

@@ -91,6 +91,7 @@ def test_folders_that_expose_a_login_are_refused(place):
                  "working folder")
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_program_outside_the_view_cannot_read_a_login(place):
     # Such a program runs on the backend that shows host files by name.
     tmp, home, login = place
@@ -113,6 +114,7 @@ def test_program_outside_the_view_cannot_read_a_login(place):
     _refused(_run(place, "--output-dir", out, in_login_folder, login), "program")
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_an_input_beside_the_run_still_works(place):
     tmp, home, _login = place
     data = home / "project" / "crash"
@@ -124,6 +126,7 @@ def test_an_input_beside_the_run_still_works(place):
     assert (result.returncode, result.stdout) == (0, "crash-input"), result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_runs_from_the_checkout_and_writes_only_its_output(place):
     tmp, _home, _login = place
     result = _run(place, "--output-dir", tmp / "out", "sh", "-c",
@@ -148,6 +151,7 @@ def config(place):
     return path
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_works_beside_a_models_config_and_cannot_read_it(place, config):
     tmp, home, login = place
     out = tmp / "out"
@@ -166,6 +170,7 @@ def test_works_beside_a_models_config_and_cannot_read_it(place, config):
     _refused(_run(place, "--output-dir", out, "--stdin-file", config, "cat"), "inside")
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_observe_works_beside_a_models_config_and_cannot_read_it(place, config):
     from core.sandbox.ptrace_probe import check_ptrace_available
     if sys.platform != "linux" or not check_ptrace_available():
@@ -193,10 +198,31 @@ def test_observe_works_beside_a_models_config_and_cannot_read_it(place, config):
         assert DUMMY not in result.stdout + result.stderr
 
 
+@pytest.mark.usefixtures("mount_view")
 def test_a_missing_program_is_named(place):
     result = _run(place, "--output-dir", place[0] / "out", "no-such-program")
     assert result.returncode == 2
     assert "'no-such-program' was not found on PATH" in result.stderr
+
+
+@pytest.mark.linux_native
+def test_a_host_without_a_mount_view(place, config):
+    """Beside a config the program is not started. Without one it runs."""
+    from core.sandbox import check_landlock_available, check_mount_available
+    if check_mount_available() or not check_landlock_available():
+        pytest.skip("the host has a mount view, or no Landlock")
+    tmp = place[0]
+    data = tmp / "out" / "data"
+    data.write_text("text")
+    temporary = tmp / "temporary"
+    temporary.mkdir()
+    command = ("--output-dir", tmp / "out", "cat", data)
+    result = _run(place, *command, env={"TMPDIR": str(temporary)})
+    assert (result.returncode, result.stdout) == (3, ""), result.stderr
+    assert "could not give the command its own view" in result.stderr
+    config.unlink()
+    result = _run(place, *command, env={"TMPDIR": str(temporary)})
+    assert (result.returncode, result.stdout) == (0, "text"), result.stderr
 
 
 def test_landlock_rule_follows_the_checked_folder(tmp_path):

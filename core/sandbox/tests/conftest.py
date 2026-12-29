@@ -36,6 +36,18 @@ def short_sock_dir():
 
 
 @pytest.fixture
+def mount_view():
+    """For a test whose program needs its own view of the file system.
+
+    ``test_a_host_without_a_mount_view`` covers the Linux hosts without one.
+    """
+    import sys
+    from core.sandbox import check_mount_available
+    if sys.platform == "linux" and not check_mount_available():
+        pytest.skip("requires mount namespaces")
+
+
+@pytest.fixture
 def hermetic_invalid_dns(monkeypatch):
     """Deterministic NXDOMAIN for RFC 2606 ``.invalid`` CONNECT targets.
 

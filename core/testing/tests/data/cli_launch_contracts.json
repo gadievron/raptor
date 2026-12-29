@@ -462,7 +462,7 @@
     "core/sage/tests/test_understand_recall_gate.py": "ab0b39762813bac1110962f03a8385dab9ad9c46103861ea716ea701bfef02d6",
     "core/sandbox/_attestation.py": "d3fb1e872d038b8a2af7d2655c9abfdbed7f30ed4b33b93c0fff60307b779fd6",
     "core/sandbox/tests/capability.py": "9a0459671d486de971f49a2c63b9ddb39820acb2ce9bfd7ad11432fd7edf5b9a",
-    "core/sandbox/tests/conftest.py": "388971d6f3a538137e1652c5ba7de7f0ce1406e21c596a5eb7501c679ba078b3",
+    "core/sandbox/tests/conftest.py": "4c787a0b950ec34f495799df9878bf11aa280b61421a4c44b3ccea195bfb1bf2",
     "core/sandbox/tests/pipe_host.py": "b11e01696e4167a02dfe78f1b036da61af62f9614f3e71f8d3f07c2c5aff74fe",
     "core/sandbox/tests/socket_server.py": "ea1f08384fd16cb00f2a05002b4e5a0899ed867359cf10470ee7df20875130d6",
     "core/sandbox/tests/test_audit_failclosed.py": "da7607dc982a91af3e5d886e116f2bb9383d88342a3d6c2c653e13856f73218e",
@@ -1362,9 +1362,9 @@
     "core/testing/bound_settings.py": "06d13d63764c4e25d004b7d461d3b38ea796c224d18d20f1d2a4643d617c02eb",
     "packages/fuzzing/tests/test_engine_settings_reach_child.py": "fb4ce25703ac75dc7d04da80fac0a0e5f0936a84ebd8c9ef6b2bedc120210a76",
     "packages/fuzzing/tests/test_libfuzzer_native_verdict.py": "f9255cc6fe6746befc569203fc63a5d0cddfdf8876d6bbd431ce81d4596d19cd",
-    "core/sandbox/tests/test_programs_below_home.py": "d25f89ea4244c60efbf258cf61caecfc20c7705e97ffcc8338e32a07d3cf0838",
-    "core/sandbox/tests/test_run_sandboxed_folders.py": "adf384f1d354cb93ed87ec85d5c107a2a1bb86d4f8874e9be75396515e149565",
-    "core/sandbox/tests/test_session_start_folders.py": "3f376cd939137f431dc515a7bfaa4358f4378035e5984d4e0919724c78a92f22",
+    "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
+    "core/sandbox/tests/test_run_sandboxed_folders.py": "322e75b7a6d4d1d070ef0c2c57930edbd66cdcb40513f7cf0ed34d18e64dea3a",
+    "core/sandbox/tests/test_session_start_folders.py": "a770d03ba2742a957a78cc0f7e61e040bd60d720d40cbc691bb272ed4ad58cc6",
     "core/testing/front_end.py": "1f1d2c1a67f895b3fb87807af4c672d7d82d45773d16168ec1b23153abb417b8"
   },
   "sites": [
@@ -58311,6 +58311,14 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Run the selected sandbox command with the test home and working directory, using the test front end on Linux. Set a 120-second timeout, supply no standard input and capture both output streams as text."
+    },
+    {
+      "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
+      "scope": "test_a_host_without_a_mount_view",
+      "signature": "16dee8cd1a1a63dbfe3e0ba4bd7e69f1baab469ccae47d7bf49d9cc30fcb86bd",
+      "count": 2,
+      "contract": "standalone",
+      "purpose": "On a Linux host without mount namespaces, read a file in the output directory with cat, first with a models configuration present and then without one. Allow 120 seconds per launch and expect status 3 with an explanation and no output, then status 0 with the text of the file."
     },
     {
       "path": "core/sandbox/tests/test_run_sandboxed_folders.py",
