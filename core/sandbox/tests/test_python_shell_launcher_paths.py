@@ -61,7 +61,6 @@ def test_shell_launcher_discovers_only_its_python_runtime(
     lambda text: text.replace("'''exec'", "X=value exec"),
     lambda text: text.replace("' '''\n", "' ''' # changed\n"),
     lambda text: text.replace('#!/bin/sh', '#!/bin/bash'),
-    lambda text: text.replace("'''exec' '", "'''exec' \"", 1).replace("' \"$0\"", '\" "$0"', 1),
     lambda text: text.replace("'''exec' '", "'''exec' 'relative/", 1),
     lambda text: text.replace('bin/python', 'bin/not-python'),
     lambda text: text.replace('"$@"', '"$@"\x00'),
@@ -73,6 +72,30 @@ def test_unrecognized_shell_forms_do_not_supply_runtime_grants(tmp_path, monkeyp
     paths = python_tool_paths(str(selected))
     assert str(configuration) not in paths
     assert str(library) not in paths
+
+
+def _double_quoted(text, interpreter):
+    """The line as pip writes it for a path with spaces."""
+    quoted = "'" + str(interpreter).replace("'", "'\"'\"'") + "'"
+    assert text.count(quoted) == 1
+    return text.replace(quoted, f'"{interpreter}"')
+
+
+@pytest.mark.parametrize('prefix_name', ['home', 'space in home', "apostrophe's home"])
+def test_a_launcher_with_double_quotes_is_understood(tmp_path, monkeypatch, prefix_name):
+    selected, interpreter, configuration, library = _launcher(tmp_path, monkeypatch, prefix_name=prefix_name)
+    selected.write_text(_double_quoted(selected.read_text(), interpreter))
+    paths = python_tool_paths(str(selected))
+    assert str(configuration) in paths and str(library) in paths
+
+
+@pytest.mark.parametrize('prefix_name', ['a $HOME', 'a $(id)', 'a `id`', 'a \\ b', 'a " b'])
+def test_a_shell_would_change_this_path_between_double_quotes(tmp_path, monkeypatch, prefix_name):
+    selected, interpreter, configuration, library = _launcher(tmp_path, monkeypatch, prefix_name=prefix_name)
+    assert str(library) in python_tool_paths(str(selected)), 'understood between single quotes'
+    selected.write_text(_double_quoted(selected.read_text(), interpreter))
+    paths = python_tool_paths(str(selected))
+    assert str(configuration) not in paths and str(library) not in paths
 
 
 def test_shell_launcher_library_alias_cannot_expose_home(tmp_path, monkeypatch):

@@ -331,9 +331,12 @@ def _radare(calls_before):
     return launch
 
 
+#: Its module needs the real platform, not an emulated one.
+JOERN = [pytest.param(launch, marks=(pytest.mark.darwin_native, pytest.mark.linux_native))
+         for launch in (_joern_binary, _joern_slice)]
 FILES = [_objdump, _readelf, _addr2line, _llvm_cov, _coverage_replay, _gcov, _afl_campaign,
-         _afl_showmap, _libfuzzer, _codeql_query, _agentic_replay, _crash_policy, _inspection, _joern_binary,
-         _joern_slice, _ghidra_import, _frida("--script"), _frida("--target"),
+         _afl_showmap, _libfuzzer, _codeql_query, _agentic_replay, _crash_policy, _inspection, *JOERN,
+         _ghidra_import, _frida("--script"), _frida("--target"),
          _radare(0), _radare(1)]
 
 

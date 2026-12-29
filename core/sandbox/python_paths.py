@@ -162,10 +162,11 @@ def _under_system_prefix(path: str) -> bool:
 
 
 def _shell_python_interpreter(preamble: bytes, closing: bytes) -> Path | None:
-    """Recognize uv's literal shell/Python trampoline.
+    """Recognize the literal shell/Python trampoline of uv and of pip.
 
-    This is not a shell parser: require the exact exec form, a single-quoted
-    absolute interpreter and unchanged argument forwarding. Never execute it.
+    This is not a shell parser: require the exact exec form, an absolute
+    interpreter, single-quoted (uv) or double-quoted (pip), and unchanged
+    argument forwarding. Never execute it.
     """
     import shlex
 
@@ -182,8 +183,11 @@ def _shell_python_interpreter(preamble: bytes, closing: bytes) -> Path | None:
     # Reconstruct the literal quoting rather than accepting shell expansions,
     # redirections, assignments, extra commands or different forwarding forms.
     quoted = "'" + interpreter.replace("'", "'\"'\"'") + "'"
-    expected = "'''exec' " + quoted + ' "$0" "$@"\n'
-    if preamble != expected.encode('utf-8') or not os.path.isabs(interpreter):
+    accepted = [quoted]
+    if not any(char in interpreter for char in '"$`\\\n'):
+        accepted.append(f'"{interpreter}"')
+    if not os.path.isabs(interpreter) or preamble not in [
+            ("'''exec' " + form + ' "$0" "$@"\n').encode('utf-8') for form in accepted]:
         return None
     return Path(interpreter)
 
@@ -203,7 +207,9 @@ def python_tool_paths(executable: str, *, path: str | None = None) -> list[str |
     import shlex
     import shutil
     from core.source.contained import open_regular, read_text_capped
-    from .tool_folders import holds_other_files, is_protected, is_shared_folder, tool_folder
+    from .tool_folders import (
+        holds_other_files, is_protected, is_shared_folder, refuse_protected, tool_folder,
+    )
 
     find = shutil.which if path is None else functools.partial(shutil.which, path=path)
     selected = find(executable) or executable
@@ -281,6 +287,7 @@ def python_tool_paths(executable: str, *, path: str | None = None) -> list[str |
                         interpreter = candidate
     if interpreter is None or not interpreter.is_absolute() or not interpreter.is_file():
         return paths
+    refuse_protected(script, interpreter)
     add(interpreter.parent)
     resolved_binary = interpreter.resolve()
     add(resolved_binary.parent)

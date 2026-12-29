@@ -22,7 +22,9 @@ from .errors import SandboxSetupError
 from .python_paths import PythonRuntimeAlias, _under_system_prefix
 
 __all__ = ["file_folder", "holds_other_files", "input_grant", "is_protected",
-           "is_shared_folder", "own_folder", "program_folder", "tool_command", "tool_folders", "with_user_packages"]
+           "is_shared_folder", "own_folder", "program_folder", "protected_place",
+           "refuse_protected", "say_left_out", "tool_command", "tool_folders",
+           "with_user_packages"]
 
 # Folders in the home that hold the files of many programs, but no login data.
 _COMMON_IN_HOME = ("lib", "share", ".local/lib")
@@ -33,7 +35,11 @@ _DROP_IN_HOME = ("Downloads", "Desktop", "Documents")
 _SUPPORT_NAMES = {"spatch": ("coccinelle",)}
 _ENVIRONMENT_PARTS = ("bin", "lib", "lib64", "share", "pyvenv.cfg")
 _VISIBLE_ANYWAY = "/usr/share"
+# On a Mac, pipx and older versions of uv install below this protected place.
+_MAC_SUPPORT = "Library/Application Support"
+_MAC_INSTALLATIONS = ("uv/tools", "uv/python", "pipx/venvs")
 _wrappers_named: set[str] = set()
+_left_out_named: set[tuple[str, str]] = set()
 logger = logging.getLogger(__name__)
 _PYTHON = re.compile(r"python\d*(?:\.\d+)*")
 
@@ -50,13 +56,62 @@ def is_shared_folder(folder: str | os.PathLike[str]) -> bool:
                for place in places for spelling in (place, os.path.realpath(place)))
 
 
-def is_protected(path: str | os.PathLike[str]) -> bool:
-    """Whether *path* is, or after links lies in, a place that holds
-    credentials or RAPTOR's own data."""
+def _in_a_mac_installation(real: Path, support: Path) -> bool:
+    """Whether *real* is or lies in the folder of one tool or one Python that
+    pipx or uv installed below *support*."""
+    for kind in _MAC_INSTALLATIONS:
+        if real.is_relative_to(support / kind):
+            inside = real.relative_to(support / kind).parts
+            return bool(inside) and (support / kind / inside[0]).is_dir()
+    return False
+
+
+def protected_place(path: str | os.PathLike[str]) -> str | None:
+    """The place with credentials or RAPTOR's own data that *path* is, or after
+    links lies in."""
     from core.security.operator_folders import _protected_locations
     real = Path(os.path.realpath(path))
-    return any(real.is_relative_to(os.path.realpath(place)) for place in
-               _protected_locations([str(home) for home in python_paths._home_roots()]))
+    homes = [str(home) for home in python_paths._home_roots()]
+    support = {os.path.realpath(os.path.join(home, _MAC_SUPPORT)) for home in homes}
+    for place in _protected_locations(homes):
+        folder = os.path.realpath(place)
+        if real.is_relative_to(folder) and not (
+                folder in support and _in_a_mac_installation(real, Path(folder))):
+            return place
+    return None
+
+
+def is_protected(path: str | os.PathLike[str]) -> bool:
+    """Whether *path* is or lies in such a place."""
+    return protected_place(path) is not None
+
+
+def refuse_protected(program: str | os.PathLike[str],
+                     needed: str | os.PathLike[str] | None = None) -> None:
+    """Raise if *program*, or the Python *needed* to run it, lies in such a place."""
+    # A Python may be a link in such a place to one outside it.
+    place = (protected_place(needed) or protected_place(os.path.dirname(needed))
+             if needed else protected_place(program))
+    if place is None:
+        return
+    from core.security.log_sanitisation import escape_nonprintable
+    what = f"its Python, {os.fspath(needed)}," if needed else "it"
+    raise SandboxSetupError(escape_nonprintable(
+        f"{program} cannot be started: {what} lies in {place}, which holds "
+        "credentials or RAPTOR's own data. Install it in another place"))
+
+
+def say_left_out(name: str, folder: str | os.PathLike[str]) -> None:
+    """Warn once that a build cannot read the toolchain that *name* names."""
+    place = protected_place(folder)
+    key = (name, os.path.realpath(folder))
+    if place is None or key in _left_out_named:
+        return
+    _left_out_named.add(key)
+    from core.security.log_sanitisation import escape_nonprintable
+    logger.warning("%s", escape_nonprintable(
+        f"{name} is not used: {folder} lies in {place}, which holds credentials "
+        "or RAPTOR's own data. Install the toolchain in another place"))
 
 
 def holds_other_files(folder: str | os.PathLike[str], *, disks: bool = True) -> bool:
@@ -83,10 +138,7 @@ def _may_be_shown(path: str | os.PathLike[str]) -> bool:
 def _program_file(program: str) -> str | PythonRuntimeAlias:
     """Only the file of a program that is to be started, and the right to do so."""
     source = os.path.realpath(program)
-    if is_protected(source):
-        raise SandboxSetupError(
-            "a program cannot be started from a place that holds credentials "
-            "or RAPTOR's own data; move it into a folder of its own")
+    refuse_protected(program)
     if not os.path.isfile(source) or not os.access(source, os.X_OK):
         return program
     if not _HAVE_O_PATH:

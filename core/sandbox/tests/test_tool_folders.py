@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +29,11 @@ from core.testing.standalone_cli import standalone_cli_env
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PYTHON = f"python{sys.version_info[0]}.{sys.version_info[1]}"
 SYSTEM_PYTHON = Path("/usr/bin") / PYTHON
+#: For a test that needs the file but does not start it; a Mac has no such one.
+SOME_PYTHON = SYSTEM_PYTHON if SYSTEM_PYTHON.is_file() else Path(os.path.realpath(sys.executable))
+
+#: Needs modules of the real platform, so not for a test that emulates another.
+NATIVE = (pytest.mark.darwin_native, pytest.mark.linux_native)
 
 #: The places that start a tool of the user's choice.
 STARTS = {
@@ -61,7 +68,9 @@ sys.stdout.write(result.stdout)
 sys.stderr.write(result.stderr)
 sys.exit(result.returncode)
 """
-PRIVATE = (".ssh/id", ".config/raptor/models.json", ".local/share/raptor/note",
+MAC = "Library/Application Support"
+PRIVATE = (".ssh/id", f"{MAC}/Browser/login", f"{MAC}/uv/credentials/login",
+           f"{MAC}/pipx/venvs/other",  ".config/raptor/models.json", ".local/share/raptor/note",
            ".local/share/other/note", ".local/lib/other/note", ".local/project/note",
            "project/note", "work/project/note", "Downloads/statement")
 
@@ -92,7 +101,8 @@ def _shell_tool(path: Path, home: Path) -> Path:
                           f"{reads}exit 0\n")
 
 
-def _python_tool(path: Path, interpreter: Path, packages: Path, home: Path) -> Path:
+def _python_tool(path: Path, interpreter: Path, packages: Path, home: Path,
+                 quote: str = '"') -> Path:
     """An entry point: the program needs its installed package."""
     packages.mkdir(parents=True, exist_ok=True)
     (packages / "installed_tool.py").write_text(
@@ -100,7 +110,10 @@ def _python_tool(path: Path, interpreter: Path, packages: Path, home: Path) -> P
         "        try:\n            print(open(name).read())\n        except OSError:\n"
         "            pass\n")
     names = [str(home / name) for name in PRIVATE]
-    return _program(path, f"#!{interpreter}\nimport installed_tool\n"
+    first = f"#!{interpreter}\n"
+    if " " in str(interpreter):  # A first line cannot hold it: pip and uv write this.
+        first = f"#!/bin/sh\n'''exec' {quote}{interpreter}{quote} \"$0\" \"$@\"\n' '''\n"
+    return _program(path, f"{first}import installed_tool\n"
                           f"installed_tool.main({names!r})\n")
 
 
@@ -124,6 +137,40 @@ def _pipx(home, _disk):
     prefix = home / ".local/share/pipx/venvs/tool"
     tool = _python_tool(prefix / "bin/tool", *_environment(prefix), home)
     return _link(home / ".local/bin/tool", tool)
+
+
+def _pipx_on_a_mac(home, _disk):
+    prefix = home / MAC / "pipx/venvs/tool"
+    tool = _python_tool(prefix / "bin/tool", *_environment(prefix), home)
+    return _link(home / ".local/bin/tool", tool)
+
+
+def _uv_python(home):
+    """A Python of its own, as uv unpacks one."""
+    python = home / MAC / "uv/python/cpython-3-macos"
+    (python / "bin").mkdir(parents=True)
+    shutil.copy2(SOME_PYTHON, python / "bin" / PYTHON)
+    _link(python / "lib" / PYTHON, Path("/usr/lib") / PYTHON)
+    return python / "bin" / PYTHON
+
+
+def _uv_tool(home, tools):
+    prefix = home / tools / "tool"
+    python = _uv_python(home)
+    _link(prefix / "bin/python3", python)
+    _write(prefix / "pyvenv.cfg", f"home = {python.parent}\n"
+           f"version_info = {sys.version_info[0]}.{sys.version_info[1]}.0\n")
+    tool = _python_tool(prefix / "bin/tool", prefix / "bin/python3",
+                        prefix / "lib" / PYTHON / "site-packages", home, "'")
+    return _link(home / ".local/bin/tool", tool)
+
+
+def _uv_on_a_mac(home, _disk):
+    return _uv_tool(home, f"{MAC}/uv/tools")
+
+
+def _uv_with_its_python_on_a_mac(home, _disk):
+    return _uv_tool(home, ".local/share/uv/tools")
 
 
 def _other_disk(home, disk):
@@ -174,14 +221,16 @@ def _opam(home, _disk):
     return _shell_tool(home / ".opam/default/bin/tool", home)
 
 
-LAYOUTS = [_home_is_an_environment, _link_to_a_distribution, _pipx, _other_disk,
+MAC_LAYOUTS = [_pipx_on_a_mac, _uv_on_a_mac, _uv_with_its_python_on_a_mac]
+LAYOUTS = [*MAC_LAYOUTS, _home_is_an_environment, _link_to_a_distribution, _pipx, _other_disk,
            _linked_environment, _environment_with_other_work, _directly_in_the_home,
            _directly_in_local, _in_downloads, _link_directly_in_the_home, _pip_user, _opam]
 #: The layouts that every place must handle; the first one handles them all.
 NARROW = [_linked_environment, _environment_with_other_work, _directly_in_the_home,
           _directly_in_local]
 LAUNCHES = [("validation", layout) for layout in LAYOUTS] + [
-    (start, layout) for start in ("semgrep", "scanner") for layout in NARROW] + [
+    (start, layout) for start in ("semgrep", "scanner")
+    for layout in (*MAC_LAYOUTS, *NARROW)] + [
     ("coccinelle", layout) for layout in NARROW[2:]]
 
 
@@ -298,21 +347,21 @@ def test_no_program_from_a_protected_place(home, folder):
     tool = _program(home / folder / "tool", "#!/bin/sh\n")
     link = _link(home / "bin/tool", tool)
     for start in (tool, link):
-        with pytest.raises(SandboxSetupError, match="folder of its own"):
+        with pytest.raises(SandboxSetupError, match=f"{re.escape(str(tool))} cannot be started: it lies in "):
             tool_folders(str(start))
 
 
 def test_no_link_of_a_tool_leads_into_a_protected_place(home):
-    interpreter = _link(home / ".aws/sso/bin/python3", SYSTEM_PYTHON)
+    interpreter = _link(home / ".aws/sso/bin/python3", SOME_PYTHON)
     tool = _program(home / "project/bin/tool", f"#!{interpreter}\n")
     _write(home / ".config/raptor/models.json", "{}")
     _link(home / "project/lib", home / ".config/raptor")
     _program(home / ".local/bin/other", "")
     _link(home / ".local/lib/other", home / ".config/raptor")
-    for start in (tool, home / ".local/bin/other"):
-        granted = tool_folders(str(start))
-        assert str(start.parent) in granted
-        assert not [path for path in granted if is_protected(path)]
+    with pytest.raises(SandboxSetupError, match="cannot be started: its Python"):
+        tool_folders(str(tool))
+    granted = tool_folders(str(home / ".local/bin/other"))
+    assert not [path for path in granted if is_protected(path)]
 
 
 def test_an_input_in_a_protected_place_is_granted_alone(home):
@@ -390,7 +439,8 @@ def test_support_folders_in_a_shared_prefix_are_those_of_the_tool(home):
         str(home / ".local" / name) for name in ("bin", "lib/coccinelle", "share/spatch")]
 
 
-@pytest.mark.parametrize("place", ["coccinelle", "ghidra", "joern", "dark_verify", "own_folder"])
+@pytest.mark.parametrize("place", [
+    "coccinelle", "ghidra", pytest.param("joern", marks=NATIVE), "dark_verify", "own_folder"])
 def test_launchers_never_grant_a_shared_folder(home, monkeypatch, place):
     (home / ".local/lib").mkdir(parents=True)
     (home / ".local/share").mkdir()
@@ -429,6 +479,8 @@ def test_no_coverage_replay_with_the_home_as_build_folder(home, tmp_path):
     assert (home / "project/kept.gcda").exists()
 
 
+@pytest.mark.darwin_native
+@pytest.mark.linux_native
 @pytest.mark.parametrize("prefix", ["", ".local"])
 def test_an_environment_in_a_shared_folder_grants_its_own_parts(home, monkeypatch, prefix):
     environment = home / prefix
@@ -471,6 +523,68 @@ def test_the_toolchain_of_a_build_never_opens_a_shared_folder(home):
         str(root / "bin")]
     with pytest.raises(ValueError, match="dedicated"):
         _toolchain_paths(["GOROOT"], {"GOROOT": str(home)})
+
+
+@pytest.mark.parametrize("name", ["JAVA_HOME", "GOROOT", "DOTNET_ROOT"])
+def test_a_toolchain_in_a_protected_place_is_left_out_aloud(home, caplog, name):
+    from packages.codeql.database_manager import _toolchain_paths
+    root = home / ".aws/toolchain"
+    (root / "bin").mkdir(parents=True)
+    for _ in range(2):
+        assert _toolchain_paths([name], {name: str(root)}) == []
+    assert caplog.text.count(f"{name} is not used: {root} lies in {home / '.aws'}") == 1
+
+
+@pytest.mark.darwin_native
+@pytest.mark.parametrize("layout", [_directly_in_the_home, _directly_in_local, _in_downloads,
+                                    _link_directly_in_the_home])
+def test_a_single_program_starts_on_a_mac(tmp_path, home, layout):
+    from packages.hypothesis_validation.adapters.base import make_sandbox_runner
+    code = tmp_path / "code"
+    code.mkdir()
+    tool = layout(home, None)
+    _write_private(home, False)
+    result = make_sandbox_runner(target=code)(
+        [str(tool)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert (result.returncode, result.stdout.split()) == (0, ["started"]), result.stderr
+
+
+@pytest.mark.parametrize("layout", MAC_LAYOUTS)
+def test_tools_of_pipx_and_uv_on_a_mac(home, layout):
+    tool = Path(os.path.realpath(layout(home, None)))
+    granted = [str(path) for path in tool_folders(str(home / ".local/bin/tool"))]
+    assert str(tool.parent) in granted
+    if layout is not _pipx_on_a_mac:
+        assert str(home / MAC / "uv/python/cpython-3-macos/bin") in granted
+    assert not [path for path in granted if is_shared_folder(path) or is_protected(path)]
+
+
+def test_only_one_installation_on_a_mac_is_open(home):
+    support = home / MAC
+    for name in ("uv/tools/one/bin", "uv/python/one", "pipx/venvs/one", "uv/credentials/one",
+                 "pipx/logs/one", "Browser/uv/tools/one"):
+        (support / name).mkdir(parents=True)
+    _write(support / "uv/tools/.lock", "")
+    _link(support / "uv/tools/linked", support / "Browser")
+    for name in ("uv/tools/one", "uv/tools/one/bin", "uv/python/one", "pipx/venvs/one"):
+        assert not is_protected(support / name)
+        assert not is_shared_folder(support / name)
+    for name in ("", "uv", "uv/tools", "uv/python", "pipx", "pipx/venvs", "uv/credentials/one",
+                 "pipx/logs/one", "Browser/uv/tools/one", "uv/tools/.lock", "uv/tools/none",
+                 "uv/tools/linked", "uv/tools/one/../../credentials"):
+        assert is_protected(support / name), name
+
+
+@pytest.mark.parametrize(("line", "accepted"), [
+    ('"{0}" "$0" "$@"', True), ("'{0}' \"$0\" \"$@\"", True), ('"{0}" "$0"', False),
+    ('"{0}$x" "$0" "$@"', False), ('"{0}`x`" "$0" "$@"', False), ('{0} "$0" "$@"', False),
+    ('"{0}" "$0" "$@"; id', False)])
+def test_the_first_lines_of_pip_and_uv(line, accepted):
+    from core.sandbox.python_paths import _shell_python_interpreter
+    python = "/a place/bin/python3"
+    text = f"'''exec' {line.format(python)}\n".encode()
+    found = _shell_python_interpreter(text, b"' '''\n")
+    assert found == (Path(python) if accepted else None)
 
 
 def test_the_rust_tools_never_open_a_shared_folder(home):

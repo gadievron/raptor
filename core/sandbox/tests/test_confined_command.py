@@ -103,14 +103,20 @@ def test_a_program_named_by_path_needs_permission(place):
 
 
 @pytest.mark.parametrize("folder", [".", ".local"])
-def test_a_program_directly_in_a_shared_folder_is_refused(place, monkeypatch, folder):
+def test_a_program_directly_in_a_shared_folder_never_opens_it(place, monkeypatch, folder):
     _tmp, home, _record = place
     (home / folder).mkdir(exist_ok=True)
-    _tool(home / folder, "mytool")
+    tool = _tool(home / folder, "mytool")
     monkeypatch.setattr(confined_command, "operator_path", lambda: os.environ["PATH"])
     monkeypatch.setenv("PATH", f"{home / folder}:/usr/bin:/bin")
-    with pytest.raises(FolderRefused, match="folder of its own"):
-        _limits(place, "mytool")
+    if confined_command._HAVE_O_PATH:
+        with pytest.raises(FolderRefused, match="folder of its own"):
+            _limits(place, "mytool")
+        return
+    # Without the right to start one single file, as on a Mac, it may be read.
+    readable = _limits(place, "mytool")[1]
+    assert str(tool) in readable
+    assert not any(tool.is_relative_to(path) for path in readable - {str(tool)})
 
 
 def test_only_an_administrators_installation_is_taken_whole(place, monkeypatch):

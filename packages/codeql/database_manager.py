@@ -56,8 +56,11 @@ _TOOLCHAIN_PARTS = {
 
 def _toolchain_grants(name: str, root: Path) -> list[str]:
     """The toolchain in *root*, or only its own parts of a shared folder."""
-    from core.sandbox.tool_folders import is_protected, is_shared_folder
-    if not root.is_dir() or is_protected(root) and not is_shared_folder(root):
+    from core.sandbox.tool_folders import is_protected, is_shared_folder, say_left_out
+    if not root.is_dir():
+        return []
+    if is_protected(root) and not is_shared_folder(root):
+        say_left_out(name, root)
         return []
     if not is_shared_folder(root):
         return [str(root)]
