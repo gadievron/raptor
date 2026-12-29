@@ -289,12 +289,6 @@ def test_real_semgrep_install_shell_uses_the_setup_python_and_exact_pin(tmp_path
     ]
 
 
-def test_tool_pin_changes_have_a_ci_lint_owner():
-    with patch.object(sys, 'path', [str(ROOT / '.github/scripts'), *sys.path]):
-        from test_scope import TIERS, file_in_dir
-    assert any(file_in_dir(Path(PIN), owner) for owner in TIERS['ci_lint']['extra_triggers'])
-
-
 @pytest.mark.parametrize('failure', ['', 'venv', 'export', 'pip'])
 def test_floor_install_binds_setup_python_and_propagates_failures(tmp_path, failure):
     body = job('python-floor-canary.yml', 'floor-canary')

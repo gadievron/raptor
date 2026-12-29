@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from core.testing.module_registry import fresh_module_tree
+from core.testing.module_registry import fresh_module_tree, module_registry_scope
 
 # Use the actual workflow selectors in a private module. The synthetic
 # checkouts must never redirect another test's command source.
@@ -72,6 +72,24 @@ def pinned_action_step(source, action):
 
 def test_semgrep_pin_has_one_exact_version():
     assert re.fullmatch(r'semgrep==[0-9]+\.[0-9]+\.[0-9]+\n', (_schedule.ROOT / PIN).read_text())
+
+
+def test_tool_pin_changes_have_a_ci_lint_owner():
+    scripts = _schedule.ROOT / '.github/scripts'
+    expected = scripts / 'test_scope.py'
+    with (
+        module_registry_scope('test_scope', 'codeql_scope') as modules,
+        patch.object(sys, 'path', [str(scripts), *sys.path]),
+    ):
+        from test_scope import TIERS, file_in_dir
+
+        dispatch = modules['test_scope']
+        if (dispatch.__file__ is None or Path(dispatch.__file__).resolve() != expected
+                or dispatch.__spec__ is None or dispatch.__spec__.loader is None
+                or dispatch.__spec__.origin is None
+                or Path(dispatch.__spec__.origin).resolve() != expected):
+            raise ImportError("CI tier rules belong to a different source tree")
+    assert any(file_in_dir(Path(PIN), owner) for owner in TIERS['ci_lint']['extra_triggers'])
 
 
 def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs():
