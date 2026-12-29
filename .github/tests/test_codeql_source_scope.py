@@ -1,7 +1,5 @@
 """CodeQL source, job and CLI contracts retain their admission boundaries."""
-import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -13,63 +11,6 @@ import pytest
 
 from core.testing.processes import run_in_process_group
 from core.testing.module_registry import fresh_module_tree
-
-
-def _load_filters():
-    path = (Path(__file__).resolve().parents[1] / "scripts/compute_filters.py").resolve()
-    original_sys_path = sys.path
-    try:
-        sys.path = [str(path.parent), *original_sys_path]
-        import compute_filters as module
-    finally:
-        sys.path = original_sys_path
-    if module.__file__ is None or Path(module.__file__).resolve() != path:
-        raise ImportError("compute_filters resolved outside the repository")
-    if (module.__spec__ is None or module.__spec__.origin is None
-            or Path(module.__spec__.origin).resolve() != path):
-        raise ImportError("compute_filters has a foreign import origin")
-    return module
-
-filters = _load_filters()
-
-
-@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
-@pytest.mark.parametrize("event", ["push", "pull_request"])
-def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location(
-        "owned_codeql_changed_step", root / ".github/tests/test_changed_files_step.py")
-    harness = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(harness)
-    workflow = root / ".github/workflows/codeql.yml"
-    row = {"filename": "core/tests/fixture.py", "previous_filename": "core/runtime.py"}
-    if event == "push":
-        listed, output = harness._run_step(tmp_path, workflow, {"files": [row]})
-        assert "list=" in output
-    else:
-        script = harness._extract_changed_files_run(workflow)
-        listed = tmp_path / "changed_files.txt"
-        bindir = tmp_path / "bin"
-        bindir.mkdir()
-        stub = bindir / "gh"
-        stub.write_text(f"#!{sys.executable}\n"
-                        "import os, sys\nfrom pathlib import Path\n"
-                        "assert sys.argv[1:3] == ['api', '--paginate']\n"
-                        "assert sys.argv[4:] == ['--jq', '[(. // [])[]? | {filename, previous_filename}]']\n"
-                        "print(Path(os.environ['GH_STUB_RESPONSE']).read_text())\n")
-        stub.chmod(0o700)
-        response = tmp_path / "pr.json"
-        response.write_text(json.dumps([row]))
-        result = subprocess.run(
-            [shutil.which("bash"), "-c", script], cwd=root, capture_output=True, text=True, timeout=10,
-            env={"PATH": str(bindir) + os.pathsep + os.defpath, "HOME": str(tmp_path),
-                 "RUNNER_TEMP": str(tmp_path), "EVENT": event, "REPO": "owner/repo", "PR_NUMBER": "4",
-                 "GH_STUB_RESPONSE": str(response), "GITHUB_OUTPUT": str(tmp_path / "output")},
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-    paths = listed.read_text().splitlines()
-    assert paths == [row["filename"], row["previous_filename"]]
-    assert filters.evaluate(paths)["codeql_python"]
 
 
 WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml'

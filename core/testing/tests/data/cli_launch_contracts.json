@@ -42,10 +42,10 @@
     ".github/tests/conftest.py": "34b5988c8618cd10d14e8c827ab12a0a5c0856240da58aedd792720b3743381c",
     ".github/tests/test_aggregate_gate_diagnostics.py": "e87787d7d9c18fa227a4fb7d585664baf6e4ba370dc8512961b941ef35a0bee5",
     ".github/tests/test_approval_surface_registry.py": "dad866ea1438f5ba60900ffa26c6b22977b05ca7e277441ce3d78582f39aecf5",
-    ".github/tests/test_changed_files_step.py": "79b1012f94ed9f45eb33d57eda9389f021c06f372a15c8ce7cdeafcb7a8efe94",
+    ".github/tests/test_changed_files_step.py": "41b249e4f4b41af995943436d03a8c484b4fd89a951f63ad8c88e43cdeee7ab8",
     ".github/tests/test_check_report_writer_closure.py": "5486109372532579611c34bda283fdead3689bcdf7b56f47a83da950f60ee3f6",
     ".github/tests/test_check_tracked_file_census.py": "2dd35b02198633d3426fa17b757bc5163ef417bb5b9eb5888db72c4a6df510a0",
-    ".github/tests/test_codeql_source_scope.py": "bc312622fb46a1277cf84274de06147c7c94bc93e1014c26bae8d966b30005ac",
+    ".github/tests/test_codeql_source_scope.py": "381fedf34380a6c5b4cfff53a802d1a323f590775737a87fbf6e925dd703be22",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_sbom_reporting_workflow.py": "fd21846457f06c5f1f2460b8fd206d89e110c7d2173364f1a73831dbac9b9a13",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
@@ -4496,12 +4496,12 @@
       "purpose": "Exercise extracted CodeQL disk-cleanup shell with inert sudo/df argument recorder"
     },
     {
-      "path": ".github/tests/test_codeql_source_scope.py",
+      "path": ".github/tests/test_changed_files_step.py",
       "scope": "test_rename_into_ignored_tree_keeps_source_scan",
-      "signature": "8190abfe8b57e5d56a644056d4eeec9c7ab1c0f1b91c0bad6d368160b149b528",
+      "signature": "9ec81c38e609e48288e4f1c98589a8ae73206e194de5493f009c0cc4398353fa",
       "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Loads pure workflow filters and the existing shell-step harness; its separate literal-environment shell leg runs only owned gh/jq stubs."
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_changed_files_step.py:test_rename_into_ignored_tree_keeps_source_scan: Run the push rename pair through _run_step using the checked-in producer and a local gh response. The pull request uses its own shell command."
     },
     {
       "path": ".github/tests/test_wall_budget_marker.py",
@@ -52328,12 +52328,12 @@
       "purpose": ".github/tests/test_codeql_source_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: Execute actual CodeQL required-status shell with owned result variables for success/skipped/failure, preserving job-gate semantics; no CodeQL analysis or product CLI qualification."
     },
     {
-      "path": ".github/tests/test_codeql_source_scope.py",
+      "path": ".github/tests/test_changed_files_step.py",
       "scope": "test_rename_into_ignored_tree_keeps_source_scan",
       "signature": "4c7b3522183acc3a60196d050735d11d24ae5c295ecae135dc9421782ecdb94f",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Run actual workflow changed-file/filter shell with owned rename fixture to retain source scans for old and new paths; custom CI source invocation, no target-code analysis qualification."
+      "purpose": ".github/tests/test_changed_files_step.py:test_rename_into_ignored_tree_keeps_source_scan: Run actual workflow changed-file/filter shell with owned rename fixture to retain source scans for old and new paths; custom CI source invocation, no target-code analysis qualification."
     },
     {
       "path": ".github/tests/test_container_sbom_reporting_workflow.py",
