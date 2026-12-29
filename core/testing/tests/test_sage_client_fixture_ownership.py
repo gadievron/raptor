@@ -19,11 +19,14 @@ PINS = {
     "setUp": "ca331cef52ba6d9c88dfabe04fdb0a142c5a995d57209ca86676f6d03570e550",
     "tearDown": "16f733923cdc59e527c50f5c02f06d23168e11520bdcdc35e24d397546a4430c",
 }
-PRODUCER_PINS = {
-    "_CLIENT_NONE_TTL_S": "ca7871634cda6118acf3fc57d800502316e6ef462d948bb77cb64e33300cd8f6",
-    "_get_client": "893664e7edf28fceea5f381ce773ebdd7c012c90b9b0d4fded07b4a99e47afaa",
-}
-HELPER_SHA256 = "c4a32dbbf620e4e04a05c62ecc8ad840bb5008eb1808549a0708354c94b0d8c0"
+GET_CLIENT_SHA256 = "893664e7edf28fceea5f381ce773ebdd7c012c90b9b0d4fded07b4a99e47afaa"
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate launch catalogue field")
+    return fields
 
 
 def _exercise(tmp_path, body_error, expected_restored):
@@ -37,7 +40,9 @@ def _exercise(tmp_path, body_error, expected_restored):
     )
     nodes = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in PINS]
     assert len(nodes) == 2
+    assert {n.name for n in nodes} == PINS.keys()
     for n in nodes:
+        assert not n.decorator_list
         assert (
             hashlib.sha256(ast.get_source_segment(text, n).encode()).hexdigest()
             == PINS[n.name]
@@ -55,12 +60,14 @@ def _exercise(tmp_path, body_error, expected_restored):
         )
     ]
     assert len(selected) == 2
+    assert sum(isinstance(n, ast.AnnAssign) for n in selected) == 1
     for n in selected:
-        name = n.name if isinstance(n, ast.FunctionDef) else n.target.id
-        assert (
-            hashlib.sha256(ast.get_source_segment(pt, n).encode()).hexdigest()
-            == PRODUCER_PINS[name]
-        )
+        segment = ast.get_source_segment(pt, n)
+        if isinstance(n, ast.AnnAssign):
+            assert segment == "_CLIENT_NONE_TTL_S: float = 300.0"
+        else:
+            assert not n.decorator_list
+            assert hashlib.sha256(segment.encode()).hexdigest() == GET_CLIENT_SHA256
     hooks = ModuleType("owned_sage_fixture")
     attempts = []
 
@@ -89,10 +96,17 @@ def _exercise(tmp_path, body_error, expected_restored):
     original = (hooks._client, hooks._client_initialised, hooks._client_none_decided_at)
     assert 0 <= time.time() - stamp < hooks._CLIENT_NONE_TTL_S
     assert hooks._get_client() is None and not attempts
-    helper = ROOT / "core/testing/module_state.py"
-    assert hashlib.sha256(helper.read_bytes()).hexdigest() == HELPER_SHA256
+    # The process-state fixture already puts this helper in the launch catalogue.
+    catalogue = Path(__file__).resolve().with_name("data") / "cli_launch_contracts.json"
+    helper_name = "core/testing/module_state.py"
+    reviewed = json.loads(
+        catalogue.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields,
+    )["sources"][helper_name]
+    helper = ROOT / helper_name
+    helper_bytes = helper.read_bytes()
+    assert hashlib.sha256(helper_bytes).hexdigest() == reviewed
     helper_ns = {}
-    exec(compile(helper.read_text(), str(helper), "exec"), helper_ns)
+    exec(compile(helper_bytes.decode("utf-8"), str(helper), "exec"), helper_ns)
     native_import = builtins.__import__
 
     def scoped_import(name, *args, **kwargs):
