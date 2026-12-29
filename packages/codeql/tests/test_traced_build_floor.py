@@ -43,6 +43,8 @@ def create(tmp_path, monkeypatch):
     ('java', False, 'make', True, False),
     ('java', False, '', False, True),
     ('go', False, '', True, True),
+    ('go', True, 'go generate ./...', True, True),
+    ('go', True, 'go build -o ./bin/app', True, True),
     ('javascript', False, '', True, False),
     ('javascript', False, 'make', True, True),
     ('python', True, '', True, False),
@@ -69,8 +71,12 @@ def test_only_actual_builds_receive_untrusted_policy(create, monkeypatch,
         assert policy['omit_proc_reads'] is False
         assert policy['restrict_reads'] is True
         assert policy['fake_home'] is True
-        assert policy['writable_paths'] == [str(create.repo)]
-        assert policy['target'] is None, 'target= would remount the source read-only'
+        if language == 'go' and not command:
+            assert policy['writable_paths'] == []
+            assert policy['target'] == str(create.repo)
+        else:
+            assert policy['writable_paths'] == [str(create.repo)]
+            assert policy['target'] is None, 'explicit builds need confined source writes'
     else:
         assert policy['target'] == str(create.repo)
         for key in ('require_fresh_procfs', 'omit_proc_reads', 'fake_home', 'writable_paths'):
@@ -82,6 +88,25 @@ def test_only_actual_builds_receive_untrusted_policy(create, monkeypatch,
         homes = [Path(home) for home in _home_roots()]
         for path in map(Path, policy['tool_paths']):
             assert not any(path == home or path in home.parents for home in homes)
+
+
+@pytest.mark.parametrize('language', ['csharp', 'go', 'javascript'])
+@pytest.mark.parametrize('timeout', [0, 120])
+def test_only_csharp_extraction_disables_the_file_size_rlimit(create, monkeypatch, language, timeout):
+    import core.sandbox
+    calls = []
+    monkeypatch.setattr(core.sandbox, 'run', lambda cmd, **kwargs: (
+        calls.append(kwargs) or subprocess.CompletedProcess(cmd, 1, '', 'fixture failure')
+    ))
+    from core.config import RaptorConfig
+    from core.sandbox.preexec import cpu_limits_for_wall_time
+    monkeypatch.setattr(RaptorConfig, 'CODEQL_TIMEOUT', timeout)
+    create.invoke(language, traced=False, command='')
+    assert calls[0]['target'] == str(create.repo)
+    expected = cpu_limits_for_wall_time(timeout) if timeout else {}
+    if language == 'csharp':
+        expected['max_file_mb'] = 0
+    assert calls[0]['limits'] == (expected or None)
 
 
 @pytest.mark.parametrize('platform', ['linux', 'darwin'])

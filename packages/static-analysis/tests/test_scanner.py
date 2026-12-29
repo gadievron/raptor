@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import importlib.util
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -81,9 +82,16 @@ class TestRunCodeqlDelegation:
             run_codeql(tmp_path, out_dir, ["python"])
         assert out_dir.exists()
 
-    def test_invokes_agent_subprocess_with_repo_and_out(self, tmp_path):
+    def test_invokes_agent_subprocess_with_repo_and_out(self, tmp_path, monkeypatch):
         """The unification contract: subprocess invocation of
         packages/codeql/agent.py with --repo and --out."""
+        from core.sandbox import state
+        tool_dir = tmp_path / "node-bin"
+        readable_dir = tmp_path / "sdk-data"
+        tool_dir.mkdir()
+        readable_dir.mkdir()
+        monkeypatch.setattr(state, "_cli_sandbox_tool_paths", [str(tool_dir)])
+        monkeypatch.setattr(state, "_cli_sandbox_readable_paths", [str(readable_dir)])
         out_dir = tmp_path / "out"
         with mock_module_attribute(codeql, "shutil", "which", return_value="/usr/bin/codeql"), \
              mock_module_attribute(_scanner_mod, "subprocess", "Popen") as mock_proc:
@@ -99,6 +107,9 @@ class TestRunCodeqlDelegation:
         # --repo and --out present and pointing at the right dirs.
         assert "--repo" in cmd and str(tmp_path) in cmd
         assert "--out" in cmd and str(out_dir) in cmd
+        assert cmd[cmd.index("--sandbox-tool-path") + 1] == str(tool_dir)
+        assert cmd[cmd.index("--sandbox-readable-path") + 1] == str(readable_dir)
+        assert mock_proc.call_args.kwargs["env"]["PATH"].split(os.pathsep)[0] == str(tool_dir)
 
     def test_popen_uses_new_session_for_orphan_cleanup(self, tmp_path):
         """Without start_new_session=True, SIGKILL on the agent

@@ -1992,6 +1992,10 @@ class DatabaseManager:
             (build_system is not None and build_system.command)
             or language in AUTOBUILD_LANGUAGES
         )
+        # Autobuild needs no in-tree Go outputs. Explicit commands may generate
+        # source or place their build artifacts in the checkout.
+        go_autobuild = (language == "go" and executes_build
+                        and not (build_system is not None and build_system.command))
         # Traced builds may write their source tree. Keeping the managed DB
         # cache outside it also keeps the parent-created wrapper directory
         # outside the hostile build's write authority (including on the
@@ -2226,7 +2230,8 @@ class DatabaseManager:
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
                     fake_home=True,
-                    writable_paths=[str(repo_path)],
+                    # Limit source writes to extraction paths that require them.
+                    writable_paths=[] if go_autobuild else [str(repo_path)],
                 )
                 # CodeQL uses its own common-cache setting rather than HOME
                 # alone (the JVM can derive user.home from the account
@@ -2305,6 +2310,12 @@ class DatabaseManager:
                 _ledger_pre = binary_build_ledger.snapshot_repo_binaries(
                     repo_path)
             try:
+                extraction_limits = (cpu_limits_for_wall_time(RaptorConfig.CODEQL_TIMEOUT)
+                                     if RaptorConfig.CODEQL_TIMEOUT else {})
+                # The .NET startup probe raises SIGXFSZ under a finite file
+                # limit. Preserve CPU limits and confinement for this exception.
+                if language == "csharp":
+                    extraction_limits["max_file_mb"] = 0
                 result = sandbox_run(
                     bind_settings(temporary_command(cmd), env, build_settings, follow_links=True),  # type: ignore[arg-type]
                     block_network=True,
@@ -2317,14 +2328,11 @@ class DatabaseManager:
                     # filter keeps AF_UNIX blocked, which kills Python
                     # >= 3.14 extractors (multiprocessing forkserver
                     # needs a unix socket).
-                    # target= is always a READ-ONLY mount. Traced builds
-                    # instead carry the source as an out-of-view
-                    # writable bind via writable_paths above; output= is
-                    # the PER-CALL workspace (DB target, CodeQL lock
-                    # files, sandbox HOME) — never the shared cache
-                    # slot, so a traced build can't touch canonical DBs,
-                    # metadata or sibling stagings.
-                    target=None if executes_build else str(repo_path),
+                    # Mount source read-only when extraction needs no in-tree
+                    # writes. Other builds use writable_paths; output= keeps
+                    # the DB, locks and HOME in this call's workspace, away
+                    # from shared caches and other staging directories.
+                    target=str(repo_path) if go_autobuild or not executes_build else None,
                     output=str(staging_work),
                     tool_paths=sandbox_tool_paths,
                     **build_policy,
@@ -2338,8 +2346,7 @@ class DatabaseManager:
                     timeout=RaptorConfig.CODEQL_TIMEOUT,
                     # Without a time limit the CPU budget is the only bound,
                     # so it then stays as it is.
-                    limits=(cpu_limits_for_wall_time(RaptorConfig.CODEQL_TIMEOUT)
-                            if RaptorConfig.CODEQL_TIMEOUT else None),
+                    limits=extraction_limits or None,
                     # `codeql database create` invokes the target repo's
                     # autobuild / --command build, which is where
                     # target-supplied build scripts execute. Sanitise
