@@ -1032,6 +1032,7 @@ setting them manually either does nothing or weakens a boundary.
 | `RAPTOR_FRIDA_RUNDIR_NONCE` | Frida active runner | Nonce matching the child helper's run-directory announcement to its parent invocation; the helper unsets it after the handoff. |
 | `RAPTOR_GCOV_OUT` | Coverage collector | Output path used by the child shell wrapper to capture gcov output. |
 | `RAPTOR_PROJECT_PIN_THREADED` | Project-dispatch harness | Set to `1` when forwarding a project selection to a child, distinguishing an inherited selection from an operator-supplied `--project`. |
+| `_RAPTOR_LEFT_OUT` | Set by RAPTOR | The folders and variables that the last cleaning of `PATH` left out because they belong to the scanned project. Only shown in the message about missing dependencies; it allows nothing. |
 | `_RAPTOR_DEP_CHECK` | Process initialization override | Exact value `0` suppresses the startup dependency-presence check; unset defaults to checking outside CI. Private startup override; it does not install missing dependencies. |
 | `_RAPTOR_LAUNCH_METADATA` | Launcher | Path to launcher-owned metadata used for protected launches and scratch/session setup. Caller-supplied values are discarded before launch setup. Not passed into a sandbox. |
 | `_RAPTOR_SCRATCH_AUTH` | Launcher and scratch/session helpers | Private authorization packet for launcher-created scratch/session state. Caller-supplied values are discarded; do not publish packet contents. Not passed into a sandbox: a sandboxed agent child uses the temporary folder of its sandbox. |

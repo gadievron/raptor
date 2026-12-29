@@ -45,6 +45,9 @@ done
 unset _symhops
 RAPTOR_DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")/.." && pwd)"
 
+# docker, sg and python3 must not come from the project the session works on.
+. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"
+
 # Users who access docker via group membership (sg docker) rather than
 # direct socket permissions need the sg wrapper. Re-exec under sg if
 # docker is not directly accessible; the re-exec inherits the

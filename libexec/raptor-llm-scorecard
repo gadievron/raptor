@@ -44,7 +44,7 @@ fi
 # launchers use. This script is also invoked directly by operators
 # (_RAPTOR_TRUSTED=1), so it cannot rely on bin/raptor having
 # stripped the environment already.
-RAPTOR_DIR="$REPO_ROOT"
+export RAPTOR_DIR="$REPO_ROOT"
 . "$REPO_ROOT/core/security/_dangerous_env_strip.sh"
 
 cd "$REPO_ROOT"

@@ -76,7 +76,7 @@
     ".github/tests/test_launcher_review_route.py": "997f9fd7358c02b6582ab1a6de6b2ae71fa896b3f1914147a651213f89aa8105",
     ".github/tests/test_launcher_target_resolution.py": "e1194abb8a554ff910c875f775fe5a1411bdf0ca5a85d92c2d5bbf2eed970c47",
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
-    ".github/tests/test_libexec_marker_coverage.py": "a88387c7df9c33c9d4c61002a1b8a684bb96ec97e6f6f18fb7ae1254facba831",
+    ".github/tests/test_libexec_marker_coverage.py": "b01418a86abf13262de97d7978308d491642d89dd1d684f8c2f4c7a6b1045154",
     ".github/tests/test_metadata_capacity_process_isolation.py": "9f8ada04c9ea55965d438eac9e350e6c1192a4bd4ef73975333b3c13c54a4229",
     ".github/tests/test_orchestration_owner_process_isolation.py": "6084b29594c1873f9f18c0469b7e60cad418172adbeca5c7e3887ab9e1a282f7",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
@@ -513,7 +513,7 @@
     "core/sage/tests/test_sage_mcp_guard_tools.py": "957d7f8ccd6e150cf2de48c53e3bafc1bf18625b4b626fabb5665a7b6e3d616c",
     "core/sage/tests/test_sage_mcp_wrapper_reexec.py": "1c6ebfbcd466f61b05b01a05abfa8f31814e15c668329b472241f00e3e17ccf2",
     "core/sage/tests/test_sage_setup_display_sanitiser.py": "500b9a482fc1b6f3a2fd5dc2d4229f3677a058c19870cccb5c933ea8e6e25dfb",
-    "core/sage/tests/test_sage_setup_migration.py": "b6fd47e82347cf647737137638d323c7999cc9dbad8b794c35380dc4a54d4202",
+    "core/sage/tests/test_sage_setup_migration.py": "6bbe71919ffc33e48ea260da8cf505e3c4e4751ac464453595eeeb8d228e2f44",
     "core/sage/tests/test_sage_setup_reauthorize.py": "2a85c76e8239facbc678ce9b22d36a028e321354171db966a3488cffe968393e",
     "core/sage/tests/test_sage_setup_reexec_quoting.py": "75f561f95ef122e068b344849d99e531ba72845e30dd4918b86f72504869006f",
     "core/sage/tests/test_sage_setup_teardown_resilience.py": "8d86d8e8ba97f5ed96caf8143db7be83d2fec1a7252b692519a7a31d81b4d73e",
@@ -710,13 +710,13 @@
     "core/security/tests/test_write_path_hook.py": "4144ca39702d5724b7a7b55083ea1110942a9fbda7e0b79b51c7c016e9cc89d2",
     "core/smt_solver/tests/test_smt_check_compat_flags.py": "b2920d344597e529f75cf1e2567389f27ef97c163c09b9f836d3c8add4e60bbc",
     "core/source/tests/test_contained.py": "19d2921d837c5040adafdc527cc647ad374460bc8d9e28f5b3669108cc7a2cd0",
-    "core/startup/process_init.py": "704da10efdd24642a6564fb3173d15c3aecb12665273333d853466ab3acc9fe5",
+    "core/startup/process_init.py": "5f5449cd071813c3e29d5234444ed58c449682643db7924dc1ef5eebae7bc175",
     "core/startup/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/startup/tests/conftest.py": "0843ce576a93d826b2dea17ab7ee6a9ee18ccfa4c94425bb643600d79dad42e2",
     "core/startup/tests/test_cleanup_approval.py": "eec88be78a97806ec6cd3e347829b6aac59a8746dc41c8f1598f6c6e786ca1fe",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
-    "core/startup/tests/test_config_folder.py": "1349dc5dc02614229af8adda5ac64df0e8af8722ff5936c158471a9f39ecb108",
+    "core/startup/tests/test_config_folder.py": "a17920d072a27faa9215cac888bee2ab0c9802087b9ce5bbbc48061657413250",
     "core/startup/tests/test_data_folder.py": "55fa559d70e0842f3f3313469f0df2655500c01c6b1489ac1e16d728b8b28bc6",
     "core/startup/tests/test_install_guard.py": "0aa87eadd9ac61b75288d6ccbb43b0bd9eecb149283bb80d3041c319b0f2ac74",
     "core/startup/tests/test_install_launcher.py": "3a23d0cc401ab6ed3016edeb0c9d6fac729100996f7bf09b4d556776487519fd",
@@ -726,7 +726,7 @@
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "e76128e22c62c86774add2ea55f06d3134992d66d2d552b6091903231a2cc9da",
+    "core/startup/tests/test_project_path.py": "8e3768052ccc121a840059f7ec01acf16d6e47b62bc5b5f85ec3379d0b77c336",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -29677,6 +29677,14 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "_launched",
+      "signature": "7a0536d4cabeb47bd077102d8096c413aef981a0f67795358e0a01b7649cfe60"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts one real RAPTOR command to check that it does not start programs from the scanned project. It has a private home folder and stand-in tools that only write down that they ran, and it is ended after 100 seconds.",
       "scope": "_run",
       "signature": "2ec7ba7796575d991601837c219a8fcdf3f18966687a9de317ea74c40106fa5a"
@@ -29687,7 +29695,7 @@
       "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts one shell that loads a private copy of the launchers' shared code and prints PATH. It starts no Python, and it is ended after 30 seconds.",
       "scope": "both.left",
-      "signature": "566a64e1d6734244ef16f2f6598406905c1b6a17f7f5f6bcaebd27e49c08102b"
+      "signature": "fd5ace119d7b46808a07a00923a3a4f12586eaacbebe68248d3c0f4ef9c5001e"
     },
     {
       "contract": "owned-custom-launch",
@@ -29727,7 +29735,7 @@
       "path": "core/startup/tests/test_project_path.py",
       "purpose": "Creates a private Git repository, and starts each launcher in it to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_a_launcher_does_not_start_python_from_the_folder_it_is_started_in",
-      "signature": "4ca00f4ff11b4e9ac85d702a1e9d6181318ba7afcdd64389b0c6eede8e7325d3"
+      "signature": "b36c77332a3ae967c0712bacdf8d4c0dc58463c70237df7b5343da0fd4c8d393"
     },
     {
       "contract": "owned-custom-launch",
@@ -29736,6 +29744,22 @@
       "purpose": "Starts launchers with a project as argument to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_a_launcher_does_not_start_python_from_the_project_it_is_given",
       "signature": "7157018087aa1be73eddfffd780575908a4710ca42f26b852ad6b02c63c5546e"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts a launcher with --help, and a shell with the launchers' shared code, to check that both know the session's project. The launcher has a private home folder and is ended after 100 seconds; the shell starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_launcher_in_a_session_knows_the_project",
+      "signature": "2fa501a0d6b4aa66cb6c96625f96bd5a5a5cdc05e6a510688e9c265ce7cd3f52"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts a launcher with --help, and a shell with the launchers' shared code, to check that both know the session's project. The launcher has a private home folder and is ended after 100 seconds; the shell starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_launcher_in_a_session_knows_the_project",
+      "signature": "534523d8d6a29587988e2ca20c2d9f144ec5202ece2ee8c345a80c63bcd4e13c"
     },
     {
       "contract": "owned-custom-launch",
@@ -29773,6 +29797,14 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor --version from a private copy of RAPTOR, to check that it uses the environment beside that copy. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_launcher_uses_raptors_environment_beside_the_projects",
+      "signature": "e3203d83f1f2d8b1a7973047ca1b737a78f33b409bdaaec877299e3b84b1d0a7"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts one shell that loads the launchers' shared code, to check which home folder it uses. It starts no Python, and it is ended after 30 seconds.",
       "scope": "test_a_launcher_uses_the_accounts_home",
       "signature": "340f6a677f7fbb1d1670dc11ec06a5dddae738b8c7c22042b0c64592b90082eb"
@@ -29789,9 +29821,57 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_line_break_at_the_end_of_a_name",
+      "signature": "1061d6d8ba98cfc127ca0515b75466d166882529def93af77facdf671ea29476"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_line_break_at_the_end_of_a_name",
+      "signature": "a7069faedfa1cfb70b7552cc2305e31555f1737438b3409a99f56fb0993c72c2"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_recorded_name_with_quotes",
+      "signature": "0b9f735bb04ce9db56f55e047f72f30dae39cddc37a9eb4012b1514bf954c010"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_a_recorded_name_with_quotes",
+      "signature": "d3de0f73709b76d8fd3d543c80413d37ff42f3374e1f9e85770346090c4f17f9"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Starts bin/raptor up to the start of a stand-in for Claude Code, to check that the project's own copy is not used. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_a_session_does_not_start_the_projects_claude",
       "signature": "8305180e174ede2a351f284d1b3056e32b39ff6aa8f16d84d6bca72f7311c457"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help, and a shell with the launchers' shared code, to check when a folder with the sticky bit is a project. The launcher has a private home folder and is ended after 100 seconds; the shell starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_sticky_folder_only_the_user_writes_to_is_a_project",
+      "signature": "2bdd55366d90e5374ccaa8aecc0eb7593a3a9aa057a9f3baaa877c86587b8a63"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help, and a shell with the launchers' shared code, to check when a folder with the sticky bit is a project. The launcher has a private home folder and is ended after 100 seconds; the shell starts no Python and is ended after 30 seconds.",
+      "scope": "test_a_sticky_folder_only_the_user_writes_to_is_a_project",
+      "signature": "cfeeeab7baba9d52cb4b584e7241c1ca8b5de7b94c2d2ca5bceb4cd6088fb98e"
     },
     {
       "contract": "owned-custom-launch",
@@ -29816,6 +29896,46 @@
       "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
       "scope": "test_a_tool_environment_belongs_to_the_folder_around_it",
       "signature": "bd0a3f95871fa8ea3af95ebf55ac5eb3f8b673e176211f1fae91749077b82f0a"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_an_environment_beside_raptor_and_the_projects",
+      "signature": "39ba57d6b48d0fcdd33ea305c24f7a76d5ed2b6623242d1bb6e611b8a3ab78c0"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_an_environment_beside_raptor_and_the_projects",
+      "signature": "4871a285c9f5b9487b71a5e34276a6fca346ef77f43d83da3f58d8babbb744b4"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_an_environment_beside_raptor_and_the_projects",
+      "signature": "4eadab0e67612612cd3b2806d857aa289088bff2bc47586c6e593edbf0074028"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_an_environment_beside_raptor_and_the_projects",
+      "signature": "78224b090f870b9e60ce3977a0d4a28387385f98ce378eb2d80009c13345a9b8"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_an_option_with_a_file_does_not_hide_the_active_project",
+      "signature": "50bb6d3d50680d7375a2bf04f1120e3adac73403ecf321447248ce97e9629bdd"
     },
     {
       "contract": "owned-custom-launch",
@@ -29853,6 +29973,14 @@
       "contract": "owned-custom-launch",
       "count": 1,
       "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts each Python launcher with --help to check that it leaves out the project's tools. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_every_python_launcher_applies_the_rule",
+      "signature": "145dbfec6ee810ed226717fd84fe46275109f299ee15fc8ae1e610921a1dc1f3"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
       "purpose": "Creates a private Git repository, and starts a real RAPTOR command on it to check that no program of that project runs. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_no_program_of_the_project_runs",
       "signature": "1095c7433dc07a16d46d88bb780701b8ebaa2db4178ef857a398d10f923b0730"
@@ -29872,6 +30000,14 @@
       "purpose": "Starts the program that prints the session banner, to check that it asks no tool of the active project for its version. The helper _run gives it a private home folder and ends it after 100 seconds.",
       "scope": "test_the_banner_does_not_ask_the_active_projects_tools",
       "signature": "5b62eb0c5cae13b96dccc4a8f7de13546f5c302948429948a5eed3caec6a8e9c"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with --help to check which folders it leaves out. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_folder_above_where_a_link_leads",
+      "signature": "32d47544659f6291e805c834559284df8d1fd1e9c9f1c0d82a0e3e7b939a25ad"
     },
     {
       "contract": "owned-custom-launch",
@@ -29944,6 +30080,110 @@
       "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
       "scope": "test_the_launcher_and_the_programs_agree",
       "signature": "eec5bddad3a2509cf60d485f46ef498ed9e1ae78541270815c7cbe40cd65624f"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Reads the message about missing packages through the helper advice, which starts bin/raptor with a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_message_when_raptors_environment_was_left_out",
+      "signature": "5cf511824be1ad9a9debe95de39a07baed5e912e17cbd08a85031b513197cba5"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Reads the message about missing packages through the helper advice, which starts bin/raptor with a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_message_when_raptors_environment_was_left_out",
+      "signature": "c2ca2ed2181557a970b4532bfc677747e491af7e6cb1ff7bf6ed7861ad219aee"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts bin/raptor with a Python that lacks RAPTOR's packages, to read the message about them. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_message_when_raptors_environment_was_left_out.advice",
+      "signature": "83f21b22009b204f8002053dd853ef9cfb03164162dcf0d8380d57939c7186c3"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_the_programs_know_a_project_by_name",
+      "signature": "002000667dd048f5d72be202c9e2ca41a483fee8f9bc92ef828b52aaac64bd2e"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 2,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_the_programs_know_a_project_by_name",
+      "signature": "0458bd578f9c4b9a38490c9793a5e71a07316020bde06e374bdd78d8223984d3"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 2,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_the_programs_know_a_project_by_name",
+      "signature": "0ab666b08e2dbfdea4f17a9121ed8d5dfe13a609546c22cf3d26a74f332acdb9"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares which folders of PATH a launcher and a program keep. The helper left starts one shell for this, which starts no Python and is ended after 30 seconds.",
+      "scope": "test_the_programs_know_a_project_by_name",
+      "signature": "88f9ec47b1faeb40ce79e38f41cb7b629e4563b9ae886c4388bba6d34c7467a0"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts the trust check on a private project to check that the project's own Python is not used. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_projects_python_does_not_judge_the_project",
+      "signature": "3b209e5056f5eca0d0b6b7dd70607b81af528477a0eef74750ec624004cbde27"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts the trust check on a private project to check that the project's own Python is not used. The helper _run gives it a private home folder and ends it after 100 seconds.",
+      "scope": "test_the_projects_python_does_not_judge_the_project",
+      "signature": "b84568949b4a97e7b8362485c83ad92894b39834a2e720ee4dd4f9b7d9d0d997"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts the scorecard launcher with --help to check that it works outside a session. It has a private home folder and few variables, and it is ended after 60 seconds.",
+      "scope": "test_the_scorecard_works_without_a_session",
+      "signature": "ba15b583f7a52c5bec6b14d449a4c4c0afff17067e8c026758c89bc3e94dc3c6"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares a short and a long PATH through the helper pages, which starts one shell each time. The shell starts no Python, and it is ended after 30 seconds.",
+      "scope": "test_the_time_does_not_grow_by_processes",
+      "signature": "bf234fa6e55bfb62678c4591c4aa1297d6fe4c07848e976fc12a1f9c8a597684"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Compares a short and a long PATH through the helper pages, which starts one shell each time. The shell starts no Python, and it is ended after 30 seconds.",
+      "scope": "test_the_time_does_not_grow_by_processes",
+      "signature": "d7789bbf08cc58b7a905b9e98322134bfecfb507089071b1a2348251b32a63e0"
+    },
+    {
+      "contract": "owned-custom-launch",
+      "count": 1,
+      "path": "core/startup/tests/test_project_path.py",
+      "purpose": "Starts one shell that loads the launchers' shared code, to measure how much memory its processes use. It starts no Python, and it is ended after 30 seconds.",
+      "scope": "test_the_time_does_not_grow_by_processes.pages",
+      "signature": "888887889d3d8e061a1d48a5ae6a4d4dc27c078371ac0d3f7b58b4eeb2474951"
     },
     {
       "contract": "owned-custom-launch",
@@ -58861,16 +59101,16 @@
   "shell_routers": {
     "bin/cve-diff": "23c76af40c08b3b69e8dcb2a00fe041f4c33e129361a591025d4ea1a823bbe2a",
     "bin/cve-env": "7450f609ff9bdd296bf85a825cbc694742d802911aeca7aa493729baf72e38cd",
-    "bin/raptor": "a62fec4bd6136be2ec5b6c017c3999789257ee64628067c23bfb9f8e93e48bc6",
+    "bin/raptor": "2cafafa317a38856bd18d4e06fa9ef397098547be20a68f600f01c1089ff28f4",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
-    "libexec/raptor-cc-trust-check": "b668ba65db0c9009755ac4566d804aef977a4b0e288cbe6fe3c984a27abd36cb",
+    "libexec/raptor-cc-trust-check": "67ed64f88ffe6c11bb79efe34fdfdc05c1076e79ce6162c7ff6c2428f460b5e4",
     "libexec/raptor-frida": "2e7fc0ef3f1da060c893464792b15d6111585648bbf27ac0b65c6db93d7dfa3d",
     "libexec/raptor-frida-patch-verify": "5cd603414b7abe670d8fb05f14d909a861cdfdd3bc60dd545ee777f8c9a66e70",
-    "libexec/raptor-llm-scorecard": "b009f27124aaae616a638ba9fd4dd6ebc16ad7cca8039e2a4cebe50ce4752cc9",
+    "libexec/raptor-llm-scorecard": "31fa177428a230218aac659d42287f99b013892d452adda65fed7914099b7c2c",
     "libexec/raptor-openant": "1525462ff2fde4ec188decf449b3ec3aac0f58175a52099fae285390f88cff32",
-    "libexec/raptor-sage-mcp": "57f1d89975d638f7771b5aa26b544780a8d9bbac0799b032245c33e7527560bf",
-    "libexec/raptor-sage-setup": "f1661325d17aeb039ce42a4633fab41523a738936e3adb958194e5e513025b65",
+    "libexec/raptor-sage-mcp": "284f2fdcd1f4749a3d78faae7c2ea7b1878489fa6eccd7987c2d0e07d3f5141e",
+    "libexec/raptor-sage-setup": "1b85f5c94a7c02ecb10ceb82a0191ea87074509085bb144ca9ad44d34d438e8c",
     "libexec/raptor-threat-model": "2a821c17acc6d314dc5a40624495169f5925d137908542363fb19bbe317c744d"
   }
 }

@@ -13,6 +13,7 @@ they start ``python3`` (``core/security/_dangerous_env_strip.sh``); the names in
 """
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import stat
@@ -91,8 +92,9 @@ def _holds_home(folder: Path, home: Path | None) -> bool:
 
 def _is_everybodys(folder: Path) -> bool:
     """A folder like /tmp. Anyone can leave a ``.git`` or ``node_modules`` there."""
+    both = stat.S_ISVTX | stat.S_IWOTH
     try:
-        return bool(folder.stat().st_mode & stat.S_ISVTX)
+        return folder.stat().st_mode & both == both
     except OSError:
         return False
 
@@ -133,6 +135,20 @@ def _raptor_folders() -> set[Path]:
     return {own, _main_checkout(own) or own}
 
 
+def _has_marker(folder: Path) -> bool:
+    return any(os.path.lexists(folder / marker) for marker in _MARKERS)
+
+
+def _is_beside_raptor(folder: Path) -> bool:
+    """A folder like ``~/work`` that holds RAPTOR's checkout beside the projects.
+
+    An environment there can be the one made for RAPTOR. With a project marker
+    the folder is a project all the same.
+    """
+    own = _raptor_folders()
+    return folder not in own and any(_inside(place, {folder}) for place in own) and not _has_marker(folder)
+
+
 def _project_folders(target: str | Path, *, scanned: bool = True) -> set[Path]:
     """The scanned folder, and the projects it belongs to.
 
@@ -157,8 +173,7 @@ def _project_folders(target: str | Path, *, scanned: bool = True) -> set[Path]:
         for folder in above:
             if _holds_home(folder, home):
                 break
-            if folder not in _SHARED_FOLDERS and not _is_everybodys(folder) and any(
-                    os.path.lexists(folder / marker) for marker in _MARKERS):
+            if folder not in _SHARED_FOLDERS and _has_marker(folder) and not _is_everybodys(folder):
                 folders.add(folder)
             main = _main_checkout(folder)
             if main is not None and not _holds_home(main, home):
@@ -184,7 +199,8 @@ def _environment_projects(path: str | Path, targets: set[Path]) -> set[Path]:
                 holders.append(holders[-1].parent)
             found.update(
                 holder for holder in holders
-                if not (_holds_home(holder, home) or holder in _SHARED_FOLDERS or _is_everybodys(holder))
+                if not (_holds_home(holder, home) or holder in _SHARED_FOLDERS or _is_everybodys(holder)
+                        or _is_beside_raptor(holder))
                 and any(_inside(target, {holder}) for target in targets))
     return found
 
@@ -264,8 +280,9 @@ def _leave_out(named: list[tuple[str | Path | None, bool]]) -> list[str]:
     if dropped:
         from core.security.log_sanitisation import escape_nonprintable
         own = str(Path(sys.executable).parent)
-        print("raptor: not using programs from the scanned project; left out: "
-              + escape_nonprintable(", ".join(dropped))
+        left = escape_nonprintable(", ".join(dropped))
+        os.environ["_RAPTOR_LEFT_OUT"] = left  # For the message about missing dependencies.
+        print("raptor: not using programs from the scanned project; left out: " + left
               + (" (RAPTOR's own Python is there; its other programs are not used)" if own in dropped else ""),
               file=sys.stderr)
     return dropped
@@ -283,10 +300,24 @@ def _recorded_target(path: str) -> str | None:
     return target if isinstance(target, str) else None
 
 
-def _start_folder() -> str | None:
-    """The folder the user works in."""
+def _named_project(name: str | None) -> str | None:
+    """The target of a RAPTOR project; without a name, of the active one."""
+    from core.project import registry_home
     try:
-        return os.environ.get("RAPTOR_CALLER_DIR") or os.getcwd()
+        if name is None:
+            name = Path(os.readlink(registry_home.active_link())).name.removesuffix(".json")
+        if not name or name.startswith((".", "-")) or os.sep in name:
+            return None
+        record = json.loads((registry_home.projects_dir() / f"{name}.json").read_bytes())
+    except (OSError, RuntimeError, ValueError):
+        return None
+    target = record.get("target") if isinstance(record, dict) else None
+    return target if isinstance(target, str) and os.path.isabs(target) else None
+
+
+def _current_folder() -> str | None:
+    try:
+        return os.getcwd()
     except OSError:
         return None
 
@@ -294,11 +325,12 @@ def _start_folder() -> str | None:
 def at_program_start(arguments: list[str]) -> None:
     """Apply the rule to every existing path on the command line.
 
-    The folder the user works in, and the target the session was started with,
-    count too: a session's own programs name no path.
+    The active project, the folder the user works in, and the target the session
+    was started with count too: a session's own programs name no path.
     """
     named: list[tuple[str | Path | None, bool]] = [
-        (_start_folder(), False), (os.environ.get("RAPTOR_SESSION_TARGET"), False)]
+        (_current_folder(), False), (os.environ.get("RAPTOR_CALLER_DIR"), False),
+        (os.environ.get("RAPTOR_SESSION_TARGET"), False), (_named_project(None), True)]
     caller = os.environ.get("RAPTOR_CALLER_DIR", "")
     option = ""
     for argument in arguments:
@@ -307,6 +339,8 @@ def at_program_start(arguments: list[str]) -> None:
             option, _, value = argument.partition("=")
             if not value:
                 continue
+        if option in {"-p", "--project"}:
+            named.append((_named_project(value), True))
         is_word = option in _WORD_OPTIONS and os.sep not in value and not value.startswith((".", "~"))
         value = value.removeprefix("file://")
         for part in () if is_word else {value, *value.split(",")}:

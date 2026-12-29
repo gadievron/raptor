@@ -22,8 +22,10 @@ import faulthandler
 import importlib.util
 import io
 import os
+import shlex
 import signal
 import sys
+from pathlib import Path
 
 def _install_protection_active() -> bool:
     """True when this process runs inside the protected launch namespace.
@@ -71,9 +73,19 @@ if (
     if _missing:
         _in_venv = sys.prefix != sys.base_prefix
         _hint = "uv sync --locked" if _in_venv else "source .venv/bin/activate"
+        _advice = f"  run: {_hint}\n"
+        _left_out = "".join(filter(str.isprintable, os.environ.get("_RAPTOR_LEFT_OUT", "")))
+        if _left_out:
+            # Set where PATH is cleaned (core/startup/project_path.py). To
+            # activate the same environment again would not help.
+            _advice = (
+                f"  not used, because it lies in or beside the scanned project: {_left_out}\n"
+                "  if RAPTOR's virtual environment is among these, make it in RAPTOR's own folder:\n"
+                f"  cd {shlex.quote(str(Path(__file__).resolve().parents[2]))} && uv sync --locked && source .venv/bin/activate\n"
+            )
         sys.stderr.write(
             f"raptor: missing dependencies: {', '.join(_missing)}\n"
-            f"  run: {_hint}\n"
+            f"{_advice}"
             f"  interpreter: {sys.executable}\n"
         )
         raise SystemExit(1)

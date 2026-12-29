@@ -184,9 +184,10 @@ must not be used.
 **Defences:** A program of RAPTOR first takes the tool folders of the
 project, and relative entries, off its own `PATH`; the programs it starts
 inherit that (`core/startup/project_path.py`). The shell launchers do the
-same before they start `python3`, and again before they start `claude`,
-when the project of the session is known. One line on stderr names what
-was left out.
+same before they start any other program (`dirname` and `readlink`, which
+find RAPTOR's own folder, come from the system), and again before they
+start `claude`, when the project of the session is known. One line on
+stderr names what was left out.
 
 - The project is each existing path on the command line, the target of a
   run folder named there, the active RAPTOR project, and the folder
@@ -195,19 +196,25 @@ was left out.
   `pyproject.toml`, ...) up to the home folder. For a git worktree, the
   main checkout counts too.
 - A virtual environment or `node_modules` belongs to the project if the
-  folder it lies in holds the target, with or without a marker.
+  folder it lies in holds the target, with or without a marker. One
+  exception: a folder that also holds RAPTOR's own checkout and has no
+  project marker, such as `~/work` with `raptor/`, `app/` and `.venv/`.
 - Variables that name a program there (`CODEQL_CLI`, `JAVA_HOME`, `CC`,
   `OPENANT_CORE`, ...) are ignored. `--codeql-cli` and `--openant-core`
   are refused, also with `--openant-core-unpinned`.
 - System folders and RAPTOR's own checkout stay.
+- If the recorded folder of a project has a control character in its name,
+  the launchers stop with an error and do not guess.
 
 No option, variable or trust marker allows a tool from the project. The
 names both sides use are in `core/security/project_path.txt`.
 
 Install RAPTOR's tools, and its virtual environment if that is not in
 RAPTOR's checkout, outside the folder that holds your projects:
-`work/.venv` counts as a tool folder of `work/project`. A scan of the
-home folder leaves out the tools in it, such as `~/.local/bin`.
+`work/.venv` counts as a tool folder of `work/project`, unless RAPTOR's
+checkout lies in `work` too. If RAPTOR's environment was left out, the
+message about missing dependencies says so. A scan of the home folder
+leaves out the tools in it, such as `~/.local/bin`.
 
 **Not covered:**
 

@@ -22,9 +22,11 @@ class TestSageSetupMigration(unittest.TestCase):
         (self.checkout / "core" / "sage").mkdir(parents=True)
         (self.checkout / "fake-bin").mkdir()
 
-        for relative in ("libexec/raptor-sage-setup", "libexec/raptor-sage-mcp"):
+        for relative in ("libexec/raptor-sage-setup", "libexec/raptor-sage-mcp",
+                         "core/security/_dangerous_env_strip.sh", "core/security/project_path.txt"):
             source = REPO_ROOT / relative
             destination = self.checkout / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
             destination.chmod(0o755)
 

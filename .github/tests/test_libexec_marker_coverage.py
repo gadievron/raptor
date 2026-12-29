@@ -399,20 +399,18 @@ ENV_STRIP_LINES = {
     "bin/raptor": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "bin/raptor-sca": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-agentic": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
+    "libexec/raptor-cc-trust-check": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-frida": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-frida-patch-verify": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-llm-scorecard": '. "$REPO_ROOT/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-openant": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
+    "libexec/raptor-sage-mcp": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
+    "libexec/raptor-sage-setup": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
     "libexec/raptor-threat-model": '. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"',
 }
 
-# Bash scripts that do not exec python3 with ambient env and carry no
-# strip by design (current state, pinned so a change is a decision).
-NO_ENV_STRIP = {
-    "libexec/raptor-cc-trust-check",
-    "libexec/raptor-sage-mcp",
-    "libexec/raptor-sage-setup",
-}
+# Bash scripts that start no program and so need no strip.
+NO_ENV_STRIP: set[str] = set()
 
 
 def _symlink_block(label: str, exit_code: int, extra: tuple = ()) -> str:

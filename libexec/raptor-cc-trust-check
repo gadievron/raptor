@@ -158,6 +158,12 @@ done
 unset _symhops
 RAPTOR_DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")/.." && pwd)"
 
+# The Python that judges the target must not come from the target. A stop in
+# there counts as "blocked": bin/raptor goes on after every other code but 2.
+trap 'exit 2' EXIT
+. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"
+trap - EXIT
+
 if ! command -v python3 >/dev/null 2>&1; then
     echo "raptor-cc-trust-check: python3 not found" >&2
     exit 3

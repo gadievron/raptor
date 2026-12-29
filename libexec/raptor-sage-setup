@@ -76,6 +76,27 @@ if [ -z "${CLAUDECODE:-}" ] && [ -z "${_RAPTOR_TRUSTED:-}" ]; then
 fi
 # ─── end trust-marker check ─────────────────────────────────
 
+# Resolve RAPTOR_DIR via symlink chain (same pattern as raptor-cc-trust-check).
+# Hop bound — see raptor-cc-trust-check for the symlink-cycle rationale.
+SCRIPT="$0"
+_symhops=0
+while [ -L "$SCRIPT" ]; do
+    _symhops=$((_symhops + 1))
+    if [ "$_symhops" -gt 32 ]; then
+        echo "raptor-sage-setup: symlink hop limit exceeded resolving $0" >&2
+        exit 3
+    fi
+    DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")" && pwd)"
+    SCRIPT="$(command -p readlink "$SCRIPT")"
+    [[ "$SCRIPT" != /* ]] && SCRIPT="$DIR/$SCRIPT"
+done
+unset _symhops
+RAPTOR_DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")/.." && pwd)"
+
+# Before the first other program: docker, python3 and the like must not come
+# from the project the session works on.
+. "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"
+
 # Exit codes: 2 is reserved for the trust-marker refusal above
 # (cc-trust-check convention); usage errors exit 3, and an explicit
 # help request exits 0.
@@ -197,22 +218,6 @@ for arg in "$@"; do
 done
 _ORIG_ARGS=("$@")
 
-# Resolve RAPTOR_DIR via symlink chain (same pattern as raptor-cc-trust-check).
-# Hop bound — see raptor-cc-trust-check for the symlink-cycle rationale.
-SCRIPT="$0"
-_symhops=0
-while [ -L "$SCRIPT" ]; do
-    _symhops=$((_symhops + 1))
-    if [ "$_symhops" -gt 32 ]; then
-        echo "raptor-sage-setup: symlink hop limit exceeded resolving $0" >&2
-        exit 3
-    fi
-    DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")" && pwd)"
-    SCRIPT="$(command -p readlink "$SCRIPT")"
-    [[ "$SCRIPT" != /* ]] && SCRIPT="$DIR/$SCRIPT"
-done
-unset _symhops
-RAPTOR_DIR="$(CDPATH= cd -- "$(command -p dirname "$SCRIPT")/.." && pwd)"
 # Exported for the python children (seed_sage_knowledge.py /
 # register_agents.py): script-mode invocations resolve the repo root
 # from RAPTOR_DIR per the path-safety rule, never from __file__.
