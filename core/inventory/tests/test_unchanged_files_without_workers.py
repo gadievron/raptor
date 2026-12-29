@@ -137,16 +137,18 @@ def test_file_that_changes_while_it_is_taken_over_goes_to_a_worker(tmp_path, mon
     assert parsed == [["m03.py"]]
 
 
-_HANGING = """
-import sys, time
+_HARMFUL = """
+import os, sys, time
 sys.path.insert(0, sys.argv[1])
 from core.inventory import builder
 refine = builder.refine_language
-def hang(language, name, content, *args, **kwargs):
+def harm(language, name, content, *args, **kwargs):
     if "HANGS" in content:
         time.sleep(100000)
+    if "ENDS" in content:
+        os._exit(139)
     return refine(language, name, content, *args, **kwargs)
-builder.refine_language = hang
+builder.refine_language = harm
 builder.INVENTORY_STALL_TIMEOUT_S = 8
 if __name__ == "__main__":
     for _ in range(2):
@@ -155,13 +157,25 @@ if __name__ == "__main__":
 """
 
 
-@pytest.mark.slow
-def test_file_that_hangs_the_parser_does_not_block_a_later_list(tmp_path):
+def _two_lists(tmp_path, harmful):
     target, script = tmp_path / "target", tmp_path / "script.py"
     _tree(target)
-    (target / "bad.py").write_text("# HANGS\ndef bad():\n    return 1\n")
-    script.write_text(_HANGING)
+    for name, text in harmful.items():
+        (target / name).write_text(f"# {text}\ndef bad():\n    return 1\n")
+    script.write_text(_HARMFUL)
     done = subprocess.run(
         [sys.executable, str(script), str(Path(builder.__file__).parents[2]), str(target), str(tmp_path / "out")],
         capture_output=True, text=True, timeout=400)
-    assert done.stdout.splitlines() == ["18 [('bad.py', 'worker_stalled')]"] * 2, done.stderr
+    assert len(done.stdout.splitlines()) == 2, done.stderr
+    return done.stdout.splitlines()
+
+
+@pytest.mark.slow
+def test_file_that_hangs_the_parser_does_not_block_a_later_list(tmp_path):
+    assert _two_lists(tmp_path, {"bad.py": "HANGS"}) == ["18 [('bad.py', 'worker_stalled')]"] * 2
+
+
+@pytest.mark.slow
+def test_file_that_ends_its_worker_costs_no_other_file(tmp_path):
+    assert _two_lists(tmp_path, {"a_bad.py": "ENDS", "m99_bad.py": "ENDS"}) == [
+        "18 [('a_bad.py', 'worker_died'), ('m99_bad.py', 'worker_died')]"] * 2

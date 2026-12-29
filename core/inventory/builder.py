@@ -16,6 +16,7 @@ from concurrent.futures import (
     ThreadPoolExecutor,
     wait,
 )
+from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -516,6 +517,9 @@ def _retry_stalled_files(files, initargs, *, _on_retry_done, futures_map):
             if done:
                 _on_retry_done(fut)
                 consecutive_stalls = 0
+                if isinstance(fut.exception(), BrokenProcessPool):
+                    _kill(pool)
+                    pool = None
                 continue
             fut.cancel()
             _kill(pool)
@@ -959,7 +963,8 @@ def build_inventory(
 
     # Every file that has to be parsed goes to a worker, even a single one: only
     # there does a file that hangs the parser end at a time limit.
-    if parallel and len(file_list) > 10 and pooled:
+    # Files that were lost with a dead worker take another round.
+    while parallel and len(file_list) > 10 and pooled:
         # Of the old entries, a worker can only use that of its own files.
         pooled_paths = {_relative_name(fp, target) for fp in pooled}
         initargs = (
@@ -1010,11 +1015,22 @@ def build_inventory(
             except ValueError:
                 return str(fp)
 
-        futures = {submit_fn(fp): fp for fp in pooled}
+        futures: dict[Any, Path] = {}
+        lost: set[Path] = set()
+        for number, filepath in enumerate(pooled):
+            try:
+                futures[submit_fn(filepath)] = filepath
+            except BrokenProcessPool:
+                lost.update(pooled[number:])
+                break
 
-        def _on_done(future) -> None:
+        def _on_done(future, *, futures=futures, lost=lost) -> None:
             nonlocal skipped
             fp = futures[future]
+            if isinstance(future.exception(), BrokenProcessPool):
+                # Any file of the pool can be the one that ended a worker.
+                lost.add(fp)
+                return
             try:
                 result = future.result()
                 if (worker_stdio_detached and isinstance(result, dict)
@@ -1047,6 +1063,18 @@ def build_inventory(
                 )
                 skipped += 1
 
+        def _leave_out(files, reason: str, detail: str) -> None:
+            # A dropped file must be recorded in the artifact.
+            nonlocal skipped
+            from core.run.gaps import record_analysis_gap
+            for fp in files:
+                excluded_files.append({
+                    "path": _rel_of(fp), "reason": reason, "pattern_matched": detail})
+                record_analysis_gap(
+                    file_path=_rel_of(fp), reason=reason, tool="inventory", detail=detail)
+                skipped += 1
+
+        stall_detail = f"no completion in {INVENTORY_STALL_TIMEOUT_S}s + retry failed"
         stalled = set()
         wedged_pool_down = False
         try:
@@ -1087,27 +1115,7 @@ def build_inventory(
                     retry_files, initargs, _on_retry_done=_on_done,
                     futures_map=futures,
                 )
-                for fp in still_failed:
-                    # Same visibility rule as processing_error: a
-                    # dropped file must be recorded in the artifact.
-                    excluded_files.append({
-                        "path": _rel_of(fp),
-                        "reason": "worker_stalled",
-                        "pattern_matched":
-                            f"no completion in {INVENTORY_STALL_TIMEOUT_S}s"
-                            " + retry failed",
-                    })
-                    from core.run.gaps import record_analysis_gap
-                    record_analysis_gap(
-                        file_path=_rel_of(fp),
-                        reason="worker_stalled",
-                        tool="inventory",
-                        detail=(
-                            f"no completion in {INVENTORY_STALL_TIMEOUT_S}s"
-                            " + retry failed"
-                        ),
-                    )
-                    skipped += 1
+                _leave_out(still_failed, "worker_stalled", stall_detail)
         finally:
             if stalled:
                 # Never block on hung workers: drop the queue, then
@@ -1129,7 +1137,21 @@ def build_inventory(
                 # before any summary prints. Bounded shutdown with
                 # escalation instead; see _shutdown_pool_clean.
                 _shutdown_pool_clean(pool)
-    else:
+        # A worker takes its files in order, so the one that ended it is among
+        # the first of those that got no result. Parse these one at a time.
+        lost_files = [fp for fp in pooled if fp in lost]
+        suspects, pooled = lost_files[:2 * MAX_WORKERS + 1], lost_files[2 * MAX_WORKERS + 1:]
+        if suspects:
+            logger.warning(
+                "inventory: a worker process ended while it read a file; "
+                "%d file(s) are read again", len(lost_files))
+            lost.clear()
+            _leave_out(_retry_stalled_files(
+                suspects, initargs, _on_retry_done=_on_done, futures_map=futures,
+            ), "worker_stalled", stall_detail)
+            _leave_out([fp for fp in suspects if fp in lost], "worker_died",
+                       "the process that read the file ended")
+    if not parallel or len(file_list) <= 10:
         # Same gap-context wrapper as the pooled path: without
         # parse_origin a budget-abandoned parse records an
         # ``<unattributed content sha256:…>`` gap, and digest-keyed

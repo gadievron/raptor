@@ -1377,7 +1377,7 @@
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
     "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
     "core/audit/tests/test_stored_model_answers.py": "a310efceaca5997041b38be320f9d37105761cb8156f56c05b9c4c1f358bfa6b",
-    "core/inventory/tests/test_unchanged_files_without_workers.py": "6ca8ba2e0d9547428b4ede156353822018f01e7f7d95ca97488e4b1f9e3aaa5d"
+    "core/inventory/tests/test_unchanged_files_without_workers.py": "3444e548f9cd053fdc8a85fae00b657e1309f6f1a2f0bcb4a3fd939dde276f8d"
   },
   "sites": [
     {
@@ -59526,11 +59526,27 @@
     },
     {
       "path": "core/inventory/tests/test_unchanged_files_without_workers.py",
-      "scope": "test_file_that_hangs_the_parser_does_not_block_a_later_list",
+      "scope": "_two_lists",
       "signature": "43a923bfbaf21fd755416c5455a3844911017fa81d100473f214ec5750648ed2",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "Run a small Python script that makes the list of functions twice, with one file on which the parser never ends. Check that both lists leave out only this file and name the reason. The script works on small files in a temporary folder and is stopped after at most 400 seconds."
+      "purpose": "Run a small Python script that makes the list of functions twice and prints how many files each list holds and which files were left out. The script works on small files in a temporary folder and is stopped after at most 400 seconds."
+    },
+    {
+      "path": "core/inventory/tests/test_unchanged_files_without_workers.py",
+      "scope": "test_file_that_ends_its_worker_costs_no_other_file",
+      "signature": "2a41b6db4cd5f11c314fc79f6559a7e87548b303764385a088963ccdefd7318d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make the list of functions twice with two files that end the process that reads them. Check that both lists leave out only these two files and name the reason. The script works on small files in a temporary folder and is stopped after at most 400 seconds."
+    },
+    {
+      "path": "core/inventory/tests/test_unchanged_files_without_workers.py",
+      "scope": "test_file_that_hangs_the_parser_does_not_block_a_later_list",
+      "signature": "cecceed7b4bc6b1e3f3da6cc6d78c4091afffcb14c0102754f9ae218a40c2597",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Make the list of functions twice with one file on which the parser never ends. Check that both lists leave out only this file and name the reason. The script works on small files in a temporary folder and is stopped after at most 400 seconds."
     },
     {
       "path": "core/llm/tests/test_cache_key_after_launch.py",
