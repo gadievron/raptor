@@ -721,7 +721,6 @@
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e73002c7b942e3556f22a2fd39d859cbb657cac0930d0808ff4a39f166ae97a4",
     "core/testing/tests/test_compaction_temp_handoff_ownership.py": "7fd1ee33f97426113c16db4114468164da272b0c8630c647a595b62260154dd5",
     "core/testing/tests/test_composite_registry_ownership.py": "949506624f406f08fc2b7265d26f7099bb79f7c36ed0a75e52c2889fa3878845",
-    "core/testing/tests/test_config_descriptor_observer_setup_ownership.py": "08bbba6b417aba58a6ddedc04f53bc356d22e18ed331f2a1d71cc5177a27132e",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
     "core/testing/tests/test_coverage_append_fixture_transfer_ownership.py": "cd7b92280b98d51d34a017cf73d7396f7d796cbac31aacf1bb1b180159a5957f",
     "core/testing/tests/test_coverage_holder_retirement_ownership.py": "b38fee58ad075acb423c9bf186389601ff113bb74c5c6d4ef6f999d99e5e15ff",
@@ -731,7 +730,7 @@
     "core/testing/tests/test_debugger_mode_script_ownership.py": "87e36d29e3319051e0ec0c38306a50cbbf4c9b4829fc11ed897c3ef2061eecb3",
     "core/testing/tests/test_describe_log_worker_ownership.py": "7f2411d6b0ef330c3801cb7e6fe7aea6af4d3928fee72f6085864d9e12535cc1",
     "core/testing/tests/test_describe_probe_worker_ownership.py": "1b5ef98967b4d9dc76220f3961ab9dccdf6390cc5cb113b3584f4c43b98c927e",
-    "core/testing/tests/test_descriptor_observer_setup_ownership.py": "1f3649718be7aa61dc91b23cf305858f311fef7a198e93bd227106f2937b43ed",
+    "core/testing/tests/test_descriptor_observer_setup_ownership.py": "8a0ed6091f92cf38d2816e51c93695dc03887ae15173d33a76455e9b7ea24ffa",
     "core/testing/tests/test_detection_fifo_worker_ownership.py": "1f24c4a189cac0cb8020a2fda7a35a62ec4f46acf1ae265d512a58ed9bd9ee0a",
     "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
     "core/testing/tests/test_dispatcher_route_guard_owner.py": "267ca7eb9b01cd9d14c2db36b763ae70e8b2a575291b158632aaaf2b38cafaf7",
@@ -742,7 +741,6 @@
     "core/testing/tests/test_expected_crash.py": "f9d3e94045e08ea2b6898d3eefdbe82117b4587942d650f1d40c93092227ef50",
     "core/testing/tests/test_expected_crash_cleanup.py": "1b73970ce9bb52662f75445a1d8905300d07c19e9c5efb3dcc18a221d9343107",
     "core/testing/tests/test_fd_restore_cleanup.py": "ec5b15042d5c15a2d1a9ce902dd565101466b319173d63f9f9f4743d8b631499",
-    "core/testing/tests/test_fd_restore_observer_setup_ownership.py": "75130a9dcb35a54aad4ed33c989cef323646368537dabc7d2765a60559137e57",
     "core/testing/tests/test_fifo_operation_observer_setup_ownership.py": "868405f4a4259ae5cd612aabf2acc841df4f484710875a4f0086bdc32db7117f",
     "core/testing/tests/test_filesystem_mock_scope.py": "5244709cc7ec56b04a7b44d1969617957c10c7cabe43fc097285cad6efd510df",
     "core/testing/tests/test_forecast_finalize_recorder_scope.py": "dd9b636d9c47b0113f11d8b4f7cde9f4e7c5d23c942cb4a40bd1437621cff45d",
@@ -831,7 +829,6 @@
     "core/testing/tests/test_socket_worker_observer_setup_ownership.py": "4bc46c1e21e4595fbd704ade98c1fd679272e7b8422c92ef1b92c01f43072bd1",
     "core/testing/tests/test_source_cache_worker_ownership.py": "4a12914a71fae693d8fdd5ceea255d0a82bc841ea9ff3fda75fa539bc5b17215",
     "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py": "434428ba76ed53eafcd8f2ba96e79c6c6b46b98bb65963a0545ad5a52b8f9c31",
-    "core/testing/tests/test_spawn_pipe_observer_setup_ownership.py": "86485d4b6c1434042c9d9410bca90f9427105dd76d4544cb9115ccd88bf6958b",
     "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
     "core/testing/tests/test_standalone_cli.py": "97333aa6491c2b2d7868e3badd1355893b32ba153dae81c98ce78553420863ed",
     "core/testing/tests/test_startup_cleanup.py": "0ae53e5040bf6e77d673ed5caee1643b2bf948542cf3e6dd31d379735c187164",
@@ -31500,38 +31497,6 @@
       "purpose": "core/testing/tests/test_composite_registry_ownership.py:test_composite_owner_without_conftests: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": "core/testing/tests/test_config_descriptor_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_config_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_config_descriptor_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_config_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_config_descriptor_observer_setup_ownership.py",
-      "scope": "test_existing_config_keeper_and_cli_controls",
-      "signature": "3908c3351b51af7bc8c2ba3161f37b75bee996d38962a65be5d4954aa9b3a756",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "existing config keeper and cli controls: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_config_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_config_descriptor_observer_setup_ownership.py",
-      "scope": "test_metadata_failure_retires_only_the_unpublished_config_descriptor",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "metadata failure retires only the unpublished config descriptor: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_config_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
       "path": "core/testing/tests/test_corpus_git_recorder_scope.py",
       "scope": "test_actual_git_recorder_restores_consumer_binding",
       "signature": "dc95af5aeea2f359fc33c9835ea59f089531552ac745638ff325e99fa4108573",
@@ -31705,7 +31670,7 @@
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": " exercise: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
+      "purpose": "Run one caller-selected descriptor observer in isolated Python with the fixed candidate argument. Keep the 40-second process-group timeout, captured streams, exit check and exact success token."
     },
     {
       "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
@@ -31713,15 +31678,55 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": " exercise: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
+      "purpose": "Create and retire the standalone CLI environment around each isolated descriptor observer."
     },
     {
       "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
       "scope": "test_metadata_failure_retires_only_the_unpublished_duplicate",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
+      "signature": "b11fea8c516be5d344c585a113c5795db0db7acc34e016821f7621576c574511",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "metadata failure retires only the unpublished duplicate: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_descriptor_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
+      "purpose": "Pass the selected case to _descriptor_observer_setup.py and require DESCRIPTOR_OBSERVER_OK from this invocation."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_metadata_failure_retires_only_the_unpublished_config_descriptor",
+      "signature": "581b46a0128c3433f0e5e2168ec8b47ea952506ea8f8e344424967967664f5f7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Pass the selected case to _config_descriptor_observer_setup.py and require CONFIG_DESCRIPTOR_OBSERVER_OK from this invocation."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_existing_config_keeper_and_cli_controls",
+      "signature": "754fdd88de9c7526cc6bdf29227d8bcd1a887b13a2591c0da1c89ddf0ec17881",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Pass the selected case to _config_descriptor_observer_setup.py and require CONFIG_DESCRIPTOR_OBSERVER_OK from this invocation."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_unpublished_descriptors_close_before_caller_cleanup",
+      "signature": "35d7c5697c5a466aae3ebcba05ff2605e2f79b862e19cd5fefb87fd456793903",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Pass the selected case to _fd_restore_observer_setup.py and require FD_RESTORE_OBSERVER_OK from this invocation."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_original_warning_faults_and_successful_handoff",
+      "signature": "47f5944880dd29c0a5cdbf0313964c4172abd9c51a8c3d5c9858d79722565d6b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Pass the selected case to _fd_restore_observer_setup.py and require FD_RESTORE_OBSERVER_OK from this invocation."
+    },
+    {
+      "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",
+      "scope": "test_metadata_observation_failure_retires_both_unpublished_endpoints",
+      "signature": "d0c9d34dbc49a2361ead6dcdb1dc640114d55ba8b2cd6832db2e75ac9bcf965f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Pass the selected case to _spawn_pipe_observer_setup.py and require SPAWN_PIPE_OBSERVER_OK from this invocation."
     },
     {
       "path": "core/testing/tests/test_detection_fifo_worker_ownership.py",
@@ -31922,38 +31927,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/testing/tests/test_fd_restore_cleanup.py:test_preserved_fds_restores_real_child_stdio: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/testing/tests/test_fd_restore_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "f98fedfb723ff60b9ce0729c33304e4b815bdb4119985cf13e6a88a493f49626",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_fd_restore_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_fd_restore_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_fd_restore_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_fd_restore_observer_setup_ownership.py",
-      "scope": "test_original_warning_faults_and_successful_handoff",
-      "signature": "c397ac5aadee4d9b6244428380875deeaa56370e2d4be085662fd1f080b69bcd",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "original warning faults and successful handoff: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_fd_restore_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_fd_restore_observer_setup_ownership.py",
-      "scope": "test_unpublished_descriptors_close_before_caller_cleanup",
-      "signature": "a27a5f37ab55853124b816704fb1b0907e28cbd5a782ec1a04dfbf4080e869dd",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "unpublished descriptors close before caller cleanup: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_fd_restore_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
     },
     {
       "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
@@ -34346,30 +34319,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "outer spawn tracker owns unpublished pipe pair: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_spawn_outer_pipe_tracker.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_pipe_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_spawn_pipe_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_pipe_observer_setup_ownership.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": " exercise: Builds scrubbed standalone environment for this module fixed owned Python child; environment context itself does not launch. Child source(s): core/testing/tests/_spawn_pipe_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
-    },
-    {
-      "path": "core/testing/tests/test_spawn_pipe_observer_setup_ownership.py",
-      "scope": "test_metadata_observation_failure_retires_both_unpublished_endpoints",
-      "signature": "1be352ccc271e9266d3cf17a289a95e3584bbed77be10509b9751ce4ba0dc388",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "metadata observation failure retires both unpublished endpoints: Delegates exact selected fault/control case to this module bounded owned Python proof launcher; caller source is part of launch contract. Child source(s): core/testing/tests/_spawn_pipe_observer_setup.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
     },
     {
       "path": "core/testing/tests/test_stale_audit_loop_ownership.py",
