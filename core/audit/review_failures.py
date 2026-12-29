@@ -26,9 +26,13 @@ REVIEWS_MISSING = "reviews_missing"
 #: What the failure classes mean, for the reader of the report.
 _REASON_TEXT = {
     "source_changed_since_listing": "its source code changed after the function list was made",
+    "stored_answer_altered": "the stored model answer to it was altered or damaged",
+    "stored_answer_unfinished": "the review with its stored model answer did not finish",
     "source_lines_unreadable": "its lines could not be read from the source file",
     "source_written_during_review": "its source file was written while the model had it",
 }
+#: A resume finds the same stored answer again, so it must not look for one.
+_BLOCKED_BY_ANSWER = frozenset({"stored_answer_altered"})
 #: A budget or time stop hides no failure: what was tried failed, the rest is not done.
 _RENAMED_STOPS = frozenset({
     "complete", "source_changed", "max_cost_usd", "llm_budget_exceeded", "max_seconds"})
@@ -109,6 +113,11 @@ def describe_failures(failures: dict[str, Any]) -> str:
     reasons = Counter(row["reason"] for row in failures["failed"])
     return f"{len(failures['failed'])} failed: " + ", ".join(
         f"{name} {count}" for name, count in sorted(reasons.items()))
+
+
+def blocked_by_stored_answers(failures: dict[str, Any] | None) -> bool:
+    """Whether a resume can only succeed when it does not use stored answers."""
+    return failures is not None and any(row["reason"] in _BLOCKED_BY_ANSWER for row in failures["failed"])
 
 
 def name_failures(failures: dict[str, Any]) -> list[str]:

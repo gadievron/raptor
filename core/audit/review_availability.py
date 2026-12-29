@@ -16,7 +16,10 @@ _IMPLEMENTATION_VIEWS = frozenset(("decompilation", "disassembly"))
 
 #: A review ran but produced no assessment that could be recorded.
 REVIEW_NOT_RECORDED = "Original review completion unavailable; review deferred"
+_STORED_ANSWER_REFUSED = "A stored model answer could not be used for a review; review deferred"
 _REVIEW_DEFERRAL_REASONS = {
+    "stored_answer_altered": _STORED_ANSWER_REFUSED,
+    "stored_answer_unfinished": _STORED_ANSWER_REFUSED,
     "ordinary_G_required_processing_ticket_unavailable": REVIEW_NOT_RECORDED,
     "binary_implementation_unavailable":
         "No implementation view was available for this binary unit; review deferred",

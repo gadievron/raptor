@@ -267,8 +267,11 @@ def generate_report(
     if not_generated:
         completeness["missing"] = [*completeness.get("missing", []), not_generated]
         completeness["partial"] = True
-    from .review_failures import describe_failures, load_review_failures, name_failures
+    from .review_failures import (
+        blocked_by_stored_answers, describe_failures, load_review_failures, name_failures)
     review_failures = load_review_failures(out_dir)
+    if blocked_by_stored_answers(review_failures):
+        completeness["stored_answer_refused"] = True
     if review_failures is not None:
         completeness["model_reviews"] = {
             "succeeded": review_failures["succeeded"],
@@ -2071,6 +2074,12 @@ def _completeness_lines(report: dict[str, Any]) -> list[str]:
                 "  Resumable: raptor-audit resume <run-dir> re-enters "
                 "this run ($0 verdict re-import, remaining budget)."
             )
+            if completeness.get("stored_answer_refused"):
+                lines.append(
+                    "  A stored model answer could not be used. Set "
+                    "RAPTOR_LLM_CACHE=off for the resume, so that it asks the "
+                    "model again at normal cost."
+                )
         else:
             # Completed-with-gaps (or unknown-status) shape: resume is
             # refused for this run, so prescribe the path that works —

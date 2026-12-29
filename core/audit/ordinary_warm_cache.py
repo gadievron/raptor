@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
-from weakref import ref
+from weakref import WeakKeyDictionary, ref
 import hashlib
 import os
 import stat
@@ -334,8 +334,12 @@ def original_cache_commit_link(ticket,committed):
                 or g.require_original_completion_or_publication(outcome)is not committed):
             raise ValueError('warm original cache contributor changed before link')
         stamped=cache_integrity.stamp('ordinary-g-link-'+fields['key'],link)
-        _write_original_link(root,fields['key']+'.json',stamped)
-        loaded=_read_owned(root,'ordinary-g-links/'+fields['key']+'.json',_MAX_LINK)
+        with _link_turn(root) as turn:
+            present=_cache_payload(fields['client'],fields['key']) if turn else None
+            if (present is None or hashlib.sha256(_canonical(present[1])).hexdigest()
+                    !=fields['payload_sha256']):continue  # Another audit stored its answer.
+            _write_original_link(root,fields['key']+'.json',stamped)
+            loaded=_read_owned(root,'ordinary-g-links/'+fields['key']+'.json',_MAX_LINK)
         if loaded is None or _g_builtin_pin(loaded)!=_g_builtin_pin(stamped):
             raise ValueError('warm cache link readback uncertain')
 
@@ -344,30 +348,243 @@ _LINK_KEYS=frozenset(('version','role','cache_key','cache_payload_sha256','model
     'origin_run','origin_row','target_root','file','source_sha256','source_version','configuration'))
 
 
-def _read_original_link(client,key,receipt):
+def _link_directory(root):
+    """RAPTOR's own private link folder, or ``None`` when there is none yet."""
+    directory=root/'ordinary-g-links'
+    try:info=directory.lstat()
+    except FileNotFoundError:return None
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid()
+            or stat.S_IMODE(info.st_mode)!=0o700):
+        raise ValueError('warm cache link directory not privately owned')
+    return directory
+
+
+#: The stored answer may be used.
+_LINK_VALID='valid'
+#: No finished review belongs to the stored answer: the model is asked again.
+_LINK_MISSING='missing'
+#: The finished review was made by another RAPTOR version or with other
+#: settings: the model is asked again.
+_LINK_OTHER_SETTINGS='other_settings'
+#: The file had other content at the finished review: the model is asked again.
+_LINK_OTHER_CONTENT='other_content'
+#: The audit with the finished review was deleted: the model is asked again.
+_REVIEW_GONE='review_gone'
+#: Refusals, as named in the report. The model is not asked.
+_ANSWER_ALTERED='stored_answer_altered'
+_ANSWER_UNFINISHED='stored_answer_unfinished'
+#: With these states the model is asked again at normal cost.
+_ASK_AGAIN=frozenset((_LINK_MISSING,_LINK_OTHER_SETTINGS,_LINK_OTHER_CONTENT,_REVIEW_GONE))
+
+
+def _path_is_gone(path):
+    """Whether *path* or a folder above it does not exist.
+
+    A symbolic link without its target is not "gone": it may have replaced a folder.
+    """
+    current=Path(path.anchor)
+    for part in path.parts[1:]:
+        current=current/part
+        try:info=current.lstat()
+        except FileNotFoundError:return True
+        except OSError:return False
+        if stat.S_ISLNK(info.st_mode):
+            try:current.stat()
+            except OSError:return False
+    return False
+
+
+def _review_is_gone(body):
+    """Whether the finished review of a signed link was deleted, as a clean-up does.
+
+    A review can rest on reviews of earlier audits, so one missing record is
+    enough. Every record that still exists must be genuine; otherwise the
+    review counts as altered.
+    """
+    from core.coverage import journal_mac
+    from core.coverage.ordinary_commit import _artifact_relative,_read_artifact,descriptor
+    value=descriptor(body['origin_row'])
+    if value is None:return False
+    remaining,gone=[(value,Path(body['origin_run']))],False
+    for _ in range(32):
+        if not remaining:return gone
+        value,run=remaining.pop()
+        if not run.is_absolute() or value['run_binding']!=str(run):return False
+        if _path_is_gone(run/_artifact_relative(value)):gone=True
+        else:
+            try:
+                record=_read_artifact(run,value)
+                if (record is None or record.get('commit_id')!=value['commit_id']
+                        or record.get('run_binding')!=str(run)
+                        or record.get('descriptor_sha256')!=hashlib.sha256(_canonical(value)).hexdigest()
+                        or not journal_mac.verify_ordinary_commit(record,record.get('integrity'),str(run))):
+                    return False
+            except (OSError,ValueError,RecursionError):return False
+        earlier=[value['predecessor_commit']]
+        while earlier:
+            one=earlier.pop()
+            if one is None:continue
+            if 'parents' in one:earlier.extend(one['parents'])
+            else:remaining.append((one['descriptor'],Path(one.get('origin_run',run))))
+    return False
+
+
+def _link_state(client,key,receipt):
+    """Tell whether the stored answer of *key* belongs to a finished review.
+
+    Returns ``(state, link)``; the link is given for a valid one only. "Missing"
+    means that the file does not exist. "Other content" and "other settings" need
+    a signed link to this question, this stored answer and this file. What cannot
+    be told for certain counts as altered.
+    """
     from core.llm import cache_integrity
-    root,relative=_cache_slot(client,key)
-    stamped=_read_owned(root,'ordinary-g-links/'+key+'.json',_MAX_LINK)
+    root,_relative=_cache_slot(client,key)
+    try:directory=_link_directory(root)
+    except ValueError:return _ANSWER_ALTERED,None
+    if directory is None:return _LINK_MISSING,None
+    try:(directory/(key+'.json')).lstat()
+    except FileNotFoundError:return _LINK_MISSING,None
+    try:stamped=_read_owned(root,'ordinary-g-links/'+key+'.json',_MAX_LINK)
+    except (OSError,ValueError,RecursionError):return _ANSWER_ALTERED,None
     if stamped is None or not cache_integrity.verify_entry('ordinary-g-link-'+key,stamped):
-        return None
+        return _ANSWER_ALTERED,None
     # Integrity token is transport metadata, excluded from closed semantic keys.
     body={name:value for name,value in stamped.items() if name!='integrity'}
-    # The content decides, as for a verdict taken over from the journal. A file
-    # that was saved again without changes keeps its completed answers.
     if (frozenset(body)!=_LINK_KEYS or body.get('version')!=1 or type(body.get('version'))is not int
             or body.get('role')!=_LINK_ROLE or body.get('cache_key')!=key
-            or body.get('target_root')!=str(receipt.source.root) or body.get('file')!=receipt.source.file
-            or body.get('source_sha256')!=receipt.source.source_identity.sha256
-            or _g_builtin_pin(body.get('configuration'))!=_g_builtin_pin(_configuration(receipt))):
-        return None
+            or body.get('target_root')!=str(receipt.source.root) or body.get('file')!=receipt.source.file):
+        return _ANSWER_ALTERED,None
     payload=_cache_payload(client,key)
-    if payload is None:return None
-    if hashlib.sha256(_canonical(payload[1])).hexdigest()!=body['cache_payload_sha256']:
-        return None
+    if (payload is None
+            or hashlib.sha256(_canonical(payload[1])).hexdigest()!=body['cache_payload_sha256']):
+        return _ANSWER_ALTERED,None
+    # The content decides, as for a verdict taken over from the journal. A file
+    # that was saved again without changes keeps its completed answers.
+    if body['source_sha256']!=receipt.source.source_identity.sha256:
+        return _LINK_OTHER_CONTENT,None
+    configuration=_configuration(receipt)
+    if _g_builtin_pin(body['configuration'])!=_g_builtin_pin(configuration):
+        if type(body['configuration'])is not dict or frozenset(body['configuration'])!=frozenset(configuration):
+            return _ANSWER_ALTERED,None
+        return _LINK_OTHER_SETTINGS,None
     row=committed_snapshot(body['origin_row'],out_dir=body['origin_run'])
-    if row is None:return None
+    if row is None:return (_REVIEW_GONE if _review_is_gone(body)else _ANSWER_ALTERED),None
     body['origin_row']=row
-    return body
+    return _LINK_VALID,body
+
+
+#: The questions that each client got an answer to, so that this rule does not
+#: ask one twice in an audit. Several passes each get an answer of their own.
+_ANSWERED=WeakKeyDictionary()  # type: WeakKeyDictionary[object, set[tuple[object, ...]]]
+
+
+def _answer_must_be_publishable():
+    """Whether only an answer with a finished or a running review is of use."""
+    from .original_panel_handoff import _WORKER
+    if _WORKER.get()is not None:return True
+    g=_publication()
+    epoch=g._epoch()
+    return epoch is not None and bool(g._g_read(epoch,'required'))
+
+
+def _question(receipt,key):
+    from .original_panel_handoff import _WORKER
+    return (key,) if _WORKER.get()is None else (key,receipt.origin.pass_id)
+
+
+def _review_receipt():
+    """The input of the running function review, if its answer must be publishable."""
+    from . import ordinary_primary_native as native
+    value=_CAPTURE.get()
+    if value is None or not native._no_other_family():return None
+    receipt=_read(value,'receipt')
+    source=native._selected()
+    if source is None or source.receipt is not receipt or not native._producer_current(source):return None
+    return receipt if _answer_must_be_publishable() else None
+
+
+def original_question_key(client,key):
+    """The key of a question about a function: each project folder has its own.
+
+    Two copies of a project ask the same questions. Neither may use the answers
+    of the other as its review, nor replace them.
+    """
+    _actual_sdk_caller(client)
+    receipt=_review_receipt()
+    if receipt is None or client is not receipt.client:return key
+    return hashlib.sha256(_canonical(['review-in-folder-v1',key,str(receipt.source.root)])).hexdigest()
+
+
+def original_question_must_be_asked(client,key):
+    """Whether the model is asked although the client holds an answer.
+
+    The call takes the usual way, with reservation, limits and cost record.
+    """
+    _actual_sdk_caller(client)
+    receipt=_review_receipt()
+    if receipt is None or client is not receipt.client:return False
+    with _LOCK:answered=_question(receipt,key)in _ANSWERED.get(client,())
+    return not answered and _link_state(client,key,receipt)[0]in _ASK_AGAIN
+
+
+@contextmanager
+def _link_turn(root):
+    """One process or thread at a time changes answers and links; yields success.
+
+    The wait is short and gives up: nothing is lost if an answer or a link is
+    not stored, and a caller may hold locks that the other side needs.
+    """
+    import fcntl
+    from time import monotonic,sleep
+    directory=root/'ordinary-g-links'
+    try:directory.mkdir(mode=0o700)
+    except FileExistsError:pass
+    if _link_directory(root)is None:raise ValueError('warm cache link directory not privately owned')
+    handle=os.open(directory/'.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    try:
+        limit=monotonic()+5
+        while True:
+            try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:
+                if monotonic()>=limit:
+                    yield False
+                    return
+                sleep(0.01)
+            else:break
+        yield True
+    finally:os.close(handle)  # This also ends the lock.
+
+
+def _link_bytes(root,key):
+    try:return (root/'ordinary-g-links'/(key+'.json')).read_bytes()
+    except FileNotFoundError:return None
+
+
+def original_answer_stored(client,key,response):
+    """Store the new answer of a question about a function, if it may be stored.
+
+    The old link goes first: after an interruption, a new answer must not stand
+    beside it. If another audit has finished its review of the same question in
+    the meantime, its answer and its link stay. Returns ``False`` outside of a
+    review; the client then stores its answer itself.
+    """
+    _actual_sdk_caller(client)
+    receipt=_review_receipt()
+    if receipt is None or client is not receipt.client:return False
+    with _LOCK:_ANSWERED.setdefault(client,set()).add(_question(receipt,key))
+    if not client.config.enable_caching:return True
+    root,_relative=_cache_slot(client,key)
+    for _ in range(3):
+        seen=_link_bytes(root,key)
+        # This takes locks of the audit, so it stays outside of the turn.
+        if seen is not None and _link_state(client,key,receipt)[0]==_LINK_VALID:return True
+        with _link_turn(root) as turn:
+            if not turn:return True
+            if _link_bytes(root,key)!=seen:continue
+            if seen is not None:(root/'ordinary-g-links'/(key+'.json')).unlink()
+            client._save_structured_to_cache(key,response)
+            return True
+    return True
 
 
 _PUB_CODE=_publication().append_original_ordinary_publication.__code__
@@ -540,12 +757,15 @@ def original_cached_structured_return(client,key,response):
     original_pin=_g_builtin_pin(fields)
     original_result=fields['result']
     original_result_pin=_g_builtin_pin(original_result)
-    link=_read_original_link(client,key,receipt)
+    state,link=_link_state(client,key,receipt)
     if link is None:
-        # Historical MAC-cache DATA remains DATA without a warm receipt.
-        # Fresh native observation still refuses cached responses, and the
-        # required G processing path cannot publish without either provenance.
-        # Returning here never forces a paid replay or creates a G link.
+        # A stored answer without its finished review stays DATA: no receipt and
+        # no link is made from it. Where the review must be published, say so
+        # here, because the answer would be refused later without its reason.
+        if _answer_must_be_publishable():
+            from .knowledge_calls import KnowledgeCallRefused
+            raise KnowledgeCallRefused(
+                _ANSWER_UNFINISHED if state in _ASK_AGAIN else state)
         return
     if (fields['model']!=link['model'] or fields['provider']!=link['provider']):
         raise ValueError('warm serving identity differs from original link')
@@ -768,7 +988,7 @@ def original_warm_identity_current(evidence,receipt,outcome):
 def original_warm_physical_current(evidence,receipt,outcome):
     if not original_warm_identity_current(evidence,receipt,outcome):return False
     replay=_read(_read(evidence,'capture'),'replay')
-    link=_read_original_link(receipt.client,_read(replay,'key'),receipt)
+    link=_link_state(receipt.client,_read(replay,'key'),receipt)[1]
     return (link is not None and _g_builtin_pin(link)==_g_builtin_pin(_read(evidence,'link'))
         and _capture_current(_read(evidence,'capture'),physical=True)
         and original_warm_identity_current(evidence,receipt,outcome))

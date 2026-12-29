@@ -797,7 +797,7 @@
     "core/testing/sockets.py": "3c2866121070de8d5a7d469401ca8b4961faf1da7164613bbae3e47d56164c77",
     "core/testing/spawn_kwargs.py": "016f9282bb9a81cde38e7b5eb1d57bf832ad2ec6f00627d746d36a1b330fe451",
     "core/testing/stand_in_account.py": "12274bff9d67cdda197e4bd30bb023ab463bdfeb4788c8e0c979b3b674614143",
-    "core/testing/stand_in_model.py": "6d995b14ea2b972705de5b3d5843c691f0f6c1f840566ebc3b0610d69fd4a7be",
+    "core/testing/stand_in_model.py": "a6fd40c83db52ba39aeed1ac56164d4fe79433a1f501bc46ea7b2985f0b41f97",
     "core/testing/standalone_cli.py": "a00ff0c938adac88d0d0f2402abc7a121963ab69006b0a032efdcc503448c6c3",
     "core/testing/state_isolation.py": "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493",
     "core/testing/streams.py": "19b6db0179c7f81141e53626e5f0a825277f032aad8827498bcf9615281de03e",
@@ -1375,7 +1375,8 @@
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
     "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4"
+    "core/audit/tests/test_listed_source.py": "f361938b60245e11296a648de13aa8c0d2ae30a06b182a2cbf282b1ce3b654d4",
+    "core/audit/tests/test_stored_model_answers.py": "881ca28fb18e9dae08c1734ffe01e21efbaeab6719f8978fb3205fd97e9e455e"
   },
   "sites": [
     {
@@ -59027,14 +59028,6 @@
       "purpose": "Give a Python child 30 seconds to check that a pause in execution does not distort the measured growth ratio."
     },
     {
-      "path": "core/testing/stand_in_model.py",
-      "scope": "audit_command",
-      "signature": "73f3316223c1e21e9b36a0d84b79162301fb3b769b6e5dd2f2e32998ef286d5f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the audit command with a temporary home and data directory, a local model stand-in and no model command on the search path. Allow 900 seconds by default."
-    },
-    {
       "path": "core/testing/tests/test_code_root.py",
       "scope": "test_code_runs_below_an_unlistable_folder",
       "signature": "01027acb9b1fb8a070a62b5e5fc1bc9d01cb49d582629f9ea52b0a98ee2651d8",
@@ -59393,6 +59386,142 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start or resume the sample audit and check that both the scorecard and the cost record can still be signed after a tool runs."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "project",
+      "signature": "2e5ef517d61248f28c37177568a9d674c7468925b11593589049ea302d5f1601",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "This test fixture creates a project with one Perl file and one Python file, and gives the test a function that runs a real audit in it. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use temporary folders and a dummy key. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "project.audit",
+      "signature": "6276e04bca14f4e4585fc7627b9fd975bdc088bab8f83546192e98574ef3a12c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The function runs a real audit in the project of the test and returns its result. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses a dummy key and temporary folders, has a spending limit of five dollars that it never comes near, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_altered_answer_is_named_and_the_advised_resume_finishes_the_audit",
+      "signature": "276a3d6be25a8f5236cec26178dcbceb4e72978c91fc1771059b82ae552ca1cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs two real audits in one project and damages a stored model answer between them. It checks that the second audit names the function, and that the resume which the audit advises asks the model only about this function. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_altered_answer_is_named_and_the_advised_resume_finishes_the_audit",
+      "signature": "c183a5be619e018bd36c540e1df91dbfca1c075afeedf115380d26e488cf4a34",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs two real audits in one project and damages a stored model answer between them. It checks that the second audit names the function, and that the resume which the audit advises asks the model only about this function. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_altered_answer_is_named_and_the_advised_resume_finishes_the_audit",
+      "signature": "d2024b12a903fc3dd7411200bcdcb77f356ab17d6d784eaf6861d4f6579eefd5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs two real audits in one project and damages a stored model answer between them. It checks that the second audit names the function, and that the resume which the audit advises asks the model only about this function. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_a_change_and_not_again",
+      "signature": "276a3d6be25a8f5236cec26178dcbceb4e72978c91fc1771059b82ae552ca1cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project and checks how often the model is asked about one function. Between the audits it changes a setting and then the source file. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_a_change_and_not_again",
+      "signature": "e47b16f741facde4f2321f33b11db51937b884fc3aca45be25cb91e301dc86bd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project and checks how often the model is asked about one function. Between the audits it changes a setting and then the source file. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_a_change_and_not_again",
+      "signature": "51152d960e6be61f72e838e5765a898ec0d0338111afce4561b2c2c27fbe02ca",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project and checks how often the model is asked about one function. Between the audits it changes a setting and then the source file. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_a_change_and_not_again",
+      "signature": "ac0fdc62c3b16aa7d382b45873f2d74243d07a99d626caa07d1f7043e52036e3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project and checks how often the model is asked about one function. Between the audits it changes a setting and then the source file. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_the_earlier_audit_was_cleaned_up",
+      "signature": "4788712c532f3090c9c3c789a631bc10419d64dd6b114e428d0dbecdebafde41",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project. After the second one it starts the real project command, which deletes the first audit, and then checks how often the model is asked again. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use a dummy key and temporary folders; each audit is stopped after at most 900 seconds and the project command after 300 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_model_is_asked_once_after_the_earlier_audit_was_cleaned_up",
+      "signature": "3217762c704e9c95ff7296f15aaa57a45c250093e6be0a61f4122bab0d80041e",
+      "count": 2,
+      "contract": "owned-custom-launch",
+      "purpose": "The test runs four real audits in one project. After the second one it starts the real project command, which deletes the first audit, and then checks how often the model is asked again. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The commands use a dummy key and temporary folders; each audit is stopped after at most 900 seconds and the project command after 300 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer",
+      "signature": "6d853f2b7b49c7aec377d57d0f25b5933dad0f6d7a96344ff92b4a4d862531b4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test asks the audit command for its help text, which prepares the shared settings. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The command uses a dummy key and temporary folders, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer",
+      "signature": "36dc847b1465df2603d88ac106c1f242f85085f9fa2136237ba62dceff7eadd3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test asks the audit command for its help text, which prepares the shared settings. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The command uses a dummy key and temporary folders, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer",
+      "signature": "b5fe444622a7ecbe12d48e1e45c342b519c5ba53d9d590e33eaa9e2ec6c9ced1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test asks the audit command for its help text, which prepares the shared settings. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The command uses a dummy key and temporary folders, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer",
+      "signature": "4c7c50081a4521bfc7a16c67cb8ecde32553518535663f03e93f9b9e5558dde5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test asks the audit command for its help text, which prepares the shared settings. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The command uses a dummy key and temporary folders, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer",
+      "signature": "54b97340758277f7c7ad07d49d3eb3e366d7a8ba6bd64c061d18ec1ee29f0701",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The test asks the audit command for its help text, which prepares the shared settings. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The command uses a dummy key and temporary folders, and is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
+    },
+    {
+      "path": "core/audit/tests/test_stored_model_answers.py",
+      "scope": "test_two_copies_audited_at_the_same_time_each_keep_their_answer.audit",
+      "signature": "981836ba6d78076a191dcdf1f10eb45c99759518bf237753ca0cf0c2836cc5cd",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "The function audits two copies of a small program at the same time, one audit for each copy, so that the test can count how often the model is asked. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audits use a dummy key and temporary folders, and each is stopped after at most 900 seconds. RAPTOR keeps the stored model answers in the output folder of the source checkout, as in normal use."
     },
     {
       "path": "core/llm/tests/test_cache_key_after_launch.py",
@@ -60633,6 +60762,14 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "Starts a small stand-in tool in the sandbox from one usual kind of installation, in a temporary home folder, to show that it runs and cannot read private files. Each run has no input and is stopped after 120 seconds."
+    },
+    {
+      "path": "core/testing/stand_in_model.py",
+      "scope": "audit_command",
+      "signature": "da9f8252c97a1b56b08754c5864f9141e2b7bb4524d490a80d259264c3ee1d1e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "This helper runs the real audit command for a test. The command gets a temporary home folder, a temporary data folder and a dummy key. The only model it can reach is a small web server on this machine that belongs to the test, and the search path holds no model command. A test may add environment variables, for example to switch off stored model answers. The command is stopped after 900 seconds unless the test sets another limit."
     },
     {
       "path": "packages/llm_analysis/tests/test_analyze_conclusion.py",

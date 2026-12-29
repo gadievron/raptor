@@ -150,10 +150,11 @@ class StandInModel:
         self._server.server_close()
 
 
-def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900, without=()):
+def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900, without=(), settings=None):
     """Run the real ``raptor-audit`` with private data, only this model, and no model CLI.
 
-    *without* names Python packages that the command finds not installed.
+    *without* names Python packages that the command finds not installed, and
+    *settings* gives further environment variables.
     """
     absent = root / "absent"
     absent.mkdir(mode=0o700, exist_ok=True)
@@ -173,6 +174,7 @@ def audit_command(root: Path, model: StandInModel, *arguments: str, timeout=900,
         env={"PATH": f"{python.parent}:/usr/bin:/bin", "HOME": str(root / "home"),
              "XDG_DATA_HOME": str(root / "data"), "RAPTOR_DIR": str(REPO),
              "RAPTOR_CONFIG": str(config), "OLLAMA_HOST": "http://127.0.0.1:9",
-             "PYTHONPATH": str(absent) if without else "", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "_RAPTOR_TRUSTED": "1"},
+             "PYTHONPATH": str(absent) if without else "", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "_RAPTOR_TRUSTED": "1",
+             **(settings or {})},
         cwd=os.fspath(REPO), stdin=subprocess.DEVNULL, capture_output=True, text=True,
         timeout=timeout)

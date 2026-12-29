@@ -424,7 +424,7 @@ AWS credentials alone never select Bedrock.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `RAPTOR_LLM_CACHE` | on | LLM response cache kill-switch: `off`/`none`/`0`/`false`/`no` disables the cache entirely (no reads, no writes). Use when re-measuring model behaviour — cached completions replay verbatim. The corpus runner's `--no-llm-cache` sets this for the whole run. |
+| `RAPTOR_LLM_CACHE` | on | LLM response cache kill-switch: `off`/`none`/`0`/`false`/`no` disables the cache entirely (no reads, no writes). Use when re-measuring model behaviour — cached completions replay verbatim. Also for the resume of an audit whose report says that a stored model answer could not be used. The corpus runner's `--no-llm-cache` sets this for the whole run. |
 | `RAPTOR_LLM_CACHE_TTL_S` | `86400` (24 h) | TTL of the on-disk LLM response cache (guards against same-name model drift). `none`/`off`/`0`/finite non-positive disables expiry entirely; invalid or non-finite values fall back to 24 h. |
 | `RAPTOR_SCORECARD_PATH` | `out/llm_scorecard.json` | Per-model reliability scorecard location (feeds `/scorecard` and cross-model merge weights). Set by tests/sandboxed runs for isolation. |
 | `RAPTOR_SCORECARD_TEST_FLUSH` | unset | Test-harness escape hatch. Under pytest the process-exit scorecard flush is suppressed (per-test isolation is torn down before atexit; flushing would corrupt real reliability data with mock usage). Any non-empty value opts the atexit flush back in — for tests exercising that path against an isolated `RAPTOR_SCORECARD_PATH`. No effect outside pytest. |

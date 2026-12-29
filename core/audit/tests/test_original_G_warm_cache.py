@@ -1,7 +1,9 @@
 """UNRUN real cross-run cache replay; no journal-induced prompt changes hidden."""
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import pytest
 from core.audit import primary_review_input as primary
@@ -9,6 +11,7 @@ from core.audit import ordinary_primary_publication as publication
 from core.audit.tests.test_original_ordinary_source_producer import original_native_case
 from core.audit.tests.test_ordinary_primary_durable_G import (
     invoke_actual_processor, closed_optional_metadata as closed_optional_metadata)
+from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.coverage import journal
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.coverage.ordinary_commit import KEY,committed_snapshot
@@ -21,7 +24,7 @@ def latest_row(config):
 
 
 @contextmanager
-def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
+def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None,**settings):
     model='claude-haiku-4-5-20251001' if provider=='anthropic' else None
     token_cap=40000 if provider=='anthropic' else 30000
     # Actual Haiku quote35774 also occurs in the qualified two-generation
@@ -35,7 +38,7 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
         committed=primary._require_completion_or_publication(first)
         row=latest_row(config)
         assert len(bundle.state['requests'])==1 and bundle.client.reported_spend_usd>0
-        target=config.target_path
+        prior_target=target=config.target_path
         before=(target/'unit.py').read_bytes()
         links=list((Path(bundle.client.config.cache_dir)/'ordinary-g-links').glob('*.json'))
         assert len(links)==1
@@ -44,9 +47,15 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
     assert runtime._closed  # Old owners are not revived by the replay.
     if damage=='link-removed':links[0].unlink()
     elif damage=='link-byte-change':links[0].write_bytes(links[0].read_bytes()+b'foreign')
-    elif damage=='artifact-removed':
-        (retained['config'].out_dir/'ordinary-commits'/
-            (row.review_claims[KEY]['commit_id']+'.json')).unlink()
+    review=retained['config'].out_dir/'ordinary-commits'/(row.review_claims[KEY]['commit_id']+'.json')
+    if damage=='artifact-removed':review.unlink()
+    elif damage=='run-removed':shutil.rmtree(retained['config'].out_dir)
+    elif damage=='artifact-byte-change':
+        review.write_bytes(review.read_bytes().replace(b'"version":1',b'"version":2',1))
+    elif damage=='artifact-unreadable':review.chmod(0)
+    elif damage=='artifact-folder-replaced':
+        review.parent.rename(review.parent.with_name('elsewhere'))
+        review.parent.symlink_to('not-there')
     if damage=='source-saved-again':
         # The same bytes in a new file, as an editor or a checkout leaves them.
         copy=target/'unit.new'
@@ -58,13 +67,16 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
         before+=b'# another line\n'
         unit.write_bytes(before)
         os.utime(unit,ns=(old.st_atime_ns,old.st_mtime_ns))
+    elif damage=='other-folder':
+        target=tmp_path/'second-copy'
+        shutil.copytree(prior_target,target)
     replay=tmp_path/'replay'
     replay.mkdir(mode=0o700)
     # Same real source/root, different genuine original lifecycle/output. Its
     # empty journal yields the same semantic prompt; nothing is erased from
     # the original run or injected into its context/cache/key/formatter.
     with original_native_case(sdk_clients,replay,token_cap=token_cap,enable_caching=True,
-            provider_kind=provider,model_name=model,existing_target=target) as current:
+            provider_kind=provider,model_name=model,existing_target=target,**settings) as current:
         assert (target/'unit.py').read_bytes()==before
         yield retained,current
         assert (target/'unit.py').read_bytes()==before
@@ -113,12 +125,18 @@ def test_answer_is_still_accepted_after_the_source_was_saved_without_changes(sdk
 # Two genuine client lifecycles plus durable cache/journal I/O belong in
 # the slow tier; keep the default-tier wall-clock budget unchanged.
 @pytest.mark.slow
-@pytest.mark.parametrize('damage',['link-removed','artifact-removed','link-byte-change','other-content-with-old-times'])
-def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(sdk_clients,tmp_path,damage):
+@pytest.mark.parametrize('damage,reason',[
+    ('artifact-byte-change','stored_answer_altered'),
+    ('artifact-unreadable','stored_answer_altered'),
+    ('artifact-folder-replaced','stored_answer_altered'),
+    ('link-byte-change','stored_answer_altered')])
+def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(sdk_clients,tmp_path,damage,reason):
     with cross_run_case(sdk_clients,tmp_path,damage=damage) as (prior,current):
         runtime,config,ctx,bundle=current
         hits=bundle.client.cache_hits
-        with pytest.raises(Exception):invoke_actual_processor(runtime,config,bundle)
+        hits=bundle.client.cache_hits
+        with pytest.raises(KnowledgeCallRefused) as refused:invoke_actual_processor(runtime,config,bundle)
+        assert refused.value.reason==reason and bundle.client.cache_hits==hits+1
         assert bundle.state['requests']==[] and bundle.client.reported_spend_usd==0
         assert bundle.client.cache_hits==hits+1
         assert len(prior['bundle'].state['requests'])==1
@@ -169,3 +187,147 @@ def test_actual_warm_constructor_refuses_body_normalizer_epoch_change_after_norm
         finally:sys.setprofile(previous)
         assert changed and bundle.state['requests']==[]
         assert not bundle.client._attempt_reservation_store.pending()
+
+
+def _link(client):
+    links=list((Path(client.config.cache_dir)/'ordinary-g-links').glob('*.json'))
+    return links[0] if links else None
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('damage,settings',[
+    ('link-removed',{}),('artifact-removed',{}),('run-removed',{}),('other-content-with-old-times',{}),(None,{'checkpoint_io_timeout_s':29.0})],
+    ids=['link-removed','artifact-removed','run-removed','other-content','other-settings'])
+def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
+        sdk_clients,tmp_path,monkeypatch,damage,settings):
+    first=tmp_path/'first'
+    first.mkdir(mode=0o700)
+    with cross_run_case(sdk_clients,first,damage=damage,**settings) as (prior,current):
+        runtime,config,ctx,bundle=current
+        links_at_answer=[]
+        save=type(bundle.client)._save_structured_to_cache
+        monkeypatch.setattr(type(bundle.client),'_save_structured_to_cache',
+            lambda self,*args:(links_at_answer.append(_link(self)),save(self,*args))[1])
+        second,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(second)
+        row=latest_row(config)
+        # One normal call, booked at its cost. No old link stands beside the new answer.
+        assert len(bundle.state['requests'])==1 and bundle.client.cache_hits==0
+        assert bundle.client.reported_spend_usd>0
+        assert row.review_claims[KEY]['disposition']!='actual-original-authenticated-cache-replay'
+        assert not bundle.client._attempt_reservation_store.pending()
+        assert links_at_answer==[None] and _link(bundle.client) is not None
+        target=config.target_path
+    # The new answer has its own link: the next audit does not pay again.
+    third=tmp_path/'third'
+    third.mkdir(mode=0o700)
+    with original_native_case(sdk_clients,third,token_cap=30000,enable_caching=True,
+            existing_target=target,**settings) as (runtime,config,ctx,bundle):
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert bundle.state['requests']==[] and bundle.client.cache_hits==1
+        assert latest_row(config).review_claims[KEY]['predecessor_commit']['descriptor']==row.review_claims[KEY]
+
+
+@pytest.mark.slow
+def test_model_is_not_asked_twice_in_one_audit(sdk_clients,tmp_path,monkeypatch):
+    with original_native_case(sdk_clients,tmp_path,token_cap=30000,enable_caching=True) as (runtime,config,ctx,bundle):
+        # A second review usually tells of the first one. Here both ask the same.
+        monkeypatch.setattr(type(bundle.client),'_get_structured_cache_key',lambda *_args,**_kwargs:'a'*64)
+        invoke_actual_processor(runtime,config,bundle)
+        assert len(bundle.state['requests'])==1
+        _link(bundle.client).unlink()
+        with pytest.raises(KnowledgeCallRefused) as refused:invoke_actual_processor(runtime,config,bundle)
+        assert refused.value.reason=='stored_answer_unfinished'
+        assert len(bundle.state['requests'])==1
+
+
+@pytest.mark.slow
+def test_copies_of_a_project_keep_their_own_answers(sdk_clients,tmp_path):
+    asked=[]
+    with cross_run_case(sdk_clients,tmp_path,damage='other-folder') as (prior,current):
+        runtime,config,ctx,bundle=current
+        copy=config.target_path
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert len(bundle.state['requests'])==1 and bundle.client.cache_hits==0
+    for number,target in enumerate((prior['config'].target_path,copy)):
+        # Each folder still finds its own answer, whatever the other one did.
+        again=tmp_path/f'again{number}'
+        again.mkdir(mode=0o700)
+        with original_native_case(sdk_clients,again,token_cap=30000,enable_caching=True,
+                existing_target=target) as (runtime,config,ctx,bundle):
+            outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+            primary._require_completion_or_publication(outcome)
+            asked.append((len(bundle.state['requests']),bundle.client.cache_hits))
+    assert asked==[(0,1),(0,1)]
+
+
+@pytest.mark.slow
+def test_answer_and_link_of_an_audit_that_finished_first_are_kept(sdk_clients,tmp_path,monkeypatch):
+    from core.audit import ordinary_warm_cache as warm
+    with cross_run_case(sdk_clients,tmp_path) as (prior,current):
+        runtime,config,ctx,bundle=current
+        link=_link(bundle.client)
+        written=link.read_bytes()
+        link.unlink()
+        answer=link.parent.parent/f'structured-{link.name}'
+        stored=answer.read_bytes()
+        read,moments=warm._link_bytes,[]
+
+        def other_audit_finishes(root,key):
+            # Between the question of this audit and the storing of its answer.
+            if not moments:
+                link.write_bytes(written)
+                link.chmod(0o600)
+            moments.append(key)
+            return read(root,key)
+
+        monkeypatch.setattr(warm,'_link_bytes',other_audit_finishes)
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert len(bundle.state['requests'])==1 and moments
+        assert answer.read_bytes()==stored
+        # Both audits got the same words here, so the link may lead to either review.
+        assert json.loads(link.read_bytes())['cache_payload_sha256']==json.loads(written)['cache_payload_sha256']
+
+
+@pytest.mark.slow
+def test_link_is_not_written_beside_the_answer_of_another_audit(sdk_clients,tmp_path,monkeypatch):
+    from core.audit import ordinary_warm_cache as warm
+    with original_native_case(sdk_clients,tmp_path,token_cap=30000,enable_caching=True) as (runtime,config,ctx,bundle):
+        turn=warm._link_turn
+
+        @contextmanager
+        def other_audit_stores(root):
+            # The first turn stores the answer, the second one writes its link.
+            turns.append(root)
+            if len(turns)==2:
+                key=next(iter(warm._ANSWERED[bundle.client]))[0]
+                payload=warm._cache_payload(bundle.client,key)[1]
+                from core.json import save_json
+                from core.llm import cache_integrity
+                name=f'structured-{key}'
+                body={k:v for k,v in payload.items() if k!='integrity'}
+                save_json(root/f'{name}.json',cache_integrity.stamp(name,{**body,'raw':'another answer'}),mode=0o600)
+            with turn(root) as held:yield held
+
+        turns=[]
+        monkeypatch.setattr(warm,'_link_turn',other_audit_stores)
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert len(turns)==2 and _link(bundle.client) is None
+
+
+def test_other_questions_keep_their_shared_stored_answers(sdk_clients,tmp_path):
+    bundle=sdk_clients(run_dir=tmp_path/'run',enable_caching=True)
+    schema={'type':'object','properties':{'status':{'type':'string'}},'required':['status']}
+    key=bundle.client._get_structured_cache_key('Same question.',None,bundle.client.config.primary_model.model_name,
+        schema,{},model_config=bundle.client.config.primary_model)
+    from core.audit import ordinary_warm_cache as warm
+    assert warm._review_receipt() is None
+    bundle.client._save_structured_to_cache(key,warm._StructuredResponse(result={'status':'clean'},raw='{}',
+        cost=0.1,tokens_used=1,model='m',provider='openai',duration=0.0))
+    found=bundle.client.generate_structured('Same question.',schema)
+    assert found.cached is True and bundle.state['requests']==[]
+    assert _link(bundle.client) is None

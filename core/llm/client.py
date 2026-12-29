@@ -4953,6 +4953,9 @@ class LLMClient:
             prompt, system_prompt, model_config.model_name, schema, kwargs, model_config=model_config,
             fallback_exclusions=exclude_fallback_to,
         )
+        from core.audit.ordinary_warm_cache import (
+            original_answer_stored, original_question_key, original_question_must_be_asked)
+        cache_key = original_question_key(self, cache_key)
         # Per-key lock dedupes concurrent identical calls (see generate()
         # for full rationale).
         with self._key_lock(cache_key):
@@ -4979,6 +4982,10 @@ class LLMClient:
                         "fields %s) — regenerating", stale_unknown,
                     )
                     cached = None
+            if cached is not None and original_question_must_be_asked(self, cache_key):
+                # An audit can only use a stored answer that leads to a
+                # finished review; without one the model is asked again.
+                cached = None
             if cached is not None:
                 serving_provider = (cached_provider or model_config.provider).lower()
                 logger.debug(
@@ -5346,7 +5353,16 @@ class LLMClient:
                         # tied to model_config (the first-choice model), so
                         # a fallback's output is filed under the original
                         # request's identity — matches generate()'s behaviour.
-                        self._save_structured_to_cache(cache_key, structured_response)
+                        try:
+                            stored = original_answer_stored(self, cache_key, structured_response)
+                        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                            raise
+                        except Exception:
+                            # The answer is paid for: no fault here may repeat the call.
+                            logger.debug("answer of a review not stored", exc_info=True)
+                            stored = True
+                        if not stored:
+                            self._save_structured_to_cache(cache_key, structured_response)
                         try:
                             from core.audit.ordinary_warm_cache import original_uncached_cache_written
                             original_uncached_cache_written(self,cache_key,structured_response)

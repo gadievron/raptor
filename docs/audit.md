@@ -436,6 +436,29 @@ classes. `review-failures.json` in the run directory lists the functions.
 The console names them and the cause. An audit that went through its list but has
 such functions ends with "Terminated: reviews_missing" and not with "complete".
 
+RAPTOR stores model answers for 24 hours. An audit uses a stored answer only if it
+leads to the finished review that it came from. If there is no such review, for
+example because the earlier audit was deleted with `/project clean`, or if it was
+made by another RAPTOR version, with other settings or when the file had other
+content, the audit asks the model again. That is a normal call with a cost, and it
+counts against the limits. Copies of a project in different folders do not share
+answers for reviews, so a project that was moved or renamed asks again once.
+Stored answers of other commands are not affected. An audit asks a question at
+most once because of this rule; each of several review passes has its own. If an
+audit was stopped after an answer arrived and before the review was finished, the
+resume asks that question once more, and the first call keeps its cost.
+
+RAPTOR does not use a stored answer if it, its link or the earlier review was
+altered or damaged. It does not ask again by itself either. The report names the
+function and the reason. To continue, resume with `RAPTOR_LLM_CACHE=off`:
+
+```bash
+RAPTOR_LLM_CACHE=off libexec/raptor-audit resume <run-dir>
+```
+
+The resume then asks the model again for the functions without a review. Finished
+reviews are kept, and the limits of the audit still hold.
+
 A new audit first brings the function list up to date with the source. This also
 holds in a project, whose audits share one list: changed and new files are read
 again, deleted files leave the list, and reviews of unchanged functions stay valid.

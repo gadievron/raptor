@@ -2682,7 +2682,7 @@ def _finalize_run(
     limit_stop = limit_progress is not None and limit_progress[0] < limit_progress[1]
     # And a run in which a function that was due got no model review at all.
     from core.audit.review_failures import (
-        describe_failures, load_review_failures, name_failures)
+        blocked_by_stored_answers, describe_failures, load_review_failures, name_failures)
     from core.inventory.perlasm import NOT_GENERATED
     review_failures = load_review_failures(out_dir)
     interrupted = (held_budget_stop or limit_stop or review_failures is not None
@@ -3016,9 +3016,15 @@ def _finalize_run(
             else:
                 _int_line += (" Source files were written while the audit ran. They still have, or "
                               "have again, the content that is in the function list.")
+        _no_answers = ""
+        if blocked_by_stored_answers(review_failures):
+            _int_line += (" A stored model answer could not be used; the lines above name the "
+                          "function and the reason. RAPTOR_LLM_CACHE=off makes the resume ask "
+                          "the model again, at normal cost and within the limits.")
+            _no_answers = "RAPTOR_LLM_CACHE=off "
         print(
             f"{_int_line} "
-            f"Resume with: libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}"
+            f"Resume with: {_no_answers}libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}"
             + (" --max-cost USD" if interrupted_by_spending else ""),
             # Callers such as /agentic show an error's stderr.
             file=sys.stderr if _int_exit == 1 else None,
