@@ -100,18 +100,38 @@ def _save_evidence(evidence, ledger, reports, filename, mode, selected, result, 
     }, indent=2))
 
 
-def _run(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'orchestration_owner_fresh_tests')
+def _run(tmp_path, filename, job, mode='success', selected=True, *, witness_writer=False):
+    if witness_writer:
+        step_id = 'witness_writer_fresh_tests'
+        nodes_key = 'OWNED_WRITER_NODES'
+        evidence_key = 'OWNED_WRITER_EVIDENCE'
+        ledger = 'pytest-witness-writer-fresh-pids.txt'
+    else:
+        step_id = 'orchestration_owner_fresh_tests'
+        nodes_key = 'OWNED_ORCHESTRATION_NODES'
+        evidence_key = 'OWNED_ORCHESTRATION_EVIDENCE'
+        ledger = 'pytest-orchestration-owner-fresh-pids.txt'
+
+    body = _step_body(filename, job, step_id)
     script = tmp_path / 'actual.sh'
     script.write_text(body)
     venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, 'OWNED_ORCHESTRATION_NODES')
+    binary = _write_interpreter(venv, nodes_key)
     reports = tmp_path / 'reports'
     reports.mkdir()
     log = tmp_path / 'calls.jsonl'
     output = tmp_path / 'output'
-    files = (ORCHESTRATION_MODULE + ' core/orchestration/tests/test_reachability_prepass.py') if selected is True else selected if isinstance(selected, str) else 'core/owned_unrelated.py'
-    expected_nodes = ORCHESTRATION_NODES if filename.startswith('nightly') else [node for node in ORCHESTRATION_NODES if node.split('::')[0] in files.split()]
+    if witness_writer:
+        files = WRITER_MODULE if selected else 'core/owned_unrelated.py'
+        expected_nodes = WRITER_NODES
+    else:
+        files = (
+            ORCHESTRATION_MODULE + ' core/orchestration/tests/test_reachability_prepass.py'
+            if selected is True else selected if isinstance(selected, str) else 'core/owned_unrelated.py'
+        )
+        expected_nodes = ORCHESTRATION_NODES if filename.startswith('nightly') else [
+            node for node in ORCHESTRATION_NODES if node.split('::')[0] in files.split()
+        ]
     env = dict(os.environ)
     env.update({
         'PATH': str(binary.parent) + os.pathsep + env['PATH'],
@@ -119,7 +139,7 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
         'RUNNER_TEMP': str(reports),
         'TEST_FILES': files,
         'GITHUB_OUTPUT': str(output),
-        'OWNED_ORCHESTRATION_NODES': json.dumps(expected_nodes),
+        nodes_key: json.dumps(expected_nodes),
         'OWNED_MODE': mode,
         'OWNED_LOG': str(log),
     })
@@ -128,40 +148,8 @@ def _run(tmp_path, filename, job, mode='success', selected=True):
         cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
     )
     calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_ORCHESTRATION_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    _save_evidence(evidence, reports / 'pytest-orchestration-owner-fresh-pids.txt', reports,
-                   filename, mode, selected, result, calls)
-    return result, calls, reports, output
-
-
-def _run_writer(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'witness_writer_fresh_tests')
-    script = tmp_path / 'actual.sh'
-    script.write_text(body)
-    venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, 'OWNED_WRITER_NODES')
-    reports = tmp_path / 'reports'
-    reports.mkdir()
-    log = tmp_path / 'calls.jsonl'
-    output = tmp_path / 'output'
-    env = dict(os.environ)
-    env.update({
-        'PATH': str(binary.parent) + os.pathsep + env['PATH'],
-        'VENV_PATH': str(venv),
-        'RUNNER_TEMP': str(reports),
-        'TEST_FILES': WRITER_MODULE if selected else 'core/owned_unrelated.py',
-        'GITHUB_OUTPUT': str(output),
-        'OWNED_WRITER_NODES': json.dumps(WRITER_NODES),
-        'OWNED_MODE': mode,
-        'OWNED_LOG': str(log),
-    })
-    result = subprocess.run(
-        ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script)],
-        cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
-    )
-    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_WRITER_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    _save_evidence(evidence, reports / 'pytest-witness-writer-fresh-pids.txt', reports,
+    evidence = Path(os.environ.get(evidence_key, str(tmp_path / 'evidence'))) / tmp_path.name
+    _save_evidence(evidence, reports / ledger, reports,
                    filename, mode, selected, result, calls)
     return result, calls, reports, output
 
@@ -207,7 +195,7 @@ def test_unaffected_fast_batch_does_not_launch_orchestration(tmp_path):
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
 def test_four_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run_writer(tmp_path, filename, job, mode)
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, witness_writer=True)
     assert (result.returncode == 0) == (mode == 'success'), result.stderr
     if mode in {'nonzero','status5'}:
         assert result.returncode == {'nonzero':7,'status5':5}[mode]
@@ -232,7 +220,7 @@ def test_four_fresh_children_attempt_all_and_validate_reports(tmp_path, filename
 
 
 def test_unaffected_fast_batch_does_not_launch_writer(tmp_path):
-    result, calls, reports, output = _run_writer(tmp_path, *WORKFLOWS[0], selected=False)
+    result, calls, reports, output = _run(tmp_path, *WORKFLOWS[0], selected=False, witness_writer=True)
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []

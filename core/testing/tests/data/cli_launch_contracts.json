@@ -78,7 +78,7 @@
     ".github/tests/test_libexec_help_contract.py": "7e649a002fe76e329897a8b9e3d5ffc3347813b8fdcfe13130a0f78da7057356",
     ".github/tests/test_libexec_marker_coverage.py": "b01418a86abf13262de97d7978308d491642d89dd1d684f8c2f4c7a6b1045154",
     ".github/tests/test_metadata_capacity_process_isolation.py": "54ee423ccace699a3e7e8d9ae2bf2f4510c6235e3f853b9d4ed8f7d3f910ebf2",
-    ".github/tests/test_orchestration_owner_process_isolation.py": "6084b29594c1873f9f18c0469b7e60cad418172adbeca5c7e3887ab9e1a282f7",
+    ".github/tests/test_orchestration_owner_process_isolation.py": "4e8a3d668205bf1e44d1eda9b0991dbaa28d18dc4d6824d7bd4232bc94b594b4",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
     ".github/tests/test_original_route_process_isolation.py": "cc7f48b02280abdee26f7327467bcbc84921ea661aaac3338103a52bef5bd1cb",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
@@ -52519,16 +52519,8 @@
     },
     {
       "path": ".github/tests/test_orchestration_owner_process_isolation.py",
-      "scope": "_run_writer",
-      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give the witness writer workflow step 10 seconds in Bash. A pytest stand-in records call arguments and process IDs and simulates JUnit results."
-    },
-    {
-      "path": ".github/tests/test_orchestration_owner_process_isolation.py",
       "scope": "test_four_fresh_children_attempt_all_and_validate_reports",
-      "signature": "9bbe34f93f2a6173339eb8cc44cfe74c0dd5f3096e61e480683eeff68d98556a",
+      "signature": "8163935aaa2c44f536507bfa9fede3256a41e0aff4783453d6d6d76975dd3f0b",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that both workflows attempt all four witness writer cases in separate processes with 10-second test and 300-second session limits. Reject invalid reports and preserve exit codes 5 and 7."
@@ -52536,7 +52528,7 @@
     {
       "path": ".github/tests/test_orchestration_owner_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_writer",
-      "signature": "a29cbeeee2a4c290d81e862ec6974c0c9f92ebd88dc926a3320ff5338ea4fcab",
+      "signature": "e80a859c4dee1938f8f22e55a59bd648d05687741a7573bd6571eff525d0924d",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that unrelated files leave the fast job's witness writer step unselected, with no child calls or reports."
@@ -52579,7 +52571,7 @@
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the orchestration step in Bash with a 10-second timeout. A pytest stand-in records selected cases, process IDs and time limits and supplies sample reports."
+      "purpose": "Run the orchestration or witness writer step in Bash with a 10-second timeout. A pytest stand-in records the selected cases, command arguments, process IDs and time limits and supplies JUnit reports."
     },
     {
       "path": ".github/tests/test_orchestration_owner_process_isolation.py",
