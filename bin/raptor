@@ -691,6 +691,13 @@ else
     _scratch_state="$HOME/.local/share/raptor/sessions.d/.scratch-authorities"
 fi
 if [ -z "$_scratch_inside" ]; then
+    # Decided here, before a protected launch enters its own PID namespace,
+    # where the processes above this one are no longer visible.
+    _RAPTOR_OPERATOR_LAUNCH=no
+    if _rp python3 -I -B "$RAPTOR_DIR/core/security/operator_folders.py" --operator-launch; then
+        _RAPTOR_OPERATOR_LAUNCH=yes
+    fi
+    export _RAPTOR_OPERATOR_LAUNCH
     unset _RAPTOR_LAUNCH_METADATA _RAPTOR_SCRATCH_AUTH
     _launch_root="$(_raptor_tmp_base)" || exit 1
     _launch_scratch_args=(--allocate --issuer "$$")
@@ -1082,6 +1089,21 @@ else
     unset RAPTOR_SESSION_TOKEN
 fi
 unset _sessions_dir _startup_out _seed_proj _seed_by
+
+# The folder this session is started with, and a moved output folder: the
+# operator's permission for commands that agents may run without a prompt.
+# They read it from the environment this process gives the front end, whose
+# process it becomes, and which no later command can change (core/security/operator_folders.py).
+unset _RAPTOR_START_FOLDER _RAPTOR_START_OUTPUT
+if [ "${_RAPTOR_OPERATOR_LAUNCH:-no}" = yes ]; then
+    { IFS= read -r _start_folder; IFS= read -r _start_output; } < <(
+        _rp python3 -I -B "$RAPTOR_DIR/core/security/operator_folders.py" \
+            --start-values "$$" "$CHECK_TARGET") || :
+    export _RAPTOR_START_FOLDER="${_start_folder:-}"
+    export _RAPTOR_START_OUTPUT="${_start_output:-}"
+    unset _start_folder _start_output
+fi
+unset _RAPTOR_OPERATOR_LAUNCH
 
 # Load coverage tracking plugin if available
 PLUGIN_ARGS=()
