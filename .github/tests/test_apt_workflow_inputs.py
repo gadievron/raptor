@@ -10,6 +10,7 @@ import pytest
 from core.testing.module_registry import fresh_module_tree
 
 ROOT = Path(__file__).resolve().parents[2]
+HELPER = ROOT / '.github/scripts/with-ubuntu-apt.sh'
 
 _tests = Path(__file__).resolve().parent
 _expected = _tests / 'test_nightly_apt_window.py'
@@ -66,6 +67,26 @@ def test_archive_fallback_keeps_external_llvm_transactions_separate():
     publish = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
     builder = publish.split('      - name: Install image builder\n', 1)[1].split('\n      - ', 1)[0]
     assert 'sudo bash .github/scripts/with-ubuntu-apt.sh packages buildah skopeo' in builder
+
+
+def test_workflows_use_scoped_helper_before_browser_download():
+    wrappers = (ROOT / '.github/workflows/sandbox-wrappers.yml').read_text()
+    nightly = (ROOT / '.github/workflows/nightly.yml').read_text()
+    selftest = (ROOT / '.github/workflows/nightly-self-test.yml').read_text()
+    assert 'with-ubuntu-apt.sh packages "${packages[@]}"' in wrappers
+    assert 'with-ubuntu-apt.sh packages radare2 gcc' in selftest
+    for workflow, mode, download in ((wrappers, 'packages-playwright', '"$VENV_PATH/bin/python" -m playwright install chromium'),
+                                     (nightly, 'playwright', 'python -m playwright install --only-shell chromium')):
+        assert 'with-ubuntu-apt.sh ' + mode in workflow
+        assert '"$GITHUB_WORKSPACE/$VENV_PATH/bin/python"' in workflow
+        assert workflow.index('with-ubuntu-apt.sh ' + mode) < workflow.index(download)
+    browser_step = nightly.split('- name: Install Chromium for native browser tests', 1)[1].split('- name:', 1)[0]
+    assert 'timeout-minutes: 8' in browser_step
+    helper = HELPER.read_text()
+    assert 'trusted=yes' not in helper
+    assert 'Check-Valid-Until' not in helper
+    assert 'AllowDowngradeToInsecureRepositories "false"' in helper
+    assert re.search(r'for stage in primary fallback;', helper)
 
 
 def test_other_ubuntu_jobs_reuse_signed_archives_without_replacing_llvm_sources():

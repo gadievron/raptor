@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -20,11 +19,16 @@ def apt_runner(tmp_path):
     release = owned / 'os-release'
     keyring = owned / 'ubuntu-keyring.gpg'
     keyring.write_text('owned fixture; never used by real apt')
-    script = HELPER.read_text().replace('. /etc/os-release', f'. "{release}"')
-    script = script.replace('/usr/share/keyrings/ubuntu-archive-keyring.gpg', str(keyring))
-    script = script.replace('/tmp/raptor-ci-apt.XXXXXXXX', str(owned / 'apt.XXXXXXXX'))
-    helper = owned / 'helper.sh'
-    helper.write_text(script)
+
+    def prepare_helper(source: Path) -> Path:
+        script = source.read_text().replace('. /etc/os-release', f'. "{release}"')
+        script = script.replace('/usr/share/keyrings/ubuntu-archive-keyring.gpg', str(keyring))
+        script = script.replace('/tmp/raptor-ci-apt.XXXXXXXX', str(owned / 'apt.XXXXXXXX'))
+        target = owned / 'helper.sh'
+        target.write_text(script)
+        return target
+
+    helper = prepare_helper(HELPER)
     tools = owned / 'bin'
     tools.mkdir()
     log = owned / 'calls.jsonl'
@@ -240,26 +244,6 @@ def test_already_installed_browser_preserves_parser_packages(apt_runner, mode):
     assert len(installs) == (mode == 'packages-playwright')
     if installs:
         assert installs[0]['args'][-2:] == ['one-package', 'another-package']
-
-
-def test_workflows_use_scoped_helper_before_browser_download():
-    wrappers = (ROOT / '.github/workflows/sandbox-wrappers.yml').read_text()
-    nightly = (ROOT / '.github/workflows/nightly.yml').read_text()
-    selftest = (ROOT / '.github/workflows/nightly-self-test.yml').read_text()
-    assert 'with-ubuntu-apt.sh packages "${packages[@]}"' in wrappers
-    assert 'with-ubuntu-apt.sh packages radare2 gcc' in selftest
-    for workflow, mode, download in ((wrappers, 'packages-playwright', '"$VENV_PATH/bin/python" -m playwright install chromium'),
-                                     (nightly, 'playwright', 'python -m playwright install --only-shell chromium')):
-        assert 'with-ubuntu-apt.sh ' + mode in workflow
-        assert '"$GITHUB_WORKSPACE/$VENV_PATH/bin/python"' in workflow
-        assert workflow.index('with-ubuntu-apt.sh ' + mode) < workflow.index(download)
-    browser_step = nightly.split('- name: Install Chromium for native browser tests', 1)[1].split('- name:', 1)[0]
-    assert 'timeout-minutes: 8' in browser_step
-    helper = HELPER.read_text()
-    assert 'trusted=yes' not in helper
-    assert 'Check-Valid-Until' not in helper
-    assert 'AllowDowngradeToInsecureRepositories "false"' in helper
-    assert re.search(r'for stage in primary fallback;', helper)
 
 
 @pytest.mark.parametrize('failures,status,stages', [

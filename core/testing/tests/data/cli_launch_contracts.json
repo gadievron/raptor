@@ -69,7 +69,7 @@
     ".github/tests/test_test_impact.py": "ac0443441d7278944ab3aa30fdda1d10e04492cf62bc073ab77e8b92520aa2a9",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
     ".github/tests/test_tier_marker_selection.py": "a820504788283dcb56fa44e348bdc76998b9ec8a3b908fd14e5c143d7bd1c1dc",
-    ".github/tests/test_ubuntu_apt_fallback.py": "5b934fa1b2f15e0aa62545f2ac41776c4b626615207e1aa010a6ffd7618e682a",
+    ".github/tests/test_ubuntu_apt_fallback.py": "1934c9a8bb77b9e3c58c9642b6d49e4719429af1a41f7859417e8a2b1e24a816",
     ".github/tests/test_wall_budget_marker.py": "ec24a08f7f24cd69971f4376e80028cef573e7f79f7a143e681bf6a9d7fd8ab2",
     ".github/tests/test_wrapper_runner_fresh_process.py": "23b77efbc53c1570df2dd9942662eb857e1f0a86fb3332043f4716ca5198c87d",
     ".github/tests/test_wrapper_workflow_setup.py": "7728e37c2171dcf28edbb67505af86ca956ff38c15bc68be9056b4601308a9c7",
