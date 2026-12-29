@@ -732,7 +732,7 @@
     "core/testing/tests/test_expected_crash.py": "f9d3e94045e08ea2b6898d3eefdbe82117b4587942d650f1d40c93092227ef50",
     "core/testing/tests/test_expected_crash_cleanup.py": "1b73970ce9bb52662f75445a1d8905300d07c19e9c5efb3dcc18a221d9343107",
     "core/testing/tests/test_fd_restore_cleanup.py": "ec5b15042d5c15a2d1a9ce902dd565101466b319173d63f9f9f4743d8b631499",
-    "core/testing/tests/test_fifo_operation_observer_setup_ownership.py": "868405f4a4259ae5cd612aabf2acc841df4f484710875a4f0086bdc32db7117f",
+    "core/testing/tests/test_fifo_operation_observer_setup_ownership.py": "d75480767583959dc8dca1b4a7c9fbde6f64bfde20eeaf6985df5b978b2c1ec4",
     "core/testing/tests/test_filesystem_mock_scope.py": "5244709cc7ec56b04a7b44d1969617957c10c7cabe43fc097285cad6efd510df",
     "core/testing/tests/test_forecast_finalize_recorder_scope.py": "dd9b636d9c47b0113f11d8b4f7cde9f4e7c5d23c942cb4a40bd1437621cff45d",
     "core/testing/tests/test_forecast_run_fixture_scope.py": "235e5409970100133216f5b78e95939b4b762f49d8394db28b3c3b456e7eb9ea",
@@ -807,7 +807,6 @@
     "core/testing/tests/test_semantic_prep_launch_ownership.py": "68ac2bd6063f4564b41ebb924005da6a1ffa6c870aa5b4fc34d66a8e3489dd57",
     "core/testing/tests/test_semgrep_offline_probe_scope.py": "c74912e3fbbaa935a140cd8387d39a93c50ec6528ef0e998bb4d46d505fbf019",
     "core/testing/tests/test_shared_process_fixture_scope.py": "fe268b8fa293fbe255eb300a59f526506ae23739387c06c35460745ca43902cb",
-    "core/testing/tests/test_socket_worker_observer_setup_ownership.py": "4bc46c1e21e4595fbd704ade98c1fd679272e7b8422c92ef1b92c01f43072bd1",
     "core/testing/tests/test_source_cache_worker_ownership.py": "9cb1d0318124ed5ad8b3967532d85758179869cd75aadb0b220733ae08f9b777",
     "core/testing/tests/test_spawn_outer_pipe_tracker_ownership.py": "434428ba76ed53eafcd8f2ba96e79c6c6b46b98bb65963a0545ad5a52b8f9c31",
     "core/testing/tests/test_stale_audit_loop_ownership.py": "6b91d8cad1bfe6e67da90c7602e162c2db7eb0e7ba62236cd600ac05c5609908",
@@ -31821,19 +31820,27 @@
     },
     {
       "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
-      "scope": "test_fifo_operation_retires_fd_before_metadata_registration",
+      "scope": "_check_worker_descriptor",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Give each worker descriptor check a private home and scratch directory. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
+      "scope": "_check_worker_descriptor",
       "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that a failure to record pipe metadata closes the descriptor before the fixture hands it to the caller. Require a clean exit and the expected success message."
+      "purpose": "Run the selected worker descriptor check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
       "scope": "test_fifo_operation_retires_fd_before_metadata_registration",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "signature": "8680b32d66e6af65b0dfc77022b75effc5d641784203d1c91b0aee0255cd678a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the pipe operation check. Keep the parent's session settings out of the child environment."
+      "purpose": "Simulate an error or interrupt just before or after reading metadata for an open named pipe. In the writer, reader and end-of-file checks, verify that the worker closes the descriptor and stops."
     },
     {
       "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
@@ -31842,6 +31849,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that no worker or open pipe descriptor remains after the watchdog times out or fails while starting or waiting. Verify that it returns the original exception raised by the function it calls."
+    },
+    {
+      "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
+      "scope": "test_unpublished_socket_duplicate_retired_after_observer_failure",
+      "signature": "84efa2bfc361e269a868d9339461c9604c58edff491390596da50ca68fdd3621",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the duplicated socket closes if the observer fails before the worker takes ownership. Exercise both ordinary errors and interrupts."
+    },
+    {
+      "path": "core/testing/tests/test_fifo_operation_observer_setup_ownership.py",
+      "scope": "test_original_socket_worker_setup_fault_controls",
+      "signature": "cef95112f331b690984975e79989a93e2e907489bd2a830216ccf52f63f9da5f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate errors and interruptions during socket worker setup. Check that the caller’s socket stays open, any duplicate closes and no worker thread survives."
     },
     {
       "path": "core/testing/tests/test_filesystem_mock_scope.py",
@@ -34034,30 +34057,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Run the same process fixture without a replacement to check the caller's normal behavior."
-    },
-    {
-      "path": "core/testing/tests/test_socket_worker_observer_setup_ownership.py",
-      "scope": "test_original_socket_worker_setup_fault_controls",
-      "signature": "cef95112f331b690984975e79989a93e2e907489bd2a830216ccf52f63f9da5f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate errors and interruptions during socket worker setup. Check that the caller’s socket stays open, any duplicate closes and no worker thread survives."
-    },
-    {
-      "path": "core/testing/tests/test_socket_worker_observer_setup_ownership.py",
-      "scope": "test_unpublished_socket_duplicate_retired_after_observer_failure",
-      "signature": "702f01b7e13304158a0499331f2fa7d1d61d5d9c3a6a4c11966d94e2f4b431cf",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 40-second timeout. Check that an observer failure closes the duplicated socket before it reaches the worker. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_socket_worker_observer_setup_ownership.py",
-      "scope": "test_unpublished_socket_duplicate_retired_after_observer_failure",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the socket duplication check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_source_cache_worker_ownership.py",
