@@ -259,9 +259,12 @@ def _write_private(home, config):
 @pytest.mark.parametrize("config", [False, True], ids=["no-config", "config"])
 @pytest.mark.parametrize(("start", "layout"), LAUNCHES,
                          ids=lambda item: getattr(item, "__name__", item).strip("_"))
-def test_tool_starts_and_reads_nothing_private(tmp_path, account, start, layout, config):
+def test_tool_starts_and_reads_nothing_private(
+        tmp_path, account, start, layout, config, request):
     if not SYSTEM_PYTHON.is_file():
         pytest.skip("the system has no such Python")
+    if config:  # The launch is refused without a view of its own.
+        request.getfixturevalue("mount_view")
     environment, home, disk = account
     code = tmp_path / "code"
     code.mkdir()
@@ -288,7 +291,9 @@ sys.stdout.write(result.stdout)
 
 @pytest.mark.linux_native
 @pytest.mark.parametrize("config", [False, True], ids=["no-config", "config"])
-def test_an_input_in_the_home_is_read_alone(tmp_path, account, config):
+def test_an_input_in_the_home_is_read_alone(tmp_path, account, config, request):
+    if config:
+        request.getfixturevalue("mount_view")
     environment, home, _disk = account
     (home / "input").write_text("started")
     _write_private(home, config)
@@ -331,7 +336,10 @@ print(result.stdout.split(), result.returncode)
 @pytest.mark.parametrize(("start", "config"), [
     (START_ONE, False), (START_ONE, True), (START_ONE_WITHOUT_A_VIEW, False)],
     ids=["no-config", "config", "landlock-only"])
-def test_a_file_beside_the_selected_program_does_not_start(tmp_path, account, start, config):
+def test_a_file_beside_the_selected_program_does_not_start(
+        tmp_path, account, start, config, request):
+    if config:
+        request.getfixturevalue("mount_view")
     environment, home, _disk = account
     programs = [_program(home / name, f"#!/bin/sh\necho {name}\n") for name in ("one", "two")]
     _write_private(home, config)
