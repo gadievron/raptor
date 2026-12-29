@@ -25,27 +25,25 @@ def test_budget_follows_the_time_limit(monkeypatch, standing, wall, cpus, expect
     assert preexec.cpu_limits_for_wall_time(wall) == expected
 
 
+def _limits(tree, call):
+    """The text of the ``limits`` of *call*, with that of a variable it names."""
+    text = next((ast.unparse(k.value) for k in call.keywords if k.arg == "limits"), "")
+    names = {node.id for node in ast.walk(ast.parse(text or "None")) if isinstance(node, ast.Name)}
+    return " ".join([text, *(ast.unparse(node.value) for node in ast.walk(tree)
+                             if isinstance(node, ast.Assign)
+                             and any(isinstance(t, ast.Name) and t.id in names
+                                     for t in node.targets))])
+
+
 @pytest.mark.parametrize(("name", "timeout", "count"), [
     ("query_runner.py", "RaptorConfig.CODEQL_ANALYZE_TIMEOUT", 4),
     ("database_manager.py", "RaptorConfig.CODEQL_TIMEOUT", 1),
 ])
 def test_every_long_codeql_run_gets_that_budget(name, timeout, count):
     tree = ast.parse((SOURCES / name).read_text())
-    runs = [{k.arg: ast.unparse(k.value) for k in node.keywords}
+    runs = [{k.arg: ast.unparse(k.value) for k in node.keywords} | {"limits": _limits(tree, node)}
             for node in ast.walk(tree) if isinstance(node, ast.Call)
             and ast.unparse(node.func) == "sandbox_run"]
     long_runs = [run for run in runs if run.get("timeout") == timeout]
     assert len(long_runs) == count
     assert all(f"cpu_limits_for_wall_time({timeout})" in run["limits"] for run in long_runs)
-
-
-def test_a_switched_off_time_limit_keeps_the_standing_budget():
-    """``--phase-timeout 0`` sets CODEQL_TIMEOUT to None, which has no budget."""
-    tree = ast.parse((SOURCES / "database_manager.py").read_text())
-    limits = next(k.value for node in ast.walk(tree) if isinstance(node, ast.Call)
-                  for k in node.keywords
-                  if k.arg == "limits" and "CODEQL_TIMEOUT" in ast.unparse(k.value))
-    config = type("Config", (), {"CODEQL_TIMEOUT": None})
-    code = compile(ast.Expression(limits), "limits", "eval")
-    assert eval(code, {"RaptorConfig": config,
-                       "cpu_limits_for_wall_time": preexec.cpu_limits_for_wall_time}) is None

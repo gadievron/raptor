@@ -91,7 +91,7 @@ def test_only_actual_builds_receive_untrusted_policy(create, monkeypatch,
 
 
 @pytest.mark.parametrize('language', ['csharp', 'go', 'javascript'])
-@pytest.mark.parametrize('timeout', [0, 120])
+@pytest.mark.parametrize('timeout', [0, None, 120])  # --phase-timeout 0 sets None.
 def test_only_csharp_extraction_disables_the_file_size_rlimit(create, monkeypatch, language, timeout):
     import core.sandbox
     calls = []
