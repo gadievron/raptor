@@ -225,6 +225,10 @@ _APPLE_DEVELOPER_SHIMS = frozenset({
     "ranlib", "strip", "make", "git", "swift", "swiftc",
 })
 
+# Xcode's gcc and g++ look up clang through xcrun again, which fails in the
+# sandbox. They are the same compilers, so clang is started directly.
+_APPLE_COMPILERS = {"gcc": "clang", "g++": "clang++"}
+
 # Cold Xcode SDK metadata queries can exceed ten seconds on hosted runners.
 # This bounds only the fixed parent-side query, not the sandboxed workload.
 _XCRUN_QUERY_TIMEOUT_S = 30
@@ -288,7 +292,8 @@ def _prepare_apple_tool(cmd: list[str], child_env: dict[str, str]) -> list[str]:
     system_shim = name in _APPLE_DEVELOPER_SHIMS and resolved == f"/usr/bin/{name}"
     if not system_shim and name != "rustc":
         return command
-    real_tool = _xcrun_path("--find", name) if system_shim else None
+    tool = _APPLE_COMPILERS.get(name, name)
+    real_tool = _xcrun_path("--find", tool) if system_shim else None
     if real_tool is not None:
         command[index] = real_tool
     # Rust and compiler drivers otherwise invoke xcrun again to discover the
@@ -298,7 +303,7 @@ def _prepare_apple_tool(cmd: list[str], child_env: dict[str, str]) -> list[str]:
             sdk = _xcrun_path("--show-sdk-path")
             if sdk is not None:
                 child_env["SDKROOT"] = sdk
-        compiler = real_tool or _xcrun_path("--find", name if system_shim else "clang")
+        compiler = real_tool or _xcrun_path("--find", tool if system_shim else "clang")
         if compiler is not None:
             if system_shim:
                 # A cold first lookup may fail while the SDK query warms

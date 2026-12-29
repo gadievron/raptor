@@ -1216,6 +1216,18 @@ def test_system_compiler_is_resolved_before_sandbox_entry(monkeypatch, wrapped):
     assert probes == [('--find', 'cc'), ('--show-sdk-path',)]
 
 
+@pytest.mark.parametrize("name,compiler", [("gcc", "clang"), ("g++", "clang++")])
+def test_gcc_names_start_clang_directly(monkeypatch, name, compiler):
+    """Xcode's own gcc and g++ would look for clang again inside the sandbox."""
+    tools = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+    found = {("--find", compiler): f"{tools}/{compiler}", ("--show-sdk-path",): "/sdk"}
+    monkeypatch.setattr(_macos_spawn, "_xcrun_path", lambda *args: found[args])
+    env = {"PATH": "/usr/bin:/bin"}
+    command = _macos_spawn._prepare_apple_tool([f"/usr/bin/{name}", "poc.c"], env)
+    assert command == [f"{tools}/{compiler}", "poc.c"]
+    assert env["SDKROOT"] == "/sdk"
+
+
 def test_custom_target_tool_is_never_probed_in_parent(monkeypatch):
     def refuse(*args):
         pytest.fail('arbitrary target tool reached parent-side probe')

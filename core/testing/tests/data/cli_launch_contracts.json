@@ -522,7 +522,7 @@
     "core/sandbox/tests/test_ll_teardown_sweep.py": "368ba8bc913884fe501b022ef8b5a70cdebbdfea9f87054d6f69d2062421ad89",
     "core/sandbox/tests/test_macos_descendant_sweep.py": "50958cf011ed8672a0b28055f784818b2c35ebc108c60d4e69b86ad6ee5375af",
     "core/sandbox/tests/test_macos_grant_pinning.py": "ce583c38f1b6cba9e079bc013be7d9093236f98cdbef6f3d1f236dbd0a44c142",
-    "core/sandbox/tests/test_macos_spawn.py": "0d4c7bb94f21adb1a1f6952efd3b2e23267cab3fcceeb3d7d8111e71816e6d89",
+    "core/sandbox/tests/test_macos_spawn.py": "80ae3ff061fcd3f28a43dce6c1067f8dd12eacfb339a7a703b9f630a9820259a",
     "core/sandbox/tests/test_macos_text_io.py": "a042c678745aedacd08eee410d0c9a1fbb5e6842ed650139a5b7a7eb30f80904",
     "core/sandbox/tests/test_missing_tool_resolution.py": "0e3d0a193c57e8d1f5d7c64c7b1298fce9186bf747a8a3adfc828f30de07aa64",
     "core/sandbox/tests/test_native_pass_fds.py": "51d3c7a800fb71171670e44e0b943bb69e6f360e28b854c913f18d1118270fdb",
