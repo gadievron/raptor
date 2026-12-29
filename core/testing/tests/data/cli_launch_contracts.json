@@ -65,7 +65,7 @@
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
-    ".github/tests/test_sca_self_bump_report.py": "9483d3509a66fd7b8cfe4b20ece1ce9a5dadba5f99d52b961d4ec9aa22efdcc3",
+    ".github/tests/test_sca_self_bump_report.py": "ff1ccc59e54f5dd1c1767c787346d274105db20b7af6fd137fb80dd21a7e2b61",
     ".github/tests/test_scheduled_ci_provisioning.py": "421d0d419e23289c149b4d3ad16bf106e76ef2327cb314cd4c54bc6559d94b11",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "ac0443441d7278944ab3aa30fdda1d10e04492cf62bc073ab77e8b92520aa2a9",
@@ -6978,54 +6978,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_workflow_open_pr_selection.py:test_comment_uses_bot_author_and_all_pages: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_applied_hardening_is_distinct_from_blocked_proposals",
-      "signature": "cff516972ae3101496fbf195d2adef4ddfdf26d2bc8721c689574d10988c5a11",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_diff_backticks_cannot_close_the_literal_patch_block",
-      "signature": "5eb3b28e484b6f97f1d4640d25d60c08654ab6f8eee44d345fdff3ccf30ca6db",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_missing_phase_artifact_refuses_to_publish_partial_report",
-      "signature": "cff516972ae3101496fbf195d2adef4ddfdf26d2bc8721c689574d10988c5a11",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_no_applied_patch_is_not_reported_as_an_upgrade",
-      "signature": "43c7f89108d99fd30818989c4680fa6c76afe2803123c03f4883a13c5f6975f8",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_report_does_not_reinterpret_a_range_in_the_actual_diff",
-      "signature": "5eb3b28e484b6f97f1d4640d25d60c08654ab6f8eee44d345fdff3ccf30ca6db",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_workflow_exclusions_and_lookup_gaps_stay_visible",
-      "signature": "c883c682965e057ce062632cdb0d045f99bc6db143f609e4f85efaafb636ce5b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
@@ -52445,27 +52397,11 @@
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "generate",
-      "signature": "69324b929741607dbe2dafad71588601df883d9dcd20b0a0110b6ab8c2b0cb6e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_self_bump_report.py:generate: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_actual_report_step_runs_standalone_helper_with_owned_artifacts",
       "signature": "0ba1328734dff94b16a0706be38019d92955010c111bf25e6ef9d554fa4f0624",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_sca_self_bump_report.py:test_actual_report_step_runs_standalone_helper_with_owned_artifacts: Execute shipped phase-report Bash with real copied report helper, owned phase artifacts and explicit Git diff argv/status stub; require complete report or original failure. No SDK/native compatibility or actual source modification claimed."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_missing_phase_artifact_refuses_to_publish_partial_report",
-      "signature": "d81f5c225a0f7159350b8dbfef3985f6da69eb9e8b59a26eae954b61e127c7dd",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_sca_self_bump_report.py:test_missing_phase_artifact_refuses_to_publish_partial_report: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
     },
     {
       "path": ".github/tests/test_ci_test_timings.py",
