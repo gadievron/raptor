@@ -452,9 +452,11 @@ If an answer cannot be kept for later audits, for example because the machine is
 so slow that a time limit passes first, a warning says so. The finished reviews of
 the audit are not affected. Each later audit asks such a question again once.
 
-RAPTOR does not use a stored answer if it, its link or the earlier review was
-altered or damaged. It does not ask again by itself either. The report names the
-function and the reason. To continue, resume with `RAPTOR_LLM_CACHE=off`:
+RAPTOR never uses a stored answer that was altered or damaged. If the file with the
+answer cannot be verified, it counts as missing, and the model is asked again at
+normal cost. If the link to the earlier review or that review itself was altered or
+damaged, RAPTOR does not ask again by itself. The report names the function and the
+reason. To continue, resume with `RAPTOR_LLM_CACHE=off`:
 
 ```bash
 RAPTOR_LLM_CACHE=off libexec/raptor-audit resume <run-dir>
