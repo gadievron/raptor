@@ -33555,7 +33555,7 @@
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "TestProject setup ownership witness launches exactly one fixed sys.executable -I owned helper per error/healthy mode under standalone_cli_env and ownedXDG_RUNTIME. Exact whole/AST-hash bound unittest setUp/tearDown projection with real owned TemporaryDirectory/Path, controlled ordinary OSError, body/teardown counters and directoryabsence observed before independent rescue. Child refuses core/packages imports, subprocess/socket/ctypes/native operations. No originalproduct testbody, KBI, projectpipeline/native execution/importequivalence claim. Parent20sprocessgroup/ownedclosedSTDIO/bounded65536byteacceptance remain exactresourceprofile requirements."
+      "purpose": "TestProject setup ownership witness launches exactly one fixed sys.executable -I owned helper per error/healthy mode under standalone_cli_env and ownedXDG_RUNTIME. Verify the exact source text of setUp and tearDown independently of unrelated tests. Exercise these methods with real owned TemporaryDirectory/Path, controlled ordinary OSError, body/teardown counters and directoryabsence observed before independent rescue. Child refuses core/packages imports, subprocess/socket/ctypes/native operations. No originalproduct testbody, KBI, projectpipeline/native execution/importequivalence claim. Parent20sprocessgroup/ownedclosedSTDIO/bounded65536byteacceptance remain exactresourceprofile requirements."
     },
     {
       "path": "core/testing/tests/test_project_case_setup_ownership.py",
@@ -33563,7 +33563,7 @@
       "signature": "ddd0f4a63ec11f552c34d4fd99e64ee6e0f7bb20994cb32d2aefaceff02ecdcd",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "TestProject setup ownership witness launches exactly one fixed sys.executable -I owned helper per error/healthy mode under standalone_cli_env and ownedXDG_RUNTIME. Exact whole/AST-hash bound unittest setUp/tearDown projection with real owned TemporaryDirectory/Path, controlled ordinary OSError, body/teardown counters and directoryabsence observed before independent rescue. Child refuses core/packages imports, subprocess/socket/ctypes/native operations. No originalproduct testbody, KBI, projectpipeline/native execution/importequivalence claim. Parent20sprocessgroup/ownedclosedSTDIO/bounded65536byteacceptance remain exactresourceprofile requirements."
+      "purpose": "TestProject setup ownership witness launches exactly one fixed sys.executable -I owned helper per error/healthy mode under standalone_cli_env and ownedXDG_RUNTIME. Verify the exact source text of setUp and tearDown independently of unrelated tests. Exercise these methods with real owned TemporaryDirectory/Path, controlled ordinary OSError, body/teardown counters and directoryabsence observed before independent rescue. Child refuses core/packages imports, subprocess/socket/ctypes/native operations. No originalproduct testbody, KBI, projectpipeline/native execution/importequivalence claim. Parent20sprocessgroup/ownedclosedSTDIO/bounded65536byteacceptance remain exactresourceprofile requirements."
     },
     {
       "path": "core/testing/tests/test_project_key_thread_ownership.py",
