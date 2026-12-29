@@ -7,21 +7,26 @@ parser.add_argument('scenario',choices=('error','interrupt','success'))
 parser.add_argument('expect',choices=('candidate',))
 parser.add_argument('output',type=Path)
 a=parser.parse_args()
-attempts=[]
+attempts: list[str] = []
 def audit(event, values):
     if event.startswith(('subprocess.','socket.','ctypes.dlopen','ctypes.dlsym')) or event in {'os.system','os.fork','os.forkpty','os.posix_spawn','os.exec','pty.spawn'}:
         attempts.append(event)
         raise PermissionError(event)
 sys.addaudithook(audit)
 p=a.root/'core/sandbox/tests/test_audit_failure_modes.py'
-b=p.read_bytes()
-assert hashlib.sha256(b).hexdigest() == 'ff43544d61cc07bdf91a5815681e141d2ff2c32a5f174d5ab06af94c0e678a3e'
-m=next(n for c in ast.parse(b).body if isinstance(c,ast.ClassDef) for n in c.body if isinstance(n,ast.FunctionDef) and n.name=='test_sweep_keeps_fresh_files')
+b=p.read_text(encoding='utf-8')
+[m]=[n for c in ast.parse(b).body if isinstance(c,ast.ClassDef) for n in c.body if isinstance(n,ast.FunctionDef) and n.name=='test_sweep_keeps_fresh_files']
+# Only this function is taken from the file; other changes there do not matter.
+assert hashlib.sha256(ast.get_source_segment(b,m).encode()).hexdigest() == '298f825519e4a6f206d65bf75430850859488f45cf0025dd0a5d147df8bd7168'
 assert isinstance(m.body[0],ast.Import) and isinstance(m.body[1],ast.ImportFrom)
 # Exact allocation-through-cleanup suffix; original sandbox imports excluded.
 m.body=m.body[2:]
 assert not m.decorator_list
-owned=[];closed=[];unlinks=[];writes=[];sweeps=[]
+owned: list[tuple[int, Path]] = []
+closed: list[int] = []
+unlinks: list[str] = []
+writes: list[int] = []
+sweeps: list[str] = []
 primary=KeyboardInterrupt('owned write interruption') if a.scenario=='interrupt' else OSError('owned write refusal')
 def allocate(*args,**kwargs):
     assert not owned
@@ -44,7 +49,10 @@ ns={'tempfile':SimpleNamespace(mkstemp=allocate,gettempdir=tempfile.gettempdir),
 exec(compile(ast.Module(body=[m],type_ignores=[]),str(p),'exec'),ns)
 caught=None;result=None
 try:
-    try: ns[m.name](None)
+    try:
+        run_case = ns[m.name]
+        assert callable(run_case)
+        run_case(None)
     except BaseException as e: caught=e
     assert len(owned)==len(writes)==1
     path=owned[0][1]
