@@ -180,6 +180,14 @@ class TestRwOutputUnderRoAncestorBind(unittest.TestCase):
             "— the mask no longer sits on the topmost output bind",
         )
 
+    def test_run_marker_mask_cannot_be_written(self):
+        """Programs in the child can tell the mask from a file of the run."""
+        marker = self.outdir / ".raptor-run.json"
+        r = self._dispatch(["sh", "-c", f"chmod 600 {marker}; echo x > {marker}; cat {marker}"])
+        self.assertEqual(r.stdout, "")
+        self.assertIn("Read-only file system", r.stderr)
+        self.assertEqual(marker.read_text(), '{"meta": "M"}\n')
+
     @pytest.mark.credential_free_process
     def test_descendant_listed_before_ancestor_still_stacks(self):
         """Intra-list ordering must not depend on the caller: the

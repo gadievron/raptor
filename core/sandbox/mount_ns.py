@@ -2378,8 +2378,12 @@ def setup_mount_ns(target: str | None, output: str | None,
                            os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o444)
             os.close(_sfd)
             _stub_fd_ok = True
+            # A bind of a read-only mount is read-only too. The path is the
+            # sandbox's own, so nothing can be exchanged between these steps.
+            _mount(_mask_stub, _mask_stub, None, MS_BIND)
+            _mount(_mask_stub, _mask_stub, None, _ro_remount_flags(_mask_stub))
         except OSError:
-            pass
+            pass  # The mask still hides the content.
         if _stub_fd_ok:
             _marker = f"{root}{output}/.raptor-run.json"
             try:

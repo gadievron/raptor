@@ -490,7 +490,11 @@ def _start_values() -> dict[str, str]:
     except (OSError, ValueError) as error:
         raise FolderRefused(
             "the program that runs this session cannot be examined, so the folder "
-            "it was started with is unknown") from error
+            "it was started with is unknown. Beside a models config, only RAPTOR's "
+            f"own output folder {os.path.join(_INSTALLATION, 'out')!r} can be used "
+            "here. Copy what is needed into the run folder. If the run folder lies "
+            "elsewhere, the operator can start RAPTOR without RAPTOR_OUT_DIR"
+            ) from error
     if any(ends[:-1]):
         raise FolderRefused(
             "RAPTOR was started again inside this session, so which folder the "
@@ -624,14 +628,36 @@ def _folders_leading_to(path: str) -> Iterator[Identity]:
 
 
 def _is_blank(point: str) -> bool:
-    """Whether an empty folder is mounted here that cannot be written.
+    """Whether an empty folder or file is mounted here that cannot be written.
 
-    Codex covers names such as .codex and .agents in this way.
+    Codex covers names such as .codex and .agents in this way, and RAPTOR's own
+    sandbox the record of the run.
     """
     try:
-        return bool(os.statvfs(point).f_flag & os.ST_RDONLY) and not os.listdir(point)
-    except OSError:
+        # Looked at before it is opened: opening a device or a pipe has effects.
+        seen = os.open(point, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except (OSError, AttributeError):  # Only Linux has O_PATH and such covers.
         return False
+    try:
+        _require_file_system(seen, point)
+        mode = os.fstat(seen).st_mode
+        if not os.fstatvfs(seen).f_flag & os.ST_RDONLY:
+            return False
+        inside = f"/proc/self/fd/{seen}"
+        if stat.S_ISDIR(mode):
+            return not os.listdir(inside)
+        if not stat.S_ISREG(mode):
+            return False
+        # Read, because the size may be wrong.
+        file = os.open(inside, os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            return not os.read(file, 1)
+        finally:
+            os.close(file)
+    except (OSError, FolderRefused):
+        return False
+    finally:
+        os.close(seen)
 
 
 def _require_permission(opened: Opened, use: Use) -> None:

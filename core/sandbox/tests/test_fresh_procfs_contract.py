@@ -1438,7 +1438,7 @@ def test_no_branded_names_in_target_view(tmp_path):
 def test_run_marker_content_masked_in_target_view(tmp_path):
     """.raptor-run.json (RAPTOR git sha, finder identity, target
     provenance, command line) sits inside the rw output bind — the
-    child view must serve an empty mask, writes must land on the mask,
+    child view must serve an empty mask, writes must not reach the file,
     and the real file must stay intact for the parent-side machinery."""
     marker = tmp_path / ".raptor-run.json"
     marker.write_text('{"manifest":{"base_sha":"mask-me-sha"}}',

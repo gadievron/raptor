@@ -264,6 +264,8 @@ Only RAPTOR's `out/` and its checkout are available in a session
 * whose front end was not started by `bin/raptor`;
 * where the front end's own sandbox hides its process from commands, as Codex's
   does;
+* in an agent that `/agentic` starts, because its sandbox hides the session. A
+  run folder that `RAPTOR_OUT_DIR` puts elsewhere is then refused as well;
 * on macOS, where the start environment of another process cannot be read for
   certain.
 

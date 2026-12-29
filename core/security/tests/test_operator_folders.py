@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -48,6 +49,10 @@ def _started(started, folder, name=FOLDER):
     """Give *folder* as the launcher does."""
     info = os.stat(folder)
     started[name] = f"{info.st_dev}:{info.st_ino}:{os.path.realpath(folder)}"
+
+
+def _read_only(_fd):
+    return SimpleNamespace(f_flag=os.ST_RDONLY)
 
 
 def _refused(path, use, match):
@@ -128,7 +133,6 @@ def test_a_moved_base_folder_is_refused(home, tmp_path, monkeypatch, variable):
 def test_the_account_home_is_protected_when_the_variable_differs(
         home, tmp_path, monkeypatch):
     import pwd
-    from types import SimpleNamespace
     other = tmp_path / "account"
     other.mkdir()
     monkeypatch.setattr(pwd, "getpwuid", lambda _uid: SimpleNamespace(pw_dir=str(other)))
@@ -362,12 +366,51 @@ def test_another_file_system_needs_its_own_permission(home, session, monkeypatch
     monkeypatch.setattr(rules, "_existing_identity", lambda path, real=(
         rules._existing_identity): (999, 1) if path == str(empty) else real(path))
     _refused(project, "working folder", "another file system")
-    real_flags = os.statvfs(empty)
-    monkeypatch.setattr(os, "statvfs", lambda _path: type("Flags", (), {
-        "f_flag": real_flags.f_flag | os.ST_RDONLY}))
+    monkeypatch.setattr(os, "fstatvfs", _read_only)
     authorize(project, "working folder").close()
     (empty / "file").touch()
     _refused(project, "working folder", "another file system")
+    # The same for a file.
+    empty = empty / "file"
+    authorize(project, "working folder").close()
+    empty.write_text("x")
+    _refused(project, "working folder", "another file system")
+    empty = Path("/proc/self/status")
+    assert not os.stat(empty).st_size
+    _refused(project, "working folder", "another file system")
+
+
+@pytest.mark.linux_native
+def test_only_an_ordinary_file_is_opened_to_see_whether_it_is_blank(tmp_path, monkeypatch):
+    pipe, empty = tmp_path / "pipe", tmp_path / "empty"
+    os.mkfifo(pipe)
+    empty.touch()
+    link = tmp_path / "link"
+    link.symlink_to(empty)
+    monkeypatch.setattr(os, "fstatvfs", _read_only)
+    real, reading = os.open, []
+
+    def watched(path, flags, *rest, **options):
+        if not flags & os.O_PATH:
+            reading.append(path)
+        return real(path, flags, *rest, **options)
+
+    monkeypatch.setattr(os, "open", watched)
+    for other in (pipe, link, "/dev/null", "/proc/self/status", "/proc/self/task"):
+        assert not rules._is_blank(str(other))
+    assert not reading
+    assert rules._is_blank(str(empty))
+
+
+def test_a_front_end_that_cannot_be_examined_is_explained(home, session, monkeypatch):
+    def unreadable():
+        raise PermissionError("a parent process is hidden")
+    monkeypatch.setattr(rules, "_start_values", _START_VALUES)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(rules, "_front_ends", unreadable)
+    _refused(home / "project", "output folder",
+             "cannot be examined.*only RAPTOR's own output folder .*/out' can be used"
+             ".*start RAPTOR without RAPTOR_OUT_DIR")
 
 
 def test_a_program_from_the_path_needs_no_permission(home, session):
