@@ -803,7 +803,6 @@
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
     "core/testing/tests/test_storage_thread_ownership.py": "f61eaec2fa62996a4eeb6adce2df47ea239119e5f6a46a5ccdaaf38bd061b328",
     "core/testing/tests/test_summary_thread_worker_ownership.py": "1c6428917c973a138c9e63f608db0a1774ac23be42bc4d3e17e5cc66effc9826",
-    "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
     "core/testing/tests/test_tempfile_fixture_scope.py": "4ed3084caf08b3365876919ff898a3d4019b6160ce198584b9014bfd48a390a8",
     "core/testing/tests/test_tempfile_view_path_ownership.py": "ab9f0b0345becdd905f3ef988046c344616139c59c476c95824a80c8a5903508",
@@ -813,7 +812,7 @@
     "core/testing/tests/test_wallclock.py": "59929c6183c5a79e145439285746c5a72e3f5d96d982137fde4dbc8f33489dc8",
     "core/testing/tests/test_watchdog_trigger_worker_ownership.py": "86c2c4eccc7c16ecb219c9141311e2b98018e936c1e647d200df5a97cd5c3f92",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
-    "core/testing/tests/test_worker_setup_publication_ownership.py": "b5840e4960fbff93bfed1e8c5e9279553bade8a7dad1055a7a50d2171c86d70b",
+    "core/testing/tests/test_worker_setup_publication_ownership.py": "a805e108b12ab7fd627a999d7e9a9a01c6b2bdedc727a0673c890b5765dd4bcb",
     "core/testing/threads.py": "5979dc920da1c5bb85d0b0c59a5b545265c758decb1efd7770ccaf89092522c7",
     "core/testing/timing.py": "02b27dce43fdc1597d02cdd93e3c33439f869e6d94761a47977c52bcc3c91995",
     "core/testing/treesitter.py": "979e65bb7915619aba8aa9f38ce4dd2d4daa7a06358dda678c65b9bfc7118e81",
@@ -33899,22 +33898,6 @@
       "purpose": "Simulate RuntimeError or KeyboardInterrupt before or after starting or joining a thread. Check that the caller receives the same exception and no worker thread is left running. Verify 25 records per started thread in the logging case and no active directory in the other case."
     },
     {
-      "path": "core/testing/tests/test_summary_writer_fixture_activation_ownership.py",
-      "scope": "test_summary_writer_fixture_activation_restores_borrowed_state",
-      "signature": "58e57cc1fc4eba1d49f1b6733c9035d383deb6bbf2bda254930ea82a270d3eaa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Give the child a 20-second timeout. Check that activating the summary writer restores borrowed state if setup stops partway through. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_summary_writer_fixture_activation_ownership.py",
-      "scope": "test_summary_writer_fixture_activation_restores_borrowed_state",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the summary writer setup check. Keep the parent's session settings out of the child environment."
-    },
-    {
       "path": "core/testing/tests/test_telemetry_append_opener_ownership.py",
       "scope": "test_telemetry_append_opener_owns_descriptor",
       "signature": "c82b2e715723dd679988581e5dde634da07fb991c8bb9f855fe52e234f0637dc",
@@ -34233,6 +34216,14 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Run the selected setup helper in isolated Python with no input and a 20-second timeout for the child in its own process group. Require exit status zero, the expected result field anywhere in standard output and empty standard error."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_summary_writer_fixture_activation_restores_borrowed_state",
+      "signature": "1066c5865176cb20d0603ad165d1b8e8e5666bf382ac83bdb3cf547b573cffd8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the summary writer fixture restores the original summary objects and sandbox setting after normal setup. Repeat with an error or interruption as the fixture prepares the test function or its private threading module."
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",

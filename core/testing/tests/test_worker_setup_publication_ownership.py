@@ -43,6 +43,27 @@ def _exercise(
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize(
+    "stage,outcome",
+    [
+        ("view", "error"),
+        ("view", "interrupt"),
+        ("namespace", "error"),
+        ("namespace", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_summary_writer_fixture_activation_restores_borrowed_state(
+    tmp_path, stage, outcome
+):
+    _exercise(
+        tmp_path, (stage, outcome),
+        child="_summary_writer_fixture_activation.py",
+        expected='"result": "SUMMARY_ACTIVATION_OWNER_OK"',
+    )
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize("case", ["generation", "waiter"])
 @pytest.mark.parametrize(
     "stage,outcome",
