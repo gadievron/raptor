@@ -11,6 +11,7 @@ Confirms:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import sys
@@ -453,6 +454,17 @@ class TestAuditTrailHardening:
             d.shutdown()
 
 
+@pytest.fixture(scope="class")
+def temp_folder_setting_kept() -> Iterator[None]:
+    """Tests that replace TMPDIR leave the earlier value behind."""
+    import os
+
+    before = os.environ.get("TMPDIR")
+    yield
+    assert os.environ.get("TMPDIR") == before
+
+
+@pytest.mark.usefixtures("temp_folder_setting_kept")
 class TestSocketPathBudget:
     def test_deep_tmpdir_still_binds(self, monkeypatch, tmp_path):
         """AF_UNIX sun_path tops out around 108 bytes: a deep TMPDIR

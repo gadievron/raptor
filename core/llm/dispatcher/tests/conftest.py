@@ -135,19 +135,21 @@ def _af_unix_safe_tmp(monkeypatch) -> Iterator[None]:
     from core.llm.dispatcher import server
 
     private = private_tempfile_module(server.tempfile)
-    with monkeypatch.context() as scope:
-        scope.setattr(server, "tempfile", private)
-        scope.setitem(globals(), "tempfile", private)
-        if len(os.fsencode(tempfile.gettempdir())) <= _SAFE_TMP_LEN:
-            yield
-            return
-        short_tmp = tempfile.mkdtemp(prefix="raptor-llm-sock-", dir="/tmp")
-        try:
-            scope.setenv("TMPDIR", short_tmp)
-            scope.setattr(tempfile, "tempdir", short_tmp)
-            yield
-        finally:
-            shutil.rmtree(short_tmp, ignore_errors=True)
+    # Set on the test's own monkeypatch, not in a nested context: a nested
+    # context is undone first, and a test that set TMPDIR as well would then
+    # put the removed directory back for every later test in the process.
+    monkeypatch.setattr(server, "tempfile", private)
+    monkeypatch.setitem(globals(), "tempfile", private)
+    if len(os.fsencode(tempfile.gettempdir())) <= _SAFE_TMP_LEN:
+        yield
+        return
+    short_tmp = tempfile.mkdtemp(prefix="raptor-llm-sock-", dir="/tmp")
+    try:
+        monkeypatch.setenv("TMPDIR", short_tmp)
+        monkeypatch.setattr(tempfile, "tempdir", short_tmp)
+        yield
+    finally:
+        shutil.rmtree(short_tmp, ignore_errors=True)
 
 
 # Optional-dep (h2) hermeticity: tests marked ``upstream_forward``
