@@ -1953,12 +1953,7 @@ Seatbelt confinement. There is no automatic retry or default waiver. Linux
 retains its existing two-layer path. The result is cached per process. The actual
 browser must still start and pass its policy checks; there is no automatic fallback if it later fails.
 
-Native macOS acceptance records required-mode refusal when nesting is unavailable
-and exercises DOM/XSS/origin behavior with the waiver explicitly selected in the
-test fixture. This validates the available outer-only mode, not two-layer macOS
-compatibility. The required-mode test reports that distinction in its JUnit
-suite properties (compatible with xUnit2). The native boundary probe remains
-required in either case.
+The native boundary probe is required in both modes.
 
 ### Early strict scan checks
 
