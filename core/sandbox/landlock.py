@@ -35,7 +35,12 @@ import time
 from collections.abc import Callable
 
 from . import state
-from ._pathpin import ViewAnchoredPath, is_per_process_procfs, open_pinned
+from ._pathpin import (
+    ViewAnchoredPath,
+    canonical_bind_path,
+    is_per_process_procfs,
+    open_pinned,
+)
 from .exit_codes import SANDBOX_EXIT_LANDLOCK_DOWNGRADE
 
 logger = logging.getLogger(__name__)
@@ -662,6 +667,10 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
     for why neither the parent-resolved nor any other inode-bound
     grant can be correct for them.
     """
+    # Parent-side only, before any fork. Imported here because the module
+    # reaches core.run, which imports the sandbox.
+    from .work_dir import verified_subdir_identity
+
     resolved_paths: list = []
     for grant_number, path in enumerate(paths, start=1):
         if isinstance(path, PythonRuntimeAlias):
@@ -708,6 +717,17 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
             # global deny. No redirect announcement either: the bind
             # source pin already validated the inode identity.
             resolved_paths.append(requested)
+            continue
+        verified = verified_subdir_identity(canonical_bind_path(path))
+        if verified is not None:
+            # The caller already opened and checked this folder. Its link-free
+            # path is walked as recorded; a fresh realpath would follow a
+            # link planted since, and the rule must name the checked folder.
+            info = os.stat(verified[0], follow_symlinks=False)
+            if (info.st_dev, info.st_ino) != verified[1:]:
+                raise OSError(errno.ESTALE, "a checked folder was replaced "
+                              "before its Landlock rule was built")
+            resolved_paths.append(verified[0])
             continue
         resolved = os.path.realpath(path)
         if resolved != requested:
