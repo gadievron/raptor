@@ -10,8 +10,27 @@ from unittest.mock import patch
 
 import pytest
 
-with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
+from core.testing.module_registry import module_registry_scope
+
+_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
+def _require_checkout(module, name):
+    expected = _SCRIPTS / f"{name}.py"
+    if (getattr(module, "__file__", None) is None or Path(module.__file__).resolve() != expected
+            or module.__spec__ is None or module.__spec__.loader is None
+            or module.__spec__.origin is None or Path(module.__spec__.origin).resolve() != expected):
+        raise ImportError(f"Expected local impact helper in {expected}")
+
+
+with (
+    module_registry_scope("test_impact", "test_scope", "codeql_scope"),
+    patch.object(sys, "path", [str(_SCRIPTS), *sys.path]),
+):
     import test_impact
+
+    _require_checkout(test_impact, "test_impact")
+    _dispatch = sys.modules.get("test_scope")
 
 
 @pytest.mark.parametrize("diff_spec", [None, "HEAD"])
@@ -131,7 +150,15 @@ def test_private_cases_select_driver_with_fresh_or_cached_graph(
 def test_filename_helper_dependencies_match_ci_and_survive_cache(
     tmp_path, monkeypatch, capsys, reference,
 ):
-    import test_scope
+    with (
+        module_registry_scope("test_scope", "codeql_scope") as modules,
+        patch.object(sys, "path", [str(_SCRIPTS), *sys.path]),
+    ):
+        if _dispatch is not None:
+            modules.setdefault("test_scope", _dispatch)
+        import test_scope
+
+        _require_checkout(test_scope, "test_scope")
 
     helper = "core/example/tests/_worker.py"
     bridge = "core/example/tests/_bridge.py"
