@@ -827,7 +827,6 @@
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
     "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "2704cb8ccba90bc7e5df09941bd09e48195760d4a685c107d1424f2e4e544b2f",
-    "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py": "4ef06fd3f972b7f68ee3aaaf697832853acd62c43ddbbbc2fc198cf494d5e81d",
     "core/testing/tests/test_dispatcher_route_guard_owner.py": "cdc1fbfcf166e6ed697b88c49e2c96ea3f31f9388ee127093d6196ae32b0b103",
     "core/testing/tests/test_egress_fixture_lifetime.py": "b86abb30388539e11057017bc95b50c7af484a171749d40630fe2f06f0f97e48",
     "core/testing/tests/test_expected_crash.py": "f9d3e94045e08ea2b6898d3eefdbe82117b4587942d650f1d40c93092227ef50",
@@ -861,7 +860,6 @@
     "core/testing/tests/test_llm_worker_ownership.py": "0bb7f21fa8f4892114caef8293f2da6a160343815db0d61708a81321d9177a85",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "31e0a33d9b3cad1426cbbf9aba92731972e1b0f6edf1128779681a85c70a1cca",
-    "core/testing/tests/test_logging_fixture_teardown_ownership.py": "772504ce372c19061d4492192b6059dae7cd3a906c484e6a8bc71669b6791880",
     "core/testing/tests/test_logging_manager_cache_ownership.py": "5a86e563ad24a22d0574f0646224a36a90514d81cc0b042ccd22771e5d1e17dd",
     "core/testing/tests/test_memory_flush_worker_ownership.py": "b2bcf06ffb9429efef4540f70199fdce05fde26bf1b19e0ffe80fe39ab2d1d10",
     "core/testing/tests/test_multi_holder_observer_setup_ownership.py": "b15239e3fc5400128be3c8b8b9a0f0ce94da99b1af7ec966205d43b0a72e8766",
@@ -908,11 +906,10 @@
     "core/testing/tests/test_thread_worker_ownership.py": "9e1486888dfc04fc02a9a78ea50085e9c85b0c183e3c1b4d1adba88d4fc6254d",
     "core/testing/tests/test_throttle_signal_worker_ownership.py": "3daf96dd04d28dd495699b7628df9481ca05c51a0dd5b3de8caa37bece5b6e1c",
     "core/testing/tests/test_tier_thread_ownership.py": "c9fcd305cac5e556ae16a78e4e330f5a4e1266528c58efab81d32e67d7db6809",
-    "core/testing/tests/test_tool_fixture_final_rescue_ownership.py": "0dc3199639e3c32479c56c2c04536d5730e9595dc0b30a1d8247d9f02f61d682",
     "core/testing/tests/test_unittest_case_setup_ownership.py": "d1213d981ab3ac3a83f802789c49737a66400dbf0dfddbed8d4275454252ba15",
     "core/testing/tests/test_wallclock.py": "569fc6c79ab60d22eded663387748b2f251dca46c0c612e4d1672064ec434cba",
     "core/testing/tests/test_worker_child_fixture_ownership.py": "bbe8db52029f7a8c5db76d4c7e94ecb74211d51ccd788bc6aa6b02a21c902f13",
-    "core/testing/tests/test_worker_setup_publication_ownership.py": "a805e108b12ab7fd627a999d7e9a9a01c6b2bdedc727a0673c890b5765dd4bcb",
+    "core/testing/tests/test_worker_setup_publication_ownership.py": "560e8b65051a8af47117e804af9edb45e468ed9082ef251b140a90943543ee4d",
     "core/testing/threads.py": "5979dc920da1c5bb85d0b0c59a5b545265c758decb1efd7770ccaf89092522c7",
     "core/testing/timing.py": "02b27dce43fdc1597d02cdd93e3c33439f869e6d94761a47977c52bcc3c91995",
     "core/testing/treesitter.py": "979e65bb7915619aba8aa9f38ce4dd2d4daa7a06358dda678c65b9bfc7118e81",
@@ -31934,22 +31931,6 @@
       "purpose": "Check that the header scan skips a named pipe and reports the missing foo_config.h in b.c. In the CMake case, check that the detector rejects a named pipe at CMakeLists.txt and recognizes a regular project file."
     },
     {
-      "path": "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py",
-      "scope": "test_dispatcher_fixture_finalizer_handoff_owns_directory",
-      "signature": "e9b9a91c418e730c8fe67ea0c4cb0fcba939c4da91dc39100777ce3a4092c428",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Allow 20 seconds to collect its output and wait for it to exit. Check that the dispatcher directory remains covered by cleanup while setup hands responsibility to a finalizer. Require a clean exit and the expected result in the report."
-    },
-    {
-      "path": "core/testing/tests/test_dispatcher_finalizer_registration_ownership.py",
-      "scope": "test_dispatcher_fixture_finalizer_handoff_owns_directory",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the dispatcher cleanup registration check. Keep the parent's session settings out of the child environment."
-    },
-    {
       "path": "core/testing/tests/test_dispatcher_route_guard_owner.py",
       "scope": "_read_guard_report",
       "signature": "31f0ab57e9f8e9608dfe029f63a4a663e87adb742214048fdbac0cf8c8a93591",
@@ -33020,38 +33001,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Load the test with its original functions to establish how the unmodified module resolves names."
-    },
-    {
-      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
-      "scope": "test_logging_fixture_teardown_retires_later_resources",
-      "signature": "23da89a9bd04593fc025f8df4f8607a59ebabed12975ae9dafd5462e5c8ddfb4",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Use isolated Python with no input and a 20-second timeout for the child in its own process group to check that the second handler and both streams close even if the first handler raises an exception. Require exit status zero, empty standard error and the exact success message after trimming standard output."
-    },
-    {
-      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
-      "scope": "test_logging_fixture_teardown_retires_later_resources",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the logging teardown check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
-      "scope": "test_remaining_logging_fixture_retires_later_owners",
-      "signature": "4f70c1e2c5ed79d39a7252d7d846b39c39bbf999b4c247c5db1804b97d22281a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Use isolated Python with no input and a 20-second timeout for the child in its own process group to check that the second handler and its stream close even if the first handler raises an exception. Require exit status zero, empty standard error and the expected result field anywhere in standard output."
-    },
-    {
-      "path": "core/testing/tests/test_logging_fixture_teardown_ownership.py",
-      "scope": "test_remaining_logging_fixture_retires_later_owners",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the logger teardown check. Keep the parent's session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_logging_manager_cache_ownership.py",
@@ -34670,22 +34619,6 @@
       "purpose": "Simulate an error while starting a writer and check that cleanup stops all writers already running."
     },
     {
-      "path": "core/testing/tests/test_tool_fixture_final_rescue_ownership.py",
-      "scope": "test_actual_tool_fixture_driver_runs_independent_final_rescue",
-      "signature": "619575d002b9275a83144000b004adc054fa1d784de7935e318e6aeceb43a3ce",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Allow 20 seconds to collect its output and wait for it to exit. Check that the fixture makes its final cleanup attempt even when an earlier attempt leaves files behind. Require a clean exit with the scratch cleanup warning and no traceback."
-    },
-    {
-      "path": "core/testing/tests/test_tool_fixture_final_rescue_ownership.py",
-      "scope": "test_actual_tool_fixture_driver_runs_independent_final_rescue",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the tool fixture cleanup check. Keep the parent's session settings out of the child environment."
-    },
-    {
       "path": "core/testing/tests/test_wallclock.py",
       "scope": "TestCpuBudget.test_idle_wait_does_not_charge_the_budget",
       "signature": "612dcb8073c081d777d9dd297b29f88b1cff17f921b196834bd9e3c26bdcb918",
@@ -34703,19 +34636,59 @@
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
-      "scope": "_exercise",
+      "scope": "_run_fixture",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give each fixture setup check its own temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
+      "purpose": "Give each fixture check a temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "_run_fixture",
+      "signature": "3adb788a870b49a4a513def451d5012e377fe72b71d32c6b78cd6db50c1f1a7d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the fixture script in isolated Python with no input, a separate process group and a 20-second timeout. Capture both output streams as text for the caller."
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
       "scope": "_exercise",
-      "signature": "3adb788a870b49a4a513def451d5012e377fe72b71d32c6b78cd6db50c1f1a7d",
+      "signature": "dc05226e8a361670e6d1a1309ed5eb33285a7bbdb927982f6bf62d92a9274f5b",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the selected setup helper in isolated Python with no input and a 20-second timeout for the child in its own process group. Require exit status zero, the expected result field anywhere in standard output and empty standard error."
+      "purpose": "Require a successful child exit, the expected result field in standard output and empty standard error for fixture checks that report a result field."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_dispatcher_fixture_finalizer_handoff_owns_directory",
+      "signature": "afb787859e176ed431633cea34dc3410d55b7cf7f8af969e8cd923b2b28d2040",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the dispatcher owns its directory before and after registering each finalizer, including setup errors and interruptions."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_logging_fixture_teardown_retires_later_resources",
+      "signature": "e0736d347eca190ea5bea442d3279074cf76d067ee1b67f267993980733036e2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Require the logging teardown marker on standard output and empty standard error. Check that later handlers and streams are retired after the first handler fails."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_remaining_logging_fixture_retires_later_owners",
+      "signature": "a499db78ba44a650db33fc73062414d38d2d46c729ad62f40bfa424f9364816f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that teardown retires the remaining logging owners when a handler raises or is interrupted."
+    },
+    {
+      "path": "core/testing/tests/test_worker_setup_publication_ownership.py",
+      "scope": "test_actual_tool_fixture_driver_runs_independent_final_rescue",
+      "signature": "fda88a8cf4931841a27210159c78546bd64af54a872cfb8bb260801141035d0f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Require the final rescue marker and the expected scratch cleanup diagnostic. Reject any traceback in the diagnostic stream."
     },
     {
       "path": "core/testing/tests/test_worker_setup_publication_ownership.py",

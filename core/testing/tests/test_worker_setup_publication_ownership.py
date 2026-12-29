@@ -1,4 +1,4 @@
-"""Check that fixtures restore the original state after normal setup, errors and interrupts."""
+"""Check ownership of fixture state during setup and cleanup."""
 
 from pathlib import Path
 import subprocess
@@ -10,17 +10,16 @@ from core.testing.processes import run_in_process_group
 from core.testing.standalone_cli import standalone_cli_env
 
 
-def _exercise(
+def _run_fixture(
     tmp_path: Path,
-    arguments: tuple[str, str] | tuple[str, str, str],
+    arguments: tuple[()] | tuple[str, str] | tuple[str, str, str],
     *,
     child: str,
-    expected: str,
-) -> None:
+) -> subprocess.CompletedProcess[str]:
     root = Path(__file__).resolve().parents[3]
     script = Path(__file__).with_name(child)
     with standalone_cli_env() as env:
-        result = run_in_process_group(
+        completed = run_in_process_group(
             [
                 sys.executable,
                 "-I",
@@ -37,6 +36,17 @@ def _exercise(
             stderr=subprocess.PIPE,
             text=True,
         )
+    return completed
+
+
+def _exercise(
+    tmp_path: Path,
+    arguments: tuple[str, str] | tuple[str, str, str],
+    *,
+    child: str,
+    expected: str,
+) -> None:
+    result = _run_fixture(tmp_path, arguments, child=child)
     assert result.returncode == 0, result.stderr
     assert expected in result.stdout
     assert not result.stderr
@@ -159,3 +169,78 @@ def test_worker_fixture_setup_restores_published_state(
         child="_worker_setup_publication.py",
         expected='"result": "WORKER_SETUP_OWNER_OK"',
     )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("helper", ["_owned_dir", "_inproc_dir"])
+@pytest.mark.parametrize(
+    "phase,outcome",
+    [
+        ("before", "error"),
+        ("before", "interrupt"),
+        ("after", "error"),
+        ("after", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_dispatcher_fixture_finalizer_handoff_owns_directory(
+    tmp_path, helper, phase, outcome
+):
+    _exercise(
+        tmp_path, (helper, phase, outcome),
+        child="_dispatcher_finalizer_registration.py",
+        expected='"result": "DISPATCHER_FINALIZER_OK"',
+    )
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "phase,kind",
+    [
+        ("before", "error"),
+        ("before", "interrupt"),
+        ("after", "error"),
+        ("after", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_logging_fixture_teardown_retires_later_resources(tmp_path, phase, kind):
+    result = _run_fixture(
+        tmp_path, (phase, kind),
+        child="_logging_fixture_teardown.py",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "LOGGING_FIXTURE_TEARDOWN_OK"
+    assert not result.stderr
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kind", ["owners", "private-log", "private-logs"])
+@pytest.mark.parametrize(
+    "phase,outcome",
+    [
+        ("before", "error"),
+        ("before", "interrupt"),
+        ("after", "error"),
+        ("after", "interrupt"),
+        ("normal", "error"),
+    ],
+)
+def test_remaining_logging_fixture_retires_later_owners(tmp_path, kind, phase, outcome):
+    _exercise(
+        tmp_path, (kind, phase, outcome),
+        child="_remaining_log_fixture_teardown.py",
+        expected='"result": "LOG_FIXTURE_TEARDOWN_OK"',
+    )
+
+
+@pytest.mark.slow
+def test_actual_tool_fixture_driver_runs_independent_final_rescue(tmp_path):
+    result = _run_fixture(
+        tmp_path, (),
+        child="_tool_fixture_final_rescue.py",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "TOOL_FINAL_RESCUE_OK"
+    assert "semgrep scratch cleanup incomplete:" in result.stderr
+    assert "Traceback" not in result.stderr
