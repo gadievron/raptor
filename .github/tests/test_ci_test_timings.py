@@ -340,44 +340,25 @@ def test_original_scope_cli_refuses_ambiguous_full_dispatch(tmp_path, separator)
 
 @pytest.fixture(scope='module')
 def filename_preflight():
-    import importlib.util
+    from core.testing.module_registry import fresh_module_tree
 
     script = SCRIPTS / 'preflight_scope.py'
-    spec = importlib.util.spec_from_file_location('filename_preflight', script)
-    if spec is None or spec.loader is None:
-        raise ImportError(f'Cannot load filename preflight helper: {script}')
-    module = importlib.util.module_from_spec(spec)
     borrowed = sys.path
-    contents = list(sys.path)
-    spec.loader.exec_module(module)
-    assert Path(module.__file__).resolve() == script
+    contents = list(borrowed)
+    with fresh_module_tree("preflight_scope"), patch.object(sys, "path", [str(SCRIPTS), *borrowed]):
+        search_path = sys.path
+        expected = list(search_path)
+        import preflight_scope
+
+        if (preflight_scope.__spec__ is None or preflight_scope.__spec__.loader is None
+                or preflight_scope.__spec__.origin is None
+                or Path(preflight_scope.__spec__.origin).resolve() != script):
+            raise ImportError(f'Cannot load filename preflight helper: {script}')
+        assert preflight_scope.__file__ is not None
+        assert Path(preflight_scope.__file__).resolve() == script
+        assert sys.path is search_path and sys.path == expected
     assert sys.path is borrowed and sys.path == contents
-    return module
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    return preflight_scope
 
 
 @pytest.mark.parametrize("script", ["test_scope", "test_impact"])
