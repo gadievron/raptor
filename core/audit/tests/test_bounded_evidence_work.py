@@ -11,7 +11,7 @@ from core.audit.cross_entry.slices import entry_paths
 from core.audit.cross_function_verify import _extract_sinks_from_hypothesis
 from core.audit.field_census import FieldCensus, FieldRead, FieldRecord, FieldWrite
 from core.audit.hypothesis_intake import _load_one_record
-from core.audit.promotion_alarm import G2_BYPASS_KEY, build_alarm_record
+from core.audit.promotion_alarm import G2_BYPASS_KEY, _build_alarm_record
 from core.audit.ptr_lifecycle import detect_field_parity_deviations
 
 
@@ -56,7 +56,7 @@ def test_parity_does_not_materialize_linked_or_outside_read_lists():
 
 
 def _alarm(review_result):
-    return build_alarm_record(stage="test", file="a.c", function="f", verdict="finding",
+    return _build_alarm_record(stage="test", file="a.c", function="f", verdict="finding",
                               evidence_tool="", review_result=review_result)
 
 

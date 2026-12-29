@@ -732,8 +732,8 @@ class TestAggregationFirewall:
         assert channels == []
 
     def test_parity_solo_promotion_trips_the_alarm(self):
-        from core.audit.promotion_alarm import build_alarm_record
-        record = build_alarm_record(
+        from core.audit.promotion_alarm import _build_alarm_record
+        record = _build_alarm_record(
             stage="test",
             file="src/ch.c",
             function="peel_off",
@@ -744,8 +744,8 @@ class TestAggregationFirewall:
         assert record["event"] == "promotion_without_tool_evidence"
 
     def test_registry_stale_alias_promotion_is_legitimate(self):
-        from core.audit.promotion_alarm import build_alarm_record
-        assert build_alarm_record(
+        from core.audit.promotion_alarm import _build_alarm_record
+        assert _build_alarm_record(
             stage="test",
             file="src/bio.c",
             function="ndef_setup",

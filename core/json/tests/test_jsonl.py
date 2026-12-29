@@ -282,12 +282,12 @@ class TestCallSiteHardeningConsistency:
     """The three previously-divergent trail writers all refuse symlinks."""
 
     def test_promotion_alarm_refuses_symlinked_trail(self, tmp_path: Path):
-        from core.audit.promotion_alarm import ALARM_FILENAME, emit_alarm
+        from core.audit.promotion_alarm import ALARM_FILENAME, _emit_alarm
         victim = tmp_path / "victim.txt"
         victim.write_text("")
         (tmp_path / ALARM_FILENAME).symlink_to(victim)
         # best-effort contract: swallowed, logged, victim untouched
-        emit_alarm(tmp_path, {"event": "x", "file": "a", "function": "f",
+        _emit_alarm(tmp_path, {"event": "x", "file": "a", "function": "f",
                               "verdict": "finding", "evidence_tool": "",
                               "stage": "test"})
         assert victim.read_text() == ""
@@ -356,8 +356,8 @@ class TestCallSiteHardeningConsistency:
         }
 
     def test_alarm_lines_key_stable(self, tmp_path: Path):
-        from core.audit.promotion_alarm import ALARM_FILENAME, emit_alarm
-        emit_alarm(tmp_path, {"z": 1, "a": 2, "file": "f", "function": "g",
+        from core.audit.promotion_alarm import ALARM_FILENAME, _emit_alarm
+        _emit_alarm(tmp_path, {"z": 1, "a": 2, "file": "f", "function": "g",
                               "verdict": "finding", "evidence_tool": "",
                               "stage": "s"})
         line = (tmp_path / ALARM_FILENAME).read_text().splitlines()[0]

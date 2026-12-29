@@ -134,7 +134,7 @@
     "core/audit/tests/test_cwe_dispatch_php.py": "65758f605571626f5fd54ff0f6203d174bb59e8b8975833fd89b2b803ff77955",
     "core/audit/tests/test_dark_verify.py": "aaef286b4889e6e0250e4d80233a562c2b923f377f68a88c33ca18ee33523547",
     "core/audit/tests/test_dark_verify_parallel.py": "2b11cd0f836e95bc6f6f9ef9862f545f84ba7cfb9afdd6e7c55958bcba18ddda",
-    "core/audit/tests/test_differential_orchestration.py": "373222b561f10eafd26203693a9ae62237b0bd4a12eccf34b237c567e6945cce",
+    "core/audit/tests/test_differential_orchestration.py": "1d261aacfe46715b2669fd9c01a802555231fb6660e0b0e3c60bec775f475a67",
     "core/audit/tests/test_disasm_xcheck.py": "8207d1f2a18281269d4bd4d08dfd1dd510158090be2c35cf6d95d6ba1369560f",
     "core/audit/tests/test_discovery.py": "7e1339f4017493d0b44cb3d7106270e954fabef7a6c0fdd9ed6fb3b8389fbe37",
     "core/audit/tests/test_e2e.py": "1399facea4e704cbc38e77bee0fdc00f8e3c9239a7a8bb5761ab21ebf10973e3",

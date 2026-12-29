@@ -24,7 +24,7 @@ import pytest
 from core.audit.promotion_alarm import (
     ALARM_EVENT,
     ALARM_FILENAME,
-    build_alarm_record,
+    _build_alarm_record,
     check_and_emit,
     check_outcomes,
     load_alarms,
@@ -65,7 +65,7 @@ def _alarm_lines(out_dir: Path) -> list[dict[str, Any]]:
 
 class TestBuildAlarmRecord:
     def test_finding_without_evidence_fires(self):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="",
         )
@@ -77,7 +77,7 @@ class TestBuildAlarmRecord:
     def test_llm_claimed_stamp_is_not_evidence(self):
         # ``llm-claimed:*`` is the namespaced LLM self-assertion —
         # it must never satisfy the alarm's evidence check.
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="llm-claimed:semgrep",
         )
@@ -86,7 +86,7 @@ class TestBuildAlarmRecord:
     def test_tool_evidenced_finding_is_silent(self):
         for tool in ("semgrep", "smt:check-overflow", "prefilter:oob-write",
                      "dark_verify:sanitizer-violation", "semgrep+joern"):
-            rec = build_alarm_record(
+            rec = _build_alarm_record(
                 stage="journal-write", file="a.c", function="f",
                 verdict="finding", evidence_tool=tool,
             )
@@ -94,7 +94,7 @@ class TestBuildAlarmRecord:
 
     @pytest.mark.parametrize("tool", ["dark_verify:confirmed", "dark_verify:refuted"])
     def test_legacy_witness_prediction_is_not_tool_evidence(self, tool):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool=tool,
         )
@@ -104,7 +104,7 @@ class TestBuildAlarmRecord:
     def test_suspicious_is_designed_llm_guess_bucket(self):
         # Evidence-less suspicious is routine (the pipeline explicitly
         # allows LLM-guess suspicious verdicts) — never alarmed.
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="suspicious", evidence_tool="",
         )
@@ -112,7 +112,7 @@ class TestBuildAlarmRecord:
 
     def test_clean_and_dormant_are_silent(self):
         for verdict in ("clean", "dormant", "error", ""):
-            rec = build_alarm_record(
+            rec = _build_alarm_record(
                 stage="journal-write", file="a.c", function="f",
                 verdict=verdict, evidence_tool="",
             )
@@ -122,7 +122,7 @@ class TestBuildAlarmRecord:
         # Provenance wrapping preserves a qualified verification receipt.
         # The wrapper itself does not establish SMT authority.
         for tool in ("clean-refuted:smt:check-overflow", "clean-refuted:smt:check-array-bounds"):
-            rec = build_alarm_record(
+            rec = _build_alarm_record(
                 stage="journal-write", file="a.c", function="f",
                 verdict="finding", evidence_tool=tool,
             )
@@ -134,7 +134,7 @@ class TestBuildAlarmRecord:
         "clean-refuted:smt:validate-path:witness",
     ])
     def test_clean_refuted_wrapper_cannot_upgrade_smt_authority(self, tool):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool=tool,
         )
@@ -145,7 +145,7 @@ class TestBuildAlarmRecord:
     def test_clean_refuted_wrapper_around_nothing_still_fires(self):
         # The wrapper alone (or wrapping a non-tool) is not evidence.
         for tool in ("clean-refuted:", "clean-refuted:llm-claimed:smt"):
-            rec = build_alarm_record(
+            rec = _build_alarm_record(
                 stage="journal-write", file="a.c", function="f",
                 verdict="finding", evidence_tool=tool,
             )
@@ -156,7 +156,7 @@ class TestBuildAlarmRecord:
         # parsed LLM JSON, so a raw model response can plant the
         # key. Only the caller's re-derivation of the match
         # (bypass_verified=True) honours the designed exception.
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="",
             review_result={"g2_invariant_bypass": ["INV-001"]},
@@ -165,7 +165,7 @@ class TestBuildAlarmRecord:
         assert rec is None
 
     def test_g2_bypass_key_alone_fires_with_claim_recorded(self):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="",
             review_result={
@@ -178,7 +178,7 @@ class TestBuildAlarmRecord:
         assert rec["bypass_claimed_tiers"] == {"INV-001": "verbatim"}
 
     def test_g2_bypass_unverified_fires(self):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="",
             review_result={"g2_invariant_bypass": ["INV-001"]},
@@ -187,7 +187,7 @@ class TestBuildAlarmRecord:
         assert rec is not None
 
     def test_hypothesis_is_truncated(self):
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="a.c", function="f",
             verdict="finding", evidence_tool="",
             hypothesis="x" * 5000,
@@ -314,7 +314,7 @@ class TestGateFailsClosed:
         def _boom(out_dir, record):
             raise RuntimeError("jsonl append exploded")
 
-        monkeypatch.setattr(pa, "emit_alarm", _boom)
+        monkeypatch.setattr(pa, "_emit_alarm", _boom)
         outcome = _FakeOutcome(status="finding", evidence_tool="")
         with caplog.at_level(
             logging.WARNING, logger="core.audit.promotion_alarm",

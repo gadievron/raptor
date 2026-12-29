@@ -57,7 +57,7 @@ from core.audit.orchestrator import (
     ReviewOutcome,
     _run_differential_verification,
 )
-from core.audit.promotion_alarm import build_alarm_record
+from core.audit.promotion_alarm import _build_alarm_record
 from core.sandbox.errors import SandboxFloorError
 from core.sandbox.tiers import ContainmentTier
 
@@ -271,7 +271,7 @@ class TestEvidenceAdmission:
 
     def test_promotion_alarm_silent_on_differential_evidence(self):
         for et in (*_STAMPS, "semgrep+differential:confirmed"):
-            rec = build_alarm_record(
+            rec = _build_alarm_record(
                 stage="journal-write", file="pkg/dev.py",
                 function="deviant", verdict="finding",
                 evidence_tool=et,
@@ -281,7 +281,7 @@ class TestEvidenceAdmission:
     def test_promotion_alarm_still_fires_without_evidence(self):
         # Discrimination control: the silence above must come from the
         # stamps, not from a broken alarm.
-        rec = build_alarm_record(
+        rec = _build_alarm_record(
             stage="journal-write", file="pkg/dev.py",
             function="deviant", verdict="finding", evidence_tool="",
         )

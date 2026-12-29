@@ -71,7 +71,7 @@ def _has_tool_evidence(evidence_tool: str) -> bool:
     return is_tool_evidence(evidence_tool or "")
 
 
-def build_alarm_record(
+def _build_alarm_record(
     *,
     stage: str,
     file: str,
@@ -135,7 +135,7 @@ def build_alarm_record(
     return record
 
 
-def emit_alarm(out_dir: Path, record: dict[str, Any]) -> None:
+def _emit_alarm(out_dir: Path, record: dict[str, Any]) -> None:
     """CRITICAL log + one JSONL line in the run's audit artifacts.
 
     Same single-purpose append pattern as ``suppressions.jsonl`` —
@@ -307,7 +307,7 @@ def check_and_emit(
 
     record: dict[str, Any] | None = None
     try:
-        record = build_alarm_record(
+        record = _build_alarm_record(
             stage=stage,
             file=file,
             function=function,
@@ -325,7 +325,7 @@ def check_and_emit(
         )
     if record is None:
         # Construction failed (a violation is already established, so
-        # build_alarm_record cannot legitimately return None here) —
+        # _build_alarm_record cannot legitimately return None here) —
         # a degraded record still carries the demotion and the trail.
         record = {
             "event": ALARM_EVENT,
@@ -346,7 +346,7 @@ def check_and_emit(
         # raises.
         _enforce_demotion(outcome, record)
     try:
-        emit_alarm(Path(out_dir), record)
+        _emit_alarm(Path(out_dir), record)
     except Exception:
         logger.warning(
             "promotion alarm: emission failed at stage %s — the "

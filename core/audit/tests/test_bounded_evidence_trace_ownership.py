@@ -58,7 +58,7 @@ def test_receipt_boundary_fault_retires_owned_trace(case, error):
     failure = error("owned bounded evidence receipt fault")
     reached = []
     parity = native.detect_field_parity_deviations
-    alarm = native.build_alarm_record
+    alarm = native._build_alarm_record
 
     if case == "parity":
         def fail(census, *, min_cluster):
@@ -87,7 +87,7 @@ def test_receipt_boundary_fault_retires_owned_trace(case, error):
             assert len(tiers) == 50000 and tiers["0"] == tiers["49999"] == "xref_backed"
             raise failure
 
-        invoke = case_view(case, build_alarm_record=build)
+        invoke = case_view(case, _build_alarm_record=build)
     try:
         with pytest.raises(error) as caught:
             invoke()
@@ -95,7 +95,7 @@ def test_receipt_boundary_fault_retires_owned_trace(case, error):
         assert reached == ([True] if case == "parity" else [False, True])
         assert not tracemalloc.is_tracing()
         assert native.detect_field_parity_deviations is parity
-        assert native.build_alarm_record is alarm
+        assert native._build_alarm_record is alarm
     finally:
         tracemalloc.stop()
 
