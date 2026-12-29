@@ -145,9 +145,10 @@ _raptor_has_marker() {
 }
 
 # A folder like /tmp: with the sticky bit, and everybody can write to it.
+# It can be reached through a link, as /tmp on macOS, which ls -L follows.
 _raptor_is_everybodys() {
     [ -k "$1" ] || return 1
-    case "$(command -p ls -ldn -- "$1" 2>/dev/null)" in d???????w*) return 0 ;; esac
+    case "$(command -p ls -Lldn -- "$1" 2>/dev/null)" in d???????w*) return 0 ;; esac
     return 1
 }
 

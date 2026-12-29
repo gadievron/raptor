@@ -998,3 +998,18 @@ def test_a_name_that_cannot_be_shown_is_left_out_too(both):
     for name in ("\x01", "\x01\n\x7f", "\t"):
         assert both(path=[name, "/usr/bin"]) == ["/usr/bin"], repr(name)
         assert both(path=["/usr/bin", name, "x"]) == ["/usr/bin"], repr(name)
+
+
+def test_everybodys_folder_behind_a_link(both, tmp_path):
+    """As /tmp on macOS."""
+    shared = _folder(tmp_path / "private/tmp")
+    _folder(shared / "node_modules")
+    _folder(shared / "x")
+    tools = _folder(shared / "tools")
+    link = tmp_path / "tmp"
+    link.symlink_to(shared)
+    shared.chmod(0o1777)
+    path = [str(tools), str(link / "tools"), "/usr/bin"]
+    assert both("--repo", link / "x", path=path) == path
+    shared.chmod(0o1755)
+    assert both("--repo", link / "x", path=path) == ["/usr/bin"]
