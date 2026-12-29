@@ -806,7 +806,6 @@
     "core/testing/tests/test_audit_worker_start_rescue_ownership.py": "f922855c4058669e6044f382da6727660a1fc3366be0da038cb4a03cfffc9b4b",
     "core/testing/tests/test_availability_probe_fixture_scope.py": "616ffda04e6e2a707a7dc79177cbef4079ae845785f2953c63fc5e5b74090c87",
     "core/testing/tests/test_binary_discovery_recorder_scope.py": "f9daab3b4183b39f2dc7724d57b9bab4df81d654e27d3ec7afcdb8a67442399f",
-    "core/testing/tests/test_borrowed_worker_owner.py": "5ad8cdb0ee97cacc6645d79bb99a68c9e1b3f32cddeb438e891f08d00b926315",
     "core/testing/tests/test_bridge_caller_activation_ownership.py": "c1db35cb4ca90f7ed1abea7d1536ac2063ced7114ec15191b5e525337a9a9ff4",
     "core/testing/tests/test_build_script_fifo_worker_ownership.py": "f06caf3d8cc96d5ff4a51011e324a569a511d821821da27e04cdf640560958ca",
     "core/testing/tests/test_capture_fixture_setup_observer_ownership.py": "817f49fba7158eafd47bfe7e553a480f81e910394abcb4888f3faa1b8ed6f030",
@@ -819,13 +818,12 @@
     "core/testing/tests/test_code_root.py": "3ef4e630dadc1872c9eb1ce3aa0ec134e498c45b9cb10a7c6ddf871bca159295",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "85abc008dac7ba2209516720567d42093b2f48b72986f10000133e80541d202b",
-    "core/testing/tests/test_compact_writer_worker_ownership.py": "b86700fcffbf400345551dbe71a9097c4a7d0e5b3c6c9d1c1e1f8c10204a1c76",
+    "core/testing/tests/test_compact_writer_worker_ownership.py": "e0565ef9c2e730aa6c5a19a531eb275d17f6663c4fbd840befac9d05c7415293",
     "core/testing/tests/test_composite_registry_ownership.py": "b99dd15c7e1aa80d6c7cea2a45d35a37696a514f89a090ef74eb930bad9cd406",
     "core/testing/tests/test_corpus_git_recorder_scope.py": "be2be5ab31bc30fcc356cd49c264898a5b3e128cf5854ab2ce3692d2611dd741",
     "core/testing/tests/test_credential_free_process.py": "097145e651bd959bb08b99c562322b36717124b31c04596eec34cf025b81cfd1",
     "core/testing/tests/test_darwin_cwd_fixture_scope.py": "116169f6764c7ce8a701796adfdc16e3256f125da279797d8aa8f01b29b360b2",
     "core/testing/tests/test_dead_pid_helper_ownership.py": "ff9857ba7d804c5628f5c5c7b7538b08295e8c493106a9da7dab286dbc6c13b9",
-    "core/testing/tests/test_describe_log_worker_ownership.py": "c58a357848bc851d8a146e6d7378b035daf273dc41537aa4ea32900b7ee9a089",
     "core/testing/tests/test_descriptor_observer_setup_ownership.py": "2704cb8ccba90bc7e5df09941bd09e48195760d4a685c107d1424f2e4e544b2f",
     "core/testing/tests/test_dispatcher_route_guard_owner.py": "cdc1fbfcf166e6ed697b88c49e2c96ea3f31f9388ee127093d6196ae32b0b103",
     "core/testing/tests/test_egress_fixture_lifetime.py": "b86abb30388539e11057017bc95b50c7af484a171749d40630fe2f06f0f97e48",
@@ -31338,38 +31336,6 @@
       "purpose": "Pass an unrelated marker command to the test runner with a seven-second timeout. Check that the binary discovery recorder leaves it alone."
     },
     {
-      "path": "core/testing/tests/test_borrowed_worker_owner.py",
-      "scope": "_exercise",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the isolated Python helper in its own process group with no input. Allow 40 seconds to collect its output and wait for it to exit. Exercise the selected worker lifecycle step and check that cleanup handles both borrowed and locally created workers. Require a clean exit and the expected success message."
-    },
-    {
-      "path": "core/testing/tests/test_borrowed_worker_owner.py",
-      "scope": "_exercise",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Prepare a temporary home and scratch directory for the borrowed worker check. Keep the parent's session settings out of the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_borrowed_worker_owner.py",
-      "scope": "test_actual_borrowed_setup_worker_retires_on_lifecycle_fault",
-      "signature": "198f81a3125a0390c95c91ed7919be0697f5139c159e7e705c4cb8e09d6762ea",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate a failure while setting up a borrowed worker. Check that the worker stops before the fixture returns."
-    },
-    {
-      "path": "core/testing/tests/test_borrowed_worker_owner.py",
-      "scope": "test_original_owned_and_borrowed_group_controls",
-      "signature": "c4e50760bbf2f411db282f943c90dafbf55de4c2311e368f4576167946b37b01",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the cleanup check with one or three local workers. Verify that all are joined, the borrowed thread stays alive and any release or join failure takes precedence over an earlier error or interruption."
-    },
-    {
       "path": "core/testing/tests/test_bridge_caller_activation_ownership.py",
       "scope": "test_bridge_caller_restores_backend_after_pair_refusal",
       "signature": "f5a9de1bcc1c5cc9e3255137aab74b7a61116ec68cd3d15ad20861bd6236635b",
@@ -31687,7 +31653,7 @@
       "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the compact writer or journal sweep check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture both streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
+      "purpose": "Run the selected compact writer, journal sweep, logging or borrowed worker check in an isolated Python process group with no input and a 40-second timeout. Capture both streams separately and require exit status zero and the exact expected message after trimming standard output."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
@@ -31695,7 +31661,7 @@
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Give each compact writer and journal sweep check a temporary home and scratch directory. Keep session settings out of the child environment."
+      "purpose": "Give each compact writer, journal sweep, logging or borrowed worker check a temporary home and scratch directory. Keep the parent’s session settings out of the child environment."
     },
     {
       "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
@@ -31728,6 +31694,54 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Hold the project’s operation lock and check that the journal sweep refuses to run, identifies the operation holding the lock and creates no index file."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_actual_worker_fault_stops_before_handler_retirement",
+      "signature": "e7327f9b128c4b9f8fb90976740171b94cfbd0abee8daeff0e04f85817f99739",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the logging worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_original_log_record_survives_suppression_window",
+      "signature": "93c71fd707fa28e4690b6ca621932986bb9616380eafe9141d38c77695ad1271",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Log a message from another thread while the dependency check suppresses its own messages. Verify that the other thread’s message reaches the log."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "TestProbeMessages.test_actual_worker_fault_stops_before_handler_retirement",
+      "signature": "c00058c51ad59bfd2066a07caebab34f86532ad4fe83dc77656e5119f3c35eff",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the probe worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "TestProbeMessages.test_original_probe_lines_preserve_thread_scoped_filter",
+      "signature": "c4e81e6e45bca94565bb7132b0ab242aad40df87f9709a3333a7e20416e5e070",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Check that the filter suppresses the calling thread’s probe message while the same logger still records the other thread’s probe message."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_actual_borrowed_setup_worker_retires_on_lifecycle_fault",
+      "signature": "6a570b0ba9aaa07a5852b57a22f8ce29a52b9b6f5bed11408aded93d0e264716",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Simulate a failure while setting up a borrowed worker. Check that the worker stops before the fixture returns."
+    },
+    {
+      "path": "core/testing/tests/test_compact_writer_worker_ownership.py",
+      "scope": "test_original_owned_and_borrowed_group_controls",
+      "signature": "0eebd5f5896497aebeff8c14f9dd5bd79d8e50b4ee68d532b3b597d3ddda711b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the cleanup check with one or three local workers. Verify that all are joined, the borrowed thread stays alive and any release or join failure takes precedence over an earlier error or interruption."
     },
     {
       "path": "core/testing/tests/test_composite_registry_ownership.py",
@@ -31768,54 +31782,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Start a short Python child for the process cleanup test. Arrange fallback cleanup in case the simulated error leaves it running."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "_run_describe_worker",
-      "signature": "a7300c747449addac16df17fa241c3d66dc085823e28f91d964fc4c28076d199",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the selected logging worker check in isolated Python with no input and a 40-second timeout for the child in its own process group. Capture the two text streams separately and require exit status zero and an exact match for the expected message after trimming standard output."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "_run_describe_worker",
-      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Give each logging check a temporary home and scratch directory. Exclude the parent session’s launch settings from the child environment."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "test_actual_worker_fault_stops_before_handler_retirement",
-      "signature": "649a62fa00e5b8170802cc60bfe9683d121430b20717158b5d8959122d2c47ed",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the logging worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "test_original_log_record_survives_suppression_window",
-      "signature": "3b25c7574d137b721d37f0e6940c6c7cb6c8b2c2fd708822be0a7532b4e6b197",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Log a message from another thread while the dependency check suppresses its own messages. Verify that the other thread’s message reaches the log."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "TestProbeMessages.test_actual_worker_fault_stops_before_handler_retirement",
-      "signature": "fbd6a767654e73fa1a9b3d1d37547a5fc0bdf8da2ee7014fb99ccc9d23c8841a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Simulate a runtime error or interrupt just before or after the call to start or join the probe worker. Check that any worker that starts finishes logging before the capture handler is removed and that the original log handlers are restored."
-    },
-    {
-      "path": "core/testing/tests/test_describe_log_worker_ownership.py",
-      "scope": "TestProbeMessages.test_original_probe_lines_preserve_thread_scoped_filter",
-      "signature": "aa6e774e0815be212f68cbc05feb8ee9439c048e8dc2d0beccfc603c5eb1486f",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Check that the filter suppresses the calling thread’s probe message while the same logger still records the other thread’s probe message."
     },
     {
       "path": "core/testing/tests/test_descriptor_observer_setup_ownership.py",

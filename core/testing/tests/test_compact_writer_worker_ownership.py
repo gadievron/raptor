@@ -1,4 +1,4 @@
-"""Check worker retirement during compact file cleanup and journal sweeps."""
+"""Check worker retirement for file, logging and borrowed thread fixtures."""
 
 from pathlib import Path
 import subprocess
@@ -63,4 +63,64 @@ def test_original_real_held_lock_refusal_and_index_assertions(tmp_path):
         tmp_path, 'none', 'normal', False,
         child="_journal_sweep_workers.py",
         expected="JOURNAL_SWEEP_WORKER_OK",
+    )
+
+
+@pytest.mark.parametrize('error', ['RuntimeError', 'KeyboardInterrupt'])
+@pytest.mark.parametrize('stage', ['start', 'join'])
+@pytest.mark.parametrize('after', [False, True])
+def test_actual_worker_fault_stops_before_handler_retirement(error, stage, after, tmp_path):
+    _run_cleanup_worker(
+        tmp_path, error, stage, after,
+        child="_describe_log_workers.py",
+        expected="DESCRIBE_LOG_WORKER_OK",
+    )
+
+
+def test_original_log_record_survives_suppression_window(tmp_path):
+    _run_cleanup_worker(
+        tmp_path, 'none', 'normal', False,
+        child="_describe_log_workers.py",
+        expected="DESCRIBE_LOG_WORKER_OK",
+    )
+
+
+class TestProbeMessages:
+    @pytest.mark.parametrize('error', ['RuntimeError', 'KeyboardInterrupt'])
+    @pytest.mark.parametrize('stage', ['start', 'join'])
+    @pytest.mark.parametrize('after', [False, True])
+    def test_actual_worker_fault_stops_before_handler_retirement(self, error, stage, after, tmp_path):
+        _run_cleanup_worker(
+            tmp_path, error, stage, after,
+            child="_describe_probe_workers.py",
+            expected="DESCRIBE_PROBE_WORKER_OK",
+        )
+
+    def test_original_probe_lines_preserve_thread_scoped_filter(self, tmp_path):
+        _run_cleanup_worker(
+            tmp_path, 'none', 'normal', False,
+            child="_describe_probe_workers.py",
+            expected="DESCRIBE_PROBE_WORKER_OK",
+        )
+
+
+@pytest.mark.parametrize('error', ['RuntimeError', 'KeyboardInterrupt'])
+@pytest.mark.parametrize('stage', ['start', 'join'])
+@pytest.mark.parametrize('after', [False, True])
+def test_actual_borrowed_setup_worker_retires_on_lifecycle_fault(error, stage, after, tmp_path):
+    _run_cleanup_worker(
+        tmp_path, error, stage, after,
+        child="_borrowed_worker_owner.py",
+        expected="BORROWED_WORKER_OWNER_OK",
+    )
+
+
+@pytest.mark.parametrize('finish', ['normal', 'error', 'interrupt'])
+@pytest.mark.parametrize('cleanup', ['none', 'release', 'join'])
+@pytest.mark.parametrize('count', [1, 3])
+def test_original_owned_and_borrowed_group_controls(finish, cleanup, count, tmp_path):
+    _run_cleanup_worker(
+        tmp_path, 'none', f'control-{finish}-{cleanup}-{count}', False,
+        child="_borrowed_worker_owner.py",
+        expected="BORROWED_WORKER_OWNER_OK",
     )
