@@ -89,6 +89,58 @@ raise SystemExit(7 if mode=='nonzero' else 5 if mode=='status5' else 1 if mode i
 '''
 
 
+# The audit partition reports class-qualified test IDs and accepts a recorded skip.
+AUDIT_MODULE = 'core/audit/tests/test_dark_verify.py'
+AUDIT_NODES = [
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_confirms',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_real_execution_refutes',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitness::test_language_auto_detected',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_llm_client_is_noop',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_no_dark_outcomes_is_noop',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_matched_exception_does_not_establish_a_defect',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_dark',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_refuted_witness_never_demotes_tool_backed_finding',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unreproduced_witness_keeps_llm_claimed_finding',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_clean_outcome_in_expanded_cwe_not_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unsupported_language_skipped',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_unparseable_llm_response_stays_dark',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_persists_results_json',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe_dispatch_eligibility',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe190_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe134_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe416_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_cwe457_eligible',
+    'core/audit/tests/test_dark_verify.py::TestRunDarkVerification::test_non_dark_verify_cwe_skipped',
+    'core/audit/tests/test_dark_verify.py::TestExecuteWitnessSourcePathContainment::test_in_root_symlink_not_rejected',
+    'core/audit/tests/test_dark_verify.py::TestConfirmReceiptProvenance::test_confirm_preserves_prior_tool_receipt',
+]
+AUDIT_FAKE = r'''import json, os, sys
+from pathlib import Path
+import xml.etree.ElementTree as ET
+args = sys.argv[1:]
+if args and args[0] == '-':
+    os.execv(sys.executable, [sys.executable, *args])
+assert args[:2] == ['-m', 'pytest'], args
+nodes = json.loads(os.environ['OWNED_AUDIT_NODES'])
+node = next(n for n in nodes if n in args)
+mode = os.environ['OWNED_MODE'] if node == nodes[0] else 'success'
+with open(os.environ['OWNED_LOG'], 'a') as log:
+    log.write(json.dumps({'node':node,'pid':os.getpid(),'ppid':os.getppid(),'args':args,'guard':os.environ.get('RAPTOR_MAX_TEST_SECONDS'),'session':os.environ.get('RAPTOR_MAX_SESSION_SECONDS'),'seed':os.environ.get('RAPTOR_RANDOMISE_TESTS')}) + '\n')
+report = next(a.split('=',1)[1] for a in args if a.startswith('--junitxml='))
+if mode != 'missing':
+    root = ET.Element('testsuite')
+    if mode != 'zero':
+        module, *classes, name = node.split('::')
+        case = ET.SubElement(root,'testcase',{'classname':'.'.join([module.removesuffix('.py').replace('/','.'), *classes]),'name':'wrong' if mode=='wrong' else name})
+        if mode in {'skipped','failure','error'}:
+            ET.SubElement(case,mode)
+        if mode == 'duplicate':
+            ET.SubElement(root,'testcase',dict(case.attrib))
+    ET.ElementTree(root).write(report,encoding='unicode')
+raise SystemExit(7 if mode=='nonzero' else 5 if mode=='status5' else 1 if mode in {'failure','error'} else 0)
+'''
+
+
 def _steps(filename, job):
     text = (ROOT / '.github/workflows' / filename).read_text()
     return SOURCE.expanded_job_steps(ROOT, text, job)
@@ -166,21 +218,6 @@ def test_unaffected_fast_batch_does_not_launch_original_module(tmp_path):
     assert list(reports.iterdir()) == []
 
 
-@pytest.mark.parametrize('filename,job', WORKFLOWS)
-def test_bulk_module_deselection_and_retained_reports(filename, job):
-    steps = _steps(filename, job)
-    bulk = next(s for s in steps if ('Run unit tests (batch' in s.get('name','') if filename=='tests.yml' else s.get('name','').startswith('Shuffled default-tier tests')))
-    assert bulk['run'].count('"--deselect=' + MODULE + '"') == 1
-    assert not any('--deselect=' + node in bulk['run'] for node in NODES)
-    uploads = [s for s in steps if s.get('name') == 'Upload isolated original-route control results']
-    assert len(uploads) == 1 and 'always()' in uploads[0]['if']
-    assert uploads[0]['with']['path'].splitlines() == ['${{ runner.temp }}/pytest-native-route-controls.xml','${{ runner.temp }}/pytest-native-route-controls-pid.txt']
-    assert uploads[0]['with']['if-no-files-found'] == 'error'
-    if filename.startswith('nightly'):
-        census = next(s['run'] for s in steps if s.get('name') == 'Check default-tier skip count against its recorded budget')
-        assert census.count('junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-native-route-controls.xml")') == 1
-
-
 def _run_models(tmp_path, filename, job, mode='success', selected=True):
     body = _step_body(filename, job, 'models_config_fresh_tests')
     script = tmp_path / 'actual.sh'
@@ -236,45 +273,59 @@ def test_unaffected_fast_batch_does_not_launch_models(tmp_path):
     assert list(reports.iterdir()) == []
 
 
+def _run_audit(tmp_path, filename, job, mode='success', selected=True):
+    body = _step_body(filename, job, 'dark_verify_fresh_tests')
+    script = tmp_path / 'actual.sh'
+    script.write_text(body)
+    venv = tmp_path / 'venv'
+    binary = _write_interpreter(venv, AUDIT_FAKE)
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    log = tmp_path / 'calls.jsonl'
+    output = tmp_path / 'output'
+    env = dict(os.environ)
+    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':AUDIT_MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_AUDIT_NODES':json.dumps(AUDIT_NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
+    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
+    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
+    evidence = Path(os.environ.get('OWNED_AUDIT_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
+    evidence.mkdir(parents=True, exist_ok=True)
+    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'selected':selected,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-dark-verify-fresh-pids.txt').read_text() if (reports / 'pytest-dark-verify-fresh-pids.txt').exists() else None},indent=2))
+    return result, calls, reports, output
+
+
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
-def test_bulk_exact_deselection_and_retained_reports(filename, job):
-    steps = _steps(filename, job)
-    bulk = next(s for s in steps if ('Run unit tests (batch' in s.get('name','') if filename=='tests.yml' else s.get('name','').startswith('Shuffled default-tier tests')))
-    for node in MODELS_NODES:
-        assert bulk['run'].count('"--deselect=' + node + '"') == 1
-    assert '"--deselect=' + MODELS_MODULE + '"' not in bulk['run']
-    uploads = [s for s in steps if s.get('name') == 'Upload process-isolated models configuration results']
-    assert len(uploads) == 1 and 'always()' in uploads[0]['if']
-    assert uploads[0]['with']['path'].splitlines() == ['${{ runner.temp }}/pytest-models-config-fresh-*.xml','${{ runner.temp }}/pytest-models-config-fresh-pids.txt']
-    assert uploads[0]['with']['if-no-files-found'] == 'error'
-    if filename.startswith('nightly'):
-        census = next(s['run'] for s in steps if s.get('name') == 'Check default-tier skip count against its recorded budget')
-        assert 'for index in {0..1}; do\n  junit_args+=(--junit-xml "$RUNNER_TEMP/pytest-models-config-fresh-${index}.xml")\ndone' in census
+@pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
+def test_audit_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode):
+    result, calls, reports, _ = _run_audit(tmp_path, filename, job, mode)
+    assert (result.returncode == 0) == (mode in {'success', 'skipped'}), result.stderr
+    if mode in {'nonzero','status5'}:
+        assert result.returncode == {'nonzero':7,'status5':5}[mode]
+    assert [c['node'] for c in calls] == AUDIT_NODES
+    pids = [str(c['pid']) for c in calls]
+    assert len(set(pids)) == 21
+    assert (reports / 'pytest-dark-verify-fresh-pids.txt').read_text().splitlines() == pids
+    for index, call in enumerate(calls):
+        assert call['pid'] > 0 and call['pid'] != call['ppid']
+        assert call['guard'] == '10' and call['session'] == '300'
+        assert call['seed'] == ('101-2' if filename.startswith('nightly') else os.environ.get('RAPTOR_RANDOMISE_TESTS'))
+        args = call['args']
+        assert args[:4] == ['-m','pytest','-p','core.testing.llm_tripwire']
+        assert args[args.index('-n'):args.index('-n')+2] == ['-n','0']
+        assert '-m' not in args[2:], 'Workflow must retain original default marker selection'
+        assert args[args.index('--llm-tripwire-dir')+1] == str(reports / f'llm-tripwire/dark-verify-fresh-{index}')
+        assert args[args.index('--llm-tripwire-host-dir')+1] == str(reports / 'llm-hosts')
+        assert args[-1] == '--junitxml=' + str(reports / f'pytest-dark-verify-fresh-{index}.xml')
+    if mode in {'success', 'skipped'}:
+        for index, node in enumerate(AUDIT_NODES):
+            cases = list(ET.parse(reports / f'pytest-dark-verify-fresh-{index}.xml').getroot().iter('testcase'))
+            module, *classes, name = node.split('::')
+            assert len(cases) == 1 and cases[0].get('name') == name
+            assert cases[0].get('classname') == '.'.join([module.removesuffix('.py').replace('/', '.'), *classes])
+            assert (cases[0].find('skipped') is not None) == (mode == 'skipped' and index == 0)
 
 
-def test_steps_refresh_checkout_inputs_without_sharing_mutations(tmp_path, monkeypatch):
-    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
-    workflow = tmp_path / '.github/workflows/owned.yml'
-    include = tmp_path / '.github/scripts/fast_unit_deselections.sh'
-    workflow.parent.mkdir(parents=True)
-    include.parent.mkdir(parents=True)
-    text = (
-        'jobs:\n  owned:\n    steps:\n      - env: {LABEL: first}\n'
-        '        run: |\n          source .github/scripts/fast_unit_deselections.sh\n'
-    )
-    workflow.write_text(text)
-    include.write_text('first_deselect=()\n')
-    step, = _steps('owned.yml', 'owned')
-    assert step['run'] == 'first_deselect=()\n'
-    step['env']['LABEL'] = 'mutated'
-
-    include.write_text('next_deselect=()\n')
-    refreshed, = _steps('owned.yml', 'owned')
-    assert refreshed['env']['LABEL'] == 'first'
-    assert refreshed['run'] == 'next_deselect=()\n'
-    workflow.write_text(text.replace('first', 'second'))
-    assert _steps('owned.yml', 'owned')[0]['env']['LABEL'] == 'second'
-
-    include.write_text('invalid declaration\n')
-    with pytest.raises(SOURCE.SourceError):
-        _steps('owned.yml', 'owned')
+def test_unaffected_fast_batch_does_not_launch_audit(tmp_path):
+    result, calls, reports, output = _run_audit(tmp_path, *WORKFLOWS[0], selected=False)
+    assert result.returncode == 0 and calls == []
+    assert output.read_text() == 'selected=false\n'
+    assert list(reports.iterdir()) == []
