@@ -1,10 +1,11 @@
 """Check mock options on private modules and restore each original binding."""
 
+import os
 from types import ModuleType
 
 import pytest
 
-from core.testing.module_bindings import mock_module_attribute
+from core.testing.module_bindings import mock_module_attribute, patch_module_attribute
 
 
 def _assert_namespace(owner, before):
@@ -129,3 +130,22 @@ def test_missing_attribute_refusal_restores_original_binding():
         with mock_module_attribute(owner, "calls", "missing"):
             pytest.fail("missing attributes require explicit create=True")
     _assert_namespace(owner, raw)
+
+
+def test_invalid_attribute_does_not_publish_consumer_view():
+    consumer = ModuleType("owned_consumer")
+    consumer.os = os
+    with pytest.MonkeyPatch.context() as scope:
+        with pytest.raises(AttributeError):
+            patch_module_attribute(scope, consumer, "os", "_absent_test_attribute", object())
+        assert consumer.os is os
+
+
+def test_nonmodule_binding_is_rejected_without_mutation():
+    consumer = ModuleType("owned_consumer")
+    consumer.os = object()
+    original = consumer.os
+    with pytest.MonkeyPatch.context() as scope:
+        with pytest.raises(TypeError, match="must be modules"):
+            patch_module_attribute(scope, consumer, "os", "getpid", lambda: 41)
+    assert consumer.os is original

@@ -1,4 +1,5 @@
 """Filesystem fault injection leaves shared modules usable during the test."""
+from contextlib import contextmanager
 from functools import lru_cache
 import importlib.machinery
 import importlib.util
@@ -87,14 +88,24 @@ def test_native_fault_stays_on_consumer(request, case, exit_mode):
         function = getattr(module, name)
     before = _snapshot()
 
-    class CheckedPatch(pytest.MonkeyPatch):
-        def setattr(self, *args, **kwargs):
-            super().setattr(*args, **kwargs)
-            _assert_shared(before)
+    @contextmanager
+    def checked_patch():
+        with pytest.MonkeyPatch.context() as scope, pytest.MonkeyPatch.context() as hooks:
+            write_attr, write_item = scope.setattr, scope.setitem
 
-        def setitem(self, *args, **kwargs):
-            super().setitem(*args, **kwargs)
-            _assert_shared(before)
+            def check_attr(*args, **kwargs):
+                write_attr(*args, **kwargs)
+                _assert_shared(before)
+
+            def check_item(*args, **kwargs):
+                write_item(*args, **kwargs)
+                _assert_shared(before)
+
+            # Keep checking writes after undo() and inside nested patch scopes.
+            hooks.setitem(vars(scope), "setattr", check_attr)
+            hooks.setitem(vars(scope), "setitem", check_item)
+            hooks.setitem(vars(scope), "context", checked_patch)
+            yield scope
 
     class OwnedError(Exception):
         pass
@@ -102,7 +113,7 @@ def test_native_fault_stays_on_consumer(request, case, exit_mode):
     error = {"error": OwnedError, "interrupt": KeyboardInterrupt}.get(exit_mode)
     caught = None
     try:
-        with CheckedPatch.context() as scope:
+        with checked_patch() as scope:
             arguments = {name: parameters[name] if name in parameters
                          else scope if name == "monkeypatch"
                          else request.getfixturevalue(name)
@@ -158,32 +169,15 @@ def test_publication_failure_unwinds_through_real_monkeypatch(error):
     consumer.os = os
     before = _snapshot()
 
-    class InterruptedPublication(pytest.MonkeyPatch):
-        def setitem(self, *args, **kwargs):
-            super().setitem(*args, **kwargs)
-            raise error("publication failed after assignment")
-
     with pytest.raises(error, match="publication failed"):
-        with InterruptedPublication.context() as scope:
+        with pytest.MonkeyPatch.context() as scope, pytest.MonkeyPatch.context() as hooks:
+            write_item = scope.setitem
+
+            def interrupt_item(*args, **kwargs):
+                write_item(*args, **kwargs)
+                raise error("publication failed after assignment")
+
+            hooks.setitem(vars(scope), "setitem", interrupt_item)
             patch_module_attribute(scope, consumer, "os", "getpid", lambda: 41)
     assert consumer.os is os
     _assert_shared(before)
-
-
-def test_invalid_attribute_does_not_publish_consumer_view():
-    consumer = ModuleType("owned_consumer")
-    consumer.os = os
-    with pytest.MonkeyPatch.context() as scope:
-        with pytest.raises(AttributeError):
-            patch_module_attribute(scope, consumer, "os", "_absent_test_attribute", object())
-        assert consumer.os is os
-
-
-def test_nonmodule_binding_is_rejected_without_mutation():
-    consumer = ModuleType("owned_consumer")
-    consumer.os = object()
-    original = consumer.os
-    with pytest.MonkeyPatch.context() as scope:
-        with pytest.raises(TypeError, match="must be modules"):
-            patch_module_attribute(scope, consumer, "os", "getpid", lambda: 41)
-    assert consumer.os is original
