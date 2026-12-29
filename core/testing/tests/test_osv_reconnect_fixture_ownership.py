@@ -17,11 +17,18 @@ import pytest
 from core.testing.tests._osv_fixture_sources import connection_fixture_code
 
 ROOT = Path(__file__).resolve().parents[3]
+# Each definition has one approval. Keep short functions verbatim, including
+# docstrings, and use the existing digests for longer definitions.
 SPEC = [
     {
         "path": "packages/sca/ecosystems.py",
         "pins": {
-            "distro_base": "973d1e0da1e801f8da03ffe12accb2818960ffb1880d4b442bf9d7fe30a534d4"
+            "distro_base": '''def distro_base(ecosystem: str) -> str | None:
+    """Return the distro base name for image-derived ecosystem
+    strings (``"Alpine:v3.16"`` → ``"Alpine"``), or ``None`` when
+    the ecosystem is not a distro one."""
+    base = ecosystem.split(":", 1)[0]
+    return base if base in DISTRO_ECOSYSTEM_BASES else None'''
         },
         "constant_names": ["DISTRO_ECOSYSTEM_BASES"],
         "constant_source": 'DISTRO_ECOSYSTEM_BASES = ("Alpine", "Debian", "Red Hat", "Ubuntu")',
@@ -30,14 +37,20 @@ SPEC = [
         "path": "packages/sca/osv.py",
         "pins": {
             "_canonical_name": "c8d4f6d5d612278da0ce9a40a84aac9a9eb9af6f02f150f9e8e30b46f45808d6",
-            "_gha_parent_repo": "8b14a5cffead18ccb7baad28409fe24d3cd7290c26f43d1acc4903400ba576b8",
+            "_gha_parent_repo": '''def _gha_parent_repo(name: str) -> str:
+    """Collapse a GHA sub-action ref to its ``owner/repo`` parent."""
+    parts = name.split("/")
+    return "/".join(parts[:2]) if len(parts) > 2 else name''',
         },
         "constant_names": [],
     },
     {
         "path": "packages/sca/naming.py",
         "pins": {
-            "pep503_name": "e078d26e69e9bf068947a7feec1e20757978c392c8da5588f50f0e0abd6d4b95",
+            "pep503_name": '''def pep503_name(name: str) -> str:
+    """PEP 503 canonical form: fold ``-``/``_``/``.`` runs to ``-``,
+    lowercase."""
+    return _PEP503_RUNS_RE.sub("-", name).lower()''',
             "fold_name": "77e67f425d145ab7df80d9fed8b31daba4c426f7b315e0ab5c0bad934bb8326b",
         },
         "constant_names": ["_PEP503_RUNS_RE"],
@@ -146,7 +159,11 @@ def exercise(tmp_path, deny, expected_closed):
             assert not node.decorator_list
             segment = ast.get_source_segment(text, node)
             assert segment is not None
-            assert hashlib.sha256(segment.encode()).hexdigest() == spec["pins"][node.name]
+            expected = spec["pins"][node.name]
+            if expected.startswith("def "):
+                assert segment == expected
+            else:
+                assert hashlib.sha256(segment.encode()).hexdigest() == expected
         constants = [
             n
             for n in tree.body
