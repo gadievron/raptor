@@ -82,7 +82,8 @@ Exit codes:
 - 1 on misuse (missing args, no output dir resolvable)
 - 2 on sandbox invocation failure (unshare, kernel, timeout, etc.)
 - 3 when sandbox isolation could not ENGAGE (SandboxSetupError — the
-  child never executed; SANDBOX_ENGAGE_EXIT_CODE convention)
+  child never executed; SANDBOX_ENGAGE_EXIT_CODE convention), and for a tool
+  of the scanned project that works only by its path
 """
 
 import logging
@@ -462,7 +463,7 @@ configure_cli_logging(logging.WARNING, fmt="%(message)s")
 logging.getLogger("core.sandbox").setLevel(logging.INFO)
 
 from core.sandbox import sandbox, SandboxSetupError, SANDBOX_ENGAGE_EXIT_CODE  # noqa: E402
-from core.sandbox.confined_command import ReadLimits  # noqa: E402
+from core.sandbox.confined_command import AskedProgram, OnlyByPath, ReadLimits  # noqa: E402
 
 # Child wall-clock limit. 1800s default: long enough for typical
 # configure/make cycles, short enough that a wedged untrusted build
@@ -499,6 +500,11 @@ try:
         _limits = ReadLimits(cmd, _folders,
                              [] if _stdin_file is None else [_stdin_file])
         _options, _run_kwargs = _limits.options(), _limits.call_options()
+        cmd = _limits.command
+    else:
+        _program = AskedProgram.find(cmd).without_limits()
+        cmd = _program.command
+        _run_kwargs |= _program.call_options()
     with sandbox(block_network=True, target=working_dir, output=output_dir,
                  **_options) as run:
         # Run with captured stderr so _check_blocked can inspect it,
@@ -541,6 +547,8 @@ try:
             _advise()
 except FolderRefused as e:
     _die(f"program: {e}")
+except OnlyByPath as e:
+    _die(str(e), code=SANDBOX_ENGAGE_EXIT_CODE)
 except FileNotFoundError as e:
     if _limits is None or os.path.lexists(cmd[0]) or shutil.which(cmd[0]):
         _die(f"sandbox invocation failed: {e.__class__.__name__}: {e}", code=2)

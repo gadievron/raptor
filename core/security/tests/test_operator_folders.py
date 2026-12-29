@@ -581,3 +581,49 @@ def test_start_values(home, monkeypatch, capsys):
     for folder in ("", "relative", str(home), str(home / ".claude"), str(odd),
                    str(home / "absent")):
         assert rules._start_value(str(os.getpid()), folder) == ""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the process table")
+def test_the_launcher_is_told_how_to_name_its_process(home, monkeypatch, capsys):
+    project = home / "project"
+    monkeypatch.delenv("RAPTOR_OUT_DIR", raising=False)
+    named = ":".join(_value(project).split(":")[:2])
+    for folder, value in ((project, _value(project)), (home, "")):
+        assert rules._main(["--start-values", str(os.getpid()), str(folder), "--process"]) == 0
+        assert capsys.readouterr().out == f"{value}\n\n{named}:\n"
+
+
+@pytest.fixture
+def paths(monkeypatch):
+    """The PATH given to the front end, that RAPTOR was started with, and that of the command."""
+    monkeypatch.setattr(rules, "in_agent_session", lambda: True)
+    monkeypatch.setattr(rules, "sys", SimpleNamespace(platform="linux"))
+
+    def found(given, recorded, own, *, process=b"7:8:"):
+        outer = {b"PATH": given.encode()} | ({} if recorded is None else {b"_RAPTOR_START_PATH": recorded.encode()})
+        inner = {b"PATH": b"/inner", b"_RAPTOR_START_PATH": b"9:9:/inner"}
+        monkeypatch.setattr(rules, "_front_ends", lambda: [(b"9:9:", inner), (process, outer)])
+        monkeypatch.setenv("PATH", own)
+        return rules.operator_path(), rules.program_path()
+    return found
+
+
+def test_the_path_that_raptor_was_started_with(paths):
+    first = "/p/bin:/a:/p/x:/b:/p/y"
+    # Each folder comes back at its place; others that the shell added stay.
+    assert paths("/a:/b", f"7:8:{first}", "/shell:/a:/b") == (first, "/shell:/p/bin:/a:/p/x:/b:/p/y")
+    assert paths("/a:/b", f"7:8:{first}", "/b:/a:/end") == (first, "/p/x:/b:/p/bin:/a:/end:/p/y")
+    # A command with a PATH of its own gets nothing added.
+    assert paths("/a:/b", f"7:8:{first}", "/a") == (first, "/a")
+    # A value for another process counts for nothing, and neither does a missing one.
+    for recorded in ("7:9:/p/bin:/a", "9:9:/p/bin:/a", "/p/bin:/a", None):
+        assert paths("/a:/b", recorded, "/a:/b") == ("/a:/b", "/a:/b"), recorded
+    # A relative folder is never searched.
+    assert paths("/a", "7:8:.:x:/p:/a", ".:/a")[1] == "/p:/a"
+
+
+def test_the_path_where_the_front_end_is_unknown(paths, monkeypatch):
+    monkeypatch.setattr(rules, "sys", SimpleNamespace(platform="darwin"))
+    assert paths("/a", "7:8:/p:/a", "/b") == ("", "/b")
+    monkeypatch.setattr(rules, "in_agent_session", lambda: False)
+    assert paths("/a", "7:8:/p:/a", "/b") == ("/b", "/b")

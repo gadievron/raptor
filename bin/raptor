@@ -411,6 +411,10 @@ fi
 # above via the pinned command -p / _rp symlink walk - a second walk
 # here would resolve dirname/readlink through the scrubbed (possibly
 # operator-kept) PATH and could disagree with the first.
+# It also takes the scanned project's tools off PATH. The PATH before that is
+# kept for the front end (_RAPTOR_START_PATH below).
+unset _raptor_first_path
+_raptor_first_path="$PATH"
 . "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"
 # The fragment also strips glibc/jemalloc loader and allocator
 # diagnostics (LD_DEBUG / LD_PROFILE*, MALLOC_* / JE_MALLOC_CONF):
@@ -698,6 +702,8 @@ if [ -z "$_scratch_inside" ]; then
         _RAPTOR_OPERATOR_LAUNCH=yes
     fi
     export _RAPTOR_OPERATOR_LAUNCH
+    # The next stages of this launch find the project's tools gone already.
+    export _RAPTOR_LAUNCH_PATH="$_raptor_first_path"
     unset _RAPTOR_LAUNCH_METADATA _RAPTOR_SCRATCH_AUTH
     _launch_root="$(_raptor_tmp_base)" || exit 1
     _launch_scratch_args=(--allocate --issuer "$$")
@@ -1102,16 +1108,21 @@ unset _sessions_dir _startup_out _seed_proj _seed_by
 # operator's permission for commands that agents may run without a prompt.
 # They read it from the environment this process gives the front end, whose
 # process it becomes, and which no later command can change (core/security/operator_folders.py).
-unset _RAPTOR_START_FOLDER _RAPTOR_START_OUTPUT
+# _RAPTOR_START_PATH is the PATH before the project's tools were left out: only
+# for a program that the user asks the sandbox to run, never for RAPTOR's tools.
+unset _RAPTOR_START_FOLDER _RAPTOR_START_OUTPUT _RAPTOR_START_PATH
 if [ "${_RAPTOR_OPERATOR_LAUNCH:-no}" = yes ]; then
-    { IFS= read -r _start_folder; IFS= read -r _start_output; } < <(
+    { IFS= read -r _start_folder; IFS= read -r _start_output; IFS= read -r _start_process; } < <(
         _rp python3 -I -B "$RAPTOR_DIR/core/security/operator_folders.py" \
-            --start-values "$$" "$CHECK_TARGET") || :
+            --start-values "$$" "$CHECK_TARGET" --process) || :
     export _RAPTOR_START_FOLDER="${_start_folder:-}"
     export _RAPTOR_START_OUTPUT="${_start_output:-}"
-    unset _start_folder _start_output
+    if [ -n "${_start_process:-}" ]; then
+        export _RAPTOR_START_PATH="$_start_process${_RAPTOR_LAUNCH_PATH:-}"
+    fi
+    unset _start_folder _start_output _start_process
 fi
-unset _RAPTOR_OPERATOR_LAUNCH
+unset _RAPTOR_OPERATOR_LAUNCH _RAPTOR_LAUNCH_PATH _raptor_first_path
 
 # Load coverage tracking plugin if available
 PLUGIN_ARGS=()

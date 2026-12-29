@@ -43,7 +43,7 @@ from typing import Literal, NamedTuple
 
 __all__ = ["FolderRefused", "Opened", "authorize", "how_to_continue",
            "judge_folder", "judge_new_folder", "nothing_to_guard",
-           "operator_path", "permitted_folders"]
+           "operator_path", "permitted_folders", "program_path"]
 
 Use = Literal["input file", "output folder", "working folder", "program folder",
               "tool folder", "tool file"]
@@ -339,6 +339,10 @@ _SESSION_PROGRAMS = ("claude", "codex", "bwrap")
 #: ``pid:start time:device:inode:path``. The first two name that process.
 _START_VARIABLES = ("_RAPTOR_START_FOLDER", "_RAPTOR_START_OUTPUT")
 
+#: Also set by bin/raptor: ``pid:start time:PATH``, with the PATH it was started
+#: with. The front end's own PATH lacks the tools of the scanned project.
+_START_PATH = "_RAPTOR_START_PATH"
+
 
 def _process_above(pid: int) -> tuple[str, int]:
     """Name and parent of *pid*."""
@@ -503,15 +507,56 @@ def _start_values() -> dict[str, str]:
             for name, value in (ends[-1] if ends else {}).items()}
 
 
-def operator_path() -> str:
-    """The PATH the operator chose; empty where that is not certain."""
-    if not in_agent_session():
-        return os.environ.get("PATH", "")
+def _session_paths() -> tuple[str, str]:
+    """The PATH RAPTOR was started with, and the one it gave the front end.
+
+    Both are empty where that is not certain. As with the folders, a value
+    counts only for the process it names. Without one the two are the same.
+    """
     try:
         ends = _front_ends() if sys.platform == "linux" else []
     except (OSError, ValueError):
-        return ""
-    return os.fsdecode(ends[-1][1].get(b"PATH", b"")) if ends else ""
+        ends = []
+    if not ends:
+        return "", ""
+    process, started = ends[-1]
+    given = started.get(b"PATH", b"")
+    recorded = started.get(os.fsencode(_START_PATH), b"")
+    chosen = recorded.removeprefix(process) if recorded.startswith(process) else given
+    return os.fsdecode(chosen), os.fsdecode(given)
+
+
+def operator_path() -> str:
+    """The PATH the operator chose; empty where that is not certain.
+
+    The scanned project's tools may be on it. So it only tells whether the
+    operator's own PATH leads to a program that the user asked for.
+    """
+    if in_agent_session():
+        return _session_paths()[0]
+    from core.startup.project_path import path_before
+    return path_before()
+
+
+def program_path() -> str:
+    """Where to look up a program that the user asked for by its name.
+
+    This is the command's own PATH, with the folders in their old places that
+    were left out because they belong to the scanned project. It permits
+    nothing, and RAPTOR's own tools are never looked up here.
+    """
+    from core.startup.project_path import path_before
+    entries = list(filter(os.path.isabs, path_before().split(os.pathsep)))
+    if in_agent_session():
+        chosen, given = (path.split(os.pathsep) for path in _session_paths())
+        # A command with a PATH of its own gets nothing added to it.
+        if set(filter(os.path.isabs, given)) <= set(entries):
+            for index in range(len(chosen) - 1, -1, -1):
+                entry = chosen[index]
+                if os.path.isabs(entry) and entry not in given and entry not in entries:
+                    after = next((other for other in chosen[index + 1:] if other in entries), None)
+                    entries.insert(len(entries) if after is None else entries.index(after), entry)
+    return os.pathsep.join(entries)
 
 
 def how_to_continue(folder: str) -> str:
@@ -842,17 +887,31 @@ def _start_value(process: str, path: str, *, make: bool = False) -> str:
             judge_folder(path, opened.chain)
         finally:
             opened.close()
-        with open(f"/proc/{int(process)}/stat", "rb") as stream:
-            started = int(stream.read().rpartition(b")")[2].split()[19])
+        named = _name_process(process)
     except (OSError, ValueError, IndexError):
         return ""  # FolderRefused is a ValueError.
-    return f"{int(process)}:{started}:{opened.identity[0]}:{opened.identity[1]}:{path}"
+    return f"{named}{opened.identity[0]}:{opened.identity[1]}:{path}"
+
+
+def _name_process(process: str) -> str:
+    """The number and start time that begin each value for *process*."""
+    with open(f"/proc/{int(process)}/stat", "rb") as stream:
+        started = int(stream.read().rpartition(b")")[2].split()[19])
+    return f"{int(process)}:{started}:"
 
 
 def _main(arguments: list[str]) -> int:
     """For bin/raptor only, which runs this file with an isolated Python."""
     if arguments == ["--operator-launch"]:
         return 1 if in_agent_session() else 0
+    if len(arguments) == 4 and arguments[0] == "--start-values" and arguments[3] == "--process":
+        # A third line: what the launcher puts before PATH, which can hold any character.
+        _main(arguments[:3])
+        try:
+            print(_name_process(arguments[1]))
+        except (OSError, ValueError, IndexError):
+            print()
+        return 0
     if len(arguments) == 3 and arguments[0] == "--start-values":
         # In the order of _START_VARIABLES.
         print(_start_value(*arguments[1:]))

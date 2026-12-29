@@ -212,8 +212,17 @@ stderr names what was left out.
   error that says what to change. RAPTOR itself writes such letters as they
   are.
 
-No option, variable or trust marker allows a tool from the project. The
-names both sides use are in `core/security/project_path.txt`.
+No option, variable or trust marker allows a tool from the project.
+
+The two commands that run a program for you in the sandbox,
+`libexec/raptor-run-sandboxed` and `libexec/raptor-sandbox-observe`, can run
+one from the project: that program is what you asked for and not a tool of
+RAPTOR. They look up its name on the `PATH` you started RAPTOR with, start it
+by its full path, and put its folder, and no other, back on the program's own
+`PATH`. Without a models config such a program below the home folder works only
+by its path; by name the command ends with exit code 3 and says so.
+
+The names both sides use are in `core/security/project_path.txt`.
 
 Install RAPTOR's tools, and its virtual environment if that is not in
 RAPTOR's checkout, outside the folder that holds your projects:
@@ -308,12 +317,14 @@ it names need no other permission. The places listed above stay refused.
 session, and `RAPTOR_OUT_DIR` with it, but never the places listed above. A
 launcher started inside an agent session permits nothing.
 
-The launcher puts the folders into the environment of the front end
-(`_RAPTOR_START_FOLDER`, `_RAPTOR_START_OUTPUT`), whose process it becomes. A
-command reads them from that process, the outermost front end above it, as the
-kernel keeps them. They count only for the process they were made for. No file, no variable of the command itself and no other program
-of that name can add a folder, so a changed session record, project entry or
-run record permits nothing.
+The launcher puts the folders, and the `PATH` it was started with, into the
+environment of the front end (`_RAPTOR_START_FOLDER`, `_RAPTOR_START_OUTPUT`,
+`_RAPTOR_START_PATH`), whose process it becomes. A command reads them from that
+process, the outermost front end above it, as the kernel keeps them. They count
+only for the process they were made for. No file, no variable of the command
+itself and no other program of that name can add a folder or change that
+`PATH`, so a changed session record, project entry or run record permits
+nothing.
 
 A permission is for the folder, not for whatever is at its path later. The
 device and file number of each folder are recorded at the start

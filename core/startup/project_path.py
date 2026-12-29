@@ -43,6 +43,8 @@ _SCANNED = frozenset(_NAMES["scanned"])
 _SCANS_FIRST = frozenset(_NAMES["scans"])
 _RUNS_A_COMMAND = frozenset(_NAMES["runs"])
 _FLAGS = frozenset(_NAMES["flag"])
+# PATH before and after something was left out of it.
+_changed_path: tuple[str, str] | None = None
 # Variables that name a program, or a folder that programs are started from.
 _TOOL_VARIABLES = (
     "CODEQL_CLI", "CODEQL_HOME", "JAVA_HOME", "GHIDRA_INSTALL_DIR", "AFL_PATH", "CC", "CXX", "CPP", "LD", "AR",
@@ -255,6 +257,16 @@ def _names_project_program(value: str, folders: set[Path], targets: set[Path]) -
                for path in (value, *command, *value.split(os.pathsep)))
 
 
+def path_before() -> str:
+    """PATH as it was before the project's folders were left out of it.
+
+    Only for a program that the user names in a command of their own.
+    RAPTOR's own tools are never looked up here.
+    """
+    current = os.environ.get("PATH", "")
+    return _changed_path[0] if _changed_path and _changed_path[1] == current else current
+
+
 def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) -> list[str]:
     """Take folders of the scanned project, and relative ones, off PATH.
 
@@ -266,6 +278,7 @@ def leave_out_project_tools(target: str | Path | None, *, scanned: bool = True) 
 
 
 def _leave_out(named: list[tuple[str | Path | None, bool]]) -> list[str]:
+    global _changed_path
     folders, targets = _gather(named)
     kept, dropped = [], []
     current = os.environ.get("PATH")
@@ -275,7 +288,9 @@ def _leave_out(named: list[tuple[str | Path | None, bool]]) -> list[str]:
         else:
             dropped.append(entry or ".")
     if dropped:
+        before = path_before()
         os.environ["PATH"] = os.pathsep.join(kept) or os.defpath
+        _changed_path = before, os.environ["PATH"]
     for name in _TOOL_VARIABLES:
         value = os.environ.get(name)
         if value and _names_project_program(value, folders, targets):

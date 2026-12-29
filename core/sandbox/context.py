@@ -4518,6 +4518,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # resolve this name against its own (scrubbed) PATH even when
         # that picks a different binary than my shell would".
         allow_path_divergence = kwargs.pop("allow_path_divergence", False)
+        # child_path: the PATH to build the child's from, for a program whose
+        # folder is not on this process's PATH. The sandbox's own tools are not
+        # looked up there. Without effect with a caller-supplied env=.
+        child_path = kwargs.pop("child_path", None)
         # ``strip_trust_markers``: opt-in from run_untrusted() /
         # run_untrusted_networked(). CLAUDECODE / _RAPTOR_TRUSTED pass
         # through get_safe_env(), but an untrusted TARGET holding them
@@ -5255,6 +5259,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         if kwargs.get("env") is None:
             kwargs.pop("env", None)  # drop any explicit None
             kwargs["env"] = RaptorConfig.get_safe_env()
+            if child_path is not None:
+                kwargs["env"]["PATH"] = child_path
             if not effectively_disabled:
                 # Host-layout scrub for sandboxed children. get_safe_env()
                 # serves every subprocess in the codebase, so it keeps

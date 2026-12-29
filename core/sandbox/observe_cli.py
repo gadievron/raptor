@@ -33,7 +33,8 @@ therefore take another path than it would without limits. The profile says so.
 Exit codes:
   - the spawned command's exit code, or 128+signal for signal death
   - 2 for argument errors, a refused folder or refused sandbox-disable consent
-  - 3 when the requested sandbox isolation could not engage
+  - 3 when the requested sandbox isolation could not engage, or for a tool of
+    the scanned project that works only by its path
   - 64 (EX_USAGE) when the command to spawn cannot be found
   - 70 (EX_SOFTWARE) when observe-mode fails to engage (e.g. ptrace
     blocked) — operator can re-run on a host where it works.
@@ -374,7 +375,7 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
     from core.sandbox import (
         run as sandbox_run,
     )
-    from core.sandbox.confined_command import ReadLimits
+    from core.sandbox.confined_command import AskedProgram, OnlyByPath, ReadLimits
 
     if args.audit_budget is not None:
         # Same propagation path the main CLI's apply_cli_args uses:
@@ -402,6 +403,15 @@ def _cli_main(argv: Sequence[str] | None = None) -> int:
                 limits = ReadLimits(cmd, folders, asked=True)
                 stack.callback(limits.close)
                 options = {**limits.options(), **limits.call_options()}
+                cmd = limits.command
+            else:
+                program = AskedProgram.find(cmd).without_limits()
+                cmd = program.command
+                options.update(program.call_options())
+        except OnlyByPath as exc:
+            sys.stderr.write(
+                f"raptor-sandbox-observe: {sanitise_for_terminal(str(exc), max_len=1200)}\n")
+            return SANDBOX_ENGAGE_EXIT_CODE
         except FolderRefused as exc:
             sys.stderr.write(
                 f"raptor-sandbox-observe: {sanitise_for_terminal(str(exc), max_len=1200)}\n")

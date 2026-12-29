@@ -18,6 +18,7 @@ import shutil
 import stat
 import sys
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from core.sandbox._pathpin import _HAVE_O_PATH, PythonRuntimeAlias
@@ -28,9 +29,10 @@ from core.security.operator_folders import (
     how_to_continue,
     operator_path,
     permitted_folders,
+    program_path,
 )
 
-__all__ = ["ReadLimits"]
+__all__ = ["AskedProgram", "OnlyByPath", "ReadLimits"]
 
 #: Readable in every sandbox view.
 _SYSTEM_FOLDERS = ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc")
@@ -56,15 +58,78 @@ def _administrator_only(folder: str) -> bool:
     return True
 
 
-def _installed_tools(program: str) -> Iterator[str]:
+def _below_home(folder: str) -> bool:
+    """Whether the sandbox leaves *folder* off the program's PATH, if undeclared."""
+    return _within(folder, "/home") or _within(folder, os.path.expanduser("~"))
+
+
+class OnlyByPath(ValueError):
+    """The program works, but without read limits not under its bare name."""
+
+
+@dataclass(frozen=True)
+class AskedProgram:
+    """The program that the user asked for, found on the user's own PATH.
+
+    The folders of the scanned project are not on this process's PATH, so that
+    RAPTOR does not take its own tools from there. The user may still run a
+    program from there in the sandbox: it is started by its full path, and its
+    folder alone is on its PATH again.
+    """
+
+    #: The command, with the full path of a program that was found there.
+    command: list[str]
+    #: Where the program was found; as it was named if it was not.
+    selected: str
+    by_path: bool
+    #: PATH for the program, or None if this process's own will do.
+    path: str | None
+
+    @classmethod
+    def find(cls, command: Sequence[str]) -> AskedProgram:
+        name = command[0]
+        by_path = os.sep in name
+        own, asked = ([entry.rstrip(os.sep) or os.sep for entry in path.split(os.pathsep) if entry]
+                      for path in (os.environ.get("PATH", ""), program_path()))
+        selected = (None if by_path else shutil.which(name, path=os.pathsep.join(asked))
+                    ) or shutil.which(name) or name
+        folder = os.path.dirname(selected)
+        if not os.path.isabs(selected) or folder in own or folder not in asked:
+            return cls(list(command), selected, by_path, None)
+        path = os.pathsep.join(entry for entry in asked if entry in own or entry == folder)
+        return cls([selected, *command[1:]], selected, by_path, path)
+
+    def without_limits(self) -> AskedProgram:
+        """The same for a run without read limits, which declares no tools.
+
+        There the sandbox does not look below the home folder for a name, so it
+        would start another program, or none.
+        """
+        if self.by_path or self.path is None or not _below_home(os.path.dirname(self.selected)):
+            return self
+        name = os.path.basename(self.selected)
+        other = shutil.which(name)
+        if other and os.path.realpath(other) == os.path.realpath(self.selected):
+            # The very same file, as python3 of an environment is the system's.
+            return AskedProgram([name, *self.command[1:]], other, False, None)
+        raise OnlyByPath(
+            f"{name!r} is {self.selected!r}, a tool of the scanned project. Without a models "
+            "config the sandbox does not look for a name below the home folder. "
+            f"Name it by its path: {self.selected}")
+
+    def call_options(self) -> dict:
+        """Options for the launch itself."""
+        return {} if self.path is None else {"child_path": self.path}
+
+
+def _installed_tools(found: str) -> Iterator[str]:
     """Installations outside the system folders, such as /opt/llvm.
 
     A build finds its compiler through PATH, so each installation on PATH
     counts, not only the program's. Only an administrator's installation is
-    taken whole: PATH may name any folder. A program named by path adds
-    nothing, because the path may be anyone's.
+    taken whole: PATH may name any folder. *found* is the program, or empty if
+    it was named by path: that adds nothing, because the path may be anyone's.
     """
-    found = None if os.sep in program else shutil.which(program)
     folders = [os.path.dirname(os.path.realpath(found))] if found else []
     folders += [os.path.realpath(entry) for entry in
                 os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(entry)]
@@ -130,7 +195,8 @@ class ReadLimits:
 
     def __init__(self, command: Sequence[str], folders: Sequence[Opened],
                  inputs: Sequence[Opened] = (), *, asked: bool = False) -> None:
-        self._command = list(command)
+        self._program = AskedProgram.find(command)
+        self.command = self._program.command
         self._own = list(folders)
         self._inputs = list(inputs)
         self._added: list[Opened] = []
@@ -141,7 +207,7 @@ class ReadLimits:
             # First: what these folders show needs no grant of its own.
             for permitted in permitted_folders():
                 self._add(permitted)
-            for folder in _installed_tools(self._command[0]):
+            for folder in _installed_tools("" if self._program.by_path else self._program.selected):
                 self._add_if_available(folder)
             self._add_program(asked)
             if _OWN_TOOLS.is_dir() and _OWN_TOOLS == _OWN_TOOLS.resolve():
@@ -180,18 +246,16 @@ class ReadLimits:
         holds it. Python environments have rules of their own.
         """
         from core.sandbox.python_paths import python_tool_paths
-        program = self._command[0]
-        selected = shutil.which(program) or program
+        selected, by_path = self._program.selected, self._program.by_path
         if not os.path.isabs(selected):
             return
-        by_path = os.sep in program
         environment = _environment(selected)
         if environment:
             self._add_environment(selected, environment)
             return
         wanted = dict.fromkeys(
             [os.path.dirname(selected), os.path.dirname(os.path.realpath(selected))]
-            if by_path else python_tool_paths(selected))
+            if by_path else python_tool_paths(selected, path=self._program.path))
         for folder in wanted:
             spelled = os.path.realpath(folder)
             if self._covered(spelled if by_path else _name(folder)):
@@ -252,7 +316,7 @@ class ReadLimits:
         base = _base_installation(environment)
         within = [environment, *([base] if base else []), *_SYSTEM_FOLDERS]
         own = os.path.realpath(os.path.dirname(selected))
-        for path in dict.fromkeys(python_tool_paths(selected)):
+        for path in dict.fromkeys(python_tool_paths(selected, path=self._program.path)):
             # Readable already, but the program's folder also stays on PATH.
             if self._covered(_name(path)) and os.path.realpath(path) != own:
                 _require_within(path, os.path.realpath(path), within)
@@ -273,8 +337,7 @@ class ReadLimits:
         return {"restrict_reads": True, "readable_paths": list(self._readable),
                 "tool_paths": list(self._tools)}
 
-    @staticmethod
-    def call_options() -> dict:
+    def call_options(self) -> dict:
         """Options for the launch itself.
 
         Without Landlock only the mount view limits reads, so the sandbox
@@ -282,16 +345,17 @@ class ReadLimits:
         without the view.
         """
         from core.sandbox.landlock import check_landlock_available
+        options = self._program.call_options()
         if sys.platform == "linux" and not check_landlock_available():
-            return {"require_mount_view": True}
-        return {}
+            options["require_mount_view"] = True
+        return options
 
     def advice(self) -> list[str]:
         """Why the program may have failed, and how to continue."""
         lines = []
         hidden: list[str] = []
         tools: list[str] = []
-        for word in self._command[1:]:
+        for word in self.command[1:]:
             # Also the value in CC=clang, --with-x=/path, -I/path and -L/path.
             value = re.sub(r"^(?:[\w-]+=|-[IL](?=/))", "", word).split(" ")[0]
             found = value if os.path.isabs(value) else (
@@ -315,7 +379,7 @@ class ReadLimits:
         interpreter = self._hidden_interpreter()
         if interpreter:
             lines.append(
-                f"{self._command[0]!r} is a script for {interpreter!r}, which "
+                f"{self.command[0]!r} is a script for {interpreter!r}, which "
                 "cannot be read here. Run it with a system interpreter instead: "
                 "name that interpreter first and the script as its argument.")
         if self._narrow_tool:
@@ -337,8 +401,8 @@ class ReadLimits:
     def _hidden_interpreter(self) -> str:
         """The interpreter a script names, when the script cannot start it."""
         from core.source.contained import open_regular
-        stream = open_regular(Path(shutil.which(self._command[0])
-                                   or self._command[0]).resolve(), "rb")
+        stream = open_regular(Path(shutil.which(self.command[0])
+                                   or self.command[0]).resolve(), "rb")
         if stream is None:
             return ""
         with stream:

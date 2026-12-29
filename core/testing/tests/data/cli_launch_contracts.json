@@ -606,6 +606,7 @@
     "core/sandbox/tests/test_private_sysv_shm.py": "146bc3100c02ea05bb5a4010830183c238feef154aefb95c0dc34b0e84434557",
     "core/sandbox/tests/test_probe_run.py": "6d07973a26fe38b7ecff12725b301cdb10f9b2f49ad741ff838382e3d88ad73e",
     "core/sandbox/tests/test_programs_below_home.py": "c09ad46a8c115552ca66e5456140437b05bd254538fb9e450885f66dd7c25846",
+    "core/sandbox/tests/test_programs_left_out_of_path.py": "8facad362db65d3af2cc2602e8702cd609d83d4731fd910779bc468568809303",
     "core/sandbox/tests/test_protected_file_locations.py": "b37050348e02df5e4057fccff3bcb7420d3cb820358004609dd29724b5144013",
     "core/sandbox/tests/test_protected_key_mode_changes.py": "545b77be9891ae80bb8887e05587ad55054dd5de7eaf931fff8c1beacb4b3420",
     "core/sandbox/tests/test_protected_terminal_streams.py": "3493d9e9274d5c7fda5ba3f019f26947f61925846c87957cc1463a4b66f13f84",
@@ -726,7 +727,7 @@
     "core/startup/tests/test_launcher_guards.py": "b2f8e9acf7bddfac447aa8a3c1dc5f3d8079d9313eb623ff7d97b1d623bbf7c9",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
-    "core/startup/tests/test_project_path.py": "e101cdf762247aa5b071e689c9f3518599edc1d5d99632b6f84b8f5e1294177a",
+    "core/startup/tests/test_project_path.py": "d9b5610bb947a6d5e7c07a03c440cdf1a5129b62f079a1e02419af159a858423",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
     "core/startup/tests/test_session_title.py": "ee35ecaab82c02c7833e0a0f51ef9a40a6c06d6818f9c69f9044004b9518aa8f",
@@ -26096,6 +26097,46 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Confirm that the parent-death hook alone sets the child's out-of-memory score adjustment to 500."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
+      "scope": "lab",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Prepares a temporary home folder with three Python environments for each test, together with a Python that treats this folder as the user's home. Everything is deleted when the test ends."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
+      "scope": "lab.run",
+      "signature": "8f8405fdd8dab6668bfee398612f17b084c561a63b806485d7df563ff1124615",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Starts raptor-run-sandboxed or raptor-sandbox-observe several times, either from a stand-in for Claude Code that a real bin/raptor has started, or as in a terminal. Each run uses a temporary home folder with stand-in tools, has no input and is stopped after 140 seconds."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
+      "scope": "test_a_command_cannot_say_which_path_raptor_was_started_with",
+      "signature": "d0db3204468c06a274e984b4e29a8f2828ca97cc41c8f641554eaa8a72473196",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Runs commands that claim another search path for the session, to show that raptor-run-sandboxed does not believe them. Each run uses a temporary home folder with stand-in tools, has no input and is stopped after 140 seconds."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
+      "scope": "test_beside_a_config_the_user_may_name_them",
+      "signature": "2329118cb07a0c6d597cab26346bcc82d75eb056732f812000eacf0776031133",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Runs programs from the Python environments through raptor-run-sandboxed while a models config exists, to show that each works by its name and by its path. Each run uses a temporary home folder with stand-in tools, has no input and is stopped after 140 seconds."
+    },
+    {
+      "path": "core/sandbox/tests/test_programs_left_out_of_path.py",
+      "scope": "test_without_a_config_only_the_path_works",
+      "signature": "9cedb3b1423aae1b1567716299d049d2e8ec21b1a017a8d6d727ed929fcaa583",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Runs programs of the scanned project through both sandbox commands while no models config exists, to show that they work by their path and that the message for the name says so. Each run uses a temporary home folder with stand-in tools, has no input and is stopped after 140 seconds."
     },
     {
       "path": "core/sandbox/tests/test_protected_file_locations.py",
@@ -59205,7 +59246,7 @@
   "shell_routers": {
     "bin/cve-diff": "23c76af40c08b3b69e8dcb2a00fe041f4c33e129361a591025d4ea1a823bbe2a",
     "bin/cve-env": "7450f609ff9bdd296bf85a825cbc694742d802911aeca7aa493729baf72e38cd",
-    "bin/raptor": "2cafafa317a38856bd18d4e06fa9ef397098547be20a68f600f01c1089ff28f4",
+    "bin/raptor": "3ced7555eb4a18973a9360697977ffb7cc2ac4f8df2cd8029b5c7eeff769de92",
     "bin/raptor-sca": "8df6ea1052a0ffd5754e8e3c405178608944c8b9464c2b81fad0e2a61062801a",
     "libexec/raptor-agentic": "1ebfa62b44bafef7f09092b5dc8a67a5ed09c0ce6902a9f7baef3024485e76c2",
     "libexec/raptor-cc-trust-check": "61e4620b92ff05d116ea4443fbbeb76bf5ec0b5710bfeed7eccfd46914e0e1cd",

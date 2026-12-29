@@ -219,3 +219,37 @@ def test_a_tool_replaced_before_the_launch_is_refused(place, name):
     finally:
         limits.close()
         run.close()
+
+
+@pytest.mark.parametrize("below_home", [True, False])
+def test_a_program_that_was_left_out_of_path(place, monkeypatch, below_home):
+    """Only its own folder comes back, and only for the program itself."""
+    _tmp, home, _record = place
+    folder, other = home / "app" / "bin", home / "app" / "other"
+    monkeypatch.setattr(confined_command, "_below_home", lambda _folder: below_home)
+    for made in (folder, other):
+        made.mkdir(parents=True)
+    program = str(_tool(folder, "mine"))
+    _tool(folder, "sh")
+    find = confined_command.AskedProgram.find
+    monkeypatch.setattr(confined_command, "program_path", lambda: f"{folder}/:{other}:/usr/bin:/bin")
+    path = f"{folder}:/usr/bin:/bin"
+    for name in ("mine", program):
+        found = find([name, "word"])
+        assert (found.command, found.selected, found.path) == ([program, "word"], program, path)
+        assert found.call_options() == {"child_path": path}
+    assert find(["sh"]).command == [str(folder / "sh")]
+    assert find(["true"]) == confined_command.AskedProgram(["true"], "/usr/bin/true", False, None)
+    assert find(["absent"]).command == ["absent"]
+    if below_home:
+        for name in ("mine", "sh"):
+            with pytest.raises(confined_command.OnlyByPath, match="Name it by its path"):
+                find([name]).without_limits()
+        assert find([program]).without_limits().command == [program]
+        # The same file as the system's: nothing else would run.
+        (folder / "env").symlink_to("/usr/bin/env")
+        same = find(["env", "x"]).without_limits()
+        assert (same.command, same.path) == (["env", "x"], None)
+    else:
+        assert find(["mine"]).without_limits().command == [program]
+    assert os.environ["PATH"] == "/usr/bin:/bin"

@@ -186,21 +186,24 @@ def _shell_python_interpreter(preamble: bytes, closing: bytes) -> Path | None:
     return Path(interpreter)
 
 
-def python_tool_paths(executable: str) -> list[str | PythonRuntimeAlias]:
+def python_tool_paths(executable: str, *, path: str | None = None) -> list[str | PythonRuntimeAlias]:
     """Declare an operator-selected tool's runtime without executing it.
 
     Unlike running-interpreter prefix discovery, this keeps a HOME-rooted
     virtualenv narrow: bin/, lib/pythonX.Y/ and pyvenv.cfg, never HOME itself.
     Unknown launcher layouts still require explicit caller tool paths.
+    Names are looked up on *path*, or on PATH without it.
     Newly inferred Linux alias destinations carry PythonRuntimeAlias source
     pins rather than mutable path strings. Other paths retain their contract.
     """
+    import functools
     import re
     import shlex
     import shutil
     from core.source.contained import open_regular, read_text_capped
 
-    selected = shutil.which(executable) or executable
+    find = shutil.which if path is None else functools.partial(shutil.which, path=path)
+    selected = find(executable) or executable
     if not os.path.isabs(selected):
         return []
     script = Path(selected)
@@ -257,7 +260,7 @@ def python_tool_paths(executable: str) -> list[str | PythonRuntimeAlias]:
                     if words and words[0] == '-S':
                         words = words[1:]
                     if words:
-                        resolved = shutil.which(words[0])
+                        resolved = find(words[0])
                         words = [resolved] if resolved else []
                 if words and re.fullmatch(r'python\d*(?:\.\d+)*', Path(words[0]).name):
                     interpreter = Path(words[0])

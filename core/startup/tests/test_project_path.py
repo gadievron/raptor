@@ -1062,3 +1062,14 @@ def test_the_command_of_the_user_is_not_scanned(project, tmp_path, monkeypatch, 
         assert applies(*words), words
     monkeypatch.setattr(sys, "argv", ["raptor-describe"])
     assert applies("--", tool) and applies(tool)
+
+
+def test_the_path_before_the_rule(project, monkeypatch):
+    _path(monkeypatch, _tools(project), "x", "/usr/bin", "/bin")
+    first = os.environ["PATH"]
+    assert project_path.path_before() == first
+    _left(project)
+    _left(project)
+    assert os.environ["PATH"] == "/usr/bin:/bin" and project_path.path_before() == first
+    monkeypatch.setenv("PATH", "/bin")
+    assert project_path.path_before() == "/bin", "another PATH was set since"
