@@ -10,7 +10,7 @@ assert sys.flags.isolated and sys.flags.optimize==0 and sys.dont_write_bytecode
 HERE=Path(__file__).resolve().parent
 # Verify each file before parsing it. Only the journal case reads the journal module.
 _CALLER_SOURCE_SHA256 = "8c5dfa2d5ff1e7a166704492b328692aafdfc2f94cf5d12cc3631367ec0ea66d"
-_JOURNAL_SOURCE_SHA256 = "bb673c775d96d50f252dcb26d1054505af6a4b1ecbbe3fedb3bc5b5d0344a106"
+_JOURNAL_SOURCE_SHA256 = "e1a067431231c82305a977e08ba45dae60f590e2b847ff3f8a269780ae22437a"
 # Check every declaration compiled in the private namespace. The source
 # modules themselves are never imported or executed.
 _CALLERS = {
