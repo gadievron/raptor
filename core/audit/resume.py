@@ -195,6 +195,42 @@ def signed_original_limit(out_dir: Path) -> float | None:
                 and "max_cost_usd" in row), default=None)
 
 
+CALL_LIMIT_ACTION = "audit_model_call_limit"
+
+
+def _original_call_limit(out_dir: Path) -> int:
+    limit = (load_run_config(out_dir) or {}).get("unit_model_call_limit", 6)
+    return limit if type(limit) is int and limit > 0 else 1
+
+
+def record_raised_call_limit(out_dir: Path, segment: int, limit: int) -> None:
+    """Sign that this segment allows more model calls for a function than the audit did."""
+    from core.coverage import journal_mac
+
+    from .record import append_audit_log
+    if limit > _original_call_limit(out_dir):
+        append_audit_log(out_dir, {
+            "action": CALL_LIMIT_ACTION, "run_binding": journal_mac.audit_log_run_binding(out_dir),
+            "segment": segment, "unit_model_call_limit": limit})
+
+
+def highest_call_limit(out_dir: Path) -> int:
+    """The most model calls that a function was allowed in any segment so far."""
+    from core.coverage import journal_mac
+
+    from .record import load_verified_audit_log
+    here = journal_mac.audit_log_run_binding(Path(out_dir))
+    return max([_original_call_limit(out_dir)] + [
+        row["unit_model_call_limit"] for row in load_verified_audit_log(Path(out_dir))
+        if row.get("action") == CALL_LIMIT_ACTION and row.get("run_binding") == here
+        and type(row.get("unit_model_call_limit")) is int])
+
+
+def next_call_limit(out_dir: Path) -> int:
+    """A limit that gives each function as many new calls as the audit first allowed."""
+    return highest_call_limit(out_dir) + _original_call_limit(out_dir)
+
+
 def load_run_config(out_dir: Path) -> dict[str, Any] | None:
     """Load ``audit-run-config.json``, or ``None`` when absent/corrupt.
 

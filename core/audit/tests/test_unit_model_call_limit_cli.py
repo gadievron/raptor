@@ -109,6 +109,24 @@ def test_actual_cli_unit_limit_reaches_options_config_save_and_resume(
     _assert_resume_only_telemetry(cli_env.out_dir)
 
 
+@pytest.mark.usefixtures("_owned_audit_key_metadata")
+@pytest.mark.parametrize("raised, allowed", [(4, False), (5, True), (9, True)])
+def test_a_resume_can_only_raise_the_limit_for_itself(cli_env, monkeypatch, capsys, raised, allowed):
+    from core.audit.resume import next_call_limit
+    captured, handles = _capture_pipeline(cli_env, monkeypatch)
+    assert cli_env.run_cli(_run_args(cli_env, 5)) == 0
+    _ready_transport_resume(cli_env, monkeypatch, handles)
+    assert next_call_limit(cli_env.out_dir) == 10
+    command = ["resume", str(cli_env.out_dir), "--no-supervisor-bound", "--unit-model-call-limit", str(raised)]
+    if not allowed:
+        assert cli_env.run_cli(command) == 1 and len(captured) == 1
+        assert "--unit-model-call-limit 5 or more" in capsys.readouterr().err
+        return
+    assert cli_env.run_cli(command) == 0
+    assert captured[1][0].unit_model_call_limit == captured[1][1].unit_model_call_limit == raised
+    assert json.loads((cli_env.out_dir / "audit-run-config.json").read_text())["unit_model_call_limit"] == 5
+
+
 @pytest.mark.parametrize("value", ["0", "-1", "1.5", "not-a-number"])
 def test_actual_parser_rejects_invalid_unit_limit_before_lifecycle(cli_env, value, capsys):
     with pytest.raises(SystemExit) as caught:

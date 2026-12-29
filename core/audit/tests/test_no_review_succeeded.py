@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.audit.report import generate_report
+from core.audit.report import _completeness_lines, generate_report
 from core.audit.review_availability import REVIEW_NOT_RECORDED
 from core.audit.review_failures import (
-    FILENAME, conclude_reviews, describe_failures, load_review_failures, note_review_result,
+    FILENAME, conclude_reviews, describe_failures, load_review_failures, note_refused_review,
+    note_review_result, used_up_advice,
 )
 from core.coverage.journal import ReviewJournalEntry, append_entry
 from core.json import load_json, save_json
@@ -65,17 +66,29 @@ def test_all_failed_ends_as_error_and_names_the_causes(tmp_path):
     assert completeness["partial"] and completeness["resumable"]
 
 
-def test_some_failed_completes_and_reports_the_number(tmp_path):
+def test_some_failed_stays_open_and_reports_the_number(tmp_path):
     result = _result()
     _review(result, "f", "error", "api_error")
     _review(result, "g", "clean")
     _journal(tmp_path, "g")
     conclude_reviews(tmp_path, result, resumed=False)
     assert result.terminated_by == "reviews_missing"
-    report = generate_report(tmp_path, final_status="completed")
+    report = generate_report(tmp_path, final_status="interrupted")
     assert report["stats"]["error"] == 1 and report["stats"]["clean"] == 1
     assert "model reviews 1 failed: api_error 1" in report["completeness"]["missing"]
     assert not any("not reviewed" in label for label in report["completeness"]["missing"])
+
+
+@pytest.mark.parametrize("reason", ["model_call_limit", "api_error"])
+def test_the_report_advises_a_higher_limit_for_a_function_without_calls_left(tmp_path, reason):
+    result = _result()
+    note_refused_review(result, {"file": "a.c", "name": "f", "line_start": 3}, reason)
+    _journal(tmp_path, "g")
+    conclude_reviews(tmp_path, result, resumed=False)
+    assert result.terminated_by == "reviews_missing"
+    text = "\n".join(_completeness_lines(generate_report(tmp_path, final_status="interrupted")))
+    assert ("--unit-model-call-limit 12" in text) is (reason == "model_call_limit")
+    assert bool(used_up_advice(load_review_failures(tmp_path), tmp_path)) is (reason == "model_call_limit")
 
 
 def test_a_later_success_clears_the_failure(tmp_path):

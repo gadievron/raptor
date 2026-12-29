@@ -341,6 +341,12 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     if (type(config.unit_model_call_limit) is not int or config.unit_model_call_limit<=0
             or runtime._policy["max_model_calls"]!=config.unit_model_call_limit):
         raise ValueError("resume_normal_unit_model_call_policy_changed")
+    # A resume may allow more calls for itself. The limit of the audit stays its
+    # identity, so that finished reviews and stored answers still fit.
+    unit_limit = options.get("unit_model_call_limit", 6)
+    if type(unit_limit) is not int or not 0 < unit_limit <= config.unit_model_call_limit:
+        unit_limit = config.unit_model_call_limit
+    unit_policy = {**runtime._policy, "max_model_calls": unit_limit}
     client_config = config.llm_budget_client.config
     # The money and time limits of one segment are not identity: a resume gets what
     # is left, or the operator's new value. The client enforces them.
@@ -354,11 +360,11 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     options = {key: value for key, value in options.items() if key not in _RUN_VARIABLE_OPTIONS}
     configuration_fingerprint = data._digest({"original_normal_options": options,
         "actual_checkpoint_io_timeout_s": checkpoint_io_budget_seconds(config),
-        "actual_caps": actual_caps, "actual_cycle_policy": runtime._policy,
+        "actual_caps": actual_caps, "actual_cycle_policy": unit_policy,
         "actual_job_cap": runtime._study_jobs.job_call_limit if runtime._study_jobs else None,
         "actual_models": config.models, "actual_multi_model": config.multi_model,
         "actual_review_passes": config.review_passes,
-        "actual_unit_model_call_limit": config.unit_model_call_limit,
+        "actual_unit_model_call_limit": unit_limit,
         "actual_failed_recovery_attempts": recovery_allowance(config),
         "actual_failed_recovery_calls": effective_recovery_allowance(config)})
     packs = reference_packs()
@@ -382,7 +388,7 @@ def _current_normal_dependency_context(runtime, config, *, files, deadline_monot
     _bounded_advisory_tree(pack)
     package_root = Path(__file__).resolve().parents[2]
     resolver_bytes = read_current(package_root, "core/language_reference/resolver.py", 1024 * 1024)
-    policy_material = _selected_policy_material(config, package_root, read_current, runtime._policy)
+    policy_material = _selected_policy_material(config, package_root, read_current, unit_policy)
     dependency_fingerprints = {"reference_pack": data._digest(pack),
         "resolver": data.hashlib.sha256(resolver_bytes).hexdigest(),
         "policy": data._digest(policy_material)}
@@ -470,6 +476,8 @@ def initialize_original_normal_runtime(config, *, deadline_monotonic):
         # Before the first progress event: a journal without this row is older.
         _record_raptor_version(Path(config.out_dir), identity, context["dependency_fingerprints"],
                                _resolve_max_workers(config))
+        from .resume import record_raised_call_limit
+        record_raised_call_limit(Path(config.out_dir), identity["segment"], config.unit_model_call_limit)
         controller=OriginalJournal.from_original_runtime(runtime,config,
             configuration_fingerprint=fingerprint,deadline_monotonic=deadline_monotonic)
         if original_controller(runtime) is not controller:

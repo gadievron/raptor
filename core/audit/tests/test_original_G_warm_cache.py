@@ -269,6 +269,17 @@ def test_model_is_asked_again_when_no_finished_review_fits_the_stored_answer(
 
 
 @pytest.mark.slow
+def test_a_resume_with_more_calls_for_each_function_keeps_the_stored_answers(sdk_clients,tmp_path):
+    def more_calls(config):config.unit_model_call_limit=9
+    with cross_run_case(sdk_clients,tmp_path,before_runtime_configure=more_calls) as (prior,current):
+        runtime,config,ctx,bundle=current
+        assert runtime._policy['max_model_calls']==9
+        outcome,_,_,_=invoke_actual_processor(runtime,config,bundle)
+        primary._require_completion_or_publication(outcome)
+        assert bundle.state['requests']==[] and bundle.client.cache_hits==1
+
+
+@pytest.mark.slow
 @pytest.mark.parametrize('speed',['slow','too-slow','end-of-the-audit'])
 def test_stored_answer_waits_for_a_slow_machine_and_is_never_used_unchecked(sdk_clients,tmp_path,monkeypatch,speed):
     from core.audit import knowledge_resume_normal as normal,ordinary_warm_cache as warm

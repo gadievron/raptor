@@ -2683,7 +2683,7 @@ def _finalize_run(
     # And a run in which a function that was due got no model review at all.
     from core.audit.review_failures import (
         blocked_by_stored_answers, describe_failures, load_review_failures, name_failures,
-        slow_answer_advice)
+        slow_answer_advice, used_up_advice, used_up_functions)
     from core.inventory.perlasm import NOT_GENERATED
     review_failures = load_review_failures(out_dir)
     interrupted = (held_budget_stop or limit_stop or review_failures is not None
@@ -2941,10 +2941,11 @@ def _finalize_run(
             _int_reason = f"no model review succeeded — {_failed}"
             _int_line = (
                 f"error: no model review succeeded ({_failed}). The report is "
-                f"marked as not reviewed. Fix the cause named in the warnings "
-                f"above, then resume; if that says the limit is used up, add a "
-                f"higher --max-cost."
+                f"marked as not reviewed."
             )
+            if not review_failures or len(used_up_functions(review_failures)) < len(review_failures["failed"]):
+                _int_line += (" Fix the cause named in the warnings above, then resume; if that "
+                              "says the limit is used up, add a higher --max-cost.")
             _int_exit = 1
         elif limit_stop and limit_progress is not None:
             _limit = "time" if result.terminated_by == "max_seconds" else "spending"
@@ -3025,9 +3026,14 @@ def _finalize_run(
             _no_answers = "RAPTOR_LLM_CACHE=off "
         elif _slow := slow_answer_advice(review_failures):
             _int_line += f" {_slow}"
+        _more_calls = ""
+        if _used_up := used_up_advice(review_failures, out_dir):
+            from core.audit.resume import next_call_limit
+            _int_line += f" {_used_up}"
+            _more_calls = f" --unit-model-call-limit {next_call_limit(out_dir)}"
         print(
             f"{_int_line} "
-            f"Resume with: {_no_answers}libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}"
+            f"Resume with: {_no_answers}libexec/raptor-audit resume {shlex.quote(str(out_dir))}{_edited}{_more_calls}"
             + (" --max-cost USD" if interrupted_by_spending else ""),
             # Callers such as /agentic show an error's stderr.
             file=sys.stderr if _int_exit == 1 else None,
@@ -4110,6 +4116,20 @@ def cmd_resume(args: argparse.Namespace) -> int:
     remaining = _spend_evidence_clamped_remaining(
         remaining, cap_overridden, out_dir)
 
+    call_limit = run_cfg.get("unit_model_call_limit", 6)
+    if getattr(args, "unit_model_call_limit", None) is not None:
+        from core.audit.resume import highest_call_limit
+        highest = highest_call_limit(out_dir)
+        if args.unit_model_call_limit < highest:
+            print(f"error: not resumed: this audit already allowed {highest} model calls for each "
+                  "function, and a resume can only raise that. Give --unit-model-call-limit "
+                  f"{highest} or more; the run is unchanged.", file=sys.stderr)
+            return 1
+        call_limit = args.unit_model_call_limit
+        print(f"--unit-model-call-limit for THIS segment: {call_limit} model calls for each function. "
+              "Earlier calls still count, and so does the spending limit. A later resume goes back to "
+              "the limit of the audit.", flush=True)
+
     # Calls that were cut off stay booked at their full reservation. If that
     # leaves nothing for a review, stop before the run is touched, so that it
     # can still be resumed with a higher limit.
@@ -4231,7 +4251,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
         integer_abi=run_cfg.get("integer_abi") or "unknown",
         review_passes=int(run_cfg.get("review_passes") or 1),
         source_claim_material_policy=run_cfg.get("source_claim_material_policy", "unresolved-v1"),
-        unit_model_call_limit=run_cfg.get("unit_model_call_limit", 6),
+        unit_model_call_limit=call_limit,
         batch_sloc_threshold=run_cfg.get("batch_sloc_threshold"),
         include_kinds=(
             {k.strip() for k in include_kinds_raw.split(",") if k.strip()}
@@ -5954,6 +5974,13 @@ def main() -> int:
              "resume defaults back to the original cap. Overrides "
              "carry the same budget ownership as on `run`: the "
              "operator owns the spend consequences",
+    )
+    p_resume.add_argument(
+        "--unit-model-call-limit", type=_unit_model_call_limit_arg, default=None, metavar="N",
+        help="Allow N model calls for each function in THIS segment "
+             "(default: the limit of the original run). Calls of earlier "
+             "segments still count, also interrupted ones, so the limit "
+             "can only be raised. Finished reviews are kept",
     )
     p_resume.add_argument(
         "--max-workers", type=_max_workers_arg, default=None, metavar="N",

@@ -412,6 +412,9 @@ _AUTHORITY_READERS = {
         "G5 READ-FIRST / G2 sweep-receipt gates relax on matching rows"
         " (documented unverified degrade only when no MAC key is"
         " usable — a state the target cannot force)",
+    ("core/audit/resume.py", "highest_call_limit"):
+        "raised model-call limits — a forged row would allow a function"
+        " more paid model calls on a resume",
 }
 
 #: (file, enclosing function) → why an unverified read is acceptable.

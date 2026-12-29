@@ -469,6 +469,13 @@ If a very busy machine could not check a stored answer in time, the answer is no
 and nothing is charged. A resume checks it again. `RAPTOR_LLM_CACHE=off` helps here
 too, at normal cost.
 
+Every model call for a function counts against `--unit-model-call-limit`, also when the
+audit was interrupted before the answer came. A resume goes on counting. If a function
+has used up its limit and still has no review, the audit names it and prints the command
+that helps: a resume with a higher `--unit-model-call-limit`. The higher limit holds for
+that resume only and is recorded in the audit log. Finished reviews and stored model
+answers are kept, and all earlier calls still count against `--max-cost`.
+
 A new audit first brings the function list up to date with the source. This also
 holds in a project, whose audits share one list: changed and new files are read
 again, deleted files leave the list, and reviews of unchanged functions stay valid.

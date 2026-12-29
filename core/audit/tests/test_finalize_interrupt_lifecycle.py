@@ -149,21 +149,44 @@ def test_a_limit_stop_is_resumable_while_reviews_are_open(
     assert ("--max-cost USD" in shown) is (limit == "Spending")
 
 
+@pytest.mark.parametrize("reason, shown_reason", [
+    ("api_error", "api error"), ("model_call_limit", "its limit of model calls is used up")])
 def test_a_run_with_a_function_without_a_review_is_not_completed(
-        finalize_env, capsys, _private_finalize_run):
+        finalize_env, capsys, _private_finalize_run, reason, shown_reason):
     from core.audit.review_failures import FILENAME
     mod = _load_cli()
     out_dir, result = finalize_env
     (out_dir / FILENAME).write_text(json.dumps({"succeeded": 1, "failed": [
-        {"file": "a.c", "function": "f", "line": 3, "reason": "model_call_limit"}]}))
+        {"file": "a.c", "function": "f", "line": 3, "reason": reason}]}))
     calls: list[list[str]] = []
     _private_finalize_run(mod, _fake_lifecycle(calls, returncode=0))
-    result.terminated_by = "complete"
+    result.terminated_by = "reviews_missing"
     assert mod._finalize_run(out_dir, result, "") == 0
     shown = capsys.readouterr().out
     assert "interrupt" in calls[0] and "Audit NOT complete" in shown
-    assert "Missing: model review of a.c:f (model call limit)" in shown
+    assert f"Missing: model review of a.c:f ({shown_reason})" in shown
     assert f"Resume with: libexec/raptor-audit resume {out_dir}" in shown
+    # A resume goes on counting the model calls, so it needs a higher limit.
+    assert (f"resume {out_dir} --unit-model-call-limit 12\n" in shown) is (reason == "model_call_limit")
+
+
+@pytest.mark.parametrize("other_failure", [False, True])
+def test_a_run_without_calls_left_names_the_command_that_helps(
+        finalize_env, capsys, _private_finalize_run, other_failure):
+    from core.audit.review_failures import FILENAME
+    mod = _load_cli()
+    out_dir, result = finalize_env
+    (out_dir / "audit-run-config.json").write_text(json.dumps({"unit_model_call_limit": 1}))
+    failed = [{"file": "a.c", "function": "f", "line": 3, "reason": "model_call_limit"}]
+    if other_failure:
+        failed.append({"file": "a.c", "function": "g", "line": 9, "reason": "api_error"})
+    (out_dir / FILENAME).write_text(json.dumps({"succeeded": 0, "failed": failed}))
+    _private_finalize_run(mod, _fake_lifecycle([], returncode=0))
+    result.terminated_by = "no_review_succeeded"
+    assert mod._finalize_run(out_dir, result, "") == 1
+    shown = capsys.readouterr().err
+    assert f"Resume with: libexec/raptor-audit resume {out_dir} --unit-model-call-limit 2\n" in shown
+    assert ("Fix the cause" in shown) is other_failure and "cannot" not in shown
 
 
 @pytest.mark.parametrize("stop", ["max_cost_usd", "llm_budget_exceeded"])

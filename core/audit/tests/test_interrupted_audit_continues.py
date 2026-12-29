@@ -266,6 +266,52 @@ def test_three_stops_during_a_model_call_and_then_the_end(audit, tmp_path, monke
     assert min(amounts.values()) > 0 and "(estimate, the full reservation)" in text
 
 
+def _start_with_one_call_each(target, out, functions):
+    (target / "unit.py").write_text(TARGET.split(f"\n\ndef handle_{functions}")[0])
+    command = _start_command(target, out)
+    command[command.index("--unit-model-call-limit") + 1] = "1"
+    return command
+
+
+def _raised_limits(out):
+    return [row["unit_model_call_limit"] for row in load_verified_audit_log(out)
+            if row.get("action") == "audit_model_call_limit"]
+
+
+@pytest.mark.fresh_process
+def test_a_function_that_used_up_its_calls_is_reviewed_with_a_higher_limit(audit, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    _stop_during_a_call(model, *start(*_start_with_one_call_each(target, out, 2)), signal.SIGKILL)
+    held = model.prompts[-1]
+    model.hold, asked = False, len(model.prompts)
+    settings = (out / "audit-run-config.json").read_bytes()
+    text = _ended(start, 0, f"resume {out} --unit-model-call-limit 2", out, "--no-supervisor-bound")
+    assert held not in model.prompts[asked:] and f"unit.py:{held}" in text
+    assert _json(out / ".raptor-run.json")["status"] == "interrupted"
+
+    asked = len(model.prompts)
+    _ended(start, 0, "Terminated: complete", out, "--no-supervisor-bound", "--unit-model-call-limit", "2")
+    assert model.prompts[asked:] == [held]  # The finished review is not asked again.
+    assert _json(out / ".raptor-run.json")["status"] == "completed"
+    assert (out / "audit-run-config.json").read_bytes() == settings and _raised_limits(out) == [2]
+    assert len(_calls(out, "admitted")) - len(_calls(out, "reported")) == 1
+
+
+@pytest.mark.fresh_process
+def test_a_higher_limit_is_for_one_resume_and_counts_earlier_calls(audit, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    model, start, target, out = audit
+    model.first = "nothing"  # Every call is held.
+    _stop_during_a_call(model, *start(*_start_with_one_call_each(target, out, 1)), signal.SIGKILL)
+    more = ["resume", out, "--no-supervisor-bound", "--unit-model-call-limit"]
+    _stop_during_a_call(model, *start(*more, "2"), signal.SIGKILL)
+    assert model.prompts == ["handle_0"] * 2 and _raised_limits(out) == [2]
+    _ended(start, 1, "can only raise that. Give --unit-model-call-limit 2 or more", *more[1:], "1")
+    text = _ended(start, 1, f"resume {out} --unit-model-call-limit 3", out, "--no-supervisor-bound")
+    assert "no model review succeeded" in text and len(model.prompts) == 2
+
+
 @pytest.mark.fresh_process
 def test_limits_and_altered_settings_after_a_stop(audit, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))

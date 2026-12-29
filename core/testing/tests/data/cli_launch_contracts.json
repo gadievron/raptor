@@ -143,7 +143,7 @@
     "core/audit/tests/test_audit_cli_terminal_scrub.py": "7730f14bd1fe375c64686833cc09e4b579f389bf353288cca6136ceaaaaa4991",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
     "core/audit/tests/test_audit_forecast_cli.py": "b06405da78df0c12315522599a9365f79a9fa7ced940a8d1fa2ae0174430fe61",
-    "core/audit/tests/test_audit_log_authority.py": "1b0d393f093ccc33a937efb46652aa8bfc7dc44b4b011525f93e7b2cf994f49b",
+    "core/audit/tests/test_audit_log_authority.py": "4951307335b528c68a4e718a49951cc840824d86aef14f4e112afdb6425337cb",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "f7e454e9d05f8f5ca8ae244085e52e5b9c2c02a2c533b2e90211b1e698ee696c",
     "core/audit/tests/test_audit_program_refused.py": "31dc9a9c0c00218f5f8441a6cd096b1cb57736b97004342819a5f6a0fb5d1a51",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
@@ -180,7 +180,7 @@
     "core/audit/tests/test_expanded_semgrep.py": "75628b772a66b7db38a3237ea68c579c2d3cbd42cb44b3ba0e4c2a135e319be5",
     "core/audit/tests/test_fail_open_census.py": "74660e6516cfa10f407a279747f0012b4bb568c988c94f4a57dafc3219a57c97",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
-    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "fdc02048dcc16fd713b81e3070881f7e35204dfaf81c6e7ddce53921cde203ba",
+    "core/audit/tests/test_finalize_interrupt_lifecycle.py": "f82726b61b8b95eb0bf722da57cdac899ec53602f3939f425dc7dcd60489d79e",
     "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982",
     "core/audit/tests/test_fix_history.py": "e5bf83ecacf5d3449ce5dae38d985b367f2f0f48b59c04a63e82b45f4947e4dd",
     "core/audit/tests/test_gaps_build_env.py": "5f76ae55b05fb9a0f0982066f7f45017a84eeaa3bff532ff0584957a339e1206",
@@ -192,7 +192,7 @@
     "core/audit/tests/test_hypothesis_intake.py": "8d5741f599652d68d419ddfedd6e2a21135e3b8f16cfe381e753262ae7feaeae",
     "core/audit/tests/test_initial_publication_failure.py": "53e5a35cc253a771393859130cdad20d594f132cdef2c7871338d66875308c16",
     "core/audit/tests/test_integer_abi_binary.py": "353ff91abd311477d8670caac707f2537cca084b54cb67849293217ed044dfef",
-    "core/audit/tests/test_interrupted_audit_continues.py": "3c1ca148e0f5bfb315437ec1823b4b629281fea81efb81253a251d10af0921fd",
+    "core/audit/tests/test_interrupted_audit_continues.py": "c888bbf1777307067e942083e842197bf7c5e98232e933267b4322df7d5011f2",
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
     "core/audit/tests/test_journal.py": "ab4b212ba3f182cf0ebc8b59776fa3f9e2844b1494412f41abab56370eb271c6",
     "core/audit/tests/test_journal_key_before_codeql_build.py": "9805799f1602de3582fe3340d6f6bfc313cc55c05845f1ced652338cfd1cb98b",
@@ -203,7 +203,7 @@
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
     "core/audit/tests/test_model_body_markers.py": "ff31d5c9a7938dbd3d9c5896577b7ac237921c9279ea38265f18aa10d2552edc",
-    "core/audit/tests/test_no_review_succeeded.py": "c675c521e298d38987f2d70c381b929e586a41618e46ccb17033f71fb795b171",
+    "core/audit/tests/test_no_review_succeeded.py": "fc7887a59ab00cbbfcb0c13749d3d11e17c1ea01b38a1f1b52d47446358862e0",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "28eac0662e1e04e6a9d0ffaa0e716d84d099bafab313d3d87a4c13e11535e05e",
@@ -57598,6 +57598,14 @@
     },
     {
       "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
+      "scope": "test_a_run_without_calls_left_names_the_command_that_helps",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the audit command in the test process, so that the test can end a simulated audit whose functions have no model calls left. No separate program is started."
+    },
+    {
+      "path": "core/audit/tests/test_finalize_interrupt_lifecycle.py",
       "scope": "test_the_report_of_a_limit_stop_with_held_cost_does_not_say_completed",
       "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
       "count": 1,
@@ -57627,6 +57635,62 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Start the audit command in a separate session with a local model stand-in. Save both output streams in one log and return the process and log for interruption and resume checks."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_function_that_used_up_its_calls_is_reviewed_with_a_higher_limit",
+      "signature": "946369be538924ec2193182d0a7d5b876ec941e5034d4016751c41a2ea4657cb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the stopped audit within 500 seconds. Check that it does not ask the model about the function without calls left, and names the command with a higher limit. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_function_that_used_up_its_calls_is_reviewed_with_a_higher_limit",
+      "signature": "9b41634859e89c1ab687af33486a05e8b5e0cabd75fce6b2d38389b2a1f99b40",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a real audit that allows one model call for each function, and stop it by force during a call. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_function_that_used_up_its_calls_is_reviewed_with_a_higher_limit",
+      "signature": "e6827c4ed96b94c1c35e3fd2917226fa176c5e6b783f6273d692e4ceda012695",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the audit with a limit of two model calls. It must finish within 500 seconds and review only the function that was still open. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_higher_limit_is_for_one_resume_and_counts_earlier_calls",
+      "signature": "7cd02e2027c666bb81bb25da054507c487a459d4a747e5f4210c303e0b1bad11",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the audit with a limit of two model calls, and stop it by force during the second call. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_higher_limit_is_for_one_resume_and_counts_earlier_calls",
+      "signature": "a89eb8b3ede37ed838a703fa13a76ab99ed2fab68b3a37173d21d96e39d959c3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Try to resume the audit with a lower limit than before. The command must refuse this within 500 seconds and change nothing. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_higher_limit_is_for_one_resume_and_counts_earlier_calls",
+      "signature": "b6ec96d235fc46caf3fd5d9aac87d1141d03c2d710961b1aa039ed9d5edfc3c1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Start a real audit of one function with a limit of one model call, and stop it by force during that call. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
+    },
+    {
+      "path": "core/audit/tests/test_interrupted_audit_continues.py",
+      "scope": "test_a_higher_limit_is_for_one_resume_and_counts_earlier_calls",
+      "signature": "de821fb5cb7031ef9801b59e0a9561aa0ad56232b9396f13cc7caa2587cf89d2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Resume the audit without the higher limit within 500 seconds. Check that it asks the model nothing and names the next higher limit. The model is a small web server on this machine that belongs to the test, so no real provider is contacted. The audit uses one worker, a dummy key and temporary folders, and any audit that is still running at the end of the test is stopped."
     },
     {
       "path": "core/audit/tests/test_interrupted_audit_continues.py",

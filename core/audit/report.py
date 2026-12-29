@@ -269,12 +269,14 @@ def generate_report(
         completeness["partial"] = True
     from .review_failures import (
         blocked_by_stored_answers, describe_failures, load_review_failures, name_failures,
-        slow_answer_advice)
+        slow_answer_advice, used_up_advice)
     review_failures = load_review_failures(out_dir)
     if blocked_by_stored_answers(review_failures):
         completeness["stored_answer_refused"] = True
     elif slow_answer_advice(review_failures):
         completeness["stored_answer_advice"] = slow_answer_advice(review_failures)
+    if used_up_advice(review_failures, out_dir):
+        completeness["used_up_advice"] = used_up_advice(review_failures, out_dir)
     if review_failures is not None:
         completeness["model_reviews"] = {
             "succeeded": review_failures["succeeded"],
@@ -2085,6 +2087,8 @@ def _completeness_lines(report: dict[str, Any]) -> list[str]:
                 )
             elif completeness.get("stored_answer_advice"):
                 lines.append(f"  {completeness['stored_answer_advice']}")
+            if completeness.get("used_up_advice"):
+                lines.append(f"  {completeness['used_up_advice']}")
         else:
             # Completed-with-gaps (or unknown-status) shape: resume is
             # refused for this run, so prescribe the path that works —

@@ -29,6 +29,7 @@ _REASON_TEXT = {
     "stored_answer_altered": "the stored model answer to it was altered or damaged",
     "stored_answer_unfinished": "the review with its stored model answer did not finish",
     "stored_answer_not_compared": "the machine was too slow to check its stored model answer in time",
+    "model_call_limit": "its limit of model calls is used up",
     "source_lines_unreadable": "its lines could not be read from the source file",
     "source_written_during_review": "its source file was written while the model had it",
 }
@@ -128,6 +129,22 @@ def slow_answer_advice(failures: dict[str, Any] | None) -> str:
     return ("The machine was too slow to check a stored model answer in time, so it was not used. "
             "Nothing was charged for it. Resume when the machine is less busy, or set "
             "RAPTOR_LLM_CACHE=off for the resume to ask the model again at normal cost.")
+
+
+def used_up_functions(failures: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The functions that only a resume with a higher limit of model calls can review."""
+    return [row for row in (failures or {}).get("failed", ()) if row["reason"] == "model_call_limit"]
+
+
+def used_up_advice(failures: dict[str, Any] | None, out_dir: Path) -> str:
+    """What helps when functions have no model calls left, or ``""``."""
+    from .resume import next_call_limit
+    count = len(used_up_functions(failures))
+    if not count:
+        return ""
+    return (f"{count} function(s) without a review have used up their limit of model calls. A resume "
+            f"goes on counting them. Add --unit-model-call-limit {next_call_limit(out_dir)} to the "
+            "resume, which then allows more calls for each function. Finished reviews are kept.")
 
 
 def name_failures(failures: dict[str, Any]) -> list[str]:
