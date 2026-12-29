@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.testing.module_registry import mock_module_registry
+from core.testing.module_registry import fresh_module_tree, mock_module_registry
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
@@ -214,12 +214,22 @@ CONSUMERS = [
 ]
 
 
-_workflow_spec = importlib.util.spec_from_file_location('scheduled_provisioning_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
-if _workflow_spec is None or _workflow_spec.loader is None:
-    raise RuntimeError('workflow source loader unavailable')
-_workflow_source = importlib.util.module_from_spec(_workflow_spec)
-_workflow_spec.loader.exec_module(_workflow_source)
+def _workflow_reader(directory):
+    """Load an independent copy of the repository's workflow reader."""
+    with fresh_module_tree('ci_workflow_yaml'), patch.object(sys, 'path', [str(directory), *sys.path]):
+        import ci_workflow_yaml as reader
 
+    expected = (directory / 'ci_workflow_yaml.py').resolve()
+    if reader.__spec__ is None or reader.__spec__.loader is None:
+        raise RuntimeError('workflow source loader unavailable')
+    if reader.__file__ is None or Path(reader.__file__).resolve() != expected:
+        raise ImportError('Workflow reader belongs to a different checkout')
+    if reader.__spec__.origin is None or Path(reader.__spec__.origin).resolve() != expected:
+        raise ImportError('Workflow reader has a foreign import origin')
+    return reader
+
+
+_workflow_source = _workflow_reader(ROOT / '.github/scripts')
 
 
 def job_fields(file, name):
@@ -2098,11 +2108,7 @@ def test_workflow_uses_local_git_ranges_and_retains_all_simulations():
 
 
 def _preflight_job(name):
-    spec = importlib.util.spec_from_file_location(
-        'preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py',
-    )
-    reader = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(reader)
+    reader = _workflow_reader(_SCRIPT.parent)
     source = reader.load_mapping((_SCRIPT.parents[1] / 'workflows/preflight.yml').read_text())
     job = source['jobs'][name]
     assert isinstance(job, dict), 'literal job required'

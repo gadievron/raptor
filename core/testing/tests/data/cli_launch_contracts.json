@@ -71,7 +71,7 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_sca_pr_baseline.py": "740fa9e68f545cdc379d048f0537da028870129433359e456512da4a49a3af14",
     ".github/tests/test_sca_self_bump_report.py": "9483d3509a66fd7b8cfe4b20ece1ce9a5dadba5f99d52b961d4ec9aa22efdcc3",
-    ".github/tests/test_scheduled_ci_provisioning.py": "b4802c7a66e1730126e7c876b7315ee578e26e578733841b7aab940d9c16c8b1",
+    ".github/tests/test_scheduled_ci_provisioning.py": "815f8829905dd9c566e5e8bd4ab65b5b353962f5582fd69824ec4fd83ef38d49",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
@@ -52525,14 +52525,6 @@
       "purpose": ".github/tests/test_sca_self_bump_report.py:test_missing_phase_artifact_refuses_to_publish_partial_report: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
     },
     {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "",
-      "signature": "731ca1f4d517d97db0d38cbce26140c815e0d0794f2858117c6e5bdcb72e480f",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('scheduled_provisioning_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
-    },
-    {
       "path": ".github/tests/test_ci_test_timings.py",
       "scope": "filename_preflight",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
@@ -56854,14 +56846,6 @@
     },
     {
       "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "_preflight_job",
-      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:_preflight_job: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
       "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
       "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
       "count": 1,
@@ -56875,46 +56859,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
-      "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_owned_preflight_source_layout_and_policy",
-      "signature": "c6fabd77fb2cfd1a6bed784b03df9508b50d92aa7b9c08cbf9d32409e3489322",
-      "count": 2,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_owned_preflight_source_layout_and_policy: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
-      "signature": "5659a52360179eb876724ddc1a521a83607f1ce9474b2661fa55da1274aaf689",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
-      "signature": "5ccb02d9e43a638531275aa9dade65b2340f1ad3df97da2907659b74160d1a44",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
-    },
-    {
-      "path": ".github/tests/test_scheduled_ci_provisioning.py",
-      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
-      "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
     },
     {
       "path": ".github/scripts/tests/test_ci_changed_files.py",
