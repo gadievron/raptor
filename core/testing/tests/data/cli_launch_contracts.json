@@ -1188,7 +1188,7 @@
     "packages/ghidra/tests/test_java_scripts_comment_api.py": "9d07be9f3300868819bd2516e176f1d1f1ce177f84c44be3d5926554621a4d12",
     "packages/ghidra/tests/test_original_raw_binary_pipeline.py": "c329a75e0ec5c53c052f0c552f6847ca911a48dfa7e72f10da8968dbd8d468f9",
     "packages/ghidra/tests/test_redb_ceiling.py": "77122c79484b3aed3a66d1c4c0352078931e27805ac8a1c7c2bb125aeb994ae2",
-    "packages/ghidra/tests/test_server.py": "f492943bcdcb4bc6b6483ae6f3c436a8b9581c5d146f0c17452b910571e060bc",
+    "packages/ghidra/tests/test_server.py": "d463844104def2e3ff02de1fadea66ea29bb245953bdca6a83fd1ed9702c31d2",
     "packages/ghidra/tests/test_worker_lifetime.py": "02eb40a2012f1e6497dc61602ed71996a8aead353f0c8bdc401e24f709f2abde",
     "packages/joern/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/joern/tests/broker_server.py": "5b2ba81e9adbc75d6eaba33eba329518a5efa170f9e397bb9e859c923ad79f90",

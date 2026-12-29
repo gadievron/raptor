@@ -27,6 +27,14 @@ def short_sock_dir():
         shutil.rmtree(d, ignore_errors=True)
 
 
+
+class _LateResult(dict):
+    """The result of a worker that is seen only after its connection ended."""
+
+    def __bool__(self):
+        return False
+
+
 class TestServerGating:
     def test_requires_pyghidra(self, tmp_path, monkeypatch):
         import packages.ghidra.server as server_mod
@@ -209,6 +217,31 @@ class TestServerDied:
         finally:
             parent.close()
             child.close()
+
+    def test_worker_that_ends_before_it_reads_is_named(self, tmp_path, monkeypatch):
+        import socket
+        import threading
+        import time
+
+        import packages.ghidra.server as server_mod
+        srv = self._server(tmp_path, monkeypatch)
+        parent, child = socket.socketpair()
+
+        def end_with_the_ping_unread():
+            child.recv(1, socket.MSG_PEEK)
+            time.sleep(0.05)
+            srv._result["error"] = "no Java found"
+            child.close()
+
+        worker = threading.Thread(target=end_with_the_ping_unread)
+        # The wait looks at the result first, so let it already be reading.
+        monkeypatch.setattr(srv, "_result", _LateResult())
+        worker.start()
+        with pytest.raises(server_mod.GhidraServerError,
+                           match="died during boot: no Java found"):
+            srv._boot_wait_socketpair(parent, time.monotonic() + 15)
+        worker.join()
+        parent.close()
 
     def test_plain_error_stays_server_error(self, tmp_path, monkeypatch):
         import json as _json

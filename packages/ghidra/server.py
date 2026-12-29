@@ -498,6 +498,9 @@ class GhidraServer:
                 chunk = parent_sock.recv(4096)
             except socket.timeout:
                 continue
+            except OSError as e:
+                # It ended with the ping unread, which resets the connection.
+                raise self._boot_death_error(pathname=False) from e
             if not chunk:
                 raise self._boot_death_error(pathname=False)
             buf += chunk
