@@ -123,23 +123,3 @@ def test_witness_route_rejects_failed_or_incomplete_evidence(tmp_path, fault, wo
     result, calls, _ = _run_route(tmp_path, workflow, fault=fault, fault_target=fault_target)
     assert result.returncode == (17 if fault == "child-error" else 1)
     assert len(calls) == (10 if workflow == "nightly_shuffled.yml" else 9)  # A failed case does not silently drop later original cases.
-
-
-def test_shared_worker_routes_exclude_witness_module_and_retain_reports():
-    for workflow in ("tests.yml", "nightly_shuffled.yml"):
-        steps = _steps(workflow)
-        bulk, = (step for step in steps if step.get("id") == "fast_tests" or
-                 step["name"].startswith("Shuffled default-tier tests"))
-        assert "--deselect=" + MODULE in bulk["run"]
-        if workflow == "nightly_shuffled.yml":
-            assert bulk["run"].count("--deselect=" + FUZZ_NODE) == 1
-        if workflow == "tests.yml":
-            assert '"${witness_deselect[@]}" $TEST_FILES' in bulk["run"]
-        upload, = (step for step in steps if step["name"] == "Upload process-isolated witness reader results")
-        assert upload["with"]["if-no-files-found"] == "error"
-        assert "pytest-witness-fresh-*.xml" in upload["with"]["path"]
-        assert "pytest-witness-fresh-pids.txt" in upload["with"]["path"]
-    nightly = _steps("nightly_shuffled.yml")
-    census, = (step for step in nightly if step["name"].startswith("Check default-tier skip count"))
-    assert 'for index in {0..9}' in census["run"]
-    assert 'pytest-witness-fresh-${index}.xml' in census["run"]

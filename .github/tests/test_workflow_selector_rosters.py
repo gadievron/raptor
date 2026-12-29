@@ -1,6 +1,7 @@
 """Check selector rosters, bulk exclusions and reports from the Fast and Nightly workflows."""
 
 import ast
+import os
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -14,14 +15,20 @@ with (
     fresh_module_tree('ci_workflow_yaml'),
     fresh_module_tree('test_frame_preparation_process_isolation'),
     fresh_module_tree('test_key_metadata_process_isolation'),
+    fresh_module_tree('test_orchestration_tier_process_isolation'),
+    fresh_module_tree('test_witness_process_isolation'),
     patch.object(sys, 'path', [str(_here), *sys.path]),
 ):
     import test_frame_preparation_process_isolation as _frame
     import test_key_metadata_process_isolation as _metadata
+    import test_orchestration_tier_process_isolation as _orchestration
+    import test_witness_process_isolation as _witness
 
 for _suite, _filename in (
     (_frame, 'test_frame_preparation_process_isolation.py'),
     (_metadata, 'test_key_metadata_process_isolation.py'),
+    (_orchestration, 'test_orchestration_tier_process_isolation.py'),
+    (_witness, 'test_witness_process_isolation.py'),
 ):
     _expected = _here / _filename
     if (_suite.__file__ is None or Path(_suite.__file__).resolve() != _expected
@@ -128,3 +135,32 @@ def test_metadata_selectors_match_source_without_import(module):
             cases.append(module + '::' + node.name)
     assert cases == _metadata.MODULE_NODES[module]
     assert len(_metadata.NODES) == len(set(_metadata.NODES)) == 42
+
+
+def test_module_without_bulk_remains_exactly_three_plain_controls():
+    source = Path(os.environ.get('OWNED_ORCHESTRATION_MODULE_SOURCE', str(_orchestration.ROOT / _orchestration.MODULE)))
+    tree = ast.parse(source.read_bytes())
+    cases = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_')]
+    assert [_orchestration.MODULE + '::' + node.name for node in cases] == _orchestration.OWNERS[:3]
+    assert not any(isinstance(node, ast.ClassDef) and node.name.startswith('Test') for node in tree.body)
+    assert not any('parametrize' in ast.unparse(decorator) for case in cases for decorator in case.decorator_list)
+
+
+def test_shared_worker_routes_exclude_witness_module_and_retain_reports():
+    for workflow in ("tests.yml", "nightly_shuffled.yml"):
+        steps = _witness._steps(workflow)
+        bulk, = (step for step in steps if step.get("id") == "fast_tests" or
+                 step["name"].startswith("Shuffled default-tier tests"))
+        assert "--deselect=" + _witness.MODULE in bulk["run"]
+        if workflow == "nightly_shuffled.yml":
+            assert bulk["run"].count("--deselect=" + _witness.FUZZ_NODE) == 1
+        if workflow == "tests.yml":
+            assert '"${witness_deselect[@]}" $TEST_FILES' in bulk["run"]
+        upload, = (step for step in steps if step["name"] == "Upload process-isolated witness reader results")
+        assert upload["with"]["if-no-files-found"] == "error"
+        assert "pytest-witness-fresh-*.xml" in upload["with"]["path"]
+        assert "pytest-witness-fresh-pids.txt" in upload["with"]["path"]
+    nightly = _witness._steps("nightly_shuffled.yml")
+    census, = (step for step in nightly if step["name"].startswith("Check default-tier skip count"))
+    assert 'for index in {0..9}' in census["run"]
+    assert 'pytest-witness-fresh-${index}.xml' in census["run"]

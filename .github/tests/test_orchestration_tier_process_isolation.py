@@ -1,6 +1,5 @@
 """Execute owned workflow shell with fake pytest DATA, never product cases."""
 
-import ast
 import json
 import os
 from pathlib import Path
@@ -208,12 +207,3 @@ def test_remaining_bulk_failure_cannot_be_hidden(tmp_path, job, bulk_status):
     result, calls, _ = _owned_run(tmp_path, job, MODULE + ' ' + OTHER, bulk_status=bulk_status)
     assert result.returncode == bulk_status
     assert [call['kind'] for call in calls] == ['orchestration'] * 3 + ['bulk']
-
-
-def test_module_without_bulk_remains_exactly_three_plain_controls():
-    source = Path(os.environ.get('OWNED_ORCHESTRATION_MODULE_SOURCE', str(ROOT / MODULE)))
-    tree = ast.parse(source.read_bytes())
-    cases = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_')]
-    assert [MODULE + '::' + node.name for node in cases] == OWNERS[:3]
-    assert not any(isinstance(node, ast.ClassDef) and node.name.startswith('Test') for node in tree.body)
-    assert not any('parametrize' in ast.unparse(decorator) for case in cases for decorator in case.decorator_list)
