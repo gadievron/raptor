@@ -560,12 +560,15 @@ class TestEdit:
         .md; a file-level paragraph typed in the editor used to be
         destroyed by the post-editor re-stamp rewrite — inside the
         very command that printed ``saved``."""
-        r = _run("add", "src/a.py", "f", "--base", str(tmp_path),
+        notes = tmp_path / "notes"
+        r = _run("add", "src/a.py", "f", "--base", str(notes),
                  "-m", "note")
         assert r.returncode == 0, r.stderr
         # An "editor" that inserts a file-level paragraph after the
         # label line and snapshots what it saved.
-        editor = tmp_path / "fake_editor.sh"
+        # It lies outside the notes' folder: a program inside is not used.
+        editor = tmp_path / "tools/fake_editor.sh"
+        editor.parent.mkdir()
         snapshot = tmp_path / "snapshot.md"
         editor.write_text(
             "#!/bin/sh\n"
@@ -575,7 +578,7 @@ class TestEdit:
             f"cp \"$f\" {snapshot}\n",
         )
         editor.chmod(0o755)
-        r = _run("edit", "src/a.py", "f", "--base", str(tmp_path),
+        r = _run("edit", "src/a.py", "f", "--base", str(notes),
                  env={"EDITOR": str(editor)})
         assert r.returncode == 0, r.stderr
         assert "saved" in r.stdout
@@ -583,7 +586,7 @@ class TestEdit:
         assert "OPERATOR PARAGRAPH" in snapshot.read_text()
         # ...and must still be there after the re-stamp rewrite the
         # ``saved`` message reports on.
-        after = (tmp_path / "src" / "a.py.md").read_text()
+        after = (notes / "src" / "a.py.md").read_text()
         assert "OPERATOR PARAGRAPH" in after
         assert "## f" in after
 

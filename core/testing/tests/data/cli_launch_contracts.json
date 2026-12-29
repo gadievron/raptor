@@ -117,7 +117,7 @@
     "core/analysis/tests/test_r2_edges_beside_config.py": "61aaf9398363d5ae4f08b6c0877bf3d1d50bf435b8b0a4f68519a205e1ef806c",
     "core/analysis/tests/test_reach_verdict_log.py": "58cdc62f493df6fc78edad6b3e8fbbdad0a290e5411a6172ecd02d6af5122b10",
     "core/analysis/tests/test_run_feasibility_cli.py": "621c2910bec0461013095d614d0271a99a495977e83fc8ef3785d4e1fb93bf9a",
-    "core/annotations/tests/test_cli.py": "b934d2eb9a75c0e03e9df98f1d4d6dd34dd05fb93a915f71e3d0e5e8e6158b3b",
+    "core/annotations/tests/test_cli.py": "e34ea7ebf0821fd38e89234f9ad5acc406b2f4ce18760a88700bc6fd40f20cb8",
     "core/annotations/tests/test_cli_add_validation_order.py": "d1872c98de965c277d7fc9be8749096ad18889703eeb50d6d7912fb4063fffd9",
     "core/annotations/tests/test_provenance.py": "768a2eb20b35cb01db644d6e693f9f2805892cd0d336cf1f3d58f97849c9a619",
     "core/ast/tests/test_raptor_enrich_context_map_ast_view.py": "0f2a6b78cd6174a5d0ed8416c3737dceca7550ebd27fdc05eec414f58f5b4b69",
@@ -8144,7 +8144,7 @@
     {
       "path": "core/annotations/tests/test_cli.py",
       "scope": "TestEdit.test_edit_preserves_just_typed_file_level_prose",
-      "signature": "ca862d28e84ceb0c9f7c53c2925a29dd8cfaa39cf2ccd9672be9ae5785826c5f",
+      "signature": "63b20374e6ba7fbd2d052f2ecd0bbcf302556df963dbdbc71762446550fe9553",
       "count": 1,
       "contract": "standalone",
       "purpose": "Have the test editor insert a paragraph outside the function section. Require a save message and check that both the editor's copy and final file retain it."
@@ -8152,7 +8152,7 @@
     {
       "path": "core/annotations/tests/test_cli.py",
       "scope": "TestEdit.test_edit_preserves_just_typed_file_level_prose",
-      "signature": "e3d0763643a56d5a3babb762fa2817ac1271909c7ffaaa1ed1e6bf5d6d799957",
+      "signature": "82420e64a425d8393cae2f97a017626b94830eb46b6033a9bbc6d764e59ff9ac",
       "count": 1,
       "contract": "standalone",
       "purpose": "Create the initial function note for the test that keeps paragraphs added elsewhere in the file."
