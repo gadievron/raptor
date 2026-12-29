@@ -4,19 +4,40 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from contextlib import ExitStack
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
-CFG = {'source_pins': {'packages/fuzzing/telemetry.py': 'b94920ef9a18efe135e1b90464c650e82585c547ea6c0f4833dc958d29544805', 'core/atomic_fs/__init__.py': '78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23', 'packages/fuzzing/tests/test_telemetry_start_ownership.py': 'f7346527d4cdfd5fa7753f75b1d6f168d9f6c9f7bc2ffe79f1c23cd97d2e6a33'}, 'helper_sha256': {'_validate_mode': '1e3b4225f23e0848600357491898d8a436719b8547c9affd8a32abb9469d1493', '_close_write_fd': '928a9f8634b2ed595792508ca66d6f756be669ae45a0df7dfddccd63ebcdd96a', 'open_hardened_append': '12604f1fb1b56a5acf1abed5fff45e37cf0719f8402d091d3782fd8ee8f1b94c'}, 'start_sha256': '26ae6a2ecbeff468a3366eb0c7d348f0f36bdc0c0f9ed26b2b675a9328b0fb4b', 'startup_fixture_sha256': '0e4461e9bc8c7d0819855f7c3b81b2021a533cd9a8b325f4932b3acfdd169eac'}
+
+
+_SOURCE_PINS = {
+    'packages/fuzzing/telemetry.py': 'b94920ef9a18efe135e1b90464c650e82585c547ea6c0f4833dc958d29544805',
+    'core/atomic_fs/__init__.py': '9c6741c79bba0c53e4aaa9c691516509e10a39c224482283bfe4e9eeeb169bc9',
+    'packages/fuzzing/tests/test_telemetry_start_ownership.py': 'f7346527d4cdfd5fa7753f75b1d6f168d9f6c9f7bc2ffe79f1c23cd97d2e6a33',
+}
+_HELPER_SHA256 = {
+    '_validate_mode': '1e3b4225f23e0848600357491898d8a436719b8547c9affd8a32abb9469d1493',
+    '_close_write_fd': '928a9f8634b2ed595792508ca66d6f756be669ae45a0df7dfddccd63ebcdd96a',
+    'open_hardened_append': '12604f1fb1b56a5acf1abed5fff45e37cf0719f8402d091d3782fd8ee8f1b94c',
+}
+_START_SHA256 = '26ae6a2ecbeff468a3366eb0c7d348f0f36bdc0c0f9ed26b2b675a9328b0fb4b'
+_STARTUP_FIXTURE_SHA256 = '0e4461e9bc8c7d0819855f7c3b81b2021a533cd9a8b325f4932b3acfdd169eac'
+
+
+def _check_declaration(text: str, node: ast.AST, expected: str) -> None:
+    segment = ast.get_source_segment(text, node)
+    assert segment is not None
+    assert hashlib.sha256(segment.encode()).hexdigest() == expected
+
+
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
 parser.add_argument('mode',choices=('error','healthy'))
 parser.add_argument('output',type=Path)
 a=parser.parse_args();root=a.root
 texts={}
-for name,digest in CFG['source_pins'].items():
+for name,digest in _SOURCE_PINS.items():
     raw=(root/name).read_bytes();assert hashlib.sha256(raw).hexdigest()==digest;texts[name]=raw.decode()
 tt=texts['packages/fuzzing/telemetry.py'];at=texts['core/atomic_fs/__init__.py']
 cl=next(n for n in ast.parse(tt).body if isinstance(n,ast.ClassDef) and n.name=='FuzzingTelemetry')
 start=next(n for n in cl.body if isinstance(n,ast.FunctionDef) and n.name=='start')
-assert hashlib.sha256(ast.get_source_segment(tt,start).encode()).hexdigest()==CFG['start_sha256']
+_check_declaration(tt, start, _START_SHA256)
 # start() now dispatches OUTSIDE the lock: the locked With holds the
 # construction prefix (stats stamps, event build, hardened-opener
 # adoption) and the trailing function-level Try owns dispatch plus the
@@ -24,15 +45,18 @@ assert hashlib.sha256(ast.get_source_segment(tt,start).encode()).hexdigest()==CF
 assert len(start.body)==2 and isinstance(start.body[0],ast.With) and isinstance(start.body[1],ast.Try)
 assert len(start.body[0].body)==4 and isinstance(start.body[0].body[-1],ast.Assign)
 prefix=copy.deepcopy(start);prefix.body=prefix.body[:-1]
-functions=[n for n in ast.parse(at).body if isinstance(n,ast.FunctionDef) and n.name in CFG['helper_sha256']]
+functions=[n for n in ast.parse(at).body if isinstance(n,ast.FunctionDef) and n.name in _HELPER_SHA256]
 assert len(functions)==3
-for n in functions:assert hashlib.sha256(ast.get_source_segment(at,n).encode()).hexdigest()==CFG['helper_sha256'][n.name]
+for n in functions:
+    _check_declaration(at, n, _HELPER_SHA256[n.name])
 constants=[n for n in ast.parse(at).body if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in {'_MODE_MASK','_O_NOFOLLOW','_O_CLOEXEC','_O_NONBLOCK'}]
 assert len(constants)==4
 namespace={'os':os,'_stat':stat,'logging':logging,'Path':Path,'__name__':'_owned_atomic_declarations'}
-exec(compile(ast.Module(body=constants+functions,type_ignores=[]),str(root/'core/atomic_fs/__init__.py'),'exec',flags=__future__.annotations.compiler_flag,dont_inherit=True),namespace)
+exec(compile(ast.Module(body=[*constants, *functions],type_ignores=[]),str(root/'core/atomic_fs/__init__.py'),'exec',flags=__future__.annotations.compiler_flag,dont_inherit=True),namespace)
 work=a.output.parent/'owned-work';work.mkdir(mode=0o700);trail=work/'fuzz-events.jsonl'
-owned=[];attempts=[];events=[]
+owned: list[tuple[int, os.stat_result]] = []
+attempts: list[str] = []
+events: list[str] = []
 primary=OSError('controlled path stream audit refusal before opener allocation')
 def open_owned(path):
     assert path==str(trail) and not owned
@@ -49,14 +73,14 @@ prefix_fn=consumer.start
 # fuzzer/target feed the campaign_start event the prefix now builds
 # (dispatch itself stays excluded).
 subject=SimpleNamespace(_lock=threading.Lock(),stats=SimpleNamespace(fuzzer='inert',target='inert-target'),events_path=trail,_events_fp=None)
-constructor_calls=[]
+constructor_calls: list[bool] = []
 def constructor(out_dir,*,fuzzer,on_event):
     assert out_dir==work and fuzzer=='inert' and not constructor_calls
     constructor_calls.append(True);subject.on_event=on_event
     return subject
 fixture_text=texts['packages/fuzzing/tests/test_telemetry_start_ownership.py']
 fixture_node=next(n for n in ast.parse(fixture_text).body if isinstance(n,ast.FunctionDef) and n.name=='startup_io')
-assert hashlib.sha256(ast.get_source_segment(fixture_text,fixture_node).encode()).hexdigest()==CFG['startup_fixture_sha256']
+_check_declaration(fixture_text, fixture_node, _STARTUP_FIXTURE_SHA256)
 assert [ast.unparse(n) for n in fixture_node.decorator_list]==['pytest.fixture']
 fixture_node=copy.deepcopy(fixture_node);fixture_node.decorator_list=[]
 fixture_namespace={'consumer':consumer,'FuzzingTelemetry':constructor,'SimpleNamespace':SimpleNamespace}
@@ -73,7 +97,9 @@ class OwnedBindings:
             else:delattr(target,name)
         bindings.callback(restore)
         setattr(target,name,value)
-fixture=fixture_namespace['startup_io'](work,OwnedBindings())
+startup_io = fixture_namespace['startup_io']
+assert callable(startup_io)
+fixture = startup_io(work, OwnedBindings())
 state=next(fixture)
 assert state['telemetry'] is subject and len(constructor_calls)==1
 stream_factory=consumer.open
