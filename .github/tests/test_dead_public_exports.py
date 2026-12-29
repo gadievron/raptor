@@ -871,7 +871,24 @@ class TestDocumentedPublicApiEvidenceForms:
         }
 
 
+    @pytest.mark.parametrize("kind", [
+        pytest.param([], id="array"),
+        pytest.param({}, id="object"),
+    ])
+    def test_invalid_approval_kind_is_rejected(self, tmp_path, kind):
+        import json
+
+        root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
+        payload["authority"][0]["kind"] = kind
+        manifest.write_text(json.dumps(payload))
+        with pytest.raises(ValueError, match="recorded user approval"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
+
     @pytest.mark.parametrize("usage", [
+        pytest.param([], id="array"),
+        pytest.param(None, id="null"),
+        pytest.param("", id="empty"),
+        pytest.param(" \t", id="whitespace"),
         "dead_public_function_name(never_documented=True)",
         "Public API; dead_public_function_name(never_documented=True)",
     ])

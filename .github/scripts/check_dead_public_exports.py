@@ -1341,7 +1341,8 @@ def _documented_public_api_exceptions(
     authority = data.get("authority")
     if not isinstance(authority, list) or not any(
         isinstance(item, dict)
-        and item.get("kind") in {"exact_user_approval", "standing_user_approval"}
+        and isinstance(item.get("kind"), str)
+        and item["kind"] in {"exact_user_approval", "standing_user_approval"}
         and any(isinstance(item.get(key), str) and item[key].strip()
                 for key in ("answer", "exact_text"))
         for item in authority
@@ -1379,7 +1380,9 @@ def _documented_public_api_exceptions(
                 or not isinstance(quote, str) or not quote.strip()):
             raise ValueError(f"public API approval evidence is absent: {qualified}")
         usage = entry.get("usage_quote", "")
-        evidence = quote + ("\n" + usage if isinstance(usage, str) else "")
+        if "usage_quote" in entry and (not isinstance(usage, str) or not usage.strip()):
+            raise ValueError(f"public API evidence quote is absent: {qualified}")
+        evidence = quote + ("\n" + usage if usage else "")
         public_section = _declares_public_api(evidence)
         module_name = relative[:-3].replace("/", ".")
         if module_name.endswith(".__init__"):
@@ -1412,7 +1415,7 @@ def _documented_public_api_exceptions(
         # line wraps do not change the evidence.
         normalized = " ".join(text.split())
         documented_quotes = [quote]
-        if isinstance(usage, str) and usage:
+        if usage:
             documented_quotes.append(usage)
         for documented_quote in documented_quotes:
             normalized_quote = " ".join(documented_quote.split())
