@@ -732,7 +732,7 @@
     "core/testing/tests/test_forecast_run_fixture_scope.py": "235e5409970100133216f5b78e95939b4b762f49d8394db28b3c3b456e7eb9ea",
     "core/testing/tests/test_foreign_import_worker_ownership.py": "7d41d36bcea137e89944d4d7c045ba9691c4448d63be6a04334cdadf0e08d022",
     "core/testing/tests/test_frida_log_path_adoption_ownership.py": "2001cfd7755ee9498a551f45675f1f808319ea133371178c3f186eb8aa649469",
-    "core/testing/tests/test_git_hermeticity.py": "5bc6019e66d4056c97096446f69a02092d88783c69ad393f0dc676d1c8e20bd6",
+    "core/testing/tests/test_git_hermeticity.py": "64e673b7ac504e1a423c93fc0744244c420aa6dc6c9cc9fd6337b24380eb029c",
     "core/testing/tests/test_gitrepo_git_absence.py": "8779e6990ced9c775be9b5d23369d94023e17a9cdff25bff0d6ee8d75a8ccd57",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
     "core/testing/tests/test_high_fd_fixture_cleanup.py": "e62c1ac0e968f91e944d50894185289eb25406a3b709fecdc1fffa6411f523e1",
