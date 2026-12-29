@@ -80,7 +80,7 @@
     ".github/tests/test_metadata_capacity_process_isolation.py": "54ee423ccace699a3e7e8d9ae2bf2f4510c6235e3f853b9d4ed8f7d3f910ebf2",
     ".github/tests/test_orchestration_owner_process_isolation.py": "6084b29594c1873f9f18c0469b7e60cad418172adbeca5c7e3887ab9e1a282f7",
     ".github/tests/test_orchestration_tier_process_isolation.py": "aa7a32f3d879608d9e55f913f6482e45281fe11c5eff638c8612f03004d61f63",
-    ".github/tests/test_original_route_process_isolation.py": "467d3093d48373cc149aff2d626c33f4d931c79974db509efd1649e4600a3ab9",
+    ".github/tests/test_original_route_process_isolation.py": "cc7f48b02280abdee26f7327467bcbc84921ea661aaac3338103a52bef5bd1cb",
     ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
     ".github/tests/test_pytest_progress_diagnostics.py": "8f9204191ddc7aaeec31174ce8a3d90ff82a209740372aee23ff3cee623d6ce9",
     ".github/tests/test_pytest_session_watchdog.py": "f42913a31db0bd65f36ded025f4e8e4d2aa6f60e19c1045e6360b8ee601c24a5",
@@ -52543,16 +52543,8 @@
     },
     {
       "path": ".github/tests/test_original_route_process_isolation.py",
-      "scope": "_run_audit",
-      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the audit verification step in Bash with a 10-second timeout. A stand-in for pytest records each request and supplies sample reports without running the audit cases."
-    },
-    {
-      "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_audit_fresh_children_attempt_all_and_validate_reports",
-      "signature": "cc445066e9cba583810b98b4fed4d1b2b63b849bb4cf359f1391192e3398cb4a",
+      "signature": "ba269c680421b9b9e1dac75006e0f030ce30e5629ad25fffb599bfb7b28d1929",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that both workflows try all 21 audit cases in separate processes. A recorded skip for the first case is allowed, but a missing or incorrect result must fail the step."
@@ -52560,23 +52552,15 @@
     {
       "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_audit",
-      "signature": "0d6af87f05f8267da550930b8de576fe61449b0cad6ef247087ad67030a26392",
+      "signature": "ac229e0b652fc07fd742070bb082b3a3e0ba09c97dcf025f091175d8bf930ed2",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that an unrelated fast test batch makes no audit verification calls, leaves no reports and indicates that no cases were selected."
     },
     {
       "path": ".github/tests/test_original_route_process_isolation.py",
-      "scope": "_run_models",
-      "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Run the model configuration step in Bash with a 10-second timeout. A pytest stand-in records process IDs and simulates test reports without contacting a model service."
-    },
-    {
-      "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_two_fresh_children_attempt_all_and_validate_reports",
-      "signature": "efe4e0d7012de9be6839719775690f7d4fe8fea8461b653dff4c5f805d0c0004",
+      "signature": "10d3da334e8d9f9bcc8a89306efba4f6bd8fcd6511b6d6023ec8b2a63f4f2ec2",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Check that both configuration cases get separate processes with 10-second test and 300-second session limits. The step must reject incomplete or failed reports and preserve exit codes 5 and 7."
@@ -52584,7 +52568,7 @@
     {
       "path": ".github/tests/test_original_route_process_isolation.py",
       "scope": "test_unaffected_fast_batch_does_not_launch_models",
-      "signature": "190df577fb46644364662976709566bf77f2a5c4977dd43ae6a376c3e647138e",
+      "signature": "75c96ee8b09b35f214ff9b1fabbf46659d01036fd009581279b011b2d8c1ba0f",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Give the fast job an unrelated file and check that it skips model configuration tests, reports no selection and leaves the reports directory empty."
@@ -52619,7 +52603,7 @@
       "signature": "8504aec2bb71200d19e9be1a4a03cf64ec48a1aa95145f935dff1ea87c372e8a",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "Run the workflow's native route test step in Bash with a 10-second timeout. A stand-in for pytest records the module request and supplies sample results without running native tests."
+      "purpose": "Run the native route, model configuration or audit reporting step in Bash with a 10-second timeout. Each step uses its own pytest stand-in to record requests and supply local JUnit reports without running product tests or contacting a model service."
     },
     {
       "path": ".github/tests/test_original_route_process_isolation.py",

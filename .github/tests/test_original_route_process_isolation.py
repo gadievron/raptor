@@ -162,23 +162,63 @@ def _write_interpreter(venv, program):
     return binary
 
 
-def _run(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'native_route_controls')
+def _run(tmp_path, filename, job, mode='success', selected=True, *, step_id='native_route_controls'):
+    if step_id == 'native_route_controls':
+        program, module, nodes = FAKE, MODULE, NODES
+        nodes_key = 'OWNED_ROUTE_NODES'
+        evidence_key = 'OWNED_ROUTE_EVIDENCE'
+        ledger = 'pytest-native-route-controls-pid.txt'
+    elif step_id == 'models_config_fresh_tests':
+        program, module, nodes = MODELS_FAKE, MODELS_MODULE, MODELS_NODES
+        nodes_key = 'OWNED_MODELS_NODES'
+        evidence_key = 'OWNED_MODELS_EVIDENCE'
+        ledger = 'pytest-models-config-fresh-pids.txt'
+    elif step_id == 'dark_verify_fresh_tests':
+        program, module, nodes = AUDIT_FAKE, AUDIT_MODULE, AUDIT_NODES
+        nodes_key = 'OWNED_AUDIT_NODES'
+        evidence_key = 'OWNED_AUDIT_EVIDENCE'
+        ledger = 'pytest-dark-verify-fresh-pids.txt'
+    else:
+        raise ValueError(f'Unknown workflow step {step_id!r}')
+
+    body = _step_body(filename, job, step_id)
     script = tmp_path / 'actual.sh'
     script.write_text(body)
     venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, FAKE)
+    binary = _write_interpreter(venv, program)
     reports = tmp_path / 'reports'
     reports.mkdir()
     log = tmp_path / 'calls.jsonl'
     output = tmp_path / 'output'
     env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_ROUTE_NODES':json.dumps(NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
-    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
+    env.update({
+        'PATH': str(binary.parent) + os.pathsep + env['PATH'],
+        'VENV_PATH': str(venv),
+        'RUNNER_TEMP': str(reports),
+        'TEST_FILES': module if selected else 'core/owned_unrelated.py',
+        'GITHUB_OUTPUT': str(output),
+        nodes_key: json.dumps(nodes),
+        'OWNED_MODE': mode,
+        'OWNED_LOG': str(log),
+    })
+    result = subprocess.run(
+        ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script)],
+        cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10,
+    )
     calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_ROUTE_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
+    evidence = Path(os.environ.get(evidence_key, str(tmp_path / 'evidence'))) / tmp_path.name
     evidence.mkdir(parents=True, exist_ok=True)
-    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'selected':selected,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-native-route-controls-pid.txt').read_text() if (reports / 'pytest-native-route-controls-pid.txt').exists() else None},indent=2))
+    (evidence / 'RESULT.json').write_text(json.dumps({
+        'workflow': filename,
+        'mode': mode,
+        'selected': selected,
+        'exit': result.returncode,
+        'calls': calls,
+        'stdout': result.stdout,
+        'stderr': result.stderr,
+        'reports': {p.name: p.read_text() for p in reports.glob('*.xml')},
+        'ledger': (reports / ledger).read_text() if (reports / ledger).exists() else None,
+    }, indent=2))
     return result, calls, reports, output
 
 
@@ -218,30 +258,10 @@ def test_unaffected_fast_batch_does_not_launch_original_module(tmp_path):
     assert list(reports.iterdir()) == []
 
 
-def _run_models(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'models_config_fresh_tests')
-    script = tmp_path / 'actual.sh'
-    script.write_text(body)
-    venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, MODELS_FAKE)
-    reports = tmp_path / 'reports'
-    reports.mkdir()
-    log = tmp_path / 'calls.jsonl'
-    output = tmp_path / 'output'
-    env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':MODELS_MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_MODELS_NODES':json.dumps(MODELS_NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
-    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
-    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_MODELS_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    evidence.mkdir(parents=True, exist_ok=True)
-    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'selected':selected,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-models-config-fresh-pids.txt').read_text() if (reports / 'pytest-models-config-fresh-pids.txt').exists() else None},indent=2))
-    return result, calls, reports, output
-
-
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
 def test_two_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run_models(tmp_path, filename, job, mode)
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, step_id='models_config_fresh_tests')
     assert (result.returncode == 0) == (mode == 'success'), result.stderr
     if mode in {'nonzero','status5'}:
         assert result.returncode == {'nonzero':7,'status5':5}[mode]
@@ -267,36 +287,18 @@ def test_two_fresh_children_attempt_all_and_validate_reports(tmp_path, filename,
 
 
 def test_unaffected_fast_batch_does_not_launch_models(tmp_path):
-    result, calls, reports, output = _run_models(tmp_path, *WORKFLOWS[0], selected=False)
+    result, calls, reports, output = _run(
+        tmp_path, *WORKFLOWS[0], selected=False, step_id='models_config_fresh_tests',
+    )
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
 
 
-def _run_audit(tmp_path, filename, job, mode='success', selected=True):
-    body = _step_body(filename, job, 'dark_verify_fresh_tests')
-    script = tmp_path / 'actual.sh'
-    script.write_text(body)
-    venv = tmp_path / 'venv'
-    binary = _write_interpreter(venv, AUDIT_FAKE)
-    reports = tmp_path / 'reports'
-    reports.mkdir()
-    log = tmp_path / 'calls.jsonl'
-    output = tmp_path / 'output'
-    env = dict(os.environ)
-    env.update({'PATH':str(binary.parent) + os.pathsep + env['PATH'], 'VENV_PATH':str(venv), 'RUNNER_TEMP':str(reports), 'TEST_FILES':AUDIT_MODULE if selected else 'core/owned_unrelated.py', 'GITHUB_OUTPUT':str(output), 'OWNED_AUDIT_NODES':json.dumps(AUDIT_NODES), 'OWNED_MODE':mode, 'OWNED_LOG':str(log)})
-    result = subprocess.run(['bash','--noprofile','--norc','-e','-o','pipefail',str(script)], cwd=tmp_path, env=env, text=True, capture_output=True, check=False, timeout=10)
-    calls = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
-    evidence = Path(os.environ.get('OWNED_AUDIT_EVIDENCE', str(tmp_path / 'evidence'))) / tmp_path.name
-    evidence.mkdir(parents=True, exist_ok=True)
-    (evidence / 'RESULT.json').write_text(json.dumps({'workflow':filename,'mode':mode,'selected':selected,'exit':result.returncode,'calls':calls,'stdout':result.stdout,'stderr':result.stderr,'reports':{p.name:p.read_text() for p in reports.glob('*.xml')},'ledger':(reports / 'pytest-dark-verify-fresh-pids.txt').read_text() if (reports / 'pytest-dark-verify-fresh-pids.txt').exists() else None},indent=2))
-    return result, calls, reports, output
-
-
 @pytest.mark.parametrize('filename,job', WORKFLOWS)
 @pytest.mark.parametrize('mode', ['success','missing','zero','skipped','error','failure','duplicate','wrong','nonzero','status5'])
 def test_audit_fresh_children_attempt_all_and_validate_reports(tmp_path, filename, job, mode):
-    result, calls, reports, _ = _run_audit(tmp_path, filename, job, mode)
+    result, calls, reports, _ = _run(tmp_path, filename, job, mode, step_id='dark_verify_fresh_tests')
     assert (result.returncode == 0) == (mode in {'success', 'skipped'}), result.stderr
     if mode in {'nonzero','status5'}:
         assert result.returncode == {'nonzero':7,'status5':5}[mode]
@@ -325,7 +327,9 @@ def test_audit_fresh_children_attempt_all_and_validate_reports(tmp_path, filenam
 
 
 def test_unaffected_fast_batch_does_not_launch_audit(tmp_path):
-    result, calls, reports, output = _run_audit(tmp_path, *WORKFLOWS[0], selected=False)
+    result, calls, reports, output = _run(
+        tmp_path, *WORKFLOWS[0], selected=False, step_id='dark_verify_fresh_tests',
+    )
     assert result.returncode == 0 and calls == []
     assert output.read_text() == 'selected=false\n'
     assert list(reports.iterdir()) == []
