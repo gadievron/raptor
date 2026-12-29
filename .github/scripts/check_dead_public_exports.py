@@ -1011,6 +1011,22 @@ def _module_label_names(tree: ast.Module) -> set[str]:
     return names
 
 
+def _has_identifier_boundaries(reference: re.Match[str]) -> bool:
+    """Reject partial Python names even when a regex sees a word boundary."""
+    text = reference.string
+    # Combining marks and some connectors can continue a Python identifier
+    # without matching \w. A valid starter lets isidentifier test continuation.
+    for index in (reference.start() - 1, reference.end()):
+        if 0 <= index < len(text) and ("a" + text[index]).isidentifier():
+            return False
+    return True
+
+
+def _mentions_api_name(text: str, name: str) -> bool:
+    pattern = rf"(?<!\w){re.escape(name)}(?!\w)"
+    return any(_has_identifier_boundaries(m) for m in re.finditer(pattern, text))
+
+
 def _python_public_api_declaration_text(
     tree: ast.Module, text: str, name: str,
 ) -> str:
@@ -1076,7 +1092,7 @@ def _python_public_api_declaration_text(
                 declarations.append(comment)
         elif precedes_target:
             section.append(comment)
-        elif re.search(rf"\b{re.escape(name)}\b", comment):
+        elif _mentions_api_name(comment, name):
             # A later comment can still document this function by name.
             declarations.append(comment)
     # A label listing specific definitions is not a heading for the whole
@@ -1163,6 +1179,8 @@ def _after_documented_call(suffix: str) -> str:
 
 def _reference_can_document_api(reference: re.Match[str]) -> bool:
     """A private declaration or instruction against use applies to this mention."""
+    if not _has_identifier_boundaries(reference):
+        return False
     text = reference.string
     prefix = text[:reference.start()]
     if re.search(
@@ -1215,7 +1233,7 @@ def _markdown_api_evidence(
     text: str, name: str, import_name: str,
 ) -> tuple[bool, list[str]]:
     """Return membership in a public section and text eligible for usage examples."""
-    member = re.compile(rf"(?<![\w.])(?:{re.escape(name)}|{re.escape(import_name)})\b")
+    member = re.compile(rf"(?<![\w.])(?:{re.escape(name)}|{re.escape(import_name)})(?!\w)")
     # True grants a public section, False explicitly excludes usage, and
     # ordinary headings allow examples without declaring every member.
     sections: list[tuple[int, bool | None]] = [(0, None)]
@@ -1423,7 +1441,7 @@ def _documented_public_api_exceptions(
             if (normalized_quote not in normalized
                     and not all(part and part in normalized for part in excerpts)):
                 raise ValueError(f"public API evidence quote is absent: {qualified}")
-        if not re.search(rf"\b{re.escape(name)}\b", text):
+        if not _mentions_api_name(text, name):
             raise ValueError(f"documentation does not name the exact API: {qualified}")
         documentation_tree = ast.parse(raw) if document.suffix == ".py" else None
         if markdown:

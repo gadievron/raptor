@@ -522,6 +522,12 @@ class TestDocumentedPublicApiEvidenceForms:
         ("## Internal helpers\ndead_public_function_name\n## Public API\nother", False),
         ("# Public API\n## Private API\ndead_public_function_name", False),
         ("# Public API: other\n\ndead_public_function_name", False),
+        pytest.param("# Public API\n\n`dead_public_function_name\u0301`\n"
+                     "# Internal\ndead_public_function_name", False, id="combining-mark-suffix"),
+        pytest.param("# Public API\n\n`other\u00b7dead_public_function_name`\n"
+                     "# Internal\ndead_public_function_name", False, id="middle-dot-prefix"),
+        pytest.param("Public API: dead_public_function_name\u0301 and dead_public_function_name.",
+                     True, id="exact-member-after-longer-name"),
         pytest.param("# Public API\n\nPrivate API: `dead_public_function_name()`.",
                      False, id="private-call-in-public-section"),
         pytest.param("# Public API\n\ndead_public_function_name is a private interface.",
@@ -601,6 +607,9 @@ class TestDocumentedPublicApiEvidenceForms:
         pytest.param("Internal helpers\n================\n"
                      "core.pkg.alpha.dead_public_function_name()", False,
                      id="setext-private-section"),
+        pytest.param("Internal: dead_public_function_name.\n\n"
+                     "Use other\u0301dead_public_function_name()", False,
+                     id="longer-bare-call"),
         pytest.param("## Not a public API\n\ndead_public_function_name()", False,
                      id="negative-section"),
         pytest.param("Private API: dead_public_function_name()\n"
@@ -658,6 +667,24 @@ class TestDocumentedPublicApiEvidenceForms:
         else:
             with pytest.raises(ValueError, match="public API declaration is absent"):
                 fixture._helper(root, manifest)
+
+    def test_public_identifier_can_end_in_a_connector(self, tmp_path):
+        import hashlib
+        import json
+
+        fixture = TestDocumentedPublicApiExceptions()
+        root, manifest, payload = fixture._fixture(tmp_path)
+        name = "dead_public_function_name\u203f"
+        module = root / "core/pkg/alpha.py"
+        module.write_text(f"def {name}():\n    return None\n")
+        document = root / "docs/public.md"
+        document.write_text(f"Public API: `{name}`.\n")
+        entry = payload["approved"][0]
+        entry["qualified_name"] = "core/pkg/alpha.py:" + name
+        entry["documentation_sha256"] = hashlib.sha256(document.read_bytes()).hexdigest()
+        entry["evidence_quote"] = "Public API"
+        manifest.write_text(json.dumps(payload))
+        assert fixture._helper(root, manifest) == {entry["qualified_name"]: module}
 
     def test_exact_named_public_surface_prose_is_supported(self, tmp_path):
         import hashlib
@@ -858,6 +885,13 @@ class TestDocumentedPublicApiEvidenceForms:
         assert TestDocumentedPublicApiExceptions()._helper(root, manifest) == {
             "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
         }
+
+    def test_later_public_comment_must_name_the_exact_identifier(self, tmp_path):
+        source = ("def dead_public_function_name():\n    pass\n"
+                  "# Public API: dead_public_function_name\u203f is supported.\n")
+        root, manifest = self._python_evidence_fixture(tmp_path, source)
+        with pytest.raises(ValueError, match="public API declaration is absent"):
+            TestDocumentedPublicApiExceptions()._helper(root, manifest)
 
     @pytest.mark.parametrize("documentation", [
         '# Public API\n__all__: tuple[str, ...] = ("dead_public_function_name",)\n',
@@ -1063,7 +1097,9 @@ class TestDocumentedPublicApiEvidenceForms:
             "core/pkg/alpha.py:dead_public_function_name": root / "core/pkg/alpha.py",
         }
 
-    @pytest.mark.parametrize("kind", ["prefix", "suffix", "unicode_suffix"])
+    @pytest.mark.parametrize("kind", [
+        "prefix", "suffix", "unicode_suffix", "combining_suffix", "connector_prefix",
+    ])
     @pytest.mark.parametrize("python_document", [False, True])
     def test_qualified_usage_cannot_borrow_a_different_api_identity(
             self, tmp_path, kind, python_document):
@@ -1073,7 +1109,9 @@ class TestDocumentedPublicApiEvidenceForms:
         qualified = "core.pkg.alpha.dead_public_function_name"
         unrelated = {"prefix": "other." + qualified,
                      "suffix": qualified + "_extra",
-                     "unicode_suffix": qualified + "\u00e9"}[kind]
+                     "unicode_suffix": qualified + "\u00e9",
+                     "combining_suffix": qualified + "\u0301",
+                     "connector_prefix": "other\u203f" + qualified}[kind]
         text = "Internal symbol dead_public_function_name.\nUsage: " + unrelated + "\n"
         root, manifest, payload = TestDocumentedPublicApiExceptions()._fixture(tmp_path)
         if python_document:
@@ -1095,6 +1133,8 @@ class TestDocumentedPublicApiEvidenceForms:
 
     @pytest.mark.parametrize("quote", [
         "core.pkg.alpha.dead_public_function_name",
+        pytest.param("core.pkg.alpha.dead_public_function_name\u2014supported",
+                     id="punctuation-after-name"),
         "`core.pkg.alpha.dead_public_function_name`",
         pytest.param("**core.pkg.alpha.dead_public_function_name**", id="bold-reference"),
         pytest.param("Do not call **dead_public_function_name()**.\n"
