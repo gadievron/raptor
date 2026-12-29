@@ -332,7 +332,7 @@
     "core/llm/cwe_strategies/tests/test_libexec_shim_adversarial.py": "2bab6c165d63e883832ad1b8ad4c3add205b63b57499e7fcbfe7ce1ec491c7f9",
     "core/llm/cwe_strategies/tests/test_threat_model_prior.py": "82a13ed535ccb6c7f7d1fd9f0980bdf9eb6eada32f5b026a419ce7076eccb9a0",
     "core/llm/dispatcher/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "core/llm/dispatcher/tests/conftest.py": "9777df1454819d0337743ee0795bbc9926564d9674dbc2bd659fdaa952b13226",
+    "core/llm/dispatcher/tests/conftest.py": "55dcc5c7cf32f58c9c68f5ffd92ad508aba870807b5a56b5106fae6685f5962d",
     "core/llm/dispatcher/tests/test_cc_proxy_integration.py": "d45eff90603135bc68f92c44a2bfaa693b49224296ebd5105761052e6430ecac",
     "core/llm/dispatcher/tests/test_inproc_scratch_cleanup.py": "6838c8b8a7f3e1691847e5242a551e8e0c56ae989fd5c556132d94c2e32ef5bb",
     "core/llm/dispatcher/tests/test_orphan_cancel.py": "1381aaab3195e48e93680ce159dccdc603ae769b6adf7fe1f483b223c68109de",

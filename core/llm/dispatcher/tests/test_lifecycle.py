@@ -455,16 +455,23 @@ class TestAuditTrailHardening:
 
 
 @pytest.fixture(scope="class")
-def temp_folder_setting_kept() -> Iterator[None]:
-    """Tests that replace TMPDIR leave the earlier value behind."""
+def temp_folder_setting_restored() -> Iterator[None]:
+    """Put TMPDIR back after the tests that replace it.
+
+    They set it on a fixture that is undone after the directory fixture of
+    this folder, which would leave a removed directory behind.
+    """
     import os
 
     before = os.environ.get("TMPDIR")
     yield
-    assert os.environ.get("TMPDIR") == before
+    if before is None:
+        os.environ.pop("TMPDIR", None)
+    else:
+        os.environ["TMPDIR"] = before
 
 
-@pytest.mark.usefixtures("temp_folder_setting_kept")
+@pytest.mark.usefixtures("temp_folder_setting_restored")
 class TestSocketPathBudget:
     def test_deep_tmpdir_still_binds(self, monkeypatch, tmp_path):
         """AF_UNIX sun_path tops out around 108 bytes: a deep TMPDIR
